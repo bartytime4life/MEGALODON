@@ -8,6 +8,10 @@ ISO-8601 high-precision form. Recognized events:
 * sshd ``Failed <method> for [invalid user] U from IP``, ``Invalid user U from IP``
   and ``Accepted <method> for U from IP``;
 * sudo ``N incorrect password attempts`` and ``user NOT in sudoers``;
+* PAM's ``pam_unix(SERVICE:auth): authentication failure`` at this machine's own login screen or text console
+  (``gdm-password``, ``login``, ``lightdm``, ``sddm``), with no remote host, and libpam's
+  ``PAM N more authentication failures`` from the same process, for each account, when a login program retries on
+  one PAM handle;
 * ``useradd`` new accounts, and ``usermod``/``gpasswd`` additions to
   privileged groups (sudo, wheel, admin, root and root-equivalent groups).
 
@@ -20,6 +24,7 @@ Findings (all heuristics for review, never a verdict):
 ``SUDO_DENIED``                 HIGH      a user not in sudoers tried sudo;
 ``PRIVILEGE_GRANT``             HIGH      an account joined a privileged group;
 ``SUDO_FAILURES``               MEDIUM    repeated wrong sudo passwords;
+``LOCAL_LOGIN_FAILURES``        MEDIUM    repeated wrong passwords at the login screen or a text console;
 ``ACCOUNT_CREATED``             MEDIUM    a new local account appeared;
 ``LURE_FOLLOWED``               CRITICAL  a login was tried as an agent lure's account (``canary plant --lure``):
                                           something read a note written for automated agents and acted on it.
@@ -57,6 +62,7 @@ SEVERITY = {
     "AUTH_SUCCESS_AFTER_FAILURES": "CRITICAL", "AUTH_FAILURE_BURST": "HIGH",
     "PASSWORD_SPRAY": "HIGH", "SUDO_DENIED": "HIGH", "PRIVILEGE_GRANT": "HIGH",
     "SUDO_FAILURES": "MEDIUM", "ACCOUNT_CREATED": "MEDIUM", "LURE_FOLLOWED": "CRITICAL",
+    "LOCAL_LOGIN_FAILURES": "MEDIUM",
 }
 _RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
 NETWORK_RULES = frozenset({"AUTH_FAILURE_BURST", "PASSWORD_SPRAY", "AUTH_SUCCESS_AFTER_FAILURES", "LURE_FOLLOWED"})
@@ -65,7 +71,11 @@ ATTACK = {
     "PASSWORD_SPRAY": ["T1110.003"], "SUDO_DENIED": ["T1548.003"],
     "SUDO_FAILURES": ["T1548.003"], "PRIVILEGE_GRANT": ["T1098"],
     "ACCOUNT_CREATED": ["T1136.001"], "LURE_FOLLOWED": ["T1078", "T1552.001"],
+    "LOCAL_LOGIN_FAILURES": ["T1110.001"],
 }
+# PAM services of this machine's own login screens and text console: someone at the keyboard (or at the lock screen,
+# which GNOME unlocks through `gdm-password`). sshd, sudo and su have their own rules or none.
+LOCAL_LOGIN_SERVICES = frozenset({"gdm-password", "login", "lightdm", "sddm"})
 
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
@@ -82,6 +92,11 @@ _FAILED = re.compile(
 _INVALID = re.compile(r"Invalid user (?P<user>\S*) from (?P<ip>[0-9A-Fa-f:.]+)(?: port \d+)?$")
 _ACCEPTED = re.compile(
     r"Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+")
+_PAM_AUTH_FAILURE = re.compile(r"pam_unix\((?P<service>[\w.\-]{1,64}):auth\): authentication failure;(?P<fields>.*)$")
+# libpam's count of the refusals after the first on one handle, logged when the handle ends: it names no service, so
+# it is joined to the process's own `pam_unix(SERVICE:auth)` line.
+_PAM_MORE = re.compile(r"^PAM (?P<count>\d{1,4}) more authentication failures?;(?P<fields>.*)$")
+_PAM_FIELD = re.compile(r"(?:^|\s)(?P<name>tty|rhost|user)=(?P<value>\S*)")
 _SUDO_WRONG = re.compile(r"^\s*(?P<user>\S+) : (?:(?P<n>\d+) )?incorrect password attempts?")
 _SUDO_DENIED = re.compile(r"^\s*(?P<user>\S+) : (?:user )?NOT in sudoers")
 _USERADD = re.compile(r"new user: name=(?P<user>[^,\s]+), UID=(?P<uid>\d+)")
@@ -99,6 +114,8 @@ class AuthReviewSettings:
     success_min_failures: int = 5
     sudo_window_seconds: int = 600
     sudo_failure_threshold: int = 3
+    local_window_seconds: int = 600
+    local_failure_threshold: int = 3
     cooldown_seconds: int = 3600
 
     def __post_init__(self) -> None:
@@ -106,7 +123,7 @@ class AuthReviewSettings:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 86400:
                 raise ValueError(f"auth review {name} must be an integer from 1 to 86400")
-        if self.failure_threshold < 2 or self.spray_distinct_users < 2:
+        if self.failure_threshold < 2 or self.spray_distinct_users < 2 or self.local_failure_threshold < 2:
             raise ValueError("auth review thresholds must be at least 2")
 
 
@@ -210,6 +227,10 @@ class AuthReviewer:
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
+        self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
+        # (program, pid, user) -> the service of that process's last pam_unix refusal for the account: pam_unix counts
+        # each account's refusals on a handle on its own, and libpam's count follows the handle's own refusal.
+        self.pam_handles: OrderedDict[tuple[str, str, str], str] = OrderedDict()
         self.pending_invalid: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
         # Retained findings are bounded for display; totals and attacker sources
@@ -255,6 +276,8 @@ class AuthReviewer:
         self.last = when
         program = match["prog"].rsplit("/", 1)[-1].rstrip("]")
         message, pid = match["msg"], match["pid"] or ""
+        if "pam_unix(" in message or message.startswith("PAM "):
+            self._pam(when, program, pid, message)
         if program.startswith("sshd"):
             self._sshd(when, pid, message)
         elif program == "sudo":
@@ -406,6 +429,68 @@ class AuthReviewer:
                        {"user": user, "threshold": settings.sudo_failure_threshold,
                         "window_seconds": settings.sudo_window_seconds})
 
+    # ------------------------------------------------------------ local login
+    def _pam(self, when: datetime, program: str, pid: str, message: str) -> None:
+        found = _PAM_AUTH_FAILURE.search(message)
+        more = None if found else _PAM_MORE.match(message)
+        if not (found or more):
+            return
+        fields = {m["name"]: m["value"] for m in _PAM_FIELD.finditer((found or more)["fields"])}
+        remote = bool(fields.get("rhost"))  # from another machine: not this machine's own screen or console
+        user = _clean_user(fields.get("user") or "(unknown)")
+        tty = _clean_user(fields.get("tty") or "(none)")
+        if more:
+            self.local_more_failures(when, program, pid, int(more["count"]), user, tty, remote=remote)
+            return
+        self.local_handle(program, pid, user, found["service"])      # every service: a later count is its own
+        if found["service"] in LOCAL_LOGIN_SERVICES and not remote:
+            self.local_failure(when, found["service"], user, tty)
+
+    def local_handle(self, program: str, pid: str, user: str, service: str) -> None:
+        """A process refused a password for an account through a PAM service: its later `PAM N more` count for that
+        account is that service's, whichever service it is."""
+        if not pid:
+            return
+        self.pam_handles.pop((program, pid, user), None)
+        self.pam_handles[(program, pid, user)] = service
+        while len(self.pam_handles) > MAX_TRACKED_KEYS:
+            self.pam_handles.popitem(last=False)
+
+    def local_more_failures(self, when: datetime, program: str, pid: str, count: int, user: str, tty: str, *,
+                            remote: bool) -> None:
+        """libpam's count of refusals after the first on one handle (a login program retrying): counted for the
+        service the same process last refused that account through, when that is a local login service and the handle
+        was not another machine's."""
+        service = self.pam_handles.pop((program, pid, user), None) if pid else None
+        if service not in LOCAL_LOGIN_SERVICES or remote or count < 1:
+            return
+        self.local_failure(when, service, user, tty, attempts=count)
+
+    def local_failure(self, when: datetime, service: str, user: str, tty: str, attempts: int = 1) -> None:
+        """Wrong passwords at this machine's own login screen or console. One is a typo; several in a short time
+        are someone trying passwords at the keyboard."""
+        attempts = min(max(int(attempts), 1), 100)
+        self.stats["local_login_failures"] += attempts
+        settings = self.settings
+        window = self.local.pop(user, None) or deque()
+        self.local[user] = window
+        for _ in range(attempts):
+            window.append(when)
+        cutoff = when - timedelta(seconds=settings.local_window_seconds)
+        while window and window[0] < cutoff:
+            window.popleft()
+        while len(window) > settings.local_failure_threshold:
+            window.popleft()
+        while len(self.local) > MAX_TRACKED_KEYS:
+            self.local.popitem(last=False)
+        if len(window) >= settings.local_failure_threshold:
+            self._emit("LOCAL_LOGIN_FAILURES", user, when, user,
+                       f"A wrong password for {user} was typed at this machine's {service} {len(window)} or more "
+                       f"times within {settings.local_window_seconds}s.",
+                       {"user": user, "service": service, "tty": tty,
+                        "threshold": settings.local_failure_threshold,
+                        "window_seconds": settings.local_window_seconds})
+
     # ------------------------------------------------------------- findings
     def _emit(self, rule: str, key: str, when: datetime, subject: str,
               message: str, evidence: dict[str, Any]) -> None:
@@ -462,7 +547,7 @@ class AuthReviewer:
                 "out_of_order")},
             "observed": {key: self.stats[key] for key in (
                 "failed_logins", "successful_logins", "sudo_failures", "sudo_denied",
-                "accounts_created", "privilege_grants")},
+                "local_login_failures", "accounts_created", "privilege_grants")},
             "top_failing_sources": [
                 {"source": address, "failures": count}
                 for address, count in self.failures_by_source.most_common(10)

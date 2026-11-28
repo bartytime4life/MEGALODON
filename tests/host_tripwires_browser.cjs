@@ -14,6 +14,12 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  assert.match(body,/HIGH · Failed login burst · 198\.51\.100\.23/);
  assert.match(body,/ATT&CK technique\s+T1110, T1078/);
  assert.match(body,/Most failed logins by source \(1\)[\s\S]*198\.51\.100\.23 · 8 failures/);
+ assert.match(body,/8 failed and 1 successful SSH logins · 0 wrong sudo passwords · 0 wrong passwords at the login screen/);
+ const atScreen=JSON.parse(JSON.stringify(tripped));
+ Object.assign(atScreen.auth.findings[0],{rule_id:'LOCAL_LOGIN_FAILURES',severity:'MEDIUM',attack:['T1110.001'],subject:'alice'});
+ atScreen.auth.observed.local_login_failures=3;assert.equal(context.validHostTripwires(atScreen),true);
+ assert.match(text(render(atScreen)),/MEDIUM · Repeated wrong passwords at the login screen · alice[\s\S]*ATT&CK technique\s+T1110\.001/);
+ assert.match(text(render(atScreen)),/3 wrong passwords at the login screen/);
  assert.doesNotMatch(body,/\/tmp\/|\/home\//,'directory paths never reach the HUD');
 
  assert.match(text(render(clear)),/All 2 canary files are intact[\s\S]*No login findings in this log/);
@@ -34,7 +40,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
   mutate(v=>{v.auth.findings[0].severity='LOW';}), mutate(v=>{v.auth.findings[0].attack=['T0000'];}),
   mutate(v=>{v.auth.findings[0].rule_id='ROOTKIT';}), mutate(v=>{v.auth.findings_total=0;}),
   mutate(v=>{v.auth.severity_counts.CRITICAL=5;}), mutate(v=>{v.auth.top_failing_sources[0].source='evil.example';}),
-  mutate(v=>{v.auth.findings=Array(17).fill(v.auth.findings[0]);}), mutate(v=>{v.auth.observed.failed_logins=-1;}),
+  mutate(v=>{v.auth.findings=Array(17).fill(v.auth.findings[0]);}), mutate(v=>{v.auth.observed.failed_logins=-1;}), mutate(v=>{delete v.auth.observed.local_login_failures;}),
   mutate(v=>{v.reviewed_at='yesterday';}), mutate(v=>{v.auth.state='ready';v.auth.extra=1;})];
  for(const bad of forged){
   const out=text(render(bad));assert.match(out,/unavailable|could not be read on this PC/);

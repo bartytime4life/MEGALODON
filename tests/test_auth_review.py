@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 
 import pytest
 
 from megalodon.auth_review import (
-    AuthReviewSettings, MAX_LINE_BYTES, read_lines, review,
+    AuthReviewer, AuthReviewSettings, LOCAL_LOGIN_SERVICES, MAX_LINE_BYTES, read_lines, review,
 )
 from megalodon.validation import ValidationError
 
@@ -218,3 +218,108 @@ def test_a_program_name_with_a_stray_bracket_is_read(program):
 def test_a_line_without_a_header_is_still_unrecognized():
     _, reviewer = run(["placeholder without a header", "web gdm-password]: placeholder"])
     assert (reviewer.stats["lines"], reviewer.stats["unrecognized_lines"]) == (2, 2)
+
+
+# ------------------------------------------------- wrong passwords at the login screen
+# Fed as values: a real login screen's lines are read in tests/test_live_pam.py, from PAM itself.
+
+def local_failures(seconds, user="placeholder", service="gdm-password", settings=None):
+    reviewer = AuthReviewer(settings, reference=REF, zone=UTC)
+    for offset in seconds:
+        reviewer.local_failure(REF - timedelta(hours=1) + timedelta(seconds=offset), service, user, "/dev/tty1")
+    return reviewer.report("test"), reviewer
+
+
+def test_three_wrong_passwords_at_the_login_screen_within_ten_minutes_are_reported():
+    report, reviewer = local_failures([0, 60, 120])
+    [finding] = report["findings"]
+    assert (finding["rule_id"], finding["severity"], finding["subject"]) == (
+        "LOCAL_LOGIN_FAILURES", "MEDIUM", "placeholder")
+    assert finding["evidence"] == {"user": "placeholder", "service": "gdm-password", "tty": "/dev/tty1",
+                                   "threshold": 3, "window_seconds": 600}
+    assert report["observed"]["local_login_failures"] == 3
+
+
+@pytest.mark.parametrize("seconds", [[0, 60], [0, 400, 800]], ids=["two", "three-over-thirteen-minutes"])
+def test_fewer_or_slower_wrong_passwords_are_not_reported(seconds):
+    report, reviewer = local_failures(seconds)
+    assert report["findings"] == [] and reviewer.stats["local_login_failures"] == len(seconds)
+
+
+def test_each_account_is_counted_on_its_own():
+    reviewer = AuthReviewer(reference=REF, zone=UTC)
+    for offset, user in enumerate(["alice", "bob", "alice", "bob"]):
+        reviewer.local_failure(REF - timedelta(minutes=30 - offset), "login", user, "/dev/tty2")
+    assert reviewer.report("test")["findings"] == []
+
+
+def test_more_wrong_passwords_within_the_hour_are_one_finding():
+    report, reviewer = local_failures([0, 30, 60, 90, 120, 150])
+    assert [f["rule_id"] for f in report["findings"]] == ["LOCAL_LOGIN_FAILURES"]
+    assert reviewer.stats["local_login_failures"] == 6
+
+
+def test_the_local_threshold_is_a_setting_and_at_least_two():
+    report, _ = local_failures([0, 60], settings=AuthReviewSettings(local_failure_threshold=2))
+    assert [f["rule_id"] for f in report["findings"]] == ["LOCAL_LOGIN_FAILURES"]
+    with pytest.raises(ValueError, match="at least 2"):
+        AuthReviewSettings(local_failure_threshold=1)
+
+
+def retried(*steps):
+    """A login program retrying on one PAM handle: its first refusal, then libpam's count of the rest."""
+    reviewer = AuthReviewer(None, reference=REF, zone=UTC)
+    when = REF - timedelta(hours=1)
+    for step in steps:
+        if step[0] == "handle":
+            program, pid, service, user = (*step[1:], "placeholder")[:4]
+            reviewer.local_handle(program, pid, user, service)
+            if service in LOCAL_LOGIN_SERVICES:
+                reviewer.local_failure(when, service, user, "/dev/tty1")
+        else:
+            program, pid, count, remote, user = (*step[1:], "placeholder")[:5]
+            reviewer.local_more_failures(when, program, pid, count, user, "/dev/tty1", remote=remote)
+    return reviewer.report("test"), reviewer
+
+
+def test_the_rest_of_one_handles_refusals_count_for_its_local_service():
+    report, reviewer = retried(("handle", "login", "41", "login"), ("more", "login", "41", 2, False))
+    assert reviewer.stats["local_login_failures"] == 3
+    [finding] = report["findings"]
+    assert (finding["rule_id"], finding["evidence"]["service"]) == ("LOCAL_LOGIN_FAILURES", "login")
+
+
+@pytest.mark.parametrize("more", [("more", "login", "42", 2, False), ("more", "sshd", "41", 2, False),
+                                  ("more", "login", "", 2, False), ("more", "login", "41", 2, True)],
+                         ids=["another-process", "another-program", "no-process-id", "from-another-machine"])
+def test_a_count_not_joined_to_a_local_refusal_is_not_counted(more):
+    report, reviewer = retried(("handle", "login", "41", "login"), more)
+    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+def test_each_accounts_count_on_one_handle_is_its_own():
+    """pam_unix counts each account's refusals on a handle apart, and libpam logs one count for each."""
+    report, reviewer = retried(("handle", "login", "41", "login", "first"),
+                               ("handle", "login", "41", "login", "second"),
+                               ("more", "login", "41", 2, False, "second"), ("more", "login", "41", 2, False, "first"))
+    assert reviewer.stats["local_login_failures"] == 6
+    assert sorted(f["subject"] for f in report["findings"]) == ["first", "second"]
+
+
+def test_a_count_for_an_account_the_process_never_refused_is_not_counted():
+    report, reviewer = retried(("handle", "login", "41", "login", "first"), ("more", "login", "41", 2, False, "second"))
+    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+def test_a_count_after_a_refusal_through_another_service_is_that_services():
+    """One wrong `login` password, then `sudo` retries for the same account in the same process: sudo's count is not
+    the login screen's."""
+    report, reviewer = retried(("handle", "login", "41", "login"), ("handle", "login", "41", "sudo"),
+                               ("more", "login", "41", 2, False))
+    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+def test_a_handles_count_is_taken_once():
+    _, reviewer = retried(("handle", "login", "41", "login"), ("more", "login", "41", 1, False),
+                          ("more", "login", "41", 1, False))
+    assert reviewer.stats["local_login_failures"] == 2

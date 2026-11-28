@@ -102,7 +102,7 @@ DERIVED_SOURCES = frozenset({'campaign'})
 # Auth-review findings about a real local account: the account is linked. Failed logins name what was tried, not an
 # account of this machine's, so they are not.
 AUTH_ACCOUNT_RULES = frozenset({'AUTH_SUCCESS_AFTER_FAILURES', 'SUDO_DENIED', 'SUDO_FAILURES', 'PRIVILEGE_GRANT',
-                                'ACCOUNT_CREATED'})
+                                'ACCOUNT_CREATED', 'LOCAL_LOGIN_FAILURES'})
 SYSTEM_PROGRAMS = frozenset({'/sbin/init', '/usr/sbin/init', '/lib/systemd/systemd', '/usr/lib/systemd/systemd',
                              '/usr/lib/systemd/systemd-journald', '/usr/lib/systemd/systemd-logind',
                              '/usr/sbin/sshd', '/usr/sbin/dbus-daemon', '/usr/bin/dbus-daemon'})
@@ -420,6 +420,14 @@ min_severity = "HIGH"
 # account is a real person's, so it is not locked here; change its password, then `megalodon enforce undo ID`.
 actions = ["collect_evidence", "block_address", "notify"]
 block_minutes = 60
+
+[[response.playbook]]
+name = "login-screen-guessing"
+rules = ["LOCAL_LOGIN_FAILURES"]
+min_severity = "MEDIUM"
+# Wrong passwords typed again and again at this machine's own login screen or console: someone at the keyboard, or
+# you. There is no address to block and the account is a real person's: only tell the owner.
+actions = ["notify"]
 
 [[response.playbook]]
 name = "attacker-at-the-door"
