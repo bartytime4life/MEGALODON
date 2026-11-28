@@ -9,7 +9,8 @@ ISO-8601 high-precision form. Recognized events:
   and ``Accepted <method> for U from IP``;
 * sudo ``N incorrect password attempts`` and ``user NOT in sudoers``;
 * PAM's ``pam_unix(SERVICE:auth): authentication failure`` at this machine's own login screen or text console
-  (``gdm-password``, ``login``, ``lightdm``, ``sddm``), with no remote host;
+  (``gdm-password``, ``login``, ``lightdm``, ``sddm``), with no remote host, and libpam's
+  ``PAM N more authentication failures`` from the same process when a login program retries on one PAM handle;
 * ``useradd`` new accounts, and ``usermod``/``gpasswd`` additions to
   privileged groups (sudo, wheel, admin, root and root-equivalent groups).
 
@@ -91,6 +92,9 @@ _INVALID = re.compile(r"Invalid user (?P<user>\S*) from (?P<ip>[0-9A-Fa-f:.]+)(?
 _ACCEPTED = re.compile(
     r"Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+")
 _PAM_AUTH_FAILURE = re.compile(r"pam_unix\((?P<service>[\w.\-]{1,64}):auth\): authentication failure;(?P<fields>.*)$")
+# libpam's count of the refusals after the first on one handle, logged when the handle ends: it names no service, so
+# it is joined to the process's own `pam_unix(SERVICE:auth)` line.
+_PAM_MORE = re.compile(r"^PAM (?P<count>\d{1,4}) more authentication failures?;(?P<fields>.*)$")
 _PAM_FIELD = re.compile(r"(?:^|\s)(?P<name>tty|rhost|user)=(?P<value>\S*)")
 _SUDO_WRONG = re.compile(r"^\s*(?P<user>\S+) : (?:(?P<n>\d+) )?incorrect password attempts?")
 _SUDO_DENIED = re.compile(r"^\s*(?P<user>\S+) : (?:user )?NOT in sudoers")
@@ -223,6 +227,7 @@ class AuthReviewer:
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
+        self.pam_handles: OrderedDict[tuple[str, str], str] = OrderedDict()   # (program, pid) -> local service
         self.pending_invalid: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
         # Retained findings are bounded for display; totals and attacker sources
@@ -268,8 +273,8 @@ class AuthReviewer:
         self.last = when
         program = match["prog"].rsplit("/", 1)[-1].rstrip("]")
         message, pid = match["msg"], match["pid"] or ""
-        if "pam_unix(" in message:
-            self._pam(when, message)
+        if "pam_unix(" in message or message.startswith("PAM "):
+            self._pam(when, program, pid, message)
         if program.startswith("sshd"):
             self._sshd(when, pid, message)
         elif program == "sudo":
@@ -422,24 +427,52 @@ class AuthReviewer:
                         "window_seconds": settings.sudo_window_seconds})
 
     # ------------------------------------------------------------ local login
-    def _pam(self, when: datetime, message: str) -> None:
+    def _pam(self, when: datetime, program: str, pid: str, message: str) -> None:
         found = _PAM_AUTH_FAILURE.search(message)
-        if not found or found["service"] not in LOCAL_LOGIN_SERVICES:
+        more = None if found else _PAM_MORE.match(message)
+        if not (found or more):
             return
-        fields = {m["name"]: m["value"] for m in _PAM_FIELD.finditer(found["fields"])}
-        if fields.get("rhost"):
-            return                          # from another machine: not this machine's own screen or console
-        self.local_failure(when, found["service"], _clean_user(fields.get("user") or "(unknown)"),
-                           _clean_user(fields.get("tty") or "(none)"))
+        fields = {m["name"]: m["value"] for m in _PAM_FIELD.finditer((found or more)["fields"])}
+        remote = bool(fields.get("rhost"))  # from another machine: not this machine's own screen or console
+        user = _clean_user(fields.get("user") or "(unknown)")
+        tty = _clean_user(fields.get("tty") or "(none)")
+        if more:
+            self.local_more_failures(when, program, pid, int(more["count"]), user, tty, remote=remote)
+            return
+        if found["service"] not in LOCAL_LOGIN_SERVICES:
+            return
+        self.local_handle(program, pid, found["service"])
+        if not remote:
+            self.local_failure(when, found["service"], user, tty)
 
-    def local_failure(self, when: datetime, service: str, user: str, tty: str) -> None:
-        """One wrong password at this machine's own login screen or console. One is a typo; several in a short time
+    def local_handle(self, program: str, pid: str, service: str) -> None:
+        """A local login service's process refused a password: its later `PAM N more` count is that service's."""
+        if not pid:
+            return
+        self.pam_handles.pop((program, pid), None)
+        self.pam_handles[(program, pid)] = service
+        while len(self.pam_handles) > MAX_TRACKED_KEYS:
+            self.pam_handles.popitem(last=False)
+
+    def local_more_failures(self, when: datetime, program: str, pid: str, count: int, user: str, tty: str, *,
+                            remote: bool) -> None:
+        """libpam's count of refusals after the first on one handle (a login program retrying): counted for the
+        local service the same process last refused for, unless the handle was another machine's."""
+        service = self.pam_handles.pop((program, pid), None) if pid else None
+        if service is None or remote or count < 1:
+            return
+        self.local_failure(when, service, user, tty, attempts=count)
+
+    def local_failure(self, when: datetime, service: str, user: str, tty: str, attempts: int = 1) -> None:
+        """Wrong passwords at this machine's own login screen or console. One is a typo; several in a short time
         are someone trying passwords at the keyboard."""
-        self.stats["local_login_failures"] += 1
+        attempts = min(max(int(attempts), 1), 100)
+        self.stats["local_login_failures"] += attempts
         settings = self.settings
         window = self.local.pop(user, None) or deque()
         self.local[user] = window
-        window.append(when)
+        for _ in range(attempts):
+            window.append(when)
         cutoff = when - timedelta(seconds=settings.local_window_seconds)
         while window and window[0] < cutoff:
             window.popleft()

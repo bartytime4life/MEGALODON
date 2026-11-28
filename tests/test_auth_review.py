@@ -264,3 +264,38 @@ def test_the_local_threshold_is_a_setting_and_at_least_two():
     assert [f["rule_id"] for f in report["findings"]] == ["LOCAL_LOGIN_FAILURES"]
     with pytest.raises(ValueError, match="at least 2"):
         AuthReviewSettings(local_failure_threshold=1)
+
+
+def retried(*steps):
+    """A login program retrying on one PAM handle: its first refusal, then libpam's count of the rest."""
+    reviewer = AuthReviewer(None, reference=REF, zone=UTC)
+    when = REF - timedelta(hours=1)
+    for step in steps:
+        if step[0] == "handle":
+            reviewer.local_handle(*step[1:])
+            reviewer.local_failure(when, step[3], "placeholder", "/dev/tty1")
+        else:
+            program, pid, count, remote = step[1:]
+            reviewer.local_more_failures(when, program, pid, count, "placeholder", "/dev/tty1", remote=remote)
+    return reviewer.report("test"), reviewer
+
+
+def test_the_rest_of_one_handles_refusals_count_for_its_local_service():
+    report, reviewer = retried(("handle", "login", "41", "login"), ("more", "login", "41", 2, False))
+    assert reviewer.stats["local_login_failures"] == 3
+    [finding] = report["findings"]
+    assert (finding["rule_id"], finding["evidence"]["service"]) == ("LOCAL_LOGIN_FAILURES", "login")
+
+
+@pytest.mark.parametrize("more", [("more", "login", "42", 2, False), ("more", "sshd", "41", 2, False),
+                                  ("more", "login", "", 2, False), ("more", "login", "41", 2, True)],
+                         ids=["another-process", "another-program", "no-process-id", "from-another-machine"])
+def test_a_count_not_joined_to_a_local_refusal_is_not_counted(more):
+    report, reviewer = retried(("handle", "login", "41", "login"), more)
+    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+def test_a_handles_count_is_taken_once():
+    _, reviewer = retried(("handle", "login", "41", "login"), ("more", "login", "41", 1, False),
+                          ("more", "login", "41", 1, False))
+    assert reviewer.stats["local_login_failures"] == 2

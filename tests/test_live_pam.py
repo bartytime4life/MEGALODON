@@ -4,8 +4,10 @@ root on a machine where journald runs, with libpam and the `login` and `sudo` PA
 The test asks the real PAM library to check passwords made up here for `nobody`, an account no one can log in to:
 three times as the `login` service (a text console; GDM's `gdm-password` behaves the same), three times as `login`
 from a documentation address (192.0.2.10, so not this machine's own screen) and three times as `sudo`. pam_unix
-writes its own `authentication failure` line for each to the journal, where it stays like any logged line; this
-run's lines carry a terminal name of its own. Nothing is logged in, no account or password changes, and nothing is
+writes its own `authentication failure` line for each to the journal, where it stays like any logged line. Then three
+times on one handle, as `login` retries, locally and from that address: pam_unix logs the first refusal, and libpam
+the rest as `PAM 2 more authentication failures` when the handle ends. Each run's lines carry terminal names of its
+own. Nothing is logged in, no account or password changes, and nothing is
 sent off this machine.
 """
 from __future__ import annotations
@@ -63,8 +65,8 @@ class _Conversation(Structure):
     _fields_ = [("conv", _CONVERSE), ("appdata_ptr", c_void_p)]
 
 
-def _wrong_password(service, tty, rhost=None):
-    """One PAM check of `nobody` with a password made up here; PAM's own result (never success)."""
+def _wrong_password(service, tty, rhost=None, tries=1):
+    """PAM checks of `nobody` on one handle with a password made up here; PAM's own results (never success)."""
     libc = ctypes.CDLL(ctypes.util.find_library("c"))
     libc.calloc.restype = c_void_p
     libc.strdup.restype, libc.strdup.argtypes = c_void_p, [c_char_p]
@@ -90,26 +92,40 @@ def _wrong_password(service, tty, rhost=None):
     if rhost:
         pam.pam_set_item(handle, PAM_RHOST, cast(rhost_item, c_void_p))
     pam.pam_set_item(handle, PAM_FAIL_DELAY, cast(no_pause, c_void_p))
-    result = pam.pam_authenticate(handle, 0)
-    pam.pam_end(handle, result)
-    return result
+    results = [pam.pam_authenticate(handle, 0) for _ in range(tries)]
+    pam.pam_end(handle, results[-1])
+    return results
 
 
 @pytest.fixture(scope="module")
 def tried():
     tty = f"/dev/megalodon-{secrets.token_hex(4)}"           # this run's lines, whatever else the journal holds
     start = datetime.now(timezone.utc)
-    results = [_wrong_password("login", tty) for _ in range(3)]
-    results += [_wrong_password("login", tty, REMOTE) for _ in range(3)]
-    results += [_wrong_password("sudo", tty) for _ in range(3)]
+    results = [r for _ in range(3) for r in _wrong_password("login", tty)]
+    results += [r for _ in range(3) for r in _wrong_password("login", tty, REMOTE)]
+    results += [r for _ in range(3) for r in _wrong_password("sudo", tty)]
+    return dict(tty=tty, results=results, lines=_logged(start, tty, 9))
+
+
+@pytest.fixture(scope="module")
+def retried():
+    """Three tries on one handle, as `login` retries: here, and from another machine (on terminals of its own)."""
+    here, there = (f"/dev/megalodon-{secrets.token_hex(4)}" for _ in range(2))
+    start = datetime.now(timezone.utc)
+    results = _wrong_password("login", here, tries=3) + _wrong_password("login", there, REMOTE, tries=3)
+    lines = _logged(start, here, 2) + _logged(start, there, 2)
+    return dict(here=here, there=there, results=results, lines=lines)
+
+
+def _logged(start, tty, count):
     lines = []
     for _ in range(50):                                       # journald writes them a moment later
         lines = [line for line in auth_review.read_journal(start - timedelta(seconds=2), [])
                  if tty.encode() in line and b"authentication failure" in line]
-        if len(lines) >= 9:
+        if len(lines) >= count:
             break
         time.sleep(0.2)
-    return dict(tty=tty, results=results, lines=lines)
+    return lines
 
 
 def _kept(lines, *parts):
@@ -137,6 +153,24 @@ def test_three_at_this_machines_own_console_are_local_login_failures(tried):
 @pytest.mark.parametrize("part", [f"rhost={REMOTE}".encode(), b"pam_unix(sudo:auth)"], ids=["remote", "sudo"])
 def test_from_another_machine_or_through_sudo_they_are_not(tried, part):
     report, reviewer = auth_review.review(_kept(tried["lines"], part), source="journal")
+    assert reviewer.stats["local_login_failures"] == 0 and report["findings"] == []
+
+
+def test_retries_on_one_handle_are_counted_from_libpams_own_count(retried):
+    assert all(result != 0 for result in retried["results"]) and len(retried["results"]) == 6
+    here = _kept(retried["lines"], retried["here"].encode())
+    assert len(here) == 2 and len(_kept(here, b"PAM 2 more authentication failures")) == 1
+    report, reviewer = auth_review.review(here, source="journal")
+    assert reviewer.stats["local_login_failures"] == 3, "the first refusal and libpam's count of the other two"
+    [finding] = report["findings"]
+    assert (finding["rule_id"], finding["evidence"]["service"], finding["evidence"]["tty"]) == (
+        "LOCAL_LOGIN_FAILURES", "login", retried["here"])
+
+
+def test_retries_from_another_machine_on_one_handle_are_not(retried):
+    there = _kept(retried["lines"], retried["there"].encode())
+    assert len(there) == 2 and len(_kept(there, f"rhost={REMOTE}".encode())) == 2
+    report, reviewer = auth_review.review(there, source="journal")
     assert reviewer.stats["local_login_failures"] == 0 and report["findings"] == []
 
 
