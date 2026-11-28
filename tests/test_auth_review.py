@@ -203,3 +203,18 @@ def test_finding_cap_never_hides_a_later_attack():
     stamps = [f["observed_at"] for f in report["findings"]]
     assert stamps == sorted(stamps), "retained findings stay chronological"
     assert reviewer.attacker_sources() == [(ATTACKER, "auth-review AUTH_FAILURE_BURST")]
+
+
+@pytest.mark.parametrize("program", ["gdm-password]", "gdm-launch-environment]"])
+def test_a_program_name_with_a_stray_bracket_is_read(program):
+    """GDM logs under a name ending in `]`; its lines are read, not skipped as another format."""
+    lines = [f"2026-11-17T22:40:00.123456-06:00 web {program}: placeholder",
+             f"Nov 17 22:41:00 web {program}: placeholder"]
+    report, reviewer = run(lines)
+    assert (reviewer.stats["lines"], reviewer.stats["unrecognized_lines"]) == (2, 0)
+    assert report["findings"] == []
+
+
+def test_a_line_without_a_header_is_still_unrecognized():
+    _, reviewer = run(["placeholder without a header", "web gdm-password]: placeholder"])
+    assert (reviewer.stats["lines"], reviewer.stats["unrecognized_lines"]) == (2, 2)

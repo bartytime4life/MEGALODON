@@ -74,6 +74,36 @@ descriptions say; their merged trees were not compared here with a tree tested b
 | [#935](https://github.com/bartytime4life/MEGALODON/pull/935) ([`a0db475`](https://github.com/bartytime4life/MEGALODON/commit/a0db475f06d59f0931a366bb286e837538df6e7b)) | Per its description: a HUD AI cancellation is bound to the request it was made for, so a late one cannot abort a newer request. [AI control plane](ai-control-plane.md) |
 | [#936](https://github.com/bartytime4life/MEGALODON/pull/936) ([`2040ecb`](https://github.com/bartytime4life/MEGALODON/commit/2040ecb1d530bdc4dc2f2b0f67731420b4115e38)) | Per its description: two native test fixtures keep the copied `sleep` program's name, so multicall implementations run them. |
 
+### Live checks run on the owner's machine
+
+OBSERVED by the owner on 2026-11-28, at
+[`bb343e4`](https://github.com/bartytime4life/MEGALODON/commit/bb343e4a34fbf7e44b3114353fdc7e95db0bd603), on Ubuntu
+26.04.1 LTS with systemd 259, nginx 1.28.3 and OpenSSH 10.2p1: the three opt-in live checks passed as root. They are
+the journal (3 tests, [#929](https://github.com/bartytime4life/MEGALODON/pull/929)), nginx with the reverse proxy (8,
+[#930](https://github.com/bartytime4life/MEGALODON/pull/930),
+[#937](https://github.com/bartytime4life/MEGALODON/pull/937)) and sshd with the lure and the guessed login (9,
+[#931](https://github.com/bartytime4life/MEGALODON/pull/931),
+[#932](https://github.com/bartytime4life/MEGALODON/pull/932)). This lifts the limit #929 and #931 name, a journald
+started by hand, and shows the checks on newer versions than those tried before (nginx 1.24, OpenSSH 9.6).
+
+The same day, `auth-review --input /var/log/auth.log` read the machine's own rsyslog log: 1,460 lines over six days,
+with no invalid or out-of-order timestamps, in the high-precision format (`2026-11-28T10:59:56.382922-06:00`),
+including the newer `sshd-session` program name. Its one CRITICAL finding, `AUTH_SUCCESS_AFTER_FAILURES`, was the sshd
+check's own guessed login, from its loopback address. The other failures were the lure check's refused login and this
+machine's own address. 28 lines were skipped as another format; checked later, every skipped line (37 by then) was
+GDM's, the login screen, which logs under a name ending in a stray `]` (`gdm-password]`). auth-review now reads them.
+Among them was a wrong password typed at the login screen, which no auth-review rule reports yet. This shows rsyslog's
+log read by auth-review, not decided by the response engine with `auth_log` set to the file.
+
+The full suite then ran there as an ordinary desktop user, with Python 3.14.4, pip 26.3 and pyenv's Python 3.10 first
+on `PATH`. At `bb343e4` it had 12 failures and 1 error that CI never shows: 7 from `/tmp` filling up during the run,
+and 5 from tests that only held on CI's machine and a capability gate that refused an ordinary desktop session.
+[#939](https://github.com/bartytime4life/MEGALODON/pull/939) fixed the 5. At
+[`6f423fc`](https://github.com/bartytime4life/MEGALODON/commit/6f423fc7fe1366aaca430838a2198a4bf8e64559), 9,848
+passed, 68 were skipped and none failed.
+
+Not run there: Apache, requests from another machine, and TLS.
+
 ### Local audit evidence
 
 - **VERIFIED** the repository static audit and Python compilation, CLI and
