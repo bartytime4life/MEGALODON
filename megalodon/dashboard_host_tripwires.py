@@ -52,7 +52,7 @@ function validHostTripwires(p) {
   const authFinding=f=>keys(f,['rule_id','severity','observed_at','subject','message','attack'])&&Object.hasOwn(authRules,f.rule_id)
     &&f.severity===authRules[f.rule_id]&&iso(f.observed_at)&&text(f.subject,128)&&text(f.message,512)
     &&Array.isArray(f.attack)&&JSON.stringify(f.attack)===JSON.stringify(attack[f.rule_id]);
-  const observedKeys=['failed_logins','successful_logins','sudo_failures','sudo_denied','accounts_created','privilege_grants'];
+  const observedKeys=['failed_logins','successful_logins','sudo_failures','local_login_failures','sudo_denied','accounts_created','privilege_grants'];
   const severities=['CRITICAL','HIGH','MEDIUM','LOW'];
   const source=s=>keys(s,['source','failures'])&&typeof s.source==='string'&&/^[0-9a-f:.]{2,45}$/i.test(s.source)&&count(s.failures)&&s.failures>0;
   const auth=a=>{
@@ -112,7 +112,7 @@ function renderHostTripwires(panel, payload) {
   }else{
     const span=a.window.start?`${time(a.window.start)} → ${time(a.window.end)}`:'no recognized entries';
     const o=a.observed;
-    as.append(node('p',`${a.source} · ${span} · ${o.failed_logins} failed and ${o.successful_logins} successful SSH logins · ${o.sudo_failures} wrong sudo passwords · ${a.findings_total} findings${a.truncated?' (truncated)':''}.`));
+    as.append(node('p',`${a.source} · ${span} · ${o.failed_logins} failed and ${o.successful_logins} successful SSH logins · ${o.sudo_failures} wrong sudo passwords · ${o.local_login_failures} wrong passwords at the login screen · ${a.findings_total} findings${a.truncated?' (truncated)':''}.`));
     if(!a.findings_total)as.append(node('p','No login findings in this log.'));
     for(const f of a.findings)as.append(finding(f.severity,`${authLabels[f.rule_id]} · ${f.subject}`,
       [['Detail',f.message],['Observed',time(f.observed_at)],['ATT&CK technique',f.attack.join(', ')]],JSON.stringify(['auth',f.rule_id,f.subject,f.observed_at])));
