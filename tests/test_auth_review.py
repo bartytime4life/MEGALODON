@@ -272,11 +272,12 @@ def retried(*steps):
     when = REF - timedelta(hours=1)
     for step in steps:
         if step[0] == "handle":
-            reviewer.local_handle(*step[1:])
-            reviewer.local_failure(when, step[3], "placeholder", "/dev/tty1")
+            program, pid, service, user = (*step[1:], "placeholder")[:4]
+            reviewer.local_handle(program, pid, user, service)
+            reviewer.local_failure(when, service, user, "/dev/tty1")
         else:
-            program, pid, count, remote = step[1:]
-            reviewer.local_more_failures(when, program, pid, count, "placeholder", "/dev/tty1", remote=remote)
+            program, pid, count, remote, user = (*step[1:], "placeholder")[:5]
+            reviewer.local_more_failures(when, program, pid, count, user, "/dev/tty1", remote=remote)
     return reviewer.report("test"), reviewer
 
 
@@ -292,6 +293,20 @@ def test_the_rest_of_one_handles_refusals_count_for_its_local_service():
                          ids=["another-process", "another-program", "no-process-id", "from-another-machine"])
 def test_a_count_not_joined_to_a_local_refusal_is_not_counted(more):
     report, reviewer = retried(("handle", "login", "41", "login"), more)
+    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+def test_each_accounts_count_on_one_handle_is_its_own():
+    """pam_unix counts each account's refusals on a handle apart, and libpam logs one count for each."""
+    report, reviewer = retried(("handle", "login", "41", "login", "first"),
+                               ("handle", "login", "41", "login", "second"),
+                               ("more", "login", "41", 2, False, "second"), ("more", "login", "41", 2, False, "first"))
+    assert reviewer.stats["local_login_failures"] == 6
+    assert sorted(f["subject"] for f in report["findings"]) == ["first", "second"]
+
+
+def test_a_count_for_an_account_the_process_never_refused_is_not_counted():
+    report, reviewer = retried(("handle", "login", "41", "login", "first"), ("more", "login", "41", 2, False, "second"))
     assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
 
 

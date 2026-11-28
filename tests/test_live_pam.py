@@ -6,8 +6,9 @@ three times as the `login` service (a text console; GDM's `gdm-password` behaves
 from a documentation address (192.0.2.10, so not this machine's own screen) and three times as `sudo`. pam_unix
 writes its own `authentication failure` line for each to the journal, where it stays like any logged line. Then three
 times on one handle, as `login` retries, locally and from that address: pam_unix logs the first refusal, and libpam
-the rest as `PAM 2 more authentication failures` when the handle ends. Each run's lines carry terminal names of its
-own. Nothing is logged in, no account or password changes, and nothing is
+the rest as `PAM 2 more authentication failures` when the handle ends; and three times each for `nobody` and `daemon`
+(another account no one can log in to) on one handle, which pam_unix counts apart. Each run's lines carry terminal
+names of its own. Nothing is logged in, no account or password changes, and nothing is
 sent off this machine.
 """
 from __future__ import annotations
@@ -46,7 +47,7 @@ pytestmark = pytest.mark.skipif(
            "libpam, the login and sudo PAM services and the nobody account")
 
 REMOTE = "192.0.2.10"            # a documentation address: a login said to come from another machine
-PAM_TTY, PAM_RHOST, PAM_FAIL_DELAY = 3, 4, 10
+PAM_USER, PAM_TTY, PAM_RHOST, PAM_FAIL_DELAY = 2, 3, 4, 10
 
 
 class _Message(Structure):
@@ -65,8 +66,9 @@ class _Conversation(Structure):
     _fields_ = [("conv", _CONVERSE), ("appdata_ptr", c_void_p)]
 
 
-def _wrong_password(service, tty, rhost=None, tries=1):
-    """PAM checks of `nobody` on one handle with a password made up here; PAM's own results (never success)."""
+def _wrong_password(service, tty, rhost=None, tries=1, then=None):
+    """PAM checks of `nobody` on one handle with a password made up here, then as much for the account `then`; PAM's
+    own results (never success)."""
     libc = ctypes.CDLL(ctypes.util.find_library("c"))
     libc.calloc.restype = c_void_p
     libc.strdup.restype, libc.strdup.argtypes = c_void_p, [c_char_p]
@@ -93,6 +95,10 @@ def _wrong_password(service, tty, rhost=None, tries=1):
         pam.pam_set_item(handle, PAM_RHOST, cast(rhost_item, c_void_p))
     pam.pam_set_item(handle, PAM_FAIL_DELAY, cast(no_pause, c_void_p))
     results = [pam.pam_authenticate(handle, 0) for _ in range(tries)]
+    if then:
+        then_item = c_char_p(then.encode())
+        pam.pam_set_item(handle, PAM_USER, cast(then_item, c_void_p))
+        results += [pam.pam_authenticate(handle, 0) for _ in range(tries)]
     pam.pam_end(handle, results[-1])
     return results
 
@@ -172,6 +178,22 @@ def test_retries_from_another_machine_on_one_handle_are_not(retried):
     assert len(there) == 2 and len(_kept(there, f"rhost={REMOTE}".encode())) == 2
     report, reviewer = auth_review.review(there, source="journal")
     assert reviewer.stats["local_login_failures"] == 0 and report["findings"] == []
+
+
+def test_each_accounts_retries_on_one_handle_count_for_that_account():
+    try:
+        pwd.getpwnam("daemon")
+    except KeyError:
+        pytest.skip("no daemon account here")
+    tty = f"/dev/megalodon-{secrets.token_hex(4)}"
+    start = datetime.now(timezone.utc)
+    results = _wrong_password("login", tty, tries=3, then="daemon")
+    lines = _logged(start, tty, 4)
+    assert all(result != 0 for result in results) and len(results) == 6
+    assert len(_kept(lines, b"PAM 2 more authentication failures")) == 2, "one count for each account"
+    report, reviewer = auth_review.review(lines, source="journal")
+    assert reviewer.stats["local_login_failures"] == 6
+    assert sorted(f["subject"] for f in report["findings"]) == ["daemon", "nobody"]
 
 
 def test_the_response_engine_decides_it_from_an_auth_log_file_and_only_notifies(tried, tmp_path):
