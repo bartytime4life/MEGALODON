@@ -69,12 +69,13 @@ ATTACK = {
 
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
+# A program name may end in a stray `]`: GDM logs as `gdm-password]` and `gdm-launch-environment]`.
 _CLASSIC = re.compile(
     r"(?P<mon>[A-Z][a-z]{2}) {1,2}(?P<day>\d{1,2}) (?P<time>\d{2}:\d{2}:\d{2}) "
-    r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
+    r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
 _ISO = re.compile(
     r"(?P<stamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})) "
-    r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
+    r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
 _FAILED = re.compile(
     r"Failed (?P<method>[\w/-]+) for (?P<invalid>invalid user )?(?P<user>\S*) "
     r"from (?P<ip>[0-9A-Fa-f:.]+) port \d+")
@@ -252,7 +253,7 @@ class AuthReviewer:
             when = self.last
         self.first = self.first or when
         self.last = when
-        program = match["prog"].rsplit("/", 1)[-1]
+        program = match["prog"].rsplit("/", 1)[-1].rstrip("]")
         message, pid = match["msg"], match["pid"] or ""
         if program.startswith("sshd"):
             self._sshd(when, pid, message)

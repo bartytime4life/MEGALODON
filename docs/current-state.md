@@ -90,8 +90,10 @@ The same day, `auth-review --input /var/log/auth.log` read the machine's own rsy
 with no invalid or out-of-order timestamps, in the high-precision format (`2026-11-28T10:59:56.382922-06:00`),
 including the newer `sshd-session` program name. Its one CRITICAL finding, `AUTH_SUCCESS_AFTER_FAILURES`, was the sshd
 check's own guessed login, from its loopback address. The other failures were the lure check's refused login and this
-machine's own address. 28 lines were in formats auth-review does not read; what they hold was not examined. This shows
-rsyslog's log read by auth-review, not decided by the response engine with `auth_log` set to the file.
+machine's own address. 28 lines were skipped as another format; checked later, every skipped line (37 by then) was
+GDM's, the login screen, which logs under a name ending in a stray `]` (`gdm-password]`). auth-review now reads them.
+Among them was a wrong password typed at the login screen, which no auth-review rule reports yet. This shows rsyslog's
+log read by auth-review, not decided by the response engine with `auth_log` set to the file.
 
 The full suite then ran there as an ordinary desktop user, with Python 3.14.4, pip 26.3 and pyenv's Python 3.10 first
 on `PATH`. At `bb343e4` it had 12 failures and 1 error that CI never shows: 7 from `/tmp` filling up during the run,
