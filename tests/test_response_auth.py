@@ -230,3 +230,16 @@ def test_one_account_joining_two_groups_at_once_is_two_findings():
     signals, cursor = re_.auth_signals(dict(findings=seen))
     assert len({s.key for s in signals}) == 2 and all(s.entities["account"] == {"alice"} for s in signals)
     assert re_.auth_signals(dict(findings=seen), cursor)[0] == []
+
+
+def test_wrong_passwords_at_the_login_screen_only_notify(paths, monkeypatch):
+    reviewed(monkeypatch, [finding("LOCAL_LOGIN_FAILURES", 0, subject="placeholder", user="placeholder",
+                                   service="gdm-password", tty="/dev/tty1", threshold=3, window_seconds=600)])
+    run(paths)
+    [decision] = ledger(paths)
+    assert decision["playbook"] == "login-screen-guessing"
+    assert [(a["action"], a["target"]) for a in decision["actions"]] == [("notify", None)], (
+        "nothing to block, and the account is a real person's")
+    [signal] = re_.auth_signals(dict(findings=[finding("LOCAL_LOGIN_FAILURES", 0, subject="placeholder",
+                                                       user="placeholder")]))[0]
+    assert {k: sorted(v) for k, v in signal.entities.items() if v} == {"account": ["placeholder"]}

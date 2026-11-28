@@ -119,6 +119,13 @@ wrong passwords for `nobody`, then logs in as `nobody` with a throwaway key that
 does nothing, and no account, password or key of this machine is used or changed. sshd's lines about these tries stay
 in the journal; sshd is stopped and the folders removed after.
 
+To check wrong passwords at the login screen, run `MEGALODON_TEST_LIVE_PAM=1 python -m pytest tests/test_live_pam.py`
+as root where journald runs. It asks the system's own PAM library to check made-up passwords for `nobody`, an account
+no one can log in to: three as the `login` service, three as `login` from another address, three as `sudo`. pam_unix
+logs each to the journal, and the check requires that only the first three are `LOCAL_LOGIN_FAILURES`, decided by the
+response engine from an auth log file, which only notifies. Nothing is logged in and no account changes; pam_unix's
+lines stay in the journal.
+
 **Keep lures out of folders your own AI assistants work in.** A coding assistant or chat agent reading your files
 would follow the note too. Plant lures in decoy folders that only an intruder has reason to read: a fake backup
 share, a web root's old admin folder, a home directory no one uses.
@@ -184,6 +191,7 @@ line, and checks that the first two are read, in this format and in UTC, and the
 | `SUDO_DENIED` | HIGH | A user who is not in sudoers tried sudo |
 | `PRIVILEGE_GRANT` | HIGH | An account joined `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` |
 | `SUDO_FAILURES` | MEDIUM | ≥ 3 wrong sudo passwords by one user within 10 minutes |
+| `LOCAL_LOGIN_FAILURES` | MEDIUM | ≥ 3 wrong passwords for one account at this machine's own login screen or text console (`gdm-password`, `login`, `lightdm`, `sddm`, none from another host) within 10 minutes; the response engine only notifies |
 | `ACCOUNT_CREATED` | MEDIUM | A new local account appeared |
 
 `AUTH_SUCCESS_AFTER_FAILURES` is the signal to act on first: a guessed

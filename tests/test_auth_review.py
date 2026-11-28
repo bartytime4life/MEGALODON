@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 
 import pytest
 
 from megalodon.auth_review import (
-    AuthReviewSettings, MAX_LINE_BYTES, read_lines, review,
+    AuthReviewer, AuthReviewSettings, MAX_LINE_BYTES, read_lines, review,
 )
 from megalodon.validation import ValidationError
 
@@ -218,3 +218,49 @@ def test_a_program_name_with_a_stray_bracket_is_read(program):
 def test_a_line_without_a_header_is_still_unrecognized():
     _, reviewer = run(["placeholder without a header", "web gdm-password]: placeholder"])
     assert (reviewer.stats["lines"], reviewer.stats["unrecognized_lines"]) == (2, 2)
+
+
+# ------------------------------------------------- wrong passwords at the login screen
+# Fed as values: a real login screen's lines are read in tests/test_live_pam.py, from PAM itself.
+
+def local_failures(seconds, user="placeholder", service="gdm-password", settings=None):
+    reviewer = AuthReviewer(settings, reference=REF, zone=UTC)
+    for offset in seconds:
+        reviewer.local_failure(REF - timedelta(hours=1) + timedelta(seconds=offset), service, user, "/dev/tty1")
+    return reviewer.report("test"), reviewer
+
+
+def test_three_wrong_passwords_at_the_login_screen_within_ten_minutes_are_reported():
+    report, reviewer = local_failures([0, 60, 120])
+    [finding] = report["findings"]
+    assert (finding["rule_id"], finding["severity"], finding["subject"]) == (
+        "LOCAL_LOGIN_FAILURES", "MEDIUM", "placeholder")
+    assert finding["evidence"] == {"user": "placeholder", "service": "gdm-password", "tty": "/dev/tty1",
+                                   "threshold": 3, "window_seconds": 600}
+    assert report["observed"]["local_login_failures"] == 3
+
+
+@pytest.mark.parametrize("seconds", [[0, 60], [0, 400, 800]], ids=["two", "three-over-thirteen-minutes"])
+def test_fewer_or_slower_wrong_passwords_are_not_reported(seconds):
+    report, reviewer = local_failures(seconds)
+    assert report["findings"] == [] and reviewer.stats["local_login_failures"] == len(seconds)
+
+
+def test_each_account_is_counted_on_its_own():
+    reviewer = AuthReviewer(reference=REF, zone=UTC)
+    for offset, user in enumerate(["alice", "bob", "alice", "bob"]):
+        reviewer.local_failure(REF - timedelta(minutes=30 - offset), "login", user, "/dev/tty2")
+    assert reviewer.report("test")["findings"] == []
+
+
+def test_more_wrong_passwords_within_the_hour_are_one_finding():
+    report, reviewer = local_failures([0, 30, 60, 90, 120, 150])
+    assert [f["rule_id"] for f in report["findings"]] == ["LOCAL_LOGIN_FAILURES"]
+    assert reviewer.stats["local_login_failures"] == 6
+
+
+def test_the_local_threshold_is_a_setting_and_at_least_two():
+    report, _ = local_failures([0, 60], settings=AuthReviewSettings(local_failure_threshold=2))
+    assert [f["rule_id"] for f in report["findings"]] == ["LOCAL_LOGIN_FAILURES"]
+    with pytest.raises(ValueError, match="at least 2"):
+        AuthReviewSettings(local_failure_threshold=1)

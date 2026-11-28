@@ -104,7 +104,7 @@ function renderHostTripwires(panel, payload) {
   const a=payload.auth,as=document.createElement('section');as.append(node('h6','Login review'));
   const authLabels={AUTH_SUCCESS_AFTER_FAILURES:'Login succeeded after failures',AUTH_FAILURE_BURST:'Failed login burst',
     PASSWORD_SPRAY:'Password spraying',SUDO_DENIED:'Sudo by a non-sudoer',PRIVILEGE_GRANT:'Privileged group granted',
-    SUDO_FAILURES:'Repeated wrong sudo passwords',ACCOUNT_CREATED:'New local account'};
+    SUDO_FAILURES:'Repeated wrong sudo passwords',LOCAL_LOGIN_FAILURES:'Repeated wrong passwords at the login screen',ACCOUNT_CREATED:'New local account'};
   if(a.state==='not_found'){
     as.append(node('p',`No system auth log was found (checked ${a.checked.join(', ')}). Use megalodon auth-review with journalctl output instead.`));
   }else if(a.state==='unreadable'){
