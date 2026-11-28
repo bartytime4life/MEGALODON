@@ -266,19 +266,21 @@ def test_the_local_threshold_is_a_setting_and_at_least_two():
         AuthReviewSettings(local_failure_threshold=1)
 
 
-def retried(*steps):
-    """A login program retrying on one PAM handle: its first refusal, then libpam's count of the rest."""
-    reviewer = AuthReviewer(None, reference=REF, zone=UTC)
+def retried(*steps, settings=None, span=0):
+    """A login program retrying on one PAM handle: its first refusal, then libpam's count of the rest `span` seconds
+    later, when the handle ends."""
+    reviewer = AuthReviewer(settings, reference=REF, zone=UTC)
     when = REF - timedelta(hours=1)
     for step in steps:
         if step[0] == "handle":
             program, pid, service, user = (*step[1:], "placeholder")[:4]
-            reviewer.local_handle(program, pid, user, service)
+            reviewer.local_handle(when, program, pid, user, service)
             if service in LOCAL_LOGIN_SERVICES:
                 reviewer.local_failure(when, service, user, "/dev/tty1")
         else:
             program, pid, count, remote, user = (*step[1:], "placeholder")[:5]
-            reviewer.local_more_failures(when, program, pid, count, user, "/dev/tty1", remote=remote)
+            reviewer.local_more_failures(when + timedelta(seconds=span), program, pid, count, user, "/dev/tty1",
+                                         remote=remote)
     return reviewer.report("test"), reviewer
 
 
@@ -317,6 +319,16 @@ def test_a_count_after_a_refusal_through_another_service_is_that_services():
     report, reviewer = retried(("handle", "login", "41", "login"), ("handle", "login", "41", "sudo"),
                                ("more", "login", "41", 2, False))
     assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+@pytest.mark.parametrize("span, reported", [(9, True), (10, True), (11, False)],
+                         ids=["within-the-window", "the-window-exactly", "longer-than-the-window"])
+def test_a_handles_count_is_a_burst_only_when_its_tries_fit_in_the_window(span, reported):
+    """libpam logs its count when the handle ends: the tries fell between the first refusal and then."""
+    report, reviewer = retried(("handle", "login", "41", "login"), ("more", "login", "41", 3, False),
+                               settings=AuthReviewSettings(local_window_seconds=10), span=span)
+    assert reviewer.stats["local_login_failures"] == 4, "counted either way"
+    assert bool(report["findings"]) is reported
 
 
 def test_a_handles_count_is_taken_once():

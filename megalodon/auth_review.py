@@ -230,7 +230,9 @@ class AuthReviewer:
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
         # (program, pid, user) -> the service of that process's last pam_unix refusal for the account: pam_unix counts
         # each account's refusals on a handle on its own, and libpam's count follows the handle's own refusal.
-        self.pam_handles: OrderedDict[tuple[str, str, str], str] = OrderedDict()
+        # The refusal's time is kept too: libpam's count is logged when the handle ends, so its own time is the last
+        # try's.
+        self.pam_handles: OrderedDict[tuple[str, str, str], tuple[str, datetime]] = OrderedDict()
         self.pending_invalid: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
         # Retained findings are bounded for display; totals and attacker sources
@@ -442,17 +444,17 @@ class AuthReviewer:
         if more:
             self.local_more_failures(when, program, pid, int(more["count"]), user, tty, remote=remote)
             return
-        self.local_handle(program, pid, user, found["service"])      # every service: a later count is its own
+        self.local_handle(when, program, pid, user, found["service"])   # every service: a later count is its own
         if found["service"] in LOCAL_LOGIN_SERVICES and not remote:
             self.local_failure(when, found["service"], user, tty)
 
-    def local_handle(self, program: str, pid: str, user: str, service: str) -> None:
+    def local_handle(self, when: datetime, program: str, pid: str, user: str, service: str) -> None:
         """A process refused a password for an account through a PAM service: its later `PAM N more` count for that
         account is that service's, whichever service it is."""
         if not pid:
             return
         self.pam_handles.pop((program, pid, user), None)
-        self.pam_handles[(program, pid, user)] = service
+        self.pam_handles[(program, pid, user)] = (service, when)
         while len(self.pam_handles) > MAX_TRACKED_KEYS:
             self.pam_handles.popitem(last=False)
 
@@ -460,17 +462,25 @@ class AuthReviewer:
                             remote: bool) -> None:
         """libpam's count of refusals after the first on one handle (a login program retrying): counted for the
         service the same process last refused that account through, when that is a local login service and the handle
-        was not another machine's."""
-        service = self.pam_handles.pop((program, pid, user), None) if pid else None
+        was not another machine's.
+
+        The tries fell between the handle's first refusal and `when`, the handle's end. They count towards a burst
+        only when that whole span fits in the window; tries spread over longer are counted, but not as a burst."""
+        service, first = self.pam_handles.pop((program, pid, user), (None, None)) if pid else (None, None)
         if service not in LOCAL_LOGIN_SERVICES or remote or count < 1:
             return
-        self.local_failure(when, service, user, tty, attempts=count)
+        timed = when - first <= timedelta(seconds=self.settings.local_window_seconds)
+        self.local_failure(when, service, user, tty, attempts=count, timed=timed)
 
-    def local_failure(self, when: datetime, service: str, user: str, tty: str, attempts: int = 1) -> None:
+    def local_failure(self, when: datetime, service: str, user: str, tty: str, attempts: int = 1, *,
+                      timed: bool = True) -> None:
         """Wrong passwords at this machine's own login screen or console. One is a typo; several in a short time
-        are someone trying passwords at the keyboard."""
+        are someone trying passwords at the keyboard. `timed` false: the tries' times are not known closely enough
+        to tell a burst, so they are counted only."""
         attempts = min(max(int(attempts), 1), 100)
         self.stats["local_login_failures"] += attempts
+        if not timed:
+            return
         settings = self.settings
         window = self.local.pop(user, None) or deque()
         self.local[user] = window

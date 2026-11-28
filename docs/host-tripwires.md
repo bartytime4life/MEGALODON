@@ -126,7 +126,8 @@ logs each to the journal, and the check requires that only the first three are `
 response engine from an auth log file, which only notifies. Three more tries on one handle, as `login` retries, are
 counted from libpam's own `PAM 2 more authentication failures` line, and not when they come from another address;
 three each for `nobody` and `daemon` on one handle count for each account; and `sudo` retries after one wrong `login`
-password in the same process are not counted as the login screen's. Nothing is logged in and no account changes; pam_unix's
+password in the same process are not counted as the login screen's; and four tries 1 s apart on one handle are a burst
+in a 30-second window but not a 2-second one. Nothing is logged in and no account changes; pam_unix's
 lines stay in the journal.
 
 **Keep lures out of folders your own AI assistants work in.** A coding assistant or chat agent reading your files
@@ -194,7 +195,7 @@ line, and checks that the first two are read, in this format and in UTC, and the
 | `SUDO_DENIED` | HIGH | A user who is not in sudoers tried sudo |
 | `PRIVILEGE_GRANT` | HIGH | An account joined `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` |
 | `SUDO_FAILURES` | MEDIUM | ≥ 3 wrong sudo passwords by one user within 10 minutes |
-| `LOCAL_LOGIN_FAILURES` | MEDIUM | ≥ 3 wrong passwords for one account at this machine's own login screen or text console (`gdm-password`, `login`, `lightdm`, `sddm`, none from another host) within 10 minutes; a login program's retries on one PAM handle count too, from libpam's `PAM N more authentication failures` line of the same process for that account, when its last refusal for the account was through a local login service; the response engine only notifies |
+| `LOCAL_LOGIN_FAILURES` | MEDIUM | ≥ 3 wrong passwords for one account at this machine's own login screen or text console (`gdm-password`, `login`, `lightdm`, `sddm`, none from another host) within 10 minutes; a login program's retries on one PAM handle count too, from libpam's `PAM N more authentication failures` line of the same process for that account, when its last refusal for the account was through a local login service (they count towards the 10 minutes only when the handle's first refusal and its end both fall within them); the response engine only notifies |
 | `ACCOUNT_CREATED` | MEDIUM | A new local account appeared |
 
 `AUTH_SUCCESS_AFTER_FAILURES` is the signal to act on first: a guessed
