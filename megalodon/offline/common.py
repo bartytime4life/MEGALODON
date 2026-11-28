@@ -51,6 +51,12 @@ def require_unprivileged_linux() -> None:
     if os.getuid() == 0 or os.geteuid() == 0:
         raise OfflineError('NON_ROOT_REQUIRED')
     try:
+        # Some desktop sessions hand every program an inheritable capability (CAP_WAKE_ALARM, through the user
+        # service manager). By itself it grants nothing; it is discarded here, as the HUD does before its workers,
+        # so that this process and anything it starts can never inherit it. Every set is then checked, the
+        # inheritable one too: one this thread could not clear (only the main thread's show here) is refused.
+        from .. import process_privileges
+        process_privileges.drop_inherited_capabilities()
         with open('/proc/self/status', 'rt', encoding='ascii') as status:
             text = status.read(65537)
         names = {'CapInh', 'CapPrm', 'CapEff', 'CapAmb'}

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
@@ -56,9 +57,14 @@ def test_a_running_process_adds_its_terminal_and_only_that():
         assert cl.describe_traced(BASE, other)['exited'] is True
 
 
+# The interpreter running these tests, by its own path: `python3` from PATH may be a shim (pyenv) that runs another
+# program under another name, and the command line in /proc is then not the one started.
+PYTHON = sys.executable
+
+
 def long_running(arguments):
     """A child that runs for a few seconds with these extra arguments, and its /proc description."""
-    child = subprocess.Popen(['python3', '-c', 'import time; time.sleep(5)', *arguments])
+    child = subprocess.Popen([PYTHON, '-c', 'import time; time.sleep(5)', *arguments])
     time.sleep(0.4)
     return child, _proc_info(BASE / str(child.pid))
 
@@ -75,7 +81,7 @@ def test_a_long_command_line_is_completed_only_from_the_same_one():
     extra = [f'part{i:03d}-' + 'x' * 40 for i in range(16)]             # past the 512 bytes read elsewhere
     child, live = long_running(extra)
     try:
-        full = ['python3', '-c', 'import time; time.sleep(5)', *extra]
+        full = [PYTHON, '-c', 'import time; time.sleep(5)', *extra]
         record = as_traced(child, live, full)
         assert len('\0'.join(full)) > 512 and record['argv'] != full
         assert cl.describe_traced(BASE, record)['argv'] == full
@@ -95,8 +101,10 @@ def test_a_long_command_line_is_completed_only_from_the_same_one():
 def test_a_cut_inside_a_character_is_still_the_same_command_line():
     # The trace's 512 bytes end inside a two-byte character: decoded, it differs from the whole one.
     code = 'import time; time.sleep(5) '
+    if len(('\0'.join([PYTHON, '-c', code]) + '\0').encode()) % 2 == 0:
+        code += ' '                                                     # whatever the interpreter's path is
     extra = ['é' * 400, 'trailing']
-    full = ['python3', '-c', code, *extra]
+    full = [PYTHON, '-c', code, *extra]
     assert len(('\0'.join(full[:3]) + '\0').encode()) % 2 == 1          # so byte 512 splits an é
     child = subprocess.Popen(full)
     try:
@@ -118,7 +126,7 @@ def test_a_blanked_secret_does_not_hide_that_the_command_line_was_cut(joined):
     extra = (['--token=' + value] if joined else ['--token', value]) + ['TRAILING']
     child, live = long_running(extra)
     try:
-        full = ['python3', '-c', 'import time; time.sleep(5)', *extra]
+        full = [PYTHON, '-c', 'import time; time.sleep(5)', *extra]
         for entry in (cl.describe_traced(BASE, as_traced(child, live, full)), cl.describe(BASE, child.pid)):
             assert value not in str(entry) and entry['hidden'] == 1
             assert entry['argv'][-1] == '[cut]' and 'TRAILING' not in entry['argv']
@@ -131,7 +139,7 @@ def test_a_command_line_longer_than_is_read_stays_cut():
     extra = ['y' * 1000 for _ in range(20)]                           # 20 KB: more than the 16 KiB read
     child, live = long_running(extra)
     try:
-        full = ['python3', '-c', 'import time; time.sleep(5)', *extra]
+        full = [PYTHON, '-c', 'import time; time.sleep(5)', *extra]
         assert cl.describe_traced(BASE, as_traced(child, live, full))['argv'][-1] == '[cut]'
         assert cl.describe(BASE, child.pid)['argv'][-1] == '[cut]'
     finally:

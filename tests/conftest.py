@@ -89,6 +89,17 @@ def _no_journald():
 
 
 @pytest.fixture(autouse=True)
+def _no_auth_log_files():
+    """`respond init` writes the auth log file this machine keeps (/var/log/auth.log, /var/log/secure). In tests it
+    keeps none, so no test reads this machine's logins, unless it gives a log."""
+    from megalodon import response_engine
+    before = response_engine.AUTH_LOGS
+    response_engine.AUTH_LOGS = ()
+    yield
+    response_engine.AUTH_LOGS = before
+
+
+@pytest.fixture(autouse=True)
 def _no_web_server_logs():
     """`respond init` writes the web server's access log this machine keeps. In tests it keeps none, so no test reads
     this machine's web logs, unless it gives one."""

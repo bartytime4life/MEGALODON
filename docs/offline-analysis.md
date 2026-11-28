@@ -29,7 +29,10 @@ separate Linux analyst VM with no network egress, no shared credentials, no
 cloud-synchronized input/report directories, and no access to production
 management interfaces. Run as a non-root, capability-free account. The command
 rejects root and nonzero inherited/permitted/effective/ambient capabilities;
-it does not create a VM, network namespace, seccomp policy, or resource cgroup.
+an inheritable capability that some desktop sessions hand every program
+(`CAP_WAKE_ALARM`) is discarded first, so nothing it starts can inherit it, and
+one that cannot be discarded is refused. It does not create a VM, network
+namespace, seccomp policy, or resource cgroup.
 
 Install and security-update the OS and Wireshark in a separate maintenance
 phase, then disconnect the analysis environment before loading hostile input.

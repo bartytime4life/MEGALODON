@@ -687,18 +687,50 @@ def test_system_tshark_headers_only(tmp_path):
     assert result.records[0].tcp_flags == frozenset({'SYN'})
 
 
-@pytest.mark.parametrize('capabilities', [True, False])
-def test_process_capability_guard(monkeypatch, capabilities):
+DESKTOP_WAKE_ALARM = '0000000800000000'      # the inheritable CAP_WAKE_ALARM some desktop sessions hand out
+
+
+@pytest.mark.parametrize('before,after,allowed', [
+    ({}, {}, True),
+    # A desktop session's inheritable bit is discarded first; nothing is left.
+    ({'CapInh': DESKTOP_WAKE_ALARM}, {}, True),
+    # One that could not be discarded (another thread, say) is still refused.
+    ({'CapInh': DESKTOP_WAKE_ALARM}, {'CapInh': DESKTOP_WAKE_ALARM}, False),
+    ({'CapPrm': '1'}, {'CapPrm': '1'}, False),
+    ({'CapEff': '1'}, {'CapEff': '1'}, False),
+    ({'CapAmb': '1'}, {'CapAmb': '1'}, False),
+])
+def test_process_capability_guard(monkeypatch, before, after, allowed):
     import io
+    from megalodon import process_privileges
     monkeypatch.setattr(sys, 'platform', 'linux')
     monkeypatch.setattr(os, 'getuid', lambda: 1000)
     monkeypatch.setattr(os, 'geteuid', lambda: 1000)
-    status = 'CapInh: 0\nCapPrm: 0\nCapEff: ' + ('1' if capabilities else '0') + '\nCapAmb: 0\n'
-    monkeypatch.setattr('builtins.open', lambda *a, **kw: io.StringIO(status))
-    if capabilities:
+    dropped = []
+    monkeypatch.setattr(process_privileges, 'drop_inherited_capabilities', lambda: dropped.append(True))
+
+    def status(*a, **kw):
+        sets = dict({'CapInh': '0', 'CapPrm': '0', 'CapEff': '0', 'CapAmb': '0'}, **(after if dropped else before))
+        return io.StringIO(''.join(f'{name}:\t{value}\n' for name, value in sets.items()))
+    monkeypatch.setattr('builtins.open', status)
+    if allowed:
+        common.require_unprivileged_linux()
+    else:
         with pytest.raises(OfflineError, match='CAPABILITY_FREE'):
             common.require_unprivileged_linux()
-    else:
+    assert dropped == [True], 'discarded before the sets are read'
+
+
+def test_process_capability_guard_refuses_when_the_discard_fails(monkeypatch):
+    from megalodon import process_privileges
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(os, 'getuid', lambda: 1000)
+    monkeypatch.setattr(os, 'geteuid', lambda: 1000)
+
+    def cannot():
+        raise OSError(1, 'Cannot discard inherited capabilities')
+    monkeypatch.setattr(process_privileges, 'drop_inherited_capabilities', cannot)
+    with pytest.raises(OfflineError, match='CAPABILITY_FREE'):
         common.require_unprivileged_linux()
 
 
