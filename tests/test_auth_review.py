@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from megalodon.auth_review import (
-    AuthReviewer, AuthReviewSettings, MAX_LINE_BYTES, read_lines, review,
+    AuthReviewer, AuthReviewSettings, LOCAL_LOGIN_SERVICES, MAX_LINE_BYTES, read_lines, review,
 )
 from megalodon.validation import ValidationError
 
@@ -274,7 +274,8 @@ def retried(*steps):
         if step[0] == "handle":
             program, pid, service, user = (*step[1:], "placeholder")[:4]
             reviewer.local_handle(program, pid, user, service)
-            reviewer.local_failure(when, service, user, "/dev/tty1")
+            if service in LOCAL_LOGIN_SERVICES:
+                reviewer.local_failure(when, service, user, "/dev/tty1")
         else:
             program, pid, count, remote, user = (*step[1:], "placeholder")[:5]
             reviewer.local_more_failures(when, program, pid, count, user, "/dev/tty1", remote=remote)
@@ -307,6 +308,14 @@ def test_each_accounts_count_on_one_handle_is_its_own():
 
 def test_a_count_for_an_account_the_process_never_refused_is_not_counted():
     report, reviewer = retried(("handle", "login", "41", "login", "first"), ("more", "login", "41", 2, False, "second"))
+    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+def test_a_count_after_a_refusal_through_another_service_is_that_services():
+    """One wrong `login` password, then `sudo` retries for the same account in the same process: sudo's count is not
+    the login screen's."""
+    report, reviewer = retried(("handle", "login", "41", "login"), ("handle", "login", "41", "sudo"),
+                               ("more", "login", "41", 2, False))
     assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
 
 

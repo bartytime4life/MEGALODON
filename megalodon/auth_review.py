@@ -228,7 +228,8 @@ class AuthReviewer:
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
-        # (program, pid, user) -> local service: pam_unix counts each account's refusals on a handle on its own.
+        # (program, pid, user) -> the service of that process's last pam_unix refusal for the account: pam_unix counts
+        # each account's refusals on a handle on its own, and libpam's count follows the handle's own refusal.
         self.pam_handles: OrderedDict[tuple[str, str, str], str] = OrderedDict()
         self.pending_invalid: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
@@ -441,15 +442,13 @@ class AuthReviewer:
         if more:
             self.local_more_failures(when, program, pid, int(more["count"]), user, tty, remote=remote)
             return
-        if found["service"] not in LOCAL_LOGIN_SERVICES:
-            return
-        self.local_handle(program, pid, user, found["service"])
-        if not remote:
+        self.local_handle(program, pid, user, found["service"])      # every service: a later count is its own
+        if found["service"] in LOCAL_LOGIN_SERVICES and not remote:
             self.local_failure(when, found["service"], user, tty)
 
     def local_handle(self, program: str, pid: str, user: str, service: str) -> None:
-        """A local login service's process refused a password for an account: its later `PAM N more` count for that
-        account is that service's."""
+        """A process refused a password for an account through a PAM service: its later `PAM N more` count for that
+        account is that service's, whichever service it is."""
         if not pid:
             return
         self.pam_handles.pop((program, pid, user), None)
@@ -460,9 +459,10 @@ class AuthReviewer:
     def local_more_failures(self, when: datetime, program: str, pid: str, count: int, user: str, tty: str, *,
                             remote: bool) -> None:
         """libpam's count of refusals after the first on one handle (a login program retrying): counted for the
-        local service the same process last refused for that account, unless the handle was another machine's."""
+        service the same process last refused that account through, when that is a local login service and the handle
+        was not another machine's."""
         service = self.pam_handles.pop((program, pid, user), None) if pid else None
-        if service is None or remote or count < 1:
+        if service not in LOCAL_LOGIN_SERVICES or remote or count < 1:
             return
         self.local_failure(when, service, user, tty, attempts=count)
 

@@ -7,9 +7,9 @@ from a documentation address (192.0.2.10, so not this machine's own screen) and 
 writes its own `authentication failure` line for each to the journal, where it stays like any logged line. Then three
 times on one handle, as `login` retries, locally and from that address: pam_unix logs the first refusal, and libpam
 the rest as `PAM 2 more authentication failures` when the handle ends; and three times each for `nobody` and `daemon`
-(another account no one can log in to) on one handle, which pam_unix counts apart. Each run's lines carry terminal
-names of its own. Nothing is logged in, no account or password changes, and nothing is
-sent off this machine.
+(another account no one can log in to) on one handle, which pam_unix counts apart; and one `login` refusal followed by
+`sudo` retries in one process, whose count is sudo's. Each run's lines carry terminal names of its own. Nothing is
+logged in, no account or password changes, and nothing is sent off this machine.
 """
 from __future__ import annotations
 
@@ -194,6 +194,20 @@ def test_each_accounts_retries_on_one_handle_count_for_that_account():
     report, reviewer = auth_review.review(lines, source="journal")
     assert reviewer.stats["local_login_failures"] == 6
     assert sorted(f["subject"] for f in report["findings"]) == ["daemon", "nobody"]
+
+
+def test_sudos_retries_after_one_wrong_login_password_are_not_the_login_screens():
+    """In one process: one wrong `login` password, then three wrong `sudo` passwords on one handle. libpam's count of
+    sudo's retries follows sudo's own refusal."""
+    tty = f"/dev/megalodon-{secrets.token_hex(4)}"
+    start = datetime.now(timezone.utc)
+    results = _wrong_password("login", tty) + _wrong_password("sudo", tty, tries=3)
+    lines = _logged(start, tty, 3)
+    assert all(result != 0 for result in results) and len(results) == 4
+    assert [len(_kept(lines, part)) for part in (b"pam_unix(login:auth)", b"pam_unix(sudo:auth)",
+                                                 b"PAM 2 more authentication failures")] == [1, 1, 1]
+    report, reviewer = auth_review.review(lines, source="journal")
+    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
 
 
 def test_the_response_engine_decides_it_from_an_auth_log_file_and_only_notifies(tried, tmp_path):
