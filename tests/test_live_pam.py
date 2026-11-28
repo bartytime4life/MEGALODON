@@ -8,8 +8,9 @@ writes its own `authentication failure` line for each to the journal, where it s
 times on one handle, as `login` retries, locally and from that address: pam_unix logs the first refusal, and libpam
 the rest as `PAM 2 more authentication failures` when the handle ends; and three times each for `nobody` and `daemon`
 (another account no one can log in to) on one handle, which pam_unix counts apart; and one `login` refusal followed by
-`sudo` retries in one process, whose count is sudo's. Each run's lines carry terminal names of its own. Nothing is
-logged in, no account or password changes, and nothing is sent off this machine.
+`sudo` retries in one process, whose count is sudo's; and four slow tries on one handle, a burst only in a window
+their span fits. Each run's lines carry terminal names of its own. Nothing is logged in, no account or password changes,
+and nothing is sent off this machine.
 """
 from __future__ import annotations
 
@@ -66,7 +67,7 @@ class _Conversation(Structure):
     _fields_ = [("conv", _CONVERSE), ("appdata_ptr", c_void_p)]
 
 
-def _wrong_password(service, tty, rhost=None, tries=1, then=None):
+def _wrong_password(service, tty, rhost=None, tries=1, then=None, pause=0.0):
     """PAM checks of `nobody` on one handle with a password made up here, then as much for the account `then`; PAM's
     own results (never success)."""
     libc = ctypes.CDLL(ctypes.util.find_library("c"))
@@ -94,7 +95,10 @@ def _wrong_password(service, tty, rhost=None, tries=1, then=None):
     if rhost:
         pam.pam_set_item(handle, PAM_RHOST, cast(rhost_item, c_void_p))
     pam.pam_set_item(handle, PAM_FAIL_DELAY, cast(no_pause, c_void_p))
-    results = [pam.pam_authenticate(handle, 0) for _ in range(tries)]
+    results = []
+    for n in range(tries):
+        time.sleep(pause if n else 0)
+        results.append(pam.pam_authenticate(handle, 0))
     if then:
         then_item = c_char_p(then.encode())
         pam.pam_set_item(handle, PAM_USER, cast(then_item, c_void_p))
@@ -208,6 +212,21 @@ def test_sudos_retries_after_one_wrong_login_password_are_not_the_login_screens(
                                                  b"PAM 2 more authentication failures")] == [1, 1, 1]
     report, reviewer = auth_review.review(lines, source="journal")
     assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+
+
+def test_slow_retries_on_one_handle_are_a_burst_only_in_a_window_they_fit():
+    """Four tries on one handle 1 s apart: libpam logs its count of the last three when the handle ends, about 3 s after
+    the first. In a 2-second window those three alone would be a burst at the handle's end; they are not."""
+    tty = f"/dev/megalodon-{secrets.token_hex(4)}"
+    start = datetime.now(timezone.utc)
+    results = _wrong_password("login", tty, tries=4, pause=1.0)
+    lines = _logged(start, tty, 2)
+    assert all(result != 0 for result in results) and len(_kept(lines, b"PAM 3 more authentication failures")) == 1
+    for window, reported in ((2, False), (30, True)):
+        report, reviewer = auth_review.review(lines, source="journal",
+                                              settings=auth_review.AuthReviewSettings(local_window_seconds=window))
+        assert reviewer.stats["local_login_failures"] == 4
+        assert bool(report["findings"]) is reported, f"window {window}s"
 
 
 def test_the_response_engine_decides_it_from_an_auth_log_file_and_only_notifies(tried, tmp_path):
