@@ -345,9 +345,9 @@ def test_a_handles_count_is_taken_once():
     assert reviewer.stats["local_login_failures"] == 2
 
 
-def sudo_tries(*steps):
+def sudo_tries(*steps, settings=None):
     """Values as auth-review reads them from sudo's and PAM's lines: (what, program, pid, user, seconds[, attempts])."""
-    reviewer = AuthReviewer(None, reference=REF, zone=UTC)
+    reviewer = AuthReviewer(settings, reference=REF, zone=UTC)
     start = REF - timedelta(hours=1)
     for what, program, pid, user, seconds, *attempts in steps:
         when = start + timedelta(seconds=seconds)
@@ -474,6 +474,62 @@ def test_a_large_sudo_threshold_stays_fast(moved):
     assert time.monotonic() - started < 5
     assert len(reviewer.sudo["first"]) == threshold and not reviewer.sudo.get("second")
     assert [f["subject"] for f in reviewer.report("test")["findings"]] == ["first"]
+
+
+@pytest.mark.parametrize("window, steps", [
+    (10, [("refusal", "sudo", "1", "second", 2), ("refusal", "sudo", "2", "first", 5),
+          ("refusal", "sudo", "3", "first", 6), ("summary", "sudo", "1", "first", 13, 1)]),
+    (600, [("refusal", "sudo", "1", "second", 0), ("refusal", "sudo", "2", "first", 100),
+           ("refusal", "sudo", "3", "first", 200), ("summary", "sudo", "1", "first", 700, 1)]),
+    (10, [("refusal", "sudo", "2", "first", 0), ("refusal", "sudo", "1", "second", 1),
+          ("refusal", "sudo", "3", "first", 3), ("refusal", "sudo", "4", "first", 12),
+          ("summary", "sudo", "1", "first", 14, 1)]),
+], ids=["summary-after-the-window", "default-window", "an-older-burst"])
+def test_a_moved_refusal_completes_the_burst_it_was_part_of(window, steps):
+    """A rootpw refusal and two of Alice's own within the window are her burst, though sudo's summary that names her
+    comes after the window has passed, and though newer refusals of hers have come since."""
+    report, _ = sudo_tries(*steps, settings=AuthReviewSettings(sudo_window_seconds=window))
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "first")]
+
+
+def test_the_burst_search_around_a_moved_refusal_matches_counting_every_span():
+    import bisect
+    import random
+    from megalodon.auth_review import _burst_around
+    chance = random.Random(950)
+    for _ in range(3000):
+        threshold, seconds = chance.randint(1, 5), chance.randint(0, 12)
+        window = sorted(REF + timedelta(seconds=chance.randint(0, 40)) for _ in range(chance.randint(1, 14)))
+        stamp = chance.choice(window)
+        expected = 0
+        for start in range(len(window)):           # every span of `seconds` that starts at a time and holds `stamp`
+            end = bisect.bisect_right(window, window[start] + timedelta(seconds=seconds))
+            if window[start] <= stamp <= window[end - 1] and end - start >= threshold:
+                expected = 1
+        found = _burst_around(window, stamp, threshold, timedelta(seconds=seconds))
+        assert bool(found) == bool(expected), (threshold, seconds, window, stamp)
+        assert not found or found >= threshold
+
+
+def test_wrong_sudo_passwords_spread_wider_than_the_window_are_no_burst():
+    """Kept longer than the window, for a later move: at 0, 400 and 800, no ten minutes hold all three."""
+    report, reviewer = sudo_tries(*[("refusal", "sudo", str(n), "placeholder", 400 * n) for n in range(3)])
+    assert reviewer.stats["sudo_failures"] == 3 and len(reviewer.sudo["placeholder"]) == 3
+    assert report["findings"] == []
+
+
+def test_a_users_kept_wrong_sudo_passwords_stay_bounded():
+    _, reviewer = sudo_tries(*[("refusal", "sudo", str(n), "placeholder", 0) for n in range(5000)])
+    assert reviewer.stats["sudo_failures"] == 5000
+    assert len(reviewer.sudo["placeholder"]) == 3 + 1000, "the threshold and 1,000 more"
+
+
+def test_a_wrong_sudo_password_is_dropped_once_no_move_can_reach_it():
+    """Kept for the window and the 15 minutes a try's summary may follow its refusal: 1,500 seconds by default."""
+    _, reviewer = sudo_tries(("refusal", "sudo", "1", "placeholder", 0), ("refusal", "sudo", "2", "placeholder", 1500))
+    assert len(reviewer.sudo["placeholder"]) == 2
+    _, reviewer = sudo_tries(("refusal", "sudo", "1", "placeholder", 0), ("refusal", "sudo", "2", "placeholder", 1501))
+    assert len(reviewer.sudo["placeholder"]) == 1
 
 
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
