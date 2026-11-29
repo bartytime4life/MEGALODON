@@ -243,3 +243,18 @@ def test_the_launcher_from_a_checkout_runs_from_any_folder(monkeypatch, tmp_path
     unit = sc.units(sc.JOBS[0], launcher, False)
     service = next(text for name, text in unit.items() if name.endswith(".service"))
     assert f"ExecStart=/usr/bin/env PYTHONPATH={Path(sc.__file__).resolve().parents[1]} " in service
+
+
+def test_a_jobs_setup_is_printed_with_the_jobs_own_program(home, tmp_path):
+    """`megalodon heartbeat init …` is no command where megalodon is not installed: the plan prints the setup with
+    the same program as the job."""
+    launcher = ["/usr/bin/env", "PYTHONPATH=/home/owner/MEGALODON", "/usr/bin/python3", "-m", "megalodon"]
+    rows = {r["job"]: r for r in sc.plan(system=False, directory=tmp_path / "units", launcher=launcher)["jobs"]}
+    prefix = "/usr/bin/env PYTHONPATH=/home/owner/MEGALODON /usr/bin/python3 -m megalodon "
+    assert rows["heartbeat"]["baseline"] == prefix + "heartbeat init --url https://your-monitor.example/ping"
+    assert rows["egress"]["baseline"] == prefix + "egress learn --minutes 60"
+    assert all(row["baseline"].startswith(prefix) for row in rows.values() if row["baseline"]), rows
+    result = sc.plan(system=False, directory=tmp_path / "units", launcher=launcher)
+    assert f"`{prefix}schedule install --yes`" in result["note"]
+    assert all(f"`sudo {prefix}schedule plan`" in row["reason"] for row in result["skipped"]
+               if row["reason"].startswith("needs root")), result["skipped"]

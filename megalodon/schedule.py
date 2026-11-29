@@ -218,6 +218,14 @@ def has_systemd():
     return os.path.isdir('/run/systemd/system')
 
 
+def _setup(job, launcher):
+    """The setup a job needs before it can run, as `plan` prints it: with the same program as the job's own command,
+    since a bare `megalodon` is not there to run where it is not installed."""
+    if job.setup and job.setup.startswith('megalodon '):
+        return ' '.join(shlex.quote(part) for part in launcher) + job.setup[len('megalodon'):]
+    return job.setup
+
+
 def _exec(job, launcher, command=None):
     return ' '.join(shlex.quote(part) for part in [*launcher, *(command or job.command)])
 
@@ -262,12 +270,13 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
     system = _system_mode(system)
     launcher = launcher or _launcher()
     folder = Path(directory) if directory else unit_dir(system)
+    program = ' '.join(shlex.quote(part) for part in launcher)     # what to type, as the units run it
     rows, skipped = [], []
     for job in JOBS:
         if only and job.name not in only:
             continue
         if job.root_only and not system:
-            skipped.append(dict(job=job.name, reason='needs root: run `sudo megalodon schedule plan`'))
+            skipped.append(dict(job=job.name, reason=f'needs root: run `sudo {program} schedule plan`'))
         elif _cannot_run(job):
             skipped.append(dict(job=job.name, reason=f'needs eBPF: {_cannot_run(job)}'))
     for job in _selected(only, system):
@@ -275,13 +284,13 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
         rows.append(dict(job=job.name, description=job.description, command=_exec(job, launcher),
                          every=job.calendar or 'always running', units=sorted(units(job, launcher, system)),
                          baseline=None if ready else (' '.join([*launcher, *job.baseline]) if job.baseline
-                                                      else job.setup),
+                                                      else _setup(job, launcher)),
                          cron=f'{job.cron} {_exec(job, launcher, job.cron_command)}' if job.cron else None))
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
                 systemd=has_systemd(), jobs=rows, skipped=skipped,
                 note=('Nothing was written. Take the missing baselines on a system you trust, then run '
-                      '`megalodon schedule install --yes`.' if any(r['baseline'] for r in rows) else
-                      'Nothing was written. Run `megalodon schedule install --yes` to install these.'))
+                      f'`{program} schedule install --yes`.' if any(r['baseline'] for r in rows) else
+                      f'Nothing was written. Run `{program} schedule install --yes` to install these.'))
 
 
 def _systemctl(system, *args):

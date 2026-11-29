@@ -159,7 +159,7 @@ def test_signed_heartbeats_are_delivered_and_their_problems_seen(world, tmp_path
 def test_the_schedule_includes_the_tamper_check_and_asks_for_heartbeat_setup(world, tmp_path):
     jobs = {row["job"]: row for row in sc.plan(system=False, directory=tmp_path / "u", launcher=["m"])["jobs"]}
     assert jobs["tamper"]["command"] == "m tamper check --alert"
-    assert jobs["heartbeat"]["baseline"].startswith("megalodon heartbeat init --url")
+    assert jobs["heartbeat"]["baseline"].startswith("m heartbeat init --url"), "the setup runs as the job does"
     with pytest.raises(sc.ScheduleError, match="set up first: heartbeat"):
         sc.install(system=False, only=["heartbeat"], directory=tmp_path / "u", launcher=["m"],
                    runner=lambda system, *a: subprocess.CompletedProcess(a, 0, "", ""))
