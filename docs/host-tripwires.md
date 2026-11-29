@@ -127,8 +127,10 @@ response engine from an auth log file, which only notifies. Three more tries on 
 counted from libpam's own `PAM 2 more authentication failures` line, and not when they come from another address;
 three each for `nobody` and `daemon` on one handle count for each account; and `sudo` retries after one wrong `login`
 password in the same process are not counted as the login screen's; and four tries 1 s apart on one handle are a burst
-in a 30-second window but not a 2-second one. Nothing is logged in and no account changes; pam_unix's
-lines stay in the journal.
+in a 30-second window but not a 2-second one. The three `sudo` ones are `SUDO_FAILURES`. Last, the system's own sudo
+runs as `nobody` with three made-up passwords: classic sudo logs PAM's refusal and `user NOT in sudoers`, counted once
+and `SUDO_DENIED`; sudo-rs refuses `nobody` before asking and logs nothing, which the check then shows. Nothing is
+logged in and no account changes; pam_unix's lines stay in the journal.
 
 **Keep lures out of folders your own AI assistants work in.** A coding assistant or chat agent reading your files
 would follow the note too. Plant lures in decoy folders that only an intruder has reason to read: a fake backup
@@ -192,9 +194,9 @@ line, and checks that the first two are read, in this format and in UTC, and the
 | `AUTH_SUCCESS_AFTER_FAILURES` | CRITICAL | A login succeeded from an address with ≥ 5 failures in the previous hour |
 | `AUTH_FAILURE_BURST` | HIGH | ≥ 6 failed logins from one address within 10 minutes |
 | `PASSWORD_SPRAY` | HIGH | One address tried ≥ 4 different usernames within an hour |
-| `SUDO_DENIED` | HIGH | A user who is not in sudoers tried sudo |
+| `SUDO_DENIED` | HIGH | A user who is not in sudoers tried sudo (classic sudo's `user NOT in sudoers`). sudo-rs, Ubuntu's sudo from 25.10, refuses such a user without asking for a password and logs nothing, so it cannot be seen there |
 | `PRIVILEGE_GRANT` | HIGH | An account joined `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` |
-| `SUDO_FAILURES` | MEDIUM | ≥ 3 wrong sudo passwords by one user within 10 minutes |
+| `SUDO_FAILURES` | MEDIUM | ≥ 3 wrong sudo passwords by one user within 10 minutes. PAM's `pam_unix(sudo:auth)` refusals count, and classic sudo's `N incorrect password attempts` adds only what the same process's refusal did not. sudo-rs logs no line of its own for a wrong password and ends its PAM handle silently, so there one failed try counts once however many passwords it took |
 | `LOCAL_LOGIN_FAILURES` | MEDIUM | ≥ 3 wrong passwords for one account at this machine's own login screen or text console (`gdm-password`, `login`, `lightdm`, `sddm`, none from another host) within 10 minutes; a login program's retries on one PAM handle count too, from libpam's `PAM N more authentication failures` line of the same process for that account (of the same program, where the log gives no process id, as `/var/log/auth.log` does for a program that logs without one), when its last refusal for the account was through a local login service (they count towards the 10 minutes only when the handle's first refusal and its end both fall within them); the response engine only notifies |
 | `ACCOUNT_CREATED` | MEDIUM | A new local account appeared |
 

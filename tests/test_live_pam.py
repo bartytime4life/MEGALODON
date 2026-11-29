@@ -11,8 +11,12 @@ the rest as `PAM 2 more authentication failures` when the handle ends; and three
 `sudo` retries in one process, whose count is sudo's; and four slow tries on one handle, a burst only in a window
 their span fits. A syslog file such as /var/log/auth.log shows no process id for a program that logs without one, as
 pam_unix's lines here do: the two-account lines are also read as such a file writes them, from the journal's own
-fields. Each run's lines carry terminal names of its own. Nothing is logged in, no account or password changes, and
-nothing is sent off this machine.
+fields. The `sudo` refusals count as wrong sudo passwords. Each run's lines carry terminal names of its own.
+
+Last, the system's own sudo is run as `nobody` with three made-up passwords on its standard input. Classic sudo asks
+for them, logs PAM's refusal and `user NOT in sudoers`; sudo-rs (Ubuntu's sudo from 25.10) refuses `nobody` before
+asking and logs nothing, which the test then shows. Nothing is logged in, no account or password changes, and nothing
+is sent off this machine.
 """
 from __future__ import annotations
 
@@ -157,16 +161,22 @@ def test_three_at_this_machines_own_console_are_local_login_failures(tried):
     report, reviewer = auth_review.review(tried["lines"], source="journal")
     assert reviewer.stats["unrecognized_lines"] == 0
     assert reviewer.stats["local_login_failures"] == 3, "the remote and the sudo ones are not counted"
-    [finding] = report["findings"]
+    [finding] = [f for f in report["findings"] if f["rule_id"] == "LOCAL_LOGIN_FAILURES"]
     assert (finding["rule_id"], finding["severity"]) == ("LOCAL_LOGIN_FAILURES", "MEDIUM")
     assert finding["evidence"] == {"user": "nobody", "service": "login", "tty": tried["tty"],
                                    "threshold": 3, "window_seconds": 600}
 
 
-@pytest.mark.parametrize("part", [f"rhost={REMOTE}".encode(), b"pam_unix(sudo:auth)"], ids=["remote", "sudo"])
-def test_from_another_machine_or_through_sudo_they_are_not(tried, part):
-    report, reviewer = auth_review.review(_kept(tried["lines"], part), source="journal")
+def test_from_another_machine_they_are_not(tried):
+    report, reviewer = auth_review.review(_kept(tried["lines"], f"rhost={REMOTE}".encode()), source="journal")
     assert reviewer.stats["local_login_failures"] == 0 and report["findings"] == []
+
+
+def test_through_sudo_they_are_wrong_sudo_passwords_not_the_login_screens(tried):
+    """PAM's `pam_unix(sudo:auth)` refusals: all sudo-rs leaves for a wrong password."""
+    report, reviewer = auth_review.review(_kept(tried["lines"], b"pam_unix(sudo:auth)"), source="journal")
+    assert (reviewer.stats["local_login_failures"], reviewer.stats["sudo_failures"]) == (0, 3)
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "nobody")]
 
 
 def test_retries_on_one_handle_are_counted_from_libpams_own_count(retried):
@@ -236,7 +246,37 @@ def test_sudos_retries_after_one_wrong_login_password_are_not_the_login_screens(
     assert [len(_kept(lines, part)) for part in (b"pam_unix(login:auth)", b"pam_unix(sudo:auth)",
                                                  b"PAM 2 more authentication failures")] == [1, 1, 1]
     report, reviewer = auth_review.review(lines, source="journal")
-    assert reviewer.stats["local_login_failures"] == 1 and report["findings"] == []
+    assert (reviewer.stats["local_login_failures"], reviewer.stats["sudo_failures"]) == (1, 3)
+    assert [f["rule_id"] for f in report["findings"]] == ["SUDO_FAILURES"], "sudo's, not the login screen's"
+
+
+def test_the_systems_own_sudo_as_nobody():
+    """The real sudo, as an account that is not in sudoers, given three made-up passwords."""
+    sudo, setpriv = shutil.which("sudo"), shutil.which("setpriv")
+    if not (sudo and setpriv):
+        pytest.skip("no sudo or setpriv here")
+    version = subprocess.run([sudo, "-V"], capture_output=True, text=True, timeout=30)
+    rust = "sudo-rs" in (version.stdout + version.stderr).lower()
+    start = datetime.now(timezone.utc)
+    guesses = "".join(f"{secrets.token_hex(8)}\n" for _ in range(3))
+    tried = subprocess.run([setpriv, "--reuid=nobody", "--regid=nogroup", "--clear-groups", sudo, "-S", "-k", "-p",
+                            "", "true"], input=guesses, capture_output=True, text=True, timeout=120,
+                           env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    assert tried.returncode != 0, "nobody is not allowed to run sudo"
+    mine = lambda line: b" sudo" in line and (b"user=nobody" in line or b"nobody : " in line)
+    lines = []
+    for _ in range(10 if rust else 50):                       # journald writes them a moment later
+        lines = [line for line in auth_review.read_journal(start - timedelta(seconds=2), []) if mine(line)]
+        if not rust and len(lines) >= 2:
+            break
+        time.sleep(0.2)
+    report, reviewer = auth_review.review(lines, source="journal")
+    if rust:
+        assert lines == [], "sudo-rs refuses a user not in sudoers before asking, and logs nothing for it"
+        return
+    assert len(_kept(lines, b"pam_unix(sudo:auth)")) == 1 and len(_kept(lines, b"user NOT in sudoers")) == 1
+    assert (reviewer.stats["sudo_failures"], reviewer.stats["sudo_denied"]) == (1, 1)
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_DENIED", "nobody")]
 
 
 def test_slow_retries_on_one_handle_are_a_burst_only_in_a_window_they_fit():

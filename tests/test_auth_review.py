@@ -343,3 +343,59 @@ def test_a_handles_count_is_taken_once():
     _, reviewer = retried(("handle", "login", "41", "login"), ("more", "login", "41", 1, False),
                           ("more", "login", "41", 1, False))
     assert reviewer.stats["local_login_failures"] == 2
+
+
+def sudo_tries(*steps):
+    """Values as auth-review reads them from sudo's and PAM's lines: (what, program, pid, user, seconds[, attempts])."""
+    reviewer = AuthReviewer(None, reference=REF, zone=UTC)
+    start = REF - timedelta(hours=1)
+    for what, program, pid, user, seconds, *attempts in steps:
+        when = start + timedelta(seconds=seconds)
+        if what == "refusal":
+            reviewer.sudo_refusal(when, program, pid, user, *attempts)
+        elif what == "summary":
+            reviewer.sudo_wrong(when, program, pid, user, *attempts)
+        else:
+            reviewer.sudo_denied(when, program, pid, user)
+    return reviewer.report("test"), reviewer
+
+
+def test_sudo_rs_tries_count_from_pams_refusals_alone():
+    """sudo-rs logs no line of its own for a wrong password: three failed tries leave three refusals."""
+    report, reviewer = sudo_tries(*[("refusal", "sudo", "", "placeholder", 60 * n) for n in range(3)])
+    assert reviewer.stats["sudo_failures"] == 3
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "placeholder")]
+
+
+@pytest.mark.parametrize("pid", ["", "1468"], ids=["no-process-id", "process-id"])
+@pytest.mark.parametrize("attempts", [1, 3])
+def test_classic_sudos_summary_adds_only_what_its_refusal_did_not_count(pid, attempts):
+    report, reviewer = sudo_tries(("refusal", "sudo", pid, "placeholder", 0),
+                                  ("summary", "sudo", pid, "placeholder", 4, attempts))
+    assert reviewer.stats["sudo_failures"] == attempts
+    assert bool(report["findings"]) is (attempts >= 3)
+
+
+def test_a_summary_with_no_refusal_before_it_counts_whole():
+    _, reviewer = sudo_tries(("summary", "sudo", "", "placeholder", 0, 3))
+    assert reviewer.stats["sudo_failures"] == 3
+
+
+@pytest.mark.parametrize("other", [("sudo", "1469", 4), ("sudo", "1468", 4 + 901)], ids=["another-process", "too-late"])
+def test_a_summary_does_not_take_another_tries_or_a_stale_refusal(other):
+    program, pid, seconds = other
+    _, reviewer = sudo_tries(("refusal", "sudo", "1468", "placeholder", 0),
+                             ("summary", program, pid, "placeholder", seconds, 3))
+    assert reviewer.stats["sudo_failures"] == 4
+
+
+def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
+    report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
+                                  ("summary", "sudo", "", "placeholder", 600, 1))
+    assert (reviewer.stats["sudo_failures"], reviewer.stats["sudo_denied"]) == (2, 1)
+    assert [f["rule_id"] for f in report["findings"]] == ["SUDO_DENIED"]
+
+
+def test_libpams_count_on_a_sudo_handle_is_sudos():
+    report, reviewer = retried(("handle", "login", "41", "sudo"), ("more", "login", "41", 2, False))
+    assert (reviewer.stats["sudo_failures"], reviewer.stats["local_login_failures"]) == (2, 0)
