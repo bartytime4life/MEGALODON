@@ -353,6 +353,135 @@ def test_cli_ingest_decides_each_line_as_it_arrives(paths, monkeypatch, capsys):
     assert [json.loads(line)["decisions"] for line in capsys.readouterr().out.splitlines()] == [1, 1]
 
 
+def test_the_default_playbooks_blocks_are_the_default_policys_own(paths):
+    blocks = re_.default_playbook_blocks()
+    policy = re_.load_policy(paths["policy_path"])
+    assert [(b["name"], b["rules"]) for b in blocks] == [(p.name, sorted(p.rules)) for p in policy.playbooks]
+    assert all(b["toml"].startswith("[[response.playbook]]\n") and b["toml"].endswith("\n") for b in blocks)
+
+
+def test_a_new_policy_lacks_no_default_playbook(paths):
+    result = re_.missing_playbooks(paths["policy_path"])
+    assert result["missing"] == [] and result["playbooks"] == len(re_.default_playbook_blocks())
+
+
+def _without(paths, *names):
+    """The default policy as written before the playbooks `names` were added: without their blocks."""
+    path = paths["policy_path"]
+    text = path.read_text(encoding="utf-8")
+    for block in re_.default_playbook_blocks():
+        if block["name"] in names:
+            assert block["toml"] in text
+            text = text.replace(block["toml"], "")
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_policy_written_before_new_playbooks_lists_them_and_is_not_changed(paths):
+    path = _without(paths, "sudo-misuse", "privilege-granted", "login-screen-guessing")
+    before, mode = path.read_bytes(), stat.S_IMODE(path.stat().st_mode)
+    result = re_.missing_playbooks(path)
+    assert [b["name"] for b in result["missing"]] == ["login-screen-guessing", "sudo-misuse", "privilege-granted"]
+    assert result["missing"][1]["rules"] == ["SUDO_DENIED", "SUDO_FAILURES"]
+    assert path.read_bytes() == before and stat.S_IMODE(path.stat().st_mode) == mode, "read only"
+    with path.open("a", encoding="utf-8") as policy:              # what the owner appends, after review
+        policy.write("".join("\n" + block["toml"] for block in result["missing"]))
+    assert re_.missing_playbooks(path)["missing"] == []
+    assert len(re_.load_policy(path).playbooks) == len(re_.default_playbook_blocks())
+
+
+def test_respond_missing_prints_them_as_json_or_as_toml(paths, capsys):
+    from megalodon.cli import main
+    path = _without(paths, "sudo-misuse")
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path)])
+    out = json.loads(capsys.readouterr().out)
+    assert exit_.value.code == 0 and [b["name"] for b in out["missing"]] == ["sudo-misuse"]
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path), "--toml"])
+    toml = capsys.readouterr().out
+    assert exit_.value.code == 0 and toml == "\n" + out["missing"][0]["toml"]
+    assert 'name = "sudo-misuse"' in toml and 'actions = ["notify"]' in toml
+
+
+def test_a_full_policy_says_how_many_more_fit(paths):
+    path = _without(paths, "sudo-misuse", "privilege-granted")
+    text = path.read_text(encoding="utf-8")
+    room = re_.MAX_PLAYBOOKS - len(re_.load_policy(path).playbooks)
+    extra = "".join(f'\n[[response.playbook]]\nname = "own-{n}"\nrules = ["PORT_SCAN"]\nmin_severity = "HIGH"\n'
+                    f'actions = ["notify"]\n' for n in range(room - 1))
+    path.write_text(text + extra, encoding="utf-8")
+    note = re_.missing_playbooks(path)["note"]
+    assert f"at most {re_.MAX_PLAYBOOKS} playbooks: 1 more fit" in note
+
+
+def test_toml_refuses_to_print_more_than_fit(paths, capsys):
+    """63 playbooks and 3 missing: appended, all 3 would make the policy fail to load. Print none, and say why."""
+    from megalodon.cli import main
+    path = _without(paths, "sudo-misuse", "privilege-granted", "login-screen-guessing")
+    text = path.read_text(encoding="utf-8")
+    room = re_.MAX_PLAYBOOKS - len(re_.load_policy(path).playbooks)
+    path.write_text(text + "".join(f'\n[[response.playbook]]\nname = "own-{n}"\nrules = ["PORT_SCAN"]\n'
+                                   f'min_severity = "HIGH"\nactions = ["notify"]\n' for n in range(room - 1)),
+                    encoding="utf-8")
+    assert re_.missing_playbooks(path)["room"] == 1
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path), "--toml"])
+    captured = capsys.readouterr()
+    assert exit_.value.code == 2 and captured.out == ""
+    assert "the 3 missing default playbooks, appended, would make this policy fail to load" in captured.err
+    assert f"up to {re_.MAX_PLAYBOOKS} [[response.playbook]] entries are allowed" in captured.err
+    with path.open("a", encoding="utf-8") as policy:              # what `--toml >> policy` appends: nothing
+        policy.write(captured.out)
+    assert len(re_.load_policy(path).playbooks) == re_.MAX_PLAYBOOKS - 1, "the policy still loads"
+
+
+def test_toml_refuses_what_would_make_the_policy_too_large(paths, capsys):
+    """A policy near the size limit with room for many playbooks: the blocks would push it over, so print none."""
+    from megalodon.cli import main
+    path = _without(paths, "sudo-misuse")
+    text = path.read_text(encoding="utf-8")
+    padding = re_.MAX_POLICY_BYTES - len(text.encode("utf-8")) - 100      # 100 bytes left: less than the block
+    path.write_text(text + "#" * (padding - 1) + "\n", encoding="utf-8")
+    result = re_.missing_playbooks(path)
+    assert result["room"] > 1 and result["appendable"] is False and "larger than" in result["refused"]
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path), "--toml"])
+    captured = capsys.readouterr()
+    assert exit_.value.code == 2 and captured.out == "" and "larger than" in captured.err
+    with path.open("a", encoding="utf-8") as policy:
+        policy.write(captured.out)
+    assert re_.load_policy(path).playbooks, "the policy still loads"
+
+
+def test_what_toml_prints_is_exactly_what_was_checked(paths):
+    path = _without(paths, "sudo-misuse", "privilege-granted")
+    result = re_.missing_playbooks(path)
+    assert result["appendable"] and result["toml"] == "".join("\n" + b["toml"] for b in result["missing"])
+
+
+def test_toml_prints_them_when_they_just_fit(paths, capsys):
+    from megalodon.cli import main
+    path = _without(paths, "sudo-misuse", "privilege-granted")
+    text = path.read_text(encoding="utf-8")
+    room = re_.MAX_PLAYBOOKS - len(re_.load_policy(path).playbooks)
+    path.write_text(text + "".join(f'\n[[response.playbook]]\nname = "own-{n}"\nrules = ["PORT_SCAN"]\n'
+                                   f'min_severity = "HIGH"\nactions = ["notify"]\n' for n in range(room - 2)),
+                    encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path), "--toml"])
+    out = capsys.readouterr().out
+    assert exit_.value.code == 0 and out.count("[[response.playbook]]") == 2
+    with path.open("a", encoding="utf-8") as policy:
+        policy.write(out)
+    assert len(re_.load_policy(path).playbooks) == re_.MAX_PLAYBOOKS
+
+
+def test_a_missing_policy_is_an_error_not_an_empty_list(tmp_path):
+    with pytest.raises(re_.ResponseError):
+        re_.missing_playbooks(tmp_path / "none.toml")
+
+
 def test_a_large_state_is_read_back(paths):
     signals = [network_signal("HOST_SWEEP", f"203.0.{110 + i // 250}.{i % 250 + 1}", row=i, severity="LOW",
                               src=f"10.{i // 250}.{i % 250}.9") for i in range(1500)]

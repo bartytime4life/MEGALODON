@@ -612,7 +612,12 @@ def _private_file(path, what, limit=MAX_POLICY_BYTES):
 
 def load_policy(path=DEFAULT_POLICY):
     path = Path(path).expanduser()
-    data = _private_file(path, 'response policy')
+    return _parse_policy(_private_file(path, 'response policy'), path)
+
+
+def _parse_policy(data, path):
+    if len(data) > MAX_POLICY_BYTES:
+        raise ResponseError(f'response policy {path} is larger than {MAX_POLICY_BYTES} bytes')
     try:
         document = tomllib.loads(data.decode('utf-8'))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
@@ -732,6 +737,48 @@ def write_default_policy(path=DEFAULT_POLICY, *, replace=False):
     _atomic_write(path, text.encode('utf-8'))
     return dict(action='init', policy=str(path), playbooks=len(load_policy(path).playbooks),
                 note='Shadow mode: decisions are recorded, never carried out. Review the playbooks before use.')
+
+
+def default_playbook_blocks():
+    """The default policy's playbooks in its order: each one's name, rules and TOML block, as `respond init` writes
+    them."""
+    lines = DEFAULT_POLICY_TEXT.splitlines()
+    starts = [i for i, line in enumerate(lines) if line == '[[response.playbook]]']
+    blocks = []
+    for n, start in enumerate(starts):
+        end = starts[n + 1] if n + 1 < len(starts) else len(lines)
+        text = '\n'.join(lines[start:end]).rstrip() + '\n'
+        playbook = _playbook(tomllib.loads(text)['response']['playbook'][0], n + 1)
+        blocks.append(dict(name=playbook.name, rules=sorted(playbook.rules), toml=text))
+    return blocks
+
+
+def missing_playbooks(path=DEFAULT_POLICY):
+    """The default playbooks a policy has none of by name: a policy keeps the playbooks it was written with, and
+    those added to the defaults later reach it only by hand. Read only: the policy is not changed.
+
+    `toml` is them as `respond missing --toml` prints them to append, and `appendable` says whether the policy, with
+    them appended, would still load: within the playbook and size limits and every other rule of the loader."""
+    path = Path(path).expanduser()
+    data = _private_file(path, 'response policy')
+    policy = _parse_policy(data, path)
+    have = {playbook.name for playbook in policy.playbooks}
+    missing = [block for block in default_playbook_blocks() if block['name'] not in have]
+    room = MAX_PLAYBOOKS - len(policy.playbooks)
+    toml = ''.join('\n' + block['toml'] for block in missing)
+    refused = ''
+    try:
+        _parse_policy(data + toml.encode('utf-8'), path)
+    except ResponseError as exc:
+        refused = str(exc)
+    note = ('Review each, then append those you want to the policy; `respond missing --toml` prints them as written.'
+            if missing else 'The policy has every default playbook by name.')
+    if len(missing) > room:
+        note += f' A policy holds at most {MAX_PLAYBOOKS} playbooks: {room} more fit in this one.'
+    if refused:
+        note += f' Appended all at once they would not load ({refused}): choose some, and add those by hand.'
+    return dict(action='missing', policy=str(path), playbooks=len(policy.playbooks), room=room, missing=missing,
+                appendable=not refused, refused=refused, toml=toml, note=note)
 
 
 def _atomic_write(path, data):

@@ -27,6 +27,22 @@ megalodon respond report
   `observations.jsonl` beside it, and so does each merge of two incidents. The
   [incident timeline](incident-timeline.md) reads both.
 * **`watch --interval 300`** repeats `run` until stopped.
+* **`missing`** lists the default playbooks your policy has none of, by name. A policy keeps the playbooks it was
+  written with, so those added to the defaults later, such as `sudo-misuse`, reach it only by hand. It reads the
+  policy and never changes it. Review what it lists, then append those you want:
+
+  ```bash
+  megalodon respond missing
+  ```
+
+  ```bash
+  megalodon respond missing --toml >> ~/.config/megalodon/response-policy.toml
+  ```
+
+  `--toml` prints them as the default policy writes them, comments included. A policy holds at most 64 playbooks;
+  `missing` says how many more fit. `--toml` first checks that the policy, with what it prints appended, would still
+  load (the playbook and size limits, and every other rule). If it would not, it prints nothing and says why, so the
+  policy is never made unloadable. Then choose from the list and add those by hand.
 * **`ingest`** decides on findings read as JSON lines from standard input,
   for example from the credential access watch:
 

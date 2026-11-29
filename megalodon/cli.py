@@ -814,13 +814,18 @@ def build_parser() -> argparse.ArgumentParser:
                        ("run", "collect findings once, decide under the policy, and record the decisions"),
                        ("watch", "repeat run every --interval seconds until stopped"),
                        ("ingest", "decide on findings read as JSON lines from standard input"),
-                       ("report", "summarize what would have been done")):
+                       ("report", "summarize what would have been done"),
+                       ("missing", "list the default playbooks this policy lacks, to review and add by hand")):
         command = respond_sub.add_parser(name, help=text)
         if name != "report":
             command.add_argument("--policy", type=Path,
                                  help="policy file (default ~/.config/megalodon/response-policy.toml)")
         if name == "init":
             command.add_argument("--replace", action="store_true", help="overwrite an existing policy")
+            continue
+        if name == "missing":
+            command.add_argument("--toml", action="store_true",
+                                 help="print only the missing playbooks' TOML, as the default policy writes them")
             continue
         command.add_argument("--ledger", type=Path,
                              help="decision ledger (default ~/.local/state/megalodon/response-shadow.jsonl)")
@@ -3199,6 +3204,17 @@ def _respond(args: argparse.Namespace) -> int:
                                                  replace=args.replace)
         elif args.respond_command == "report":
             result = engine.report(ledger=args.ledger or Path(engine.DEFAULT_LEDGER).expanduser(), hours=args.hours)
+        elif args.respond_command == "missing":
+            result = engine.missing_playbooks(args.policy or Path(engine.DEFAULT_POLICY).expanduser())
+            if args.toml:
+                if not result["appendable"]:
+                    # Appended, they would make the policy fail to load: print none, and say why where `>>` misses it.
+                    print(f"megalodon: the {len(result['missing'])} missing default playbooks, appended, would make "
+                          f"this policy fail to load ({result['refused']}). Nothing printed: choose from "
+                          "`megalodon respond missing` and add those by hand.", file=sys.stderr)
+                    return 2
+                sys.stdout.write(result["toml"])
+                return 0
         elif args.respond_command == "ingest":
             # One decision pass per line, so a live pipe (the ransomware watch) is decided as it arrives.
             for line in sys.stdin:
