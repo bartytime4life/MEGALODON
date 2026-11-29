@@ -207,3 +207,39 @@ def test_what_ebpf_needs_is_seen_without_loading_it(monkeypatch, machine, releas
     real = sc.os.path.exists
     monkeypatch.setattr(sc.os.path, "exists", lambda path: btf if path == connect_trace.BTF_PATH else real(path))
     assert sc.ebpf_missing() == reason
+
+
+# ------------------------------------------------- the program a timer runs, from a source checkout
+
+def test_an_installed_megalodon_is_run_by_name(monkeypatch):
+    monkeypatch.setattr(sc.shutil, "which", lambda name: "/usr/local/bin/megalodon" if name == "megalodon" else None)
+    assert sc._launcher() == ["/usr/local/bin/megalodon"]
+
+
+def test_a_checkout_found_only_from_the_folder_typed_in_is_named(tmp_path):
+    """`python3 -m megalodon` from the checkout: only the first `sys.path` entry, the current folder, holds it."""
+    module = tmp_path / "MEGALODON" / "megalodon" / "schedule.py"
+    assert sc._source_root(module, [str(tmp_path / "MEGALODON"), "/usr/lib/python3.14"]) == str(tmp_path / "MEGALODON")
+    assert sc._source_root(module, ["", "/usr/lib/python3.14"]) == str(tmp_path / "MEGALODON")
+
+
+def test_an_installed_or_path_set_package_is_not_named(tmp_path):
+    installed = tmp_path / "site-packages" / "megalodon" / "schedule.py"
+    assert sc._source_root(installed, ["", "/usr/lib/python3.14", str(tmp_path / "site-packages")]) is None
+    editable = tmp_path / "MEGALODON" / "megalodon" / "schedule.py"            # a .pth file, or PYTHONPATH, adds it
+    assert sc._source_root(editable, [str(tmp_path), str(tmp_path / "MEGALODON")]) is None
+
+
+def test_the_launcher_from_a_checkout_runs_from_any_folder(monkeypatch, tmp_path):
+    """The command a timer would run, from another folder with a bare environment, as systemd and cron run it."""
+    monkeypatch.setattr(sc.shutil, "which", lambda name: None if name == "megalodon" else "/usr/bin/env")
+    monkeypatch.setattr(sc.sys, "path", ["", *[p for p in sc.sys.path[1:]
+                                              if Path(p or ".").resolve() != Path(sc.__file__).resolve().parents[1]]])
+    launcher = sc._launcher()
+    assert launcher[:2] == ["/usr/bin/env", f"PYTHONPATH={Path(sc.__file__).resolve().parents[1]}"]
+    result = subprocess.run([*launcher, "--version"], cwd=tmp_path, env={"PATH": "/usr/bin:/bin"},
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and result.stdout.startswith("megalodon "), result.stderr
+    unit = sc.units(sc.JOBS[0], launcher, False)
+    service = next(text for name, text in unit.items() if name.endswith(".service"))
+    assert f"ExecStart=/usr/bin/env PYTHONPATH={Path(sc.__file__).resolve().parents[1]} " in service

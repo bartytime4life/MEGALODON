@@ -167,7 +167,22 @@ class ScheduleError(ValueError):
 
 def _launcher():
     found = shutil.which('megalodon')
-    return [found] if found else [sys.executable, '-m', 'megalodon']
+    if found:
+        return [found]
+    command = [sys.executable, '-m', 'megalodon']
+    source = _source_root(__file__, sys.path)
+    # A timer runs from another folder than the one `python3 -m megalodon` was typed in, where an uninstalled
+    # checkout is not importable: name it, in a form that systemd, cron and a shell all read alike.
+    return [shutil.which('env') or '/usr/bin/env', f'PYTHONPATH={source}', *command] if source else command
+
+
+def _source_root(module_file, path):
+    """The checkout this package is imported from, where nothing but the current folder makes it importable (the
+    first entry of `sys.path`, where `python3 -m` puts it); None where it is installed, or importable from
+    anywhere."""
+    root = Path(module_file).resolve().parent.parent
+    elsewhere = {Path(entry).resolve() for entry in path[1:] if entry}
+    return None if root in elsewhere else str(root)
 
 
 def _system_mode(system):
