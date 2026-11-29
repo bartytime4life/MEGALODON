@@ -509,7 +509,7 @@ def test_the_burst_search_around_a_moved_refusal_matches_counting_every_span():
             end = bisect.bisect_right(window, window[start] + timedelta(seconds=seconds))
             if window[start] <= stamp <= window[end - 1] and end - start >= threshold:
                 expected = 1
-        found = _burst_around(window, stamp, stamp, threshold, timedelta(seconds=seconds))
+        found = _burst_around(window, [stamp], threshold, timedelta(seconds=seconds))
         assert bool(found) == bool(expected), (threshold, seconds, window, stamp)
         assert not found or found >= threshold
 
@@ -522,14 +522,14 @@ def test_the_burst_search_over_a_moved_batch_matches_counting_every_span():
     for _ in range(3000):
         threshold, seconds = chance.randint(1, 5), chance.randint(0, 12)
         window = sorted(REF + timedelta(seconds=chance.randint(0, 40)) for _ in range(chance.randint(1, 14)))
-        earliest, latest = sorted(chance.choices(window, k=2))
+        moved = sorted(chance.sample(window, chance.randint(1, min(4, len(window)))))
         expected = 0
         for start in range(len(window)):           # every span that starts at a time and holds one of the batch's
             end = bisect.bisect_right(window, window[start] + timedelta(seconds=seconds))
-            if end - start >= threshold and any(earliest <= stamp <= latest for stamp in window[start:end]):
+            if end - start >= threshold and any(stamp in moved for stamp in window[start:end]):
                 expected = 1
-        found = _burst_around(window, earliest, latest, threshold, timedelta(seconds=seconds))
-        assert bool(found) == bool(expected), (threshold, seconds, window, earliest, latest)
+        found = _burst_around(window, moved, threshold, timedelta(seconds=seconds))
+        assert bool(found) == bool(expected), (threshold, seconds, window, moved)
         assert not found or found >= threshold
 
 
@@ -612,6 +612,16 @@ def test_a_move_takes_only_its_own_from_refusals_at_the_same_second(tries):
                              settings=AuthReviewSettings(sudo_failure_threshold=1000))
     assert len(reviewer.sudo["second"]) == tries and len(reviewer.sudo["first"]) == tries
     assert reviewer.stats["sudo_failures"] == 2 * tries
+
+
+def test_a_moved_batch_does_not_report_a_burst_it_has_no_part_in():
+    """A try's refusals for root at 0 and 200, Alice's own at 100, 101 and 102, and the try's summary naming her at
+    201: her burst at 100 was reported once; neither moved refusal is part of it."""
+    report, _ = sudo_tries(("refusal", "sudo", "1", "second", 0), ("refusal", "sudo", "10", "first", 100),
+                           ("refusal", "sudo", "11", "first", 101), ("refusal", "sudo", "12", "first", 102),
+                           ("refusal", "sudo", "1", "second", 200), ("summary", "sudo", "1", "first", 201, 1),
+                           settings=AuthReviewSettings(sudo_window_seconds=10, cooldown_seconds=60))
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "first")]
 
 
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():

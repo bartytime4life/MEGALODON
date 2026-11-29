@@ -66,9 +66,10 @@ SUDO_WINDOW_STAMPS = 1000
 SUDO_MERGE_STAMPS = 32
 
 
-def _burst_around(window, earliest: datetime, latest: datetime, threshold: int, seconds: timedelta) -> int:
-    """How many of the sorted `window`'s times fall in a span of `seconds` that holds one from `earliest` to `latest`
+def _burst_around(window, moved: list[datetime], threshold: int, seconds: timedelta) -> int:
+    """How many of the sorted `window`'s times fall in a span of `seconds` that holds one of the sorted `moved` times
     and `threshold` or more of them (0 if none): the burst refusals moved in at their own times complete."""
+    earliest, latest = moved[0], moved[-1]
     first, last = bisect.bisect_left(window, earliest), bisect.bisect_right(window, latest)
     ending = last - bisect.bisect_left(window, latest - seconds)
     if ending >= threshold:                             # ending at the latest
@@ -76,7 +77,7 @@ def _burst_around(window, earliest: datetime, latest: datetime, threshold: int, 
     starting = bisect.bisect_right(window, earliest + seconds) - first
     if starting >= threshold:                           # starting at the earliest
         return starting
-    # Otherwise each run of `threshold` that holds one of them, once.
+    # Otherwise each run of `threshold` that reaches into them, once, if it holds one of them.
     low = bisect.bisect_left(window, earliest - seconds)
     high = bisect.bisect_right(window, latest + seconds)
     starts = range(max(low, first - threshold + 1), min(last - 1, high - threshold) + 1)
@@ -84,8 +85,11 @@ def _burst_around(window, earliest: datetime, latest: datetime, threshold: int, 
     for count, start in enumerate(starts):
         if count == SUDO_MERGE_STAMPS:              # the rest copied out once: the deque is slow to index inside
             near, offset = list(itertools.islice(window, start, starts[-1] + threshold)), start
-        if near[start - offset + threshold - 1] - near[start - offset] <= seconds:
-            return bisect.bisect_right(window, window[start] + seconds) - start
+        opens, closes = near[start - offset], near[start - offset + threshold - 1]
+        if closes - opens <= seconds:
+            at = bisect.bisect_left(moved, opens)
+            if at < len(moved) and moved[at] <= closes:
+                return bisect.bisect_right(window, opens + seconds) - start
     return 0
 
 
@@ -540,7 +544,7 @@ class AuthReviewer:
             else:
                 for stamp in stamps:
                     bisect.insort(window, stamp)
-            burst = _burst_around(window, stamps[0], stamps[-1], threshold, seconds)
+            burst = _burst_around(window, stamps, threshold, seconds)
         # Kept for as long as a later move can reach back, and up to the threshold and 1,000 more: a move may take
         # some out.
         cutoff = when - seconds - timedelta(seconds=SUDO_PENDING_SECONDS)
