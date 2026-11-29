@@ -74,8 +74,13 @@ tree tested before it.
 | [#931](https://github.com/bartytime4life/MEGALODON/pull/931) ([`5531622`](https://github.com/bartytime4life/MEGALODON/commit/5531622f0de89243f351142f07aca781b205dd5d)) | OBSERVED: opt-in live check (`MEGALODON_TEST_LIVE_SSHD=1`) against a real OpenSSH 9.6 sshd and journal. One password login as the lure's account, from a client reading none of the machine's SSH settings. sshd's own lines are `LURE_FOLLOWED`, each of its two messages alone too, and the engine decides it. | The journal, not rsyslog's `/var/log/auth.log`: installing rsyslog was not allowed here. Loopback only. |
 | [#932](https://github.com/bartytime4life/MEGALODON/pull/932) ([`df0b4b6`](https://github.com/bartytime4life/MEGALODON/commit/df0b4b6f6d38ddd4f1fd96dd072afc7bb8bf74da)) | OBSERVED: the live sshd check also tries five wrong passwords then a key login as `nobody`, from a loopback address of the run's own. The result is `AUTH_SUCCESS_AFTER_FAILURES`, CRITICAL, decided by `guessed-login` with the account linked, and the same lines with one refusal fewer are not reported. Each run decides only its own logins. | A key login after password failures; `Accepted password` is covered by auth-review's own tests. Loopback only. |
 | [#937](https://github.com/bartytime4life/MEGALODON/pull/937) ([`6bbc6ea`](https://github.com/bartytime4life/MEGALODON/commit/6bbc6ea3b5b41ef1fff69d8b0b215ed6353731fd)) | OBSERVED: the live nginx check behind a real nginx reverse proxy. Without `real_ip`, the server logs the proxy's address. Trusting that proxy alone, it logs each client, and the engine names and links the client. A forged `X-Forwarded-For` is ignored, through the proxy or not. The docs give that configuration, lifting #925's proxy limit. [Host tripwires](host-tripwires.md) | Apache's `mod_remoteip` not tried. No chain of proxies or CDN ranges. Loopback, plain HTTP. |
+| [#939](https://github.com/bartytime4life/MEGALODON/pull/939) ([`6f423fc`](https://github.com/bartytime4life/MEGALODON/commit/6f423fc7fe1366aaca430838a2198a4bf8e64559)) | OBSERVED: the suite gives the same answer on an ordinary Linux desktop with a newer Python and pyenv as on CI. Four tests no longer depend on CI's machine (the auth log files, a pyenv shim, the catalog's Python tag). The capability-free gate discards a desktop session's inheritable capabilities first, then checks all four sets, so offline triage runs for an ordinary desktop user. [Offline analysis](offline-analysis.md) | Python 3.14 not run here; its case is covered through 3.13. Only `CAP_WAKE_ALARM` was seen as a desktop session's inheritable capability. |
+| [#940](https://github.com/bartytime4life/MEGALODON/pull/940) ([`2ea8cac`](https://github.com/bartytime4life/MEGALODON/commit/2ea8cac7fec1cdb6a0875011786b96668ae914df)) | OBSERVED: the live checks and the full suite on the owner's machine (the section below). auth-review reads program names ending in a stray `]`, as GDM logs them. | The response engine deciding from `/var/log/auth.log` on that machine. |
+| [#941](https://github.com/bartytime4life/MEGALODON/pull/941) ([`3e0a004`](https://github.com/bartytime4life/MEGALODON/commit/3e0a004f5f5f1a5cd534d1e60586be7d5de63656)) | OBSERVED: `LOCAL_LOGIN_FAILURES`, MEDIUM: 3 or more wrong passwords for one account within 10 minutes at the machine's own login screen or console (`gdm-password`, `login`, `lightdm`, `sddm`, no remote host). A login program's retries on one PAM handle count from libpam's `PAM N more authentication failures`, per account, after the process's last refusal for it through a local login service. The `login-screen-guessing` playbook only notifies. An opt-in live check (`MEGALODON_TEST_LIVE_PAM=1`) drives the real libpam. [Host tripwires](host-tripwires.md) | The live check uses the `login` service: GDM, LightDM and SDDM are listed, not exercised. Handles of one process that interleave for one account. |
+| [#942](https://github.com/bartytime4life/MEGALODON/pull/942) ([`6eb9efb`](https://github.com/bartytime4life/MEGALODON/commit/6eb9efb4d56cb478fa2436158fceda5b6b2aec07)) | OBSERVED: follow-up to #941, which merged before it was pushed. A handle's retry count is a burst only when the span from its first refusal to its end fits the window; tries spread over longer are counted, not reported. | Slow retries on one handle that span more than the window are never reported. |
+| [#944](https://github.com/bartytime4life/MEGALODON/pull/944) ([`4548fe1`](https://github.com/bartytime4life/MEGALODON/commit/4548fe1689768acfe911a024f1a9a1e46869af81)) | OBSERVED on the owner's machine: rsyslog writes pam_unix's lines with no process id where the program gave none, and every `PAM N more` line was dropped from `/var/log/auth.log`. Such lines now join by program and account; auth.log then gives the journal's count (the section below). | Two processes of one program refusing one account at once, with no pid in the log, cannot be told apart. |
 
-#933 to #936 came from a separate line of work and were merged in between. Their rows give what their own
+#933 to #936, and #943, came from a separate line of work and were merged in between. Their rows give what their own
 descriptions say; their merged trees were not compared here with a tree tested before them.
 
 | Change | What its description covers |
@@ -84,6 +89,7 @@ descriptions say; their merged trees were not compared here with a tree tested b
 | [#934](https://github.com/bartytime4life/MEGALODON/pull/934) ([`e037356`](https://github.com/bartytime4life/MEGALODON/commit/e03735689cf07c844345495e1d26523405d378ea)) | Per its description: malformed Zeek decoder output is rejected before any of that sample is forwarded or kept, and the sampler no longer stays stuck collecting. [Background tools](background-tools.md) |
 | [#935](https://github.com/bartytime4life/MEGALODON/pull/935) ([`a0db475`](https://github.com/bartytime4life/MEGALODON/commit/a0db475f06d59f0931a366bb286e837538df6e7b)) | Per its description: a HUD AI cancellation is bound to the request it was made for, so a late one cannot abort a newer request. [AI control plane](ai-control-plane.md) |
 | [#936](https://github.com/bartytime4life/MEGALODON/pull/936) ([`2040ecb`](https://github.com/bartytime4life/MEGALODON/commit/2040ecb1d530bdc4dc2f2b0f67731420b4115e38)) | Per its description: two native test fixtures keep the copied `sleep` program's name, so multicall implementations run them. |
+| [#943](https://github.com/bartytime4life/MEGALODON/pull/943) ([`7588ed7`](https://github.com/bartytime4life/MEGALODON/commit/7588ed7e5179d86fd8236ad4d749001cd7c800f5)) | Per its description: a scoped, browserless run of the AI cancellation harness, recorded under [November 28 cancellation simulation](#november-28-cancellation-simulation). |
 
 ### Live checks run on the owner's machine
 
@@ -113,7 +119,22 @@ and 5 from tests that only held on CI's machine and a capability gate that refus
 [`6f423fc`](https://github.com/bartytime4life/MEGALODON/commit/6f423fc7fe1366aaca430838a2198a4bf8e64559), 9,848
 passed, 68 were skipped and none failed.
 
-Not run there: Apache, requests from another machine, and TLS.
+OBSERVED by the owner on 2026-11-29, at
+[`4548fe1`](https://github.com/bartytime4life/MEGALODON/commit/4548fe1689768acfe911a024f1a9a1e46869af81): the four
+live checks passed as root against the machine's own journald and PAM. They are the journal (3), nginx (8), sshd (9)
+and the new PAM check (10, [#941](https://github.com/bartytime4life/MEGALODON/pull/941),
+[#942](https://github.com/bartytime4life/MEGALODON/pull/942),
+[#944](https://github.com/bartytime4life/MEGALODON/pull/944)), so the login-screen rule holds on Ubuntu 26.04's
+libpam, not only in this sandbox. `auth-review --input /var/log/auth.log` then read 1,745 lines with none
+unrecognized: GDM's lines are read (#940). Before #944 it counted 9 wrong passwords at the login screen where the PAM
+check's run had logged 17. rsyslog writes pam_unix's lines with no process id (`devil python: pam_unix(login:auth):
+…`) where the journal keeps the pid apart (`_PID`), and every `PAM N more` line was dropped. rsyslog's
+`$RepeatedMsgReduction on` was set there but merged nothing. At `4548fe1` it counts 18: the check's 17 and one wrong
+password typed at the login screen earlier in the week, which, alone, no rule reports. Its two `LOCAL_LOGIN_FAILURES`
+findings, for `nobody` and `daemon`, and its three CRITICAL `AUTH_SUCCESS_AFTER_FAILURES` findings, from random
+loopback addresses, are the checks' own.
+
+Not run there: Apache, requests from another machine, TLS, and the response engine deciding from `/var/log/auth.log`.
 
 ### Local audit evidence
 
