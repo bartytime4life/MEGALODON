@@ -403,6 +403,24 @@ def test_with_a_process_id_a_summary_takes_its_tries_refusal_for_another_account
     assert reviewer.stats["sudo_failures"] == 1
 
 
+def test_a_tries_refusal_for_another_account_moves_to_the_invoking_users_window():
+    """rootpw: three wrong passwords for root's password are the invoking user's, and reach the threshold there."""
+    report, reviewer = sudo_tries(("refusal", "sudo", "1468", "root", 0),
+                                  ("summary", "sudo", "1468", "placeholder", 4, 3))
+    assert reviewer.stats["sudo_failures"] == 3
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "placeholder")]
+    assert list(reviewer.sudo.get("root", [])) == [], "nothing left counted for root"
+
+
+def test_tries_for_another_account_never_add_up_for_it():
+    """Three rootpw tries, each one wrong password and its summary: none of it stays with root."""
+    report, reviewer = sudo_tries(*[step for n in range(3) for step in (
+        ("refusal", "sudo", str(1468 + n), "root", 60 * n),
+        ("summary", "sudo", str(1468 + n), "placeholder", 60 * n + 4, 1))])
+    assert reviewer.stats["sudo_failures"] == 3
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "placeholder")]
+
+
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
     report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
                                   ("summary", "sudo", "", "placeholder", 600, 1))
