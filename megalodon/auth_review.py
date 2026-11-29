@@ -57,6 +57,11 @@ MAX_TRACKED_KEYS = 50_000
 # A sudo try's PAM refusals and classic sudo's own summary of it: sudo waits at most 5 minutes for each of its 3
 # prompts by default.
 SUDO_PENDING_SECONDS = 900
+
+
+def _sudo_try(program: str, pid: str, user: str) -> tuple[str, str, str]:
+    """One sudo try's key: its process where the log gives a pid, else its program and user."""
+    return (program, pid, "") if pid else (program, "", user)
 MAX_FINDINGS = 500
 MAX_PENDING_INVALID = 4096
 MAX_USER_CHARS = 64
@@ -233,8 +238,10 @@ class AuthReviewer:
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
-        # (program, pid, user) -> (wrong sudo passwords counted from PAM's refusals, first one's time): classic sudo's
-        # own summary of the same try then adds only the rest. The user keeps tries apart where the log has no pid.
+        # (program, pid, "") or, where the log has no pid, (program, "", user) -> (wrong sudo passwords counted from
+        # PAM's refusals, first one's time): classic sudo's own summary of the same try then adds only the rest. The pid
+        # is the try where there is one (PAM's user is the target account under rootpw or targetpw, the summary's the
+        # invoking user); the user keeps tries apart where there is none.
         self.sudo_pending: OrderedDict[tuple[str, str, str], tuple[int, datetime]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
         # (program, pid, user) -> the service of that process's last pam_unix refusal for the account. The pid is ""
@@ -419,16 +426,16 @@ class AuthReviewer:
 
     def sudo_denied(self, when: datetime, program: str, pid: str, user: str) -> None:
         """Classic sudo: a user not in sudoers tried it. A wrong password on the way was counted from PAM's refusal."""
-        self.sudo_pending.pop((program, pid, user), None)
+        self.sudo_pending.pop(_sudo_try(program, pid, user), None)
         self.stats["sudo_denied"] += 1
         self._emit("SUDO_DENIED", user, when, user,
                    f"{user}, who is not permitted to use sudo, tried to run a command as root.",
                    {"user": user})
 
     def sudo_wrong(self, when: datetime, program: str, pid: str, user: str, attempts: int) -> None:
-        """Classic sudo's summary of one try, `N incorrect password attempts`: what the same process's PAM refusal
-        for the same user counted within the last SUDO_PENDING_SECONDS is not counted again."""
-        counted, first = self.sudo_pending.pop((program, pid, user), (0, when))
+        """Classic sudo's summary of one try, `N incorrect password attempts`: what the same process's PAM refusal (the
+        same user's, where the log has no pid) counted within the last SUDO_PENDING_SECONDS is not counted again."""
+        counted, first = self.sudo_pending.pop(_sudo_try(program, pid, user), (0, when))
         if when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
             counted = 0
         self.sudo_failure(when, user, min(int(attempts), 100) - counted)
@@ -437,10 +444,10 @@ class AuthReviewer:
         """PAM refused a sudo password (`pam_unix(sudo:auth)`, or libpam's count of the rest of one handle's). sudo-rs
         logs nothing else for it; classic sudo's summary, if one follows, adds only the rest."""
         attempts = min(max(int(attempts), 1), 100)
-        counted, first = self.sudo_pending.pop((program, pid, user), (0, when))
+        counted, first = self.sudo_pending.pop(_sudo_try(program, pid, user), (0, when))
         if when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
             counted, first = 0, when
-        self.sudo_pending[(program, pid, user)] = (counted + attempts, first)
+        self.sudo_pending[_sudo_try(program, pid, user)] = (counted + attempts, first)
         while len(self.sudo_pending) > MAX_TRACKED_KEYS:
             self.sudo_pending.popitem(last=False)
         self.sudo_failure(when, user, attempts)
