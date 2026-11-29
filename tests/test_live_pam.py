@@ -9,7 +9,8 @@ times on one handle, as `login` retries, locally and from that address: pam_unix
 the rest as `PAM 2 more authentication failures` when the handle ends; and three times each for `nobody` and `daemon`
 (another account no one can log in to) on one handle, which pam_unix counts apart; and one `login` refusal followed by
 `sudo` retries in one process, whose count is sudo's; and four slow tries on one handle, a burst only in a window
-their span fits. A syslog file such as /var/log/auth.log shows no process id for a program that logs without one, as
+their span fits; and `daemon`'s password as `sudo` asks it of `nobody`, as sudo's rootpw asks root's of the user who
+ran it, naming that user as PAM's requesting user. A syslog file such as /var/log/auth.log shows no process id for a program that logs without one, as
 pam_unix's lines here do: the two-account lines are also read as such a file writes them, from the journal's own
 fields. The `sudo` refusals count as wrong sudo passwords. Each run's lines carry terminal names of its own.
 
@@ -55,7 +56,7 @@ pytestmark = pytest.mark.skipif(
            "libpam, the login and sudo PAM services and the nobody account")
 
 REMOTE = "192.0.2.10"            # a documentation address: a login said to come from another machine
-PAM_USER, PAM_TTY, PAM_RHOST, PAM_FAIL_DELAY = 2, 3, 4, 10
+PAM_USER, PAM_TTY, PAM_RHOST, PAM_RUSER, PAM_FAIL_DELAY = 2, 3, 4, 8, 10
 
 
 class _Message(Structure):
@@ -74,9 +75,9 @@ class _Conversation(Structure):
     _fields_ = [("conv", _CONVERSE), ("appdata_ptr", c_void_p)]
 
 
-def _wrong_password(service, tty, rhost=None, tries=1, then=None, pause=0.0):
-    """PAM checks of `nobody` on one handle with a password made up here, then as much for the account `then`; PAM's
-    own results (never success)."""
+def _wrong_password(service, tty, rhost=None, tries=1, then=None, pause=0.0, user="nobody", ruser=None):
+    """PAM checks of `user` on one handle with a password made up here, then as much for the account `then`, asked by
+    `ruser` where given (as sudo names the user who ran it); PAM's own results (never success)."""
     libc = ctypes.CDLL(ctypes.util.find_library("c"))
     libc.calloc.restype = c_void_p
     libc.strdup.restype, libc.strdup.argtypes = c_void_p, [c_char_p]
@@ -96,11 +97,14 @@ def _wrong_password(service, tty, rhost=None, tries=1, then=None, pause=0.0):
     conversation = _Conversation(_CONVERSE(converse), None)
     no_pause = _DELAY(lambda status, usec, data: None)        # not the login screen's 3 s pause after each one
     handle = c_void_p()
-    assert pam.pam_start(service.encode(), b"nobody", byref(conversation), byref(handle)) == 0
+    assert pam.pam_start(service.encode(), user.encode(), byref(conversation), byref(handle)) == 0
     tty_item, rhost_item = c_char_p(tty.encode()), c_char_p(rhost.encode() if rhost else None)
     pam.pam_set_item(handle, PAM_TTY, cast(tty_item, c_void_p))
     if rhost:
         pam.pam_set_item(handle, PAM_RHOST, cast(rhost_item, c_void_p))
+    ruser_item = c_char_p(ruser.encode() if ruser else None)
+    if ruser:
+        pam.pam_set_item(handle, PAM_RUSER, cast(ruser_item, c_void_p))
     pam.pam_set_item(handle, PAM_FAIL_DELAY, cast(no_pause, c_void_p))
     results = []
     for n in range(tries):
@@ -261,6 +265,25 @@ def test_sudo_dash_is_own_pam_service_counts_too():
     assert all(result != 0 for result in results) and len(_kept(lines, b"pam_unix(sudo-i:auth)")) == 1
     report, reviewer = auth_review.review(lines, source="journal")
     assert (reviewer.stats["sudo_failures"], reviewer.stats["local_login_failures"]) == (1, 0)
+
+
+def test_a_rootpw_password_counts_for_who_ran_sudo():
+    """As sudo asks under rootpw or targetpw: PAM checks another account's password (here `daemon`'s) and names the
+    user who ran sudo as its requesting user (`nobody`). Three tries of one wrong password each, as sudo-rs and classic
+    sudo each log them, then one try of three on one handle: all `nobody`'s, read from the journal and as a syslog
+    file writes them, with no process id."""
+    tty = f"/dev/megalodon-{secrets.token_hex(4)}"
+    start = datetime.now(timezone.utc)
+    results = [r for _ in range(3) for r in _wrong_password("sudo", tty, user="daemon", ruser="nobody")]
+    results += _wrong_password("sudo", tty, tries=3, user="daemon", ruser="nobody")
+    lines = _logged(start, tty, 5)
+    assert all(result != 0 for result in results) and len(results) == 6
+    assert len(_kept(lines, b"pam_unix(sudo:auth)", b"ruser=nobody", b"user=daemon")) == 4
+    assert len(_kept(lines, b"PAM 2 more authentication failures", b"ruser=nobody")) == 1
+    for read in (lines, _as_a_syslog_file_writes_them(start, tty)):
+        report, reviewer = auth_review.review(read, source="journal")
+        assert reviewer.stats["sudo_failures"] == 6 and "daemon" not in reviewer.sudo
+        assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "nobody")]
 
 
 def test_the_systems_own_sudo_as_nobody():

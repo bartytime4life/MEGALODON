@@ -151,7 +151,7 @@ _PAM_AUTH_FAILURE = re.compile(r"pam_unix\((?P<service>[\w.\-]{1,64}):auth\): au
 # libpam's count of the refusals after the first on one handle, logged when the handle ends: it names no service, so
 # it is joined to the process's own `pam_unix(SERVICE:auth)` line.
 _PAM_MORE = re.compile(r"^PAM (?P<count>\d{1,4}) more authentication failures?;(?P<fields>.*)$")
-_PAM_FIELD = re.compile(r"(?:^|\s)(?P<name>tty|rhost|user)=(?P<value>\S*)")
+_PAM_FIELD = re.compile(r"(?:^|\s)(?P<name>tty|rhost|ruser|user)=(?P<value>\S*)")
 _SUDO_WRONG = re.compile(r"^\s*(?P<user>\S+) : (?:(?P<n>\d+) )?incorrect password attempts?")
 _SUDO_DENIED = re.compile(r"^\s*(?P<user>\S+) : (?:user )?NOT in sudoers")
 _USERADD = re.compile(r"new user: name=(?P<user>[^,\s]+), UID=(?P<uid>\d+)")
@@ -185,6 +185,13 @@ class AuthReviewSettings:
 def _clean_user(value: str) -> str:
     text = "".join(ch for ch in value if ch.isprintable() and not ch.isspace())
     return (text or "(empty)")[:MAX_USER_CHARS]
+
+
+def _sudo_account(fields: dict[str, str]) -> str:
+    """Whose wrong sudo password a PAM refusal is: the user who ran sudo, PAM's requesting user (`ruser`), which classic
+    sudo and sudo-rs both set to them. PAM's own `user` is the account whose password was checked: the target account
+    under sudo's rootpw or targetpw. A line with no `ruser` falls back to it."""
+    return _clean_user(fields.get("ruser") or fields.get("user") or "(unknown)")
 
 
 def _address(text: str) -> str | None:
@@ -571,13 +578,14 @@ class AuthReviewer:
         user = _clean_user(fields.get("user") or "(unknown)")
         tty = _clean_user(fields.get("tty") or "(none)")
         if more:
-            self.local_more_failures(when, program, pid, int(more["count"]), user, tty, remote=remote)
+            self.local_more_failures(when, program, pid, int(more["count"]), user, tty, remote=remote,
+                                     invoker=_sudo_account(fields))
             return
         self.local_handle(when, program, pid, user, found["service"])   # every service: a later count is its own
         if found["service"] in LOCAL_LOGIN_SERVICES and not remote:
             self.local_failure(when, found["service"], user, tty)
         elif found["service"] in SUDO_SERVICES:
-            self.sudo_refusal(when, program, pid, user)
+            self.sudo_refusal(when, program, pid, _sudo_account(fields))
 
     def local_handle(self, when: datetime, program: str, pid: str, user: str, service: str) -> None:
         """A process refused a password for an account through a PAM service: its later `PAM N more` count for that
@@ -588,16 +596,16 @@ class AuthReviewer:
             self.pam_handles.popitem(last=False)
 
     def local_more_failures(self, when: datetime, program: str, pid: str, count: int, user: str, tty: str, *,
-                            remote: bool) -> None:
+                            remote: bool, invoker: str = "") -> None:
         """libpam's count of refusals after the first on one handle (a login program retrying): counted for the
         service the same process last refused that account through, when that is a local login service and the handle
-        was not another machine's.
+        was not another machine's. Through a sudo service they are `invoker`'s, the user who ran sudo, where known.
 
         The tries fell between the handle's first refusal and `when`, the handle's end. They count towards a burst
         only when that whole span fits in the window; tries spread over longer are counted, but not as a burst."""
         service, first = self.pam_handles.pop((program, pid, user), (None, None))
         if service in SUDO_SERVICES and count >= 1:
-            self.sudo_refusal(when, program, pid, user, attempts=count)
+            self.sudo_refusal(when, program, pid, invoker or user, attempts=count)
             return
         if service not in LOCAL_LOGIN_SERVICES or remote or count < 1:
             return

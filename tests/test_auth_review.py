@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from megalodon.auth_review import (
-    AuthReviewer, AuthReviewSettings, LOCAL_LOGIN_SERVICES, MAX_LINE_BYTES, read_lines, review,
+    _sudo_account, AuthReviewer, AuthReviewSettings, LOCAL_LOGIN_SERVICES, MAX_LINE_BYTES, read_lines, review,
 )
 from megalodon.validation import ValidationError
 
@@ -622,6 +622,29 @@ def test_a_moved_batch_does_not_report_a_burst_it_has_no_part_in():
                            ("refusal", "sudo", "1", "second", 200), ("summary", "sudo", "1", "first", 201, 1),
                            settings=AuthReviewSettings(sudo_window_seconds=10, cooldown_seconds=60))
     assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "first")]
+
+
+@pytest.mark.parametrize("fields, account", [
+    ({"ruser": "first", "user": "root", "tty": "/dev/pts/0"}, "first"),        # rootpw: root's password, asked of first
+    ({"ruser": "first", "user": "second"}, "first"),                          # targetpw: second's password
+    ({"ruser": "placeholder", "user": "placeholder"}, "placeholder"),         # sudo's own default
+    ({"ruser": "", "user": "placeholder"}, "placeholder"),                    # no requesting user: the account checked
+    ({"user": "placeholder"}, "placeholder"),
+    ({}, "(unknown)"),
+], ids=["rootpw", "targetpw", "own-password", "empty-ruser", "no-ruser", "neither"])
+def test_a_sudo_refusal_is_the_wrong_password_of_the_user_who_ran_sudo(fields, account):
+    assert _sudo_account(fields) == account
+
+
+def test_libpams_count_on_a_sudo_handle_is_the_invoking_users():
+    reviewer = AuthReviewer(None, reference=REF, zone=UTC)
+    when = REF - timedelta(hours=1)
+    reviewer.local_handle(when, "sudo", "41", "root", "sudo")
+    reviewer.sudo_refusal(when, "sudo", "41", "first")
+    reviewer.local_more_failures(when + timedelta(seconds=9), "sudo", "41", 2, "root", "/dev/pts/0", remote=False,
+                                 invoker="first")
+    assert reviewer.stats["sudo_failures"] == 3 and len(reviewer.sudo["first"]) == 3 and "root" not in reviewer.sudo
+    assert [(f["rule_id"], f["subject"]) for f in reviewer.report("test")["findings"]] == [("SUDO_FAILURES", "first")]
 
 
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
