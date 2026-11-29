@@ -215,7 +215,9 @@ With `auth_log` set in the response policy (`megalodon respond init` sets it to 
 `"journal"` where there is none and journald runs), every response pass reviews the log and decides the findings
 newer than the last it read. Failed-login bursts and password
 spraying go to the `attacker-at-the-door` playbook, a login after many failures to `guessed-login`, and all of them
-count toward an [automated campaign](automated-campaigns.md) from the same address. See the
+count toward an [automated campaign](automated-campaigns.md) from the same address. Wrong passwords at the login
+screen go to `login-screen-guessing`, wrong sudo passwords and sudo by a non-sudoer to `sudo-misuse`, and an account
+added to a privileged group to `privilege-granted`: each only notifies. A new account alone is not decided. See the
 [response engine](response-engine.md).
 
 ### Feed attackers into the network watchlist
