@@ -734,6 +734,35 @@ def write_default_policy(path=DEFAULT_POLICY, *, replace=False):
                 note='Shadow mode: decisions are recorded, never carried out. Review the playbooks before use.')
 
 
+def default_playbook_blocks():
+    """The default policy's playbooks in its order: each one's name, rules and TOML block, as `respond init` writes
+    them."""
+    lines = DEFAULT_POLICY_TEXT.splitlines()
+    starts = [i for i, line in enumerate(lines) if line == '[[response.playbook]]']
+    blocks = []
+    for n, start in enumerate(starts):
+        end = starts[n + 1] if n + 1 < len(starts) else len(lines)
+        text = '\n'.join(lines[start:end]).rstrip() + '\n'
+        playbook = _playbook(tomllib.loads(text)['response']['playbook'][0], n + 1)
+        blocks.append(dict(name=playbook.name, rules=sorted(playbook.rules), toml=text))
+    return blocks
+
+
+def missing_playbooks(path=DEFAULT_POLICY):
+    """The default playbooks a policy has none of by name: a policy keeps the playbooks it was written with, and
+    those added to the defaults later reach it only by hand. Read only: the policy is not changed."""
+    path = Path(path).expanduser()
+    policy = load_policy(path)
+    have = {playbook.name for playbook in policy.playbooks}
+    missing = [block for block in default_playbook_blocks() if block['name'] not in have]
+    room = MAX_PLAYBOOKS - len(policy.playbooks)
+    note = ('Review each, then append those you want to the policy; `respond missing --toml` prints them as written.'
+            if missing else 'The policy has every default playbook by name.')
+    if len(missing) > room:
+        note += f' A policy holds at most {MAX_PLAYBOOKS} playbooks: {room} more fit in this one.'
+    return dict(action='missing', policy=str(path), playbooks=len(policy.playbooks), missing=missing, note=note)
+
+
 def _atomic_write(path, data):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(prefix='.response-', dir=path.parent)
