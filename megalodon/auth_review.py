@@ -64,20 +64,21 @@ SUDO_PENDING_SECONDS = 900
 SUDO_WINDOW_STAMPS = 1000
 
 
-def _burst_around(window, stamp: datetime, threshold: int, seconds: timedelta) -> int:
-    """How many of the sorted `window`'s times fall in a span of `seconds` that holds `stamp` and `threshold` or more
-    of them (0 if none): the burst a refusal moved in at its own time completes."""
-    low = bisect.bisect_left(window, stamp - seconds)
-    high = bisect.bisect_right(window, stamp + seconds)
-    first, last = bisect.bisect_left(window, stamp), bisect.bisect_right(window, stamp)
-    if last - low >= threshold:                         # ending at it
-        return last - low
-    if high - first >= threshold:                       # starting at it
-        return high - first
-    # Around it: fewer than 2 * threshold times to look at, copied out once rather than indexed in the deque.
-    near = list(itertools.islice(window, low, high))
-    first -= low
-    for start in range(max(0, first - threshold + 1), min(first, len(near) - threshold) + 1):
+def _burst_around(window, earliest: datetime, latest: datetime, threshold: int, seconds: timedelta) -> int:
+    """How many of the sorted `window`'s times fall in a span of `seconds` that holds one from `earliest` to `latest`
+    and `threshold` or more of them (0 if none): the burst refusals moved in at their own times complete."""
+    first, last = bisect.bisect_left(window, earliest), bisect.bisect_right(window, latest)
+    ending = last - bisect.bisect_left(window, latest - seconds)
+    if ending >= threshold:                             # ending at the latest
+        return ending
+    starting = bisect.bisect_right(window, earliest + seconds) - first
+    if starting >= threshold:                           # starting at the earliest
+        return starting
+    # Otherwise each run of `threshold` that holds one of them, once: copied out rather than indexed in the deque.
+    low = bisect.bisect_left(window, earliest - seconds)
+    near = list(itertools.islice(window, low, bisect.bisect_right(window, latest + seconds)))
+    first, last = first - low, last - low
+    for start in range(max(0, first - threshold + 1), min(last - 1, len(near) - threshold) + 1):
         if near[start + threshold - 1] - near[start] <= seconds:
             return bisect.bisect_right(near, near[start] + seconds) - start
     return 0
@@ -270,7 +271,7 @@ class AuthReviewer:
         # another account. The pid
         # is the try where there is one (PAM's user is the target account under rootpw or targetpw, the summary's the
         # invoking user); the user keeps tries apart where there is none.
-        self.sudo_pending: OrderedDict[tuple[str, str, str], tuple[list[datetime], str]] = OrderedDict()
+        self.sudo_pending: OrderedDict[tuple[str, str, str], tuple[deque[datetime], str]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
         # (program, pid, user) -> the service of that process's last pam_unix refusal for the account. The pid is ""
         # where the log has none: a program that logs without one (as libpam's callers often do) shows none in a syslog
@@ -473,10 +474,11 @@ class AuthReviewer:
         if not stamps or when - stamps[0] > timedelta(seconds=SUDO_PENDING_SECONDS):
             return 0
         if refused != user:
-            window = self.sudo.get(refused)
+            window = self.sudo.get(refused) or deque()
             for stamp in stamps:                # this try's own refusals, not whichever are newest
-                if window and stamp in window:
-                    window.remove(stamp)
+                at = bisect.bisect_left(window, stamp)
+                if at < len(window) and window[at] == stamp:
+                    del window[at]
             self.stats["sudo_failures"] -= len(stamps)
             self.sudo_failure(when, user, stamps)   # at their own times: the window's cutoff applies to them
         return len(stamps)
@@ -485,10 +487,12 @@ class AuthReviewer:
         """PAM refused a sudo password (`pam_unix(sudo:auth)`, or libpam's count of the rest of one handle's). sudo-rs
         logs nothing else for it; classic sudo's summary, if one follows, adds only the rest."""
         attempts = min(max(int(attempts), 1), 100)
-        stamps, _ = self.sudo_pending.pop(_sudo_try(program, pid, user), ([], user))
-        if stamps and when - stamps[0] > timedelta(seconds=SUDO_PENDING_SECONDS):
-            stamps = []
-        self.sudo_pending[_sudo_try(program, pid, user)] = ((stamps + [when] * attempts)[-100:], user)
+        stamps, _ = self.sudo_pending.pop(_sudo_try(program, pid, user), (None, user))
+        if stamps is None or when - stamps[0] > timedelta(seconds=SUDO_PENDING_SECONDS):
+            # As many as a user's window keeps: every one counted can still be moved to the summary's user.
+            stamps = deque(maxlen=self.settings.sudo_failure_threshold + SUDO_WINDOW_STAMPS)
+        stamps.extend([when] * attempts)
+        self.sudo_pending[_sudo_try(program, pid, user)] = (stamps, user)
         while len(self.sudo_pending) > MAX_TRACKED_KEYS:
             self.sudo_pending.popitem(last=False)
         self.sudo_failure(when, user, [when] * attempts)
@@ -512,10 +516,7 @@ class AuthReviewer:
         else:
             for stamp in stamps:
                 bisect.insort(window, stamp)          # a moved refusal, at its own time
-            for stamp in dict.fromkeys(stamps):
-                burst = _burst_around(window, stamp, threshold, seconds)
-                if burst:
-                    break
+            burst = _burst_around(window, stamps[0], stamps[-1], threshold, seconds)
         # Kept for as long as a later move can reach back, and up to the threshold and 1,000 more: a move may take
         # some out.
         cutoff = when - seconds - timedelta(seconds=SUDO_PENDING_SECONDS)
