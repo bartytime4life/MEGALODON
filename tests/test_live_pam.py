@@ -250,6 +250,19 @@ def test_sudos_retries_after_one_wrong_login_password_are_not_the_login_screens(
     assert [f["rule_id"] for f in report["findings"]] == ["SUDO_FAILURES"], "sudo's, not the login screen's"
 
 
+def test_sudo_dash_is_own_pam_service_counts_too():
+    """`sudo -i` asks through the `sudo-i` PAM service on Debian and Ubuntu."""
+    if not os.path.isfile("/etc/pam.d/sudo-i"):
+        pytest.skip("no sudo-i PAM service here")
+    tty = f"/dev/megalodon-{secrets.token_hex(4)}"
+    start = datetime.now(timezone.utc)
+    results = _wrong_password("sudo-i", tty)
+    lines = _logged(start, tty, 1)
+    assert all(result != 0 for result in results) and len(_kept(lines, b"pam_unix(sudo-i:auth)")) == 1
+    report, reviewer = auth_review.review(lines, source="journal")
+    assert (reviewer.stats["sudo_failures"], reviewer.stats["local_login_failures"]) == (1, 0)
+
+
 def test_the_systems_own_sudo_as_nobody():
     """The real sudo, as an account that is not in sudoers, given three made-up passwords."""
     sudo, setpriv = shutil.which("sudo"), shutil.which("setpriv")
