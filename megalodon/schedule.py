@@ -232,9 +232,11 @@ def _exec(job, launcher, command=None):
 
 def _unit_exec(job, launcher):
     """The job's command as a unit's `ExecStart` reads it. Past the quoting a shell reads too, systemd expands `%`
-    specifiers, `$` variables and `\\` escapes, inside quotes as well, so a checkout whose path has one would run
-    another command, or none: each is doubled to stand for itself."""
-    return _exec(job, launcher).replace('\\', '\\\\').replace('%', '%%').replace('$', '$$')
+    specifiers and `\\` escapes in every word, inside quotes as well, and `$` variables in the arguments after the
+    program (never in the program's own path), so a path with one would run another command, or none: each is
+    doubled where systemd reads it, to stand for itself."""
+    words = [shlex.quote(part).replace('\\', '\\\\').replace('%', '%%') for part in [*launcher, *job.command]]
+    return ' '.join([words[0], *(word.replace('$', '$$') for word in words[1:])])
 
 
 def _cron_exec(job, launcher):
