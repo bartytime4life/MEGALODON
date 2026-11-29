@@ -258,3 +258,19 @@ def test_a_jobs_setup_is_printed_with_the_jobs_own_program(home, tmp_path):
     assert f"`{prefix}schedule install --yes`" in result["note"]
     assert all(f"`sudo {prefix}schedule plan`" in row["reason"] for row in result["skipped"]
                if row["reason"].startswith("needs root")), result["skipped"]
+
+
+def test_every_printed_command_reads_back_as_the_launcher_from_a_path_with_spaces(home, tmp_path):
+    """A checkout whose path has a space: each command the plan prints, split as a shell splits it, is the launcher
+    and the job's own arguments."""
+    import shlex
+    launcher = ["/usr/bin/env", "PYTHONPATH=/tmp/MEGALODON checkout", "/usr/bin/python3", "-m", "megalodon"]
+    result = sc.plan(system=False, directory=tmp_path / "units", launcher=launcher)
+    jobs = {job.name: job for job in sc.JOBS}
+    for row in result["jobs"]:
+        assert shlex.split(row["command"]) == [*launcher, *jobs[row["job"]].command]
+        if row["baseline"]:
+            assert shlex.split(row["baseline"])[:len(launcher)] == launcher, row["baseline"]
+        if row["cron"]:
+            assert shlex.split(row["cron"])[5:5 + len(launcher)] == launcher, row["cron"]
+    assert any(jobs[row["job"]].baseline and row["baseline"] for row in result["jobs"]), "a baseline command was checked"

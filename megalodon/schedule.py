@@ -283,7 +283,7 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
         ready = job.manifest is None or Path(job.manifest).expanduser().exists()
         rows.append(dict(job=job.name, description=job.description, command=_exec(job, launcher),
                          every=job.calendar or 'always running', units=sorted(units(job, launcher, system)),
-                         baseline=None if ready else (' '.join([*launcher, *job.baseline]) if job.baseline
+                         baseline=None if ready else (_exec(job, launcher, job.baseline) if job.baseline
                                                       else _setup(job, launcher)),
                          cron=f'{job.cron} {_exec(job, launcher, job.cron_command)}' if job.cron else None))
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
