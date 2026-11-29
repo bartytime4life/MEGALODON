@@ -79,6 +79,9 @@ tree tested before it.
 | [#941](https://github.com/bartytime4life/MEGALODON/pull/941) ([`3e0a004`](https://github.com/bartytime4life/MEGALODON/commit/3e0a004f5f5f1a5cd534d1e60586be7d5de63656)) | OBSERVED: `LOCAL_LOGIN_FAILURES`, MEDIUM: 3 or more wrong passwords for one account within 10 minutes at the machine's own login screen or console (`gdm-password`, `login`, `lightdm`, `sddm`, no remote host). A login program's retries on one PAM handle count from libpam's `PAM N more authentication failures`, per account, after the process's last refusal for it through a local login service. The `login-screen-guessing` playbook only notifies. An opt-in live check (`MEGALODON_TEST_LIVE_PAM=1`) drives the real libpam. [Host tripwires](host-tripwires.md) | The live check uses the `login` service: GDM, LightDM and SDDM are listed, not exercised. Handles of one process that interleave for one account. |
 | [#942](https://github.com/bartytime4life/MEGALODON/pull/942) ([`6eb9efb`](https://github.com/bartytime4life/MEGALODON/commit/6eb9efb4d56cb478fa2436158fceda5b6b2aec07)) | OBSERVED: follow-up to #941, which merged before it was pushed. A handle's retry count is a burst only when the span from its first refusal to its end fits the window; tries spread over longer are counted, not reported. | Slow retries on one handle that span more than the window are never reported. |
 | [#944](https://github.com/bartytime4life/MEGALODON/pull/944) ([`4548fe1`](https://github.com/bartytime4life/MEGALODON/commit/4548fe1689768acfe911a024f1a9a1e46869af81)) | OBSERVED on the owner's machine: rsyslog writes pam_unix's lines with no process id where the program gave none, and every `PAM N more` line was dropped from `/var/log/auth.log`. Such lines now join by program and account; auth.log then gives the journal's count (the section below). | Two processes of one program refusing one account at once, with no pid in the log, cannot be told apart. |
+| [#946](https://github.com/bartytime4life/MEGALODON/pull/946) ([`8413364`](https://github.com/bartytime4life/MEGALODON/commit/8413364c0584b57766e20c81112151e33adb60e7)) | OBSERVED: wrong sudo passwords counted from PAM's `pam_unix(sudo:auth)` refusals, the only line sudo-rs (Ubuntu 25.10 and later) leaves for one. Classic sudo's own `N incorrect password attempts` adds only what the same try's refusal did not. The live PAM check runs the system's own sudo as `nobody`. [Host tripwires](host-tripwires.md) | sudo-rs logs one refusal per try and silences libpam's count, so a failed try counts once however many passwords it took. |
+| [#947](https://github.com/bartytime4life/MEGALODON/pull/947) ([`0560c78`](https://github.com/bartytime4life/MEGALODON/commit/0560c783913dffe913c6815a6a8395b397245d70)), [#948](https://github.com/bartytime4life/MEGALODON/pull/948) ([`fbc4c79`](https://github.com/bartytime4life/MEGALODON/commit/fbc4c79ba497d7e7284fcbca59d7982f5a560e13)) | OBSERVED: follow-ups to #946, each merged before its fix was pushed. A sudo try is its process where the log gives a pid, so a `rootpw` or `targetpw` try counts once; where it gives none, as in rsyslog's `auth.log`, it is the program and user, keeping different users' tries apart. | `rootpw` or `targetpw` in a log with no pid may count twice. |
+| [#949](https://github.com/bartytime4life/MEGALODON/pull/949) ([`dd7a4d8`](https://github.com/bartytime4life/MEGALODON/commit/dd7a4d8591d178aec307a470a431652a2169db8c)), [#950](https://github.com/bartytime4life/MEGALODON/pull/950) ([`260d9e5`](https://github.com/bartytime4life/MEGALODON/commit/260d9e5e52c6cd132676b2bcfada6017ee48af65)) | OBSERVED: a `rootpw` or `targetpw` try's refusals move from the account PAM named to the invoking user's window when sudo's summary names that user, exactly that try's and at their own times, so they can complete a burst but never make one up. `sudo -i`'s own PAM service, `sudo-i`, counts as sudo. A user's refusals are kept for the window plus the 15 minutes a summary may follow, up to the threshold and 1,000 more, and large moves are merged in one pass. Codex found six cases on #950's heads; each was reproduced and fixed before its two clean reviews. | A finding already made for the named account before the move stays made. Under thresholds in the tens of thousands, a moved refusal's search costs milliseconds. |
 
 #933 to #936, and #943, came from a separate line of work and were merged in between. Their rows give what their own
 descriptions say; their merged trees were not compared here with a tree tested before them.
@@ -141,7 +144,19 @@ would apply, and the block was refused, since loopback is "not a public address"
 `login-screen-guessing`, which only notifies. This lifts #922's and #940's limit, the engine deciding from rsyslog's
 auth log rather than auth-review reading it.
 
-Not run there: Apache, requests from another machine, and TLS.
+OBSERVED by the owner on 2026-11-29, at
+[`260d9e5`](https://github.com/bartytime4life/MEGALODON/commit/260d9e5e52c6cd132676b2bcfada6017ee48af65): the four
+live checks passed again, with the PAM check at 12 tests. They include the machine's own sudo, which there is sudo-rs,
+run as `nobody`: as its source says, sudo-rs checks the policy before it authenticates, so a non-sudoer leaves no line.
+Wrong passwords typed to the real sudo-rs, three in one try and two in the next, left two `pam_unix(sudo:auth)` lines in
+`/var/log/auth.log`, 35 seconds apart and with no pid (`devil sudo: …`). `auth-review` read the file's 206 lines with
+none unrecognized and counted the owner's two tries as two wrong sudo passwords, below the threshold of 3, so no
+`SUDO_FAILURES` was made for the owner. That is sudo-rs's limit, named under
+[#946](https://github.com/bartytime4life/MEGALODON/pull/946): it writes the other wrong passwords to the terminal
+only. The `SUDO_FAILURES` and two `LOCAL_LOGIN_FAILURES` findings it made, for `nobody` and `daemon`, and its CRITICAL
+`AUTH_SUCCESS_AFTER_FAILURES` from a loopback address, are the checks' own.
+
+Not run there: Apache, requests from another machine, TLS, and GDM's lock screen.
 
 ### Local audit evidence
 
