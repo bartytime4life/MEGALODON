@@ -397,6 +397,12 @@ def test_two_users_tries_with_no_process_id_are_kept_apart():
     assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "second")]
 
 
+def test_with_a_process_id_a_summary_takes_its_tries_refusal_for_another_account():
+    """rootpw or targetpw: PAM checks the target account's password, the summary names the invoking user."""
+    _, reviewer = sudo_tries(("refusal", "sudo", "1468", "root", 0), ("summary", "sudo", "1468", "placeholder", 4, 1))
+    assert reviewer.stats["sudo_failures"] == 1
+
+
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
     report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
                                   ("summary", "sudo", "", "placeholder", 600, 1))
