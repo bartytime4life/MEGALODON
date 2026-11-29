@@ -11,7 +11,7 @@ ISO-8601 high-precision form. Recognized events:
 * PAM's ``pam_unix(SERVICE:auth): authentication failure`` at this machine's own login screen or text console
   (``gdm-password``, ``login``, ``lightdm``, ``sddm``), with no remote host, and libpam's
   ``PAM N more authentication failures`` from the same process, for each account, when a login program retries on
-  one PAM handle;
+  one PAM handle (the same program, where the log gives no process id);
 * ``useradd`` new accounts, and ``usermod``/``gpasswd`` additions to
   privileged groups (sudo, wheel, admin, root and root-equivalent groups).
 
@@ -228,7 +228,9 @@ class AuthReviewer:
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
-        # (program, pid, user) -> the service of that process's last pam_unix refusal for the account: pam_unix counts
+        # (program, pid, user) -> the service of that process's last pam_unix refusal for the account. The pid is ""
+        # where the log has none: a program that logs without one (as libpam's callers often do) shows none in a syslog
+        # file such as /var/log/auth.log, and is then known by its name alone. pam_unix counts
         # each account's refusals on a handle on its own, and libpam's count follows the handle's own refusal.
         # The refusal's time is kept too: libpam's count is logged when the handle ends, so its own time is the last
         # try's.
@@ -450,9 +452,7 @@ class AuthReviewer:
 
     def local_handle(self, when: datetime, program: str, pid: str, user: str, service: str) -> None:
         """A process refused a password for an account through a PAM service: its later `PAM N more` count for that
-        account is that service's, whichever service it is."""
-        if not pid:
-            return
+        account is that service's, whichever service it is. `pid` is "" where the log gives none."""
         self.pam_handles.pop((program, pid, user), None)
         self.pam_handles[(program, pid, user)] = (service, when)
         while len(self.pam_handles) > MAX_TRACKED_KEYS:
@@ -466,7 +466,7 @@ class AuthReviewer:
 
         The tries fell between the handle's first refusal and `when`, the handle's end. They count towards a burst
         only when that whole span fits in the window; tries spread over longer are counted, but not as a burst."""
-        service, first = self.pam_handles.pop((program, pid, user), (None, None)) if pid else (None, None)
+        service, first = self.pam_handles.pop((program, pid, user), (None, None))
         if service not in LOCAL_LOGIN_SERVICES or remote or count < 1:
             return
         timed = when - first <= timedelta(seconds=self.settings.local_window_seconds)

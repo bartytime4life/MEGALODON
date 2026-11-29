@@ -9,8 +9,10 @@ times on one handle, as `login` retries, locally and from that address: pam_unix
 the rest as `PAM 2 more authentication failures` when the handle ends; and three times each for `nobody` and `daemon`
 (another account no one can log in to) on one handle, which pam_unix counts apart; and one `login` refusal followed by
 `sudo` retries in one process, whose count is sudo's; and four slow tries on one handle, a burst only in a window
-their span fits. Each run's lines carry terminal names of its own. Nothing is logged in, no account or password changes,
-and nothing is sent off this machine.
+their span fits. A syslog file such as /var/log/auth.log shows no process id for a program that logs without one, as
+pam_unix's lines here do: the two-account lines are also read as such a file writes them, from the journal's own
+fields. Each run's lines carry terminal names of its own. Nothing is logged in, no account or password changes, and
+nothing is sent off this machine.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ import os
 import pwd
 import secrets
 import shutil
+import subprocess
 import time
 
 import pytest
@@ -198,6 +201,28 @@ def test_each_accounts_retries_on_one_handle_count_for_that_account():
     report, reviewer = auth_review.review(lines, source="journal")
     assert reviewer.stats["local_login_failures"] == 6
     assert sorted(f["subject"] for f in report["findings"]) == ["daemon", "nobody"]
+    as_written = _as_a_syslog_file_writes_them(start, tty)
+    assert len(as_written) == 4 and all(b"]: " not in line for line in as_written), "no process id in the file"
+    report, reviewer = auth_review.review(as_written, source="auth.log")
+    assert reviewer.stats["local_login_failures"] == 6, "joined by program and account where there is no pid"
+    assert sorted(f["subject"] for f in report["findings"]) == ["daemon", "nobody"]
+
+
+def _as_a_syslog_file_writes_them(start, tty):
+    """This run's journal records as rsyslog writes them to a file: `TIME HOST IDENTIFIER[PID]: MESSAGE`, with the
+    `[PID]` only when the program gave one (SYSLOG_PID). journalctl's own text adds the pid it saw (_PID) instead."""
+    since = f"@{int((start - timedelta(seconds=2)).timestamp())}"
+    found = subprocess.run([shutil.which("journalctl"), "--no-pager", "-o", "json", f"--since={since}"],
+                           capture_output=True, check=True).stdout
+    lines = []
+    for record in map(json.loads, found.splitlines()):
+        message = record.get("MESSAGE")
+        if not isinstance(message, str) or tty not in message or "authentication failure" not in message:
+            continue
+        when = datetime.fromtimestamp(int(record["__REALTIME_TIMESTAMP"]) / 1e6, timezone.utc).isoformat()
+        pid = f"[{record['SYSLOG_PID']}]" if record.get("SYSLOG_PID") else ""
+        lines.append(f"{when} {record['_HOSTNAME']} {record['SYSLOG_IDENTIFIER']}{pid}: {message}\n".encode())
+    return lines
 
 
 def test_sudos_retries_after_one_wrong_login_password_are_not_the_login_screens():

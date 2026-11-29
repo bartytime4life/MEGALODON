@@ -331,6 +331,14 @@ def test_a_handles_count_is_a_burst_only_when_its_tries_fit_in_the_window(span, 
     assert bool(report["findings"]) is reported
 
 
+def test_a_count_with_no_process_id_joins_its_programs_refusal_with_none():
+    """A syslog file shows no pid for a program that logs without one: the program and account join them."""
+    report, reviewer = retried(("handle", "login", "", "login"), ("more", "login", "", 2, False))
+    assert reviewer.stats["local_login_failures"] == 3
+    [finding] = report["findings"]
+    assert finding["evidence"]["service"] == "login"
+
+
 def test_a_handles_count_is_taken_once():
     _, reviewer = retried(("handle", "login", "41", "login"), ("more", "login", "41", 1, False),
                           ("more", "login", "41", 1, False))
