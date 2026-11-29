@@ -389,6 +389,14 @@ def test_a_summary_does_not_take_another_tries_or_a_stale_refusal(other):
     assert reviewer.stats["sudo_failures"] == 4
 
 
+def test_two_users_tries_with_no_process_id_are_kept_apart():
+    """Interleaved: each summary takes only its own user's refusal."""
+    report, reviewer = sudo_tries(("refusal", "sudo", "", "first", 0), ("refusal", "sudo", "", "second", 1),
+                                  ("summary", "sudo", "", "second", 5, 3), ("summary", "sudo", "", "first", 6, 1))
+    assert reviewer.stats["sudo_failures"] == 4
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "second")]
+
+
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
     report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
                                   ("summary", "sudo", "", "placeholder", 600, 1))

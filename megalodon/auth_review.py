@@ -233,9 +233,9 @@ class AuthReviewer:
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
-        # (program, pid) -> (wrong sudo passwords counted from PAM's refusals, first one's time): classic sudo's own
-        # summary of the same try then adds only the rest.
-        self.sudo_pending: OrderedDict[tuple[str, str], tuple[int, datetime]] = OrderedDict()
+        # (program, pid, user) -> (wrong sudo passwords counted from PAM's refusals, first one's time): classic sudo's
+        # own summary of the same try then adds only the rest. The user keeps tries apart where the log has no pid.
+        self.sudo_pending: OrderedDict[tuple[str, str, str], tuple[int, datetime]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
         # (program, pid, user) -> the service of that process's last pam_unix refusal for the account. The pid is ""
         # where the log has none: a program that logs without one (as libpam's callers often do) shows none in a syslog
@@ -419,7 +419,7 @@ class AuthReviewer:
 
     def sudo_denied(self, when: datetime, program: str, pid: str, user: str) -> None:
         """Classic sudo: a user not in sudoers tried it. A wrong password on the way was counted from PAM's refusal."""
-        self.sudo_pending.pop((program, pid), None)
+        self.sudo_pending.pop((program, pid, user), None)
         self.stats["sudo_denied"] += 1
         self._emit("SUDO_DENIED", user, when, user,
                    f"{user}, who is not permitted to use sudo, tried to run a command as root.",
@@ -427,8 +427,8 @@ class AuthReviewer:
 
     def sudo_wrong(self, when: datetime, program: str, pid: str, user: str, attempts: int) -> None:
         """Classic sudo's summary of one try, `N incorrect password attempts`: what the same process's PAM refusal
-        counted within the last SUDO_PENDING_SECONDS is not counted again."""
-        counted, first = self.sudo_pending.pop((program, pid), (0, when))
+        for the same user counted within the last SUDO_PENDING_SECONDS is not counted again."""
+        counted, first = self.sudo_pending.pop((program, pid, user), (0, when))
         if when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
             counted = 0
         self.sudo_failure(when, user, min(int(attempts), 100) - counted)
@@ -437,10 +437,10 @@ class AuthReviewer:
         """PAM refused a sudo password (`pam_unix(sudo:auth)`, or libpam's count of the rest of one handle's). sudo-rs
         logs nothing else for it; classic sudo's summary, if one follows, adds only the rest."""
         attempts = min(max(int(attempts), 1), 100)
-        counted, first = self.sudo_pending.pop((program, pid), (0, when))
+        counted, first = self.sudo_pending.pop((program, pid, user), (0, when))
         if when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
             counted, first = 0, when
-        self.sudo_pending[(program, pid)] = (counted + attempts, first)
+        self.sudo_pending[(program, pid, user)] = (counted + attempts, first)
         while len(self.sudo_pending) > MAX_TRACKED_KEYS:
             self.sudo_pending.popitem(last=False)
         self.sudo_failure(when, user, attempts)
