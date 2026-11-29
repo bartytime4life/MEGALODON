@@ -3,6 +3,14 @@
 > [Current capabilities, checks and remaining acceptance](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-26-source-and-acceptance-map) · November 26, 2026. Pinned examples below keep their original dates.
 
 
+## November 28 cancellation simulation
+
+The [browserless cancellation run record](https://github.com/bartytime4life/MEGALODON/blob/main/docs/ai-control-plane.md#november-28-browserless-cancellation-simulation)
+records a standalone Node harness pass against `6eb9efb4d56cb478fa2436158fceda5b6b2aec07`,
+with source hashes and a reproduction command requiring no installation.
+Its interface, replies and timers are simulated. It is separate from pytest
+counts, rendered-browser acceptance, and real model/GPU cancellation evidence.
+
 ## November 26 evidence
 
 Use the [exact-head check index](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-26-source-and-acceptance-map)

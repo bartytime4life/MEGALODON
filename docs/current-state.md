@@ -1,5 +1,16 @@
 # Current state and evidence boundaries
 
+## November 28 cancellation simulation
+
+**VERIFIED, scoped workspace result** at
+[`6eb9efb4d56cb478fa2436158fceda5b6b2aec07`](https://github.com/bartytime4life/MEGALODON/commit/6eb9efb4d56cb478fa2436158fceda5b6b2aec07):
+the existing browserless AI cancellation harness passed as a standalone Node
+invocation. The [run record and reproduction command](ai-control-plane.md#november-28-browserless-cancellation-simulation)
+pin the source/harness bytes and distinguish fake timers, simulated replies,
+and client-side assertions from live acceptance. This run is separate from
+the historical suite counts below. No model or service ran; actual provider
+termination and CPU/GPU resource release remain untested by this check.
+
 ## November 26 source and acceptance map
 
 **Source basis (America/Chicago)** — [`main@e2bafb3f52d5d7f827557d83b43c81017f645a4b`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b),
