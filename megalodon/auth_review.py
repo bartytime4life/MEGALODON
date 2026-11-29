@@ -7,7 +7,10 @@ ISO-8601 high-precision form. Recognized events:
 
 * sshd ``Failed <method> for [invalid user] U from IP``, ``Invalid user U from IP``
   and ``Accepted <method> for U from IP``;
-* sudo ``N incorrect password attempts`` and ``user NOT in sudoers``;
+* sudo ``N incorrect password attempts`` and ``user NOT in sudoers``, and PAM's ``pam_unix(sudo:auth)`` refusals:
+  sudo-rs (Ubuntu's sudo from 25.10) logs no line of its own for a wrong password, and ends its PAM handle silently,
+  so one refusal is all a failed try leaves there. Classic sudo's summary adds only what the same process's refusal
+  has not counted;
 * PAM's ``pam_unix(SERVICE:auth): authentication failure`` at this machine's own login screen or text console
   (``gdm-password``, ``login``, ``lightdm``, ``sddm``), with no remote host, and libpam's
   ``PAM N more authentication failures`` from the same process, for each account, when a login program retries on
@@ -51,6 +54,9 @@ SCHEMA = "megalodon-auth-review-v1"
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 4096
 MAX_TRACKED_KEYS = 50_000
+# A sudo try's PAM refusals and classic sudo's own summary of it: sudo waits at most 5 minutes for each of its 3
+# prompts by default.
+SUDO_PENDING_SECONDS = 900
 MAX_FINDINGS = 500
 MAX_PENDING_INVALID = 4096
 MAX_USER_CHARS = 64
@@ -227,6 +233,9 @@ class AuthReviewer:
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
+        # (program, pid) -> (wrong sudo passwords counted from PAM's refusals, first one's time): classic sudo's own
+        # summary of the same try then adds only the rest.
+        self.sudo_pending: OrderedDict[tuple[str, str], tuple[int, datetime]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
         # (program, pid, user) -> the service of that process's last pam_unix refusal for the account. The pid is ""
         # where the log has none: a program that logs without one (as libpam's callers often do) shows none in a syslog
@@ -285,7 +294,7 @@ class AuthReviewer:
         if program.startswith("sshd"):
             self._sshd(when, pid, message)
         elif program == "sudo":
-            self._sudo(when, message)
+            self._sudo(when, program, pid, message)
         elif program in {"useradd", "adduser"}:
             found = _USERADD.search(message)
             if found:
@@ -399,20 +408,47 @@ class AuthReviewer:
             )
 
     # ---------------------------------------------------------------- sudo
-    def _sudo(self, when: datetime, message: str) -> None:
+    def _sudo(self, when: datetime, program: str, pid: str, message: str) -> None:
         found = _SUDO_DENIED.search(message)
         if found:
-            self.stats["sudo_denied"] += 1
-            user = _clean_user(found["user"])
-            self._emit("SUDO_DENIED", user, when, user,
-                       f"{user}, who is not permitted to use sudo, tried to run a command as root.",
-                       {"user": user})
+            self.sudo_denied(when, program, pid, _clean_user(found["user"]))
             return
         found = _SUDO_WRONG.search(message)
-        if not found:
+        if found:
+            self.sudo_wrong(when, program, pid, _clean_user(found["user"]), int(found["n"] or 1))
+
+    def sudo_denied(self, when: datetime, program: str, pid: str, user: str) -> None:
+        """Classic sudo: a user not in sudoers tried it. A wrong password on the way was counted from PAM's refusal."""
+        self.sudo_pending.pop((program, pid), None)
+        self.stats["sudo_denied"] += 1
+        self._emit("SUDO_DENIED", user, when, user,
+                   f"{user}, who is not permitted to use sudo, tried to run a command as root.",
+                   {"user": user})
+
+    def sudo_wrong(self, when: datetime, program: str, pid: str, user: str, attempts: int) -> None:
+        """Classic sudo's summary of one try, `N incorrect password attempts`: what the same process's PAM refusal
+        counted within the last SUDO_PENDING_SECONDS is not counted again."""
+        counted, first = self.sudo_pending.pop((program, pid), (0, when))
+        if when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
+            counted = 0
+        self.sudo_failure(when, user, min(int(attempts), 100) - counted)
+
+    def sudo_refusal(self, when: datetime, program: str, pid: str, user: str, attempts: int = 1) -> None:
+        """PAM refused a sudo password (`pam_unix(sudo:auth)`, or libpam's count of the rest of one handle's). sudo-rs
+        logs nothing else for it; classic sudo's summary, if one follows, adds only the rest."""
+        attempts = min(max(int(attempts), 1), 100)
+        counted, first = self.sudo_pending.pop((program, pid), (0, when))
+        if when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
+            counted, first = 0, when
+        self.sudo_pending[(program, pid)] = (counted + attempts, first)
+        while len(self.sudo_pending) > MAX_TRACKED_KEYS:
+            self.sudo_pending.popitem(last=False)
+        self.sudo_failure(when, user, attempts)
+
+    def sudo_failure(self, when: datetime, user: str, attempts: int) -> None:
+        """Wrong sudo passwords for `user`."""
+        if attempts < 1:
             return
-        user = _clean_user(found["user"])
-        attempts = min(int(found["n"] or 1), 100)
         self.stats["sudo_failures"] += attempts
         settings = self.settings
         window = self.sudo.pop(user, None) or deque()
@@ -449,6 +485,8 @@ class AuthReviewer:
         self.local_handle(when, program, pid, user, found["service"])   # every service: a later count is its own
         if found["service"] in LOCAL_LOGIN_SERVICES and not remote:
             self.local_failure(when, found["service"], user, tty)
+        elif found["service"] == "sudo":
+            self.sudo_refusal(when, program, pid, user)
 
     def local_handle(self, when: datetime, program: str, pid: str, user: str, service: str) -> None:
         """A process refused a password for an account through a PAM service: its later `PAM N more` count for that
@@ -467,6 +505,9 @@ class AuthReviewer:
         The tries fell between the handle's first refusal and `when`, the handle's end. They count towards a burst
         only when that whole span fits in the window; tries spread over longer are counted, but not as a burst."""
         service, first = self.pam_handles.pop((program, pid, user), (None, None))
+        if service == "sudo" and count >= 1:
+            self.sudo_refusal(when, program, pid, user, attempts=count)
+            return
         if service not in LOCAL_LOGIN_SERVICES or remote or count < 1:
             return
         timed = when - first <= timedelta(seconds=self.settings.local_window_seconds)
