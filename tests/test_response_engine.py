@@ -429,10 +429,35 @@ def test_toml_refuses_to_print_more_than_fit(paths, capsys):
         main(["respond", "missing", "--policy", str(path), "--toml"])
     captured = capsys.readouterr()
     assert exit_.value.code == 2 and captured.out == ""
-    assert "3 default playbooks are missing, but only 1 more fit" in captured.err
+    assert "the 3 missing default playbooks, appended, would make this policy fail to load" in captured.err
+    assert f"up to {re_.MAX_PLAYBOOKS} [[response.playbook]] entries are allowed" in captured.err
     with path.open("a", encoding="utf-8") as policy:              # what `--toml >> policy` appends: nothing
         policy.write(captured.out)
     assert len(re_.load_policy(path).playbooks) == re_.MAX_PLAYBOOKS - 1, "the policy still loads"
+
+
+def test_toml_refuses_what_would_make_the_policy_too_large(paths, capsys):
+    """A policy near the size limit with room for many playbooks: the blocks would push it over, so print none."""
+    from megalodon.cli import main
+    path = _without(paths, "sudo-misuse")
+    text = path.read_text(encoding="utf-8")
+    padding = re_.MAX_POLICY_BYTES - len(text.encode("utf-8")) - 100      # 100 bytes left: less than the block
+    path.write_text(text + "#" * (padding - 1) + "\n", encoding="utf-8")
+    result = re_.missing_playbooks(path)
+    assert result["room"] > 1 and result["appendable"] is False and "larger than" in result["refused"]
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path), "--toml"])
+    captured = capsys.readouterr()
+    assert exit_.value.code == 2 and captured.out == "" and "larger than" in captured.err
+    with path.open("a", encoding="utf-8") as policy:
+        policy.write(captured.out)
+    assert re_.load_policy(path).playbooks, "the policy still loads"
+
+
+def test_what_toml_prints_is_exactly_what_was_checked(paths):
+    path = _without(paths, "sudo-misuse", "privilege-granted")
+    result = re_.missing_playbooks(path)
+    assert result["appendable"] and result["toml"] == "".join("\n" + b["toml"] for b in result["missing"])
 
 
 def test_toml_prints_them_when_they_just_fit(paths, capsys):

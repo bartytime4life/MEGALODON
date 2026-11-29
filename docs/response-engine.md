@@ -40,7 +40,8 @@ megalodon respond report
   ```
 
   `--toml` prints them as the default policy writes them, comments included. A policy holds at most 64 playbooks;
-  `missing` says how many more fit, and when not all of them would, `--toml` prints nothing and says so, so the
+  `missing` says how many more fit. `--toml` first checks that the policy, with what it prints appended, would still
+  load (the playbook and size limits, and every other rule). If it would not, it prints nothing and says why, so the
   policy is never made unloadable. Then choose from the list and add those by hand.
 * **`ingest`** decides on findings read as JSON lines from standard input,
   for example from the credential access watch:

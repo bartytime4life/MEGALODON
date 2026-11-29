@@ -3207,13 +3207,13 @@ def _respond(args: argparse.Namespace) -> int:
         elif args.respond_command == "missing":
             result = engine.missing_playbooks(args.policy or Path(engine.DEFAULT_POLICY).expanduser())
             if args.toml:
-                if len(result["missing"]) > result["room"]:
+                if not result["appendable"]:
                     # Appended, they would make the policy fail to load: print none, and say why where `>>` misses it.
-                    print(f"megalodon: {len(result['missing'])} default playbooks are missing, but only "
-                          f"{result['room']} more fit in this policy (at most {engine.MAX_PLAYBOOKS}). Nothing printed: "
-                          "choose from `megalodon respond missing` and add those by hand.", file=sys.stderr)
+                    print(f"megalodon: the {len(result['missing'])} missing default playbooks, appended, would make "
+                          f"this policy fail to load ({result['refused']}). Nothing printed: choose from "
+                          "`megalodon respond missing` and add those by hand.", file=sys.stderr)
                     return 2
-                sys.stdout.write("".join("\n" + block["toml"] for block in result["missing"]))
+                sys.stdout.write(result["toml"])
                 return 0
         elif args.respond_command == "ingest":
             # One decision pass per line, so a live pipe (the ransomware watch) is decided as it arrives.
