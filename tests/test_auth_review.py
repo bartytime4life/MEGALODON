@@ -458,6 +458,24 @@ def test_a_threshold_above_the_kept_stamps_still_reports(threshold):
     assert [f["rule_id"] for f in report["findings"]] == ["SUDO_FAILURES"]
 
 
+@pytest.mark.parametrize("moved", [False, True], ids=["own-refusals", "moved-refusals"])
+def test_a_large_sudo_threshold_stays_fast(moved):
+    """20,000 wrong sudo passwords under a threshold of 20,000: each is added in turn, not by rebuilding the window."""
+    import time
+    threshold = 20_000
+    reviewer = AuthReviewer(AuthReviewSettings(sudo_failure_threshold=threshold), reference=REF, zone=UTC)
+    start = REF - timedelta(hours=1)
+    started = time.monotonic()
+    for n in range(threshold):
+        when = start + timedelta(milliseconds=n)
+        reviewer.sudo_refusal(when, "sudo", str(1000 + n), "second" if moved else "first")
+        if moved:   # rootpw: PAM names the target account, sudo's summary the invoking user
+            reviewer.sudo_wrong(when + timedelta(microseconds=500), "sudo", str(1000 + n), "first", 1)
+    assert time.monotonic() - started < 5
+    assert len(reviewer.sudo["first"]) == threshold and not reviewer.sudo.get("second")
+    assert [f["subject"] for f in reviewer.report("test")["findings"]] == ["first"]
+
+
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
     report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
                                   ("summary", "sudo", "", "placeholder", 600, 1))

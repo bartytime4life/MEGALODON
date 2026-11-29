@@ -38,6 +38,7 @@ stripped of control characters and only ever reported as data.
 
 from __future__ import annotations
 
+import bisect
 from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -478,11 +479,19 @@ class AuthReviewer:
             return
         self.stats["sudo_failures"] += len(stamps)
         settings = self.settings
-        cutoff = when - timedelta(seconds=settings.sudo_window_seconds)
-        kept = sorted(stamp for stamp in [*self.sudo.pop(user, ()), *stamps] if stamp >= cutoff)
-        # Every one in the window, up to the threshold and 1,000 more: a later move may take some out.
-        window = deque(kept[-(settings.sudo_failure_threshold + SUDO_WINDOW_STAMPS):])
+        window = self.sudo.pop(user, None) or deque()
         self.sudo[user] = window
+        for stamp in sorted(stamps):
+            if not window or stamp >= window[-1]:
+                window.append(stamp)                  # in order, as almost every refusal is
+            else:
+                bisect.insort(window, stamp)          # a moved refusal, at its own time
+        cutoff = when - timedelta(seconds=settings.sudo_window_seconds)
+        while window and window[0] < cutoff:
+            window.popleft()
+        # Every one in the window, up to the threshold and 1,000 more: a later move may take some out.
+        while len(window) > settings.sudo_failure_threshold + SUDO_WINDOW_STAMPS:
+            window.popleft()
         while len(self.sudo) > MAX_TRACKED_KEYS:
             self.sudo.popitem(last=False)
         if len(window) >= settings.sudo_failure_threshold:
