@@ -585,6 +585,35 @@ def test_a_process_ids_new_try_after_a_stale_one_is_its_own():
     assert report["findings"] == []
 
 
+def test_a_large_move_among_the_users_own_is_merged_once():
+    """50,000 refusals of one rootpw try, between 50,000 of Alice's own: merged into hers, and out of root's, at once."""
+    import time
+    threshold, count = 86_400, 50_000
+    reviewer = AuthReviewer(AuthReviewSettings(sudo_failure_threshold=threshold), reference=REF, zone=UTC)
+    start = REF - timedelta(hours=1)
+    for n in range(count):
+        when = start + timedelta(seconds=800 * n / count)
+        reviewer.sudo_refusal(when, "sudo", "1468", "second")
+        reviewer.sudo_refusal(when + timedelta(microseconds=1), "sudo", str(10**6 + n), "first")
+    started = time.monotonic()
+    reviewer.sudo_wrong(start + timedelta(seconds=800), "sudo", "1468", "first", 1)
+    assert time.monotonic() - started < 0.8
+    assert len(reviewer.sudo["first"]) == threshold + 1000 and not reviewer.sudo["second"]
+    assert list(reviewer.sudo["first"]) == sorted(reviewer.sudo["first"])
+
+
+@pytest.mark.parametrize("tries", [3, 40], ids=["one-at-a-time", "in-one-pass"])
+def test_a_move_takes_only_its_own_from_refusals_at_the_same_second(tries):
+    """Bob's own refusals at the same seconds as a targetpw try's refusals of his password: only the try's move."""
+    steps = []
+    for n in range(tries):
+        steps += [("refusal", "sudo", "1", "second", n), ("refusal", "sudo", str(100 + n), "second", n)]
+    _, reviewer = sudo_tries(*steps, ("summary", "sudo", "1", "first", tries, 1),
+                             settings=AuthReviewSettings(sudo_failure_threshold=1000))
+    assert len(reviewer.sudo["second"]) == tries and len(reviewer.sudo["first"]) == tries
+    assert reviewer.stats["sudo_failures"] == 2 * tries
+
+
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
     report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
                                   ("summary", "sudo", "", "placeholder", 600, 1))

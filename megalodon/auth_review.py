@@ -62,6 +62,8 @@ SUDO_PENDING_SECONDS = 900
 # A user's wrong sudo passwords kept in the window beyond the threshold, so a refusal moved out later still leaves the
 # rest counted.
 SUDO_WINDOW_STAMPS = 1000
+# A moved batch larger than this is merged into, or taken out of, a window in one pass rather than one at a time.
+SUDO_MERGE_STAMPS = 32
 
 
 def _burst_around(window, earliest: datetime, latest: datetime, threshold: int, seconds: timedelta) -> int:
@@ -74,14 +76,25 @@ def _burst_around(window, earliest: datetime, latest: datetime, threshold: int, 
     starting = bisect.bisect_right(window, earliest + seconds) - first
     if starting >= threshold:                           # starting at the earliest
         return starting
-    # Otherwise each run of `threshold` that holds one of them, once: copied out rather than indexed in the deque.
+    # Otherwise each run of `threshold` that holds one of them, once.
     low = bisect.bisect_left(window, earliest - seconds)
-    near = list(itertools.islice(window, low, bisect.bisect_right(window, latest + seconds)))
-    first, last = first - low, last - low
-    for start in range(max(0, first - threshold + 1), min(last - 1, len(near) - threshold) + 1):
-        if near[start + threshold - 1] - near[start] <= seconds:
-            return bisect.bisect_right(near, near[start] + seconds) - start
+    high = bisect.bisect_right(window, latest + seconds)
+    starts = range(max(low, first - threshold + 1), min(last - 1, high - threshold) + 1)
+    near, offset = window, 0                        # the first few looked up in place
+    for count, start in enumerate(starts):
+        if count == SUDO_MERGE_STAMPS:              # the rest copied out once: the deque is slow to index inside
+            near, offset = list(itertools.islice(window, start, starts[-1] + threshold)), start
+        if near[start - offset + threshold - 1] - near[start - offset] <= seconds:
+            return bisect.bisect_right(window, window[start] + seconds) - start
     return 0
+
+
+def _take_one(taken: Counter, stamp: datetime) -> bool:
+    """Whether `stamp` is one of those still to be `taken`, and if so count it taken."""
+    if taken[stamp] > 0:
+        taken[stamp] -= 1
+        return True
+    return False
 
 
 def _sudo_try(program: str, pid: str, user: str) -> tuple[str, str, str]:
@@ -475,10 +488,16 @@ class AuthReviewer:
             return 0
         if refused != user:
             window = self.sudo.get(refused) or deque()
-            for stamp in stamps:                # this try's own refusals, not whichever are newest
-                at = bisect.bisect_left(window, stamp)
-                if at < len(window) and window[at] == stamp:
-                    del window[at]
+            if len(stamps) > SUDO_MERGE_STAMPS:     # this try's own refusals, not whichever are newest
+                taken = Counter(stamps)
+                kept = [stamp for stamp in window if not _take_one(taken, stamp)]
+                window.clear()
+                window.extend(kept)
+            else:
+                for stamp in stamps:
+                    at = bisect.bisect_left(window, stamp)
+                    if at < len(window) and window[at] == stamp:
+                        del window[at]
             self.stats["sudo_failures"] -= len(stamps)
             self.sudo_failure(when, user, stamps)   # at their own times: the window's cutoff applies to them
         return len(stamps)
@@ -513,9 +532,14 @@ class AuthReviewer:
             window.extend(stamps)                     # in order, as almost every refusal is: a burst ends here
             if len(window) >= threshold and window[-threshold] >= stamps[-1] - seconds:
                 burst = len(window) - bisect.bisect_left(window, stamps[-1] - seconds)
-        else:
-            for stamp in stamps:
-                bisect.insort(window, stamp)          # a moved refusal, at its own time
+        else:                                         # moved refusals, at their own times
+            if len(stamps) > SUDO_MERGE_STAMPS:
+                merged = sorted(itertools.chain(window, stamps))   # two sorted runs: merged in one pass
+                window.clear()
+                window.extend(merged)
+            else:
+                for stamp in stamps:
+                    bisect.insort(window, stamp)
             burst = _burst_around(window, stamps[0], stamps[-1], threshold, seconds)
         # Kept for as long as a later move can reach back, and up to the threshold and 1,000 more: a move may take
         # some out.
