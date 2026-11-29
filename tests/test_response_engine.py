@@ -415,6 +415,43 @@ def test_a_full_policy_says_how_many_more_fit(paths):
     assert f"at most {re_.MAX_PLAYBOOKS} playbooks: 1 more fit" in note
 
 
+def test_toml_refuses_to_print_more_than_fit(paths, capsys):
+    """63 playbooks and 3 missing: appended, all 3 would make the policy fail to load. Print none, and say why."""
+    from megalodon.cli import main
+    path = _without(paths, "sudo-misuse", "privilege-granted", "login-screen-guessing")
+    text = path.read_text(encoding="utf-8")
+    room = re_.MAX_PLAYBOOKS - len(re_.load_policy(path).playbooks)
+    path.write_text(text + "".join(f'\n[[response.playbook]]\nname = "own-{n}"\nrules = ["PORT_SCAN"]\n'
+                                   f'min_severity = "HIGH"\nactions = ["notify"]\n' for n in range(room - 1)),
+                    encoding="utf-8")
+    assert re_.missing_playbooks(path)["room"] == 1
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path), "--toml"])
+    captured = capsys.readouterr()
+    assert exit_.value.code == 2 and captured.out == ""
+    assert "3 default playbooks are missing, but only 1 more fit" in captured.err
+    with path.open("a", encoding="utf-8") as policy:              # what `--toml >> policy` appends: nothing
+        policy.write(captured.out)
+    assert len(re_.load_policy(path).playbooks) == re_.MAX_PLAYBOOKS - 1, "the policy still loads"
+
+
+def test_toml_prints_them_when_they_just_fit(paths, capsys):
+    from megalodon.cli import main
+    path = _without(paths, "sudo-misuse", "privilege-granted")
+    text = path.read_text(encoding="utf-8")
+    room = re_.MAX_PLAYBOOKS - len(re_.load_policy(path).playbooks)
+    path.write_text(text + "".join(f'\n[[response.playbook]]\nname = "own-{n}"\nrules = ["PORT_SCAN"]\n'
+                                   f'min_severity = "HIGH"\nactions = ["notify"]\n' for n in range(room - 2)),
+                    encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_:
+        main(["respond", "missing", "--policy", str(path), "--toml"])
+    out = capsys.readouterr().out
+    assert exit_.value.code == 0 and out.count("[[response.playbook]]") == 2
+    with path.open("a", encoding="utf-8") as policy:
+        policy.write(out)
+    assert len(re_.load_policy(path).playbooks) == re_.MAX_PLAYBOOKS
+
+
 def test_a_missing_policy_is_an_error_not_an_empty_list(tmp_path):
     with pytest.raises(re_.ResponseError):
         re_.missing_playbooks(tmp_path / "none.toml")

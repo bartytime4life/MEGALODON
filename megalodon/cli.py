@@ -3207,6 +3207,12 @@ def _respond(args: argparse.Namespace) -> int:
         elif args.respond_command == "missing":
             result = engine.missing_playbooks(args.policy or Path(engine.DEFAULT_POLICY).expanduser())
             if args.toml:
+                if len(result["missing"]) > result["room"]:
+                    # Appended, they would make the policy fail to load: print none, and say why where `>>` misses it.
+                    print(f"megalodon: {len(result['missing'])} default playbooks are missing, but only "
+                          f"{result['room']} more fit in this policy (at most {engine.MAX_PLAYBOOKS}). Nothing printed: "
+                          "choose from `megalodon respond missing` and add those by hand.", file=sys.stderr)
+                    return 2
                 sys.stdout.write("".join("\n" + block["toml"] for block in result["missing"]))
                 return 0
         elif args.respond_command == "ingest":

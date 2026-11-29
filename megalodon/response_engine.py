@@ -760,7 +760,8 @@ def missing_playbooks(path=DEFAULT_POLICY):
             if missing else 'The policy has every default playbook by name.')
     if len(missing) > room:
         note += f' A policy holds at most {MAX_PLAYBOOKS} playbooks: {room} more fit in this one.'
-    return dict(action='missing', policy=str(path), playbooks=len(policy.playbooks), missing=missing, note=note)
+    return dict(action='missing', policy=str(path), playbooks=len(policy.playbooks), room=room, missing=missing,
+                note=note)
 
 
 def _atomic_write(path, data):
