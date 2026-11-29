@@ -38,10 +38,12 @@ stripped of control characters and only ever reported as data.
 
 from __future__ import annotations
 
+import bisect
 from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import ipaddress
+import itertools
 import os
 import re
 import stat
@@ -57,6 +59,46 @@ MAX_TRACKED_KEYS = 50_000
 # A sudo try's PAM refusals and classic sudo's own summary of it: sudo waits at most 5 minutes for each of its 3
 # prompts by default.
 SUDO_PENDING_SECONDS = 900
+# A user's wrong sudo passwords kept in the window beyond the threshold, so a refusal moved out later still leaves the
+# rest counted.
+SUDO_WINDOW_STAMPS = 1000
+# A moved batch larger than this is merged into, or taken out of, a window in one pass rather than one at a time.
+SUDO_MERGE_STAMPS = 32
+
+
+def _burst_around(window, moved: list[datetime], threshold: int, seconds: timedelta) -> int:
+    """How many of the sorted `window`'s times fall in a span of `seconds` that holds one of the sorted `moved` times
+    and `threshold` or more of them (0 if none): the burst refusals moved in at their own times complete."""
+    earliest, latest = moved[0], moved[-1]
+    first, last = bisect.bisect_left(window, earliest), bisect.bisect_right(window, latest)
+    ending = last - bisect.bisect_left(window, latest - seconds)
+    if ending >= threshold:                             # ending at the latest
+        return ending
+    starting = bisect.bisect_right(window, earliest + seconds) - first
+    if starting >= threshold:                           # starting at the earliest
+        return starting
+    # Otherwise each run of `threshold` that reaches into them, once, if it holds one of them.
+    low = bisect.bisect_left(window, earliest - seconds)
+    high = bisect.bisect_right(window, latest + seconds)
+    starts = range(max(low, first - threshold + 1), min(last - 1, high - threshold) + 1)
+    near, offset = window, 0                        # the first few looked up in place
+    for count, start in enumerate(starts):
+        if count == SUDO_MERGE_STAMPS:              # the rest copied out once: the deque is slow to index inside
+            near, offset = list(itertools.islice(window, start, starts[-1] + threshold)), start
+        opens, closes = near[start - offset], near[start - offset + threshold - 1]
+        if closes - opens <= seconds:
+            at = bisect.bisect_left(moved, opens)
+            if at < len(moved) and moved[at] <= closes:
+                return bisect.bisect_right(window, opens + seconds) - start
+    return 0
+
+
+def _take_one(taken: Counter, stamp: datetime) -> bool:
+    """Whether `stamp` is one of those still to be `taken`, and if so count it taken."""
+    if taken[stamp] > 0:
+        taken[stamp] -= 1
+        return True
+    return False
 
 
 def _sudo_try(program: str, pid: str, user: str) -> tuple[str, str, str]:
@@ -240,12 +282,13 @@ class AuthReviewer:
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()
-        # (program, pid, "") or, where the log has no pid, (program, "", user) -> (wrong sudo passwords counted from
-        # PAM's refusals, first one's time, the account PAM named): classic sudo's own summary of the same try then adds
-        # only the rest, and takes the refusals into its own user's window where PAM named another account. The pid
+        # (program, pid, "") or, where the log has no pid, (program, "", user) -> (the times of the wrong sudo passwords
+        # counted from PAM's refusals, the account PAM named): classic sudo's own summary of the same try then adds only
+        # the rest, and moves exactly those refusals, at their own times, into its own user's window where PAM named
+        # another account. The pid
         # is the try where there is one (PAM's user is the target account under rootpw or targetpw, the summary's the
         # invoking user); the user keeps tries apart where there is none.
-        self.sudo_pending: OrderedDict[tuple[str, str, str], tuple[int, datetime, str]] = OrderedDict()
+        self.sudo_pending: OrderedDict[tuple[str, str, str], tuple[deque[datetime], str]] = OrderedDict()
         self.local: OrderedDict[str, deque[datetime]] = OrderedDict()
         # (program, pid, user) -> the service of that process's last pam_unix refusal for the account. The pid is ""
         # where the log has none: a program that logs without one (as libpam's callers often do) shows none in a syslog
@@ -439,65 +482,83 @@ class AuthReviewer:
         """Classic sudo's summary of one try, `N incorrect password attempts`: what the same process's PAM refusal (the
         same user's, where the log has no pid) counted within the last SUDO_PENDING_SECONDS is not counted again."""
         counted = self._sudo_take(when, program, pid, user)
-        self.sudo_failure(when, user, min(int(attempts), 100) - counted)
+        self.sudo_failure(when, user, [when] * (min(int(attempts), 100) - counted))
 
     def _sudo_take(self, when: datetime, program: str, pid: str, user: str) -> int:
         """How many wrong passwords the same try's PAM refusals counted. Where PAM named another account than the
         summary's user (classic sudo's rootpw or targetpw), they are moved into the summary's user's window."""
-        counted, first, refused = self.sudo_pending.pop(_sudo_try(program, pid, user), (0, when, user))
-        if counted < 1 or when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
+        stamps, refused = self.sudo_pending.pop(_sudo_try(program, pid, user), ([], user))
+        if not stamps or when - stamps[0] > timedelta(seconds=SUDO_PENDING_SECONDS):
             return 0
         if refused != user:
-            window = self.sudo.get(refused)
-            if window:
-                kept: list[datetime] = []
-                taken = 0
-                for stamp in reversed(window):
-                    if taken < counted and stamp >= first:
-                        taken += 1
-                    else:
-                        kept.append(stamp)
+            window = self.sudo.get(refused) or deque()
+            if len(stamps) > SUDO_MERGE_STAMPS:     # this try's own refusals, not whichever are newest
+                taken = Counter(stamps)
+                kept = [stamp for stamp in window if not _take_one(taken, stamp)]
                 window.clear()
-                window.extend(reversed(kept))
-            self.stats["sudo_failures"] -= counted
-            self.sudo_failure(when, user, counted)
-        return counted
+                window.extend(kept)
+            else:
+                for stamp in stamps:
+                    at = bisect.bisect_left(window, stamp)
+                    if at < len(window) and window[at] == stamp:
+                        del window[at]
+            self.stats["sudo_failures"] -= len(stamps)
+            self.sudo_failure(when, user, stamps)   # at their own times: the window's cutoff applies to them
+        return len(stamps)
 
     def sudo_refusal(self, when: datetime, program: str, pid: str, user: str, attempts: int = 1) -> None:
         """PAM refused a sudo password (`pam_unix(sudo:auth)`, or libpam's count of the rest of one handle's). sudo-rs
         logs nothing else for it; classic sudo's summary, if one follows, adds only the rest."""
         attempts = min(max(int(attempts), 1), 100)
-        counted, first, _ = self.sudo_pending.pop(_sudo_try(program, pid, user), (0, when, user))
-        if when - first > timedelta(seconds=SUDO_PENDING_SECONDS):
-            counted, first = 0, when
-        self.sudo_pending[_sudo_try(program, pid, user)] = (counted + attempts, first, user)
+        stamps, _ = self.sudo_pending.pop(_sudo_try(program, pid, user), (None, user))
+        if stamps is None or when - stamps[0] > timedelta(seconds=SUDO_PENDING_SECONDS):
+            # As many as a user's window keeps: every one counted can still be moved to the summary's user.
+            stamps = deque(maxlen=self.settings.sudo_failure_threshold + SUDO_WINDOW_STAMPS)
+        stamps.extend([when] * attempts)
+        self.sudo_pending[_sudo_try(program, pid, user)] = (stamps, user)
         while len(self.sudo_pending) > MAX_TRACKED_KEYS:
             self.sudo_pending.popitem(last=False)
-        self.sudo_failure(when, user, attempts)
+        self.sudo_failure(when, user, [when] * attempts)
 
-    def sudo_failure(self, when: datetime, user: str, attempts: int) -> None:
-        """Wrong sudo passwords for `user`."""
-        if attempts < 1:
+    def sudo_failure(self, when: datetime, user: str, stamps: list[datetime]) -> None:
+        """Wrong sudo passwords for `user`, at the times in `stamps`. A burst is `threshold` of them within the window,
+        at their own times: a refusal moved here later (classic sudo's rootpw or targetpw) can complete an older one."""
+        if not stamps:
             return
-        self.stats["sudo_failures"] += attempts
+        self.stats["sudo_failures"] += len(stamps)
         settings = self.settings
+        threshold, seconds = settings.sudo_failure_threshold, timedelta(seconds=settings.sudo_window_seconds)
         window = self.sudo.pop(user, None) or deque()
         self.sudo[user] = window
-        for _ in range(attempts):
-            window.append(when)
-        cutoff = when - timedelta(seconds=settings.sudo_window_seconds)
+        stamps = sorted(stamps)
+        burst = 0
+        if stamps[0] == stamps[-1] and (not window or stamps[0] >= window[-1]):
+            window.extend(stamps)                     # in order, as almost every refusal is: a burst ends here
+            if len(window) >= threshold and window[-threshold] >= stamps[-1] - seconds:
+                burst = len(window) - bisect.bisect_left(window, stamps[-1] - seconds)
+        else:                                         # moved refusals, at their own times
+            if len(stamps) > SUDO_MERGE_STAMPS:
+                merged = sorted(itertools.chain(window, stamps))   # two sorted runs: merged in one pass
+                window.clear()
+                window.extend(merged)
+            else:
+                for stamp in stamps:
+                    bisect.insort(window, stamp)
+            burst = _burst_around(window, stamps, threshold, seconds)
+        # Kept for as long as a later move can reach back, and up to the threshold and 1,000 more: a move may take
+        # some out.
+        cutoff = when - seconds - timedelta(seconds=SUDO_PENDING_SECONDS)
         while window and window[0] < cutoff:
             window.popleft()
-        while len(window) > settings.sudo_failure_threshold:
+        while len(window) > threshold + SUDO_WINDOW_STAMPS:
             window.popleft()
         while len(self.sudo) > MAX_TRACKED_KEYS:
             self.sudo.popitem(last=False)
-        if len(window) >= settings.sudo_failure_threshold:
+        if burst:
             self._emit("SUDO_FAILURES", user, when, user,
-                       f"{user} entered a wrong sudo password {len(window)} or more times within "
+                       f"{user} entered a wrong sudo password {burst} or more times within "
                        f"{settings.sudo_window_seconds}s.",
-                       {"user": user, "threshold": settings.sudo_failure_threshold,
-                        "window_seconds": settings.sudo_window_seconds})
+                       {"user": user, "threshold": threshold, "window_seconds": settings.sudo_window_seconds})
 
     # ------------------------------------------------------------ local login
     def _pam(self, when: datetime, program: str, pid: str, message: str) -> None:
