@@ -477,7 +477,7 @@ cannot connect to or operate this PC; the local launcher does not publish it.
 
 | Message or symptom | Next step |
 | --- | --- |
-| Python 3.11 or newer is required | Use a compatible interpreter with SQLite, TOML, and venv support. Upgrading pip does not upgrade Python. |
+| Python 3.11 or newer is required | Use a compatible interpreter with SQLite, TOML, and venv support. Upgrading pip does not upgrade Python. Run from the source folder (`python3 -m megalodon`), an older `python3` says `megalodon needs Python 3.11 or newer` and names itself: a version manager such as pyenv may put an older one first on `PATH`, so name the system's (`/usr/bin/python3 -m megalodon`) or a newer one. |
 | Installer refuses root or `sudo` | Run it as the ordinary desktop user who will open MEGALODON. |
 | Build or package installation failed | Preserve the terminal output. Check Python venv support, network/package-source access, and declared build requirements; the selected release is unchanged. |
 | Installation needs repair | Run `~/.local/bin/megalodon-manage status`, then `repair`. Modified artifacts are refused so they can be reviewed instead of overwritten. |
