@@ -87,6 +87,8 @@ ATTACK = {
 # PAM services of this machine's own login screens and text console: someone at the keyboard (or at the lock screen,
 # which GNOME unlocks through `gdm-password`). sshd, sudo and su have their own rules or none.
 LOCAL_LOGIN_SERVICES = frozenset({"gdm-password", "login", "lightdm", "sddm"})
+# sudo's PAM services: `sudo -i` uses its own on Debian and Ubuntu, classic sudo and sudo-rs alike.
+SUDO_SERVICES = frozenset({"sudo", "sudo-i"})
 
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
@@ -513,7 +515,7 @@ class AuthReviewer:
         self.local_handle(when, program, pid, user, found["service"])   # every service: a later count is its own
         if found["service"] in LOCAL_LOGIN_SERVICES and not remote:
             self.local_failure(when, found["service"], user, tty)
-        elif found["service"] == "sudo":
+        elif found["service"] in SUDO_SERVICES:
             self.sudo_refusal(when, program, pid, user)
 
     def local_handle(self, when: datetime, program: str, pid: str, user: str, service: str) -> None:
@@ -533,7 +535,7 @@ class AuthReviewer:
         The tries fell between the handle's first refusal and `when`, the handle's end. They count towards a burst
         only when that whole span fits in the window; tries spread over longer are counted, but not as a burst."""
         service, first = self.pam_handles.pop((program, pid, user), (None, None))
-        if service == "sudo" and count >= 1:
+        if service in SUDO_SERVICES and count >= 1:
             self.sudo_refusal(when, program, pid, user, attempts=count)
             return
         if service not in LOCAL_LOGIN_SERVICES or remote or count < 1:
