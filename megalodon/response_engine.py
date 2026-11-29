@@ -430,6 +430,23 @@ min_severity = "MEDIUM"
 actions = ["notify"]
 
 [[response.playbook]]
+name = "sudo-misuse"
+rules = ["SUDO_FAILURES", "SUDO_DENIED"]
+min_severity = "MEDIUM"
+# Wrong sudo passwords again and again, or sudo tried by an account not allowed it: someone at a session of this
+# machine, or you. There is no address to block and the account is a real person's: only tell the owner.
+actions = ["notify"]
+
+[[response.playbook]]
+name = "privilege-granted"
+rules = ["PRIVILEGE_GRANT"]
+min_severity = "HIGH"
+# An account added to sudo, wheel, admin, root, adm, docker, lxd, libvirt, disk or shadow: you, an installer, or a
+# foothold being kept. Only you know: tell the owner. A new account (ACCOUNT_CREATED) is left undecided, as
+# installing a package creates system accounts.
+actions = ["notify"]
+
+[[response.playbook]]
 name = "attacker-at-the-door"
 rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "AUTH_FAILURE_BURST", "PASSWORD_SPRAY"]
 min_severity = "HIGH"

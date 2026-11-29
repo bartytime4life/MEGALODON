@@ -232,6 +232,29 @@ def test_one_account_joining_two_groups_at_once_is_two_findings():
     assert re_.auth_signals(dict(findings=seen), cursor)[0] == []
 
 
+@pytest.mark.parametrize("found, playbook", [
+    (dict(rule="SUDO_FAILURES", user="placeholder", threshold=3, window_seconds=600), "sudo-misuse"),
+    (dict(rule="SUDO_DENIED", user="placeholder"), "sudo-misuse"),
+    (dict(rule="PRIVILEGE_GRANT", user="placeholder", group="docker"), "privilege-granted"),
+], ids=["wrong-sudo-passwords", "not-in-sudoers", "privileged-group"])
+def test_sudo_misuse_and_a_privilege_granted_only_notify(paths, monkeypatch, found, playbook):
+    rule = found.pop("rule")
+    reviewed(monkeypatch, [finding(rule, 0, subject="placeholder", **found)])
+    run(paths)
+    [decision] = ledger(paths)
+    assert (decision["playbook"], decision["signal"]["rule_id"]) == (playbook, rule)
+    assert decision["signal"]["entities"].get("account") == ["placeholder"]
+    assert [(a["action"], a["target"]) for a in decision["actions"]] == [("notify", None)], (
+        "nothing to block, and the account is a real person's")
+
+
+def test_a_new_account_is_left_undecided(paths, monkeypatch):
+    """Installing a package creates system accounts: a new account alone is not decided."""
+    reviewed(monkeypatch, [finding("ACCOUNT_CREATED", 0, subject="placeholder", user="placeholder", uid=1003)])
+    run(paths)
+    assert ledger(paths) == []
+
+
 def test_wrong_passwords_at_the_login_screen_only_notify(paths, monkeypatch):
     reviewed(monkeypatch, [finding("LOCAL_LOGIN_FAILURES", 0, subject="placeholder", user="placeholder",
                                    service="gdm-password", tty="/dev/tty1", threshold=3, window_seconds=600)])

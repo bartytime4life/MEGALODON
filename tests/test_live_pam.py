@@ -331,7 +331,8 @@ def test_slow_retries_on_one_handle_are_a_burst_only_in_a_window_they_fit():
 
 
 def test_the_response_engine_decides_it_from_an_auth_log_file_and_only_notifies(tried, tmp_path):
-    """The real lines, kept in an auth log file of this run's own: the engine's `auth_log` set to a file."""
+    """The real lines, kept in an auth log file of this run's own: the engine's `auth_log` set to a file. The login
+    screen's wrong passwords and the wrong sudo passwords are each decided, and each only notifies."""
     log = tmp_path / "auth.log"
     log.write_bytes(b"".join(tried["lines"]))
     policy = tmp_path / "policy.toml"
@@ -353,7 +354,9 @@ def test_the_response_engine_decides_it_from_an_auth_log_file_and_only_notifies(
     result = re_.run(policy_path=policy, ledger=ledger, state_path=tmp_path / "state.json", protected=set(),
                      now=datetime.now(timezone.utc))
     assert not [gap for gap in result["gaps"] if gap.startswith("auth")], result["gaps"]
-    [decision] = [json.loads(line) for line in ledger.read_text().splitlines()]
-    assert decision["playbook"] == "login-screen-guessing" and decision["signal"]["source"] == "auth"
-    assert decision["signal"]["entities"].get("account") == ["nobody"]
-    assert [(a["action"], a["target"]) for a in decision["actions"]] == [("notify", None)]
+    decisions = sorted((json.loads(line) for line in ledger.read_text().splitlines()), key=lambda d: d["playbook"])
+    assert [(d["playbook"], d["signal"]["rule_id"]) for d in decisions] == [
+        ("login-screen-guessing", "LOCAL_LOGIN_FAILURES"), ("sudo-misuse", "SUDO_FAILURES")]
+    for decision in decisions:
+        assert decision["signal"]["source"] == "auth" and decision["signal"]["entities"].get("account") == ["nobody"]
+        assert [(a["action"], a["target"]) for a in decision["actions"]] == [("notify", None)]
