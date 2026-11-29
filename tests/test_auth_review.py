@@ -446,6 +446,18 @@ def test_a_move_out_of_a_full_window_leaves_the_rest_counted():
     assert len(reviewer.sudo["first"]) == 1
 
 
+@pytest.mark.parametrize("threshold", [1001, 5000])
+def test_a_threshold_above_the_kept_stamps_still_reports(threshold):
+    """A threshold above 1,000 is valid: that many wrong sudo passwords within the window are a finding."""
+    reviewer = AuthReviewer(AuthReviewSettings(sudo_failure_threshold=threshold), reference=REF, zone=UTC)
+    start = REF - timedelta(hours=1)
+    for n in range(threshold):
+        reviewer.sudo_refusal(start + timedelta(milliseconds=n), "sudo", str(1000 + n), "placeholder")
+    report = reviewer.report("test")
+    assert len(reviewer.sudo["placeholder"]) == threshold
+    assert [f["rule_id"] for f in report["findings"]] == ["SUDO_FAILURES"]
+
+
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
     report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
                                   ("summary", "sudo", "", "placeholder", 600, 1))

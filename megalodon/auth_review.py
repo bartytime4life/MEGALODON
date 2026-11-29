@@ -57,7 +57,8 @@ MAX_TRACKED_KEYS = 50_000
 # A sudo try's PAM refusals and classic sudo's own summary of it: sudo waits at most 5 minutes for each of its 3
 # prompts by default.
 SUDO_PENDING_SECONDS = 900
-# A user's wrong sudo passwords kept in the window, so a refusal moved out later still leaves the rest counted.
+# A user's wrong sudo passwords kept in the window beyond the threshold, so a refusal moved out later still leaves the
+# rest counted.
 SUDO_WINDOW_STAMPS = 1000
 
 
@@ -479,7 +480,8 @@ class AuthReviewer:
         settings = self.settings
         cutoff = when - timedelta(seconds=settings.sudo_window_seconds)
         kept = sorted(stamp for stamp in [*self.sudo.pop(user, ()), *stamps] if stamp >= cutoff)
-        window = deque(kept[-SUDO_WINDOW_STAMPS:])     # every one in the window: a later move may take some out
+        # Every one in the window, up to the threshold and 1,000 more: a later move may take some out.
+        window = deque(kept[-(settings.sudo_failure_threshold + SUDO_WINDOW_STAMPS):])
         self.sudo[user] = window
         while len(self.sudo) > MAX_TRACKED_KEYS:
             self.sudo.popitem(last=False)
