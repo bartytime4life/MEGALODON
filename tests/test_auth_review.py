@@ -421,6 +421,31 @@ def test_tries_for_another_account_never_add_up_for_it():
     assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "placeholder")]
 
 
+def test_a_move_takes_only_its_own_tries_refusals():
+    """targetpw: Alice's try refused Bob's password; Bob's own refusal later stays his, and his next two make three."""
+    report, _ = sudo_tries(("refusal", "sudo", "1", "second", 0), ("refusal", "sudo", "2", "second", 500),
+                           ("summary", "sudo", "1", "first", 550, 1),
+                           ("refusal", "sudo", "3", "second", 601), ("refusal", "sudo", "4", "second", 602))
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("SUDO_FAILURES", "second")]
+
+
+def test_moved_refusals_keep_their_own_times():
+    """A refusal moved at its summary 899 s later is still 899 s old: no ten minutes hold all three."""
+    report, reviewer = sudo_tries(("refusal", "sudo", "1", "root", 0), ("refusal", "sudo", "2", "placeholder", 700),
+                                  ("refusal", "sudo", "3", "placeholder", 800),
+                                  ("summary", "sudo", "1", "placeholder", 899, 1))
+    assert reviewer.stats["sudo_failures"] == 3 and report["findings"] == []
+
+
+def test_a_move_out_of_a_full_window_leaves_the_rest_counted():
+    """Bob's own at 0, 10 and 30, and Alice's try's refusal of his password at 20: moving hers out leaves his three."""
+    _, reviewer = sudo_tries(("refusal", "sudo", "2", "second", 0), ("refusal", "sudo", "3", "second", 10),
+                             ("refusal", "sudo", "1", "second", 20), ("refusal", "sudo", "4", "second", 30),
+                             ("summary", "sudo", "1", "first", 40, 1))
+    assert len(reviewer.sudo["second"]) == 3, "his three are all still counted"
+    assert len(reviewer.sudo["first"]) == 1
+
+
 def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
     report, reviewer = sudo_tries(("refusal", "sudo", "", "placeholder", 0), ("denied", "sudo", "", "placeholder", 4),
                                   ("summary", "sudo", "", "placeholder", 600, 1))
