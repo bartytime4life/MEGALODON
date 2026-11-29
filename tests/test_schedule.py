@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
@@ -274,3 +275,94 @@ def test_every_printed_command_reads_back_as_the_launcher_from_a_path_with_space
         if row["cron"]:
             assert shlex.split(row["cron"])[5:5 + len(launcher)] == launcher, row["cron"]
     assert any(jobs[row["job"]].baseline and row["baseline"] for row in result["jobs"]), "a baseline command was checked"
+
+
+ODD_CHECKOUT = ["/usr/bin/env", "PYTHONPATH=/tmp/MEG%Q $HOME a\\b 'q' 50%", "/usr/bin/python3", "-m", "megalodon"]
+
+
+def _as_systemd_reads(exec_start):
+    """An `ExecStart` value split as systemd.service(5) reads it: `%%` is a percent sign and any other `%` a
+    specifier, `\\` escapes are read inside quotes as well, and in the arguments after the program `$$` is a dollar
+    sign where `$` names a variable; the program's own path is not expanded."""
+    import re
+    import shlex
+    assert not re.search(r"(?<!%)%(?:%%)*(?!%)", exec_start), f"a bare % is a specifier: {exec_start}"
+    words = shlex.split(exec_start.replace("%%", "%"))
+    assert all(re.fullmatch(r"(?:[^\\]|\\\\)*", word) for word in words), f"a lone \\ is an escape: {exec_start}"
+    words = [word.replace("\\\\", "\\") for word in words]
+    assert not any(re.search(r"(?<!\$)\$(?:\$\$)*(?!\$)", word) for word in words[1:]), \
+        f"a bare $ is a variable: {exec_start}"
+    return [words[0], *(word.replace("$$", "$") for word in words[1:])]
+
+
+def test_a_units_command_from_a_checkout_with_percent_dollar_or_backslash_runs_the_launcher(tmp_path):
+    """systemd expands `%`, `$` and `\\` in `ExecStart`, inside quotes too, where a shell does not: in the unit each
+    stands for itself, and the command `plan` prints for a shell is left as a shell reads it."""
+    import shlex
+    for job in sc.JOBS:
+        service = sc.units(job, ODD_CHECKOUT, True)[f"{sc.PREFIX}{job.name}.service"]
+        exec_start = next(line for line in service.splitlines() if line.startswith("ExecStart="))
+        assert _as_systemd_reads(exec_start[len("ExecStart="):]) == [*ODD_CHECKOUT, *job.command], exec_start
+    row = next(r for r in sc.plan(system=True, directory=tmp_path, launcher=ODD_CHECKOUT)["jobs"]
+               if r["job"] == "respond")
+    assert shlex.split(row["command"]) == [*ODD_CHECKOUT, "respond", "run"]
+
+
+def test_a_crontab_line_from_a_checkout_with_a_percent_runs_the_launcher(tmp_path):
+    """cron ends a command at a bare `%` (the rest becomes its input) before a shell reads any quote: each is
+    written `\\%`, which cron reads as a percent sign."""
+    import re
+    import shlex
+    jobs = {job.name: job for job in sc.JOBS}
+    rows = [r for r in sc.plan(system=True, directory=tmp_path, launcher=ODD_CHECKOUT)["jobs"] if r["cron"]]
+    assert rows
+    for row in rows:
+        command = row["cron"].split(" ", 5)[5]
+        assert not re.search(r"(?<!\\)%", command), f"cron would end the command at a bare %: {command}"
+        job = jobs[row["job"]]
+        assert shlex.split(command.replace("\\%", "%")) == [*ODD_CHECKOUT, *(job.cron_command or job.command)]
+
+
+@pytest.mark.skipif(shutil.which("systemd-analyze") is None, reason="systemd-analyze is not installed")
+def test_systemd_loads_every_unit_from_a_checkout_with_percent_dollar_or_backslash(tmp_path):
+    """Live: `systemd-analyze verify` reads each unit, resolving its specifiers and escapes as systemd would."""
+    for job in sc.JOBS:
+        for name, text in sc.units(job, ODD_CHECKOUT, True).items():
+            (tmp_path / name).write_text(text)
+    services = sorted(str(path) for path in tmp_path.glob("*.service"))
+    result = subprocess.run(["systemd-analyze", "verify", "--man=no", *services], capture_output=True, text=True,
+                            timeout=120, check=False)
+    complaints = [line for line in (result.stdout + result.stderr).splitlines()
+                  if str(tmp_path) in line or "specifier" in line or "escape" in line or "bad unit" in line]
+    assert result.returncode == 0 and not complaints, result.stdout + result.stderr
+
+
+def test_an_installed_program_whose_path_has_a_dollar_is_named_as_it_is(tmp_path):
+    """systemd expands `$` in a command's arguments but not in the program's own path: an installed `megalodon` in a
+    folder with `$` (or `%`) in its name keeps its single `$` in `ExecStart`."""
+    program = "/opt/tools$local/50%/bin/megalodon"
+    for job in sc.JOBS:
+        service = sc.units(job, [program], True)[f"{sc.PREFIX}{job.name}.service"]
+        exec_start = next(line for line in service.splitlines() if line.startswith("ExecStart="))
+        assert exec_start.startswith("ExecStart='/opt/tools$local/50%%/bin/megalodon' "), exec_start
+        assert _as_systemd_reads(exec_start[len("ExecStart="):]) == [program, *job.command], exec_start
+
+
+@pytest.mark.skipif(shutil.which("systemd-analyze") is None, reason="systemd-analyze is not installed")
+def test_systemd_finds_an_installed_program_whose_path_has_a_dollar_or_percent(tmp_path):
+    """Live: `systemd-analyze verify` finds the program a unit names, from a folder with `$` and `%` in its name."""
+    program = tmp_path / "tools$local" / "50%" / "megalodon"
+    program.parent.mkdir(parents=True)
+    program.write_text("#!/bin/sh\nexit 0\n")
+    program.chmod(0o755)
+    units = tmp_path / "units"
+    units.mkdir()
+    for job in sc.JOBS:
+        for name, text in sc.units(job, [str(program)], True).items():
+            (units / name).write_text(text)
+    services = sorted(str(path) for path in units.glob("*.service"))
+    result = subprocess.run(["systemd-analyze", "verify", "--man=no", *services], capture_output=True, text=True,
+                            timeout=120, check=False)
+    complaints = [line for line in (result.stdout + result.stderr).splitlines()
+                  if str(tmp_path) in line or "specifier" in line or "escape" in line or "bad unit" in line]
+    assert result.returncode == 0 and not complaints, result.stdout + result.stderr

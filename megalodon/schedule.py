@@ -230,10 +230,25 @@ def _exec(job, launcher, command=None):
     return ' '.join(shlex.quote(part) for part in [*launcher, *(command or job.command)])
 
 
+def _unit_exec(job, launcher):
+    """The job's command as a unit's `ExecStart` reads it. Past the quoting a shell reads too, systemd expands `%`
+    specifiers and `\\` escapes in every word, inside quotes as well, and `$` variables in the arguments after the
+    program (never in the program's own path), so a path with one would run another command, or none: each is
+    doubled where systemd reads it, to stand for itself."""
+    words = [shlex.quote(part).replace('\\', '\\\\').replace('%', '%%') for part in [*launcher, *job.command]]
+    return ' '.join([words[0], *(word.replace('$', '$$') for word in words[1:])])
+
+
+def _cron_exec(job, launcher):
+    """The command of a crontab line: cron ends the command at a bare `%`, and passes the rest to the command as
+    its input, before the shell sees any quotes."""
+    return _exec(job, launcher, job.cron_command).replace('%', '\\%')
+
+
 def units(job, launcher, system):
     """{file name: contents} for one job."""
     service = [MARKER, '[Unit]', f'Description={job.description}', 'After=network-online.target', '',
-               '[Service]', f'ExecStart={_exec(job, launcher)}',
+               '[Service]', f'ExecStart={_unit_exec(job, launcher)}',
                # Read-only checks: no new privileges, the system tree read-only, low priority.
                'NoNewPrivileges=yes', 'ProtectSystem=full', 'Nice=10']
     service += [f'ReadWritePaths={folder}' for folder in job.writable]
@@ -285,7 +300,7 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
                          every=job.calendar or 'always running', units=sorted(units(job, launcher, system)),
                          baseline=None if ready else (_exec(job, launcher, job.baseline) if job.baseline
                                                       else _setup(job, launcher)),
-                         cron=f'{job.cron} {_exec(job, launcher, job.cron_command)}' if job.cron else None))
+                         cron=f'{job.cron} {_cron_exec(job, launcher)}' if job.cron else None))
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
                 systemd=has_systemd(), jobs=rows, skipped=skipped,
                 note=('Nothing was written. Take the missing baselines on a system you trust, then run '
