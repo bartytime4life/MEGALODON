@@ -207,3 +207,70 @@ def test_what_ebpf_needs_is_seen_without_loading_it(monkeypatch, machine, releas
     real = sc.os.path.exists
     monkeypatch.setattr(sc.os.path, "exists", lambda path: btf if path == connect_trace.BTF_PATH else real(path))
     assert sc.ebpf_missing() == reason
+
+
+# ------------------------------------------------- the program a timer runs, from a source checkout
+
+def test_an_installed_megalodon_is_run_by_name(monkeypatch):
+    monkeypatch.setattr(sc.shutil, "which", lambda name: "/usr/local/bin/megalodon" if name == "megalodon" else None)
+    assert sc._launcher() == ["/usr/local/bin/megalodon"]
+
+
+def test_a_checkout_found_only_from_the_folder_typed_in_is_named(tmp_path):
+    """`python3 -m megalodon` from the checkout: only the first `sys.path` entry, the current folder, holds it."""
+    module = tmp_path / "MEGALODON" / "megalodon" / "schedule.py"
+    assert sc._source_root(module, [str(tmp_path / "MEGALODON"), "/usr/lib/python3.14"]) == str(tmp_path / "MEGALODON")
+    assert sc._source_root(module, ["", "/usr/lib/python3.14"]) == str(tmp_path / "MEGALODON")
+
+
+def test_an_installed_or_path_set_package_is_not_named(tmp_path):
+    installed = tmp_path / "site-packages" / "megalodon" / "schedule.py"
+    assert sc._source_root(installed, ["", "/usr/lib/python3.14", str(tmp_path / "site-packages")]) is None
+    editable = tmp_path / "MEGALODON" / "megalodon" / "schedule.py"            # a .pth file, or PYTHONPATH, adds it
+    assert sc._source_root(editable, [str(tmp_path), str(tmp_path / "MEGALODON")]) is None
+
+
+def test_the_launcher_from_a_checkout_runs_from_any_folder(monkeypatch, tmp_path):
+    """The command a timer would run, from another folder with a bare environment, as systemd and cron run it."""
+    monkeypatch.setattr(sc.shutil, "which", lambda name: None if name == "megalodon" else "/usr/bin/env")
+    monkeypatch.setattr(sc.sys, "path", ["", *[p for p in sc.sys.path[1:]
+                                              if Path(p or ".").resolve() != Path(sc.__file__).resolve().parents[1]]])
+    launcher = sc._launcher()
+    assert launcher[:2] == ["/usr/bin/env", f"PYTHONPATH={Path(sc.__file__).resolve().parents[1]}"]
+    result = subprocess.run([*launcher, "--version"], cwd=tmp_path, env={"PATH": "/usr/bin:/bin"},
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and result.stdout.startswith("megalodon "), result.stderr
+    unit = sc.units(sc.JOBS[0], launcher, False)
+    service = next(text for name, text in unit.items() if name.endswith(".service"))
+    assert f"ExecStart=/usr/bin/env PYTHONPATH={Path(sc.__file__).resolve().parents[1]} " in service
+
+
+def test_a_jobs_setup_is_printed_with_the_jobs_own_program(home, tmp_path):
+    """`megalodon heartbeat init …` is no command where megalodon is not installed: the plan prints the setup with
+    the same program as the job."""
+    launcher = ["/usr/bin/env", "PYTHONPATH=/home/owner/MEGALODON", "/usr/bin/python3", "-m", "megalodon"]
+    rows = {r["job"]: r for r in sc.plan(system=False, directory=tmp_path / "units", launcher=launcher)["jobs"]}
+    prefix = "/usr/bin/env PYTHONPATH=/home/owner/MEGALODON /usr/bin/python3 -m megalodon "
+    assert rows["heartbeat"]["baseline"] == prefix + "heartbeat init --url https://your-monitor.example/ping"
+    assert rows["egress"]["baseline"] == prefix + "egress learn --minutes 60"
+    assert all(row["baseline"].startswith(prefix) for row in rows.values() if row["baseline"]), rows
+    result = sc.plan(system=False, directory=tmp_path / "units", launcher=launcher)
+    assert f"`{prefix}schedule install --yes`" in result["note"]
+    assert all(f"`sudo {prefix}schedule plan`" in row["reason"] for row in result["skipped"]
+               if row["reason"].startswith("needs root")), result["skipped"]
+
+
+def test_every_printed_command_reads_back_as_the_launcher_from_a_path_with_spaces(home, tmp_path):
+    """A checkout whose path has a space: each command the plan prints, split as a shell splits it, is the launcher
+    and the job's own arguments."""
+    import shlex
+    launcher = ["/usr/bin/env", "PYTHONPATH=/tmp/MEGALODON checkout", "/usr/bin/python3", "-m", "megalodon"]
+    result = sc.plan(system=False, directory=tmp_path / "units", launcher=launcher)
+    jobs = {job.name: job for job in sc.JOBS}
+    for row in result["jobs"]:
+        assert shlex.split(row["command"]) == [*launcher, *jobs[row["job"]].command]
+        if row["baseline"]:
+            assert shlex.split(row["baseline"])[:len(launcher)] == launcher, row["baseline"]
+        if row["cron"]:
+            assert shlex.split(row["cron"])[5:5 + len(launcher)] == launcher, row["cron"]
+    assert any(jobs[row["job"]].baseline and row["baseline"] for row in result["jobs"]), "a baseline command was checked"
