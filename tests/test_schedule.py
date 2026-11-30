@@ -569,6 +569,8 @@ def test_install_refuses_jobs_that_send_alerts_where_none_can_be_read(home, tmp_
     (WEBHOOK, "phone.url"),                                              # the destination's URL file is not there
     ('[alerts]\nenabled = true\n[[alerts.destination]]\nname = "phone"\n', "alerts.destination needs kind"),
     ('[alerts]\nenabled = true\n[[alerts.destination]]\nkind = "syslog"\n', "alerts.destination needs name"),
+    ('[alerts]\nenabled = true\n[[alerts.destination]]\nname = "siem"\nkind = "syslog"\nhost = "localhost"\n'
+     'facility = ["local0"]\n', "alerts.destination.facility has the wrong type"),
 ])
 def test_install_refuses_alert_settings_a_job_could_not_start_with(home, tmp_path, text, why):
     _settings(home, text)

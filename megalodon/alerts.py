@@ -137,7 +137,9 @@ def parse_settings(raw):
         if required - set(item):
             raise AlertConfigError('alerts.destination needs ' + ', '.join(sorted(required - set(item))))
         for key, value in item.items():
-            if (key == 'port') != (type(value) is int):
+            # Each setting is text but the port, a whole number: a list or table where text belongs is refused here,
+            # not left to fail as a TypeError further on.
+            if type(value) is not (int if key == 'port' else str):
                 raise AlertConfigError(f'alerts.destination.{key} has the wrong type')
         destinations.append(AlertDestination(**item))
     enabled = raw.get('enabled', False)

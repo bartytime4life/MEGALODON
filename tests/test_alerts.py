@@ -106,6 +106,14 @@ def test_settings_parse_destinations_and_refuse_unknown_or_unsafe(tmp_path):
         path.write_text(body, encoding="utf-8")
         with pytest.raises(ValidationError, match=f"alerts.destination {needs}$"):
             load_settings(path)
+    # So is a list, table, number or true where text belongs, or text where the port belongs.
+    for field, value in (("facility", '["local0"]'), ("host", '["h"]'), ("format", "{a = 1}"), ("protocol", "1.5"),
+                         ("facility", "7"), ("name", "3"), ("port", "true"), ("port", '"514"')):
+        fields = {"name": '"siem"', "kind": '"syslog"', "host": '"localhost"', field: value}
+        path.write_text("[[alerts.destination]]\n" + "".join(f"{k} = {v}\n" for k, v in fields.items()),
+                        encoding="utf-8")
+        with pytest.raises(ValidationError, match=f"alerts.destination.{field} has the wrong type$"):
+            load_settings(path)
 
 
 def test_secret_files_must_be_private_single_lines(tmp_path):
