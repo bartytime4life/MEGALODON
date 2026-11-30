@@ -71,11 +71,45 @@ the address first, then does the rest in the playbook's order: collecting
 evidence takes a while, and a process encrypting files or holding a shell
 would otherwise go on meanwhile.
 
+## Network findings from the installed HUD
+
+The installed HUD keeps no single database. It records into
+[managed evidence](managed-evidence.md): segments under `~/.local/share/megalodon/evidence`, a new SQLite file each
+hour or sooner, listed in a catalog and owned by the HUD. A path in `audit_db` names a file the HUD never writes,
+and the pass reports `no audit store` every time.
+
+`audit_db = "managed"` reads the HUD's findings from those segments. `megalodon respond init` writes it where a HUD
+has recorded for this account and no `data/megalodon.db` is in the folder it is run from.
+
+**Only sealed segments are read.** The HUD seals a segment when it starts the next one, and never writes it again.
+The engine reads a sealed segment as an immutable file: it takes no lock on it, makes no file beside it, and
+writes nothing, so nothing the HUD does can wait on the engine or be refused because of it. The segment the HUD is
+writing is not read: a reader of it would hold a place in its write-ahead log, and the HUD's checkpoint is refused
+while one is held, which would fail its rotation.
+
+So **a finding reaches the engine when its segment is sealed**, not when it is made: up to an hour later. On the
+machine this was first tried on, the HUD sealed a segment about every eight minutes, fifteen at the longest.
+A [campaign](automated-campaigns.md) is still found: it is counted by the findings' own times, so a network finding
+that arrives late joins the web and login findings made around it. The campaign is raised when it arrives, and so
+is any decision on the finding itself.
+
+What else is not read, each said in the pass's `gaps`:
+
+* a segment the HUD was stopped in the middle of (`needs_review`), until the HUD has dealt with it;
+* a segment that is not the file the catalog registered, is not a private file of this account, or whose
+  write-ahead log is not empty;
+* segments made more than a day ago. A first pass looks back a day, as it does for the logs, and an engine that
+  was off for longer does not go back further.
+
+Suppressed detections are left out, as from the single database. Compacted history (`packet_rollups`) is not read:
+its findings were read from the segment it was made from.
+
 ## How a decision is made
 
 1. **Collect.** Findings come from:
    * the network audit store (`audit_db`), reading only detections not seen
-     before;
+     before: the database `megalodon run` writes, or with `audit_db = "managed"`
+     [the evidence the installed HUD keeps](#network-findings-from-the-installed-hud);
    * the process-and-network review: reverse-shell shapes, and programs
      running from memory, from a deleted file or from a temporary folder.
      A flag you reviewed and allowed for one program is left out and listed

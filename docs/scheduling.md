@@ -133,7 +133,9 @@ separate operator actions.
   `megalodon alerts test` to check them.
 * **The response engine's audit store.** Under a timer, `respond run` starts
   in `/`. Give `audit_db` an absolute path in the response policy, or turn
-  it off.
+  it off. Where the installed HUD records the network, there is no such
+  database: set `audit_db = "managed"`
+  ([the HUD's evidence](response-engine.md#network-findings-from-the-installed-hud)).
 * **The rootkit port test** briefly binds every free port, so scheduled runs
   leave it out. Run `megalodon rootkit check` yourself when nothing is
   starting.
