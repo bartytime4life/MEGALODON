@@ -1,10 +1,12 @@
-"""A process-review flag the owner reviewed and allowed is left out, only while the program file is the one allowed."""
+"""A process-review flag the owner reviewed and allowed is left out, only while the process runs the file allowed."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 import secrets
+import signal
 import stat
 
 import pytest
@@ -23,12 +25,38 @@ def program(tmp_path):
     return path
 
 
+def running(path):
+    """The SHA-256 the review would give the file a process runs: here, the file now at the path."""
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
 def review(*rows):
-    """A process review as `process_network.review` gives it, fed to the engine as values."""
-    return {"reviewed_at": "2026-11-30T03:00:00Z", "programs": [
-        {"program": os.path.basename(exe), "executable": exe, "flags": list(flags),
-         "remotes": ["192.0.2.10:443"], "flag_processes": {f: [f"{4000 + i}@77"] for i, f in enumerate(flags)}}
-        for exe, flags in rows], "gaps": []}
+    """A process review as `process_network.review` gives it, fed to the engine as values. Each row is (path, flags),
+    with the running file's hash taken from the file at the path, or (path, flags, sha256, hash_status)."""
+    out = []
+    for row in rows:
+        exe, flags = row[:2]
+        digest, status = row[2:] if len(row) == 4 else (running(exe), "hashed")
+        out.append({"program": os.path.basename(exe), "executable": exe, "flags": list(flags),
+                    "remotes": ["192.0.2.10:443"], "sha256": digest, "hash_status": status,
+                    "flag_processes": {f: [f"{4000 + i}@77"] for i, f in enumerate(flags)}})
+    return {"reviewed_at": "2026-11-30T03:00:00Z", "programs": out, "gaps": []}
+
+
+class within:
+    """Fails the test, rather than hanging it, if the block takes longer than `seconds`."""
+    def __init__(self, seconds):
+        self.seconds = seconds
+
+    def __enter__(self):
+        def stop(*_):
+            raise AssertionError(f"still blocked after {self.seconds} s")
+        self.previous = signal.signal(signal.SIGALRM, stop)
+        signal.alarm(self.seconds)
+
+    def __exit__(self, *exc):
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, self.previous)
 
 
 def rules(signals):
@@ -59,7 +87,7 @@ def test_an_allowed_flag_is_left_out_and_listed_and_nothing_else_is(tmp_path, pr
     assert left_out == [f"PIPED_TO_SHELL {program}"]
 
 
-def test_a_changed_program_file_is_flagged_again(tmp_path, program):
+def test_a_process_running_a_changed_file_is_flagged_again(tmp_path, program):
     allow = tmp_path / "process-allow.json"
     re_.allow_process(str(program), "PIPED_TO_SHELL", path=allow)
     with open(program, "ab") as stream:
@@ -69,14 +97,43 @@ def test_a_changed_program_file_is_flagged_again(tmp_path, program):
     assert rules(signals) == [("PIPED_TO_SHELL", str(program))] and left_out == []
 
 
-def test_a_program_replaced_by_a_link_to_the_allowed_file_is_flagged_again(tmp_path, program):
+def test_another_file_started_from_the_allowed_path_is_flagged_once_the_allowed_one_is_back(tmp_path, program):
+    """A different program is started from the path, then the allowed file is put back there: the process still runs
+    the other one, and that is the file compared, not the one now at the path."""
     allow = tmp_path / "process-allow.json"
     re_.allow_process(str(program), "PIPED_TO_SHELL", path=allow)
-    kept = tmp_path / "kept"
-    program.rename(kept)
-    program.symlink_to(kept)
-    signals = re_.process_signals(review((str(program), ["PIPED_TO_SHELL"])), re_.load_process_allow(allow))
-    assert rules(signals) == [("PIPED_TO_SHELL", str(program))]
+    other = hashlib.sha256(secrets.token_bytes(64)).hexdigest()
+    left_out = []
+    signals = re_.process_signals(review((str(program), ["PIPED_TO_SHELL"], other, "hashed")),
+                                  re_.load_process_allow(allow), left_out)
+    assert rules(signals) == [("PIPED_TO_SHELL", str(program))] and left_out == []
+
+
+@pytest.mark.parametrize("status", ["deferred", "unreadable", "too_large", "changed", None])
+def test_a_process_whose_running_file_was_not_hashed_is_flagged(tmp_path, program, status):
+    allow = tmp_path / "process-allow.json"
+    pin = re_.allow_process(str(program), "PIPED_TO_SHELL", path=allow)["sha256"]
+    for digest in (None, pin):          # whatever the row says, only a hash the review made counts
+        signals = re_.process_signals(review((str(program), ["PIPED_TO_SHELL"], digest, status)),
+                                      re_.load_process_allow(allow))
+        assert rules(signals) == [("PIPED_TO_SHELL", str(program))], (status, digest)
+
+
+def test_allow_refuses_a_link(tmp_path, program):
+    link = tmp_path / "link"
+    link.symlink_to(program)
+    with pytest.raises(re_.ResponseError, match="could not be read"):
+        re_.allow_process(str(link), "PIPED_TO_SHELL", path=tmp_path / "process-allow.json")
+
+
+def test_a_fifo_is_refused_at_once_not_waited_on(tmp_path):
+    """A FIFO with no writer, as an allow list or as the program to allow: the open does not wait for a writer."""
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo, 0o600)
+    with within(5), pytest.raises(re_.ResponseError, match="regular file"):
+        re_.load_process_allow(fifo)
+    with within(5), pytest.raises(re_.ResponseError, match="could not be read"):
+        re_.allow_process(str(fifo), "PIPED_TO_SHELL", path=tmp_path / "process-allow.json")
 
 
 @pytest.mark.parametrize("program_path, flag, error", [("agent", "PIPED_TO_SHELL", "absolute path"),

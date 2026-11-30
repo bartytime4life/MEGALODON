@@ -911,9 +911,10 @@ def network_signals(db_path, cursor, now):
 
 
 def _program_sha256(path):
-    """The SHA-256 of a program file, or None if it can't be read as a regular file of a bounded size."""
+    """The SHA-256 of a program file, or None if it can't be read as a regular file of a bounded size (a link, a
+    FIFO or a device is not opened for reading: O_NONBLOCK keeps a FIFO with no writer from hanging the open)."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
         return None
     try:
@@ -932,7 +933,7 @@ def load_process_allow(path=PROCESS_ALLOW):
     """{(program, flag): sha256} from the allow file; none if it does not exist. Owner-only, like the others."""
     path = Path(path).expanduser()
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except FileNotFoundError:
         return {}
     except OSError as exc:
@@ -984,9 +985,10 @@ def allow_process(program, flag, *, path=PROCESS_ALLOW):
 
 
 def process_signals(review, allowed=None, left_out=None):
-    """Signals for the review's flags; a flag `allowed` pins to the program's current file is left out (and listed
-    in `left_out`)."""
-    signals, hashes = [], {}
+    """Signals for the review's flags. A flag `allowed` pins for the program is left out (and listed in `left_out`)
+    only when the file the process runs, as the review hashed it through /proc/<pid>/exe, has the pinned SHA-256:
+    not the file now at the path, which can be put back after another one was started from it."""
+    signals = []
     for row in review.get('programs', []):
         for flag in row.get('flags', []):
             if flag not in PROCESS_SEVERITY:
@@ -994,13 +996,10 @@ def process_signals(review, allowed=None, left_out=None):
             remotes = [_host(r) for r in row.get('remotes', [])]
             exe = row.get('executable', '')
             pinned = (allowed or {}).get((exe, flag))
-            if pinned:
-                if exe not in hashes:
-                    hashes[exe] = _program_sha256(exe)
-                if hashes[exe] == pinned:
-                    if left_out is not None:
-                        left_out.append(f'{flag} {exe}')
-                    continue
+            if pinned and row.get('hash_status') == 'hashed' and row.get('sha256') == pinned:
+                if left_out is not None:
+                    left_out.append(f'{flag} {exe}')
+                continue
             ids = [f'{i}:{exe}' for i in row.get('flag_processes', {}).get(flag, [])] if exe.startswith('/') else []
             signals.append(Signal(
                 f'process:{flag}:{exe}:{",".join(sorted(r for r in remotes if r))}', 'process_review', flag,
