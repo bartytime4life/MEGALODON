@@ -567,6 +567,8 @@ def test_install_refuses_jobs_that_send_alerts_where_none_can_be_read(home, tmp_
     ("[alerts\n", "is not valid TOML"),
     ("[alerts]\nenabled = true\n", "needs at least one [[alerts.destination]]"),
     (WEBHOOK, "phone.url"),                                              # the destination's URL file is not there
+    ('[alerts]\nenabled = true\n[[alerts.destination]]\nname = "phone"\n', "alerts.destination needs kind"),
+    ('[alerts]\nenabled = true\n[[alerts.destination]]\nkind = "syslog"\n', "alerts.destination needs name"),
 ])
 def test_install_refuses_alert_settings_a_job_could_not_start_with(home, tmp_path, text, why):
     _settings(home, text)
@@ -610,6 +612,9 @@ def test_the_plan_says_what_the_alert_settings_lack_before_the_install(home, tmp
     both = sc.plan(system=False, only=["persistence", "listeners"], directory=tmp_path / "u", launcher=["m"])
     assert both["note"].startswith("Nothing was written. First take the missing baselines on a system you trust; "
                                    "then no alert settings at "), both["note"]
+    _settings(home, '[alerts]\nenabled = true\n[[alerts.destination]]\nname = "phone"\n')
+    incomplete = sc.plan(system=False, only=["persistence"], directory=tmp_path / "u", launcher=["m"])
+    assert incomplete["alerts"].endswith("cannot be used: alerts.destination needs kind"), incomplete["alerts"]
     _settings(home, "")
     ready = sc.plan(system=False, only=["persistence"], directory=tmp_path / "u", launcher=["m"])
     assert ready["alerts"] is None and ready["note"] == "Nothing was written. Run `m schedule install --yes` to install these."

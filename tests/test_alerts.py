@@ -99,6 +99,13 @@ def test_settings_parse_destinations_and_refuse_unknown_or_unsafe(tmp_path):
         path.write_text(body, encoding="utf-8")
         with pytest.raises(ValidationError):
             load_settings(path)
+    # A destination without a field it needs is said so, as every other mistake is, not a TypeError.
+    for body, needs in (('[[alerts.destination]]\nname = "x"\n', "needs kind"),
+                        ('[[alerts.destination]]\nkind = "syslog"\nhost = "h"\n', "needs name"),
+                        ('[[alerts.destination]]\nformat = "ntfy"\n', "needs kind, name")):
+        path.write_text(body, encoding="utf-8")
+        with pytest.raises(ValidationError, match=f"alerts.destination {needs}$"):
+            load_settings(path)
 
 
 def test_secret_files_must_be_private_single_lines(tmp_path):
