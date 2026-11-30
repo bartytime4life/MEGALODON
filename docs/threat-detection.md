@@ -127,7 +127,9 @@ Limits:
 * **One host.** It counts ports on one host. One port tried slowly across many
   hosts is not seen: `HOST_SWEEP` needs 24 hosts within 15 s.
 * **One port.** Many requests to one port, as a web scanner makes to 443, are
-  one port. That needs the web server's own log.
+  one port. That needs the web server's own log:
+  [`WEB_PATH_SCAN`](host-tripwires.md#web-log-review-web-review) reads it for
+  one address asking for many pages that are not there.
 * **One source.** A scan shared among several addresses is counted for each
   on its own.
 * **Look-alikes.** FTP opens a new port for every transfer and listing, and

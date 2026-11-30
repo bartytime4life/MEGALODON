@@ -946,12 +946,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     web = sub.add_parser(
         "web-review",
-        help="review a web server access log for requests for an agent lure's page (exit 1 if any)",
+        help="review a web server access log for requests for a lure's page and for path scans (exit 1 on HIGH+)",
     )
     web.add_argument("--input", required=True,
                      help="access log path (e.g. /var/log/nginx/access.log), or - for stdin")
-    web.add_argument("--lures", type=Path, required=True,
-                     help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED)")
+    web.add_argument("--lures", type=Path,
+                     help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
+                          "only path scans (WEB_PATH_SCAN) are reported")
 
     run = sub.add_parser("run", help="process metadata events")
     run.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
@@ -3465,17 +3466,19 @@ def _web_review(args: argparse.Namespace) -> int:
     from .web_review import read_lines, review
 
     try:
-        pages, plain_pages = web_lures(str(args.lures)), web_lures(str(args.lures), "plain")
-        if not (pages or plain_pages):
-            raise ValidationError("the canary manifest's lures name no page: plant one with "
-                                  "`megalodon canary plant --lure`")
+        pages, plain_pages = {}, {}
+        if args.lures is not None:
+            pages, plain_pages = web_lures(str(args.lures)), web_lures(str(args.lures), "plain")
+            if not (pages or plain_pages):
+                raise ValidationError("the canary manifest's lures name no page: plant one with "
+                                      "`megalodon canary plant --lure`")
         report, _ = review(read_lines(args.input), source=args.input, lure_pages=pages,
                            **(dict(plain_lure_pages=plain_pages) if plain_pages else {}))
     except (ValidationError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 1 if report["findings"] else 0
+    return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
 
 
 def _detectors() -> int:
