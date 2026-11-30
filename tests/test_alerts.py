@@ -91,6 +91,8 @@ def test_settings_parse_destinations_and_refuse_unknown_or_unsafe(tmp_path):
                  '[alerts]\ndetail = "everything"\n',
                  '[[alerts.destination]]\nname = "x"\nkind = "email"\n',
                  '[[alerts.destination]]\nname = "x"\nkind = "webhook"\n',
+                 '[[alerts.destination]]\nkind = "webhook"\nformat = "ntfy"\nurl_file = "f"\n',
+                 '[[alerts.destination]]\nname = "x"\n',
                  '[[alerts.destination]]\nname = "x"\nkind = "webhook"\nurl = "https://h"\nurl_file = "f"\n',
                  '[[alerts.destination]]\nname = "x"\nkind = "syslog"\nhost = "bad host"\n',
                  '[[alerts.destination]]\nname = "x"\nkind = "syslog"\nhost = "h"\nport = "514"\n',
