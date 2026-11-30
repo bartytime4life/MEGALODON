@@ -141,8 +141,6 @@ def parse_settings(raw):
             # not left to fail as a TypeError further on.
             if type(value) is not (int if key == 'port' else str):
                 raise AlertConfigError(f'alerts.destination.{key} has the wrong type')
-        if not {'name', 'kind'} <= set(item):
-            raise AlertConfigError('each [[alerts.destination]] needs a name and a kind')
         destinations.append(AlertDestination(**item))
     enabled = raw.get('enabled', False)
     if type(enabled) is not bool:
