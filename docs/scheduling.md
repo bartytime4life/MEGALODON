@@ -34,6 +34,13 @@ process, socket and file. Otherwise they are user units in
 `~/.config/systemd/user`, and the jobs that need root are left out. Choose with `--system` or `--user`, and limit the jobs with `--only`
 (repeatable).
 
+System units keep the system tree read-only (`ProtectSystem=full`). User units do not: a user's service manager can
+only do that in a user namespace of its own, where root is not mapped, so every file root owns would be seen as
+`nobody`'s. Each check that asks who owns a program, a setting or a log would then report the whole system. With
+`--take-baselines`, `install` takes the persistence and tamper baselines last, once MEGALODON's own units are written
+and enabled, so that these checks do not report them as new, and starts the units only after that, so that no timer
+runs one of these checks before its baseline exists.
+
 The units run `megalodon` where it is installed and on `PATH`. Otherwise they run the Python that ran `schedule`, as
 `python3 -m megalodon`. From a source checkout that is not installed, they name the checkout too
 (`/usr/bin/env PYTHONPATH=/path/to/MEGALODON /usr/bin/python3 -m megalodon …`): a timer starts in another folder, where
@@ -87,7 +94,7 @@ on as without it. The container escape watch has no such fallback:
 If it cannot be loaded anyway, it exits 2 and is restarted every 10
 seconds, as the other watches are, and the tamper check reports it
 stopped. Each
-service has a mount namespace of its own (`ProtectSystem=full`), whose
+system service has a mount namespace of its own (`ProtectSystem=full`), whose
 copies of the host's mounts have other IDs. So the traces name each
 program from init's mount table too. No other table is read: a program in
 a mount namespace of its own (a container's, or one it made, which can put
@@ -128,8 +135,9 @@ separate operator actions.
 * **The rootkit port test** briefly binds every free port, so scheduled runs
   leave it out. Run `megalodon rootkit check` yourself when nothing is
   starting.
-* **After installing more units,** run `megalodon tamper accept` so the tamper
-  check records them. `install` says so when it applies.
+* **After installing more units,** run `megalodon persistence accept` and
+  `megalodon tamper accept` so those checks record them. `install` says so
+  when it applies, with the program the units run.
 * **Without systemd,** `install` refuses. Add the crontab lines that `plan`
   prints instead. A live watch cannot run from cron, so its line runs the
   matching one-shot check instead: `devices`, `ancestry`, `credentials` and

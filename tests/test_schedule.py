@@ -58,7 +58,8 @@ def test_install_refuses_missing_baselines_then_writes_and_enables(home, tmp_pat
                         runner=systemctl)
     assert result["ok"] and result["enabled"] == ["megalodon-persistence.timer", "megalodon-rootkit.timer"]
     assert systemctl.calls == [(False, ("daemon-reload",)),
-                               (False, ("enable", "--now", "megalodon-persistence.timer", "megalodon-rootkit.timer"))]
+                               (False, ("enable", "megalodon-persistence.timer", "megalodon-rootkit.timer")),
+                               (False, ("start", "megalodon-persistence.timer", "megalodon-rootkit.timer"))]
     service = (folder / "megalodon-persistence.service").read_text()
     assert sc.MARKER in service and "ExecStart=/x/megalodon persistence check --alert" in service
     assert "SuccessExitStatus=1" in service and "NoNewPrivileges=yes" in service
@@ -121,7 +122,7 @@ def test_cli_needs_yes_and_reports_failures(home, tmp_path, capsys, monkeypatch)
     assert "--yes" in capsys.readouterr().err and not (tmp_path / "u").exists()
     monkeypatch.setattr(sc, "_systemctl", Systemctl(code=1))
     assert code("schedule", "install", "--user", "--yes", "--unit-dir", str(tmp_path / "u"), "--only", "rootkit") == 1
-    assert json.loads(capsys.readouterr().out)["errors"] == ["no bus", "no bus"]
+    assert json.loads(capsys.readouterr().out)["errors"] == ["no bus", "no bus", "no bus"]
     assert code("schedule", "plan", "--only", "nothing") == 2
 
 
@@ -366,3 +367,95 @@ def test_systemd_finds_an_installed_program_whose_path_has_a_dollar_or_percent(t
     complaints = [line for line in (result.stdout + result.stderr).splitlines()
                   if str(tmp_path) in line or "specifier" in line or "escape" in line or "bad unit" in line]
     assert result.returncode == 0 and not complaints, result.stdout + result.stderr
+
+
+# Settings for which systemd gives a service a mount or user namespace of its own: in a user's service manager it
+# can only do that in a user namespace where root is not mapped (PrivateUsers=), so root's files are seen as nobody's.
+NAMESPACED = ("ProtectSystem=", "ProtectHome=", "PrivateTmp=", "PrivateDevices=", "PrivateUsers=", "PrivateMounts=",
+              "PrivateNetwork=", "ReadWritePaths=", "ReadOnlyPaths=", "InaccessiblePaths=", "BindPaths=",
+              "BindReadOnlyPaths=", "TemporaryFileSystem=", "ProtectKernelTunables=", "ProtectKernelModules=",
+              "ProtectKernelLogs=", "ProtectControlGroups=", "ProtectClock=", "ProtectHostname=", "ProtectProc=")
+
+
+def _service_settings(text):
+    section, settings = None, []
+    for line in text.splitlines():
+        if line.startswith("["):
+            section = line
+        elif section == "[Service]" and "=" in line:
+            settings.append(line)
+    return settings
+
+
+def test_a_user_unit_sees_who_owns_the_system_files(tmp_path):
+    """A user unit sets nothing that puts it in a namespace of its own, where every file root owns is nobody's and
+    the checks of who owns a program or a setting report the whole system; a system unit keeps the system tree
+    read-only."""
+    for job in sc.JOBS:
+        name = f"{sc.PREFIX}{job.name}.service"
+        user = _service_settings(sc.units(job, ["/usr/bin/megalodon"], False)[name])
+        assert not [s for s in user if s.startswith(NAMESPACED)], (job.name, user)
+        assert "NoNewPrivileges=yes" in user and "Nice=10" in user
+        system = _service_settings(sc.units(job, ["/usr/bin/megalodon"], True)[name])
+        assert "ProtectSystem=full" in system, job.name
+        assert [s for s in system if s.startswith("ReadWritePaths=")] == [f"ReadWritePaths={f}" for f in job.writable]
+
+
+def _user_manager():
+    if shutil.which("systemd-run") is None:
+        return False
+    state = subprocess.run(["systemctl", "--user", "is-system-running"], capture_output=True, text=True,
+                           timeout=30, check=False)
+    return state.stdout.strip() in ("running", "degraded")
+
+
+@pytest.mark.skipif(not _user_manager(), reason="no user service manager here")
+def test_live_a_user_service_with_a_units_settings_sees_root_own_the_system_files():
+    """Live: a transient user service with each user unit's own [Service] settings sees /usr/bin/env owned by root,
+    as the checks compare it with a baseline taken outside any service."""
+    skip = ("ExecStart=", "Type=", "Restart=", "RestartSec=", "SuccessExitStatus=")
+    seen = {}
+    for job in sc.JOBS:
+        settings = [s for s in _service_settings(sc.units(job, ["/usr/bin/megalodon"], False)
+                                                 [f"{sc.PREFIX}{job.name}.service"]) if not s.startswith(skip)]
+        key = tuple(settings)
+        if key in seen:
+            continue
+        result = subprocess.run(["systemd-run", "--user", "--wait", "--pipe", "--quiet",
+                                 *[f"--property={s}" for s in settings], "stat", "-c", "%u", "/usr/bin/env"],
+                                capture_output=True, text=True, timeout=120, check=False)
+        seen[key] = (result.returncode, result.stdout.strip(), result.stderr.strip()[-300:])
+    assert all(owner[:2] == (0, "0") for owner in seen.values()), seen
+
+
+def test_install_takes_the_persistence_and_tamper_baselines_once_its_units_are_enabled(home, tmp_path):
+    """The persistence baseline lists units and the links that enable them, and the tamper baseline the units: taken
+    before MEGALODON's own were written and enabled, every check would report each of them as new. The units start
+    only after both baselines exist, so that no timer runs a check before its baseline."""
+    import sys
+    log, folder = tmp_path / "order.log", tmp_path / "units"
+    program = tmp_path / "baseline.py"
+    program.write_text("import sys\nopen(sys.argv[1], 'a').write('baseline ' + sys.argv[2] + '\\n')\n")
+
+    class Logged(Systemctl):
+        def __call__(self, system, *args):
+            with open(log, "a") as stream:
+                stream.write(f"systemctl {args[0]} units={len(list(folder.glob('*')))}\n")
+            return super().__call__(system, *args)
+
+    result = sc.install(system=False, only=["persistence", "tamper", "hardening"], directory=folder,
+                        launcher=[sys.executable, str(program), str(log)], runner=Logged(), take_baselines=True)
+    assert result["ok"] and result["next"] == [], result
+    assert log.read_text().splitlines() == ["baseline hardening", "systemctl daemon-reload units=6",
+                                            "systemctl enable units=6", "baseline persistence", "baseline tamper",
+                                            "systemctl start units=6"]
+
+
+def test_an_install_over_earlier_baselines_says_to_accept_its_units(home, tmp_path):
+    baselines(home, "persistence.json", "tamper.json")
+    launcher = ["/usr/bin/env", "PYTHONPATH=/home/owner/MEGALODON", "/usr/bin/python3", "-m", "megalodon"]
+    result = sc.install(system=False, only=["persistence", "tamper"], directory=tmp_path / "units", launcher=launcher,
+                        runner=Systemctl())
+    program = "/usr/bin/env PYTHONPATH=/home/owner/MEGALODON /usr/bin/python3 -m megalodon"
+    assert result["next"] == [f"run `{program} persistence accept` so the persistence check records these units",
+                              f"run `{program} tamper accept` so the tamper check records these units"]
