@@ -324,15 +324,16 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     if directory is None and not has_systemd():
         raise ScheduleError('systemd is not running; add the cron lines from `megalodon schedule plan` instead')
     jobs = _selected(only, system)
+    program = ' '.join(shlex.quote(part) for part in launcher)     # what to type, as the units run it
     missing = [j for j in jobs if j.manifest and not Path(j.manifest).expanduser().exists()]
     taken = []
     manual = [j for j in missing if not j.baseline]
     if manual:
-        raise ScheduleError('set up first: ' + '; '.join(f'{j.name}: {j.setup}' for j in manual) +
+        raise ScheduleError('set up first: ' + '; '.join(f'{j.name}: {_setup(j, launcher)}' for j in manual) +
                             ' (or leave them out with --only)')
     if missing and not take_baselines:
         raise ScheduleError('missing baselines for ' + ', '.join(j.name for j in missing) +
-                            '; take them first (see `megalodon schedule plan`) or pass --take-baselines')
+                            f'; take them first (see `{program} schedule plan`) or pass --take-baselines')
     def take(job):
         result = subprocess.run([*launcher, *job.baseline], check=False, capture_output=True, text=True,
                                 timeout=1800)
@@ -384,10 +385,12 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
         results.append(runner(system, 'restart', *watches))
     failed = [r for r in results if r.returncode != 0]
     after = []
-    program = ' '.join(shlex.quote(part) for part in launcher)
+    by_name = {j.name: j for j in JOBS}
     for name in last:
-        # An earlier baseline does not know these units yet.
-        if any(j.name == name for j in jobs) and name not in taken:
+        # An earlier baseline does not know these units yet, whether or not its own job was installed this time:
+        # the response engine runs that check on every pass.
+        if name not in taken and (any(j.name == name for j in jobs)
+                                  or Path(by_name[name].manifest).expanduser().exists()):
             after.append(f'run `{program} {name} accept` so the {name} check records these units')
     return dict(schema='megalodon-schedule-v1', action='install', scope='system' if system else 'user',
                 baselines_taken=taken, written=written, retired=retired, enabled=enabled, next=after,

@@ -473,3 +473,30 @@ def test_install_restarts_the_watches_that_run_all_the_time(home, tmp_path):
         (False, ("enable", "megalodon-listeners.service", "megalodon-devices.service", "megalodon-rootkit.timer")),
         (False, ("start", "megalodon-rootkit.timer")),
         (False, ("restart", "megalodon-listeners.service", "megalodon-devices.service"))]
+
+
+def test_an_install_of_other_jobs_over_earlier_baselines_says_to_accept_its_units(home, tmp_path):
+    """The response engine runs the persistence and tamper checks on every pass, whether or not their own jobs are
+    installed: a new unit from an install of other jobs is new to an earlier baseline of either."""
+    launcher = ["/usr/bin/env", "PYTHONPATH=/home/owner/MEGALODON", "/usr/bin/python3", "-m", "megalodon"]
+    program = "/usr/bin/env PYTHONPATH=/home/owner/MEGALODON /usr/bin/python3 -m megalodon"
+    result = sc.install(system=False, only=["rootkit"], directory=tmp_path / "units", launcher=launcher,
+                        runner=Systemctl())
+    assert result["next"] == [], "no earlier baseline to tell"
+    baselines(home, "persistence.json", "tamper.json")
+    result = sc.install(system=False, only=["rootkit"], directory=tmp_path / "units", launcher=launcher,
+                        runner=Systemctl())
+    assert result["next"] == [f"run `{program} persistence accept` so the persistence check records these units",
+                              f"run `{program} tamper accept` so the tamper check records these units"]
+
+
+def test_a_refused_install_names_the_program_the_units_run(home, tmp_path):
+    launcher = ["/usr/bin/env", "PYTHONPATH=/home/owner/MEGALODON", "/usr/bin/python3", "-m", "megalodon"]
+    program = "/usr/bin/env PYTHONPATH=/home/owner/MEGALODON /usr/bin/python3 -m megalodon"
+    with pytest.raises(sc.ScheduleError) as setup:
+        sc.install(system=False, only=["egress"], directory=tmp_path / "units", launcher=launcher, runner=Systemctl())
+    assert f"egress: {program} egress learn --minutes 60" in str(setup.value)
+    with pytest.raises(sc.ScheduleError) as missing:
+        sc.install(system=False, only=["persistence"], directory=tmp_path / "units", launcher=launcher,
+                   runner=Systemctl())
+    assert f"(see `{program} schedule plan`)" in str(missing.value)
