@@ -505,3 +505,22 @@ def test_an_allowed_program_is_hashed_before_the_read_budget_runs_out(tmp_path, 
     rows = {r['executable']: r['hash_status']
             for r in review(tmp_path, uid=UID, now=lambda: NOW, large={str(allowed)})['programs']}
     assert rows == {str(other): 'deferred', str(allowed): 'hashed'}
+
+
+def test_an_allowed_program_is_no_larger_than_one_review_reads(tmp_path, monkeypatch):
+    # A file larger than the read budget is deferred on every review: an allowed one can be no larger than that.
+    binary = hashed_host(tmp_path, b'\x7fELF ' + b'x' * 55)                 # 60 bytes
+    monkeypatch.setattr(process_network, 'MAX_HASH_FILE', 4)
+    monkeypatch.setattr(process_network, 'MAX_ALLOWED_HASH_FILE', 100)
+    monkeypatch.setattr(process_network, 'MAX_HASH_REVIEW', 50)
+    assert process_network.allowed_hash_limit() == 50
+    assert review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)})['programs'][0]['hash_status'] == 'too_large'
+    monkeypatch.setattr(process_network, 'MAX_HASH_REVIEW', 60)
+    process_network._hashes.clear()
+    assert review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)})['programs'][0]['hash_status'] == 'hashed'
+    assert process_network.MAX_ALLOWED_HASH_FILE <= 100 and \
+        process_network.allowed_hash_limit() == 60
+
+
+def test_the_allowed_limit_fits_the_read_budget_as_shipped():
+    assert process_network.MAX_HASH_FILE < process_network.MAX_ALLOWED_HASH_FILE <= process_network.MAX_HASH_REVIEW

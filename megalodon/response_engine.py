@@ -914,7 +914,8 @@ def _program_sha256(path):
     """The SHA-256 of a program file, or a ResponseError: a link, a FIFO or a device is not read (O_NONBLOCK keeps a
     FIFO with no writer from hanging the open), nor a file larger than the process review hashes for an allowed
     program, whose running copy it reports as too large and so could never match a pin."""
-    from .process_network import MAX_ALLOWED_HASH_FILE as MAX_HASH_FILE
+    from .process_network import allowed_hash_limit
+    MAX_HASH_FILE = allowed_hash_limit()
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:

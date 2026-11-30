@@ -42,7 +42,8 @@ MAX_GAPS = 8
 # Executable hashing: per file, per review, and remembered file identities.
 MAX_HASH_FILE = 256 * 1024 * 1024
 # A program the owner allowed in the response engine is hashed up to this size, and its hash kept by file identity.
-MAX_ALLOWED_HASH_FILE = 2048 * 1024 * 1024
+# It is hashed first, so it fits in one review's read budget when it is no larger than that (allowed_hash_limit).
+MAX_ALLOWED_HASH_FILE = 512 * 1024 * 1024
 MAX_HASH_REVIEW = 512 * 1024 * 1024
 MAX_HASH_CACHE = 512
 # A stalled network or FUSE file can block a read indefinitely, so hashing has a wall-clock limit per review.
@@ -336,6 +337,12 @@ def _namespace(path):
         return None
 
 
+def allowed_hash_limit():
+    """The largest allowed program a review can hash: its own limit, and no more than one review reads, since a file
+    larger than the read budget is deferred on every review and never hashed."""
+    return min(MAX_ALLOWED_HASH_FILE, MAX_HASH_REVIEW)
+
+
 def _identity_key(identity):
     return ':'.join(str(part) for part in identity)
 
@@ -345,7 +352,7 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
     response engine; the HUD's row format is fixed).
 
     `large` are the paths of programs the owner allowed in the response engine: they are hashed first, and up to
-    MAX_ALLOWED_HASH_FILE. `kept_hashes` maps a file identity (device, inode, size and both times, as text) to the hash of
+    allowed_hash_limit(). `kept_hashes` maps a file identity (device, inode, size and both times, as text) to the hash of
     such a program, from earlier reviews: a running file with that identity is not read again, and each one hashed
     here is added to it."""
     uid = os.getuid() if uid is None else uid
@@ -535,7 +542,7 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
             if kept_hashes is not None and key in kept_hashes:
                 remembered.append((row, kept_hashes[key]))  # the same file as before: not read again
                 continue
-            allowed_jobs.append((row, procs, identity, MAX_ALLOWED_HASH_FILE))
+            allowed_jobs.append((row, procs, identity, allowed_hash_limit()))
         else:
             jobs.append((row, procs, identity))
     # Allowed programs first, so that the read budget never leaves them for a later review.

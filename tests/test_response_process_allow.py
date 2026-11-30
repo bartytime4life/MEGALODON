@@ -338,3 +338,15 @@ def test_respond_run_keeps_the_allowed_programs_hashes_between_passes(tmp_path, 
     assert seen == [{}, {"7:7:7:7:7": running(program)}]
     assert json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["program_hashes"] == \
         {"7:7:7:7:7": running(program)}
+
+
+def test_allow_refuses_a_program_larger_than_one_review_reads(tmp_path, monkeypatch):
+    """Pinned, a program larger than one review's read budget would be deferred on every pass and its flag never
+    left out: allow refuses it, whatever the allowed-program limit says."""
+    from megalodon import process_network
+    monkeypatch.setattr(process_network, "MAX_ALLOWED_HASH_FILE", 4096)
+    monkeypatch.setattr(process_network, "MAX_HASH_REVIEW", 1024)
+    over = tmp_path / "over"
+    over.write_bytes(secrets.token_bytes(1025))
+    with pytest.raises(re_.ResponseError, match=r"larger than the process review hashes for an allowed program \(0 MiB\)"):
+        re_.allow_process(str(over), "PIPED_TO_SHELL", path=tmp_path / "process-allow.json")
