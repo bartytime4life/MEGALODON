@@ -221,6 +221,40 @@ def has_systemd():
     return os.path.isdir('/run/systemd/system')
 
 
+ALERT_SETTINGS = '~/.config/megalodon/settings.toml'     # what `--alert` reads, where no --config is given
+
+
+def _sends_alerts(job):
+    return '--alert' in job.command or '--alert' in (job.cron_command or ())
+
+
+def alerts_missing(jobs):
+    """Why the jobs given `--alert` could not start, read as they read their alert settings: a watch reads them as it
+    starts, and stops if it cannot; a timed check reads them once it has a finding, and fails on it. None if they
+    can, or if no job sends alerts."""
+    if not any(_sends_alerts(j) for j in jobs):
+        return None
+    from .alerts import AlertDispatcher
+    from .config import load_settings
+    from .validation import ValidationError
+    path = Path(ALERT_SETTINGS).expanduser()
+    if not path.exists():
+        return f'no alert settings at {path}'
+    try:
+        settings = load_settings(path).alerts
+        if settings.enabled:
+            AlertDispatcher(settings, start=False)     # reads each destination's secret files, as a job would
+    except (ValidationError, OSError, ValueError) as exc:
+        return f'the alert settings at {path} cannot be used: {str(exc)[:200]}'
+    return None
+
+
+def _alerts_setup():
+    path = Path(ALERT_SETTINGS).expanduser()
+    return (f'write the alert settings (docs/off-machine-alerts.md), or an empty file for none: '
+            f'install -D -m 600 /dev/null {shlex.quote(str(path))}')
+
+
 def _setup(job, launcher):
     """The setup a job needs before it can run, as `plan` prints it: with the same program as the job's own command,
     since a bare `megalodon` is not there to run where it is not installed."""
@@ -307,10 +341,13 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
                          baseline=None if ready else (_exec(job, launcher, job.baseline) if job.baseline
                                                       else _setup(job, launcher)),
                          cron=f'{job.cron} {_cron_exec(job, launcher)}' if job.cron else None))
+    alerts = alerts_missing(_selected(only, system))
+    first = [*(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
+             *([f'{alerts}; {_alerts_setup()}'] if alerts else [])]
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
-                systemd=has_systemd(), jobs=rows, skipped=skipped,
-                note=('Nothing was written. Take the missing baselines on a system you trust, then run '
-                      f'`{program} schedule install --yes`.' if any(r['baseline'] for r in rows) else
+                systemd=has_systemd(), jobs=rows, skipped=skipped, alerts=alerts,
+                note=(f'Nothing was written. First {"; then ".join(first)}. Then run '
+                      f'`{program} schedule install --yes`.' if first else
                       f'Nothing was written. Run `{program} schedule install --yes` to install these.'))
 
 
@@ -334,6 +371,12 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     if manual:
         raise ScheduleError('set up first: ' + '; '.join(f'{j.name}: {_setup(j, launcher)}' for j in manual) +
                             ' (or leave them out with --only)')
+    alerts = alerts_missing(jobs)
+    if alerts:
+        # Checked before anything is written or taken: a watch given --alert would stop as it starts, and be
+        # restarted every few seconds, and a timed check would fail on its first finding.
+        raise ScheduleError(f'{alerts}, and these jobs send alerts: ' +
+                            ', '.join(j.name for j in jobs if _sends_alerts(j)) + f'. First {_alerts_setup()}')
     if missing and not take_baselines:
         raise ScheduleError('missing baselines for ' + ', '.join(j.name for j in missing) +
                             f'; take them first (see `{program} schedule plan`) or pass --take-baselines')
