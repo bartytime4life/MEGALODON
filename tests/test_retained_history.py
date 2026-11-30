@@ -6,8 +6,8 @@ from test_packet_compaction import manager, _source, _compact
 
 
 def test_history_reaches_multiple_segments_without_recounting_compact_copy(manager):
-    first=_source(manager,count=200)
-    second=_source(manager,count=5,with_finding=False)
+    _source(manager,count=200)
+    _source(manager,count=5,with_finding=False)
     _compact(manager)
     reader=RetainedEvidenceReader(manager)
     cursor=None;count=0;ids=[]
@@ -194,7 +194,7 @@ if(input.partial){
 
 
 def test_history_browser_uses_retained_data_and_clears_old_findings():
-    import json,shutil,subprocess
+    import shutil,subprocess
     from megalodon.dashboard_history import HISTORY_JS
     node=shutil.which('node')
     if not node:pytest.skip('Node required for retained history behavior')

@@ -1,7 +1,6 @@
 """Fixed saved osquery result; no local osquery process is started."""
 from datetime import datetime, timedelta, timezone
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -56,7 +55,6 @@ def test_cli_and_shared_assets():
     assert bad.returncode == 1 and not bad.stdout and b'secret' not in bad.stderr
     from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS, DASHBOARD_CSS
     assert OSQUERY_HTML in INDEX_HTML and OSQUERY_JS in DASHBOARD_JS and OSQUERY_CSS in DASHBOARD_CSS
-    root = Path(__file__).resolve().parents[1]
     node = shutil.which('node')
     if node:
         result = subprocess.run([node, '-e', OSQUERY_JS + '\nconsole.log(JSON.stringify(validateOsqueryCount(require("node:fs").readFileSync(0,"utf8"))))'],

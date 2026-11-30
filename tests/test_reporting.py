@@ -3,10 +3,7 @@ from datetime import datetime, timezone
 import json
 import math
 import os
-from pathlib import Path
 import random
-import sqlite3
-import time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -257,7 +254,6 @@ def test_partial_report_work_limit(report_service,monkeypatch):
 
 def test_cancel_preserves_ready_reports_and_single_job(report_service,monkeypatch):
     saved=make(report_service)
-    original=report_service._aggregate
     def held(*args):
         while not report_service.cancel_event.wait(.01):pass
         report_service._check()

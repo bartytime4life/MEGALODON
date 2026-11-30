@@ -1,10 +1,9 @@
 """Fleet view: a collector that receives real heartbeats and alerts from enrolled machines and shows them together."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
 import urllib.error
 import urllib.request
 

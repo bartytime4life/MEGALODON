@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from ipaddress import ip_address
 from types import SimpleNamespace
-import time
 
 import pytest
 

@@ -1,7 +1,6 @@
 """Bounded local topology, explicit discovery, cancellation and truthful edges."""
 from copy import deepcopy
 import json
-from pathlib import Path
 from threading import Event
 import time
 from types import SimpleNamespace

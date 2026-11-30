@@ -1,5 +1,4 @@
 """Repository inventory writes cannot replace the preserved historical audit."""
-from pathlib import Path
 
 import pytest
 
@@ -43,7 +42,7 @@ def test_dangling_in_directory_symlink_is_refused_before_resolution(tmp_path,mon
 
 
 def test_late_file_creation_cannot_replace_a_snapshot(tmp_path,monkeypatch):
-    root=audit_root(tmp_path,monkeypatch)
+    audit_root(tmp_path,monkeypatch)
     target=repository_audit.inventory_output('docs/audit/new.json')
     target.write_text('preserved')
     with pytest.raises(FileExistsError):repository_audit.write_inventory(target,{'value':'replacement'})

@@ -230,6 +230,48 @@ profiles; never broaden admitted hashes solely to silence a failed build.
 The primary hash-policy reference remains
 [pip secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/).
 
+## Hash-verified lint profile
+
+The required `lint` job consumes `constraints/lint-linux-cp311.txt` with `-r`.
+This is a one-entry requirements lock for `ruff==0.17.4`'s single dependency-free
+Linux glibc x86_64 wheel; ruff declares no runtime dependencies, so there is no
+transitive closure to pin. After the existing Linux/CPython 3.11/x86_64/glibc
+preflight, the job downloads that one wheel into a fresh temporary wheelhouse
+with `--require-hashes --only-binary=:all:`, asserts exactly one wheel, prints
+the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
+`pip check`.
+
+The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
+select = ["F"]` in `pyproject.toml`: pyflakes-only findings (unused
+imports/variables, redefinitions, shadowed imports), not pycodestyle/style
+rules, since the existing source uses a deliberately dense, semicolon/inline-
+colon style that style rules would flag wholesale without indicating a defect.
+
+`tests/*` additionally ignores F401 and F811 via
+`[tool.ruff.lint.per-file-ignores]`. The test suite has an established
+convention of importing pytest fixtures across test modules (`from test_x
+import some_fixture`) so they can be reused as parameter names; pyflakes does
+not understand pytest's fixture-injection semantics and, depending on how a
+fixture's uses are arranged across a file's functions, reports the
+cross-module import as either F811 (a later same-named parameter treated as a
+redefinition) or F401 ("unused") even when the fixture is plainly requested by
+name elsewhere in the file. Trusting F401 as always-safe to autofix here was
+tried first and was wrong: `ruff --fix` removed several imports that were
+still genuinely in use, breaking 9 test files with "fixture not found"
+collection errors that ruff itself cannot see — only a full `pytest` run
+surfaces them, since ruff has no model of pytest's fixture resolution. Those
+breaks were caught and reverted before this gate shipped. F841 (unused local
+variable) is unrelated to this import-reuse idiom and stays enforced in
+`tests/`; every finding present when this gate was wired up was a genuine
+dead local variable, verified by hand, and fixed rather than ignored.
+
+This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
+provenance receipt. `ruff` is also available as the `lint` optional-dependency
+extra (`pip install -e ".[lint]"`) for a matching local developer install.
+Maintenance follows the same rule as the other profiles: verify the exact wheel
+on its recorded PyPI page, review its changelog, and rerun lint plus full CI
+before accepting an updated pin.
+
 ## Hash-verified browser-test profile
 
 `constraints/browser-linux-cp311.txt` composes the existing thirteen-wheel

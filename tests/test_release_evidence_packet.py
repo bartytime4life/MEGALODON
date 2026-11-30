@@ -133,7 +133,6 @@ def test_generator_emits_canonical_bound_packet_and_privacy_minimized_receipt(tm
     provenance = json.loads((output / "provenance.intoto.json").read_text())
     assert provenance["_type"] == "https://in-toto.io/Statement/v1"
     assert provenance["predicateType"] == "https://slsa.dev/provenance/v1"
-    commit = wrapper["manifest"]["source"]["observed_commit"]
     assert provenance["predicate"]["runDetails"] == {
         "builder": {"id": tool.REPOSITORY_URL + "/" + tool.subjects.WORKFLOW + "@" + producer()["workflow_commit"]},
         "metadata": {"invocationId": tool.REPOSITORY_URL + "/actions/runs/12345/attempts/2"},

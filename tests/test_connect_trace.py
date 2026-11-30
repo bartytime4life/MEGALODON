@@ -344,7 +344,6 @@ class FakeClosings:
 
 
 def test_the_watch_names_a_short_connection_it_would_otherwise_report_by_destination(tmp_path):
-    import ipaddress
     manifest = tmp_path / 'egress.json'
     ew._write(manifest, ew._empty())
     closed = closing()

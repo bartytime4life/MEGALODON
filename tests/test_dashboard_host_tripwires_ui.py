@@ -1,7 +1,6 @@
 """Shipped tripwire panel exercised with real reviews, real canaries and an inert DOM."""
 from datetime import datetime, timedelta, timezone
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess

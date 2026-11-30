@@ -8,7 +8,6 @@ import pytest
 
 from megalodon import enforcement as en
 from megalodon import persistence_watch as pw
-from megalodon import response_engine as re_
 from test_enforcement import decide, enable, enforce, p, stat_mode  # noqa: F401
 from test_enforcement_persistence import Machine, found
 from test_persistence_watch import key_line, put

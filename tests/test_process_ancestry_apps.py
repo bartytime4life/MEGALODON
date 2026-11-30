@@ -1,7 +1,6 @@
 """Applications run by an interpreter or the JVM count as services while they hold a listening socket."""
 from __future__ import annotations
 
-import socket
 import subprocess
 import sys
 import threading

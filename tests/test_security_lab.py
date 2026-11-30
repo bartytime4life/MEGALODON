@@ -1,7 +1,6 @@
 """Check educational arithmetic against exact ratios and a score-test oracle."""
 from fractions import Fraction
 import json
-from pathlib import Path
 import random
 import shutil
 from statistics import NormalDist

@@ -1,11 +1,10 @@
 """Boot integrity: kernels against their packages, changes against package activity, boot-time protections."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 import hashlib
 import json
 import os
-from pathlib import Path
 
 import pytest
 

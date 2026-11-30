@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from collections import OrderedDict
 import ctypes
-import errno
 import fnmatch
 import glob
 import json

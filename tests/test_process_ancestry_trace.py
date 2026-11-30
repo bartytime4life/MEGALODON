@@ -3,7 +3,6 @@ watch reads it is still judged. The live test runs only where eBPF raw tracepoin
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import threading
