@@ -98,6 +98,34 @@ def test_a_heartbeat_that_was_not_delivered_is_an_error(monkeypatch, capsys):
     assert code(["heartbeat", "send"]) == 2, "with several destinations too"
 
 
+@pytest.fixture
+def missing_secret_home(tmp_path, monkeypatch):
+    """Settings that parse, naming a webhook whose URL file is absent: the dispatcher refuses to build."""
+    config = tmp_path / ".config/megalodon"
+    (config / "alerts").mkdir(parents=True)
+    (config / "settings.toml").write_text(
+        '[alerts]\nenabled = true\n\n[[alerts.destination]]\nname = "phone"\nkind = "webhook"\n'
+        'format = "ntfy"\nurl_file = "~/.config/megalodon/alerts/gone.url"\n', encoding="utf-8")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return config / "alerts/gone.url"
+
+
+@pytest.mark.parametrize("argv, module, function", [
+    (["ancestry", "watch"], None, None),
+    (["persistence", "check"], "megalodon.persistence_watch", "check"),
+])
+def test_a_missing_alert_secret_file_is_a_clean_error(argv, module, function, missing_secret_home, monkeypatch,
+                                                      capsys):
+    import importlib
+    if module:
+        monkeypatch.setattr(importlib.import_module(module), function, lambda *a, **k: dict(findings=[FINDING]))
+    assert code([*argv, "--alert"]) == 2
+    err = capsys.readouterr().err
+    assert err.endswith(f"megalodon: alerts unavailable: alert secret file {missing_secret_home} cannot be opened "
+                        "(No such file or directory)\n")
+    assert "Traceback" not in err
+
+
 def test_an_evidence_digest_whose_alert_cannot_be_sent_is_an_error(broken_settings, tmp_path, monkeypatch, capsys):
     from megalodon import evidence
     monkeypatch.setattr(evidence, "collect", lambda **k: dict(output=str(tmp_path / "bundle"), files=[]))

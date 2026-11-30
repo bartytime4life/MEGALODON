@@ -1794,11 +1794,11 @@ def _logwatch(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.logwatch_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -1852,11 +1852,11 @@ def _persistence(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.persistence_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             settings = load_settings(args.config or Path.home() / ".config/megalodon/settings.toml")
             dispatcher = dispatcher_for(settings.alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -1893,11 +1893,11 @@ def _listeners(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.listeners_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -1922,11 +1922,11 @@ def _listeners_watch(args: argparse.Namespace, manifest: Path) -> int:
 
     dispatcher = None
     if args.alert:
-        from .alerts import dispatcher_for
+        from .alerts import AlertConfigError, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
 
@@ -1980,7 +1980,7 @@ def _ancestry(args: argparse.Namespace) -> int:
     from threading import Event
 
     from . import process_ancestry as ancestry
-    from .alerts import HostNotice, dispatcher_for
+    from .alerts import AlertConfigError, HostNotice, dispatcher_for
     from .validation import ValidationError
 
     allow_file = args.allow_file or Path.home() / ".config/megalodon/ancestry-allow.json"
@@ -1997,7 +1997,7 @@ def _ancestry(args: argparse.Namespace) -> int:
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
 
@@ -2063,11 +2063,11 @@ def _devices(args: argparse.Namespace) -> int:
     manifest = args.manifest or Path(watch.DEFAULT_MANIFEST).expanduser()
     dispatcher = None
     if getattr(args, "alert", False):
-        from .alerts import dispatcher_for
+        from .alerts import AlertConfigError, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
 
@@ -2145,11 +2145,11 @@ def _webroot(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.webroot_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2171,11 +2171,11 @@ def _webroot_watch(args: argparse.Namespace, manifest: Path) -> int:
 
     dispatcher = None
     if args.alert:
-        from .alerts import dispatcher_for
+        from .alerts import AlertConfigError, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
 
@@ -2210,11 +2210,11 @@ def _egress(args: argparse.Namespace) -> int:
     manifest = args.manifest or Path(egress.DEFAULT_MANIFEST).expanduser()
     dispatcher = None
     if getattr(args, "alert", False):
-        from .alerts import dispatcher_for
+        from .alerts import AlertConfigError, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
 
@@ -2313,11 +2313,11 @@ def _ebpf(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.ebpf_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2368,11 +2368,11 @@ def _hardening(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.hardening_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2405,11 +2405,11 @@ def _packages(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.packages_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2448,11 +2448,11 @@ def _secrets(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.secrets_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2590,11 +2590,11 @@ def _containers(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.containers_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2616,11 +2616,11 @@ def _containers_watch(args, cw) -> int:
 
     dispatcher = None
     if args.alert:
-        from .alerts import dispatcher_for
+        from .alerts import AlertConfigError, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
     respond = _answer_at_once(args, "containers")
@@ -2682,11 +2682,11 @@ def _boot(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.boot_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2717,11 +2717,11 @@ def _logins(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.logins_command == "check" and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -2748,11 +2748,11 @@ def _credentials(args: argparse.Namespace) -> int:
         return 0
     dispatcher = None
     if args.alert:
-        from .alerts import dispatcher_for
+        from .alerts import AlertConfigError, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
 
@@ -2810,12 +2810,12 @@ def _credentials(args: argparse.Namespace) -> int:
 def _tamper_alert(args, findings, summary):
     from datetime import datetime, timezone
 
-    from .alerts import HostNotice, dispatcher_for
+    from .alerts import AlertConfigError, HostNotice, dispatcher_for
     from .validation import ValidationError
     try:
         dispatcher = dispatcher_for(load_settings(
             args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-    except (ValidationError, OSError) as exc:
+    except (ValidationError, AlertConfigError, OSError) as exc:
         print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
         return False
     if dispatcher is not None:
@@ -2980,11 +2980,11 @@ def _vulns(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result["findings"]
     if args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -3144,11 +3144,11 @@ def _rootkit(args: argparse.Namespace) -> int:
     _keep(args, report)
     findings = report["findings"]
     if args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -3186,11 +3186,11 @@ def _binaries(args: argparse.Namespace) -> int:
     _keep(args, result)
     findings = result.get("findings", [])
     if args.binaries_command in ("verify", "check") and args.alert and findings:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is not None:
@@ -3299,11 +3299,11 @@ def _evidence(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.alert:
-        from .alerts import HostNotice, dispatcher_for
+        from .alerts import AlertConfigError, HostNotice, dispatcher_for
         try:
             dispatcher = dispatcher_for(load_settings(
                 args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
-        except (ValidationError, OSError) as exc:
+        except (ValidationError, AlertConfigError, OSError) as exc:
             print(f"megalodon: alerts unavailable: {exc}", file=sys.stderr)
             return 2
         if dispatcher is None:
