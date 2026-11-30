@@ -247,6 +247,35 @@ def test_findings_past_the_reports_limit_are_still_handed_on(monkeypatch):
         ask(reviewer, 40, address=f"198.51.100.{n + 1}")
     report = reviewer.report("placeholder")
     assert len(handed) == 4 and len(report["findings"]) == 2 and report["truncated"] is True
+    assert report["severity_counts"] == dict(CRITICAL=0, HIGH=0, MEDIUM=4, LOW=0), "every finding, kept or not"
+    assert [f["subject"] for f in report["findings"]] == ["198.51.100.1", "198.51.100.2"], "none is more severe"
+
+
+def test_a_lures_page_asked_for_after_the_report_is_full_of_scans_is_still_counted_and_kept(monkeypatch):
+    monkeypatch.setattr(web_review, "MAX_FINDINGS", 3)
+    reviewer = web_review.WebReviewer(lure_pages=[PAGE])
+    for n in range(5):
+        ask(reviewer, 40, address=f"198.51.100.{n + 1}")
+    assert reviewer.truncated and len(reviewer.findings) == 3
+    reviewer._request(NOW + timedelta(minutes=1), ATTACKER, "GET", PAGE, 200)
+    reviewer._request(NOW + timedelta(minutes=2), OTHER, "GET", PAGE, 200)
+    report = reviewer.report("placeholder")
+    assert report["severity_counts"] == dict(CRITICAL=2, HIGH=0, MEDIUM=5, LOW=0)
+    # Each lure finding took the place of the newest scan kept; what is kept stays in the order found.
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [
+        (RULE, "198.51.100.1"), ("LURE_FOLLOWED", ATTACKER), ("LURE_FOLLOWED", OTHER)]
+    assert report["truncated"] is True
+
+
+def test_when_the_report_is_full_of_lure_findings_a_later_one_is_counted_and_not_kept(monkeypatch):
+    monkeypatch.setattr(web_review, "MAX_FINDINGS", 2)
+    reviewer = web_review.WebReviewer(lure_pages=[PAGE])
+    for n in range(3):
+        reviewer._request(NOW + timedelta(seconds=n), f"198.51.100.{n + 1}", "GET", PAGE, 200)
+    ask(reviewer, 40)
+    report = reviewer.report("placeholder")
+    assert report["severity_counts"] == dict(CRITICAL=3, HIGH=0, MEDIUM=1, LOW=0)
+    assert [f["subject"] for f in report["findings"]] == ["198.51.100.1", "198.51.100.2"], "nothing less severe to drop"
 
 
 # ------------------------------------------------------------------ the response engine
@@ -445,3 +474,18 @@ def test_web_review_with_lures_reports_both_and_exits_one_for_the_lure(planted, 
     report = json.loads(capsys.readouterr().out)
     assert [f["rule_id"] for f in report["findings"]] == [RULE, "LURE_FOLLOWED"]
     assert report["severity_counts"] == dict(CRITICAL=1, HIGH=0, MEDIUM=1, LOW=0)
+
+
+def test_web_review_exits_one_for_a_lure_asked_for_after_scans_filled_the_report(planted, tmp_path, capsys,
+                                                                                 monkeypatch):
+    monkeypatch.setattr(web_review, "MAX_FINDINGS", 2)
+    [page] = planted["result"]["lure_pages"]
+    log = tmp_path / "access.log"
+    log.write_text("".join(line(NOW + timedelta(seconds=n // 2), f"198.51.100.{a + 1}", f"/missing-{n:04d}", 404)
+                           for a in range(4) for n in range(40))
+                   + line(NOW + timedelta(minutes=1), ATTACKER, page, 200))
+    assert code("web-review", "--input", str(log), "--lures", str(planted["manifest"])) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["truncated"] is True
+    assert report["severity_counts"] == dict(CRITICAL=1, HIGH=0, MEDIUM=4, LOW=0)
+    assert [f["rule_id"] for f in report["findings"]] == [RULE, "LURE_FOLLOWED"]

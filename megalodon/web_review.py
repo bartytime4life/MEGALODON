@@ -22,7 +22,8 @@ unrecognized and skipped.
 
 Read only, bounded like the auth log review: input up to 64 MiB, lines up to 8 KiB, at most 500 findings, and the
 missing pages of at most 4,096 addresses at once, the least recently seen forgotten first. One address asking for
-the same lure page again, or still scanning, within an hour is one finding.
+the same lure page again, or still scanning, within an hour is one finding. Past 500 findings the most severe are
+kept and the counts by severity still include every finding, so scans cannot crowd a lure's finding out.
 """
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ SCAN_RULE = "WEB_PATH_SCAN"
 SEVERITY = "CRITICAL"
 SCAN_SEVERITY = "MEDIUM"
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+_RANK = {severity: rank for rank, severity in enumerate(SEVERITIES)}      # most severe first
 ATTACK = ["T1078", "T1552.001"]
 SCAN_ATTACK = ["T1595.003"]         # Active Scanning: Wordlist Scanning
 # The answers that say a page is not there. A refusal (403) or a redirect to a login page says nothing about that.
@@ -130,6 +132,7 @@ class WebReviewer:
         # time it was last asked for; and the last few as they were logged, to show.
         self.misses: OrderedDict[str, tuple[OrderedDict[bytes, datetime], deque[str]]] = OrderedDict()
         self.findings: list[dict[str, Any]] = []
+        self.severity_totals: Counter[str] = Counter()
         self.truncated = False
         self.first: datetime | None = None
         self.last: datetime | None = None
@@ -230,10 +233,18 @@ class WebReviewer:
     def _found(self, finding: dict[str, Any]) -> None:
         if self.on_finding is not None:
             self.on_finding(finding)
+        # Counted whether or not it is kept: many scans must not hide a lure's finding from the counts.
+        self.severity_totals[finding["severity"]] += 1
         if len(self.findings) < MAX_FINDINGS:
             self.findings.append(finding)
-        else:
-            self.truncated = True
+            return
+        self.truncated = True
+        # Full: keep the most severe. A more severe finding takes the place of the newest of the least severe kept;
+        # it goes last, so the list stays in the order found.
+        worst = max(range(len(self.findings)), key=lambda i: (_RANK[self.findings[i]["severity"]], i))
+        if _RANK[finding["severity"]] < _RANK[self.findings[worst]["severity"]]:
+            del self.findings[worst]
+            self.findings.append(finding)
 
     def report(self, source: str) -> dict[str, Any]:
         return {
@@ -246,8 +257,8 @@ class WebReviewer:
             "path_scan": {"enabled": False} if self.scan is None else {
                 "enabled": True, "window_seconds": self.scan.window_seconds,
                 "distinct_paths": self.scan.distinct_paths, "not_found_requests": self.stats["not_found"]},
-            "severity_counts": {severity: sum(f["severity"] == severity for f in self.findings)
-                                for severity in SEVERITIES},
+            # Every finding made, including those past the limit that `findings` does not hold.
+            "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,
             "limitations": [
                 "Reported: requests for a lure's page, and one address asking for many pages that are not there. "

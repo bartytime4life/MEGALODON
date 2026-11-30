@@ -298,6 +298,10 @@ again after an hour.
 The finding shows the last five pages asked for, as logged and without their query strings. It exits **1** only on
 a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
 
+The report holds at most 500 findings (`truncated` is set past that). Past the limit the most severe are kept, and
+`severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's
+finding out of the report or turn its exit code to 0.
+
 **What it does not see:**
 
 * **Attacks on pages that exist:** injection, parameter fuzzing (sqlmap, dalfox), a crawler reading every page, or
