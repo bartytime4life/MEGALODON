@@ -228,8 +228,43 @@ def test_a_checkout_found_only_from_the_folder_typed_in_is_named(tmp_path):
 def test_an_installed_or_path_set_package_is_not_named(tmp_path):
     installed = tmp_path / "site-packages" / "megalodon" / "schedule.py"
     assert sc._source_root(installed, ["", "/usr/lib/python3.14", str(tmp_path / "site-packages")]) is None
-    editable = tmp_path / "MEGALODON" / "megalodon" / "schedule.py"            # a .pth file, or PYTHONPATH, adds it
+    editable = tmp_path / "MEGALODON" / "megalodon" / "schedule.py"            # a .pth file adds it
     assert sc._source_root(editable, [str(tmp_path), str(tmp_path / "MEGALODON")]) is None
+    assert sc._source_root(editable, [str(tmp_path), str(tmp_path / "MEGALODON"), str(tmp_path / "other")],
+                           str(tmp_path / "other")) is None, "a PYTHONPATH naming another folder changes nothing"
+
+
+def test_a_checkout_found_through_the_pythonpath_it_was_given_is_named(tmp_path):
+    """`sudo /usr/bin/env PYTHONPATH=checkout python3 -m megalodon schedule …` from another folder: the checkout is
+    importable there only through that variable, which neither systemd nor cron passes on to a timer."""
+    checkout = tmp_path / "MEGALODON"
+    module = checkout / "megalodon" / "schedule.py"
+    path = ["/", str(checkout), "/usr/lib/python3.14", "/usr/lib/python3/dist-packages"]
+    assert sc._source_root(module, path, str(checkout)) == str(checkout)
+    assert sc._source_root(module, path, f":{tmp_path / 'x'}:{checkout}/:") == str(checkout)
+    (tmp_path / "link").symlink_to(checkout)
+    assert sc._source_root(module, [*path[:1], str(tmp_path / "link"), *path[2:]], str(tmp_path / "link")) == \
+        str(checkout)
+
+
+def test_the_launcher_planned_through_a_pythonpath_runs_without_it(tmp_path):
+    """Live: `plan` run from another folder with only PYTHONPATH naming the checkout, then that launcher run as a
+    unit runs it, from another folder with a bare environment."""
+    checkout = Path(sc.__file__).resolve().parents[1]
+    bare = {"PATH": "/usr/bin:/bin"}
+    if subprocess.run([sc.sys.executable, "-c", "import megalodon"], cwd=tmp_path, env=bare,
+                      capture_output=True).returncode == 0:
+        pytest.skip("megalodon is installed for this Python, so a launcher need not name the checkout")
+    planned = subprocess.run([sc.sys.executable, "-c", "import json; from megalodon import schedule;"
+                              "print(json.dumps(schedule._launcher()))"],
+                             cwd=tmp_path, env={**bare, "PYTHONPATH": str(checkout)},
+                             capture_output=True, text=True, timeout=60)
+    assert planned.returncode == 0, planned.stderr
+    launcher = json.loads(planned.stdout)
+    assert launcher[1:] == [f"PYTHONPATH={checkout}", sc.sys.executable, "-m", "megalodon"], launcher
+    result = subprocess.run([*launcher, "--version"], cwd=tmp_path, env=bare, capture_output=True, text=True,
+                            timeout=60)
+    assert result.returncode == 0 and result.stdout.startswith("megalodon "), result.stderr
 
 
 def test_the_launcher_from_a_checkout_runs_from_any_folder(monkeypatch, tmp_path):
