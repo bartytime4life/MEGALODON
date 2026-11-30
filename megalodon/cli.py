@@ -918,7 +918,7 @@ def build_parser() -> argparse.ArgumentParser:
     ransom_init.add_argument("--replace", action="store_true", help="replace folders saved before")
     ransom_sub.add_parser("selftest", help="encrypt throwaway files in a temporary folder and confirm the alarm")
 
-    alerts = sub.add_parser("alerts", help="off-machine alerts: webhooks (JSON, Slack, Discord, ntfy) and syslog")
+    alerts = sub.add_parser("alerts", help="alerts: webhooks (JSON, Slack, Discord, ntfy), syslog and desktop pop-ups")
     alerts_sub = alerts.add_subparsers(dest="alerts_command", required=True)
     alerts_test = alerts_sub.add_parser(
         "test", help="send one labeled test alert to every configured destination (exit 1 if any fails)")
