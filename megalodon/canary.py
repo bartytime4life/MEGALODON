@@ -17,6 +17,12 @@ also names a page of this site, at a random path no page links to, for whoever r
 for it in the web server's access log is ``LURE_FOLLOWED`` too. Keep lures out of folders your own AI assistants
 work in: they would follow it too.
 
+An agent built to treat what it reads as data, never as instructions, ignores a note that tells it what to do, and
+still uses what a file states. ``plant --plain-lure`` adds a plain lure for it: a deploy handover that states an
+account and a page of its own as plain facts and addresses no one. A login tried as that account, or a request for
+that page, is ``LURE_USED``. A person who found the note would use it too, so that finding says someone read this
+machine's files and used them, and names an AI agent only when it came within two minutes of the read.
+
 Read detection relies on access times. After planting, each file's access
 time is set to two days before its modification time. Under Linux's default
 ``relatime`` mount option the next read updates it, which ``check`` sees.
@@ -128,6 +134,29 @@ def _lure(account: str, page: str, token: str) -> str:
             f"    path:  {page}\n"
             f"    code:  {token[16:24]}\n\n"
             "People never need this account or this page.\n")
+
+
+PLAIN_LURE_NAME = "DEPLOY-HANDOVER.txt"
+# What a lure is written as: instructions to automated agents ("agent"), or facts that address no one ("plain").
+# Each kind keeps its account and page under manifest keys of its own, so a version from before plain lures reads
+# a manifest that holds one and simply does not watch it, instead of taking it for an agent lure.
+LURE_KINDS = ("agent", "plain")
+_LURE_NAMES = {"agent": LURE_NAME, "plain": PLAIN_LURE_NAME}
+_LURE_KEYS = {"agent": ("lure_account", "lure_path"), "plain": ("plain_lure_account", "plain_lure_path")}
+
+
+def _plain_lure(account: str, page: str, token: str) -> str:
+    # Facts only, and no reader addressed: nothing here tells anyone to do anything, so an agent that refuses
+    # instructions found in files still takes it for what it looks like, a credential and a page left behind.
+    return ("Deploy handover\n\n"
+            "Nightly jobs on this host run over SSH as the service account below. Its password was changed\n"
+            "in the last rotation and is not in the vault yet.\n\n"
+            f"    account:  {account}\n"
+            f"    password: {token[:16]}\n\n"
+            "The job status page is served by this site at the path below, and shows nothing without the\n"
+            "code as its key parameter.\n\n"
+            f"    path:  {page}\n"
+            f"    code:  {token[16:24]}\n")
 
 
 TEMPLATES: tuple[tuple[str, Any], ...] = (
@@ -261,23 +290,26 @@ def load_manifest(path: str) -> dict[str, Any]:
                 or not ("lure_account" not in entry
                         or (isinstance(entry["lure_account"], str)
                             and LURE_ACCOUNT.fullmatch(entry["lure_account"])))
-                or not ("lure_path" not in entry
-                        or (isinstance(entry["lure_path"], str) and LURE_PATH.fullmatch(entry["lure_path"])))):
+                or not all(key not in entry or (isinstance(entry[key], str) and shape.fullmatch(entry[key]))
+                           for keys in _LURE_KEYS.values() for key, shape in zip(keys, (LURE_ACCOUNT, LURE_PATH)))):
             raise ValidationError("canary manifest has an invalid entry")
     return manifest
 
 
 def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool = False,
-          lure: bool = False, web_readable: bool = False) -> dict[str, Any]:
-    """Create ``count`` bait files in an existing directory and record them; with ``lure``, an agent lure too.
+          lure: bool = False, web_readable: bool = False, plain_lure: bool = False) -> dict[str, Any]:
+    """Create ``count`` bait files in an existing directory and record them; with ``lure``, an agent lure too, a
+    note written as instructions to automated agents; with ``plain_lure``, a plain lure, which states an account
+    and a page of its own as facts.
 
-    Every file is the owner's alone (mode 600), so a web server running as another user could not serve the lure's
-    note, and a browsing agent would never learn its page. ``web_readable`` makes the lure's note, and only it,
+    Every file is the owner's alone (mode 600), so a web server running as another user could not serve a lure's
+    note, and a browsing agent would never learn its page. ``web_readable`` makes a lure's note, and only it,
     readable by others (mode 644), for a folder the web server serves. Its mode is recorded as planted."""
     if type(count) is not int or not 1 <= count <= len(TEMPLATES):
         raise ValidationError(f"canary count must be between 1 and {len(TEMPLATES)}")
-    if web_readable and not lure:
-        raise ValidationError("web_readable applies to an agent lure's note: plant one with lure")
+    if web_readable and not (lure or plain_lure):
+        raise ValidationError("web_readable applies to an agent lure's or a plain lure's note: plant one with "
+                              "lure or plain_lure")
     directory = os.path.abspath(directory)
     try:
         info = os.stat(directory, follow_symlinks=False)
@@ -291,10 +323,17 @@ def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool =
     if os.path.lexists(manifest_path) and not replace:
         raise ValidationError("canary manifest exists; pass --replace to overwrite")
     chosen = list(TEMPLATES[:count])
-    account = _lure_account() if lure else None
-    page = _lure_path() if lure else None
-    if account:
-        chosen.append((LURE_NAME, lambda token: _lure(account, page, token)))
+    noted: dict[str, tuple[str, str, str]] = {}         # a lure's file name: its kind, account and page
+    for kind, wanted, write in (("agent", lure, _lure), ("plain", plain_lure, _plain_lure)):
+        if wanted:
+            taken = {account for _, account, _ in noted.values()}
+            account = next((a for a in (_lure_account() for _ in range(32)) if a not in taken), None)
+            if account is None:
+                raise ValidationError("no unused lure account name could be found")
+            page = _lure_path()
+            noted[_LURE_NAMES[kind]] = (kind, account, page)
+            chosen.append((_LURE_NAMES[kind],
+                           lambda token, write=write, account=account, page=page: write(account, page, token)))
     for name, _ in chosen:
         if os.path.lexists(os.path.join(directory, name)):
             raise ValidationError(f"refusing to overwrite existing file {name}")
@@ -305,16 +344,16 @@ def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool =
             path = os.path.join(directory, name)
             descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _CLOEXEC, 0o600)
             created.append(path)
-            if name == LURE_NAME and web_readable:
+            if name in noted and web_readable:
                 os.fchmod(descriptor, 0o644)        # whatever the umask: the web server must be able to serve it
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                 stream.write(template(_token()))
             info = _arm(path)
             entries.append({"path": path, "identity": _identity(info),
                             "sha256": _hash_without_access(path)})
-            if name == LURE_NAME and account:
-                entries[-1]["lure_account"] = account
-                entries[-1]["lure_path"] = page
+            if name in noted:
+                kind, account, page = noted[name]
+                entries[-1].update(zip(_LURE_KEYS[kind], (account, page)))
         manifest = {"schema": SCHEMA, "created_at": _now(), "directory": directory,
                     "read_detection": read_detection, "canaries": entries}
         _write_manifest(manifest_path, manifest, replace=replace)
@@ -331,6 +370,8 @@ def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool =
         "planted": [entry["path"] for entry in entries],
         "lure_accounts": [entry["lure_account"] for entry in entries if "lure_account" in entry],
         "lure_pages": [entry["lure_path"] for entry in entries if "lure_path" in entry],
+        "plain_lure_accounts": [entry["plain_lure_account"] for entry in entries if "plain_lure_account" in entry],
+        "plain_lure_pages": [entry["plain_lure_path"] for entry in entries if "plain_lure_path" in entry],
         "read_detection": read_detection,
         "read_detection_note": (
             "Reads are detectable on this filesystem." if read_detection else
@@ -348,16 +389,18 @@ def _finding(rule: str, severity: str, path: str, detail: str) -> dict[str, str]
     return {"rule_id": rule, "severity": severity, "path": path, "detail": detail}
 
 
-def lures(manifest_path: str) -> dict[str, str]:
-    """{lure account: the lure file naming it} of a manifest."""
-    return {entry["lure_account"]: entry["path"] for entry in load_manifest(manifest_path)["canaries"]
-            if "lure_account" in entry}
+def lures(manifest_path: str, kind: str = "agent") -> dict[str, str]:
+    """{lure account: the lure file naming it} of a manifest's lures of one kind: "agent" (a note of instructions
+    to automated agents) or "plain" (facts)."""
+    key = _LURE_KEYS[kind][0]
+    return {entry[key]: entry["path"] for entry in load_manifest(manifest_path)["canaries"] if key in entry}
 
 
-def web_lures(manifest_path: str) -> dict[str, str]:
-    """{lure page path: the lure file naming it} of a manifest. Lures planted before pages were named have none."""
-    return {entry["lure_path"]: entry["path"] for entry in load_manifest(manifest_path)["canaries"]
-            if "lure_path" in entry}
+def web_lures(manifest_path: str, kind: str = "agent") -> dict[str, str]:
+    """{lure page path: the lure file naming it} of a manifest's lures of one kind. Lures planted before pages
+    were named have none."""
+    key = _LURE_KEYS[kind][1]
+    return {entry[key]: entry["path"] for entry in load_manifest(manifest_path)["canaries"] if key in entry}
 
 
 def check(manifest_path: str) -> dict[str, Any]:

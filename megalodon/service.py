@@ -40,7 +40,9 @@ class MegalodonService:
                 severity=threat.watchlist_severity,
             )
         self.threat_detector = ThreatDetector(
-            threat, settings.blocking.allowlist, watchlist
+            threat, settings.blocking.allowlist, watchlist,
+            fast_scan=(settings.detection.port_scan_window_seconds,
+                       settings.detection.port_scan_distinct_ports),
         )
         self.firewall = firewall or NftablesFirewall(
             allowlist=settings.blocking.allowlist,

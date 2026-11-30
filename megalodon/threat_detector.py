@@ -17,6 +17,10 @@ module adds five review signals a defender expects from a network sensor:
     a near-constant interval, the classic command-and-control heartbeat.
 ``IOC_MATCH``
     Any source or destination that matches an operator-supplied local watchlist.
+``SLOW_SCAN``
+    One source trying many distinct ports on one host over a long window, paced
+    below what the core ``PORT_SCAN`` rule's few seconds can see. A burst that
+    rule already reports is not reported a second time.
 
 Every rule is a heuristic finding for human review, never a malware verdict.
 State is bounded by each rule's own threshold plus one global LRU key cap, and
@@ -138,6 +142,22 @@ def _connection_start(event: PacketEvent) -> bool:
     return not flags or ("SYN" in flags and "ACK" not in flags)
 
 
+def _port_probe(event: PacketEvent) -> bool:
+    """What the core PORT_SCAN rule counts: TCP to a port, without ACK or RST (SYN, FIN, Xmas, flagless)."""
+    return (event.protocol == "TCP" and event.dst_port is not None
+            and not event.tcp_flags.intersection({"ACK", "RST"}))
+
+
+def _densest(times: list[int], width: int) -> int:
+    """The most of the ascending `times` that any span of `width` holds."""
+    most = first = 0
+    for last, moment in enumerate(times):
+        while moment - times[first] > width:
+            first += 1
+        most = max(most, last - first + 1)
+    return most
+
+
 @dataclass(frozen=True)
 class ThreatDetectionSettings:
     enabled: bool = True
@@ -145,6 +165,10 @@ class ThreatDetectionSettings:
     brute_force_attempts: int = 15
     host_sweep_window_seconds: int = 15
     host_sweep_distinct_hosts: int = 24
+    # SLOW_SCAN: distinct ports one source tries on one host, counted over a
+    # window long enough to hold a scan paced below PORT_SCAN's few seconds.
+    slow_scan_window_seconds: int = 1800
+    slow_scan_distinct_ports: int = 40
     exfiltration_window_seconds: int = 300
     exfiltration_threshold_mib: int = 100
     beacon_min_intervals: int = 8
@@ -240,6 +264,8 @@ class ThreatDetectionSettings:
             ("brute_force_attempts", 2, 4096),
             ("host_sweep_window_seconds", 1, 3600),
             ("host_sweep_distinct_hosts", 2, 4096),
+            ("slow_scan_window_seconds", 60, 86400),
+            ("slow_scan_distinct_ports", 2, 4096),
             ("exfiltration_window_seconds", 1, 3600),
             ("exfiltration_threshold_mib", 1, 65536),
             ("beacon_min_intervals", 3, 256),
@@ -398,15 +424,22 @@ class ThreatDetector:
         settings: ThreatDetectionSettings | None = None,
         allowlist: tuple[ipaddress._BaseNetwork, ...] = (),
         watchlist: "Watchlist | None" = None,
+        *,
+        fast_scan: tuple[int, int] = (5, 20),
     ) -> None:
         self.settings = settings or ThreatDetectionSettings()
         self.allowlist = allowlist
         self.watchlist = watchlist
+        # The core PORT_SCAN rule's (window seconds, distinct ports): what it reports, SLOW_SCAN leaves to it.
+        self._fast_window = fast_scan[0] * _US
+        self._fast_ports = fast_scan[1]
         self._decoy_ports = frozenset(self.settings.decoy_ports)
         self._decoy_addresses = frozenset(self.settings.decoy_addresses)
         # rule-scoped state maps; every key is also tracked in one LRU.
         self.brute: dict[tuple[str, str, int], deque[int]] = {}
         self.sweep: dict[str, OrderedDict[str, int]] = {}
+        # (source, destination) -> port -> when it was last tried.
+        self.slow: dict[tuple[str, str], OrderedDict[int, int]] = {}
         self.exfil: dict[tuple[str, str], deque[list[int]]] = {}
         self.exfil_totals: dict[tuple[str, str], int] = {}
         self.beacon: dict[tuple[str, str, int], deque[int]] = {}
@@ -459,7 +492,7 @@ class ThreatDetector:
                 src = str(_canonical(event.src_ip))
                 dst = str(_canonical(event.dst_ip))
                 rules = [self._decoy, self._ioc, self._brute_force, self._host_sweep,
-                         self._exfiltration, self._beaconing]
+                         self._slow_scan, self._exfiltration, self._beaconing]
                 if event.arp_opcode is not None:
                     # An ARP frame is not traffic between hosts: only binding
                     # checks, and decoys for ARP scans of unassigned addresses.
@@ -626,6 +659,46 @@ class ThreatDetector:
                 "distinct_hosts": len(hosts),
                 "threshold": settings.host_sweep_distinct_hosts,
                 "window_seconds": settings.host_sweep_window_seconds,
+            },
+        )
+
+    def _slow_scan(self, event, src, dst, now, journal, touched):
+        if src == dst or not _port_probe(event):
+            return None
+        settings = self.settings
+        key = (src, dst)
+        touched.append(("slow", key))
+        ports = journal.get_or_create(self.slow, key, OrderedDict)
+        journal.snapshot_ordered(ports)
+        if ports:
+            now = max(now, next(reversed(ports.values())))
+        ports[event.dst_port] = now
+        ports.move_to_end(event.dst_port)
+        cutoff = now - settings.slow_scan_window_seconds * _US
+        while ports and next(iter(ports.values())) < cutoff:
+            ports.popitem(last=False)
+        while len(ports) > settings.slow_scan_distinct_ports:
+            ports.popitem(last=False)
+        if len(ports) < settings.slow_scan_distinct_ports:
+            return None
+        times = list(ports.values())
+        if _densest(times, self._fast_window) >= self._fast_ports:
+            # These ports hold a burst the core PORT_SCAN rule reports: one scan is not reported twice.
+            return None
+        emit_key = ("SLOW_SCAN", key)
+        if not self._can_emit(emit_key, now, journal):
+            return None
+        touched.append(emit_key)
+        span = (times[-1] - times[0]) // _US
+        return self._result(
+            event, "SLOW_SCAN", src,
+            f"{len(ports)} distinct ports tried on one host over {span}s, "
+            f"too slowly for the port-scan rule's {self._fast_window // _US}s window",
+            {
+                "distinct_ports": len(ports),
+                "threshold": settings.slow_scan_distinct_ports,
+                "window_seconds": settings.slow_scan_window_seconds,
+                "span_seconds": span,
             },
         )
 
@@ -1088,7 +1161,7 @@ class ThreatDetector:
             suppressed_reason=suppressed,
         )
 
-    _STATE_MAPS = {"brute": "brute", "sweep": "sweep", "exfil": "exfil", "beacon": "beacon",
+    _STATE_MAPS = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
                    "churn": "churn", "arp": "arp", "nd": "nd"}
 
     def _touch(self, item: tuple[str, Any]) -> None:
@@ -1105,7 +1178,7 @@ class ThreatDetector:
                 self.last_emitted.pop((kind, key), None)
 
     def state_size(self) -> int:
-        return (len(self.brute) + len(self.sweep) + len(self.exfil) + len(self.beacon)
+        return (len(self.brute) + len(self.sweep) + len(self.slow) + len(self.exfil) + len(self.beacon)
                 + len(self.churn) + len(self.arp) + len(self.dhcp) + len(self.nd) + len(self.routers)
                 + len(self.last_emitted))
 

@@ -5,6 +5,10 @@ assistants. Besides an SSH account, it names a page of this site: a random path 
 path and a code in a sentence. A crawler that follows links never builds it; an AI agent that reads the note and
 acts on it does. A request for that path is ``LURE_FOLLOWED`` (CRITICAL), whatever the server answered.
 
+A plain lure, planted beside it, states a page of its own as a fact and addresses no one, for agents built to take
+what they read as data and never as instructions. A request for that page is ``LURE_USED`` (CRITICAL): someone read
+the note and used it, a person or an AI agent.
+
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
 time in brackets, then the quoted request. Lines in other formats are counted as unrecognized and skipped. Only
 requests for a lure's page are reported: this is not a general web attack detector.
@@ -28,6 +32,7 @@ from .validation import ValidationError
 
 SCHEMA = "megalodon-web-review-v1"
 RULE = "LURE_FOLLOWED"
+PLAIN_RULE = "LURE_USED"
 SEVERITY = "CRITICAL"
 ATTACK = ["T1078", "T1552.001"]
 MAX_INPUT_BYTES = 64 * 1024 * 1024
@@ -70,8 +75,14 @@ def _page(target: str) -> str:
 
 
 class WebReviewer:
-    def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None) -> None:
-        self.lure_pages = tuple(sorted({str(page).casefold().rstrip("/") for page in lure_pages if page}))
+    def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
+                 plain_lure_pages: Iterable[str] = ()) -> None:
+        def cleaned(pages):
+            return {str(page).casefold().rstrip("/") for page in pages if page}
+        # Each watched page with its rule: an agent lure's page first, should one path ever be given as both.
+        rules = {page: PLAIN_RULE for page in cleaned(plain_lure_pages)} | {page: RULE for page in cleaned(lure_pages)}
+        self.lure_pages = tuple(sorted(rules))
+        self.page_rules = rules
         self.on_finding = on_finding
         self.stats: Counter[str] = Counter()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
@@ -118,9 +129,11 @@ class WebReviewer:
         self.emitted.move_to_end(key)
         while len(self.emitted) > MAX_TRACKED_KEYS:
             self.emitted.popitem(last=False)
+        rule = self.page_rules[page]
+        named = "an agent lure names" if rule == RULE else "a plain lure states"
         finding = {
-            "rule_id": RULE, "severity": SEVERITY, "observed_at": when.isoformat(), "subject": address,
-            "message": f"{address} asked this site for {page}, the page an agent lure names ({method}).",
+            "rule_id": rule, "severity": SEVERITY, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {page}, the page {named} ({method}).",
             "evidence": {"source": address, "page": page, "method": method, "requested": target[:256]},
             "attack": ATTACK, "identity": f"{address}:{page}",
         }
@@ -142,7 +155,7 @@ class WebReviewer:
             "severity_counts": {"CRITICAL": len(self.findings), "HIGH": 0, "MEDIUM": 0, "LOW": 0},
             "findings": self.findings, "truncated": self.truncated,
             "limitations": [
-                "Only requests for an agent lure's page are reported; this is not a general web attack detector.",
+                "Only requests for a lure's page are reported; this is not a general web attack detector.",
                 "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",
                 "The address is the one the server logged: behind a proxy, it is the proxy's, unless the server "
                 "takes the client's from that proxy alone (nginx real_ip, Apache mod_remoteip).",
@@ -187,7 +200,7 @@ def read_lines(path: str) -> Iterable[bytes]:
 
 
 def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (),
-           on_finding=None) -> tuple[dict[str, Any], WebReviewer]:
-    reviewer = WebReviewer(lure_pages, on_finding=on_finding)
+           on_finding=None, plain_lure_pages: Iterable[str] = ()) -> tuple[dict[str, Any], WebReviewer]:
+    reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages)
     reviewer.feed(lines)
     return reviewer.report(source), reviewer

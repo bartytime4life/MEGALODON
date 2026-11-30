@@ -30,7 +30,9 @@ Findings (all heuristics for review, never a verdict):
 ``LOCAL_LOGIN_FAILURES``        MEDIUM    repeated wrong passwords at the login screen or a text console;
 ``ACCOUNT_CREATED``             MEDIUM    a new local account appeared;
 ``LURE_FOLLOWED``               CRITICAL  a login was tried as an agent lure's account (``canary plant --lure``):
-                                          something read a note written for automated agents and acted on it.
+                                          something read a note written for automated agents and acted on it;
+``LURE_USED``                   CRITICAL  a login was tried as the account a plain lure states as a fact: someone
+                                          read that note and used it, a person or an AI agent.
 
 Usernames come from attackers and are untrusted text: they are bounded,
 stripped of control characters and only ever reported as data.
@@ -114,16 +116,20 @@ PRIVILEGED_GROUPS = frozenset({"sudo", "wheel", "admin", "root", "adm", "docker"
 SEVERITY = {
     "AUTH_SUCCESS_AFTER_FAILURES": "CRITICAL", "AUTH_FAILURE_BURST": "HIGH",
     "PASSWORD_SPRAY": "HIGH", "SUDO_DENIED": "HIGH", "PRIVILEGE_GRANT": "HIGH",
-    "SUDO_FAILURES": "MEDIUM", "ACCOUNT_CREATED": "MEDIUM", "LURE_FOLLOWED": "CRITICAL",
+    "SUDO_FAILURES": "MEDIUM", "ACCOUNT_CREATED": "MEDIUM", "LURE_FOLLOWED": "CRITICAL", "LURE_USED": "CRITICAL",
     "LOCAL_LOGIN_FAILURES": "MEDIUM",
 }
 _RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
-NETWORK_RULES = frozenset({"AUTH_FAILURE_BURST", "PASSWORD_SPRAY", "AUTH_SUCCESS_AFTER_FAILURES", "LURE_FOLLOWED"})
+NETWORK_RULES = frozenset({"AUTH_FAILURE_BURST", "PASSWORD_SPRAY", "AUTH_SUCCESS_AFTER_FAILURES", "LURE_FOLLOWED",
+                           "LURE_USED"})
+# A login tried as a lure's account: an agent lure's (a note of instructions), or a plain lure's (facts).
+LURE_RULES = ("LURE_FOLLOWED", "LURE_USED")
 ATTACK = {
     "AUTH_SUCCESS_AFTER_FAILURES": ["T1110", "T1078"], "AUTH_FAILURE_BURST": ["T1110.001"],
     "PASSWORD_SPRAY": ["T1110.003"], "SUDO_DENIED": ["T1548.003"],
     "SUDO_FAILURES": ["T1548.003"], "PRIVILEGE_GRANT": ["T1098"],
     "ACCOUNT_CREATED": ["T1136.001"], "LURE_FOLLOWED": ["T1078", "T1552.001"],
+    "LURE_USED": ["T1078", "T1552.001"],
     "LOCAL_LOGIN_FAILURES": ["T1110.001"],
 }
 # PAM services of this machine's own login screens and text console: someone at the keyboard (or at the lock screen,
@@ -276,13 +282,16 @@ class _Clock:
 
 class AuthReviewer:
     def __init__(self, settings: AuthReviewSettings | None = None, *,
-                 reference: datetime | None = None, zone=None, on_finding=None, lure_users=()) -> None:
+                 reference: datetime | None = None, zone=None, on_finding=None, lure_users=(),
+                 plain_lure_users=()) -> None:
         self.settings = settings or AuthReviewSettings()
         # Called with every finding as it is made, before the report's display cap: a reader that must see all of
         # them (the response engine) takes them here, not from the bounded report.
         self.on_finding = on_finding
         # Agent lures' accounts: any login tried as one is LURE_FOLLOWED, whatever came before it.
         self.lure_users = frozenset(_clean_user(str(user)).casefold() for user in lure_users)
+        # Plain lures' accounts, stated as facts: a login tried as one is LURE_USED. A person would try it too.
+        self.plain_lure_users = frozenset(_clean_user(str(user)).casefold() for user in plain_lure_users)
         reference = reference or datetime.now(timezone.utc)
         self.clock = _Clock(reference.astimezone(zone) if zone else reference.astimezone(),
                             zone or reference.astimezone().tzinfo)
@@ -425,12 +434,16 @@ class AuthReviewer:
             )
 
     def _lure(self, when: datetime, address: str, user: str, *, accepted: bool) -> None:
-        if user.casefold() not in self.lure_users:
+        if user.casefold() in self.lure_users:
+            rule, named = "LURE_FOLLOWED", "an agent lure names"
+        elif user.casefold() in self.plain_lure_users:
+            rule, named = "LURE_USED", "a plain lure states"
+        else:
             return
         outcome = "accepted: the account exists, so check it at once" if accepted else "refused"
         # Accepted and refused are kept apart: a login let in right after refused tries is never held back as a repeat.
-        self._emit("LURE_FOLLOWED", f"{address}:{user.casefold()}:{'accepted' if accepted else 'refused'}", when,
-                   address, f"{address} tried to log in as {user}, the account an agent lure names ({outcome}).",
+        self._emit(rule, f"{address}:{user.casefold()}:{'accepted' if accepted else 'refused'}", when,
+                   address, f"{address} tried to log in as {user}, the account {named} ({outcome}).",
                    {"source": address, "user": user, "outcome": outcome, "accepted": accepted})
 
     def _failure(self, when: datetime, address: str, user: str) -> None:
@@ -814,7 +827,8 @@ def read_journal(since: datetime, notes: list[str]) -> list[bytes]:
 
 def review(lines: Iterable[bytes], *, source: str, settings: AuthReviewSettings | None = None,
            reference: datetime | None = None, zone=None, on_finding=None,
-           lure_users=()) -> tuple[dict[str, Any], AuthReviewer]:
-    reviewer = AuthReviewer(settings, reference=reference, zone=zone, on_finding=on_finding, lure_users=lure_users)
+           lure_users=(), plain_lure_users=()) -> tuple[dict[str, Any], AuthReviewer]:
+    reviewer = AuthReviewer(settings, reference=reference, zone=zone, on_finding=on_finding, lure_users=lure_users,
+                            plain_lure_users=plain_lure_users)
     reviewer.feed(lines)
     return reviewer.report(source), reviewer
