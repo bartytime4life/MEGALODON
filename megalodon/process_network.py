@@ -353,8 +353,9 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
 
     `large` are the paths of programs the owner allowed in the response engine: they are hashed first, and up to
     allowed_hash_limit(). `kept_hashes` maps a file identity (device, inode, size and both times, as text) to the hash of
-    such a program, from earlier reviews: a running file with that identity is not read again, and each one hashed
-    here is added to it."""
+    such a program, from earlier reviews: a running file with that identity is not read again. Afterwards it holds
+    the hashes of the allowed files running in this review, and no others: one no longer running, or replaced, is
+    dropped, whatever order the caller kept them in."""
     uid = os.getuid() if uid is None else uid
     base = Path(root, 'proc')
     # Socket tables are per network namespace. The HUD's own comes from /proc/net; a process in
@@ -540,19 +541,22 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
         if row['executable'] in large and identity is not None:
             key = _identity_key(identity)
             if kept_hashes is not None and key in kept_hashes:
-                remembered.append((row, kept_hashes[key]))  # the same file as before: not read again
+                remembered.append((row, kept_hashes[key], key))  # the same file as before: not read again
                 continue
             allowed_jobs.append((row, procs, identity, allowed_hash_limit()))
         else:
             jobs.append((row, procs, identity))
     # Allowed programs first, so that the read budget never leaves them for a later review.
     hash_limit = _hash_rows(allowed_jobs + jobs)
-    for row, digest in remembered:
+    for row, digest, _key in remembered:
         row['sha256'], row['hash_status'] = digest, 'hashed'
     if kept_hashes is not None:
+        running = {key: digest for _row, digest, key in remembered}
         for row, _procs, identity, _limit in allowed_jobs:
             if row['hash_status'] == 'hashed':
-                kept_hashes[_identity_key(identity)] = row['sha256']
+                running[_identity_key(identity)] = row['sha256']
+        kept_hashes.clear()
+        kept_hashes.update(running)
     deferred = sum(1 for row in shown if row['hash_status'] == 'deferred')
     tables_complete = all(complete for _, complete in tables.values()) and not unread_namespaces
     gaps = []

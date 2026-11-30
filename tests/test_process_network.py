@@ -475,7 +475,10 @@ def test_an_allowed_programs_hash_is_kept_by_file_identity_between_reviews(tmp_p
     binary.write_bytes(b'\x7fELF a sneakier program')                   # rewritten, modification time set back
     os.utime(binary, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
     changed = review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)}, kept_hashes=known)['programs'][0]
-    assert changed['sha256'] == original(binary.read_bytes()).hexdigest() != first['sha256'] and len(known) == 2
+    assert changed['sha256'] == original(binary.read_bytes()).hexdigest() != first['sha256']
+    now_info = binary.stat()
+    assert known == {f'{now_info.st_dev}:{now_info.st_ino}:{now_info.st_size}:{now_info.st_mtime_ns}:'
+                     f'{now_info.st_ctime_ns}': changed['sha256']}, 'the replaced file is no longer kept'
 
 
 def test_a_kept_hash_is_not_used_for_a_program_that_is_not_allowed(tmp_path):
@@ -483,7 +486,8 @@ def test_a_kept_hash_is_not_used_for_a_program_that_is_not_allowed(tmp_path):
     info = binary.stat()
     known = {f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}': 'f' * 64}
     shown = review(tmp_path, uid=UID, now=lambda: NOW, kept_hashes=known)['programs'][0]
-    assert shown['sha256'] == hashlib.sha256(binary.read_bytes()).hexdigest() and known[next(iter(known))] == 'f' * 64
+    assert shown['sha256'] == hashlib.sha256(binary.read_bytes()).hexdigest(), 'read, not taken from what was kept'
+    assert known == {}, 'no allowed file is running, so nothing is kept'
 
 
 def test_an_allowed_program_is_hashed_before_the_read_budget_runs_out(tmp_path, monkeypatch):
@@ -524,3 +528,37 @@ def test_an_allowed_program_is_no_larger_than_one_review_reads(tmp_path, monkeyp
 
 def test_the_allowed_limit_fits_the_read_budget_as_shipped():
     assert process_network.MAX_HASH_FILE < process_network.MAX_ALLOWED_HASH_FILE <= process_network.MAX_HASH_REVIEW
+
+
+def test_only_the_hashes_of_allowed_files_now_running_are_kept(tmp_path):
+    binary = hashed_host(tmp_path)
+    info = binary.stat()
+    key = f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}'
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    known = {key: digest, **{f'0:{i}:1:1:1': 'f' * 64 for i in range(31)}}
+    review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)}, kept_hashes=known)
+    assert known == {key: digest}
+
+
+def test_an_allowed_program_is_read_once_across_passes_that_save_their_state_sorted(tmp_path, monkeypatch):
+    """The engine saves its state with sorted keys, so the next pass reads the kept hashes in another order: what is
+    kept must not depend on it. Through the engine and this review, with 31 obsolete identities that sort after the
+    running one, the running file is read once over four passes."""
+    from datetime import datetime, timezone
+    from megalodon import response_engine
+    binary = hashed_host(tmp_path)
+    response_engine.allow_process(str(binary), 'PIPED_TO_SHELL', path=tmp_path/'allow.json')
+    response_engine.write_default_policy(tmp_path/'p.toml')
+    base = response_engine.load_policy(tmp_path/'p.toml')
+    policy = response_engine.Policy(**{**base.__dict__, 'sources': {
+        'audit_db': '', 'process_review': True, 'ancestry_allow_file': '', 'rootkit_check': False,
+        'credential_allow_file': '', 'logins_manifest': '', 'process_allow_file': str(tmp_path/'allow.json')}})
+    reads = []
+    original = hashlib.sha256
+    monkeypatch.setattr(process_network.hashlib, 'sha256', lambda *a: reads.append(1) or original(*a))
+    state = {'program_hashes': {f'9:{i}:1:1:1': 'f' * 64 for i in range(31)}}
+    for _ in range(4):
+        process_network._hashes.clear()                             # each pass is a new process
+        response_engine.collect(policy, state, datetime(2026, 11, 30, tzinfo=timezone.utc), root=tmp_path)
+        state = json.loads(json.dumps(state, sort_keys=True))        # as `run` saves it and the next pass reads it
+    assert len(reads) == 1 and len(state['program_hashes']) == 1

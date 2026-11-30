@@ -137,8 +137,9 @@ would otherwise go on meanwhile.
    other programs up to 256 MiB, and an allowed one up to 512 MiB, what one
    review reads: an allowed program is hashed first in each review, and its hash is kept in the
    engine's state by the file's identity (device, inode, size and both
-   times), so a large one is read once rather than on every pass. A changed
-   file has a new identity and is hashed again. `allow` refuses a program
+   times), so a large one is read once rather than on every pass. Only the
+   hashes of allowed files running in the latest pass are kept. A changed
+   file has a new identity and is hashed again, and the old one is let go. `allow` refuses a program
    larger than that. Anything that runs as the program
    is left out with it, so allow only programs you trust. An allow list that
    is not an owner-only regular file (a FIFO is refused at once, not waited
