@@ -58,7 +58,8 @@ def test_install_refuses_missing_baselines_then_writes_and_enables(home, tmp_pat
                         runner=systemctl)
     assert result["ok"] and result["enabled"] == ["megalodon-persistence.timer", "megalodon-rootkit.timer"]
     assert systemctl.calls == [(False, ("daemon-reload",)),
-                               (False, ("enable", "--now", "megalodon-persistence.timer", "megalodon-rootkit.timer"))]
+                               (False, ("enable", "megalodon-persistence.timer", "megalodon-rootkit.timer")),
+                               (False, ("start", "megalodon-persistence.timer", "megalodon-rootkit.timer"))]
     service = (folder / "megalodon-persistence.service").read_text()
     assert sc.MARKER in service and "ExecStart=/x/megalodon persistence check --alert" in service
     assert "SuccessExitStatus=1" in service and "NoNewPrivileges=yes" in service
@@ -121,7 +122,7 @@ def test_cli_needs_yes_and_reports_failures(home, tmp_path, capsys, monkeypatch)
     assert "--yes" in capsys.readouterr().err and not (tmp_path / "u").exists()
     monkeypatch.setattr(sc, "_systemctl", Systemctl(code=1))
     assert code("schedule", "install", "--user", "--yes", "--unit-dir", str(tmp_path / "u"), "--only", "rootkit") == 1
-    assert json.loads(capsys.readouterr().out)["errors"] == ["no bus", "no bus"]
+    assert json.loads(capsys.readouterr().out)["errors"] == ["no bus", "no bus", "no bus"]
     assert code("schedule", "plan", "--only", "nothing") == 2
 
 
@@ -429,7 +430,8 @@ def test_live_a_user_service_with_a_units_settings_sees_root_own_the_system_file
 
 def test_install_takes_the_persistence_and_tamper_baselines_once_its_units_are_enabled(home, tmp_path):
     """The persistence baseline lists units and the links that enable them, and the tamper baseline the units: taken
-    before MEGALODON's own were written and enabled, every check would report each of them as new."""
+    before MEGALODON's own were written and enabled, every check would report each of them as new. The units start
+    only after both baselines exist, so that no timer runs a check before its baseline."""
     import sys
     log, folder = tmp_path / "order.log", tmp_path / "units"
     program = tmp_path / "baseline.py"
@@ -445,7 +447,8 @@ def test_install_takes_the_persistence_and_tamper_baselines_once_its_units_are_e
                         launcher=[sys.executable, str(program), str(log)], runner=Logged(), take_baselines=True)
     assert result["ok"] and result["next"] == [], result
     assert log.read_text().splitlines() == ["baseline hardening", "systemctl daemon-reload units=6",
-                                            "systemctl enable units=6", "baseline persistence", "baseline tamper"]
+                                            "systemctl enable units=6", "baseline persistence", "baseline tamper",
+                                            "systemctl start units=6"]
 
 
 def test_an_install_over_earlier_baselines_says_to_accept_its_units(home, tmp_path):

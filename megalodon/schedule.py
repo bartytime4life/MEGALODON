@@ -367,11 +367,14 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
             retired.append(str(timer))
     enabled = [f'{PREFIX}{j.name}.{"timer" if j.calendar else "service"}' for j in jobs]
     results = [runner(system, 'daemon-reload')]
-    results.append(runner(system, 'enable', '--now', *enabled))
+    # Enabled first, so that the persistence baseline lists the links that enable them; started once both
+    # baselines exist, so that no timer runs its check before them.
+    results.append(runner(system, 'enable', *enabled))
     for name in last:
         for job in missing:
             if job.name == name:
                 take(job)
+    results.append(runner(system, 'start', *enabled))
     failed = [r for r in results if r.returncode != 0]
     after = []
     program = ' '.join(shlex.quote(part) for part in launcher)

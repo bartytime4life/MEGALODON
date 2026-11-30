@@ -38,7 +38,8 @@ System units keep the system tree read-only (`ProtectSystem=full`). User units d
 only do that in a user namespace of its own, where root is not mapped, so every file root owns would be seen as
 `nobody`'s. Each check that asks who owns a program, a setting or a log would then report the whole system. With
 `--take-baselines`, `install` takes the persistence and tamper baselines last, once MEGALODON's own units are written
-and enabled, so that these checks do not report them as new.
+and enabled, so that these checks do not report them as new, and starts the units only after that, so that no timer
+runs one of these checks before its baseline exists.
 
 The units run `megalodon` where it is installed and on `PATH`. Otherwise they run the Python that ran `schedule`, as
 `python3 -m megalodon`. From a source checkout that is not installed, they name the checkout too
