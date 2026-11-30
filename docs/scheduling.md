@@ -25,7 +25,9 @@ sudo megalodon schedule remove --yes
   baseline is missing. Take baselines yourself on a system you trust, or
   pass `--take-baselines` to have it take them first. A unit file with the
   same name that MEGALODON did not write is left alone, and the install
-  stops.
+  stops. It starts the timers and restarts the watches that run all the
+  time, so that a watch already running from an earlier install runs as its
+  new unit says.
 * **`remove --yes`** disables and deletes MEGALODON's units, and only those:
   each unit it writes carries a marker line.
 
