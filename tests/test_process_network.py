@@ -1,4 +1,5 @@
 """Read-only socket-to-program map over synthetic /proc trees."""
+import hashlib
 import ipaddress
 import json
 import os
@@ -441,3 +442,123 @@ def test_a_surviving_process_of_the_group_supplies_the_hash(tmp_path, monkeypatc
     shown = review(tmp_path, uid=UID, now=lambda: NOW)['programs'][0]
     assert shown['processes'] == 2 and shown['hash_status'] == 'hashed'
     assert shown['sha256'] == hashlib.sha256(binary.read_bytes()).hexdigest()
+
+
+def test_an_allowed_program_is_hashed_past_the_usual_limit_and_up_to_its_own(tmp_path, monkeypatch):
+    # A program the owner allowed in the response engine may be larger than the review hashes for everything else.
+    binary = hashed_host(tmp_path)
+    monkeypatch.setattr(process_network, 'MAX_HASH_FILE', 4)
+    assert review(tmp_path, uid=UID, now=lambda: NOW)['programs'][0]['hash_status'] == 'too_large'
+    process_network._hashes.clear()
+    shown = review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)})['programs'][0]
+    assert shown['hash_status'] == 'hashed' and shown['sha256'] == hashlib.sha256(binary.read_bytes()).hexdigest()
+    monkeypatch.setattr(process_network, 'MAX_ALLOWED_HASH_FILE', 4)
+    process_network._hashes.clear()
+    assert review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)})['programs'][0]['hash_status'] == 'too_large'
+
+
+def test_an_allowed_programs_hash_is_kept_by_file_identity_between_reviews(tmp_path, monkeypatch):
+    # The response engine runs each review in a new process: what it keeps saves reading a large file every pass.
+    binary = hashed_host(tmp_path)
+    known = {}
+    first = review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)}, kept_hashes=known)['programs'][0]
+    info = binary.stat()
+    assert known == {f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}':
+                     first['sha256']}
+    process_network._hashes.clear()                                    # as in a new process
+    reads = []
+    original = hashlib.sha256
+    monkeypatch.setattr(process_network.hashlib, 'sha256', lambda *a: reads.append(1) or original(*a))
+    again = review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)}, kept_hashes=known)['programs'][0]
+    assert (again['hash_status'], again['sha256'], reads) == ('hashed', first['sha256'], [])
+    stamp = binary.stat()
+    binary.write_bytes(b'\x7fELF a sneakier program')                   # rewritten, modification time set back
+    os.utime(binary, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    changed = review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)}, kept_hashes=known)['programs'][0]
+    assert changed['sha256'] == original(binary.read_bytes()).hexdigest() != first['sha256']
+    now_info = binary.stat()
+    assert known == {f'{now_info.st_dev}:{now_info.st_ino}:{now_info.st_size}:{now_info.st_mtime_ns}:'
+                     f'{now_info.st_ctime_ns}': changed['sha256']}, 'the replaced file is no longer kept'
+
+
+def test_a_kept_hash_is_not_used_for_a_program_that_is_not_allowed(tmp_path):
+    binary = hashed_host(tmp_path)
+    info = binary.stat()
+    known = {f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}': 'f' * 64}
+    shown = review(tmp_path, uid=UID, now=lambda: NOW, kept_hashes=known)['programs'][0]
+    assert shown['sha256'] == hashlib.sha256(binary.read_bytes()).hexdigest(), 'read, not taken from what was kept'
+    assert known == {}, 'no allowed file is running, so nothing is kept'
+
+
+def test_an_allowed_program_is_hashed_before_the_read_budget_runs_out(tmp_path, monkeypatch):
+    # Hashed first: another program taking the budget never leaves the allowed one for a later review.
+    store = tmp_path/'bin-store'
+    store.mkdir()
+    other, allowed = store/'other', store/'allowed'
+    other.write_bytes(b'\x7fELF ' + b'o' * 40)
+    allowed.write_bytes(b'\x7fELF ' + b'a' * 40)
+    tables(tmp_path, tcp=[row(('192.168.1.5', 1), ('203.0.113.9', 443), '01', 7),
+                          row(('192.168.1.5', 2), ('203.0.113.9', 443), '01', 8),
+                          row(('192.168.1.5', 3), ('203.0.113.9', 443), '01', 9)])
+    proc(tmp_path, 500, str(other), [7, 8], comm='other')       # more sockets: listed, and so hashed, first otherwise
+    proc(tmp_path, 501, str(allowed), [9], comm='allowed')
+    monkeypatch.setattr(process_network, 'MAX_HASH_REVIEW', 50)  # room for one of the two
+    rows = {r['executable']: r['hash_status'] for r in review(tmp_path, uid=UID, now=lambda: NOW)['programs']}
+    assert rows == {str(other): 'hashed', str(allowed): 'deferred'}, 'without the allow list, in the listed order'
+    process_network._hashes.clear()
+    rows = {r['executable']: r['hash_status']
+            for r in review(tmp_path, uid=UID, now=lambda: NOW, large={str(allowed)})['programs']}
+    assert rows == {str(other): 'deferred', str(allowed): 'hashed'}
+
+
+def test_an_allowed_program_is_no_larger_than_one_review_reads(tmp_path, monkeypatch):
+    # A file larger than the read budget is deferred on every review: an allowed one can be no larger than that.
+    binary = hashed_host(tmp_path, b'\x7fELF ' + b'x' * 55)                 # 60 bytes
+    monkeypatch.setattr(process_network, 'MAX_HASH_FILE', 4)
+    monkeypatch.setattr(process_network, 'MAX_ALLOWED_HASH_FILE', 100)
+    monkeypatch.setattr(process_network, 'MAX_HASH_REVIEW', 50)
+    assert process_network.allowed_hash_limit() == 50
+    assert review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)})['programs'][0]['hash_status'] == 'too_large'
+    monkeypatch.setattr(process_network, 'MAX_HASH_REVIEW', 60)
+    process_network._hashes.clear()
+    assert review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)})['programs'][0]['hash_status'] == 'hashed'
+    assert process_network.MAX_ALLOWED_HASH_FILE <= 100 and \
+        process_network.allowed_hash_limit() == 60
+
+
+def test_the_allowed_limit_fits_the_read_budget_as_shipped():
+    assert process_network.MAX_HASH_FILE < process_network.MAX_ALLOWED_HASH_FILE <= process_network.MAX_HASH_REVIEW
+
+
+def test_only_the_hashes_of_allowed_files_now_running_are_kept(tmp_path):
+    binary = hashed_host(tmp_path)
+    info = binary.stat()
+    key = f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}'
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    known = {key: digest, **{f'0:{i}:1:1:1': 'f' * 64 for i in range(31)}}
+    review(tmp_path, uid=UID, now=lambda: NOW, large={str(binary)}, kept_hashes=known)
+    assert known == {key: digest}
+
+
+def test_an_allowed_program_is_read_once_across_passes_that_save_their_state_sorted(tmp_path, monkeypatch):
+    """The engine saves its state with sorted keys, so the next pass reads the kept hashes in another order: what is
+    kept must not depend on it. Through the engine and this review, with 31 obsolete identities that sort after the
+    running one, the running file is read once over four passes."""
+    from datetime import datetime, timezone
+    from megalodon import response_engine
+    binary = hashed_host(tmp_path)
+    response_engine.allow_process(str(binary), 'PIPED_TO_SHELL', path=tmp_path/'allow.json')
+    response_engine.write_default_policy(tmp_path/'p.toml')
+    base = response_engine.load_policy(tmp_path/'p.toml')
+    policy = response_engine.Policy(**{**base.__dict__, 'sources': {
+        'audit_db': '', 'process_review': True, 'ancestry_allow_file': '', 'rootkit_check': False,
+        'credential_allow_file': '', 'logins_manifest': '', 'process_allow_file': str(tmp_path/'allow.json')}})
+    reads = []
+    original = hashlib.sha256
+    monkeypatch.setattr(process_network.hashlib, 'sha256', lambda *a: reads.append(1) or original(*a))
+    state = {'program_hashes': {f'9:{i}:1:1:1': 'f' * 64 for i in range(31)}}
+    for _ in range(4):
+        process_network._hashes.clear()                             # each pass is a new process
+        response_engine.collect(policy, state, datetime(2026, 11, 30, tzinfo=timezone.utc), root=tmp_path)
+        state = json.loads(json.dumps(state, sort_keys=True))        # as `run` saves it and the next pass reads it
+    assert len(reads) == 1 and len(state['program_hashes']) == 1

@@ -191,7 +191,7 @@ def test_a_pass_leaves_out_the_allowed_flag_and_says_so(tmp_path, program, monke
     from megalodon import process_network
     allow = tmp_path / "process-allow.json"
     re_.allow_process(str(program), "PIPED_TO_SHELL", path=allow)
-    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False: review(
+    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False, **_: review(
         (str(program), ["PIPED_TO_SHELL"])))
     state = {}
     signals, gaps = re_.collect(_policy(tmp_path, str(allow)), state, NOW)
@@ -206,7 +206,7 @@ def test_a_pass_with_an_untrusted_allow_list_allows_nothing_and_says_why(tmp_pat
     allow = tmp_path / "process-allow.json"
     re_.allow_process(str(program), "PIPED_TO_SHELL", path=allow)
     allow.chmod(0o666)
-    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False: review(
+    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False, **_: review(
         (str(program), ["PIPED_TO_SHELL"])))
     signals, gaps = re_.collect(_policy(tmp_path, str(allow)), {}, NOW)
     assert rules(signals) == [("PIPED_TO_SHELL", str(program))]
@@ -219,7 +219,7 @@ def test_a_policy_without_the_setting_reads_the_default_allow_list(tmp_path, pro
     monkeypatch.setenv("HOME", str(home))
     re_.allow_process(str(program), "PIPED_TO_SHELL")
     assert (home / ".config/megalodon/process-allow.json").exists()
-    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False: review(
+    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False, **_: review(
         (str(program), ["PIPED_TO_SHELL"])))
     state = {}
     signals, _ = re_.collect(_policy(tmp_path, None), state, NOW)
@@ -237,7 +237,7 @@ def test_respond_run_lists_what_it_left_out(tmp_path, program, monkeypatch):
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     re_.allow_process(str(program), "PIPED_TO_SHELL")
-    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False: review(
+    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False, **_: review(
         (str(program), ["PIPED_TO_SHELL"])))
     policy_path = tmp_path / "policy.toml"
     re_.write_default_policy(policy_path)
@@ -272,10 +272,10 @@ def test_the_cli_allows_and_refuses(tmp_path, program, capsys):
 
 
 def test_a_program_larger_than_the_review_hashes_is_refused(tmp_path, monkeypatch):
-    """The review never hashes a running file above its limit (it reports it too_large), so a pin for one could
-    never match: allow refuses it, and the limit is the review's own."""
+    """The review never hashes a running file above its limit for an allowed program (it reports it too_large), so a
+    pin for one could never match: allow refuses it, and the limit is the review's own."""
     from megalodon import process_network
-    monkeypatch.setattr(process_network, "MAX_HASH_FILE", 1024)
+    monkeypatch.setattr(process_network, "MAX_ALLOWED_HASH_FILE", 1024)
     at_limit, over = tmp_path / "at-limit", tmp_path / "over"
     at_limit.write_bytes(secrets.token_bytes(1024))
     over.write_bytes(secrets.token_bytes(1025))
@@ -284,3 +284,69 @@ def test_a_program_larger_than_the_review_hashes_is_refused(tmp_path, monkeypatc
     with pytest.raises(re_.ResponseError, match="larger than the process review hashes"):
         re_.allow_process(str(over), "PIPED_TO_SHELL", path=allow)
     assert re_.load_process_allow(allow) == {(str(at_limit), "PIPED_TO_SHELL"): running(at_limit)}
+
+
+def test_a_pass_hands_the_review_its_allowed_programs_and_keeps_their_hashes(tmp_path, program, monkeypatch):
+    """The review hashes allowed programs past its usual limit and keeps their hashes by file identity: the engine
+    hands it the allowed paths and what earlier passes kept, keeps what it adds, and keeps no more than its bound."""
+    from megalodon import process_network
+    allow = tmp_path / "process-allow.json"
+    re_.allow_process(str(program), "PIPED_TO_SHELL", path=allow)
+    calls = []
+
+    def review_(root="/", with_pids=False, **options):
+        calls.append(options)
+        options["kept_hashes"][f"9:{len(calls)}:1:1:1"] = running(program)
+        return review((str(program), ["PIPED_TO_SHELL"]))
+    monkeypatch.setattr(process_network, "review", review_)
+    policy = _policy(tmp_path, str(allow))
+    state = {"program_hashes": {f"8:{i}:1:1:1": "e" * 64 for i in range(re_.MAX_PROGRAM_HASHES)}}
+    signals, _ = re_.collect(policy, state, NOW)
+    assert calls[0]["large"] == {str(program)} and len(calls[0]["kept_hashes"]) == re_.MAX_PROGRAM_HASHES + 1
+    assert signals == [] and len(state["program_hashes"]) == re_.MAX_PROGRAM_HASHES
+    assert list(state["program_hashes"])[-1] == "9:1:1:1:1" and "8:0:1:1:1" not in state["program_hashes"], \
+        "the oldest is let go first"
+
+
+def test_a_pass_with_nothing_allowed_asks_the_review_for_nothing_more(tmp_path, monkeypatch):
+    from megalodon import process_network
+    calls = []
+    monkeypatch.setattr(process_network, "review", lambda root="/", with_pids=False, **options: calls.append(options)
+                        or {"programs": [], "gaps": []})
+    re_.collect(_policy(tmp_path, ""), {}, NOW)
+    assert calls == [{}]
+
+
+def test_respond_run_keeps_the_allowed_programs_hashes_between_passes(tmp_path, program, monkeypatch):
+    from megalodon import process_network
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    re_.allow_process(str(program), "PIPED_TO_SHELL")
+    seen = []
+
+    def review_(root="/", with_pids=False, **options):
+        seen.append(dict(options["kept_hashes"]))
+        options["kept_hashes"].setdefault("7:7:7:7:7", running(program))
+        return review((str(program), ["PIPED_TO_SHELL"]))
+    monkeypatch.setattr(process_network, "review", review_)
+    policy_path = tmp_path / "policy.toml"
+    re_.write_default_policy(policy_path)
+    paths = dict(policy_path=policy_path, ledger=tmp_path / "ledger.jsonl", state_path=tmp_path / "state.json",
+                 protected=set())
+    re_.run(now=NOW, **paths)
+    re_.run(now=NOW, **paths)
+    assert seen == [{}, {"7:7:7:7:7": running(program)}]
+    assert json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["program_hashes"] == \
+        {"7:7:7:7:7": running(program)}
+
+
+def test_allow_refuses_a_program_larger_than_one_review_reads(tmp_path, monkeypatch):
+    """Pinned, a program larger than one review's read budget would be deferred on every pass and its flag never
+    left out: allow refuses it, whatever the allowed-program limit says."""
+    from megalodon import process_network
+    monkeypatch.setattr(process_network, "MAX_ALLOWED_HASH_FILE", 4096)
+    monkeypatch.setattr(process_network, "MAX_HASH_REVIEW", 1024)
+    over = tmp_path / "over"
+    over.write_bytes(secrets.token_bytes(1025))
+    with pytest.raises(re_.ResponseError, match=r"larger than the process review hashes for an allowed program \(0 MiB\)"):
+        re_.allow_process(str(over), "PIPED_TO_SHELL", path=tmp_path / "process-allow.json")

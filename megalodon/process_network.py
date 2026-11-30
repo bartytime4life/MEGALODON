@@ -41,6 +41,9 @@ MAX_TEXT_BYTES = 256
 MAX_GAPS = 8
 # Executable hashing: per file, per review, and remembered file identities.
 MAX_HASH_FILE = 256 * 1024 * 1024
+# A program the owner allowed in the response engine is hashed up to this size, and its hash kept by file identity.
+# It is hashed first, so it fits in one review's read budget when it is no larger than that (allowed_hash_limit).
+MAX_ALLOWED_HASH_FILE = 512 * 1024 * 1024
 MAX_HASH_REVIEW = 512 * 1024 * 1024
 MAX_HASH_CACHE = 512
 # A stalled network or FUSE file can block a read indefinitely, so hashing has a wall-clock limit per review.
@@ -207,7 +210,7 @@ _hashes = OrderedDict()
 _hashes_lock = Lock()
 
 
-def _executable_hash(proc, budget, identity):
+def _executable_hash(proc, budget, identity, limit=None):
     """Return (sha256 or None, status, bytes read) for the file behind /proc/<pid>/exe.
 
     The link is opened rather than its path, so a deleted or memfd executable
@@ -233,7 +236,7 @@ def _executable_hash(proc, budget, identity):
             if key in _hashes:
                 _hashes.move_to_end(key)
                 return _hashes[key], 'hashed', 0
-        if info.st_size > MAX_HASH_FILE:
+        if info.st_size > (MAX_HASH_FILE if limit is None else limit):
             return None, 'too_large', 0
         if info.st_size > budget:
             return None, 'deferred', 0
@@ -271,7 +274,7 @@ def _hash_rows(jobs):
     Rows not reached are `deferred`.
     """
     global _hasher
-    for row, _, _ in jobs:
+    for row, *_ in jobs:
         row['sha256'], row['hash_status'] = None, 'deferred'
     if not jobs:
         return None
@@ -281,10 +284,10 @@ def _hash_rows(jobs):
     results, done = {}, Lock()
     def work():
         budget = MAX_HASH_REVIEW
-        for index, (_, procs, identity) in enumerate(jobs):
+        for index, (_, procs, identity, *limit) in enumerate(jobs):
             # Any member of the group runs the same file; try the next if one has exited or exec'd.
             for proc in procs:
-                value = _executable_hash(proc, budget, identity)
+                value = _executable_hash(proc, budget, identity, *limit)
                 budget -= value[2]
                 if value[1] not in ('unreadable', 'changed'):
                     break
@@ -297,12 +300,12 @@ def _hash_rows(jobs):
     thread.join(MAX_HASH_SECONDS)
     with done:
         finished = dict(results)
-    for index, (row, _, _) in enumerate(jobs):
+    for index, (row, *_) in enumerate(jobs):
         if index in finished:
             row['sha256'], row['hash_status'] = finished[index][:2]
     if thread.is_alive():
         return 'time'
-    return 'budget' if any(row['hash_status'] == 'deferred' for row, _, _ in jobs) else None
+    return 'budget' if any(row['hash_status'] == 'deferred' for row, *_ in jobs) else None
 
 
 def _parent(proc):
@@ -334,9 +337,25 @@ def _namespace(path):
         return None
 
 
-def review(root='/', *, uid=None, now=_now, with_pids=False):
+def allowed_hash_limit():
+    """The largest allowed program a review can hash: its own limit, and no more than one review reads, since a file
+    larger than the read budget is deferred on every review and never hashed."""
+    return min(MAX_ALLOWED_HASH_FILE, MAX_HASH_REVIEW)
+
+
+def _identity_key(identity):
+    return ':'.join(str(part) for part in identity)
+
+
+def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), kept_hashes=None):
     """with_pids adds flag_processes, the 'pid@start' of the processes behind each flag (for the
-    response engine; the HUD's row format is fixed)."""
+    response engine; the HUD's row format is fixed).
+
+    `large` are the paths of programs the owner allowed in the response engine: they are hashed first, and up to
+    allowed_hash_limit(). `kept_hashes` maps a file identity (device, inode, size and both times, as text) to the hash of
+    such a program, from earlier reviews: a running file with that identity is not read again. Afterwards it holds
+    the hashes of the allowed files running in this review, and no others: one no longer running, or replaced, is
+    dropped, whatever order the caller kept them in."""
     uid = os.getuid() if uid is None else uid
     base = Path(root, 'proc')
     # Socket tables are per network namespace. The HUD's own comes from /proc/net; a process in
@@ -514,12 +533,30 @@ def review(root='/', *, uid=None, now=_now, with_pids=False):
     shown = rows[:MAX_PROGRAMS]
     # Only listed programs are hashed, within one review's read budget; later reviews continue from the cache.
     listed = {id(row) for row in shown}
-    jobs = []
+    jobs, remembered, allowed_jobs = [], [], []
     for row in rows:
         procs, identity = row.pop('_procs'), row.pop('_identity')
-        if id(row) in listed:
+        if id(row) not in listed:
+            continue
+        if row['executable'] in large and identity is not None:
+            key = _identity_key(identity)
+            if kept_hashes is not None and key in kept_hashes:
+                remembered.append((row, kept_hashes[key], key))  # the same file as before: not read again
+                continue
+            allowed_jobs.append((row, procs, identity, allowed_hash_limit()))
+        else:
             jobs.append((row, procs, identity))
-    hash_limit = _hash_rows(jobs)
+    # Allowed programs first, so that the read budget never leaves them for a later review.
+    hash_limit = _hash_rows(allowed_jobs + jobs)
+    for row, digest, _key in remembered:
+        row['sha256'], row['hash_status'] = digest, 'hashed'
+    if kept_hashes is not None:
+        running = {key: digest for _row, digest, key in remembered}
+        for row, _procs, identity, _limit in allowed_jobs:
+            if row['hash_status'] == 'hashed':
+                running[_identity_key(identity)] = row['sha256']
+        kept_hashes.clear()
+        kept_hashes.update(running)
     deferred = sum(1 for row in shown if row['hash_status'] == 'deferred')
     tables_complete = all(complete for _, complete in tables.values()) and not unread_namespaces
     gaps = []
