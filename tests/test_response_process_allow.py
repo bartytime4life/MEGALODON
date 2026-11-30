@@ -269,3 +269,18 @@ def test_the_cli_allows_and_refuses(tmp_path, program, capsys):
     assert json.loads(capsys.readouterr().out)["flag"] == "PIPED_TO_SHELL"
     assert code("respond", "allow", str(program), "--flag", "NOT_A_FLAG", "--file", str(allow)) != 0
     assert "must be one of" in capsys.readouterr().err
+
+
+def test_a_program_larger_than_the_review_hashes_is_refused(tmp_path, monkeypatch):
+    """The review never hashes a running file above its limit (it reports it too_large), so a pin for one could
+    never match: allow refuses it, and the limit is the review's own."""
+    from megalodon import process_network
+    monkeypatch.setattr(process_network, "MAX_HASH_FILE", 1024)
+    at_limit, over = tmp_path / "at-limit", tmp_path / "over"
+    at_limit.write_bytes(secrets.token_bytes(1024))
+    over.write_bytes(secrets.token_bytes(1025))
+    allow = tmp_path / "process-allow.json"
+    assert re_.allow_process(str(at_limit), "PIPED_TO_SHELL", path=allow)["entries"] == 1
+    with pytest.raises(re_.ResponseError, match="larger than the process review hashes"):
+        re_.allow_process(str(over), "PIPED_TO_SHELL", path=allow)
+    assert re_.load_process_allow(allow) == {(str(at_limit), "PIPED_TO_SHELL"): running(at_limit)}

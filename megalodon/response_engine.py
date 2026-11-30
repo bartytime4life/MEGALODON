@@ -53,7 +53,6 @@ DEFAULT_STATE = '~/.local/state/megalodon/response-state.json'
 # Programs whose process-review flags were reviewed and allowed, each pinned to the program file's SHA-256.
 PROCESS_ALLOW = '~/.config/megalodon/process-allow.json'
 PROCESS_ALLOW_SCHEMA = 'megalodon-process-allow-v1'
-MAX_HASHED_PROGRAM = 1 << 30                 # bytes; a larger program is never allowed
 SOURCE_MINUTES = {'binaries_manifest': 1440, 'secrets_manifest': 1440, 'hardening_manifest': 60,
                   'packages_manifest': 60, 'rootkit_check': 60}
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
@@ -911,16 +910,21 @@ def network_signals(db_path, cursor, now):
 
 
 def _program_sha256(path):
-    """The SHA-256 of a program file, or None if it can't be read as a regular file of a bounded size (a link, a
-    FIFO or a device is not opened for reading: O_NONBLOCK keeps a FIFO with no writer from hanging the open)."""
+    """The SHA-256 of a program file, or a ResponseError: a link, a FIFO or a device is not read (O_NONBLOCK keeps a
+    FIFO with no writer from hanging the open), nor a file larger than the process review hashes, whose running copy
+    the review reports as too large and so could never match a pin."""
+    from .process_network import MAX_HASH_FILE
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
-        return None
+        raise ResponseError(f'{path} could not be read as a regular file to pin it') from None
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_HASHED_PROGRAM:
-            return None
+        if not stat.S_ISREG(info.st_mode):
+            raise ResponseError(f'{path} could not be read as a regular file to pin it')
+        if info.st_size > MAX_HASH_FILE:
+            raise ResponseError(f'{path} is larger than the process review hashes ({MAX_HASH_FILE >> 20} MiB): its '
+                                'running copy is never hashed, so its flags cannot be allowed')
         digest = hashlib.sha256()
         while chunk := os.read(fd, 1 << 20):
             digest.update(chunk)
@@ -969,8 +973,6 @@ def allow_process(program, flag, *, path=PROCESS_ALLOW):
     if flag not in PROCESS_SEVERITY:
         raise ResponseError('the flag must be one of ' + ', '.join(sorted(PROCESS_SEVERITY)))
     digest = _program_sha256(program)
-    if digest is None:
-        raise ResponseError(f'{program} could not be read as a regular file to pin it')
     entries = load_process_allow(path)
     entries[(program, flag)] = digest
     path = Path(path).expanduser()
