@@ -302,7 +302,7 @@ def only_web(text, **sources):
 def engine(tmp_path, monkeypatch):
     log = tmp_path / "access.log"
     log.write_text("")
-    monkeypatch.setattr(web_review, "WEB_LOGS", (str(log),))
+    monkeypatch.setattr(web_review, "WEB_SERVERS", (("nginx", str(log)),))
     policy = tmp_path / "policy.toml"
     re_.write_default_policy(policy)
     default = policy.read_text()

@@ -61,7 +61,10 @@ MAX_SCAN_ADDRESSES = 4096           # addresses whose missing pages are followed
 SCAN_SAMPLES = 5                    # of the pages asked for, the last few are shown
 SCAN_SAMPLE_CHARS = 96
 COOLDOWN_SECONDS = 3600
-WEB_LOGS = ("/var/log/nginx/access.log", "/var/log/apache2/access.log", "/var/log/httpd/access_log")
+# The web servers whose access log is known: each by the name its processes run under, with the log it keeps by
+# default. In the order `respond init` prefers them: nginx first, since where both run it is usually in front.
+WEB_SERVERS = (("nginx", "/var/log/nginx/access.log"), ("apache2", "/var/log/apache2/access.log"),
+               ("httpd", "/var/log/httpd/access_log"))
 
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
@@ -272,6 +275,76 @@ class WebReviewer:
                 "missing pages then count as that one address's, and can look like a scan.",
             ],
         }
+
+
+def _container(proc: str, pid: str) -> tuple[str, str] | None:
+    """The container a process runs in, by its control group; None for none, and where that cannot be read."""
+    from .container_watch import container_of
+    try:
+        with open(os.path.join(proc, pid, "cgroup"), "rb") as cgroup:
+            return container_of(cgroup.read(64 * 1024).decode("utf-8", errors="replace"))
+    except OSError:
+        return None
+
+
+def running_servers(proc: str = "/proc") -> frozenset[str] | None:
+    """The servers of WEB_SERVERS with a process running here now, or None where that cannot be told.
+
+    A process counts by its name, and only where MEGALODON itself runs: on the host, or in the same container. An
+    nginx in a container of its own keeps its log there, not in the host's /var/log, so it is not this host's nginx.
+
+    It cannot be told where there is no /proc (not Linux) or where /proc shows this account only its own processes
+    (hidepid): process 1 cannot be read there, and nothing is concluded from that.
+    """
+    names = {server for server, _ in WEB_SERVERS}
+    try:
+        with open(os.path.join(proc, "1", "comm"), "rb") as first:
+            first.read(64)
+        entries = os.listdir(proc)
+    except OSError:
+        return None
+    here = _container(proc, "self")
+    found = set()
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, entry, "comm"), "rb") as comm:
+                name = comm.read(64).decode("utf-8", errors="replace").strip()
+        except OSError:
+            continue        # it ended meanwhile
+        if name in names and name not in found and _container(proc, entry) == here:
+            found.add(name)
+    return frozenset(found)
+
+
+def default_log(proc: str = "/proc") -> str:
+    """The access log `respond init` writes: of the known logs this system keeps, that of a server that is running;
+    or else the first it keeps; or "" when it keeps none.
+
+    A log file outlives its server: a machine that had nginx and now runs Apache keeps both files, and only one is
+    written.
+    """
+    kept = [(server, log) for server, log in WEB_SERVERS if os.path.isfile(log)]
+    running = running_servers(proc) or ()
+    return next((log for server, log in kept if server in running), kept[0][1] if kept else "")
+
+
+def idle_log(path: str, proc: str = "/proc") -> tuple[str, str, str] | None:
+    """Whether `path` is the log of a server that is not running while another known server is.
+
+    Returns (the server whose log `path` is, the server that is running, that server's log), or None. None too for
+    any other path: nothing is known about what writes a log its owner chose. And None when no known server is
+    running: a stopped server leaves nothing unseen.
+    """
+    owner = next((server for server, log in WEB_SERVERS if log == os.path.normpath(path)), None)
+    if owner is None:
+        return None
+    running = running_servers(proc)
+    if running is None or owner in running:
+        return None
+    return next(((owner, server, log) for server, log in WEB_SERVERS
+                 if server in running and os.path.isfile(log)), None)
 
 
 def read_lines(path: str) -> Iterable[bytes]:

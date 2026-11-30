@@ -77,6 +77,9 @@ The report reads saved results and local setup status. It runs no watch checks o
   the heartbeat. Each is read by the module that uses it, so a policy that
   module would refuse is reported as not working, and enforcement pinned to a
   response policy that has changed since is reported as carrying nothing out.
+  A response policy that reads the access log of a web server that is not
+  running, while another is, is reported too: see
+  [which log is watched](host-tripwires.md#which-log-is-watched).
   Without systemd the schedule is crontab lines you add yourself; the report
   cannot see them, and says so.
 * **Whatever form a finding takes**: suspicious entries a persistence baseline

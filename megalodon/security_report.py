@@ -511,6 +511,9 @@ def _setup(system):
     rows.append(_alerts())
     response, digest = _response()
     rows.append(response)
+    web_log = _web_log()
+    if web_log:
+        rows.append(web_log)
     rows.append(_enforcement(digest))
     rows.append(_heartbeat())
     return rows
@@ -538,6 +541,40 @@ def _response():
         return dict(item='response', ok=False, text=f'The response policy cannot be used, so nothing is decided: '
                                                      f'{clean(exc)}', fix='megalodon respond init --replace'), None
     return dict(item='response', ok=True, text='The response engine has a policy', fix=None), policy.digest
+
+
+def _web_log():
+    """A row only when something is wrong: the response policy names the log of a web server that is not running,
+    while another is. A log file outlives its server, and reading an empty one never looks wrong. The pass says so
+    in its own gaps; a scheduled pass shows those to nobody, and a policy that does not read the log yet gives none.
+    """
+    from . import canary, response_engine as engine, web_review
+    path = Path(engine.DEFAULT_POLICY).expanduser()
+    try:
+        sources = engine.load_policy(path).sources
+    except (engine.ResponseError, OSError):
+        return None             # the response row says that
+    if not sources.get('web_log'):
+        return None
+    watched = str(Path(sources['web_log']).expanduser())
+    idle = web_review.idle_log(watched)
+    if idle is None:
+        return None
+    owner, other, log = idle
+    # Read now: for scans, or for the page a planted lure names. Otherwise it is a setting waiting to be wrong.
+    read = sources.get('web_scan') is True
+    if not read and sources.get('canary_manifest'):
+        try:
+            manifest = str(Path(sources['canary_manifest']).expanduser())
+            read = any(canary.web_lures(manifest, kind) for kind in canary.LURE_KINDS)
+        except (ValueError, OSError):
+            pass
+    doing = (f'The response engine reads {clean(watched)}' if read else
+             f'The response policy names {clean(watched)} as the web log, which nothing reads yet')
+    return dict(item='web_log', ok=False if read else None, fix=None,
+                text=f'{doing}: it is the log of {owner}, and no {owner} is running here outside a container, while '
+                     f'{other} is{": requests to " + other + " are not seen" if read else ""}. If {clean(log)} is '
+                     f'the log {other} writes, set web_log to that under [response.sources] in {clean(path)}')
 
 
 def _heartbeat():

@@ -109,8 +109,9 @@ would otherwise go on meanwhile.
      engine never runs a program to act. The usernames an attacker tried
      never link incidents (every attacker tries `root`); the address does, and so does
      a real local account;
-   * the web server's access log (`web_log`, which `respond init` sets to nginx's or Apache's when the system
-     keeps one), read for requests for the page an [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work)
+   * the web server's access log (`web_log`, which `respond init` sets to the log of the server running here,
+     nginx's or Apache's, or else to the first of those the system keeps; see
+     [which log is watched](host-tripwires.md#which-log-is-watched)), read for requests for the page an [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work)
      names (that needs `canary_manifest` with a lure) and, with `web_scan = true`, for
      [path scans](host-tripwires.md#web-log-review-web-review). A policy without `web_scan` reads it for a lure's
      page alone. Read like the auth log: whole, each pass, deciding only what is new, and holding back the same
