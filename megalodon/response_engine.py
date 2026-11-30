@@ -48,6 +48,10 @@ DEFAULT_LEDGER = '~/.local/state/megalodon/response-shadow.jsonl'
 OBSERVATIONS_NAME = 'observations.jsonl'
 OBSERVATION_SCHEMA = 'megalodon-observation-v1'
 DEFAULT_STATE = '~/.local/state/megalodon/response-state.json'
+# How often a pass runs each slow check, in minutes, as its own timer does (`megalodon schedule`): every pass would
+# read hundreds of thousands of files every five minutes. 0 runs it on every pass.
+SOURCE_MINUTES = {'binaries_manifest': 1440, 'secrets_manifest': 1440, 'hardening_manifest': 60,
+                  'packages_manifest': 60, 'rootkit_check': 60}
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
 MAX_POLICY_BYTES = 256 * 1024
 MAX_PLAYBOOKS = 64
@@ -190,6 +194,15 @@ auth_log = ""
 # The web server's access log (nginx's or Apache's), read for requests for the page an agent lure names, and nothing
 # else. Needs canary_manifest with a lure. `respond init` writes the log this system keeps, if any; "" turns it off.
 web_log = ""
+
+[response.source_minutes]
+# How often a pass runs each of these checks, in minutes: each reads a great many files, and has a timer of its own
+# that runs it as often. Between runs a pass leaves it out and lists it as deferred. 0 runs it on every pass.
+binaries_manifest = 1440
+secrets_manifest = 1440
+hardening_manifest = 60
+packages_manifest = 60
+rootkit_check = 60
 
 [response.campaign]
 # One address trying many different attacks within minutes (scans, password guesses, decoys, login bursts) is an
@@ -531,6 +544,7 @@ class Policy:
     quarantine_roots: tuple = DEFAULT_QUARANTINE_ROOTS
     sources: dict = field(default_factory=dict)
     campaign: campaigns.Settings = campaigns.Settings()
+    source_minutes: dict = field(default_factory=lambda: dict(SOURCE_MINUTES))
 
 
 def _strings(value, name, limit=256):
@@ -627,7 +641,7 @@ def _parse_policy(data, path):
     table = document['response']
     known = {'mode', 'correlation_minutes', 'max_actions_per_hour', 'max_actions_per_target_per_day',
              'max_block_minutes', 'never_touch_addresses', 'never_touch_programs', 'never_touch_accounts',
-             'quarantine_roots', 'sources', 'playbook', 'campaign'}
+             'quarantine_roots', 'sources', 'playbook', 'campaign', 'source_minutes'}
     if set(table) - known:
         raise ResponseError('response has unsupported settings: ' + ', '.join(sorted(set(table) - known)))
     mode = table.get('mode', 'shadow')
@@ -673,7 +687,18 @@ def _parse_policy(data, path):
         never_touch_addresses=addresses,
         never_touch_programs=frozenset(_strings(table.get('never_touch_programs', []), 'never_touch_programs')),
         never_touch_accounts=frozenset(_strings(table.get('never_touch_accounts', []), 'never_touch_accounts')),
-        quarantine_roots=roots, sources=dict(sources), campaign=_campaign(table.get('campaign', {})))
+        quarantine_roots=roots, sources=dict(sources), campaign=_campaign(table.get('campaign', {})),
+        source_minutes=_source_minutes(table.get('source_minutes', {})))
+
+
+def _source_minutes(table):
+    """[response.source_minutes]: how often a pass runs each slow check; the defaults for those it leaves out."""
+    if not isinstance(table, dict) or set(table) - set(SOURCE_MINUTES):
+        raise ResponseError('response.source_minutes takes only ' + ', '.join(sorted(SOURCE_MINUTES)))
+    for name, value in table.items():
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 10080:
+            raise ResponseError(f'response.source_minutes.{name} must be a number of minutes from 0 to 10080')
+    return dict(SOURCE_MINUTES, **table)
 
 
 def _campaign(table):
@@ -1253,6 +1278,18 @@ def collect(policy, state, now, *, root='/'):
     """Signals from every configured source, and the gaps of those that could not be read."""
     signals, gaps = [], []
     sources = policy.sources
+    # When each slow check last ran, and those this pass leaves out (`run` lists them and keeps only the times).
+    checked, state['deferred'] = state.setdefault('source_checked', {}), []
+
+    def due(setting):
+        every, last = policy.source_minutes.get(setting, 0), checked.get(setting)
+        if every and last:
+            since = now - datetime.fromisoformat(last.replace('Z', '+00:00'))
+            if timedelta(0) <= since < timedelta(minutes=every):     # a clock set back runs it again
+                state['deferred'].append(setting)
+                return False
+        return True
+
     if sources.get('audit_db', 'data/megalodon.db'):
         try:
             found, state['cursor'] = network_signals(sources.get('audit_db', 'data/megalodon.db'),
@@ -1306,12 +1343,13 @@ def collect(policy, state, now, *, root='/'):
                 gaps.append(f'logins: {exc}')
         else:
             gaps.append(f'logins: no baseline at {manifest}; run megalodon logins learn')
-    if sources.get('rootkit_check', True):
+    if sources.get('rootkit_check', True) and due('rootkit_check'):
         from . import rootkit_check
         try:
             report = rootkit_check.check(root, ports=sources.get('rootkit_ports', False))
             signals += rootkit_signals(report)
             gaps += [f'rootkit: {gap}' for gap in report.get('gaps', [])]
+            checked['rootkit_check'] = _iso(now)
         except (rootkit_check.RootkitError, OSError) as exc:
             gaps.append(f'rootkit: {exc}')
     checks = (('listeners_manifest', 'listener_watch', 'ListenerError', listener_signals),
@@ -1333,7 +1371,7 @@ def collect(policy, state, now, *, root='/'):
     import importlib
     for setting, module_name, error_name, convert in checks:
         manifest = sources.get(setting, '')
-        if not manifest:
+        if not manifest or not due(setting):
             continue
         module = importlib.import_module(f'.{module_name}', __package__)
         try:
@@ -1341,6 +1379,8 @@ def collect(policy, state, now, *, root='/'):
             signals += convert(report)
             # A check that ran but could not see everything says so; keep that in the run's gaps.
             gaps += [f'{setting.removesuffix("_manifest")}: {gap}' for gap in report.get('gaps', [])]
+            if setting in policy.source_minutes:
+                checked[setting] = _iso(now)
         except (getattr(module, error_name), OSError) as exc:
             gaps.append(f'{setting.removesuffix("_manifest")}: {exc}')
     lures = {}          # agent lures' accounts: {account: dict(path, read_at)}
@@ -1741,7 +1781,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
     # state the last one wrote, so neither loses the other's incidents, seen findings or rate counts.
     with _StateLock(state_path):
         state = _read_state(state_path)
-        for cursor in ('cursor', 'auth_cursor', 'web_cursor'):   # how far the network store and the logs were read
+        # How far the network store and the logs were read, and when each slow check last ran.
+        for cursor in ('cursor', 'auth_cursor', 'web_cursor', 'source_checked'):
             if cursor in collected:
                 state[cursor] = collected[cursor]
         observed = []
@@ -1750,7 +1791,7 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
         _append_ledger(ledger, decisions)
         _append_ledger(observations_path(ledger), observed)
         _atomic_write(Path(state_path).expanduser(), json.dumps(state, sort_keys=True).encode())
-    return _summary(decisions, signals, gaps, policy)
+    return _summary(decisions, signals, gaps, policy, dict(deferred=collected.get('deferred', [])))
 
 
 def ingest(lines, **options):

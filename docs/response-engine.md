@@ -114,6 +114,16 @@ would otherwise go on meanwhile.
 
    Each check needs its baseline. A source that can't be read is listed
    under `gaps`.
+
+   The slow checks run as often as their own timers do, not on every pass:
+   program integrity and exposed secrets once a day, hardening drift, package
+   sources and the rootkit cross-checks once an hour. Each reads a great many
+   files, and on an ordinary desktop they made a five-minute pass take most of
+   a minute of CPU. Between runs a pass leaves them out and lists them under
+   `deferred`, and their findings are decided when they run. A check that
+   could not run is tried again on the next pass. Set the minutes in
+   `[response.source_minutes]` (0 to 10080; 0 runs a check on every pass). A
+   policy without that table uses these defaults.
 2. **Correlate.** Findings that share an address, program, file, port,
    persistence location or account within `correlation_minutes` form one
    incident. An incident with findings from two different sources is
