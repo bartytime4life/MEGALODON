@@ -1,0 +1,443 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic M06 receipt with permanent HOLD and zero authority",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "evidence",
+        "milestone_status",
+        "authority",
+        "scenario_sha256",
+        "remaining_gates",
+        "process_running",
+        "intent_states",
+        "rules",
+        "journal",
+        "events",
+        "mock_backend_calls"
+      ],
+      "properties": {
+        "schema": {
+          "const": "megalodon-lab-response-receipt-v1"
+        },
+        "evidence": {
+          "const": "synthetic_only"
+        },
+        "milestone_status": {
+          "const": "HOLD"
+        },
+        "authority": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "host",
+            "firewall",
+            "response_engine",
+            "model",
+            "detector",
+            "installation",
+            "release",
+            "deployment"
+          ],
+          "properties": {
+            "host": {
+              "const": false
+            },
+            "firewall": {
+              "const": false
+            },
+            "response_engine": {
+              "const": false
+            },
+            "model": {
+              "const": false
+            },
+            "detector": {
+              "const": false
+            },
+            "installation": {
+              "const": false
+            },
+            "release": {
+              "const": false
+            },
+            "deployment": {
+              "const": false
+            }
+          }
+        },
+        "scenario_sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "not": {
+            "pattern": "[^a-f0-9]"
+          }
+        },
+        "remaining_gates": {
+          "const": [
+            "predecessor_acceptance",
+            "passive_sensor_lab_proof",
+            "new_owner_lab_authorization",
+            "alert_only_lab_acceptance",
+            "bounded_prevention_lab_acceptance",
+            "exact_candidate_independent_and_owner_disposition"
+          ]
+        },
+        "process_running": {
+          "type": "boolean"
+        },
+        "intent_states": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]",
+            "minLength": 1,
+            "maxLength": 48,
+            "not": {
+              "pattern": "[^a-z0-9-]"
+            }
+          },
+          "additionalProperties": {
+            "enum": [
+              "not_submitted",
+              "pending",
+              "active",
+              "expired",
+              "withdrawn",
+              "missing",
+              "not_applied",
+              "needs_review",
+              "refused"
+            ]
+          }
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "target",
+                  "owner",
+                  "intent_id",
+                  "intent_sha256",
+                  "expires_at"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "format": "ipv4",
+                    "maxLength": 15,
+                    "pattern": "^(192\\.0\\.2|198\\.51\\.100|203\\.0\\.113)\\.(0|[1-9][0-9]{0,2})$"
+                  },
+                  "owner": {
+                    "const": "mock"
+                  },
+                  "intent_id": {
+                    "type": "string",
+                    "pattern": "^[a-z]",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "not": {
+                      "pattern": "[^a-z0-9-]"
+                    }
+                  },
+                  "intent_sha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64,
+                    "not": {
+                      "pattern": "[^a-f0-9]"
+                    }
+                  },
+                  "expires_at": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "target",
+                  "owner",
+                  "intent_id",
+                  "intent_sha256",
+                  "expires_at"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "format": "ipv4",
+                    "maxLength": 15,
+                    "pattern": "^(192\\.0\\.2|198\\.51\\.100|203\\.0\\.113)\\.(0|[1-9][0-9]{0,2})$"
+                  },
+                  "owner": {
+                    "const": "foreign"
+                  },
+                  "intent_id": {
+                    "type": "null"
+                  },
+                  "intent_sha256": {
+                    "type": "null"
+                  },
+                  "expires_at": {
+                    "type": "null"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "journal": {
+          "type": "array",
+          "maxItems": 2048,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sequence",
+              "at",
+              "intent_id",
+              "intent_sha256",
+              "state"
+            ],
+            "properties": {
+              "sequence": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "intent_id": {
+                "type": "string",
+                "pattern": "^[a-z]",
+                "minLength": 1,
+                "maxLength": 48,
+                "not": {
+                  "pattern": "[^a-z0-9-]"
+                }
+              },
+              "intent_sha256": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64,
+                "not": {
+                  "pattern": "[^a-f0-9]"
+                }
+              },
+              "state": {
+                "enum": [
+                  "not_submitted",
+                  "pending",
+                  "active",
+                  "expired",
+                  "withdrawn",
+                  "missing",
+                  "not_applied",
+                  "needs_review",
+                  "refused"
+                ]
+              }
+            }
+          }
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sequence",
+              "at",
+              "intent_id",
+              "code"
+            ],
+            "properties": {
+              "sequence": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "intent_id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z]",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "not": {
+                      "pattern": "[^a-z0-9-]"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "code": {
+                "enum": [
+                  "expired",
+                  "recovered_existing_rule",
+                  "ownership_conflict",
+                  "expired_without_rule",
+                  "missing_rule_not_reapplied",
+                  "mock_restart",
+                  "mock_process_stopped",
+                  "fixture_remove_rule",
+                  "fixture_replace_rule",
+                  "reconciled",
+                  "already_active",
+                  "replay_refused",
+                  "not_yet_valid",
+                  "expired_before_submit",
+                  "target_in_use",
+                  "intent_recorded",
+                  "mock_crash_before_apply",
+                  "mock_crash_after_apply",
+                  "mock_applied",
+                  "operator_withdrawn",
+                  "withdrawal_not_applicable"
+                ]
+              }
+            }
+          }
+        },
+        "mock_backend_calls": {
+          "type": "array",
+          "maxItems": 2048,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "operation",
+              "intent_id",
+              "target"
+            ],
+            "properties": {
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "operation": {
+                "enum": [
+                  "mock_add",
+                  "mock_remove",
+                  "mock_timeout"
+                ]
+              },
+              "intent_id": {
+                "type": "string",
+                "pattern": "^[a-z]",
+                "minLength": 1,
+                "maxLength": 48,
+                "not": {
+                  "pattern": "[^a-z0-9-]"
+                }
+              },
+              "target": {
+                "type": "string",
+                "format": "ipv4",
+                "maxLength": 15,
+                "pattern": "^(192\\.0\\.2|198\\.51\\.100|203\\.0\\.113)\\.(0|[1-9][0-9]{0,2})$"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "evidence",
+        "milestone_status",
+        "authority",
+        "refusal"
+      ],
+      "properties": {
+        "schema": {
+          "const": "megalodon-lab-response-receipt-v1"
+        },
+        "evidence": {
+          "const": "synthetic_only"
+        },
+        "milestone_status": {
+          "const": "HOLD"
+        },
+        "authority": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "host",
+            "firewall",
+            "response_engine",
+            "model",
+            "detector",
+            "installation",
+            "release",
+            "deployment"
+          ],
+          "properties": {
+            "host": {
+              "const": false
+            },
+            "firewall": {
+              "const": false
+            },
+            "response_engine": {
+              "const": false
+            },
+            "model": {
+              "const": false
+            },
+            "detector": {
+              "const": false
+            },
+            "installation": {
+              "const": false
+            },
+            "release": {
+              "const": false
+            },
+            "deployment": {
+              "const": false
+            }
+          }
+        },
+        "refusal": {
+          "enum": [
+            "LAB_INVALID_SCENARIO",
+            "LAB_INPUT_LIMIT",
+            "LAB_DOCUMENTATION_TARGET_REQUIRED",
+            "LAB_OPERATOR_SCENARIO_REQUIRED",
+            "LAB_MOCK_ACTION_REQUIRED",
+            "LAB_EXPIRY_INVALID",
+            "LAB_CLOCK_ROLLBACK"
+          ]
+        }
+      }
+    }
+  ]
+}

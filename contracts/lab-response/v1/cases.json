@@ -1,0 +1,79 @@
+[
+  {
+    "file": "expiry.json",
+    "intent_states": {
+      "operator-one": "expired"
+    },
+    "calls": [
+      "mock_add",
+      "mock_timeout"
+    ],
+    "remaining_rules": 0
+  },
+  {
+    "file": "withdraw.json",
+    "intent_states": {
+      "operator-one": "withdrawn"
+    },
+    "calls": [
+      "mock_add",
+      "mock_remove"
+    ],
+    "remaining_rules": 0
+  },
+  {
+    "file": "restart-before-apply.json",
+    "intent_states": {
+      "operator-one": "not_applied"
+    },
+    "calls": [],
+    "remaining_rules": 0
+  },
+  {
+    "file": "restart-after-apply.json",
+    "intent_states": {
+      "operator-one": "expired"
+    },
+    "calls": [
+      "mock_add",
+      "mock_timeout"
+    ],
+    "remaining_rules": 0
+  },
+  {
+    "file": "ownership-conflict.json",
+    "intent_states": {
+      "operator-one": "needs_review"
+    },
+    "calls": [
+      "mock_add"
+    ],
+    "remaining_rules": 1
+  },
+  {
+    "file": "foreign-rule.json",
+    "intent_states": {
+      "operator-one": "refused"
+    },
+    "calls": [],
+    "remaining_rules": 1
+  },
+  {
+    "file": "missing-rule.json",
+    "intent_states": {
+      "operator-one": "missing"
+    },
+    "calls": [
+      "mock_add"
+    ],
+    "remaining_rules": 0
+  },
+  {
+    "file": "clock-rollback.json",
+    "refusal": "LAB_CLOCK_ROLLBACK"
+  },
+  {
+    "file": "detector-intent.json",
+    "refusal": "LAB_OPERATOR_SCENARIO_REQUIRED"
+  }
+]

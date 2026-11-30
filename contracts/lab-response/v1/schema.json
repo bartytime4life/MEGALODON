@@ -1,0 +1,186 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "intents",
+    "steps",
+    "initial_foreign_targets"
+  ],
+  "properties": {
+    "schema": {
+      "const": "megalodon-lab-response-scenario-v1"
+    },
+    "intents": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "intent_id",
+          "origin",
+          "action",
+          "target",
+          "created_at",
+          "expires_at",
+          "reason"
+        ],
+        "properties": {
+          "intent_id": {
+            "type": "string",
+            "pattern": "^[a-z]",
+            "minLength": 1,
+            "maxLength": 48,
+            "not": {
+              "pattern": "[^a-z0-9-]"
+            }
+          },
+          "origin": {
+            "const": "operator"
+          },
+          "action": {
+            "const": "mock_block_address"
+          },
+          "target": {
+            "type": "string",
+            "format": "ipv4",
+            "maxLength": 15,
+            "pattern": "^(192\\.0\\.2|198\\.51\\.100|203\\.0\\.113)\\.(0|[1-9][0-9]{0,2})$"
+          },
+          "created_at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "not": {
+              "pattern": "[^ -~]"
+            }
+          }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operation",
+              "at",
+              "intent_id"
+            ],
+            "properties": {
+              "operation": {
+                "enum": [
+                  "submit"
+                ]
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "intent_id": {
+                "type": "string",
+                "pattern": "^[a-z]",
+                "minLength": 1,
+                "maxLength": 48,
+                "not": {
+                  "pattern": "[^a-z0-9-]"
+                }
+              },
+              "fault": {
+                "enum": [
+                  "before_apply",
+                  "after_apply"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operation",
+              "at",
+              "intent_id"
+            ],
+            "properties": {
+              "operation": {
+                "enum": [
+                  "withdraw",
+                  "remove_rule",
+                  "replace_rule"
+                ]
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "intent_id": {
+                "type": "string",
+                "pattern": "^[a-z]",
+                "minLength": 1,
+                "maxLength": 48,
+                "not": {
+                  "pattern": "[^a-z0-9-]"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operation",
+              "at"
+            ],
+            "properties": {
+              "operation": {
+                "enum": [
+                  "reconcile",
+                  "crash",
+                  "restart"
+                ]
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              }
+            }
+          }
+        ]
+      }
+    },
+    "initial_foreign_targets": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "ipv4",
+        "maxLength": 15,
+        "pattern": "^(192\\.0\\.2|198\\.51\\.100|203\\.0\\.113)\\.(0|[1-9][0-9]{0,2})$"
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://megalodon.invalid/contracts/lab-response/v1/schema.json",
+  "title": "Synthetic M06 response scenario, never operational authority"
+}
