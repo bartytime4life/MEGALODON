@@ -46,7 +46,9 @@ runs one of these checks before its baseline exists.
 The units run `megalodon` where it is installed and on `PATH`. Otherwise they run the Python that ran `schedule`, as
 `python3 -m megalodon`. From a source checkout that is not installed, they name the checkout too
 (`/usr/bin/env PYTHONPATH=/path/to/MEGALODON /usr/bin/python3 -m megalodon …`): a timer starts in another folder, where
-the checkout could not be imported otherwise. Run `schedule` with the Python you want the timers to use, 3.11 or newer
+the checkout could not be imported otherwise. They name it as well where `schedule` found it through a `PYTHONPATH`
+it was given (`sudo /usr/bin/env PYTHONPATH=… /usr/bin/python3 -m megalodon schedule …`), since neither systemd nor
+cron passes that variable on to a timer. Run `schedule` with the Python you want the timers to use, 3.11 or newer
 (`/usr/bin/python3 -m megalodon schedule plan` from the checkout), and keep the checkout where it is. The setup
 steps and the next command that `plan` prints use the same program.
 
