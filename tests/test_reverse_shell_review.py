@@ -1,7 +1,6 @@
 """Reverse-shell shapes in the process network review, over synthetic /proc trees."""
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 

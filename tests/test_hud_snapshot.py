@@ -1,7 +1,6 @@
 """Exercise the real read-only export and browser import contract together."""
 from datetime import datetime, timezone
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import pytest

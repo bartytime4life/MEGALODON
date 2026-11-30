@@ -3,13 +3,11 @@ from __future__ import annotations
 
 import errno
 import ipaddress
-import json
 import os
 import socket
 import struct
 import subprocess
 import sys
-import threading
 import time
 
 import pytest

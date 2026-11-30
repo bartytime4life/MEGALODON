@@ -8,8 +8,8 @@ import time
 
 import pytest
 
-from megalodon.file_inspection import FileInspection, InspectionBusy, normalize_die, normalize_lief
-from megalodon.file_inspection_contract import (MAX_INPUT, MAX_OUTPUT, report, validate_report, decode)
+from megalodon.file_inspection import FileInspection, InspectionBusy, normalize_die
+from megalodon.file_inspection_contract import (MAX_INPUT, MAX_OUTPUT, report, validate_report)
 from megalodon import file_inspection_sandbox as sandbox
 
 

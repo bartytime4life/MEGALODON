@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 
-from megalodon import evidence, fleet
+from megalodon import evidence
 from megalodon import evidence_shipping as shipping
 from test_evidence_shipping import Machine, unseal
 from test_fleet import collector, machine  # noqa: F401

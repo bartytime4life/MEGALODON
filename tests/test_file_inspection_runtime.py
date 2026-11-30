@@ -1,12 +1,9 @@
 """Private runtime identity, fixed install recipe and extraction admission."""
 import io
-import json
 import os
 from pathlib import Path
-import stat
 import tarfile
 from types import SimpleNamespace
-import zipfile
 
 import pytest
 

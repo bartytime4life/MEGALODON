@@ -8,7 +8,7 @@ import pytest
 
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
 from megalodon.dashboard_host_telemetry import (
-    HOST_TELEMETRY_HTML, HOST_TELEMETRY_CSS, HOST_TELEMETRY_JS,
+    HOST_TELEMETRY_CSS, HOST_TELEMETRY_JS,
 )
 
 

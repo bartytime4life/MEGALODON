@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
-from megalodon.dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_JS
+from megalodon.dashboard_support_config import SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_JS
 from megalodon.dashboard_settings import SETTINGS_JS
 
 

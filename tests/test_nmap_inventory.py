@@ -3,7 +3,6 @@ import json
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 from megalodon.nmap_inventory import MAX_BYTES, summarize_report

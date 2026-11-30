@@ -3,7 +3,6 @@
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
-import os
 from pathlib import Path
 import sys
 from threading import Thread

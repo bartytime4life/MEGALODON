@@ -2,7 +2,6 @@
 from dataclasses import replace
 import json
 from threading import Event
-from types import SimpleNamespace
 import sys
 
 import pytest

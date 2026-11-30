@@ -1,6 +1,5 @@
 """Selected-mode replay refuses before preflight; no native tool runs."""
 import importlib.util
-import json
 from pathlib import Path
 import sys
 import unittest

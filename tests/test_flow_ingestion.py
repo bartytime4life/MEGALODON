@@ -1,9 +1,6 @@
 """Sensor provenance, transactional admission and honest cumulative live views."""
 from copy import deepcopy
-from datetime import datetime, timezone
 import json
-import os
-from types import SimpleNamespace
 import time
 
 import pytest

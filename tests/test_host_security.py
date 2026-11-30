@@ -281,7 +281,6 @@ def test_aide_baseline_refusal_precedes_any_program(manager):
 
 
 def test_baseline_and_changed_check_preserve_initial_database(manager,monkeypatch):
-    from megalodon import host_security as module
     real_is_file=Path.is_file;real_stat=Path.stat
     def file_exists(p):return True if str(p)=='/usr/sbin/aide' else real_is_file(p)
     from types import SimpleNamespace

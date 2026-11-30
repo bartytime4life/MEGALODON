@@ -21,9 +21,8 @@ value in a command is shell-quoted, and the HTML page escapes everything.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import html
-import json
 import os
 from pathlib import Path
 import re

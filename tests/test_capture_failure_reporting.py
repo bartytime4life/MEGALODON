@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import builtins
 from contextlib import ExitStack
-from datetime import datetime, timezone
+from datetime import datetime
 import sys
 from types import ModuleType, SimpleNamespace
 import traceback

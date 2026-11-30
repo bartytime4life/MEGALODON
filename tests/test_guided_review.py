@@ -8,7 +8,6 @@ import sys
 import pytest
 
 from megalodon import guided_review as gr
-from megalodon import results
 from test_security_report import AT, NOW, build, home, keep  # noqa: F401
 
 

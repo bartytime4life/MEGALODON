@@ -1,11 +1,9 @@
 """The ancestry, egress and credential watches answer each finding at once: the process is paused while it runs."""
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import time
-from types import SimpleNamespace
 
 import pytest
 

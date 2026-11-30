@@ -10,18 +10,15 @@ import tempfile
 import pytest
 
 from megalodon import rule_catalog
-from megalodon.config import BlockingSettings, Settings, load_settings
 from megalodon.detector_registry import RULE_IDS
 from megalodon.models import PacketEvent
-from megalodon.service import MegalodonService
-from megalodon.storage import Store
 from megalodon.threat_detector import (
     AUTH_SERVICES, ThreatDetectionSettings, ThreatDetector, is_internal, is_public,
     registry_document,
 )
 from megalodon.validation import ValidationError
 from megalodon.watchlist import (
-    Watchlist, load_watchlist, parse_indicator, parse_lines, render, stix_indicators,
+    Watchlist, load_watchlist, parse_lines, render, stix_indicators,
     write_private,
 )
 
@@ -203,7 +200,7 @@ def test_beaconing_rejects_jitter_retransmits_and_internal_peers():
         retry.analyze(syn(LAN_A, PUBLIC, 443, base))
         # SYN retransmits 1 s and 3 s later collapse into the same contact.
         retry.analyze(syn(LAN_A, PUBLIC, 443, base + timedelta(seconds=1)))
-        last = retry.analyze(syn(LAN_A, PUBLIC, 443, base + timedelta(seconds=3)))
+        retry.analyze(syn(LAN_A, PUBLIC, 443, base + timedelta(seconds=3)))
     assert max(len(item) for item in retry.beacon.values()) == 9
     internal = ThreatDetector()
     for i in range(20):

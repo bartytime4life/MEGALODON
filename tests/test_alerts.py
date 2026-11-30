@@ -14,7 +14,7 @@ import pytest
 
 from megalodon import alerts
 from megalodon.alerts import (AlertConfigError, AlertDestination, AlertDispatcher, AlertSettings, Channel,
-                              check_url, parse_settings, read_secret, record, syslog_message, webhook_request)
+                              check_url, read_secret, record, syslog_message, webhook_request)
 from megalodon.config import Settings, load_settings
 from megalodon.models import DetectionResult, PacketEvent
 from megalodon.service import MegalodonService

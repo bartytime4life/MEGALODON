@@ -536,7 +536,6 @@ class ThreatDetector:
 
     # ---------------------------------------------------------------- rules
     def _decoy(self, event, src, dst, now, journal, touched):
-        settings = self.settings
         if dst in self._decoy_addresses and src != dst:
             kind, decoy = "address", dst
         elif (event.dst_port in self._decoy_ports and src not in self._decoy_addresses

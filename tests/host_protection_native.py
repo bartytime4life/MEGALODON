@@ -67,7 +67,6 @@ def exchange(address, port, udp=False, source_port=None, source_address=None):
 def peer():
     print('ready', flush=True)
     kept = None
-    servers = []
     for raw in sys.stdin:
         command = json.loads(raw)
         if command['action'] == 'init':
@@ -75,8 +74,8 @@ def peer():
             ip('addr', 'add', '198.18.0.2/24', 'dev', 'mg-peer')
             ip('-6', 'addr', 'add', 'fd42::2/64', 'dev', 'mg-peer', 'nodad')
             ip('link', 'set', 'mg-peer', 'up')
-            servers = [echo_server(socket.AF_INET, 18083, '198.18.0.2'),
-                       echo_server(socket.AF_INET6, 18083, 'fd42::2')]
+            echo_server(socket.AF_INET, 18083, '198.18.0.2')
+            echo_server(socket.AF_INET6, 18083, 'fd42::2')
             answer = True
         elif command['action'] == 'keep':
             kept = socket.create_connection(('198.18.0.1', 18080), timeout=.5)

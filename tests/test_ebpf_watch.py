@@ -1,11 +1,8 @@
 """eBPF check: new, changed, hidden and dropped-tool programs, with a stand-in kernel and a live socket filter."""
 from __future__ import annotations
 
-import ctypes
 import json
 import os
-from pathlib import Path
-import struct
 import subprocess
 import sys
 

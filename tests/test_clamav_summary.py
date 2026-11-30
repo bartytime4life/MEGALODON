@@ -1,7 +1,6 @@
 """Completed synthetic clamscan reports; no scanner launched."""
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -78,7 +77,6 @@ def test_cli_does_not_echo_private_report_on_failure():
 def test_shared_hud_and_browser_accept_export():
     from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS, DASHBOARD_CSS
     assert CLAMAV_HTML in INDEX_HTML and CLAMAV_JS in DASHBOARD_JS and CLAMAV_CSS in DASHBOARD_CSS
-    root = Path(__file__).resolve().parents[1]
     node = shutil.which('node')
     if node:
         js = CLAMAV_JS + '\nconst fs=require("node:fs");console.log(JSON.stringify(validateClamavSummary(fs.readFileSync(0,"utf8"))));'

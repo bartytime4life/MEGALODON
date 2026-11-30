@@ -4,7 +4,6 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import shutil
 import ssl
 import struct
 import subprocess
