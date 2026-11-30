@@ -29,7 +29,9 @@ sudo megalodon schedule remove --yes
   the alert settings in the home of the user it runs as
   (`~/.config/megalodon/settings.toml`, `/root/…` with `sudo`): the file is
   missing, does not parse, or names a destination whose secret file cannot be
-  read. A watch reads them as it starts and stops if it cannot, so systemd
+  read, or a [desktop destination](off-machine-alerts.md#desktop-pop-ups) that
+  cannot be used (no `notify-send`, or root's settings naming no desktop
+  user). A watch reads them as it starts and stops if it cannot, so systemd
   would restart it every ten seconds; a timed check reads them on its first
   finding, and fails on it. Write them as [off-machine alerts](off-machine-alerts.md)
   says, or, for no alerts, an empty file:

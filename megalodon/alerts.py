@@ -1,4 +1,4 @@
-"""Opt-in off-machine alerts for committed findings: webhooks and syslog.
+"""Opt-in alerts for committed findings: webhooks, syslog and the local desktop.
 
 Findings are forwarded only after their audit bundle is saved, from background
 threads, so delivery never delays or fails packet processing. Each destination
@@ -8,6 +8,11 @@ files and never logged. Payloads carry rule, severity, time and (by default)
 the two addresses; the finding message, which can name a domain, is sent only
 with ``detail = "full"``. An alert is a notice, not evidence and not authority:
 the saved finding in the local store stays the record.
+
+A desktop destination shows a pop-up in one user's own desktop session through
+``notify-send``: only the rule, its severity and the sensor's name, never the
+message or addresses. Run as root, it names that user and the helper runs as
+them, with no other groups, on their own session bus.
 """
 from __future__ import annotations
 
@@ -19,9 +24,12 @@ import ipaddress
 import json
 import logging
 import os
+import pwd
 import re
 import socket
 import stat
+import subprocess
+import sys
 from threading import Condition, Lock, Thread
 import time
 import urllib.error
@@ -33,7 +41,7 @@ from . import rule_catalog
 SCHEMA = 'megalodon-alert-v1'
 SEVERITIES = ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')
 DETAILS = ('minimal', 'standard', 'full')
-KINDS = ('webhook', 'syslog')
+KINDS = ('webhook', 'syslog', 'desktop')
 FORMATS = ('json', 'slack', 'discord', 'ntfy')
 PROTOCOLS = ('udp', 'tcp')
 FACILITIES = {f'local{i}': 16 + i for i in range(8)} | {'user': 1, 'daemon': 3, 'auth': 4, 'security': 4}
@@ -48,12 +56,26 @@ SYSLOG_PRIORITY = {'CRITICAL': 2, 'HIGH': 3, 'MEDIUM': 4, 'LOW': 5}
 NTFY_PRIORITY = {'CRITICAL': '5', 'HIGH': '4', 'MEDIUM': '3', 'LOW': '2'}
 # 32473 is the IANA example enterprise number (RFC 5612), used for structured data.
 SD_ID = 'megalodon@32473'
+# A fixed helper, never one found on PATH or named in settings; a fixed runtime folder per user.
+NOTIFY_SEND = '/usr/bin/notify-send'
+RUN_USER = '/run/user'
+USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
+RULE = re.compile(r'[A-Z][A-Z0-9_]{0,63}')
+PROBE_MESSAGE = 'MEGALODON alert test. No finding occurred.'
 
 log = logging.getLogger('megalodon.alerts')
 
 
 class AlertConfigError(ValueError):
     pass
+
+
+class NoDesktopSession(OSError):
+    """The desktop user has no session bus now: logged out, or never logged in since boot."""
+
+
+class DesktopHelperFailed(OSError):
+    """notify-send ran and did not succeed, or did not finish in time."""
 
 
 @dataclass(frozen=True)
@@ -67,13 +89,19 @@ class AlertDestination:
     port: int = 514
     protocol: str = 'udp'
     facility: str = 'local0'
+    user: str = ''      # desktop only: whose session shows it; required when run as root
 
     def __post_init__(self):
         if type(self.name) is not str or not NAME.fullmatch(self.name):
             raise AlertConfigError('alert destination names use a-z, 0-9, dash or underscore (max 32)')
         if self.kind not in KINDS:
-            raise AlertConfigError(f'alert destination {self.name}: kind must be webhook or syslog')
-        if self.kind == 'webhook':
+            raise AlertConfigError(f'alert destination {self.name}: kind must be webhook, syslog or desktop')
+        if self.kind != 'desktop' and self.user:
+            raise AlertConfigError(f'alert destination {self.name}: user is a desktop setting')
+        if self.kind == 'desktop':
+            if self.user and not USER.fullmatch(self.user):
+                raise AlertConfigError(f'alert destination {self.name}: user must be a login name')
+        elif self.kind == 'webhook':
             if self.format not in FORMATS:
                 raise AlertConfigError(f'alert destination {self.name}: format must be one of {", ".join(FORMATS)}')
             if type(self.url_file) is not str or not self.url_file:
@@ -141,6 +169,9 @@ def parse_settings(raw):
             # not left to fail as a TypeError further on.
             if type(value) is not (int if key == 'port' else str):
                 raise AlertConfigError(f'alerts.destination.{key} has the wrong type')
+        if item.get('kind') == 'desktop' and set(item) - {'name', 'kind', 'user'}:
+            raise AlertConfigError('a desktop alert destination takes only name, kind and user, not '
+                                   + ', '.join(sorted(set(item) - {'name', 'kind', 'user'})))
         destinations.append(AlertDestination(**item))
     enabled = raw.get('enabled', False)
     if type(enabled) is not bool:
@@ -316,15 +347,97 @@ def send_syslog(destination, message, timeout=TIMEOUT_SECONDS):
     raise error or OSError('no address')
 
 
+def desktop_target(destination, euid=None):
+    """(uid, gid, switch) of the one session a desktop destination shows in, checked as the channel starts:
+    a job given --alert then refuses at once, as for a missing webhook secret file, not on its first finding.
+    Run as root, the destination names its user and the helper runs as them; otherwise it is the caller's own."""
+    name = destination.name
+    if sys.platform != 'linux':
+        raise AlertConfigError(f'alert destination {name}: desktop alerts need Linux')
+    try:
+        info = os.stat(NOTIFY_SEND)
+    except OSError:
+        info = None
+    if info is None or not stat.S_ISREG(info.st_mode) or not os.access(NOTIFY_SEND, os.X_OK):
+        raise AlertConfigError(f'alert destination {name}: desktop alerts need {NOTIFY_SEND} (package libnotify-bin)')
+    euid = os.geteuid() if euid is None else euid
+    if euid == 0:
+        if not destination.user:
+            raise AlertConfigError(f'alert destination {name}: as root, a desktop destination names the user whose '
+                                   'desktop shows it (user = "login name")')
+        try:
+            entry = pwd.getpwnam(destination.user)
+        except KeyError:
+            raise AlertConfigError(f'alert destination {name}: there is no user {destination.user}') from None
+        if entry.pw_uid == 0:
+            raise AlertConfigError(f'alert destination {name}: the desktop user cannot be root')
+        return entry.pw_uid, entry.pw_gid, True
+    if destination.user:
+        try:
+            own = pwd.getpwuid(euid).pw_name
+        except KeyError:
+            own = None
+        if destination.user != own:
+            raise AlertConfigError(f'alert destination {name}: only root can show alerts on another user\'s desktop')
+    return euid, os.getegid(), False
+
+
+def desktop_notice(value, probe=False):
+    """(title, body, urgency) of a desktop alert: the rule, its severity and the sensor's name, each from a closed
+    set or checked to be a plain label. Never the message, addresses or other text a finding carries, which a
+    desktop could show to anyone at the screen and keep in its notification history."""
+    if probe:
+        return 'MEGALODON alert test', 'A test from MEGALODON alerts test. No finding occurred.', 'low'
+    severity = value['severity'] if value['severity'] in SEVERITIES else 'HIGH'
+    rule = value['rule_id'] if isinstance(value['rule_id'], str) and RULE.fullmatch(value['rule_id']) else 'FINDING'
+    sensor = value['sensor'] if isinstance(value['sensor'], str) and HOST.fullmatch(value['sensor']) else 'this computer'
+    body = f'A new {severity} finding on {sensor}. Open MEGALODON (the HUD, or timeline list) to review it.'
+    suppressed = value.get('suppressed_before')
+    if type(suppressed) is int and suppressed > 0:
+        body += f' {suppressed} earlier findings were not shown (rate limit or full queue).'
+    return f'MEGALODON {severity} {rule}', body, 'critical' if severity == 'CRITICAL' else 'normal'
+
+
+def send_desktop(target, notice, *, runner=None, timeout=TIMEOUT_SECONDS):
+    """Show one notice on the user's own session bus, through the fixed helper with a fixed environment."""
+    uid, gid, switch = target
+    runtime = f'{RUN_USER}/{uid}'
+    bus = f'{runtime}/bus'
+    try:
+        info = os.lstat(bus)
+    except OSError:
+        info = None
+    # Their own bus: a socket the user owns, not a link or a file another account placed there.
+    if info is None or not stat.S_ISSOCK(info.st_mode) or info.st_uid != uid:
+        raise NoDesktopSession('the desktop user has no session bus now')
+    title, body, urgency = notice
+    argv = [NOTIFY_SEND, '--app-name=MEGALODON', f'--urgency={urgency}', '--expire-time=10000', '--', title, body]
+    env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'XDG_RUNTIME_DIR': runtime,
+           'DBUS_SESSION_BUS_ADDRESS': f'unix:path={bus}'}
+    # As root: the helper runs as the desktop user alone, with none of root's groups.
+    switched = dict(user=uid, group=gid, extra_groups=[]) if switch else {}
+    try:
+        result = (runner or subprocess.run)(argv, env=env, cwd='/', stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, close_fds=True, timeout=timeout, check=False, **switched)
+    except subprocess.TimeoutExpired:
+        raise DesktopHelperFailed('notify-send did not finish in time') from None
+    except subprocess.SubprocessError:
+        raise DesktopHelperFailed('notify-send could not be run') from None
+    if result.returncode != 0:
+        raise DesktopHelperFailed(f'notify-send exited {result.returncode}')
+
+
 class Channel:
     """One destination: its bounded queue, rate limit, retries and counters."""
 
     def __init__(self, destination, settings, *, transport=None, clock=time.monotonic, sleep=time.sleep):
         self.destination, self.settings = destination, settings
-        self.url = self.token = None
+        self.url = self.token = self.target = None
         if destination.kind == 'webhook':
             self.url = check_url(read_secret(destination.url_file), destination.name)
             self.token = read_secret(destination.token_file) if destination.token_file else None
+        elif destination.kind == 'desktop':
+            self.target = desktop_target(destination)
         self.transport = transport or self._send
         self.clock, self.sleep = clock, sleep
         self.queue = deque()
@@ -339,6 +452,8 @@ class Channel:
         if self.destination.kind == 'webhook':
             body, headers = webhook_request(self.destination, self.url, self.token, value)
             post(self.url, body, headers)
+        elif self.destination.kind == 'desktop':
+            send_desktop(self.target, desktop_notice(value, value.get('test') is True))
         else:
             send_syslog(self.destination, syslog_message(self.destination, value))
 
@@ -376,11 +491,14 @@ class Channel:
                 else:
                     self.stats[name] += amount
 
-    def deliver(self, detection):
-        """Send one finding now, with retries; True when the destination accepted it."""
+    def deliver(self, detection, *, test=False):
+        """Send one finding now, with retries; True when the destination accepted it. test marks the probe of
+        `alerts test` only, never a finding: a desktop shows it as a test."""
         with self.condition:
             reported = self.suppressed
         value = record(detection, self.settings.detail, self.settings.sensor_name, reported)
+        if test is True and self.destination.kind == 'desktop':
+            value['test'] = True    # said so on the screen; the other kinds keep their payloads
         for delay in RETRY_DELAYS:
             if delay:
                 self.sleep(delay)
@@ -477,7 +595,7 @@ def test_destinations(settings, *, transport=None, now=None):
     """Send one synthetic LOW finding to every destination synchronously."""
     from .models import DetectionResult
     probe = DetectionResult(now or datetime.now(timezone.utc), 'IOC_MATCH', 'LOW', '192.0.2.10', '198.51.100.20',
-                            'MEGALODON alert test. No finding occurred.')
+                            PROBE_MESSAGE)
     results = {}
     for destination in settings.destinations:
         try:
@@ -485,6 +603,6 @@ def test_destinations(settings, *, transport=None, now=None):
         except AlertConfigError as exc:
             results[destination.name] = dict(ok=False, error=str(exc))
             continue
-        ok = channel.deliver(probe)
+        ok = channel.deliver(probe, test=True)
         results[destination.name] = dict(ok=ok, error=None if ok else channel.stats['last_error'])
     return results
