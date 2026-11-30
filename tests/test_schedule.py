@@ -459,3 +459,17 @@ def test_an_install_over_earlier_baselines_says_to_accept_its_units(home, tmp_pa
     program = "/usr/bin/env PYTHONPATH=/home/owner/MEGALODON /usr/bin/python3 -m megalodon"
     assert result["next"] == [f"run `{program} persistence accept` so the persistence check records these units",
                               f"run `{program} tamper accept` so the tamper check records these units"]
+
+
+def test_install_restarts_the_watches_that_run_all_the_time(home, tmp_path):
+    """A watch already running keeps the settings of the unit it was started from: install restarts it, and only
+    starts the timers, whose services read their unit when they next run."""
+    baselines(home, "listeners.json", "devices.json")
+    systemctl = Systemctl()
+    result = sc.install(system=False, only=["listeners", "devices", "rootkit"], directory=tmp_path / "units",
+                        launcher=["/x/megalodon"], runner=systemctl)
+    assert result["ok"]
+    assert systemctl.calls[-3:] == [
+        (False, ("enable", "megalodon-listeners.service", "megalodon-devices.service", "megalodon-rootkit.timer")),
+        (False, ("start", "megalodon-rootkit.timer")),
+        (False, ("restart", "megalodon-listeners.service", "megalodon-devices.service"))]

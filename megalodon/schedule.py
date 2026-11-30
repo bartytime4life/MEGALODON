@@ -374,7 +374,14 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
         for job in missing:
             if job.name == name:
                 take(job)
-    results.append(runner(system, 'start', *enabled))
+    # A timer's service reads its new unit when the timer next starts it. A watch that runs all the time is restarted
+    # (started, if it was not running), so that it runs as its unit now says, not as the one it was started from.
+    timers = [name for name in enabled if name.endswith('.timer')]
+    watches = [name for name in enabled if name.endswith('.service')]
+    if timers:
+        results.append(runner(system, 'start', *timers))
+    if watches:
+        results.append(runner(system, 'restart', *watches))
     failed = [r for r in results if r.returncode != 0]
     after = []
     program = ' '.join(shlex.quote(part) for part in launcher)
