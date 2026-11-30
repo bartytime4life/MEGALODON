@@ -50,6 +50,10 @@ OBSERVATION_SCHEMA = 'megalodon-observation-v1'
 DEFAULT_STATE = '~/.local/state/megalodon/response-state.json'
 # How often a pass runs each slow check, in minutes, as its own timer does (`megalodon schedule`): every pass would
 # read hundreds of thousands of files every five minutes. 0 runs it on every pass.
+# Programs whose process-review flags were reviewed and allowed, each pinned to the program file's SHA-256.
+PROCESS_ALLOW = '~/.config/megalodon/process-allow.json'
+PROCESS_ALLOW_SCHEMA = 'megalodon-process-allow-v1'
+MAX_HASHED_PROGRAM = 1 << 30                 # bytes; a larger program is never allowed
 SOURCE_MINUTES = {'binaries_manifest': 1440, 'secrets_manifest': 1440, 'hardening_manifest': 60,
                   'packages_manifest': 60, 'rootkit_check': 60}
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
@@ -154,6 +158,9 @@ quarantine_roots = ["/tmp/", "/var/tmp/", "/dev/shm/", "/home/", "/root/", "/srv
 # The network audit store; use an absolute path when running from a timer. "" turns a source off.
 audit_db = "data/megalodon.db"
 process_review = true
+# Programs whose process-review flags you reviewed and allowed (`megalodon respond allow`), each only while the
+# program file is the one you allowed. "" allows none.
+process_allow_file = "~/.config/megalodon/process-allow.json"
 # Every process's memory for code that lives only there (`megalodon memory sweep`). Off here: programs that run from
 # memory on purpose would be reported on every pass. Turn it on with memory_sweep = true.
 memory_sweep = false
@@ -664,7 +671,7 @@ def _parse_policy(data, path):
     if any(not r.startswith('/') for r in roots):
         raise ResponseError('quarantine_roots must be absolute folders')
     sources = table.get('sources', {})
-    allowed = {'audit_db', 'process_review', 'ancestry_allow_file', 'rootkit_check', 'rootkit_ports',
+    allowed = {'audit_db', 'process_review', 'process_allow_file', 'ancestry_allow_file', 'rootkit_check', 'rootkit_ports',
                'listeners_manifest', 'persistence_manifest', 'binaries_manifest', 'logwatch_manifest',
                'devices_manifest', 'webroot_manifest', 'tamper_manifest', 'egress_manifest',
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
@@ -903,14 +910,97 @@ def network_signals(db_path, cursor, now):
     return signals, (rows[-1][0] if rows else cursor)
 
 
-def process_signals(review):
-    signals = []
+def _program_sha256(path):
+    """The SHA-256 of a program file, or None if it can't be read as a regular file of a bounded size."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_HASHED_PROGRAM:
+            return None
+        digest = hashlib.sha256()
+        while chunk := os.read(fd, 1 << 20):
+            digest.update(chunk)
+        return digest.hexdigest()
+    finally:
+        os.close(fd)
+
+
+def load_process_allow(path=PROCESS_ALLOW):
+    """{(program, flag): sha256} from the allow file; none if it does not exist. Owner-only, like the others."""
+    path = Path(path).expanduser()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise ResponseError(f'{path}: {exc.strerror}') from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise ResponseError(f'{path} must be a regular file owned by you and writable only by you')
+        raw = os.read(fd, 1 << 20)
+    finally:
+        os.close(fd)
+    try:
+        data = json.loads(raw.decode('utf-8'))
+        if data.get('schema') != PROCESS_ALLOW_SCHEMA:
+            raise ValueError
+        entries = {}
+        for item in data['allow']:
+            program, flag, digest = item['program'], item['flag'], item['sha256']
+            if not (isinstance(program, str) and program.startswith('/') and flag in PROCESS_SEVERITY
+                    and isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest)):
+                raise ValueError
+            entries[(program, flag)] = digest
+        return entries
+    except (UnicodeDecodeError, ValueError, KeyError, TypeError, AttributeError):
+        raise ResponseError(f'{path} is not a valid process allow list') from None
+
+
+def allow_process(program, flag, *, path=PROCESS_ALLOW):
+    """After review, allow one process-review flag for one program, as the program file is now: a changed or
+    replaced file is flagged again."""
+    if not program.startswith('/'):
+        raise ResponseError('the program must be an absolute path, as the finding names it')
+    if flag not in PROCESS_SEVERITY:
+        raise ResponseError('the flag must be one of ' + ', '.join(sorted(PROCESS_SEVERITY)))
+    digest = _program_sha256(program)
+    if digest is None:
+        raise ResponseError(f'{program} could not be read as a regular file to pin it')
+    entries = load_process_allow(path)
+    entries[(program, flag)] = digest
+    path = Path(path).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    document = dict(schema=PROCESS_ALLOW_SCHEMA, allow=[dict(program=p, flag=f, sha256=d)
+                                                        for (p, f), d in sorted(entries.items())])
+    _atomic_write(path, json.dumps(document, indent=2, sort_keys=True).encode())
+    return dict(schema=PROCESS_ALLOW_SCHEMA, action='allow', file=str(path), program=program, flag=flag,
+                sha256=digest, entries=len(entries),
+                note='The engine leaves this flag out for this program while the file has this SHA-256. Anything '
+                     'that runs as this program is left out with it.')
+
+
+def process_signals(review, allowed=None, left_out=None):
+    """Signals for the review's flags; a flag `allowed` pins to the program's current file is left out (and listed
+    in `left_out`)."""
+    signals, hashes = [], {}
     for row in review.get('programs', []):
         for flag in row.get('flags', []):
             if flag not in PROCESS_SEVERITY:
                 continue
             remotes = [_host(r) for r in row.get('remotes', [])]
             exe = row.get('executable', '')
+            pinned = (allowed or {}).get((exe, flag))
+            if pinned:
+                if exe not in hashes:
+                    hashes[exe] = _program_sha256(exe)
+                if hashes[exe] == pinned:
+                    if left_out is not None:
+                        left_out.append(f'{flag} {exe}')
+                    continue
             ids = [f'{i}:{exe}' for i in row.get('flag_processes', {}).get(flag, [])] if exe.startswith('/') else []
             signals.append(Signal(
                 f'process:{flag}:{exe}:{",".join(sorted(r for r in remotes if r))}', 'process_review', flag,
@@ -1298,10 +1388,17 @@ def collect(policy, state, now, *, root='/'):
         except (ResponseError, sqlite3.Error, OSError) as exc:
             gaps.append(f'network: {exc}')
     if sources.get('process_review', True):
+        state['allowed'] = []
+        try:
+            allowed = load_process_allow(sources.get('process_allow_file', PROCESS_ALLOW)) \
+                if sources.get('process_allow_file', PROCESS_ALLOW) else {}
+        except ResponseError as exc:
+            allowed = {}                    # an allow list that can't be trusted allows nothing
+            gaps.append(f'process_allow: {exc}')
         try:
             from . import process_network
             review = process_network.review(root, with_pids=True)
-            signals += process_signals(review)
+            signals += process_signals(review, allowed, state['allowed'])
             gaps += [f'process_review: {gap}' for gap in review.get('gaps', [])]
         except (OSError, ValueError, KeyError, TypeError) as exc:
             gaps.append(f'process_review: {exc}')
@@ -1791,7 +1888,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
         _append_ledger(ledger, decisions)
         _append_ledger(observations_path(ledger), observed)
         _atomic_write(Path(state_path).expanduser(), json.dumps(state, sort_keys=True).encode())
-    return _summary(decisions, signals, gaps, policy, dict(deferred=collected.get('deferred', [])))
+    return _summary(decisions, signals, gaps, policy, dict(deferred=collected.get('deferred', []),
+                                                           allowed=collected.get('allowed', [])))
 
 
 def ingest(lines, **options):

@@ -838,6 +838,12 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "watch":
             command.add_argument("--interval", type=_bounded_cli_integer("interval", 30, 86400), default=300,
                                  help="seconds between passes (default 300)")
+    command = respond_sub.add_parser(
+        "allow", help="after review, leave one process-review flag out for one program, while its file is unchanged")
+    command.add_argument("program", help="the program's absolute path, as the finding names it")
+    command.add_argument("--flag", required=True, help="the flag to leave out, such as PIPED_TO_SHELL")
+    command.add_argument("--file", type=Path,
+                         help="allow list (default ~/.config/megalodon/process-allow.json)")
 
     evidence = sub.add_parser(
         "evidence", help="collect a read-only, hashed evidence snapshot of this machine, or verify one")
@@ -3199,7 +3205,9 @@ def _respond(args: argparse.Namespace) -> int:
                     ledger=args.ledger or Path(engine.DEFAULT_LEDGER).expanduser(),
                     state_path=args.state or Path(engine.DEFAULT_STATE).expanduser())
     try:
-        if args.respond_command == "init":
+        if args.respond_command == "allow":
+            result = engine.allow_process(args.program, args.flag, path=args.file or engine.PROCESS_ALLOW)
+        elif args.respond_command == "init":
             result = engine.write_default_policy(args.policy or Path(engine.DEFAULT_POLICY).expanduser(),
                                                  replace=args.replace)
         elif args.respond_command == "report":
