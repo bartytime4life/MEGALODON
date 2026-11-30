@@ -77,7 +77,9 @@ would otherwise go on meanwhile.
    * the network audit store (`audit_db`), reading only detections not seen
      before;
    * the process-and-network review: reverse-shell shapes, and programs
-     running from memory, from a deleted file or from a temporary folder;
+     running from memory, from a deleted file or from a temporary folder.
+     A flag you reviewed and allowed for one program is left out and listed
+     under `allowed` (see below);
    * the [process ancestry](process-ancestry.md) check: services running
      shells or attack tools. Its live `watch` can be piped into `ingest`;
    * the [rootkit cross-checks](rootkit-check.md), without the port test
@@ -114,6 +116,29 @@ would otherwise go on meanwhile.
 
    Each check needs its baseline. A source that can't be read is listed
    under `gaps`.
+
+   Some programs have the shape of a reverse shell by design: an AI coding
+   agent runs commands by piping them into a shell while it holds a
+   connection to its servers. After you review one, allow that one flag for
+   that one program:
+
+   ```bash
+   megalodon respond allow /path/to/program --flag PIPED_TO_SHELL
+   ```
+
+   It is recorded in `~/.config/megalodon/process-allow.json` (owner-only;
+   `process_allow_file` in `[response.sources]`, `""` to allow none) with the
+   SHA-256 of the program file. The engine leaves that flag out only when the
+   file the process is running, as the review hashes it through
+   `/proc/<pid>/exe`, has that hash, so an update or a replaced program is
+   flagged again until you allow it again. A process started from another file
+   at that path stays flagged even after the allowed file is put back, and so
+   does one whose running file the review could not hash. A program larger
+   than the review hashes (256 MiB) can't be allowed: `allow` refuses it. Anything that runs as the program
+   is left out with it, so allow only programs you trust. An allow list that
+   is not an owner-only regular file (a FIFO is refused at once, not waited
+   on), or that does not read as one, allows nothing and is listed under
+   `gaps`.
 
    The slow checks run as often as their own timers do, not on every pass:
    program integrity and exposed secrets once a day, hardening drift, package
