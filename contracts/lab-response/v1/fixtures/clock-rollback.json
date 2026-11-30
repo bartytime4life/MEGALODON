@@ -1,0 +1,26 @@
+{
+  "schema": "megalodon-lab-response-scenario-v1",
+  "intents": [
+    {
+      "intent_id": "operator-one",
+      "origin": "operator",
+      "action": "mock_block_address",
+      "target": "192.0.2.10",
+      "created_at": 0,
+      "expires_at": 60,
+      "reason": "Operator-selected synthetic fixture"
+    }
+  ],
+  "steps": [
+    {
+      "operation": "submit",
+      "at": 10,
+      "intent_id": "operator-one"
+    },
+    {
+      "operation": "reconcile",
+      "at": 9
+    }
+  ],
+  "initial_foreign_targets": []
+}
