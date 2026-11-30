@@ -171,9 +171,11 @@ def test_lures_that_name_no_page_are_a_gap_and_no_lure_at_all_reads_nothing(engi
     del data["canaries"][-1]["lure_path"]
     planted["manifest"].write_text(json.dumps(data))
     os.chmod(planted["manifest"], 0o600)
+    # Without web_scan, as in a policy from before it existed: tests/test_web_scan.py has the log read for scans.
+    Path(engine["policy"]).write_text(Path(engine["policy"]).read_text().replace("web_scan = true", "web_scan = false"))
 
     def unread(*_, **__):
-        raise AssertionError("the web log is read only for a lure's page")
+        raise AssertionError("without web_scan, the web log is read only for a lure's page")
     monkeypatch.setattr(web_review, "read_lines", unread)
     gaps = run(engine, NOW)["gaps"]
     assert any(g.startswith("web: the canary manifest's lures name no page") for g in gaps)

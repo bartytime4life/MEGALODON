@@ -2,7 +2,9 @@
 
 Two host-side checks complement the network detectors. Both are explicit
 operator commands that read local state, write nothing outside the paths you
-name, contact no network service and take no action.
+name, contact no network service and take no action. A third,
+[web log review](#web-log-review-web-review), reads a web server's access
+log the same way.
 
 ## In the HUD
 
@@ -139,8 +141,8 @@ would follow the note too. Plant lures in decoy folders that only an intruder ha
 share, a web root's old admin folder, a home directory no one uses.
 
 Lures planted before pages were named have none; plant a lure again for the web log to watch one. The access log is
-read in nginx's and Apache's default formats (`combined` and `common`), and only for a lure's page: this is not a
-general web attack detector.
+read in nginx's and Apache's default formats (`combined` and `common`). Besides a lure's page, the same review
+reports one address looking for pages that are not there: see [web log review](#web-log-review-web-review).
 
 **Behind a reverse proxy**, the address the server logs is the proxy's, unless the server is told to take the client's
 from the proxy. A proxy on this machine logs one of this machine's addresses, which is never blocked. For one on
@@ -270,3 +272,61 @@ connection to or from those addresses raises `IOC_MATCH` in the network view.
 - **Untrusted usernames:** attackers choose them, so they are bounded to 64 printable characters and only reported as data.
 - **Size and state limits:** input up to 64 MiB, lines up to 4 KiB (longer lines are counted and skipped), at most 50 000 tracked addresses, and at most 500 findings (`truncated` is set when the limit is hit).
 - **Blind spots:** logins outside the supplied log (rotated files, other hosts, services that do not log through syslog) are invisible. A quiet log does not establish that a host is safe.
+
+## Web log review (`web-review`)
+
+```bash
+megalodon web-review --input /var/log/nginx/access.log
+```
+
+The network rules count ports, so everything a web scanner does on port 443 is one port to them. The web
+server's own access log shows what was asked for. `web-review` reads it for two things:
+
+| Finding | Severity | Means |
+|---|---|---|
+| `LURE_FOLLOWED`, `LURE_USED` | CRITICAL | A request for the page a lure names (above). Needs `--lures MANIFEST`. |
+| `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
+
+A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
+"not found" for nearly all of them: a content scanner (ffuf, gobuster, dirsearch) looking for hidden folders and
+backups, or a vulnerability scanner (nuclei, nikto) asking for each product's known files. `WEB_PATH_SCAN` counts
+**pages, not requests**: one missing page asked for five hundred times is one page, and so is the same page written
+with another query, case, trailing slash or percent-encoding. Forty in ten minutes is one page every 15 seconds; an
+agent told to scan quietly at two requests a second gets there in 20 seconds. One address still scanning is reported
+again after an hour.
+
+The finding shows the last five pages asked for, as logged and without their query strings. It exits **1** only on
+a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
+
+**What it does not see:**
+
+* **Attacks on pages that exist:** injection, parameter fuzzing (sqlmap, dalfox), a crawler reading every page, or
+  password guessing in a login form. This is not a web application firewall.
+* **A site that never says "not found":** one that answers a missing page with its front page (many single-page
+  apps), a redirect or a login page.
+* **A scan slower than one page every 15 seconds,** or one spread over many addresses: each address is counted on
+  its own, and at most 4,096 addresses are followed at once, the least recently seen forgotten first.
+* **Refusals.** A 403 says the server would not serve something, not that it is missing, and is not counted.
+
+**Look-alikes:** a search engine's crawler after a site was reorganised, a package or container mirror whose
+clients ask for optional files, and a page with many broken links all ask for missing pages too. A server open to
+the internet is scanned this way by strangers as a matter of course, so findings there are routine.
+
+**Behind a reverse proxy** that the server does not take the client's address from (see
+[above](#agent-lures-catching-an-ai-agent-at-work)), every visitor is logged under the proxy's address, and all
+their missing pages count as that one address's. Fix the logging, or turn the scan off there (`web_scan = false`).
+This machine's own requests (127.0.0.1, ::1) are never counted for that reason.
+
+### Web scans in the response engine
+
+With `web_log` set in the response policy and `web_scan = true`, every response pass reviews the access log and
+records the scans newer than the last it read. `megalodon respond init` writes `web_scan = true`, and sets
+`web_log` where the system keeps an access log. A policy written before `web_scan` existed leaves it off, and reads
+the log for a lure's page alone: add `web_scan = true` under `[response.sources]` to turn it on.
+
+A recorded scan joins the incident of that address's other findings, and is shown in the
+[timeline](incident-timeline.md). It counts toward an [automated campaign](automated-campaigns.md) from the same
+address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
+`WEB_PATH_SCAN` is listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but it is always MEDIUM and
+that playbook starts at HIGH. The engine's summary is made from the review's counts; the pages asked for are the
+scanner's own words and stay in `web-review`'s output.

@@ -119,9 +119,10 @@ forgotten.
 * **It sees what the sensors report.** It counts the network detections, failed logins and password spraying from
   the auth log (with `auth_log` set), and the findings of the host checks that name an address, such as logins.
   Suricata's alerts are not counted: they are stored as external evidence that this project has qualified on
-  fixtures only, not on a deployed sensor, and so never drive a response. The web server's access log is read only for
-  an agent lure's page (`web_log`): a request for it counts, as a sensor of its own, and other web attacks count
-  only as far as the network rules see them.
+  fixtures only, not on a deployed sensor, and so never drive a response. The web server's access log (`web_log`) is
+  read for a lure's page and, with `web_scan`, for one address asking for many pages that are not there
+  ([`WEB_PATH_SCAN`](host-tripwires.md#web-log-review-web-review)): each counts, as a sensor of its own. Attacks on
+  pages that exist count only as far as the network rules see them.
 * **One network at a time.** A campaign spread over addresses of one network is joined into one; one spread over
   unrelated networks (residential proxies, a botnet) is not, since a public server sees background scans from
   thousands of unrelated addresses, and joining them all would raise a campaign every day. A busy shared range

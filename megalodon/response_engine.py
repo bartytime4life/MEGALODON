@@ -200,9 +200,14 @@ canary_manifest = ""
 # "journal" reads the systemd journal instead, for systems that keep logins only there. Reading either usually
 # needs membership in the adm group (the journal: adm or systemd-journal).
 auth_log = ""
-# The web server's access log (nginx's or Apache's), read for requests for the page a lure names, and nothing
-# else. Needs canary_manifest with a lure. `respond init` writes the log this system keeps, if any; "" turns it off.
+# The web server's access log (nginx's or Apache's), read for requests for the page a lure names (that needs
+# canary_manifest with a lure) and, with web_scan, for scans. `respond init` writes the log this system keeps, if
+# any; "" turns it off.
 web_log = ""
+# WEB_PATH_SCAN: one address answered "not found" for 40 different pages within ten minutes, as a scanner working
+# through a list of paths is. It counts toward automated campaigns too. Turn it off where the server logs a
+# proxy's address for every visitor: their missing pages would all count as that one address's.
+web_scan = true
 
 [response.source_minutes]
 # How often a pass runs each of these checks, in minutes: each reads a great many files, and has a timer of its own
@@ -472,7 +477,7 @@ actions = ["notify"]
 [[response.playbook]]
 name = "attacker-at-the-door"
 rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "AUTH_FAILURE_BURST",
-         "PASSWORD_SPRAY"]
+         "PASSWORD_SPRAY", "WEB_PATH_SCAN"]
 min_severity = "HIGH"
 actions = ["block_address", "notify"]
 block_minutes = 30
@@ -680,8 +685,9 @@ def _parse_policy(data, path):
                'devices_manifest', 'webroot_manifest', 'tamper_manifest', 'egress_manifest',
                'credential_allow_file', 'logins_manifest', 'boot_manifest', 'ebpf_manifest', 'containers_manifest',
                'hardening_manifest', 'packages_manifest', 'secrets_manifest', 'memory_sweep',
-               'canary_manifest', 'auth_log', 'web_log'}
-    switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep')
+               'canary_manifest', 'auth_log', 'web_log', 'web_scan'}
+    # web_scan left out is off: a policy written before it existed reads the web log for a lure's page alone.
+    switches = ('process_review', 'rootkit_check', 'rootkit_ports', 'memory_sweep', 'web_scan')
     if not isinstance(sources, dict) or set(sources) - allowed:
         raise ResponseError('response.sources has unsupported settings')
     for name, value in sources.items():
@@ -1206,12 +1212,20 @@ def auth_signals(report, cursor=None, lures=None):
 
 
 def web_signals(report, cursor=None, lures=None):
-    """Requests for a lure's page, from `megalodon web-review` over a web access log, newer than `cursor`,
-    and the new cursor. The address that asked is linked, and so is the lure's file: its read and the request are
-    one incident."""
-    from .web_review import COOLDOWN_SECONDS
+    """Requests for a lure's page and path scans, from `megalodon web-review` over a web access log, newer than
+    `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
+    request are one incident."""
+    from .web_review import COOLDOWN_SECONDS, SCAN_RULE
 
     def describe(rule, f, evidence, at):
+        if rule == SCAN_RULE:
+            # From the review's own counts alone: the pages asked for are the scanner's words, and stay in the review.
+            count, span = evidence.get('distinct_paths'), evidence.get('span_seconds')
+            counted = type(count) is int and type(span) is int
+            return ((f"{evidence.get('source')} asked this site for {count} different pages that are not there "
+                     f"within {span} s: a scanner working through a list of paths." if counted
+                     else f"{evidence.get('source')} asked this site for many pages that are not there.")[:300],
+                    _entities(address=[evidence.get('source')]))
         page = str(evidence.get('page', ''))[:64]
         lure = (lures or {}).get(page)
         return (_lure_summary(evidence.get('source'), None, lure, at, page=page, plain=rule == 'LURE_USED'),
@@ -1549,7 +1563,8 @@ def collect(policy, state, now, *, root='/'):
             signals += found
         except (ValidationError, OSError) as exc:
             gaps.append(f'auth: {exc}')
-    if sources.get('web_log') and pages:
+    scan = sources.get('web_scan') is True
+    if sources.get('web_log') and (pages or scan):
         from . import web_review
         from .validation import ValidationError
         try:
@@ -1559,13 +1574,13 @@ def collect(policy, state, now, *, root='/'):
             plain = [p for p, lure in pages.items() if lure['plain']]
             web_review.review(web_review.read_lines(path), source=path,
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
-                              **(dict(plain_lure_pages=plain) if plain else {}),
+                              **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages)
             signals += found
         except (ValidationError, OSError) as exc:
             gaps.append(f'web: {exc}')
-    elif sources.get('web_log') and sources.get('canary_manifest') and lures:
+    if sources.get('web_log') and not pages and sources.get('canary_manifest') and lures:
         gaps.append('web: the canary manifest\'s lures name no page (planted before pages were named): plant a lure '
                     'again with `megalodon canary plant --lure` for the web log to watch')
     return signals, gaps
