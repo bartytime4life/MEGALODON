@@ -270,14 +270,17 @@ def test_a_catalog_that_is_a_link_is_refused(store, tmp_path):
         store.read()
 
 
-def test_a_segment_that_is_not_the_registered_file_is_not_read_and_the_others_are(store):
+def test_a_segment_that_is_not_the_registered_file_is_not_read_and_the_others_are(store, tmp_path):
     replaced = store.segment(1)
     store.segment(1, created=NOW - timedelta(hours=1))
     path = store.root / replaced["path"]
-    copy = path.read_bytes()
-    path.unlink()
-    path.write_bytes(copy)                      # the same content under the same name: another file
+    # The original is moved aside, not deleted: a deleted file's inode may be given to the very next file made, and
+    # the copy would then be the registered file after all.
+    aside = tmp_path / "moved-aside.db"
+    path.rename(aside)
+    path.write_bytes(aside.read_bytes())        # the same content under the same name: another file
     path.chmod(0o600)
+    assert path.stat().st_ino != replaced["ino"] == aside.stat().st_ino
     rows, cursor, notes = store.read()
     assert messages(rows) == ["placeholder 2.1"]
     assert notes == [f"segment {replaced['id'][:12]} was not read: is not the file the catalog registered"]
