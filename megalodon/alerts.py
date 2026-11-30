@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import atexit
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import MISSING, dataclass, field
 from datetime import datetime, timezone
 import ipaddress
 import json
@@ -127,13 +127,19 @@ def parse_settings(raw):
     if type(items) is not list or not all(type(item) is dict for item in items):
         raise AlertConfigError('alerts.destination must be an array of tables ([[alerts.destination]])')
     fields_ = set(AlertDestination.__dataclass_fields__)
+    required = {name for name, field in AlertDestination.__dataclass_fields__.items()
+                if field.default is MISSING and field.default_factory is MISSING}
     destinations = []
     for item in items:
         if set(item) - fields_:
             raise AlertConfigError('alerts.destination contains unsupported settings: '
                                    + ', '.join(sorted(set(item) - fields_)))
+        if required - set(item):
+            raise AlertConfigError('alerts.destination needs ' + ', '.join(sorted(required - set(item))))
         for key, value in item.items():
-            if (key == 'port') != (type(value) is int):
+            # Each setting is text but the port, a whole number: a list or table where text belongs is refused here,
+            # not left to fail as a TypeError further on.
+            if type(value) is not (int if key == 'port' else str):
                 raise AlertConfigError(f'alerts.destination.{key} has the wrong type')
         if not {'name', 'kind'} <= set(item):
             raise AlertConfigError('each [[alerts.destination]] needs a name and a kind')

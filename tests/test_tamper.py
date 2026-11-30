@@ -30,8 +30,11 @@ def world(tmp_path, monkeypatch):
                        ("ancestry-allow.json", '{"allow": []}'), ("network-config.json", "{}")):
         (config / name).write_text(text)
     units = tmp_path / "units"
+    settings = (config / "settings.toml").read_text()
+    (config / "settings.toml").write_text("")       # the install reads usable alert settings: none configured
     sc.install(system=False, only=["rootkit"], directory=units, launcher=["/usr/bin/megalodon"],
                runner=lambda system, *a: subprocess.CompletedProcess(a, 0, "", ""))
+    (config / "settings.toml").write_text(settings)
     return dict(package=str(package), config_dir=str(config), unit_dir=str(units), system=False)
 
 
