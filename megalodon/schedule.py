@@ -250,8 +250,11 @@ def units(job, launcher, system):
     service = [MARKER, '[Unit]', f'Description={job.description}', 'After=network-online.target', '',
                '[Service]', f'ExecStart={_unit_exec(job, launcher)}',
                # Read-only checks: no new privileges, the system tree read-only, low priority.
-               'NoNewPrivileges=yes', 'ProtectSystem=full', 'Nice=10']
-    service += [f'ReadWritePaths={folder}' for folder in job.writable]
+               'NoNewPrivileges=yes', *(['ProtectSystem=full'] if system else []), 'Nice=10']
+    # A user's service manager can only make the system tree read-only in a user namespace of its own (systemd
+    # turns PrivateUsers= on for it), where root is not mapped: every file root owns is seen as nobody's, and each
+    # check that asks who owns a program or a setting would report the whole system. User units leave it out.
+    service += [f'ReadWritePaths={folder}' for folder in job.writable] if system else []
     if job.ebpf and system:
         # Before Linux 5.11, BPF maps count against the locked-memory limit, 8 MiB by default: the trace's
         # ring buffer alone is that much. Only as root: eBPF needs it, and a user unit cannot raise the limit.
@@ -336,9 +339,11 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
         if result.returncode not in (0, 1):     # 1: a baseline that already found something, which it reported
             raise ScheduleError(f'{job.name} baseline failed: {result.stderr.strip()[:300]}')
         taken.append(job.name)
-    # The tamper baseline records the other baselines and the units, so it is taken after both exist.
+    # Taken once MEGALODON's own units are written and enabled, so that they are not reported as new: the
+    # persistence baseline lists the units and their links, and the tamper baseline the other baselines and the units.
+    last = ('persistence', 'tamper')
     for job in missing:
-        if job.name != 'tamper':
+        if job.name not in last:
             take(job)
     folder.mkdir(parents=True, exist_ok=True, mode=0o755 if system else 0o700)
     written = []
@@ -352,9 +357,6 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
             os.chmod(temporary, 0o644)
             os.replace(temporary, path)
             written.append(str(path))
-    for job in missing:
-        if job.name == 'tamper':
-            take(job)
     # A job that now runs all the time leaves no timer of its own from an earlier install to start it again.
     retired = []
     for job in jobs:
@@ -366,10 +368,17 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     enabled = [f'{PREFIX}{j.name}.{"timer" if j.calendar else "service"}' for j in jobs]
     results = [runner(system, 'daemon-reload')]
     results.append(runner(system, 'enable', '--now', *enabled))
+    for name in last:
+        for job in missing:
+            if job.name == name:
+                take(job)
     failed = [r for r in results if r.returncode != 0]
     after = []
-    if any(j.name == 'tamper' for j in jobs) and 'tamper' not in taken:
-        after.append('run `megalodon tamper accept` so the tamper check records these units')
+    program = ' '.join(shlex.quote(part) for part in launcher)
+    for name in last:
+        # An earlier baseline does not know these units yet.
+        if any(j.name == name for j in jobs) and name not in taken:
+            after.append(f'run `{program} {name} accept` so the {name} check records these units')
     return dict(schema='megalodon-schedule-v1', action='install', scope='system' if system else 'user',
                 baselines_taken=taken, written=written, retired=retired, enabled=enabled, next=after,
                 ok=not failed, errors=[(r.stderr or '').strip()[:300] for r in failed])
