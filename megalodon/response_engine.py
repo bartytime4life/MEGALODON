@@ -53,6 +53,7 @@ DEFAULT_STATE = '~/.local/state/megalodon/response-state.json'
 # Programs whose process-review flags were reviewed and allowed, each pinned to the program file's SHA-256.
 PROCESS_ALLOW = '~/.config/megalodon/process-allow.json'
 PROCESS_ALLOW_SCHEMA = 'megalodon-process-allow-v1'
+MAX_PROGRAM_HASHES = 32                     # hashes of allowed programs kept between passes, by file identity
 SOURCE_MINUTES = {'binaries_manifest': 1440, 'secrets_manifest': 1440, 'hardening_manifest': 60,
                   'packages_manifest': 60, 'rootkit_check': 60}
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
@@ -911,9 +912,9 @@ def network_signals(db_path, cursor, now):
 
 def _program_sha256(path):
     """The SHA-256 of a program file, or a ResponseError: a link, a FIFO or a device is not read (O_NONBLOCK keeps a
-    FIFO with no writer from hanging the open), nor a file larger than the process review hashes, whose running copy
-    the review reports as too large and so could never match a pin."""
-    from .process_network import MAX_HASH_FILE
+    FIFO with no writer from hanging the open), nor a file larger than the process review hashes for an allowed
+    program, whose running copy it reports as too large and so could never match a pin."""
+    from .process_network import MAX_ALLOWED_HASH_FILE as MAX_HASH_FILE
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
@@ -923,8 +924,9 @@ def _program_sha256(path):
         if not stat.S_ISREG(info.st_mode):
             raise ResponseError(f'{path} could not be read as a regular file to pin it')
         if info.st_size > MAX_HASH_FILE:
-            raise ResponseError(f'{path} is larger than the process review hashes ({MAX_HASH_FILE >> 20} MiB): its '
-                                'running copy is never hashed, so its flags cannot be allowed')
+            raise ResponseError(f'{path} is larger than the process review hashes for an allowed program '
+                                f'({MAX_HASH_FILE >> 20} MiB): its running copy is never hashed, so its flags cannot '
+                                'be allowed')
         digest = hashlib.sha256()
         while chunk := os.read(fd, 1 << 20):
             digest.update(chunk)
@@ -1398,7 +1400,15 @@ def collect(policy, state, now, *, root='/'):
             gaps.append(f'process_allow: {exc}')
         try:
             from . import process_network
-            review = process_network.review(root, with_pids=True)
+            if allowed:
+                # Allowed programs are hashed up to the review's larger limit, and each running file's hash is kept
+                # by its identity, so a large one is read once, not on every pass.
+                known = dict(state.get('program_hashes') or {})
+                review = process_network.review(root, with_pids=True, large={p for p, _f in allowed},
+                                                kept_hashes=known)
+                state['program_hashes'] = dict(list(known.items())[-MAX_PROGRAM_HASHES:])
+            else:
+                review = process_network.review(root, with_pids=True)
             signals += process_signals(review, allowed, state['allowed'])
             gaps += [f'process_review: {gap}' for gap in review.get('gaps', [])]
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -1880,7 +1890,7 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
     with _StateLock(state_path):
         state = _read_state(state_path)
         # How far the network store and the logs were read, and when each slow check last ran.
-        for cursor in ('cursor', 'auth_cursor', 'web_cursor', 'source_checked'):
+        for cursor in ('cursor', 'auth_cursor', 'web_cursor', 'source_checked', 'program_hashes'):
             if cursor in collected:
                 state[cursor] = collected[cursor]
         observed = []

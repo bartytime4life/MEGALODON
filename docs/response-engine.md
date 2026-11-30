@@ -133,8 +133,13 @@ would otherwise go on meanwhile.
    `/proc/<pid>/exe`, has that hash, so an update or a replaced program is
    flagged again until you allow it again. A process started from another file
    at that path stays flagged even after the allowed file is put back, and so
-   does one whose running file the review could not hash. A program larger
-   than the review hashes (256 MiB) can't be allowed: `allow` refuses it. Anything that runs as the program
+   does one whose running file the review could not hash. The review hashes
+   other programs up to 256 MiB, and an allowed one up to 2 GiB: an allowed
+   program is hashed first in each review, and its hash is kept in the
+   engine's state by the file's identity (device, inode, size and both
+   times), so a large one is read once rather than on every pass. A changed
+   file has a new identity and is hashed again. `allow` refuses a program
+   larger than 2 GiB. Anything that runs as the program
    is left out with it, so allow only programs you trust. An allow list that
    is not an owner-only regular file (a FIFO is refused at once, not waited
    on), or that does not read as one, allows nothing and is listed under
