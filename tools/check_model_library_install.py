@@ -10,14 +10,14 @@ from pathlib import Path
 import re
 import stat
 
-BASELINE = "913a6fbe260474475b441addc48d33bd6dd68c5f"
+BASELINE = "b9822509a68866dd23e93f27991bfe5d30318a67"
 SCHEMA = "megalodon-model-library-install-observation-v1"
 MAX_FILE_BYTES = 1024 * 1024
 EXPECTED = {
-    "model_library.py": "c8c7ea8202009b465e2849db46ec268ffe0eb834f893bf5c3e35cef63dce57c0",
-    "dashboard_model_library.py": "9fd66c7cd7d439fac3451c00ca1407188318ff459d34a5a881501f6a23cf8847",
-    "support_config.py": "2f0fd8d2ffe594cb84dfb4a87b5d5afd499ced8a446c4c58563544e2ab75d1c1",
-    "dashboard_support_config.py": "634415ec1418535e28b41d137dbbcb2f161be5015e9394b0d944e8184815c2f5",
+    "model_library.py": "45c3611b2f67c33c02d9cd4b0bad051df1a984a38fa3092fe08da0dac7d09f31",
+    "dashboard_model_library.py": "4d3e8d97b523c8054ecf8b33727d00c846bc30055cb67f61dff53de72cfbb2d5",
+    "support_config.py": "fa574dc3fc8e47b006dfeb2946f5e117e415478665837e3b87f31b1e10b835cd",
+    "dashboard_support_config.py": "3e243d78193b8c9f04ff32aac95ed1349c4fc83546e7359f121230deab4175b7",
     "model_artifact.py": "f02ad3756661d60548cb35c96593cbc0373f9faba64ae09a97640bc167725a9f",
     "local_model_runtime.py": "9e0bc58b0f2937cdbb19702b66f2684e3012ba8e931a449d19c67e7b12c67405",
 }

@@ -1,6 +1,6 @@
 # Windows and Linux platform baseline
 
-> **Reading this baseline today:** The v1 tables below preserve their September source pin. For current Linux HUD behavior, twelve catalog entries, snapshot-viewer scope, the closed #345 defect and remaining platform gates, use [current state](current-state.md) and [local setup](local-pc-setup.md). Historical “no converter/watcher/scheduler” statements are not a description of all current interfaces.
+> **Current reading · November 26, 2026.** See the [source and acceptance map](current-state.md#november-26-source-and-acceptance-map). The September tables below are a historical baseline. Current hosted Windows and macOS fixture lanes are scoped synthetic evidence. Linux remains the operating reference.
 
 **Baseline v1 — immutable inspected configuration and delivery plan.**
 Repository state was observed at 2026-09-10T02:06:08Z against
@@ -200,7 +200,7 @@ git checkout --detach "$BASE"
 .venv/bin/python -m compileall -q megalodon tests
 .venv/bin/python -m pytest
 .venv/bin/python -m megalodon run --source sample --max-events 13
-.venv/bin/python -m megalodon run --source sample --demo-threat --max-events 114
+.venv/bin/python -m megalodon run --source sample --demo-threat --max-events 149
 .venv/bin/python -m megalodon run --source jsonl --input examples/events.jsonl --max-events 100
 .venv/bin/python -m megalodon firewall-plan 8.8.8.8 --reason 'baseline smoke only'
 ```
@@ -254,7 +254,7 @@ Invoke-Checked -Program $Python -Arguments @('-m', 'pip', 'install', '-e', '.[te
 Invoke-Checked -Program $Python -Arguments @('-m', 'pip', 'check')
 Invoke-Checked -Program $Python -Arguments @('-m', 'compileall', '-q', 'megalodon', 'tests')
 Invoke-Checked -Program $Python -Arguments @('-m', 'megalodon', 'run', '--source', 'sample', '--max-events', '13')
-Invoke-Checked -Program $Python -Arguments @('-m', 'megalodon', 'run', '--source', 'sample', '--demo-threat', '--max-events', '114')
+Invoke-Checked -Program $Python -Arguments @('-m', 'megalodon', 'run', '--source', 'sample', '--demo-threat', '--max-events', '149')
 Invoke-Checked -Program $Python -Arguments @('-m', 'megalodon', 'run', '--source', 'jsonl', '--input', 'examples/events.jsonl', '--max-events', '100')
 Invoke-Checked -Program $Python -Arguments @('-m', 'megalodon', 'dashboard', '--host', '127.0.0.1', '--port', '8797')
 ```

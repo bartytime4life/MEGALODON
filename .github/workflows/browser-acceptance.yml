@@ -62,7 +62,7 @@ jobs:
           python -m pip download --require-hashes --only-binary=:all: --no-cache-dir \
             --dest "$RUNNER_TEMP/browser-cp311-wheelhouse" -r constraints/browser-linux-cp311.txt
           browser_wheels=("$RUNNER_TEMP"/browser-cp311-wheelhouse/*.whl)
-          [ "${#browser_wheels[@]}" -eq 16 ]
+          [ "${#browser_wheels[@]}" -eq 15 ]
           sha256sum constraints/browser-linux-cp311.txt constraints/test-linux-cp311.txt "${browser_wheels[@]}"
           python -m pip install -c constraints/ci.txt --no-index \
             --find-links "$RUNNER_TEMP/browser-cp311-wheelhouse" --require-hashes \
@@ -99,6 +99,26 @@ jobs:
             python tests/browser_native_profile.py'
       - name: Review offline cadence evidence in Chrome
         run: python tests/browser_cadence_review.py
+      - name: Review host protection policy and recovery controls in Chrome
+        run: python tests/browser_host_protection.py artifacts/host-protection/
+      - name: Review offline security science and defensive lessons in Chrome
+        run: python tests/browser_security_lab.py artifacts/security-lab/
+      - name: Retain synthetic security science screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-science-synthetic-${{ github.sha }}
+          path: artifacts/security-lab/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Retain synthetic host protection screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: host-protection-synthetic-${{ github.sha }}
+          path: artifacts/host-protection/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Retain synthetic startup and model screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

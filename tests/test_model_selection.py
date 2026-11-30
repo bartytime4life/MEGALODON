@@ -1,8 +1,6 @@
 """Selectable local artifacts retain admission, atomic settings and truthful status."""
 from dataclasses import replace
 import json
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 

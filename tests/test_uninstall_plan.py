@@ -1,6 +1,5 @@
 """Removal previews fail closed and cannot become removal commands."""
 import json
-from pathlib import Path
 import subprocess
 import sys
 

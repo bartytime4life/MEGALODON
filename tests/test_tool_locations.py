@@ -1,6 +1,5 @@
 """Owner-selected tool directories must agree across checks and execution."""
 import json
-from pathlib import Path
 
 import pytest
 

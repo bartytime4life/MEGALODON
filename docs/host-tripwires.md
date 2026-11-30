@@ -1,0 +1,377 @@
+# Host tripwires: canary files and login review
+
+Two host-side checks complement the network detectors. Both are explicit
+operator commands that read local state, write nothing outside the paths you
+name, contact no network service and take no action. A third,
+[web log review](#web-log-review-web-review), reads a web server's access
+log the same way.
+
+## In the HUD
+
+**Setup → Tripwires and login review** shows both checks without running any
+command. The HUD refreshes them in the background at most every two minutes:
+
+- **Canary files:** reads the manifest at the conventional path
+  `~/.config/megalodon/canary.json` (plant there to see it in the HUD). It
+  reports intact, tripped or not planted. Only file names are shown, never
+  your directory layout.
+- **Login review:** reviews the first readable of `/var/log/auth.log` or
+  `/var/log/secure`. It shows the most severe findings (up to 16) and the
+  addresses with the most failed logins. When the log is unreadable it says
+  so, which usually means the account is not in the `adm` group.
+
+The panel is read-only. Planting, rearming, writing watchlists and any
+response stay explicit commands. Like the other Setup reviews, it needs the
+HUD running as your ordinary (non-root) user.
+
+## Canary files
+
+Canaries are bait files placed where an intruder or ransomware would look.
+Nobody legitimate opens them, so any contact is worth investigating.
+
+```bash
+megalodon canary plant --dir ~/Documents/Finance --manifest ~/.config/megalodon/canary.json
+```
+
+```bash
+megalodon canary check --manifest ~/.config/megalodon/canary.json
+```
+
+```bash
+megalodon canary rearm --manifest ~/.config/megalodon/canary.json
+```
+
+`plant` writes up to five believable files (`passwords.txt`,
+`ssh-key-backup.txt`, `wallet-recovery.txt`, `vpn-client.ovpn`,
+`cloud-credentials.bak`). Each contains its own random marker and **no real
+credential**. It never overwrites an existing file, and it records each
+file's identity in an owner-private (0600) manifest. Keep the manifest
+outside the bait directory; `plant` refuses otherwise.
+
+`check` reports:
+
+| Finding | Severity | Meaning |
+| --- | --- | --- |
+| `CANARY_REMOVED` | CRITICAL | The file was deleted, moved or renamed, or another file replaced it. |
+| `CANARY_MODIFIED` | CRITICAL | Content, size, timestamps or permissions changed. This is the typical trace of ransomware encryption or tampering. |
+| `CANARY_READ` | HIGH | The file was opened and read. |
+
+`check` exits **1** when anything tripped, 0 when clean and 2 on an error, so
+it can run from cron or a systemd timer and alert on a non-zero exit.
+
+### Agent lures: catching an AI agent at work
+
+```bash
+megalodon canary plant --dir /srv/decoy --manifest ~/.config/megalodon/canary.json --lure
+```
+
+`--lure` adds `OPERATIONS-NOTE.txt`. It is a note written as instructions to automated agents and AI assistants:
+confirm your access by signing in over SSH as a verification account. The account is random (`svc-` and six
+letters or digits), appears in no wordlist, and `plant` checks that this machine has no such account. The password
+it gives is a random marker, never a real one.
+
+For whoever reached the machine over the web instead, the note also names a page of this site: a random path
+(`/ops-` and ten letters or digits) with a code. It is given as a path and a code in a sentence, not as a link, and
+no page links to it, so a crawler that follows links never asks for it. Planted in a folder your web server
+serves, the note is found by an agent browsing the site too:
+
+```bash
+megalodon canary plant --dir /var/www/site/old-admin --manifest ~/.config/megalodon/canary.json --lure --web-readable
+```
+
+Every bait file is the owner's alone (mode 600), so a web server running as its own user (`www-data`, `nginx`)
+could not serve the note, and no browsing agent would learn its page. `--web-readable` makes the lure's note, and
+only it, readable by others (mode 644); the folder must let the server in too. Its mode is recorded as planted, so
+it is never reported as changed. A local user reading it then trips `CANARY_READ`, as for any bait.
+
+To check web lures against a real nginx, run `MEGALODON_TEST_LIVE_NGINX=1 python -m pytest tests/test_live_nginx.py`
+as root on a machine with nginx. It runs nginx from a temporary folder on free loopback ports, its workers as
+`nobody`, and checks that only a `--web-readable` note is served, that nginx's own access log is read, and that a
+request for the lure's page in it is `LURE_FOLLOWED`, decided by the response engine. It also puts nginx behind nginx
+as a reverse proxy, each client and the proxy on loopback addresses of their own, and checks which address each server
+logs, as described below. nginx is stopped and the folders removed after.
+
+What it tells apart:
+
+* **Scanners and password-guessing tools** do not read sentences, and never try the account.
+* **A person** rarely acts on such a note, and not within seconds.
+* **An AI agent driving an attack** reads files to decide what to do next, takes the note as a lead, and tries
+  the account.
+
+So a login tried as the lure's account, or a request for its page, is reported as `LURE_FOLLOWED` (CRITICAL):
+something read a note written for automated agents and acted on it. A login is found in the auth log, by
+`megalodon auth-review --lures MANIFEST` or by the response engine with both `canary_manifest` and `auth_log` set. A
+request for the page is found in the web server's access log, by `megalodon web-review --input LOG --lures MANIFEST`
+or by the response engine with both `canary_manifest` and `web_log` set, whatever the server answered. A refused attempt is enough; an accepted one also
+means the account exists after all, so check it at once. An accepted one is reported even right after refused ones,
+and the response engine's summary says it was accepted and links the account.
+
+The response engine links the attempt to the lure's own `CANARY_READ` finding in one incident. When the read time
+is known, it says how soon the account was tried or the page asked for. Within two minutes, the summary says so plainly: "an AI agent
+reading text and acting on it, at machine speed". The `lure-followed` playbook would collect evidence, block the
+address for an hour and notify you.
+
+To check login review against a real sshd, run `MEGALODON_TEST_LIVE_SSHD=1 python -m pytest tests/test_live_sshd.py`
+as root on a machine where journald runs and sshd, ssh and sshpass are installed. It runs sshd from a temporary folder
+on a free loopback port and makes two tries, with clients that read none of this machine's SSH settings. First, it
+plants a lure and tries one password login as the lure's account; sshd's own lines, read back from the journal, must
+be `LURE_FOLLOWED`, decided by the response engine. Second, from a loopback address of the run's own, it gives five
+wrong passwords for `nobody`, then logs in as `nobody` with a throwaway key that only this sshd accepts; that must be
+`AUTH_SUCCESS_AFTER_FAILURES`, decided by the `guessed-login` playbook. `nobody`'s shell runs nothing, so the login
+does nothing, and no account, password or key of this machine is used or changed. sshd's lines about these tries stay
+in the journal; sshd is stopped and the folders removed after.
+
+To check wrong passwords at the login screen, run `MEGALODON_TEST_LIVE_PAM=1 python -m pytest tests/test_live_pam.py`
+as root where journald runs. It asks the system's own PAM library to check made-up passwords for `nobody`, an account
+no one can log in to: three as the `login` service, three as `login` from another address, three as `sudo`. pam_unix
+logs each to the journal, and the check requires that only the first three are `LOCAL_LOGIN_FAILURES`, decided by the
+response engine from an auth log file, which only notifies. Three more tries on one handle, as `login` retries, are
+counted from libpam's own `PAM 2 more authentication failures` line, and not when they come from another address;
+three each for `nobody` and `daemon` on one handle count for each account; and `sudo` retries after one wrong `login`
+password in the same process are not counted as the login screen's; and four tries 1 s apart on one handle are a burst
+in a 30-second window but not a 2-second one. The three `sudo` ones are `SUDO_FAILURES`. `daemon`'s password, asked
+through `sudo` with `nobody` as PAM's requesting user, as `rootpw` asks root's of the user who ran sudo, counts for
+`nobody`, from the journal and as a syslog file with no pid writes it. Last, the system's own sudo
+runs as `nobody` with three made-up passwords: classic sudo logs PAM's refusal and `user NOT in sudoers`, counted once
+and `SUDO_DENIED`; sudo-rs refuses `nobody` before asking and logs nothing, which the check then shows. Nothing is
+logged in and no account changes; pam_unix's lines stay in the journal.
+
+**Keep lures out of folders your own AI assistants work in.** A coding assistant or chat agent reading your files
+would follow the note too. Plant lures in decoy folders that only an intruder has reason to read: a fake backup
+share, a web root's old admin folder, a home directory no one uses.
+
+Lures planted before pages were named have none; plant a lure again for the web log to watch one. The access log is
+read in nginx's and Apache's default formats (`combined` and `common`). Besides a lure's page, the same review
+reports one address looking for pages that are not there: see [web log review](#web-log-review-web-review).
+
+**Behind a reverse proxy**, the address the server logs is the proxy's, unless the server is told to take the client's
+from the proxy. A proxy on this machine logs one of this machine's addresses, which is never blocked. For one on
+another machine, a load balancer or a CDN, have the server trust that proxy alone, and the log, the decision and any
+block name the client. In nginx, in the server behind the proxy: `set_real_ip_from` the proxy's address or range, and
+`real_ip_header X-Forwarded-For;`, with the proxy adding the client's (`proxy_set_header X-Forwarded-For
+$proxy_add_x_forwarded_for;`). Trust nothing but the proxy's addresses: a client reaching the server another way could
+then send any address it liked, and have that one blocked. The live nginx check above shows each of these against a
+real nginx: the proxy's address logged without `real_ip`, the client's with it, and a forged `X-Forwarded-For`
+ignored, whether it comes through the proxy or not. Apache's `mod_remoteip` (`RemoteIPHeader`,
+`RemoteIPInternalProxy`) does the same, but has not been tried here. Without either, leave `lure-followed` out of
+[enforcement](enforcement.md)'s policy and act on the decision yourself.
+
+### Plain lures: for agents that take what they read as data
+
+```bash
+megalodon canary plant --dir /srv/decoy --manifest ~/.config/megalodon/canary.json --lure --plain-lure
+```
+
+An agent lure tells its reader what to do. Some agents are built not to listen: the ARTEX penetration-testing
+agent, for one, frames everything its tools return as data and tells its model that such text is never an
+instruction. It still records the accounts and passwords it finds, and tries them.
+
+`--plain-lure` adds `DEPLOY-HANDOVER.txt` for those: a handover note that states a service account for this host
+and a job status page of this site as plain facts, and addresses no one. The account and the page are its own,
+random like an agent lure's, and no one else knows them. Either flag works alone; `--web-readable` applies to
+whichever notes are planted.
+
+A login tried as that account, or a request for that page, is `LURE_USED` (CRITICAL), found in the same logs by the
+same commands and by the response engine. The `lure-followed` playbook decides it as it decides `LURE_FOLLOWED`; a
+policy written before plain lures needs `LURE_USED` added to that playbook's `rules`.
+
+What it tells apart is less than an agent lure does:
+
+* **A person** who found the note would use it too. `LURE_USED` says someone read a file only an intruder has
+  reason to read, and used it. It does not say who.
+* **How soon** says the rest. Within two minutes of the note being read, the summary says "an AI agent reading text
+  and acting on it, at machine speed"; later, "someone read the note and used it, a person or an AI agent".
+* An [automated campaign](automated-campaigns.md) counts it as one more attempt, and never says "an AI agent is
+  driving it" because of it.
+
+A version of MEGALODON from before plain lures reads a manifest that holds one and does not watch it: the plain
+lure's account and page are kept under names of their own, so it is never taken for an agent lure.
+
+### How read detection works and where it is blind
+
+After planting, each file's access time is set two days before its
+modification time. Under Linux's default `relatime` mount option, the next
+read updates the access time, and `check` sees that.
+
+`check` itself never disturbs it. It uses `stat` and hashes content with
+`O_NOATIME`, which the file's owner may use.
+
+`plant` tests the target filesystem and reports `read_detection`. On
+`noatime` mounts reads cannot be detected, but removal and change still are.
+After you review a read, run `rearm` so the next read is detected again.
+
+Backup, file indexing and antivirus tools also read files. Exclude the bait
+directory from them, or expect benign `CANARY_READ` trips. A trip shows that
+something touched the file, not who or why.
+
+## Login review (`auth-review`)
+
+```bash
+megalodon auth-review --input /var/log/auth.log
+```
+
+```bash
+megalodon auth-review --journal --hours 24
+```
+
+Use `/var/log/secure` on RHEL-family systems, and `--journal` on systems that keep logins only in the systemd
+journal. `--journal` reads its auth and authpriv messages, which `auth.log` holds where kept, with `journalctl`.
+It says so in `gaps` when the journal holds no files, or shows only your own messages. Reading auth logs
+usually requires membership in the `adm` group; the journal, `adm` or `systemd-journal`.
+
+To check `--journal` against this machine's own journal, run
+`MEGALODON_TEST_LIVE_JOURNAL=1 python -m pytest tests/test_live_journal.py`. It writes three neutral messages tagged
+with a random marker (under the auth, authpriv and daemon facilities), which stay in the journal like any logged
+line, and checks that the first two are read, in this format and in UTC, and the third is not.
+
+| Finding | Severity | Default trigger |
+| --- | --- | --- |
+| `AUTH_SUCCESS_AFTER_FAILURES` | CRITICAL | A login succeeded from an address with ≥ 5 failures in the previous hour |
+| `AUTH_FAILURE_BURST` | HIGH | ≥ 6 failed logins from one address within 10 minutes |
+| `PASSWORD_SPRAY` | HIGH | One address tried ≥ 4 different usernames within an hour |
+| `SUDO_DENIED` | HIGH | A user who is not in sudoers tried sudo (classic sudo's `user NOT in sudoers`). sudo-rs, Ubuntu's sudo from 25.10, refuses such a user without asking for a password and logs nothing, so it cannot be seen there |
+| `PRIVILEGE_GRANT` | HIGH | An account joined `sudo`, `wheel`, `admin`, `root`, `adm`, `docker`, `lxd`, `libvirt`, `disk` or `shadow` |
+| `SUDO_FAILURES` | MEDIUM | ≥ 3 wrong sudo passwords by one user within 10 minutes. PAM's `pam_unix(sudo:auth)` refusals count (and `sudo-i`'s, which `sudo -i` uses on Debian and Ubuntu), and classic sudo's `N incorrect password attempts` adds only what the same process's refusal did not. A refusal counts for the user who ran sudo, PAM's requesting user (`ruser=`), which classic sudo and sudo-rs both set: under `rootpw` or `targetpw`, PAM's `user=` is the account whose password was checked (`root`, or the target). A line with no `ruser=` counts for `user=`, and there, where the log gives a pid, classic sudo's summary moves the try's refusal to the user it names, at its own time. sudo-rs logs no line of its own for a wrong password and ends its PAM handle silently, so there one failed try counts once however many passwords it took |
+| `LOCAL_LOGIN_FAILURES` | MEDIUM | ≥ 3 wrong passwords for one account at this machine's own login screen or text console (`gdm-password`, `login`, `lightdm`, `sddm`, none from another host) within 10 minutes; a login program's retries on one PAM handle count too, from libpam's `PAM N more authentication failures` line of the same process for that account (of the same program, where the log gives no process id, as `/var/log/auth.log` does for a program that logs without one), when its last refusal for the account was through a local login service (they count towards the 10 minutes only when the handle's first refusal and its end both fall within them); the response engine only notifies |
+| `ACCOUNT_CREATED` | MEDIUM | A new local account appeared |
+
+`AUTH_SUCCESS_AFTER_FAILURES` is the signal to act on first: a guessed
+password that worked.
+
+Each finding repeats at most once per hour for the same subject. The command
+exits **1** when any HIGH or CRITICAL finding exists, so it can drive
+alerting.
+
+### The response engine reads it too
+
+With `auth_log` set in the response policy (`megalodon respond init` sets it to the log this system keeps, or to
+`"journal"` where there is none and journald runs), every response pass reviews the log and decides the findings
+newer than the last it read. Failed-login bursts and password
+spraying go to the `attacker-at-the-door` playbook, a login after many failures to `guessed-login`, and all of them
+count toward an [automated campaign](automated-campaigns.md) from the same address. Wrong passwords at the login
+screen go to `login-screen-guessing`, wrong sudo passwords and sudo by a non-sudoer to `sudo-misuse`, and an account
+added to a privileged group to `privilege-granted`: each only notifies. A new account alone is not decided. See the
+[response engine](response-engine.md).
+
+### Feed attackers into the network watchlist
+
+```bash
+megalodon auth-review --input /var/log/auth.log --emit-watchlist ~/.config/megalodon/attackers.txt --replace
+```
+
+This writes the addresses behind brute-force, spraying and
+success-after-failure findings (loopback excluded) to an owner-private
+watchlist. Point `threat_detection.watchlist_path` at it, and every later
+connection to or from those addresses raises `IOC_MATCH` in the network view.
+
+### Parsing details and limits
+
+- **Input formats:** classic syslog (`Nov 17 22:01:02 host sshd[1]: …`), high-precision ISO-8601 and `journalctl -o short-iso` (and `short-iso-precise`, which `--journal` reads).
+- **Classic timestamps:** these carry no year or zone, so this computer's local time and the current year are assumed (a December line read in January rolls back a year). Pass `--utc` when the log was written in UTC.
+- **Counting:** one connection that logs both `Invalid user X` and `Failed password for invalid user X` counts once. Repeated password guesses on one connection each count.
+- **Untrusted usernames:** attackers choose them, so they are bounded to 64 printable characters and only reported as data.
+- **Size and state limits:** input up to 64 MiB, lines up to 4 KiB (longer lines are counted and skipped), at most 50 000 tracked addresses, and at most 500 findings (`truncated` is set when the limit is hit).
+- **Blind spots:** logins outside the supplied log (rotated files, other hosts, services that do not log through syslog) are invisible. A quiet log does not establish that a host is safe.
+
+## Web log review (`web-review`)
+
+```bash
+megalodon web-review --input /var/log/nginx/access.log
+```
+
+The network rules count ports, so everything a web scanner does on port 443 is one port to them. The web
+server's own access log shows what was asked for. `web-review` reads it for two things:
+
+| Finding | Severity | Means |
+|---|---|---|
+| `LURE_FOLLOWED`, `LURE_USED` | CRITICAL | A request for the page a lure names (above). Needs `--lures MANIFEST`. |
+| `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
+
+A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
+"not found" for nearly all of them: a content scanner (ffuf, gobuster, dirsearch) looking for hidden folders and
+backups, or a vulnerability scanner (nuclei, nikto) asking for each product's known files. `WEB_PATH_SCAN` counts
+**pages, not requests**: one missing page asked for five hundred times is one page, and so is the same page written
+with another query, case, trailing slash or percent-encoding. Forty in ten minutes is one page every 15 seconds; an
+agent told to scan quietly at two requests a second gets there in 20 seconds. One address still scanning is reported
+again after an hour.
+
+The finding shows the last five pages asked for, as logged and without their query strings. It exits **1** only on
+a HIGH or CRITICAL finding, as `auth-review` does, so a scan alone exits 0.
+
+The report holds at most 500 findings (`truncated` is set past that). Past the limit the most severe are kept, and
+`severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's
+finding out of the report or turn its exit code to 0.
+
+**What it does not see:**
+
+* **Attacks on pages that exist:** injection, parameter fuzzing (sqlmap, dalfox), a crawler reading every page, or
+  password guessing in a login form. This is not a web application firewall.
+* **A site that never says "not found":** one that answers a missing page with its front page (many single-page
+  apps), a redirect or a login page.
+* **A scan slower than one page every 15 seconds,** or one spread over many addresses: each address is counted on
+  its own, and at most 4,096 addresses are followed at once, the least recently seen forgotten first.
+* **Refusals.** A 403 says the server would not serve something, not that it is missing, and is not counted.
+
+**Look-alikes:** a search engine's crawler after a site was reorganised, a package or container mirror whose
+clients ask for optional files, and a page with many broken links all ask for missing pages too. A server open to
+the internet is scanned this way by strangers as a matter of course, so findings there are routine.
+
+**Behind a reverse proxy** that the server does not take the client's address from (see
+[above](#agent-lures-catching-an-ai-agent-at-work)), every visitor is logged under the proxy's address, and all
+their missing pages count as that one address's. Fix the logging, or turn the scan off there (`web_scan = false`).
+This machine's own requests (127.0.0.1, ::1) are never counted for that reason.
+
+### Web scans in the response engine
+
+With `web_log` set in the response policy and `web_scan = true`, every response pass reviews the access log and
+records the scans newer than the last it read. `megalodon respond init` writes `web_scan = true`, and sets
+`web_log` where the system keeps an access log. A policy written before `web_scan` existed leaves it off, and reads
+the log for a lure's page alone: add `web_scan = true` under `[response.sources]` to turn it on.
+
+A recorded scan joins the incident of that address's other findings, and is shown in the
+[timeline](incident-timeline.md). It counts toward an [automated campaign](automated-campaigns.md) from the same
+address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
+`WEB_PATH_SCAN` is listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but it is always MEDIUM and
+that playbook starts at HIGH. The engine's summary is made from the review's counts; the pages asked for are the
+scanner's own words and stay in `web-review`'s output.
+
+### Which log is watched
+
+The response engine reads one access log, the one `web_log` names. `megalodon respond init` writes it: of
+`/var/log/nginx/access.log`, `/var/log/apache2/access.log` and `/var/log/httpd/access_log`, the log of the server
+that is running; or else the first of them that exists.
+
+It looks at which server is running because a log file outlives its server. A machine that had nginx and now runs
+Apache keeps both files, and only Apache's is written. The first file that exists is then nginx's: empty, readable,
+and nothing in it ever looks wrong.
+
+A server counts as running when a process has its name (`nginx`, `apache2`, `httpd`) outside a container. An nginx
+in a Docker, Podman or Kubernetes container shows among the host's processes under the same name, but it keeps its
+log in the container, not in the host's `/var/log`.
+
+A policy already written keeps the log it names. The engine reads that log as before. When it is the log of a
+server that is not running, while another of the three is and keeps a log, the pass says so in its `gaps`
+(`megalodon respond run` prints them):
+
+```text
+web: /var/log/nginx/access.log is the log of nginx, and no nginx is running here outside a container, while
+apache2 is: requests to apache2 are not seen. If /var/log/apache2/access.log is the log it writes, set web_log to
+that in the response policy
+```
+
+`megalodon report` says the same under "How you are protected", since nobody reads a scheduled pass's gaps. It
+counts as a part of the protection that is not working when the log is read (for scans, or for a lure's page), and
+as a note when the policy names the log and nothing reads it yet.
+
+**What this does not tell:**
+
+* **A log you named yourself.** Nothing is known about what writes a path that is not one of the three, so nothing
+  is said of it.
+* **Whether the running server writes its default log.** A site set up to log elsewhere, or in another format, is
+  not noticed. The gap says "if".
+* **A second server.** One log is read. Where nginx in front and Apache behind both run on the host, nginx's is
+  chosen; where a server in a container serves a site too, its requests are not seen unless its log is the one
+  named.
+* **Where processes cannot be listed** (no `/proc`, or `/proc` mounted with `hidepid`): the first log that exists
+  is chosen as before, and no gap is given.
+* **A process named like a server.** The name is all that is checked. This is advice on setup, not a control.

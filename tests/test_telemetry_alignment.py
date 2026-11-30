@@ -1,6 +1,5 @@
-from pathlib import Path
 from megalodon.telemetry_catalog import FEATURES, TOOLS, coverage_html, COVERAGE_CSS
-from megalodon.dashboard_snapshot import SNAPSHOT_VALIDATOR_JS, SNAPSHOT_HOSTED_JS
+from megalodon.dashboard_snapshot import SNAPSHOT_VALIDATOR_JS
 from megalodon.tool_installer import RECIPES
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS, DASHBOARD_CSS
 

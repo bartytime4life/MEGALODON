@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from ..models import PacketEvent
+from ..validation import ValidationError, parse_dns_name, parse_ip, parse_ja3, parse_ja4, parse_mac
 from .common import (Batch, Limits, OfflineError, ip, open_input,
                      require_unprivileged_linux, timestamp, uint, version)
 
@@ -21,6 +22,147 @@ ADAPTER = 'tshark-fields-v1'
 FIELDS = ('frame.time_epoch', 'ip.src', 'ip.dst', 'ipv6.src', 'ipv6.dst',
           'ip.proto', 'ipv6.nxt', 'tcp.srcport', 'tcp.dstport', 'udp.srcport',
           'udp.dstport', 'tcp.flags', 'frame.len')
+# Read only when the operator opts in ([threat_detection] dns_names). By
+# default no DNS name leaves the packet, and FIELDS never contains one.
+DNS_NAME_FIELDS = ('dns.flags.response', 'dns.qry.name')
+
+
+# Read only when the operator opts in ([threat_detection] tls_fingerprints).
+# JA4 needs Wireshark 4.2+, and TShark refuses to start on an unknown field,
+# so the available subset is probed first (see probe_fields).
+TLS_FIELDS = ('tls.handshake.type', 'tls.handshake.ja3', 'tls.handshake.ja4',
+              'tls.handshake.extensions_server_name')
+# Read only when the operator opts in ([threat_detection] lan_integrity): ARP
+# sender bindings and DHCP reply server identities, for spoofing and rogue
+# server detection. Probed like TLS; DHCP fields need Wireshark 3.0+.
+ARP_FIELDS = ('arp.opcode', 'arp.src.hw_mac', 'arp.src.proto_ipv4', 'arp.dst.proto_ipv4')
+DHCP_FIELDS = ('dhcp.option.dhcp', 'dhcp.option.dhcp_server_id')
+# The IPv6 counterparts: neighbour-discovery claims (router advertisements,
+# neighbour solicitations and advertisements, with the link-layer address
+# each carries) and DHCPv6 message types.
+ND_FIELDS = ('icmpv6.type', 'icmpv6.nd.ra.router_lifetime', 'icmpv6.nd.na.target_address',
+             'icmpv6.opt.src_linkaddr', 'icmpv6.opt.target_linkaddr')
+DHCPV6_FIELDS = ('dhcpv6.msgtype',)
+LAN_FIELDS = ARP_FIELDS + DHCP_FIELDS + ND_FIELDS + DHCPV6_FIELDS
+LAN_GROUPS = (ARP_FIELDS, DHCP_FIELDS, ND_FIELDS, DHCPV6_FIELDS)
+# Router advertisement, neighbour solicitation, neighbour advertisement.
+ND_TYPES = frozenset({134, 135, 136})
+# A header-only little-endian pcap (Ethernet): TShark validates -e fields
+# before reading, and an empty capture yields no rows.
+EMPTY_PCAP = bytes.fromhex('d4c3b2a1020004000000000000000000ffff000001000000')
+
+
+def fields(dns_names: bool = False, tls: tuple[str, ...] = (),
+           lan: tuple[str, ...] = ()) -> tuple[str, ...]:
+    return FIELDS + (DNS_NAME_FIELDS if dns_names else ()) + tuple(tls) + tuple(lan)
+
+
+def lan_subset(accepted: tuple[str, ...]) -> tuple[str, ...]:
+    """ARP, DHCP, neighbour-discovery and DHCPv6 fields are used only as complete groups."""
+    return tuple(name for group in LAN_GROUPS if set(group) <= set(accepted) for name in group)
+
+
+def _arp(values: dict[str, str]) -> tuple[int, str, str, str] | None:
+    """(opcode, sender MAC, sender IPv4, target IPv4) from one ARP frame, else None."""
+    opcode, mac, sender, target = (values.get(name, '') for name in ARP_FIELDS)
+    if not opcode or any(',' in v for v in (opcode, mac, sender, target)):
+        return None
+    try:
+        return uint(opcode, 65535), parse_mac(mac), parse_ip(sender), parse_ip(target)
+    except (ValidationError, OfflineError, ValueError):
+        return None
+
+
+def _dhcp(values: dict[str, str]) -> tuple[int | None, str | None]:
+    """(message type, server identifier) from one DHCP message; anything odd yields none."""
+    kind, server = (values.get(name, '') for name in DHCP_FIELDS)
+    if not kind or ',' in kind or ',' in server:
+        return None, None
+    try:
+        number = uint(kind, 255)
+        return number, parse_ip(server) if server else None
+    except (ValidationError, OfflineError, ValueError):
+        return None, None
+
+
+def _dhcpv6(kind: str) -> int | None:
+    """One DHCPv6 message type; relayed or odd rows yield none."""
+    try:
+        return uint(kind, 255) if kind and ',' not in kind else None
+    except (OfflineError, ValueError):
+        return None
+
+
+def _ndp(values: dict[str, str]) -> tuple[int | None, str | None, str | None, int | None]:
+    """(type, claimed link-layer address, NA target, RA router lifetime) from one
+    neighbour-discovery message; other ICMPv6 and anything odd yield none."""
+    kind, lifetime, target, source_mac, target_mac = (values.get(name, '') for name in ND_FIELDS)
+    if not kind or any(',' in v for v in (kind, lifetime, target, source_mac, target_mac)):
+        return None, None, None, None
+    try:
+        number = uint(kind, 255)
+        if number not in ND_TYPES:
+            return None, None, None, None
+        # A router advertisement or solicitation claims its sender's address;
+        # an advertisement claims its target's.
+        mac = target_mac if number == 136 else source_mac
+        return (number, parse_mac(mac) if mac else None,
+                parse_ip(target) if number == 136 else None,
+                uint(lifetime, 65535) if number == 134 else None)
+    except (ValidationError, OfflineError, ValueError):
+        return None, None, None, None
+
+
+def probe_fields(candidates: tuple[str, ...], popen, env: dict[str, str],
+                 executable: str = EXECUTABLE) -> tuple[str, ...]:
+    """The subset of optional fields this TShark accepts; never raises."""
+    def accepted(names: tuple[str, ...]) -> bool:
+        argv = [executable, '-n', '-r', '-', '-T', 'fields']
+        for name in names:
+            argv.extend(('-e', name))
+        try:
+            process = popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+        except OSError:
+            return False
+        try:
+            process.communicate(EMPTY_PCAP, timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            return False
+        return process.returncode == 0
+
+    if accepted(tuple(candidates)):
+        return tuple(candidates)
+    return tuple(name for name in candidates if accepted((name,)))
+
+
+def _tls(values: dict[str, str]) -> tuple[str | None, str | None, str | None]:
+    """JA3, JA4 and SNI from a single ClientHello; anything else yields none."""
+    if values.get('tls.handshake.type') != '1':
+        return None, None, None
+    out = []
+    for name, parse in (('tls.handshake.ja3', parse_ja3), ('tls.handshake.ja4', parse_ja4),
+                        ('tls.handshake.extensions_server_name', parse_dns_name)):
+        value = values.get(name, '')
+        try:
+            out.append(parse(value) if value and ',' not in value else None)
+        except ValidationError:
+            out.append(None)
+    return out[0], out[1], out[2]
+
+
+def _dns_name(response: str, name: str) -> str | None:
+    """One question name from a query; responses and multi-question rows yield none."""
+    if not name or ',' in name or ',' in response or response not in {'0', 'False', 'false'}:
+        return None
+    try:
+        return parse_dns_name(name)
+    except ValidationError:
+        return None
+
+
 MAGIC = {b'\xd4\xc3\xb2\xa1', b'\xa1\xb2\xc3\xd4', b'\x4d\x3c\xb2\xa1',
          b'\xa1\xb2\x3c\x4d', b'\x0a\x0d\x0d\x0a'}
 FLAG_NAMES = ('FIN', 'SYN', 'RST', 'PSH', 'ACK', 'URG', 'ECE', 'CWR')
@@ -40,6 +182,8 @@ def fixed_argv(fd: int, limits: Limits) -> tuple[str, ...]:
 def _bounded_process(argv: tuple[str, ...], *, env: dict[str, str], cwd: str,
                      limits: Limits, pass_fds: tuple[int, ...] = ()) -> bytes:
     """Drain both pipes while enforcing caps; discard stderr, kill/reap on every exit."""
+    from ..execution_boundary import require_effects_allowed
+    require_effects_allowed()
     output = bytearray()
     stderr_size = 0
     process = None
@@ -113,12 +257,23 @@ def _bounded_process(argv: tuple[str, ...], *, env: dict[str, str], cwd: str,
                     raise cleanup_error
 
 
-def parse_fields(row: str) -> PacketEvent | None:
+def parse_fields(row: str, *, dns_names: bool = False,
+                 tls: tuple[str, ...] = (), lan: tuple[str, ...] = ()) -> PacketEvent | None:
     """Reject multi-valued/tunnel ambiguity, never silently take the first field."""
     if len(row) > 1024 or any(ord(c) < 32 and c != '\t' or ord(c) > 126 for c in row):
         raise OfflineError('INVALID_FIELD_ROW')
     columns = row.split('\t')
-    if len(columns) != len(FIELDS) or any(',' in value for value in columns):
+    if len(columns) != len(fields(dns_names, tls, lan)):
+        raise OfflineError('AMBIGUOUS_FIELD_ROW')
+    optional = columns[len(FIELDS):]
+    columns = columns[:len(FIELDS)]
+    query_name = None
+    if dns_names:
+        query_name = _dns_name(*optional[:2])
+        optional = optional[2:]
+    ja3, ja4, sni = _tls(dict(zip(tls, optional))) if tls else (None, None, None)
+    lan_values = dict(zip(lan, optional[len(tls):]))
+    if any(',' in value for value in columns):
         raise OfflineError('AMBIGUOUS_FIELD_ROW')
     at, src4, dst4, src6, dst6, proto4, proto6, ts, td, us, ud, flags, size = columns
     observed = timestamp(at)
@@ -126,7 +281,15 @@ def parse_fields(row: str) -> PacketEvent | None:
     if not any((src4, dst4, src6, dst6, proto4, proto6)):
         if any((ts, td, us, ud, flags)):
             raise OfflineError('INVALID_FIELD_ROW')
-        return None  # Explicitly counted non-IP frame, not a fabricated event.
+        arp = _arp(lan_values) if 'arp.opcode' in lan_values else None
+        if arp is None:
+            return None  # Explicitly counted non-IP frame, not a fabricated event.
+        # An opted-in ARP frame: its sender and target protocol addresses. Stored
+        # as OTHER, so closed protocol sets elsewhere are unchanged.
+        opcode, mac, sender, target = arp
+        return PacketEvent(observed, sender, target, 'OTHER', byte_count=length,
+                           metadata={'source_adapter': ADAPTER},
+                           arp_opcode=opcode, arp_sender_mac=mac)
     if bool(src4 or dst4 or proto4) == bool(src6 or dst6 or proto6):
         raise OfflineError('AMBIGUOUS_FIELD_ROW')
     src, dst, proto = (src4, dst4, proto4) if src4 else (src6, dst6, proto6)
@@ -151,12 +314,27 @@ def parse_fields(row: str) -> PacketEvent | None:
     elif any((ts, td, us, ud, flags)):
         raise OfflineError('UNSUPPORTED_TRANSPORT')
     protocol = {6: 'TCP', 17: 'UDP', 1: 'ICMP', 58: 'ICMPV6'}.get(number, 'OTHER')
+    dhcp_type = dhcp_server = None
+    if number == 17 and 'dhcp.option.dhcp' in lan_values and {source_port, destination_port} <= {67, 68}:
+        dhcp_type, dhcp_server = _dhcp(lan_values)
+    elif number == 17 and 'dhcpv6.msgtype' in lan_values and {source_port, destination_port} <= {546, 547}:
+        dhcp_type = _dhcpv6(lan_values['dhcpv6.msgtype'])
+    nd_type = nd_mac = nd_target = ra_lifetime = None
+    if number == 58 and 'icmpv6.type' in lan_values:
+        nd_type, nd_mac, nd_target, ra_lifetime = _ndp(lan_values)
     return PacketEvent(observed, src, dst, protocol, source_port, destination_port,
                        tcp_flags=tcp_flags, byte_count=length,
-                       metadata={'source_adapter': ADAPTER})
+                       metadata={'source_adapter': ADAPTER},
+                       # With names opted in, the core length rule sees queries too.
+                       dns_query_length=len(query_name) if query_name else None,
+                       dns_query_name=query_name, tls_ja3=ja3, tls_ja4=ja4, tls_sni=sni,
+                       dhcp_message_type=dhcp_type, dhcp_server_id=dhcp_server,
+                       nd_type=nd_type, nd_mac=nd_mac, nd_target=nd_target, ra_router_lifetime=ra_lifetime)
 
 
 def replay(root: str, relative: str, limits: Limits = Limits()) -> Batch:
+    from ..execution_boundary import require_effects_allowed
+    require_effects_allowed()
     require_unprivileged_linux()
     if not relative.endswith(('.pcap', '.pcapng')):
         raise OfflineError('UNSUPPORTED_CAPTURE_FORMAT')

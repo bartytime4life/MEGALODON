@@ -20,7 +20,7 @@ knowledge = ["PyYAML>=6.0.3,<7"]
 lint = ["ruff==0.17.4"]
 
 [project.scripts]
-megalodon = "megalodon.cli:main"
+megalodon = "megalodon.cli:entry"
 megalodon-evaluate = "megalodon.evaluation:main"
 megalodon-local-manage = "megalodon.local_install:main"
 
@@ -38,6 +38,22 @@ target-version = "py311"
 # that pycodestyle rules would flag wholesale without indicating a defect.
 select = ["F"]
 
+[tool.ruff.lint.per-file-ignores]
+# tests/ has an established convention of importing pytest fixtures across
+# test modules (`from test_x import some_fixture`) so they can be reused as
+# parameter names. pyflakes does not understand pytest's fixture-injection
+# semantics: depending on how a fixture's uses are arranged across a file's
+# functions, it reports the cross-module import as either F811 (treating a
+# later same-named parameter as a redefinition) or, just as often, F401
+# ("unused") even when the fixture plainly is requested by name elsewhere in
+# the file. An earlier pass trusted F401 here as always safe to autofix and
+# `ruff --fix`'d away several imports that were still genuinely in use,
+# breaking 9 test files with "fixture not found" collection errors (caught
+# by a full `pytest` run, not by ruff itself). Both codes are therefore
+# ignored for tests/; F841 (unused local variable) is unrelated to this
+# import-reuse idiom and stays enforced.
+"tests/*" = ["F401", "F811"]
+
 [tool.setuptools.packages.find]
 include = ["megalodon*"]
 
@@ -45,7 +61,7 @@ include = ["megalodon*"]
 version = {attr = "megalodon.__version__"}
 
 [tool.setuptools.package-data]
-"megalodon.assets" = ["*.svg", "file-inspection-runtime.json", "address-map/*.mjs", "address-map/*.css", "address-map/*.gz", "address-map/*.json", "address-map/*.txt"]
+"megalodon.assets" = ["*.svg", "file-inspection-runtime.json", "yara-runtime.json", "address-map/*.mjs", "address-map/*.css", "address-map/*.gz", "address-map/*.json", "address-map/*.txt"]
 "megalodon.reference" = [
   "iana-v1/*.json",
   "iana-v1/*.jsonl",

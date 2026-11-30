@@ -135,7 +135,7 @@ def test_missing_compact_conversation_cannot_authorize_original_deletion(manager
 
 
 def test_interrupted_build_resumes_without_duplicate_conversations(manager):
-    source=_source(manager,with_finding=False,count=1030)
+    _source(manager,with_finding=False,count=1030)
     assert manager.compact_step()
     target=next(e for e in manager._catalog['entries'] if e['category']=='packet_rollups')
     with manager._db(target) as db:

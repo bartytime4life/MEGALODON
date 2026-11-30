@@ -176,16 +176,156 @@ broker output from INFERRED model text and displays the operation state and
 receipt ID. No browser request can apply firewall changes or choose an
 arbitrary executable, file or URL.
 
-`POST /api/ai/cancel` stops this HUD's own operator check or question: it sets
-the request's cancellation flag and interrupts the in-flight model call only
-when the HUD operator owns it, so background pattern explanations keep their
-own slot rules. It requires the same per-launch token, exact `Origin`, JSON
-content type and an exact `{}` body, and it is served outside the maintenance
-lock that a running `/api/ai/ask` holds. A cancel between the two calls of one
-question is not lost: the next call is refused with `REQUEST_CANCELLED`. The
-browser waits for the ten minute question budget (plus one configured request
-timeout for the model-health question's own live check) and a short margin,
-and asks the server to cancel if it stops waiting.
+Each new HUD Verify or Ask operation creates a fresh cryptographic 32-character
+lowercase hexadecimal request ID and sends it in `X-Megalodon-AI-Request`.
+`POST /api/ai/cancel` uses an exact `{"request_id":"<that ID>"}` object to flag
+only that operation. The ID is a correlation key, not authorization: the
+per-launch token, exact same-origin envelope and existing model/UNBOUND checks
+remain required. The cancellation route stays outside the maintenance lock
+that a running `/api/ai/ask` holds. A cancellation between model calls is retained
+in that operation's event so its next model call is refused.
+
+The browser captures the original controller, request ID and token. Cancel
+stops waiting for that browser response immediately; it waits at most three
+seconds for a bounded, matching cancellation acknowledgement before admitting
+another operation. The same scoped cancellation is requested when a browser
+deadline expires. A delayed acknowledgement or POST can never target a later
+operation's fresh ID. Accepted cancellation means a matching active operation
+was flagged; it does not prove model termination. A false reply means no active
+matching operation was observed, and a missing, mismatched, invalid or timed-out
+reply leaves cancellation unconfirmed. No partial model answer is shown after
+the browser stops waiting.
+
+One process-local registry holds at most 128 request IDs. Pre-cancelled IDs
+remain flagged for 60 seconds to cover ordinary reordered HTTP arrival;
+completed IDs cannot be reused during that grace period. Active IDs cannot be
+reused or evicted. If the registry is full, existing entries stay in place and
+new named operations are refused until space is available. Pre-cancellation
+and replay protection are bounded by this grace period, not a guarantee about
+arbitrarily delayed HTTP handlers. The browser always generates a fresh ID.
+There is no persistent request history or additional database.
+
+For compatibility, clients that omit the request header still work, and an
+exact legacy `{}` cancellation body still flags all active HUD operator
+operations. New browser code never sends that broad form or falls back to it.
+Background model explanations retain their separate cancellation rules.
+Cancellation bodies must be fully received, contain no duplicate keys or
+additional fields, and fit the fixed 96-byte request limit.
+
+The browser waits for the ten minute question budget (plus one configured
+request timeout for the model-health question's own live check) and a short
+margin. Inert DOM, HTTP and provider tests in
+[`tests/test_ai_request_cancellation.py`](../tests/test_ai_request_cancellation.py)
+cover original-controller binding, delayed replies, scoped provider flags,
+pre-cancellation, completed-ID replay, capacity/expiry, malformed framing,
+authorization and the unchanged UNBOUND fence. These tests do not run Ollama
+or establish installed-runtime acceptance.
+
+### November 28 browserless cancellation simulation
+
+**VERIFIED, limited to the browserless harness.** On November 28, 2026
+(America/Chicago), the existing
+[`ai_cancellation_browser.cjs`](../tests/ai_cancellation_browser.cjs) harness
+passed when run directly against `AI_JS` from
+[`dashboard_ai_assets.py`](../megalodon/dashboard_ai_assets.py) at
+[`6eb9efb4d56cb478fa2436158fceda5b6b2aec07`](https://github.com/bartytime4life/MEGALODON/commit/6eb9efb4d56cb478fa2436158fceda5b6b2aec07).
+The environment was an isolated Linux assistant workspace with Python 3.12.14
+and Node v24.22.3, not the owner's installed workstation. The result was one
+successful standalone Node harness invocation, exit status `0`; it is not a
+pytest suite count or a new set of regression tests.
+
+The runner extracts the literal `AI_JS` string using Python's AST reader,
+without importing the application. The existing harness supplies a synthetic
+DOM, deferred `fetch` replies, and manually advanced timers. It opens no
+listener, makes no real HTTP request, and invokes no model or service.
+
+| Exercised behavior | Observed result and scope |
+| --- | --- |
+| Original operation identity | Cancel aborts the original browser wait and sends that operation's request ID and original token, even after the token input changes. This checks client token preservation, not server authentication enforcement. |
+| Pending and late cancellation | Repeated Cancel clicks and a Verify attempt do not start another operation while cancellation is pending. A late cancellation reply cannot abort a newer operation's controller; that newer operation completes. |
+| Accepted and inactive replies | A matching accepted reply states that termination is unverified. An inactive reply reports no active matching request. Cancelling Verify does not establish model readiness or display an answer. |
+| Invalid or unavailable replies | The exercised examples are HTTP 403, a mismatched request ID, an incorrect response schema, a declared response size of 513 bytes, and a rejected synthetic fetch. These leave cancellation unconfirmed. The schema case uses valid JSON; malformed JSON byte streams are not exercised here. |
+| Acknowledgement deadline | Advancing the fake 3,000 ms timer aborts the cancellation request and leaves its acknowledgement unconfirmed. This is a branch/cleanup assertion, not a measured three-second wall-clock guarantee. |
+| Question deadline | Advancing the fake 630,000 ms timer cancels only the expired operation's ID. It does not wait ten minutes or measure real provider latency. |
+| Cleanup and request shape | The exercised completed/cancelled paths clear their timers, keep cancelled results hidden, and never send the legacy broad `{}` cancellation body. |
+
+#### Reproduce without installing dependencies
+
+Run from the repository root with Python and Node already available. The
+command refuses different source or harness bytes; a later implementation
+needs a separately recorded run. It does not install missing tools. The
+20-second subprocess timeout bounds this harness invocation, not live inference.
+
+```bash
+python - <<'PY'
+import ast
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+expected = {
+    "megalodon/dashboard_ai_assets.py":
+        "c9d46136675b2dc88ac5011b9af81568034de5faad098c87eec58a2cfb6ef5f7",
+    "tests/ai_cancellation_browser.cjs":
+        "954493287f7f0caf57984fefc022eeae803c5549478fb8cd159b6a6e28285b24",
+}
+contents = {}
+for name, digest in expected.items():
+    contents[name] = Path(name).read_bytes()
+    if hashlib.sha256(contents[name]).hexdigest() != digest:
+        raise SystemExit(f"Source differs from the recorded run: {name}")
+
+node = shutil.which("node")
+if node is None:
+    raise SystemExit("Node is unavailable; no installation attempted")
+tree = ast.parse(contents["megalodon/dashboard_ai_assets.py"].decode("utf-8"))
+assignments = [
+    item.value for item in tree.body
+    if isinstance(item, ast.Assign)
+    and any(isinstance(target, ast.Name) and target.id == "AI_JS"
+            for target in item.targets)
+]
+if len(assignments) != 1:
+    raise SystemExit("Expected one literal AI_JS assignment")
+script = ast.literal_eval(assignments[0])
+if not isinstance(script, str):
+    raise SystemExit("AI_JS is not a literal string")
+result = subprocess.run(
+    [node, "tests/ai_cancellation_browser.cjs"],
+    input=script, text=True, capture_output=True, timeout=20,
+)
+print(result.stdout, end="")
+print(result.stderr, end="", file=sys.stderr)
+print(f"Harness exit status: {result.returncode}")
+raise SystemExit(result.returncode)
+PY
+```
+
+The successful harness output was:
+
+```text
+Scoped cancellation: original controller/token, immediate abort, bounded acknowledgement, late replies, invalid replies, no false readiness/output and exact deadline cancellation passed
+```
+
+#### What this result leaves open
+
+The broader Python provider/HTTP tests, real-browser rendering, actual socket
+handling, installed source parity, live model termination, and CPU/GPU resource
+release were **NOT RUN** in this workspace check. Pytest was unavailable and
+was not installed. The declared-size example does not establish coverage of
+every oversized or malformed response. Synthetic timers do not establish
+performance, and a simulated response is not evidence of provider shutdown.
+
+Separate source inspection at the same revision found the unconditional
+[`UNBOUND` fence](../megalodon/local_model_runtime.py); this harness does not
+exercise or remove it. No defect or behavior change was established by the
+passing run. Stage 0 isolation and operational acceptance remain separate:
+the simulation is not an OS-containment test or permission for live inference.
+The next live cancellation evidence must identify the installed code,
+provider, model, and request, then independently observe whether computation
+stops and resources are released under an explicitly approved procedure.
 
 ## Operator setup and checks
 

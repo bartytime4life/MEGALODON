@@ -41,6 +41,9 @@ MAX_TEXT_BYTES = 256
 MAX_GAPS = 8
 # Executable hashing: per file, per review, and remembered file identities.
 MAX_HASH_FILE = 256 * 1024 * 1024
+# A program the owner allowed in the response engine is hashed up to this size, and its hash kept by file identity.
+# It is hashed first, so it fits in one review's read budget when it is no larger than that (allowed_hash_limit).
+MAX_ALLOWED_HASH_FILE = 512 * 1024 * 1024
 MAX_HASH_REVIEW = 512 * 1024 * 1024
 MAX_HASH_CACHE = 512
 # A stalled network or FUSE file can block a read indefinitely, so hashing has a wall-clock limit per review.
@@ -60,7 +63,33 @@ RULES = {
     'EXECUTABLE_IN_MEMORY': ('T1620', 'The program runs from an anonymous in-memory file with no path on disk.'),
     'EXECUTABLE_IN_TEMPORARY': ('T1105', 'The program runs from a temporary directory, where downloaded tools are often '
                                          'placed. Installers and developer tools also run there.'),
+    # Reverse-shell shapes, read from which descriptors hold which sockets and pipes.
+    'STDIO_SHELL_ON_NETWORK': ('T1059', 'A shell or script interpreter reads its input from, or writes its output to, a '
+                                        'remote network connection. This is how reverse shells such as bash -i >& '
+                                        '/dev/tcp/..., nc -e /bin/sh and Python pty spawns work. Socket-activated '
+                                        'services can also look like this.'),
+    'PIPED_TO_SHELL': ('T1059.004', 'A program holding a remote network connection shares a pipe with a shell\'s input or '
+                                    'output, as in mkfifo relays (cat f | sh -i | nc host port > f) or running a '
+                                    'downloaded script (curl ... | sh). Installers piped into a shell also do this.'),
+    'SHELL_HOLDS_SOCKET': ('T1059.004', 'A Unix shell itself holds a remote network connection, for example through '
+                                        'bash\'s /dev/tcp redirection. Interactive shells rarely do this.'),
+    'STDIO_ON_NETWORK': ('T1071', 'The program\'s standard input or output is a remote network connection rather than a '
+                                  'terminal, file or pipe. Socket-activated services and some relays work this way.'),
 }
+# Identified by executable path (or process name when the path is unavailable), never by command line.
+SHELLS = frozenset({'sh', 'bash', 'rbash', 'dash', 'zsh', 'ksh', 'mksh', 'pdksh', 'fish', 'ash', 'busybox',
+                    'tcsh', 'csh', 'yash'})
+_INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|nodejs|deno|bun|powershell')
+
+
+def _program_kind(path, comm):
+    """'shell', 'interpreter' or None, from the executable's file name or the process name."""
+    for name in (path.rsplit('/', 1)[-1], comm):
+        if name in SHELLS:
+            return 'shell'
+        if _INTERPRETER.fullmatch(name):
+            return 'interpreter'
+    return None
 # /proc/net prints each network-order address word as a host-order number.
 _HEX = re.compile(r'[0-9A-Fa-f]+')
 _BYTE_ORDER = sys.byteorder
@@ -181,7 +210,7 @@ _hashes = OrderedDict()
 _hashes_lock = Lock()
 
 
-def _executable_hash(proc, budget, identity):
+def _executable_hash(proc, budget, identity, limit=None):
     """Return (sha256 or None, status, bytes read) for the file behind /proc/<pid>/exe.
 
     The link is opened rather than its path, so a deleted or memfd executable
@@ -207,7 +236,7 @@ def _executable_hash(proc, budget, identity):
             if key in _hashes:
                 _hashes.move_to_end(key)
                 return _hashes[key], 'hashed', 0
-        if info.st_size > MAX_HASH_FILE:
+        if info.st_size > (MAX_HASH_FILE if limit is None else limit):
             return None, 'too_large', 0
         if info.st_size > budget:
             return None, 'deferred', 0
@@ -245,7 +274,7 @@ def _hash_rows(jobs):
     Rows not reached are `deferred`.
     """
     global _hasher
-    for row, _, _ in jobs:
+    for row, *_ in jobs:
         row['sha256'], row['hash_status'] = None, 'deferred'
     if not jobs:
         return None
@@ -255,10 +284,10 @@ def _hash_rows(jobs):
     results, done = {}, Lock()
     def work():
         budget = MAX_HASH_REVIEW
-        for index, (_, procs, identity) in enumerate(jobs):
+        for index, (_, procs, identity, *limit) in enumerate(jobs):
             # Any member of the group runs the same file; try the next if one has exited or exec'd.
             for proc in procs:
-                value = _executable_hash(proc, budget, identity)
+                value = _executable_hash(proc, budget, identity, *limit)
                 budget -= value[2]
                 if value[1] not in ('unreadable', 'changed'):
                     break
@@ -271,12 +300,12 @@ def _hash_rows(jobs):
     thread.join(MAX_HASH_SECONDS)
     with done:
         finished = dict(results)
-    for index, (row, _, _) in enumerate(jobs):
+    for index, (row, *_) in enumerate(jobs):
         if index in finished:
             row['sha256'], row['hash_status'] = finished[index][:2]
     if thread.is_alive():
         return 'time'
-    return 'budget' if any(row['hash_status'] == 'deferred' for row, _, _ in jobs) else None
+    return 'budget' if any(row['hash_status'] == 'deferred' for row, *_ in jobs) else None
 
 
 def _parent(proc):
@@ -287,6 +316,20 @@ def _parent(proc):
         return None
 
 
+def start_time(proc):
+    """The process's start time in clock ticks since boot (stat field 22): with the PID, it names one process."""
+    try:
+        text = (proc/'stat').read_text('utf-8', 'replace')
+        return int(text[text.rindex(')') + 2:].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+# Flags that hold for every process running the flagged file, not only the one that showed them.
+FILE_FLAGS = ('EXECUTABLE_IN_MEMORY', 'EXECUTABLE_DELETED', 'EXECUTABLE_IN_TEMPORARY')
+MAX_FLAG_PROCESSES = 8
+
+
 def _namespace(path):
     try:
         return os.readlink(path)
@@ -294,7 +337,25 @@ def _namespace(path):
         return None
 
 
-def review(root='/', *, uid=None, now=_now):
+def allowed_hash_limit():
+    """The largest allowed program a review can hash: its own limit, and no more than one review reads, since a file
+    larger than the read budget is deferred on every review and never hashed."""
+    return min(MAX_ALLOWED_HASH_FILE, MAX_HASH_REVIEW)
+
+
+def _identity_key(identity):
+    return ':'.join(str(part) for part in identity)
+
+
+def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), kept_hashes=None):
+    """with_pids adds flag_processes, the 'pid@start' of the processes behind each flag (for the
+    response engine; the HUD's row format is fixed).
+
+    `large` are the paths of programs the owner allowed in the response engine: they are hashed first, and up to
+    allowed_hash_limit(). `kept_hashes` maps a file identity (device, inode, size and both times, as text) to the hash of
+    such a program, from earlier reviews: a running file with that identity is not read again. Afterwards it holds
+    the hashes of the allowed files running in this review, and no others: one no longer running, or replaced, is
+    dropped, whatever order the caller kept them in."""
     uid = os.getuid() if uid is None else uid
     base = Path(root, 'proc')
     # Socket tables are per network namespace. The HUD's own comes from /proc/net; a process in
@@ -318,6 +379,8 @@ def review(root='/', *, uid=None, now=_now):
         stopped = True
     # First pass: each process's socket inodes, loading each namespace's tables once.
     candidates = []
+    # Processes whose standard input or output is a pipe, to find shells fed by networked programs.
+    stdio_owners = []
     for pid in pids:
         if seen >= MAX_PROCESSES or links >= MAX_FD_LINKS:
             stopped = True
@@ -337,7 +400,7 @@ def review(root='/', *, uid=None, now=_now):
                 unread_namespaces.add(namespace)
             else:
                 tables[namespace] = sockets(root, f'proc/{pid}/net')
-        inodes = []
+        inodes, stdio_sockets, stdio_pipes, pipes = [], set(), set(), set()
         with fds:
             # Iterate rather than list, so a process with very many descriptors stays within the bound.
             for fd in fds:
@@ -349,16 +412,41 @@ def review(root='/', *, uid=None, now=_now):
                     target = os.readlink(fd.path)
                 except OSError:
                     continue
-                if target.startswith('socket:[') and target.endswith(']') and target[8:-1].isdigit():
-                    inodes.append(int(target[8:-1]))
+                stdio = fd.name in ('0', '1', '2')
+                for prefix, found in (('socket:[', inodes), ('pipe:[', None)):
+                    if target.startswith(prefix) and target.endswith(']') and target[len(prefix):-1].isdigit():
+                        number = int(target[len(prefix):-1])
+                        if found is not None:
+                            found.append(number)
+                            if stdio:
+                                stdio_sockets.add(number)
+                        else:
+                            pipes.add(number)
+                            if stdio:
+                                stdio_pipes.add(number)
+        if stdio_pipes:
+            stdio_owners.append((proc, stdio_pipes))
         if inodes:
-            candidates.append((proc, inodes))
+            candidates.append((proc, inodes, stdio_sockets, pipes))
     # Socket inodes are unique across namespaces, and a process can hold a socket from a namespace
     # it is not a member of (socket activation into PrivateNetwork=), so match against every table.
     known = {}
     for table, _ in tables.values():
         known.update(table)
-    for proc, inodes in candidates:
+    # Pipes on a shell's standard input or output, keyed by pipe inode.
+    shell_pipes = {}
+    networked_pipes = set().union(*(pipes for _, _, _, pipes in candidates)) if candidates else set()
+    for proc, stdio_pipes in stdio_owners:
+        if not stdio_pipes & networked_pipes:
+            continue
+        try:
+            path = os.readlink(proc/'exe').removesuffix(' (deleted)')
+        except OSError:
+            path = ''
+        if _program_kind(path, _comm(proc/'comm')) == 'shell':
+            for pipe in stdio_pipes:
+                shell_pipes.setdefault(pipe, set()).add(proc.name)
+    for proc, inodes, stdio_sockets, pipes in candidates:
         held = [(inode, known[inode]) for inode in inodes if inode in known]
         if not held:
             continue
@@ -400,6 +488,27 @@ def review(root='/', *, uid=None, now=_now):
                                         parent=_comm(base/str(parent)/'comm') if parent else '?',
                                         processes=0, established=0, listening=0, other=0, remotes=[], remotes_total=0,
                                         flags=flags, _remotes=set(), _inodes=set(), _procs=[], _identity=identity)
+        # Per-process reverse-shell shapes; a row carries a flag when any of its processes shows it.
+        remote = {inode for inode, item in held if item['kind'] == 'established' and item['remote']}
+        stdio_remote = remote & stdio_sockets
+        kind = _program_kind(path, _comm(proc/'comm'))
+        found = []
+        if stdio_remote:
+            found.append('STDIO_SHELL_ON_NETWORK' if kind else 'STDIO_ON_NETWORK')
+        elif kind == 'shell' and remote:
+            found.append('SHELL_HOLDS_SOCKET')
+        if remote and any(shell_pipes.get(pipe, set()) - {proc.name} for pipe in pipes):
+            found.append('PIPED_TO_SHELL')
+        for flag in found:
+            if flag not in row['flags']:
+                row['flags'].append(flag)
+        if with_pids:
+            marks, start = row.setdefault('_flag_pids', {}), start_time(proc)
+            if start is not None:
+                for flag in [f for f in row['flags'] if f in FILE_FLAGS] + found:
+                    bucket = marks.setdefault(flag, [])
+                    if f'{proc.name}@{start}' not in bucket and len(bucket) < MAX_FLAG_PROCESSES:
+                        bucket.append(f'{proc.name}@{start}')
         row['processes'] += 1
         if len(row['_procs']) < MAX_HASH_SOURCES:
             row['_procs'].append(proc)
@@ -415,18 +524,39 @@ def review(root='/', *, uid=None, now=_now):
     for row in programs.values():
         remotes = sorted(row.pop('_remotes'))
         row.pop('_inodes')
+        marks = row.pop('_flag_pids', {})
+        if with_pids:
+            row['flag_processes'] = marks
         row.update(remotes=remotes[:MAX_REMOTES], remotes_total=len(remotes))
         rows.append(row)
     rows.sort(key=lambda r: (not r['flags'], -(r['established'] + r['listening'] + r['other']), r['executable']))
     shown = rows[:MAX_PROGRAMS]
     # Only listed programs are hashed, within one review's read budget; later reviews continue from the cache.
     listed = {id(row) for row in shown}
-    jobs = []
+    jobs, remembered, allowed_jobs = [], [], []
     for row in rows:
         procs, identity = row.pop('_procs'), row.pop('_identity')
-        if id(row) in listed:
+        if id(row) not in listed:
+            continue
+        if row['executable'] in large and identity is not None:
+            key = _identity_key(identity)
+            if kept_hashes is not None and key in kept_hashes:
+                remembered.append((row, kept_hashes[key], key))  # the same file as before: not read again
+                continue
+            allowed_jobs.append((row, procs, identity, allowed_hash_limit()))
+        else:
             jobs.append((row, procs, identity))
-    hash_limit = _hash_rows(jobs)
+    # Allowed programs first, so that the read budget never leaves them for a later review.
+    hash_limit = _hash_rows(allowed_jobs + jobs)
+    for row, digest, _key in remembered:
+        row['sha256'], row['hash_status'] = digest, 'hashed'
+    if kept_hashes is not None:
+        running = {key: digest for _row, digest, key in remembered}
+        for row, _procs, identity, _limit in allowed_jobs:
+            if row['hash_status'] == 'hashed':
+                running[_identity_key(identity)] = row['sha256']
+        kept_hashes.clear()
+        kept_hashes.update(running)
     deferred = sum(1 for row in shown if row['hash_status'] == 'deferred')
     tables_complete = all(complete for _, complete in tables.values()) and not unread_namespaces
     gaps = []

@@ -24,7 +24,6 @@ def test_support_apps_behavior():
 
 
 def test_support_apps_local_composition():
-    from megalodon.dashboard_support_config import SUPPORT_CONFIG_HTML
     assert 'id="support-apps"' in INDEX_HTML
     assert 'id="workspace-setup"' in INDEX_HTML
     assert SUPPORT_APPS_CSS in DASHBOARD_CSS

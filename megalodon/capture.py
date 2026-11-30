@@ -11,7 +11,7 @@ from typing import Iterator, TextIO
 
 from .capabilities import runtime_platform
 from .models import PacketEvent
-from .validation import SQLITE_INTEGER_MAX, ValidationError
+from .validation import SQLITE_INTEGER_MAX, ValidationError, parse_dns_name
 
 
 class CaptureError(RuntimeError):
@@ -24,6 +24,9 @@ MAX_JSONL_INPUT_BYTES = 256 * 1024 * 1024
 _JSONL_FIELDS = frozenset({
     "observed_at", "timestamp", "src_ip", "dst_ip", "protocol", "src_port",
     "dst_port", "tcp_flags", "dns_query_length", "byte_count", "interface", "metadata",
+    "dns_query_name", "tls_ja3", "tls_ja4", "tls_sni",
+    "arp_opcode", "arp_sender_mac", "dhcp_message_type", "dhcp_server_id",
+    "nd_type", "nd_mac", "nd_target", "ra_router_lifetime",
 })
 MAX_SCAPY_QUEUE_EVENTS = 1024
 SCAPY_QUEUE_POLL_SECONDS = 0.25
@@ -347,9 +350,34 @@ def iter_sample(*, include_demo_threat: bool = False) -> Iterator[PacketEvent]:
             byte_count=300,
             interface="sample",
         )
+        # Threat-signal demo (synthetic): the SYN burst above already targets SSH
+        # (BRUTE_FORCE). One internal host then sweeps its subnet, uploads a large
+        # volume to one public address and beacons on a fixed five-second cadence.
+        internal = "192.168.50.10"
+        for index in range(24):
+            yield PacketEvent(
+                observed_at=start + timedelta(seconds=7, milliseconds=index * 10),
+                src_ip=internal, dst_ip=f"192.168.50.{100 + index}", protocol="TCP",
+                src_port=41000 + index, dst_port=445, tcp_flags=frozenset({"SYN"}),
+                byte_count=60, interface="sample",
+            )
+        for index in range(2):
+            yield PacketEvent(
+                observed_at=start + timedelta(seconds=8, milliseconds=index * 500),
+                src_ip=internal, dst_ip="8.8.8.8", protocol="TCP", src_port=42000,
+                dst_port=443, tcp_flags=frozenset({"ACK", "PSH"}),
+                byte_count=64 * 1024 * 1024, interface="sample",
+            )
+        for index in range(9):
+            yield PacketEvent(
+                observed_at=start + timedelta(seconds=10 + 5 * index),
+                src_ip=internal, dst_ip="8.8.8.8", protocol="TCP",
+                src_port=43000 + index, dst_port=8443, tcp_flags=frozenset({"SYN"}),
+                byte_count=60, interface="sample",
+            )
 
 
-def iter_scapy(interface: str) -> Iterator[PacketEvent]:
+def iter_scapy(interface: str, *, dns_names: bool = False) -> Iterator[PacketEvent]:
     if runtime_platform() != "linux":
         raise CaptureError("live Scapy capture is supported only on Linux")
     if not interface:
@@ -390,6 +418,7 @@ def iter_scapy(interface: str) -> Iterator[PacketEvent]:
                 src_port, dst_port = int(layer.sport), int(layer.dport)
 
             query_length = None
+            query_name = None
             if DNS in packet and DNSQR in packet:
                 protocol = "DNS"
                 # A response (qr=1) echoes the client's question; measuring it
@@ -399,6 +428,13 @@ def iter_scapy(interface: str) -> Iterator[PacketEvent]:
                     # Scapy keeps the root label's trailing dot; other adapters
                     # report the name without it.
                     query_length = len(query.rstrip(b"." if isinstance(query, bytes) else "."))
+                    if dns_names:
+                        # Opt-in only; an unparseable name is dropped, not the packet.
+                        try:
+                            text = query.decode("ascii") if isinstance(query, bytes) else query
+                            query_name = parse_dns_name(text)
+                        except (UnicodeDecodeError, ValidationError):
+                            query_name = None
 
             last_observed = max(last_observed, datetime.now(timezone.utc))
             events.offer(
@@ -413,6 +449,7 @@ def iter_scapy(interface: str) -> Iterator[PacketEvent]:
                     dns_query_length=query_length,
                     byte_count=len(packet),
                     interface=interface,
+                    dns_query_name=query_name,
                 )
             )
         except (KeyError, TypeError, ValueError, ValidationError):

@@ -12,8 +12,8 @@
 MEGALODON turns bounded network metadata and separately scoped host observations
 into a local Linux investigation workspace. Follow a finding to its recorded
 event, inspect the ingestion receipt, compare retained history, and create a
-visual report. Optional local AI helps explain the evidence; explicit operator
-workflows keep action authority separate.
+visual report. Local AI preparation remains subject to the release's model hold;
+explicit operator workflows keep action authority separate.
 
 **Linux reference · Python 3.11+ · SQLite · Apache-2.0**
 **Core use needs no subscription, cloud account, model or GPU.** Optional tools
@@ -21,7 +21,9 @@ have their own dependencies, licenses and operational requirements.
 
 **Optional file inspection:** choose a downloaded Linux, Windows or macOS
 program in the Linux HUD, then select **Inspect** for local structural and
-identification clues. [Setup, coverage and safety boundaries](docs/file-inspection.md).
+identification clues. Your own YARA rules in `~/.config/megalodon/yara-rules/`
+are compiled and matched in the same sandbox and reported as rule names only.
+[Setup, coverage and safety boundaries](docs/file-inspection.md).
 The program is never launched or unpacked; results give no safety verdict.
 
 <p>
@@ -57,22 +59,70 @@ It contains documentation-only addresses.
 
 ## What works today
 
-**Source basis: [`main@7c91232`](https://github.com/bartytime4life/MEGALODON/commit/7c912322b12fe40fbe92de79b32fdc678054a3da), October 27, 2026.**
-Code presence and hosted checks do not establish the configuration, accuracy
-or recovery capability of a particular installed PC.
+**Source basis** — [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b), November 26, 2026 (America/Chicago).
+MEGALODON brings together a Linux loopback workspace, bounded network
+analysis and separate host checks, watches and response workflows. The recent
+merged work adds coverage-aware host reporting, confirmed guided review,
+bounded watch-history migration, reviewed log and journal verification, and
+scheduler wiring for optional Linux tracing.
+
+[Current capability and acceptance map](docs/current-state.md#november-26-source-and-acceptance-map) ties the claims to
+source, exact check runs and remaining evidence. Linux is the reference.
+Windows and macOS pass narrow synthetic workflow lanes at the identical
+PR #918 tree. Installed-PC operation, native producer and model acceptance,
+and representative detection accuracy have separate evidence requirements.
 
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |
 | Metadata analysis | Typed admission, three fixed heuristics, private SQLite audit | Patterns for review; no payload inspection or malware verdict |
-| Visual investigation | HUD, Findings, Sensors, Setup, Reports, Evidence, Help | Source and time windows limit what can be concluded |
-| History and reporting | Segmented evidence, compact summaries, local visual reports and fixed schedules | Missing intervals remain missing; packet and flow units stay separate |
+| [Threat-feed refresh](docs/threat-feeds.md) | `megalodon feeds refresh` pulls operator-chosen IP, domain, hosts-file and JA3 feeds into one labeled owner-private watchlist, with conditional fetches and last-good fallback | Strict line parsing; no built-in feeds, signatures or TAXII; a match is a lead, not attribution |
+| [Log integrity](docs/log-integrity.md) | `megalodon logwatch baseline/check/accept` reports system logs and systemd journal files deleted, truncated, rewritten, replaced or opened to others (T1070.002), while recognizing normal rotation and vacuuming | Metadata and content digests only; lines written since the last check are not yet covered |
+| [Self-test drill](docs/self-test-drill.md) | `megalodon drill` runs the network rules, canary, ransomware and persistence checks end to end in throwaway folders, and with `--alerts` sends a labeled test to each destination; exit 1 if any layer failed | Synthetic data only; proves the logic, not the live sensor |
+| [Persistence watch](docs/persistence-watch.md) | `megalodon persistence baseline/check/accept/scan` reports added, changed or removed systemd units, cron and at jobs, autostart entries, shell startup files, SSH keys, preload files, sudoers, PAM, init scripts, kernel modules, setuid programs and accounts, each with its ATT&CK technique; as root, in every account's home as `~NAME/...`; entries that run from temporary or hidden folders, pipe downloads into a shell or open `/dev/tcp`, preload libraries and extra UID 0 accounts are reported even when already there at the baseline | Metadata and sign labels only; changes since a trusted baseline; nothing is changed or removed |
+| [Listener watch](docs/listener-watch.md) | `megalodon listeners baseline/check/watch/accept` reports new listening ports, ports taken over by another program and ports exposed more widely, rating shells, relay tools and programs run from temporary folders HIGH; as root, in every network namespace, so a container's listeners are watched apart from the host's, and `watch` hears ports that opened and closed between checks | Metadata only; root sees every owner and namespace; a port heard closing has no program |
+| [Program integrity](docs/binary-integrity.md) | `megalodon binaries verify` compares installed programs and commonly backdoored libraries (PAM, loader, libc, libkeyutils, liblzma) with their dpkg checksums, no baseline needed; `baseline/check/accept` also catch unpackaged programs and edited package records | dpkg only for package checks; a kernel rootkit can lie to it |
+| [Process ancestry watch](docs/process-ancestry.md) | `megalodon ancestry watch/check` reports web servers, databases, mail servers and interpreter-run applications that listen on a port or Unix socket (gunicorn, `node server.js`, `java -jar`) when they start shells, interpreters or tools such as `curl`, `nc` and `id`, the way web shells and exploited services do, as each program starts | Read-only; root for every process and short-lived commands; `watch --trace-execs` (eBPF) for commands gone before the watch reads them |
+| [Rootkit cross-checks](docs/rootkit-check.md) | `megalodon rootkit check` compares two views of processes, kernel modules, ports, folders and preloaded libraries and reports what one hides from the other | No baseline; a rootkit that hooks every view is not seen |
+| [Device watch](docs/device-watch.md) | `megalodon devices baseline/check/watch/accept` reports new USB keyboards (keystroke injection), network adapters (implants), storage, removable disks and Thunderbolt devices; `watch` hears each device as it is plugged in, and with `--respond` (the scheduled `devices` job) a new USB keyboard or network adapter can be cut off at once and let back with `enforce undo` | Cut off moments after, not before; never the only keyboard; identifiers are what a device claims |
+| [Web-root watch](docs/webroot-watch.md) | `megalodon webroot baseline/check/watch/accept` reports scripts dropped into upload folders, code hidden in images and other served files, new and changed scripts, and known web-shell shapes; `watch` judges each file as it is written and reports a script dropped and soon deleted | Shapes, not proof; `watch` needs Linux inotify |
+| [Egress watch](docs/egress-watch.md) | `megalodon egress learn/check/watch/allow` learns which programs connect out and reports a new program connecting out, a known one using a new port, and any program run from a temporary folder, a deleted file or memory that connects out; `watch` names each destination from DNS answers and TLS server names and reports watchlisted and generated-looking names; as root, containers' connections too, named and learned apart, and connections too short for a scan, heard as they close | Root sees every process and namespace, and reads names; a container's destination is blocked inside that container's own network namespace; connections shorter than a scan are heard as they close, as root, by destination, or with `watch --trace-connects` (eBPF) by their program; encrypted lookups and hellos hide names |
+| [eBPF watch](docs/ebpf-watch.md) | `megalodon ebpf baseline/check/accept` lists loaded eBPF programs through the kernel's bpf() interface and reports new, changed and hidden programs, programs held by dropped tools, new pins and unprivileged eBPF | Root; a rootkit hooking every view is not seen |
+| [Container watch](docs/container-watch.md) | `megalodon containers baseline/check/accept` reports processes that left their container, containers that become privileged or get the runtime socket, host folders, the host's process or network namespace or a dangerous capability, overwritten escape hooks, the runtime API on port 2375, open runtime sockets and new docker or lxd group members; `watch` (eBPF) reports each program started in the host's namespace from a container as it starts | Root; reads /proc, asks the Docker socket only for names; `check` can miss an escape over within a second, `watch` sees programs started |
+| [Hardening drift](docs/hardening-drift.md) | `megalodon hardening baseline/check/accept` reports hardening review checks that get weaker, file capabilities that lead to root (such as `cap_setuid` on a copy of Python), and folders or programs on root's search path that an ordinary account can write to | Reads settings and file attributes; walks local file systems for up to two minutes |
+| [Package sources](docs/package-sources.md) | `megalodon packages baseline/check/accept` reports apt, dnf, pip, npm, flatpak and snap sources whose signatures or certificates are not checked or checked less strictly, pip extra indexes (dependency confusion), including those in virtual environments, project `.npmrc` files, requirements files, `pyproject.toml` and `Pipfile`, lockfiles that download from a host no registry names, snaps installed with `--dangerous`, signing keys added or moved to where apt trusts them for every source, sources pointed at another server or key, package manager hooks added, and source lists or keyrings an ordinary account can change | Reads files; system, account, project and virtual-environment settings and lockfiles, not yarn's or pnpm's own settings; no key expiry or revocation |
+| [Exposed secrets](docs/exposed-secrets.md) | `megalodon secrets scan/baseline/check/accept` finds private keys and credential files other accounts can read, tokens in readable files and shell histories, passwords on command lines, and `.env` files, script copies, dumps and `.git` folders under web roots; it never shows a secret's value | Shapes, not proof; text up to 1 MiB; root to search every home folder |
+| [Security report](docs/security-report.md) | `megalodon report` puts the whole machine on one page in plain language: a verdict, what to do next, every check's latest result with what each finding means and your choices as exact commands (look closer, keep evidence, accept or allow, fix, contain, undo), the incidents, and how the protection is set up; text, a self-contained HTML page, or JSON, written every morning by the schedule; `megalodon review` goes through the findings one at a time and runs the command you pick, only after you confirm it | Runs no check itself: as fresh as each check's last run |
+| [Incident timeline](docs/incident-timeline.md) | `megalodon timeline list/show` tells each incident the response engine built as one story: findings from every check, the decisions made, and the actions enforcement carried out, refused or undid, with the evidence collected; `--entity` follows one address, process, file or account across incidents, and `--format html` exports a static page | Only what the engine saw; local to this machine |
+| [Command log](docs/command-log.md) | `megalodon commands init/record/verify/show` records every program the kernel starts (who, from which login, on which terminal, in which folder, with which arguments) in a log signed with a key that changes after every line; the first key is kept off the machine, so lines written before an intruder got root cannot be changed, removed or reordered without `verify` showing it, and the heartbeat carries the last line off the machine | Root; lines after a compromise can be forged; programs that exit within microseconds may be recorded without their arguments, unless recorded with `record --trace-execs` (eBPF) |
+| [Evidence off the machine](docs/evidence-shipping.md) | `megalodon evidence push` copies command log lines and evidence bundles to the fleet collector as they are written, signed with the heartbeat key; the collector keeps the first copy of each and reports a line or bundle sent again with other content, and `megalodon fleet evidence --verify` checks the copies with the command log key, up to the line the last heartbeat named | What was written after an intruder got root and before the next push (at most five minutes with the scheduler) |
+| [Process memory](docs/memory-capture.md) | `megalodon memory sweep/inspect/capture` finds code that lives only in memory (ELF images in anonymous memory, code run from memfd, temporary or deleted files) and saves a process's memory into a sealed evidence bundle that `evidence verify` checks | Root; reads /proc/PID/mem without stopping the process; captures can hold secrets |
+| [Fleet view](docs/fleet.md) | `megalodon fleet enroll/serve/status` collects every machine's signed heartbeats and token-authenticated alerts in one place (or in two or more, each independent) and shows each machine as ok, needing attention or silent; `fleet timeline` joins machines' incident timelines (sent by `timeline push`, signed with each heartbeat key) when they share an address, a watchlisted or generated-looking domain name, or a dropped tool's path in a temporary folder or memory, within a day | Machines can report to more than one collector, each with its own copy, but collectors do not merge; TLS required off loopback; the view is shown to the collector only |
+| [Enforcement](docs/enforcement.md) | `megalodon enforce init/run/list/undo` carries out the response engine's decisions: only the actions and playbooks its policy lists, under the pinned response policy, recent and still allowed by the guards. It pauses exact processes (for a set time, if a playbook says so), adds expiring nftables blocks, quarantines files, disables new services, jobs and startup entries, and locks accounts, each with an undo | Off by default; root; entries that existed before and were changed are never disabled |
+| [Known-vulnerable software](docs/known-vulnerable-software.md) | `megalodon vulns check` reads waiting security updates from apt or dnf's local data, a newer kernel than the one running, and programs still running code an update replaced, and puts first the services that listen beyond the machine with a fix waiting | Only as fresh as the last package-list refresh; packages only, not pip, npm or containers |
+| [Boot integrity](docs/boot-integrity.md) | `megalodon boot baseline/check/accept` checks kernels against their packages, matches initramfs and bootloader changes against package-manager activity, and reports weakened Secure Boot, lockdown, module signing and kernel command lines | Files, not what the firmware loaded |
+| [Login watch](docs/login-watch.md) | `megalodon logins learn/check` learns where, how and when each account logs in and reports successful logins that do not fit: new networks, new SSH keys, unusual hours, service accounts logging in, root over the network, first use of `sudo` | Reads auth.log, secure, journal or wtmp; the baseline is only as good as its logs |
+| [Credential access watch](docs/credential-watch.md) | `megalodon credentials watch/check/allow` reports programs other than the expected readers opening SSH keys, browser password and cookie stores, cloud and developer tokens, keyrings, wallets and `/etc/shadow`, and info-stealer sweeps across several kinds | Root fanotify supplies process IDs for delivered events; optional exec tracing can identify short-lived readers. Coverage and attribution can be incomplete. Credential contents are excluded |
+| [Tamper detection](docs/tamper-detection.md) | `megalodon tamper baseline/check/accept` reports changes to MEGALODON's code, its scheduled units and its configuration, and stopped, disabled or overdue watches; `megalodon heartbeat send/monitor` posts signed, numbered heartbeats off the machine and reports silence, forgery and replay | A root intruder can change the local baseline; the off-machine record of silence and state changes is what stays |
+| [Host report and guided review](docs/security-report.md) | `megalodon report` reads retained checks, incidents and setup. `megalodon review` shows the supported next steps and can run a fixed choice after confirmation | Coverage can be incomplete or stale. Report generation and operator action have different authority |
+| [Scheduling](docs/scheduling.md) | `megalodon schedule plan/install/remove` runs each host check on a systemd timer and each live watch (listeners, devices, web root, credentials, egress, ransomware and, as root, process ancestry, the command log and container escapes) as an always-running service, with `--alert`, the eBPF traces where they load, and the response engine's pass and, as root, enforcement; nothing is written without `--yes` | Removes only its own units; without systemd, prints crontab lines |
+| [Evidence collection](docs/evidence-collection.md) | `megalodon evidence collect` writes a bounded bundle of available process, socket, session and file evidence, with optional program copies. Verification checks bundle contents against the manifest and an independently retained digest when supplied | Host bundles can contain sensitive artifacts. Keep local by default and review any explicitly configured delivery |
+| [Response engine](docs/response-engine.md) | `megalodon respond run/watch/ingest/report` correlates network and host findings into incidents and records, under an owner-written policy, which guarded, reversible actions it would take (block an address, suspend a program, quarantine a file, lock an account) | The engine only records decisions; [enforcement](docs/enforcement.md) carries out those its own policy lists, and is off until you turn it on |
+| [Automated campaigns](docs/automated-campaigns.md) | The response engine raises `AUTOMATED_CAMPAIGN` when one address tries many different kinds of attack within minutes (scans, password guesses, decoys, sweeps, logins), at the pace and breadth of an attack tool or an AI agent; CRITICAL across two sensors or five kinds, with a playbook to collect evidence, block and notify | Measures pace and breadth, not who is typing; one address at a time; a scanner you run yourself counts unless allowlisted |
+| [Ransomware watch](docs/ransomware-watch.md) | `megalodon ransomware watch` raises a CRITICAL alarm while files in chosen folders turn from recognized formats into encrypted data, flags ransom notes, names the processes writing them by PID and start time, and forwards to off-machine alerts; with `--respond` (the scheduled `ransomware` job) each finding is decided and enforced at once, so the writers can be paused within seconds; `selftest` proves the chain | Linux inotify; files encrypted before the alarm are not restored; pauses only what the enforcement policy allows |
+| [Off-machine alerts](docs/off-machine-alerts.md) | Opt-in forwarding of saved findings to webhooks (JSON, Slack, Discord, ntfy phone push) and RFC 5424 syslog, with `megalodon alerts test` | Best effort: after saving, background-only, rate-limited, secrets in owner-private files; no receipts or lifecycle |
+| [Threat signals](docs/threat-detection.md) | Brute force, internal host sweep, port scans paced too slowly for the core rule, outbound exfiltration volume, C2-style beaconing, decoy port/address tripwires, opt-in DNS domain checks (generated names, tunnel-style subdomain churn, domain watchlist), opt-in TLS JA3/JA4/SNI fingerprinting, opt-in ARP and IPv6 neighbour spoofing, rogue DHCP/DHCPv6 server and rogue IPv6 router detection, opt-in DNS bypass detection (plain DNS, DNS over TLS or HTTPS that skips the local resolvers) and a local IP/CIDR/domain watchlist (with STIX import) beside the core rules | Bounded, uncalibrated review signals; block planning names the remote party and stays plan-only |
+| [Host tripwires](docs/host-tripwires.md) | Canary bait files that report reading, change or deletion; agent lures, notes to AI agents naming an account no one has and a page no page links to, so a login tried as it or a request for the page (`LURE_FOLLOWED`) shows an AI agent at work; plain lures, which state an account and a page of their own as facts, for agents that refuse instructions found in files (`LURE_USED`); auth-log review for brute force, password spraying, success-after-failures, sudo abuse and new privileged accounts; web access-log review for one address asking for many pages that are not there (`WEB_PATH_SCAN`) | Explicit operator commands; logs and file access times have documented blind spots |
+| Visual investigation | Guided HUD next step, direct evidence routes, optional app disclosure; Findings, Sensors, Setup, Reports, Evidence and Help | Sensor alert context is separate from saved Findings; source and time windows limit conclusions |
+| History and reporting | Segmented evidence, indexed baseline comparisons, selection-bound visual reports and fixed schedules | Missing intervals remain missing; packet and flow units stay separate; resource averages round at the final display step |
 | Optional sources | TShark, closed Zeek logs, strict Suricata admission and separate background observations | Importer, installed tool and qualified producer are distinct |
 | Host review | Lynis, AIDE, hardening posture, persistence, passive gateway review and own-account program/socket review | Scoped observations; root-only and unobserved activity can be missed |
-| Local AI | Installed-model selection, bounded explanations and closed proposals | Listener posture checked before inventory; model output grants no authority |
+| File inspection | Explicit signed-in submission, bounded structural and identification clues, your own YARA rules matched in the sandbox, partial-coverage reports | Optional confined runtime; no launch, unpacking or malware/safety verdict |
+| Local AI preparation | Installed-model selection, explicit file verification, pinned staging and a separate fixed response diagnostic | Operational inference remains **UNBOUND**; maintenance or a diagnostic response does not accept a model |
 | Recovery readiness | AIDE evidence gaps; backup/test receipt hashes checked against separate operator trust | **No host-file restore; `restore_eligible` remains false** |
-| Explicit Linux workflows | Protected configuration, bounded scans and separate temporary containment workflow | Operator/OS authorization and documented scope; no automatic blocking |
+| Explicit Linux workflows | Protected configuration, bounded scans, temporary IP containment and [host input protection](docs/host-protection.md) | Host policy automatically drops unsolicited inbound traffic only during an explicitly authorized finite lease; core detector responses remain plans |
+| Security science | Offline worked examples for precision, recall, false alarms and Wilson uncertainty; defensive evidence lessons | Hypothetical counts only; no calibration or detector/action authority |
 | Desktop lifecycle | Private per-user install, update/rollback and managed HUD service | Login startup is opt-in; saved monitoring has its own scope |
-| Hosted reference | Separate address-free snapshot viewer, held in tab memory | No live connection to the PC or host control |
+| Separate snapshot viewer (dated record) | Address-free summary import, held in tab memory; [publication scope](site/README.md) | No live PC connection or host control; current availability is not established here |
 
 Choose a task: [trace a finding](docs/wiki/investigation-journeys.md#1-what-does-this-finding-actually-show),
 [understand a connection](docs/wiki/investigation-journeys.md#2-where-does-the-connection-picture-come-from),
@@ -82,6 +132,14 @@ explain the newer controls.
 
 Read [the source-linked capability map](docs/current-state.md) for exact paths,
 check identities and open producer/model/platform gates.
+
+Start in **HUD → Your next step**. It recommends a read-only route from the
+current validated snapshot: refresh unavailable observations, review packet
+capture settings, inspect sensor summaries, or explore connection context.
+Saved Findings and Reports remain accessible when capture is stopped. **Refresh
+observations** reads the local snapshot; **Resume view** resumes dashboard refresh.
+Neither starts a collector. Expand **Supporting apps · optional tools and status
+details** when you need the inventory. [Guided workflow](docs/dashboard-operations.md#read-the-interface-in-evidence-order).
 
 ## Open it on Linux
 
@@ -128,6 +186,10 @@ Current Linux HUD setup and action routes have separate protections.
 | `PORT_SCAN` | 20 distinct TCP candidate-probe destination ports from one source / 5 seconds; ACK and RST excluded | Port-access pattern; authorized inventory can look similar |
 | `DNS_TUNNELING` | DNS/UDP query-length metadata ≥ 50 | Length heuristic; no query content or tunneling proof |
 
+The separate [threat-signal layer](docs/threat-detection.md) adds `BRUTE_FORCE`,
+`HOST_SWEEP`, `DATA_EXFILTRATION`, `BEACONING` and `IOC_MATCH` in the same atomic
+transaction without changing these three specification rules or their corpus.
+
 These are the default specification thresholds, not calibrated production accuracy.
 Per-source bounds and cooldowns constrain the detector state.
 [Admission, atomicity, storage and read budgets](docs/wiki/technical-deep-dive.md).
@@ -163,6 +225,10 @@ operator decision NOT_RECORDED**; runtime selection does not complete its
 containment and evaluation gates.
 [Local AI contracts and limits](docs/wiki/integrations-and-qwen.md).
 
+Operational generation remains [UNBOUND in this release](docs/qwen-runtime-unbound.md)
+for every model family. Discovery, file maintenance and the fixed response
+diagnostic are separate preparation workflows.
+
 ## Recovery evidence with honest limits
 
 <picture>
@@ -191,8 +257,9 @@ causality and conflicts remain unresolved. The separate
 | [Reporting](docs/efficient-recording-reports.md) · [Background tools](docs/background-tools.md) | [Technical deep dive](docs/wiki/technical-deep-dive.md) · [HTTP contract](docs/dashboard-http-contract.md) |
 | [Roadmap and limits](docs/wiki/roadmap-and-limits.md) | [Engineering case studies](docs/wiki/engineering-case-studies.md) · [Contribute](CONTRIBUTING.md) |
 
-CI, CodeQL and the Qwen zero-effect workflow succeeded at this source basis.
-Its Linux browser run was **cancelled**, so it supplies no browser-pass claim.
+At the historical **October 27 source basis**, CI, CodeQL and the Qwen zero-effect
+workflow succeeded. Its Linux browser run was **cancelled**, so it supplies no
+browser-pass claim. These results do not describe the November 11 source pin.
 [Exact run IDs and limits](docs/current-state.md#october-27-source-head-checks)
 remain separate from checks on this documentation candidate or an installed PC.
 Native platform parity, operational detection accuracy and independent model
@@ -202,8 +269,9 @@ it is not a promise of comprehensive malware elimination.
 Visuals contain public source constants and a historical synthetic capture.
 [Still images and provenance](assets/docs/README.md) are available for every animation.
 No private coordination content or workstation observations are used as public
-examples. [This pass: scope and validation](docs/documentation-refresh-2026-10-27.md).
-The [October 22 record](docs/documentation-polish-2026-10-22.md) retains its dated meaning.
+examples. [Current documentation scope and validation](docs/documentation-refresh-2026-11-11.md).
+The [October 27](docs/documentation-refresh-2026-10-27.md) and
+[October 22](docs/documentation-polish-2026-10-22.md) records retain their dated meaning.
 
 <details>
 <summary><strong>Detailed operator and CLI reference</strong> — installation, safety defaults, recipes, contracts and platform notes</summary>
@@ -216,12 +284,13 @@ local time; storage defaults to 14 days / 20 GiB. Historical chart pages and
 reports span retained segments and verified compact summaries. Packet counts,
 sensor flow observations and interface rates remain separate.
 
-**Setup → AI knowledge & patterns** controls the local security library and
+**Setup → Local AI → Knowledge and automatic review** controls the local security library and
 review assistance. The offline starter contains attributed ATT&CK, ATLAS,
 D3FEND, OWASP GenAI and CISA KEV references. Approved public sources are checked
 at 8 AM local time; private observations remain on this PC. Hourly baselines
-and bounded local-model explanations appear in Findings, device inspection and
-reports. Device and connection changes still require approval. See
+and saved explanation records appear in Findings, device inspection and reports;
+new operational model explanations remain held by the UNBOUND release fence.
+Device and connection changes still require approval. See
 [security knowledge and patterns](docs/security-knowledge.md) for coverage,
 storage limits, source provenance and interpretation.
 
@@ -289,9 +358,10 @@ Nmap, ClamAV and osquery use the current HUD's existing collection scope.
 Missing tools are skipped and each result is shown. See
 [support startup](docs/local-pc-setup.md#start-support-apps).
 
-The **Setup** tab (also reached through **Configure apps**) provides capture permissions,
-interface selection, live HUD traffic and managed Wireshark start/stop controls,
-saved Nmap and ClamAV scope, signature updates and companion checks. The same
+**Setup → Traffic** provides capture permissions, interface selection and
+managed Wireshark start/stop controls. **Setup → Apps** holds installed-tool
+controls, saved Nmap/ClamAV scope, signature updates and companion checks; model
+preparation is in **Local AI**. The HUD's **Setup** button opens this workspace. The same
 actions are available through `./scripts/configure-support-apps.sh --help`.
 See [local support configuration](docs/support-configuration.md) for the fixed
 actions, per-user permissions and capture limits.
@@ -338,18 +408,19 @@ For a temporary source launch, run:
 ./scripts/start-local.sh
 ```
 
-Open the printed localhost address and go to **Setup → Data and tools**. Each
+Open the printed localhost address and go to **Setup → Apps → Installed apps**. Each
 optional tool has a status light next to its name: green means presence observed,
 amber means setup incomplete, red means not found, and grey means unknown or
 stale. These observations do not prove health, a data connection, or configured
 AI readiness. The lights refresh in the background while
 the tab is visible. Observation is the default; guides and terminal commands
 remain available. On Linux, deliberately launch `hud --enable-tool-management`
-as your ordinary user and paste the launch token from its terminal into
-**Authorize Install, Start and Open** to enable fixed **Install**, **Start service**
-and **Open desktop app** actions. Each action needs confirmation; system package
+as your ordinary user to enable fixed **Install**, **Start service** and
+**Open desktop app** actions. The enabled HUD obtains its per-launch session
+token through a guarded same-origin request; manual token entry is an advanced
+fallback. Each action needs confirmation; system package
 installs and service starts also use the computer's password prompt
-([details](docs/tool-heartbeat.md)). **Check this computer** also reports the
+([details](docs/tool-heartbeat.md)). **Setup → Overview → This computer** reports the
 running environment and selected data file. Use **Help** to find the next step.
 Keep the
 terminal open; **Ctrl+C** stops the HUD. The launcher selects an available
@@ -358,13 +429,13 @@ packages, create sample data, start capture, or enable automatic startup.
 
 **Apps → Start installed services** shows the fixed local service-start controls
 for Suricata and Ollama when the HUD observes them as
-installed. The same launch opt-in, token and confirmation apply there. Other
+installed. The same enabled session and confirmation apply there. Other
 app cards retain their setup guidance or explicit web-console navigation;
 opening a console does not start its service or connect its data.
 
 **Apps → Open desktop support apps** offers fixed Wireshark, Zenmap and ClamTk
 launch buttons when those Linux GUI apps and a desktop session are available.
-The same per-launch opt-in, token and confirmation apply. These buttons open
+The same enabled session and confirmation apply. These buttons open
 the GUI only; they do not start a scan, capture, sensor or service, and MEGALODON
 does not verify that a window appeared.
 
@@ -380,34 +451,39 @@ environment selection, data choices and the optional terminal preflight
 
 ## Safety defaults
 
-The [offline anomaly pipeline](docs/anomaly-pipeline.md) is available with
-optional, explicitly enabled Qwen explanations. Its [result-integrity checks](docs/advisory-result-integrity.md)
+The [offline anomaly pipeline](docs/anomaly-pipeline.md) preserves deterministic
+evidence; operational model explanations remain subject to the
+[UNBOUND release fence](docs/qwen-runtime-unbound.md). Its [result-integrity checks](docs/advisory-result-integrity.md)
 reject non-normal completions and misleading text controls, while preserving
 deterministic evidence on malformed AI results. Anomaly dashboard display,
 installed-model acceptance and measured detection accuracy remain separate gates.
 
-Choose an installed Ollama model in **Setup → Local AI** for HUD analysis and
-background collector advice. See [model selection](docs/local-model-selection.md)
+Choose an installed Ollama model in **Setup → Local AI** for saved preparation
+and the separate fixed response diagnostic. Selection does not activate
+operational generation. See [model selection](docs/local-model-selection.md)
 for verification, compute options and local-only limits.
 
-The opt-in [local AI control plane](docs/ai-control-plane.md) adds fixed
-metadata tools, explicit model health, a bounded report action and auditable
-firewall proposals. It is disabled by default and does not enable live
-firewall application. The [2026-09-21 host observation](docs/ai-host-observation-2026-09-21.md)
-records the operator's current Ollama exposure and GPU uncertainty.
+The retained [local AI control plane](docs/ai-control-plane.md) defines fixed
+metadata tools, bounded reports and auditable proposals. Explicit tools retain
+their separately documented scope; ordinary AI questions and operational
+generation refuse under the UNBOUND fence before broker dispatch or inference
+receipts. Opting in does not lift that fence or enable firewall application.
+The [2026-09-21 host observation](docs/ai-host-observation-2026-09-21.md)
+records only that dated host's Ollama exposure and GPU uncertainty.
 
 - observe only: a fresh configuration does not mutate the firewall;
 - metadata only: packet payloads and payload-derived hashes are not represented;
 - closed event extensions: `PacketEvent.metadata` is limited to reviewed adapter
   provenance and cannot carry arbitrary payload-like fields;
-- local only: the dashboard defaults to `127.0.0.1:8797`; its optional AI
-  question POST requires an ephemeral operator token and can write only the
-  separate AI receipt ledger and bounded report snapshots;
+- local only: the dashboard defaults to `127.0.0.1:8797`; authorized AI-question
+  requests currently return 503 under UNBOUND before reading the body or creating
+  the audit store. Existing HTTP authentication runs before that refusal;
 - isolated dashboard storage: on POSIX, reading telemetry requires an existing compatible private
   database opened with SQLite `mode=ro`, `query_only`, and a deny-by-default SQL
   authorizer; it cannot create or migrate the audit database;
 - separate tool management: disabled by default, Linux/non-root only, and gated
-  by explicit launch opt-in plus a separate per-launch operator token. Fixed
+  by an enabled launch plus a separate per-launch session token obtained through
+  the guarded local page. Fixed
   package/model downloads and service starts can change the host; package
   installation can start services. These actions do not expand telemetry or
   firewall authority;
@@ -442,12 +518,14 @@ record delivery state; they do not override the checked-in contracts.
 | Click-by-click setup, checks, downloads, and navigation | [Visual quick start](docs/gui-quick-start.md) |
 | Existing local workflow entry points and their authority limits | [Operator workflow index](docs/operator-workflows.md) |
 | Required software and optional tools, with official links | [Software downloads](docs/software-downloads.md) |
+| Router/switch families, capture placement and visibility limits | [Router compatibility](docs/router-compatibility.md), [switch compatibility](docs/switch-compatibility.md); also in Setup → Traffic |
 | Runtime behavior and acceptance boundary | [`SPECIFICATION.md`](SPECIFICATION.md) |
 | Threat model and production controls | [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) |
 | Red/blue/purple validation and future AI gates | [`docs/red-blue-security-guide.md`](docs/red-blue-security-guide.md) |
 | Platform choices and installation evidence | [`docs/platform-baseline.md`](docs/platform-baseline.md) |
 | Native Windows core acceptance matrix | [`docs/windows-core-acceptance.md`](docs/windows-core-acceptance.md) |
 | Offline analyst operation and report semantics | [`docs/offline-analysis.md`](docs/offline-analysis.md) |
+| Scoped Stage 0 source/wheel evidence; full-suite parity remains unproved | [`docs/stage0-package-parity.md`](docs/stage0-package-parity.md) |
 | Resource-informed advancement decisions | [`docs/resource-informed-advancement.md`](docs/resource-informed-advancement.md) |
 | Static integration vocabulary | [`docs/integration-hub.md`](docs/integration-hub.md) |
 | Offline reference data and synthetic detector evaluation | [`docs/reference-data.md`](docs/reference-data.md) |
@@ -509,10 +587,10 @@ entry point, not a replacement platform contract.
 | --- | --- | --- |
 | Linux workstation or headless host | Core metadata workflows, optional capture, separate offline analysis, and optional operator-reviewed local containment | Current reference implementation. CI uses Ubuntu 24.04 / Python 3.11; L1 proposes Ubuntu 24.04 x86-64 / Python 3.12. Neither validates every installed tool or host; legacy firewall CLI apply remains unsupported |
 | Other Linux distributions or architectures | Evaluate the same bounded workflows where prerequisites and safety checks hold | Not certified by the Ubuntu CI lane. Validate Python, filesystem/privilege behavior, tool paths, and each selected integration; do not remove guards to make a recipe run |
-| Native Windows 11 x64 | W1: Python 3.13 synthetic sample/JSONL, SQLite, and loopback UI evaluation; separately operated companion tools | **UNVERIFIED / evaluation only.** No native MEGALODON capture, offline adapter, or Windows firewall backend. Windows acceptance is tracked separately |
+| Native Windows 11 x64 | W1: Python 3.13 synthetic sample/JSONL, SQLite, and loopback UI evaluation; separately operated companion tools | **Synthetic evaluation only.** The hosted synthetic-core lane passed at the PR #918 tree. Native capture, offline adapters, firewall, and installation acceptance are outside that lane |
 | A separately prepared Linux VM | Linux workflow inside the guest; W2 documents a Windows-host evaluation option | **PROPOSED configuration / guest validation required.** Not native host support, complete host-traffic visibility, or host-firewall authority; other host/guest pairings need their own evidence |
 | WSL2 | Development evaluation under the documented W2 limits | Not the hostile-capture isolation baseline or proof of Windows-host monitoring/enforcement |
-| macOS, BSD, and other native systems | Read the `other` catalog and identify future port/acceptance work | Core runtime and network adapters are **unsupported in the current catalog**; Python or upstream-tool availability alone does not establish support |
+| macOS, BSD, and other native systems | Read the `other` catalog and identify future port/acceptance work | A hosted macOS M1 synthetic sample passed at the PR #918 tree. The catalog adds no general native support or network adapter acceptance for these platforms |
 | Containers and unattended operation | Installed Linux HUD has a managed per-user service and optional login startup | See [local startup](docs/local-pc-setup.md#optional-start-the-installed-hud-at-login). Container deployment, system-wide unattended services, privilege, mounts, networking and isolation require separate review |
 
 The catalog distinguishes `implemented`, `optional`, `evaluation_only`,
@@ -555,9 +633,9 @@ Windows live capture; manual saved-capture analysis is a different workflow.
 | Suricata durable evidence | Closed transaction/replay/receipt and reconciliation contracts; strict immutable-publication validation; fixed 512 MiB capacity policy with no freelist credit; explicit create-only exact-schema store; atomic run/alert/receipt commit; exact commit readback; and explicit read-only unknown-commit classification. No existing-store migration, reconciliation command, automatic consumer startup, watcher, or retention; the read-only view below is separate |
 | Suricata evidence view | Explicit `dashboard --suricata-db /absolute/private/store.sqlite3` loads a separate bounded read-only startup snapshot. Shows source-qualified recent runs and external alerts; unavailable stays distinct from empty. No polling of this store, consumer invocation, sensor health inference, or response control. See [projection contract](docs/suricata-evidence-projection.md) |
 | Automation design | Stage 0 normative-draft JSON Schema, accepted/rejected fixtures, and deterministic schema tests, plus a bounded read-only RRULE parser and `automation-preview` CLI with explicit DST classification. The separate [local companion worker](docs/companion-automation.md) runs three fixed, host-scoped inventory jobs by default in `hud` mode; the general automation contract has no scheduler, ledger, persistence, model call, or executor |
-| Local Qwen advisory | The original run-count policy is a manual Python API. The [offline anomaly command](docs/anomaly-triage.md), [companion worker](docs/companion-automation.md), and [HUD IP inspector](docs/visual-operations-defense.md) request bounded explanations through the digest-pinned local provider. Qwen has no command, target, detector, or response authority; the operator selects fixed local workflows |
+| Local Qwen advisory | Original run-count, [offline anomaly](docs/anomaly-triage.md), [companion](docs/companion-automation.md) and [IP-inspector](docs/visual-operations-defense.md) explanation policies remain in source. The current [UNBOUND fence](docs/qwen-runtime-unbound.md) refuses operational generation for every model family; deterministic evidence remains available. Saved selection and the explicit fixed READY diagnostic are separate preparation workflows and grant no response authority |
 | Qwen provider posture (read-only) | `megalodon.provider_containment.qwen_provider_posture()` observes, via `/proc` only, whether the fixed loopback destination is bound, whether it is also reachable beyond loopback, and (permission-gated, best-effort) its owning UID/PID/cgroup/net-namespace; never contacts the provider, never gates or feeds back into an advisory request, and reports denial/uncertainty honestly rather than guessing |
-| Anomaly evidence | [One-shot baseline triage](docs/anomaly-pipeline.md) reports supported new ports and distribution shifts, abstaining on stale, incomplete or incompatible windows. Qwen is off by default; evidence survives model denial/failure. Descriptive, uncalibrated candidates only |
+| Anomaly evidence | [One-shot baseline triage](docs/anomaly-pipeline.md) reports supported new ports and distribution shifts, abstaining on stale, incomplete or incompatible windows. Operational Qwen explanations remain UNBOUND; deterministic evidence does not require inference. Descriptive, uncalibrated candidates only |
 | Alert lifecycle contract | Draft projection, transition, outbox-intent, and receipt shapes with deterministic fixtures, plus a bounded in-memory decision engine (`megalodon/alert_lifecycle.py`) validated against those fixtures; no persistence, notifier, delivery adapter, credential path, or wiring into detection ingestion, storage, the dashboard, or the CLI |
 | SQLite backup/restore | A standalone contract engine plus explicit `database-backup` / `database-restore` commands using SQLite's online-backup API only, descriptor-safe admission, new destinations, bounded manifests, full integrity/foreign-key verification, and one closed terminal receipt; focused Linux tests cover real lock, SIGINT, destination-race, and per-file-limit failures, without adding dashboard/scheduler wiring, retention, activation, or operational acceptance |
 | SIEM export projection | Pure ECS 9.5.0 / OCSF 1.9.0 record projection plus a bounded new-file-only writer (`megalodon/siem_export.py`), each non-standard value carried in that standard's own vendor-extension mechanism; no `event.original`, network delivery, credential, dashboard, or storage wiring |
@@ -572,7 +650,7 @@ Windows live capture; manual saved-capture analysis is a different workflow.
 | Python `venv` and `pip` | Isolated editable installation | Recommended |
 | SQLite (`sqlite3`) | Local audit database | Included in the Python standard library; the dashboard refuses SQLite older than 3.22.0 because read-only WAL support is required |
 | Scapy `>=2.5,<3` | Optional Linux live metadata capture | Install with the `capture` extra only for that workflow |
-| Qwen through a local Ollama provider | Optional original advisory plus separate opt-in broker | Operator-installed and separately run. The original advisory and anomaly policies remain closed; the draft [AI control plane](docs/ai-control-plane.md) adds fixed tools and private receipts but no arbitrary command or firewall apply. [`docs/qwen-provider-hardening.md`](docs/qwen-provider-hardening.md) remains an operator-applied host recipe. |
+| Qwen through a local Ollama provider | Optional preparation and the explicit fixed READY diagnostic | Operator-installed and separately run. Operational generation and AI questions remain [UNBOUND](docs/qwen-runtime-unbound.md) across model families. The fixed diagnostic may load the saved model but sends no telemetry and does not accept it. [`docs/qwen-provider-hardening.md`](docs/qwen-provider-hardening.md) remains an operator-applied host recipe. |
 | TShark at `/usr/bin/tshark` | Optional Linux offline `.pcap`/`.pcapng` adapter | Reviewed system package; not a Python dependency or a portable executable-path setting |
 | Zeek | Optional offline `conn.log` producer and separate bounded background samples | The offline adapter never invokes Zeek. When background monitoring is enabled, the local HUD can run unprivileged, finite Zeek CLI samples; installation presence alone is not a live feed. |
 | Suricata | Optional external producer for the closed alert envelope | The Linux file reader and durable consumer never invoke or require the Suricata binary; they accept only the separately prepared contract envelope/publication |
@@ -995,8 +1073,9 @@ local entry points and authority limits, and
 [visual HUD, summary export and uniform tool setup](docs/hud-workflow.md) for
 the local summary and `python -m megalodon.tool_setup` workflows.
 
-**Setup → Apps & connections** shows the startup executable-presence snapshot, official setup links,
-saved companion-console addresses and copy-only maintenance controls. The local
+**Setup → Apps → Installed apps** shows current presence observations, official setup links,
+saved companion-console addresses and explicit app actions. **Setup → Advanced →
+Software reference and publisher guides** retains the supporting reference material.
 Choose
 **View in HUD** on any app card to use its configured web console in the App
 viewer. Nothing loads until you choose it. If the app refuses embedding or needs
@@ -1391,9 +1470,9 @@ to observe.
 
 | Rule | Default trigger | Severity | Response |
 | --- | --- | --- | --- |
-| `SYN_FLOOD` | At least 100 TCP SYN-without-ACK events from one source in 10 seconds | HIGH | Alert only |
+| `SYN_FLOOD` | At least 100 TCP SYN-without-ACK events from one source in 10 seconds | HIGH | Alert; with [enforcement](docs/enforcement.md) on, the attacker-at-the-door playbook blocks the source for 30 minutes |
 | `PORT_SCAN` | At least 20 distinct TCP candidate-probe destination ports from one source in 5 seconds; ACK and RST excluded | MEDIUM | Alert only |
-| `DNS_TUNNELING` | DNS/UDP query metadata length of at least 50 | CRITICAL | Alert only |
+| `DNS_TUNNELING` | DNS/UDP query metadata length of at least 50 | CRITICAL | Alert; with enforcement on, blocked for 60 minutes when a second source agrees |
 
 [`config/rules.toml`](config/rules.toml) documents these fixed rules. It is a
 reference, not an arbitrary rule-expression engine. Runtime thresholds and
@@ -1450,12 +1529,20 @@ HUD's local HTTP page and API while it is running. AI and companion actions reta
 their separate operator tokens. Local password authentication is not a remote
 service security design; do not expose the server through proxies, tunnels or port
 forwarding. Firewall allowlist changes,
-and public-target policy changes require separate review. Live application is
-unsupported; any future restoration must satisfy the gate below.
+and public-target policy changes require separate review. Legacy CLI firewall
+application remains unsupported; the separately protected Linux HUD workflows
+have their own [operator and authorization boundary](docs/visual-operations-defense.md).
 
 ## Dashboard UI and API
 
-The current UI is a responsive dark-theme status view with:
+The current responsive dark-theme HUD starts with a state-derived next step,
+three read-only evidence routes and an expandable optional-app inventory.
+**Setup** uses Overview, Traffic, Local AI, Apps, Storage and Advanced categories.
+Reference results follow the submitted query; device reviews and report
+documents follow the current selection. Failed status reads show unavailable
+summaries, and disabled learning is labeled **Local learning paused**.
+
+The separate bounded stored-telemetry projection retains:
 
 - summary cards for stored events, detections, action records, and high/critical
   counts, with action records explicitly distinguished from live application;
@@ -1487,10 +1574,14 @@ Key read routes (the complete list is in the dashboard contract in SPECIFICATION
 
 Responses use `Cache-Control: no-store`, self-only scripts and data requests, an
 HTTP(S) frame allowance for explicitly selected app consoles, opener/resource isolation headers,
-`X-Content-Type-Options: nosniff`, and `X-Frame-Options: DENY`. The UI cannot
-start capture, run analysis, apply firewall actions, edit settings, choose a
-filesystem path, or browse local files. [Issue #7](https://github.com/bartytime4life/MEGALODON/issues/7)
-preserves the implementation and validation handoff.
+`X-Content-Type-Options: nosniff`, and `X-Frame-Options: DENY`. These telemetry
+GET routes cannot perform host actions. The current Linux HUD separately offers
+protected configuration, explicit file inspection, model maintenance, bounded
+scans and temporary containment workflows. Each retains its own input,
+confirmation and authorization checks; navigation and refresh grant no action
+authority. See the [complete HTTP contract](docs/dashboard-http-contract.md).
+[Issue #7](https://github.com/bartytime4life/MEGALODON/issues/7) preserves the
+original stored-dashboard implementation handoff.
 
 ## Linux firewall boundary
 
@@ -1597,6 +1688,11 @@ command, path, endpoint, or tool field exists. See
 staged design.
 
 ## Development status and remaining evidence
+
+The [current acceptance register](docs/current-state.md#november-26-source-and-acceptance-map)
+records open Zeek, Stage 0 and model-library work, plus the closed Qwen tracking
+issue and the still-UNBOUND runtime. It also separates fixture, native and owner
+acceptance evidence.
 
 Historical tickets in this selected table retain their closed dispositions;
 issues #196, #221, and #231 were read back as closed/completed on 2026-09-16.

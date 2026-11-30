@@ -1,0 +1,465 @@
+"""One command to run every host watch on a schedule, with alerts.
+
+`megalodon schedule plan` shows the systemd timers and services it would
+install: a timer for each baseline check with `--alert`, the rootkit
+cross-checks, the response engine's pass and, as root, enforcement; and an
+always-running service for each live watch (listeners, devices, web root,
+credentials, egress, ransomware, and as root process ancestry, the command
+log and container escapes).
+`install --yes` writes those units and enables them; `remove --yes` disables
+and deletes them. Nothing is written or started without `--yes`.
+
+Units are marked as MEGALODON's, and `remove` deletes only marked units.
+Without systemd, `plan` prints equivalent crontab lines to add yourself.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+
+MARKER = '# Managed by megalodon schedule. `megalodon schedule remove --yes` deletes it.'
+PREFIX = 'megalodon-'
+
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    description: str
+    command: tuple
+    calendar: str | None = None           # systemd OnCalendar; None for a long-running service
+    manifest: str | None = None           # the baseline the check needs
+    baseline: tuple | None = None         # how to take it
+    root_only: bool = False
+    cron: str | None = None
+    cron_command: tuple | None = None     # for a live watch: the check crontab runs instead, without systemd
+    interval: int | None = None           # seconds between runs, for the tamper check's overdue test
+    setup: str | None = None              # what to run when there is no baseline command
+    writable: tuple = ()                  # folders the job changes, writable inside ProtectSystem=full
+    ebpf: str | None = None               # 'optional': goes on without it; 'required': left out where it cannot run
+
+
+JOBS = (
+    Job('respond', 'MEGALODON response engine, shadow pass', ('respond', 'run'), '*:0/5',
+        manifest='~/.config/megalodon/response-policy.toml', baseline=('respond', 'init'), cron='*/5 * * * *',
+        interval=300),
+    # New actions need an enabled policy; due suspension recovery also runs while new enforcement is off.
+    Job('enforce', 'MEGALODON enforcement and suspension recovery', ('enforce', 'run'), '*:*:00',
+        # usermod writes /etc/shadow through lock and temporary files beside it, so it needs /etc, not one file.
+        # disable_persistence moves units out of /usr/local/lib/systemd/system too; `-` allows it to be absent.
+        cron='* * * * *', interval=60, root_only=True, writable=('/etc', '-/usr/local/lib/systemd/system')),
+    # A signed heartbeat off the machine: its silence is what an intruder who stops everything cannot hide.
+    Job('heartbeat', 'MEGALODON heartbeat', ('heartbeat', 'send'), '*:0/5',
+        manifest='~/.config/megalodon/heartbeat.json', cron='*/5 * * * *', interval=300,
+        setup='megalodon heartbeat init --url https://your-monitor.example/ping'),
+    # The incident timeline to the fleet collector, signed with the heartbeat key; a plain monitor answers 404.
+    Job('timeline-push', 'MEGALODON timeline push to the fleet collector', ('timeline', 'push'), '*:0/5',
+        manifest='~/.config/megalodon/heartbeat.json', cron='*/5 * * * *', interval=300,
+        setup='megalodon heartbeat init --url https://your-collector.example/heartbeat'),
+    # Command log lines and evidence bundles to the fleet collector, so deleting them on the machine loses nothing.
+    Job('evidence-push', 'MEGALODON evidence push to the fleet collector', ('evidence', 'push'), '*:0/5',
+        manifest='~/.config/megalodon/heartbeat.json', cron='*/5 * * * *', interval=300,
+        setup='megalodon heartbeat init --url https://your-collector.example/heartbeat'),
+    Job('tamper', 'MEGALODON tamper check', ('tamper', 'check', '--alert'), '*:0/15',
+        manifest='~/.config/megalodon/tamper.json', baseline=('tamper', 'baseline'), cron='*/15 * * * *',
+        interval=900),
+    Job('persistence', 'MEGALODON persistence check', ('persistence', 'check', '--alert'), '*:0/15',
+        manifest='~/.config/megalodon/persistence.json', baseline=('persistence', 'baseline'), cron='*/15 * * * *',
+        interval=900),
+    Job('logins', 'MEGALODON login check', ('logins', 'check', '--alert'), '*:0/5',
+        manifest='~/.config/megalodon/logins.json', baseline=('logins', 'learn'), cron='*/5 * * * *',
+        interval=300),
+    # Live: every 10 seconds, each change once while it lasts, and as root the listeners that open and close in
+    # between, as a bind shell that takes one connection does.
+    Job('listeners', 'MEGALODON listener watch', ('listeners', 'watch', '--alert'),
+        manifest='~/.config/megalodon/listeners.json', baseline=('listeners', 'baseline'),
+        cron='*/10 * * * *', cron_command=('listeners', 'check', '--alert')),
+    # Each run records the logs without a finding, so the next one covers what was written in between, and
+    # rotated copies that logrotate later deletes are not reported.
+    Job('logwatch', 'MEGALODON log integrity check', ('logwatch', 'check', '--alert', '--advance'), '*:0/15',
+        manifest='~/.config/megalodon/log-integrity.json', baseline=('logwatch', 'baseline'), cron='*/15 * * * *',
+        interval=900),
+    # Live: a keystroke-injection device types within seconds, so each new device is decided as it is plugged in.
+    # Its enforcement run is a whole run, so it can write what the enforce job writes.
+    Job('devices', 'MEGALODON device watch, answered at once', ('devices', 'watch', '--alert', '--respond'),
+        manifest='~/.config/megalodon/devices.json', baseline=('devices', 'baseline'),
+        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        cron='*/5 * * * *', cron_command=('devices', 'check', '--alert')),
+    # Live: a web shell dropped, used and deleted between two 15-minute checks is seen as it is written.
+    Job('webroot', 'MEGALODON web-root watch', ('webroot', 'watch', '--alert'),
+        manifest='~/.config/megalodon/webroot.json', baseline=('webroot', 'baseline'),
+        cron='*/15 * * * *', cron_command=('webroot', 'check', '--alert')),
+    Job('binaries', 'MEGALODON program integrity check', ('binaries', 'check', '--alert'), '*-*-* 03:17:00',
+        manifest='~/.config/megalodon/binaries.json', baseline=('binaries', 'baseline'), cron='17 3 * * *',
+        interval=86400),
+    Job('ebpf', 'MEGALODON eBPF program check', ('ebpf', 'check', '--alert'), '*:0/15',
+        manifest='~/.config/megalodon/ebpf.json', baseline=('ebpf', 'baseline'), cron='*/15 * * * *', interval=900,
+        root_only=True),
+    Job('containers', 'MEGALODON container check', ('containers', 'check', '--alert'), '*:0/15',
+        manifest='~/.config/megalodon/containers.json', baseline=('containers', 'baseline'), cron='*/15 * * * *',
+        interval=900, root_only=True),
+    Job('hardening', 'MEGALODON hardening drift check', ('hardening', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/hardening.json', baseline=('hardening', 'baseline'), cron='47 * * * *',
+        interval=3600),
+    Job('packages', 'MEGALODON package sources and signing keys check', ('packages', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/packages.json', baseline=('packages', 'baseline'), cron='29 * * * *',
+        interval=3600),
+    # Reads home folders and web roots: daily, at low priority.
+    Job('secrets', 'MEGALODON exposed secrets check', ('secrets', 'check', '--alert'), '*-*-* 04:23:00',
+        manifest='~/.config/megalodon/secrets.json', baseline=('secrets', 'baseline'), cron='23 4 * * *',
+        interval=86400),
+    Job('vulns', 'MEGALODON known-vulnerable software check', ('vulns', 'check', '--alert'), '*-*-* 06:41:00',
+        cron='41 6 * * *', interval=86400),
+    Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
+        manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
+    # The port test briefly binds every free port; scheduled runs leave it out.
+    # One plain-language page of every check's latest result, the incidents and the setup, each finding with your
+    # choices (`megalodon report`): it runs no check itself, so it costs nothing.
+    Job('report', 'MEGALODON security report', ('report', '--format', 'html', '--output',
+                                                 '~/.local/state/megalodon/report.html'), '*-*-* 07:47:00',
+        cron='47 7 * * *', interval=86400),
+    Job('rootkit', 'MEGALODON rootkit cross-checks', ('rootkit', 'check', '--skip-ports', '--alert'), 'hourly',
+        cron='41 * * * *', interval=3600),
+    # The live watches answer each finding as it is seen; their enforcement run is a whole run, so they can
+    # write what the enforce job writes. With --trace-execs, each started program is taken from the kernel's
+    # record at its exec (eBPF), so one gone before the watch reads it is still seen; where eBPF cannot be
+    # loaded, each watch says why and goes on as without it.
+    Job('ancestry', 'MEGALODON process ancestry watch, answered at once',
+        ('ancestry', 'watch', '--alert', '--respond', '--trace-execs'), ebpf='optional',
+        root_only=True, writable=('/etc', '-/usr/local/lib/systemd/system'),
+        cron='*/5 * * * *', cron_command=('ancestry', 'check', '--alert')),
+    # Every started program, in a signed log; its first key is printed once by init and kept off the machine.
+    Job('commands', 'MEGALODON command log', ('commands', 'record', '--trace-execs'), root_only=True, ebpf='optional',
+        manifest='~/.local/state/megalodon/commands-state.json',
+        setup='megalodon commands init --key-file /path/to/move/off/this/machine'),
+    Job('credentials', 'MEGALODON credential access watch, answered at once',
+        ('credentials', 'watch', '--alert', '--respond', '--trace-execs'), ebpf='optional',
+        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        cron='*/5 * * * *', cron_command=('credentials', 'check', '--alert')),
+    # Live: a program started on the host from a container, as it starts, so an escape over within a second is
+    # seen. It needs eBPF and has no fallback, so it is left out where the kernel lacks what eBPF needs; the
+    # 15-minute containers check covers those machines.
+    Job('container-escapes', 'MEGALODON container escape watch, answered at once',
+        ('containers', 'watch', '--alert', '--respond'), root_only=True, ebpf='required',
+        writable=('/etc', '-/usr/local/lib/systemd/system')),
+    # Encryption is decided and enforced as it is seen, not on the next timer; enforcement may disable a
+    # persistence entry decided earlier in the same pass, so the same folders as the enforce job are writable.
+    Job('ransomware', 'MEGALODON ransomware watch, answered at once', ('ransomware', 'watch', '--respond'),
+        manifest='~/.config/megalodon/ransomware.json', setup='megalodon ransomware init --dir /home --dir /srv',
+        writable=('/etc', '-/usr/local/lib/systemd/system')),
+    # With --trace-connects, a connection too short for a scan is named by its program (eBPF), so a dropped tool
+    # in a temporary folder is OUTBOUND_FROM_TEMPORARY, not a destination alone; without eBPF, it goes on without.
+    Job('egress', 'MEGALODON outgoing-program watch, answered at once',
+        ('egress', 'watch', '--alert', '--respond', '--trace-connects'), ebpf='optional',
+        manifest='~/.config/megalodon/egress.json', setup='megalodon egress learn --minutes 60',
+        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        cron='*/5 * * * *', cron_command=('egress', 'check', '--alert')),
+)
+
+
+class ScheduleError(ValueError):
+    pass
+
+
+def _launcher():
+    found = shutil.which('megalodon')
+    if found:
+        return [found]
+    command = [sys.executable, '-m', 'megalodon']
+    source = _source_root(__file__, sys.path, '' if sys.flags.ignore_environment else
+                          os.environ.get('PYTHONPATH', ''))
+    # A timer runs from another folder than the one `python3 -m megalodon` was typed in, where an uninstalled
+    # checkout is not importable: name it, in a form that systemd, cron and a shell all read alike.
+    return [shutil.which('env') or '/usr/bin/env', f'PYTHONPATH={source}', *command] if source else command
+
+
+def _source_root(module_file, path, environment_path=''):
+    """The checkout this package is imported from, where nothing but the current folder or the `PYTHONPATH` this
+    command was given makes it importable (the first entry of `sys.path`, where `python3 -m` puts it, and the
+    entries `PYTHONPATH` adds); None where it is installed, or importable from anywhere. Neither systemd nor cron
+    passes a timer the folder or the environment `schedule` was run with."""
+    root = Path(module_file).resolve().parent.parent
+    given = {Path(entry).resolve() for entry in environment_path.split(os.pathsep) if entry}
+    elsewhere = {Path(entry).resolve() for entry in path[1:] if entry} - given
+    return None if root in elsewhere else str(root)
+
+
+def _system_mode(system):
+    return os.geteuid() == 0 if system is None else system
+
+
+def ebpf_missing():
+    """Why the exec trace cannot be loaded here, as far as can be seen without loading it; None if it can."""
+    import platform
+    from .connect_trace import BTF_PATH, SYSCALL_BPF
+    if platform.machine() not in SYSCALL_BPF:
+        return f'eBPF tracing supports x86-64 and arm64, not {platform.machine()}'
+    if not os.path.exists(BTF_PATH):
+        return f'the kernel has no type information ({BTF_PATH})'
+    try:
+        release = tuple(int(part) for part in platform.release().split('-')[0].split('.')[:2])
+    except ValueError:
+        return None
+    if release < (5, 8):
+        return f'BPF ring buffers need Linux 5.8 or later, not {platform.release()}'
+    return None
+
+
+def _cannot_run(job):
+    return ebpf_missing() if job.ebpf == 'required' else None
+
+
+def unit_dir(system):
+    return Path('/etc/systemd/system') if system else Path.home() / '.config/systemd/user'
+
+
+def has_systemd():
+    return os.path.isdir('/run/systemd/system')
+
+
+ALERT_SETTINGS = '~/.config/megalodon/settings.toml'     # what `--alert` reads, where no --config is given
+
+
+def _sends_alerts(job):
+    return '--alert' in job.command or '--alert' in (job.cron_command or ())
+
+
+def alerts_missing(jobs):
+    """Why the jobs given `--alert` could not start, read as they read their alert settings: a watch reads them as it
+    starts, and stops if it cannot; a timed check reads them once it has a finding, and fails on it. None if they
+    can, or if no job sends alerts."""
+    if not any(_sends_alerts(j) for j in jobs):
+        return None
+    from .alerts import AlertDispatcher
+    from .config import load_settings
+    from .validation import ValidationError
+    path = Path(ALERT_SETTINGS).expanduser()
+    if not path.exists():
+        return f'no alert settings at {path}'
+    try:
+        settings = load_settings(path).alerts
+        if settings.enabled:
+            AlertDispatcher(settings, start=False)     # reads each destination's secret files, as a job would
+    except (ValidationError, OSError, ValueError) as exc:
+        return f'the alert settings at {path} cannot be used: {str(exc)[:200]}'
+    return None
+
+
+def _alerts_setup():
+    path = Path(ALERT_SETTINGS).expanduser()
+    return (f'write the alert settings (docs/off-machine-alerts.md), or an empty file for none: '
+            f'install -D -m 600 /dev/null {shlex.quote(str(path))}')
+
+
+def _setup(job, launcher):
+    """The setup a job needs before it can run, as `plan` prints it: with the same program as the job's own command,
+    since a bare `megalodon` is not there to run where it is not installed."""
+    if job.setup and job.setup.startswith('megalodon '):
+        return ' '.join(shlex.quote(part) for part in launcher) + job.setup[len('megalodon'):]
+    return job.setup
+
+
+def _exec(job, launcher, command=None):
+    return ' '.join(shlex.quote(part) for part in [*launcher, *(command or job.command)])
+
+
+def _unit_exec(job, launcher):
+    """The job's command as a unit's `ExecStart` reads it. Past the quoting a shell reads too, systemd expands `%`
+    specifiers and `\\` escapes in every word, inside quotes as well, and `$` variables in the arguments after the
+    program (never in the program's own path), so a path with one would run another command, or none: each is
+    doubled where systemd reads it, to stand for itself."""
+    words = [shlex.quote(part).replace('\\', '\\\\').replace('%', '%%') for part in [*launcher, *job.command]]
+    return ' '.join([words[0], *(word.replace('$', '$$') for word in words[1:])])
+
+
+def _cron_exec(job, launcher):
+    """The command of a crontab line: cron ends the command at a bare `%`, and passes the rest to the command as
+    its input, before the shell sees any quotes."""
+    return _exec(job, launcher, job.cron_command).replace('%', '\\%')
+
+
+def units(job, launcher, system):
+    """{file name: contents} for one job."""
+    service = [MARKER, '[Unit]', f'Description={job.description}', 'After=network-online.target', '',
+               '[Service]', f'ExecStart={_unit_exec(job, launcher)}',
+               # Read-only checks: no new privileges, the system tree read-only, low priority.
+               'NoNewPrivileges=yes', *(['ProtectSystem=full'] if system else []), 'Nice=10']
+    # A user's service manager can only make the system tree read-only in a user namespace of its own (systemd
+    # turns PrivateUsers= on for it), where root is not mapped: every file root owns is seen as nobody's, and each
+    # check that asks who owns a program or a setting would report the whole system. User units leave it out.
+    service += [f'ReadWritePaths={folder}' for folder in job.writable] if system else []
+    if job.ebpf and system:
+        # Before Linux 5.11, BPF maps count against the locked-memory limit, 8 MiB by default: the trace's
+        # ring buffer alone is that much. Only as root: eBPF needs it, and a user unit cannot raise the limit.
+        service.append('LimitMEMLOCK=64M')
+    if job.calendar is None:
+        service += ['Restart=on-failure', 'RestartSec=10', '', '[Install]',
+                    f'WantedBy={"multi-user.target" if system else "default.target"}']
+        return {f'{PREFIX}{job.name}.service': '\n'.join(service) + '\n'}
+    service += ['Type=oneshot', 'IOSchedulingClass=idle']
+    # Read-only checks use 1 for findings. Enforcement uses it for failed actions or failed recovery,
+    # which must remain unsuccessful so systemd health and failure handling do not report success.
+    if job.name != 'enforce':
+        service.append('SuccessExitStatus=1')
+    timer = [MARKER, '[Unit]', f'Description={job.description} (schedule)', '', '[Timer]',
+             f'OnCalendar={job.calendar}', 'Persistent=true', 'RandomizedDelaySec=60', '', '[Install]',
+             'WantedBy=timers.target']
+    return {f'{PREFIX}{job.name}.service': '\n'.join(service) + '\n',
+            f'{PREFIX}{job.name}.timer': '\n'.join(timer) + '\n'}
+
+
+def _selected(only, system):
+    jobs = [j for j in JOBS if (not only or j.name in only) and (system or not j.root_only) and not _cannot_run(j)]
+    unknown = set(only or ()) - {j.name for j in JOBS}
+    if unknown:
+        raise ScheduleError(f'unknown jobs: {", ".join(sorted(unknown))}; choose from '
+                            f'{", ".join(j.name for j in JOBS)}')
+    return jobs
+
+
+def plan(*, system=None, only=None, directory=None, launcher=None):
+    system = _system_mode(system)
+    launcher = launcher or _launcher()
+    folder = Path(directory) if directory else unit_dir(system)
+    program = ' '.join(shlex.quote(part) for part in launcher)     # what to type, as the units run it
+    rows, skipped = [], []
+    for job in JOBS:
+        if only and job.name not in only:
+            continue
+        if job.root_only and not system:
+            skipped.append(dict(job=job.name, reason=f'needs root: run `sudo {program} schedule plan`'))
+        elif _cannot_run(job):
+            skipped.append(dict(job=job.name, reason=f'needs eBPF: {_cannot_run(job)}'))
+    for job in _selected(only, system):
+        ready = job.manifest is None or Path(job.manifest).expanduser().exists()
+        rows.append(dict(job=job.name, description=job.description, command=_exec(job, launcher),
+                         every=job.calendar or 'always running', units=sorted(units(job, launcher, system)),
+                         baseline=None if ready else (_exec(job, launcher, job.baseline) if job.baseline
+                                                      else _setup(job, launcher)),
+                         cron=f'{job.cron} {_cron_exec(job, launcher)}' if job.cron else None))
+    alerts = alerts_missing(_selected(only, system))
+    first = [*(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
+             *([f'{alerts}; {_alerts_setup()}'] if alerts else [])]
+    return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
+                systemd=has_systemd(), jobs=rows, skipped=skipped, alerts=alerts,
+                note=(f'Nothing was written. First {"; then ".join(first)}. Then run '
+                      f'`{program} schedule install --yes`.' if first else
+                      f'Nothing was written. Run `{program} schedule install --yes` to install these.'))
+
+
+def _systemctl(system, *args):
+    return subprocess.run(['systemctl', *([] if system else ['--user']), *args], check=False,
+                          capture_output=True, text=True, timeout=60)
+
+
+def install(*, system=None, only=None, directory=None, launcher=None, runner=None, take_baselines=False):
+    system = _system_mode(system)
+    launcher = launcher or _launcher()
+    runner = runner or _systemctl
+    folder = Path(directory) if directory else unit_dir(system)
+    if directory is None and not has_systemd():
+        raise ScheduleError('systemd is not running; add the cron lines from `megalodon schedule plan` instead')
+    jobs = _selected(only, system)
+    program = ' '.join(shlex.quote(part) for part in launcher)     # what to type, as the units run it
+    missing = [j for j in jobs if j.manifest and not Path(j.manifest).expanduser().exists()]
+    taken = []
+    manual = [j for j in missing if not j.baseline]
+    if manual:
+        raise ScheduleError('set up first: ' + '; '.join(f'{j.name}: {_setup(j, launcher)}' for j in manual) +
+                            ' (or leave them out with --only)')
+    alerts = alerts_missing(jobs)
+    if alerts:
+        # Checked before anything is written or taken: a watch given --alert would stop as it starts, and be
+        # restarted every few seconds, and a timed check would fail on its first finding.
+        raise ScheduleError(f'{alerts}, and these jobs send alerts: ' +
+                            ', '.join(j.name for j in jobs if _sends_alerts(j)) + f'. First {_alerts_setup()}')
+    if missing and not take_baselines:
+        raise ScheduleError('missing baselines for ' + ', '.join(j.name for j in missing) +
+                            f'; take them first (see `{program} schedule plan`) or pass --take-baselines')
+    def take(job):
+        result = subprocess.run([*launcher, *job.baseline], check=False, capture_output=True, text=True,
+                                timeout=1800)
+        if result.returncode not in (0, 1):     # 1: a baseline that already found something, which it reported
+            raise ScheduleError(f'{job.name} baseline failed: {result.stderr.strip()[:300]}')
+        taken.append(job.name)
+    # Taken once MEGALODON's own units are written and enabled, so that they are not reported as new: the
+    # persistence baseline lists the units and their links, and the tamper baseline the other baselines and the units.
+    last = ('persistence', 'tamper')
+    for job in missing:
+        if job.name not in last:
+            take(job)
+    folder.mkdir(parents=True, exist_ok=True, mode=0o755 if system else 0o700)
+    written = []
+    for job in jobs:
+        for name, text in units(job, launcher, system).items():
+            path = folder / name
+            if path.exists() and MARKER not in path.read_text(encoding='utf-8', errors='replace'):
+                raise ScheduleError(f'{path} exists and is not MEGALODON\'s; it was left alone')
+            temporary = path.with_name(f'.{name}.tmp')
+            temporary.write_text(text, encoding='utf-8')
+            os.chmod(temporary, 0o644)
+            os.replace(temporary, path)
+            written.append(str(path))
+    # A job that now runs all the time leaves no timer of its own from an earlier install to start it again.
+    retired = []
+    for job in jobs:
+        timer = folder / f'{PREFIX}{job.name}.timer'
+        if job.calendar is None and timer.exists() and MARKER in timer.read_text(encoding='utf-8', errors='replace'):
+            runner(system, 'disable', '--now', timer.name)
+            timer.unlink()
+            retired.append(str(timer))
+    enabled = [f'{PREFIX}{j.name}.{"timer" if j.calendar else "service"}' for j in jobs]
+    results = [runner(system, 'daemon-reload')]
+    # Enabled first, so that the persistence baseline lists the links that enable them; started once both
+    # baselines exist, so that no timer runs its check before them.
+    results.append(runner(system, 'enable', *enabled))
+    for name in last:
+        for job in missing:
+            if job.name == name:
+                take(job)
+    # A timer's service reads its new unit when the timer next starts it. A watch that runs all the time is restarted
+    # (started, if it was not running), so that it runs as its unit now says, not as the one it was started from.
+    timers = [name for name in enabled if name.endswith('.timer')]
+    watches = [name for name in enabled if name.endswith('.service')]
+    if timers:
+        results.append(runner(system, 'start', *timers))
+    if watches:
+        results.append(runner(system, 'restart', *watches))
+    failed = [r for r in results if r.returncode != 0]
+    after = []
+    by_name = {j.name: j for j in JOBS}
+    for name in last:
+        # An earlier baseline does not know these units yet, whether or not its own job was installed this time:
+        # the response engine runs that check on every pass.
+        if name not in taken and (any(j.name == name for j in jobs)
+                                  or Path(by_name[name].manifest).expanduser().exists()):
+            after.append(f'run `{program} {name} accept` so the {name} check records these units')
+    return dict(schema='megalodon-schedule-v1', action='install', scope='system' if system else 'user',
+                baselines_taken=taken, written=written, retired=retired, enabled=enabled, next=after,
+                ok=not failed, errors=[(r.stderr or '').strip()[:300] for r in failed])
+
+
+def remove(*, system=None, directory=None, runner=None):
+    system = _system_mode(system)
+    runner = runner or _systemctl
+    folder = Path(directory) if directory else unit_dir(system)
+    ours = []
+    for path in sorted(folder.glob(f'{PREFIX}*')) if folder.is_dir() else []:
+        try:
+            if MARKER in path.read_text(encoding='utf-8', errors='replace'):
+                ours.append(path)
+        except OSError:
+            continue
+    active = [p.name for p in ours if p.suffix == '.timer' or not (folder / (p.stem + '.timer')).exists()]
+    results = [runner(system, 'disable', '--now', *active)] if active else []
+    for path in ours:
+        path.unlink()
+    results.append(runner(system, 'daemon-reload'))
+    failed = [r for r in results if r.returncode != 0]
+    return dict(schema='megalodon-schedule-v1', action='remove', scope='system' if system else 'user',
+                removed=[str(p) for p in ours], ok=not failed,
+                errors=[(r.stderr or '').strip()[:300] for r in failed])

@@ -3,8 +3,9 @@
 No observations imply complete visibility or AI attribution. Thresholds and
 workflow permissions are code, never values supplied by a reference update.
 """
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+from fractions import Fraction
 import hashlib
 import ipaddress
 import json
@@ -19,6 +20,7 @@ MAX_GROUPS = 128
 MAX_RECORDS = 20000
 MAX_GROUP_RECORDS = 2048
 MIN_SAMPLES = 24
+SHARE_SHIFT_POINTS = 20
 MAX_DEPENDENCIES = 256
 FLOW_IDENTITY_INVALID_GAP = 'Invalid connection identities or tuples were excluded; this hour cannot train baselines.'
 FLOW_IDENTITY_CONFLICT_GAP = 'Conflicting connection identities were excluded; this hour cannot train baselines.'
@@ -27,6 +29,21 @@ REFERENCE_LINKS = {
     'HOST_FANOUT': [('attack','T1046')],
     'SYN_FLOOD': [('attack','T1498')],
     'DNS_TUNNELING': [('attack','T1071.004')],
+    'BRUTE_FORCE': [('attack','T1110')],
+    'HOST_SWEEP': [('attack','T1018'),('attack','T1046')],
+    'DATA_EXFILTRATION': [('attack','T1041'),('attack','T1048')],
+    'BEACONING': [('attack','T1071'),('attack','T1573')],
+    'IOC_MATCH': [('d3fend','NetworkTrafficAnalysis')],
+    'DECOY_TOUCH': [('attack','T1046'),('attack','T1018'),('d3fend','DecoyNetworkResource')],
+    'DGA_DOMAIN': [('attack','T1568.002')],
+    'DNS_TUNNEL_CHURN': [('attack','T1071.004'),('attack','T1048.003')],
+    'TLS_WITHOUT_SNI': [('attack','T1573'),('attack','T1071.001')],
+    'ARP_SPOOFING': [('attack','T1557.002')],
+    'ROGUE_DHCP': [('attack','T1557.003')],
+    'NDP_SPOOFING': [('attack','T1557')],
+    'ROGUE_IPV6_ROUTER': [('attack','T1557')],
+    'DNS_BYPASS': [('attack','T1071.004'),('attack','T1572')],
+    'SLOW_SCAN': [('attack','T1046')],
     'NEW_DESTINATION_PORT': [('d3fend','NetworkTrafficAnalysis'),('attack','T1046')],
     'PROTOCOL_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
     'SERVICE_SHIFT': [('d3fend','NetworkTrafficAnalysis')],
@@ -58,11 +75,26 @@ CONTEXT = {
     'HOST_FANOUT': ('One source contacted many destination addresses on the same port within a minute.', 'Inventory scans, service discovery and distributed services can do this. Fanout alone does not establish a scan, lateral movement or successful access.', 'network service discovery', 'device_changes'),
     'SYN_FLOOD': ('The existing detector reported a SYN traffic burst.', 'A burst may overload a listener; retransmissions and load tests are alternatives.', 'network denial service flood', 'evidence_summary'),
     'DNS_TUNNELING': ('The existing detector reported unusual DNS query length.', 'Long names can also belong to legitimate services. Payload and resolver context matter.', 'DNS tunneling exfiltration', 'evidence_summary'),
+    'BRUTE_FORCE': ('The threat-signal detector reported repeated connection attempts to one authentication service.', 'Reconnecting clients, health checks and configuration tools also retry. Attempts do not show that a login succeeded.', 'brute force password guessing credential access', 'evidence_summary'),
+    'HOST_SWEEP': ('The threat-signal detector reported one source contacting many internal hosts.', 'Inventory scanners, backup agents and discovery features sweep subnets too. Contact does not show successful access.', 'remote system discovery network service discovery', 'device_changes'),
+    'DATA_EXFILTRATION': ('The threat-signal detector reported a large outbound byte volume to one public address.', 'Cloud backup, file sync, video calls and uploads send the same volume. Reported bytes do not reveal content.', 'exfiltration over alternative protocol command control channel', 'evidence_summary'),
+    'BEACONING': ('The threat-signal detector reported connection starts repeating at a near-constant interval.', 'Update checks, telemetry, keep-alives and monitoring agents poll on schedules; timing alone does not establish a beacon.', 'command control application layer protocol encrypted channel', 'device_changes'),
+    'DECOY_TOUCH': ('A source contacted a decoy port or unassigned decoy address.', 'Nothing legitimate should use a decoy, so this is high-confidence; a misconfigured client or an operator test are the usual innocent causes.', 'decoy network resource network service discovery', 'evidence_summary'),
+    'DGA_DOMAIN': ('A looked-up domain reads like a machine-generated or encoded name.', 'CDNs, trackers and some cloud services also use random-looking names; spelling alone is not evidence of malware.', 'domain generation algorithm dynamic resolution', 'evidence_summary'),
+    'DNS_TUNNEL_CHURN': ('One host queried many distinct subdomains of one domain within a minute.', 'DNS tunnels encode data in subdomains, but some telemetry and anti-spam services do the same on purpose.', 'DNS tunneling exfiltration application layer protocol', 'evidence_summary'),
+    'ARP_SPOOFING': ('A local address was claimed by a different hardware address soon after another answered for it.', 'ARP cache poisoning puts an attacker between hosts and their gateway, but failover pairs, virtual machines and replaced devices also rebind addresses.', 'adversary in the middle ARP cache poisoning', 'evidence_summary'),
+    'ROGUE_DHCP': ('A DHCP server outside the expected set offered or confirmed an address lease.', 'A rogue DHCP server can hand clients its own gateway and DNS, but a new router, mesh node or phone hotspot also answers DHCP.', 'adversary in the middle DHCP spoofing', 'evidence_summary'),
+    'NDP_SPOOFING': ('A local IPv6 address was claimed by a different hardware address soon after another answered for it.', 'Neighbour-discovery spoofing puts an attacker between hosts and their router, but failover pairs, virtual machines and replaced devices also rebind addresses.', 'adversary in the middle IPv6 neighbor discovery spoofing', 'evidence_summary'),
+    'ROGUE_IPV6_ROUTER': ('An IPv6 router advertisement came from a router outside the expected set.', 'A rogue router advertisement can make an attacker the default gateway for every IPv6 host, but a new router, mesh node or virtual machine host also advertises routes.', 'adversary in the middle IPv6 rogue router advertisement', 'evidence_summary'),
+    'DNS_BYPASS': ('An internal host sent DNS, DNS over TLS or DNS over HTTPS to a resolver outside the expected set.', 'Malware uses its own resolvers and encrypted DNS to hide lookups and evade filtering, but browsers with secure DNS, VPN clients and some devices do the same.', 'DNS application layer protocol encrypted DNS over HTTPS bypass', 'evidence_summary'),
+    'SLOW_SCAN': ('The threat-signal detector reported one source trying many distinct ports on one host, paced too slowly for the port-scan rule.', 'A paced scan stays under rate-based rules on purpose, but file-transfer data connections, service monitors and some peer-to-peer software also open many ports between two hosts.', 'network service discovery scan', 'device_changes'),
+    'TLS_WITHOUT_SNI': ('An internal host opened TLS directly to a public address without naming a server.', 'Many command-and-control clients connect to bare addresses, but some apps, VPNs and IoT devices do too.', 'encrypted channel web protocols command control', 'evidence_summary'),
+    'IOC_MATCH': ('An address matched an indicator in the operator-supplied local watchlist.', 'Indicator lists go stale and shared hosting reuses addresses. A match is a reason to look, not attribution.', 'threat intelligence indicator network traffic analysis', 'evidence_summary'),
     'NEW_DESTINATION_PORT': ('A destination port was absent from the learned comparison hours.', 'New software, updates or a changed service can explain this. A port does not identify an application.', 'network service discovery', 'device_changes'),
     'PROTOCOL_SHIFT': ('The share of an observed protocol changed.', 'Backups, streaming and upgrades can change the traffic mix.', 'network traffic analysis', 'device_changes'),
     'SERVICE_SHIFT': ('The share of a sensor-reported service changed.', 'A sensor label is an observation, not proof of the installed application.', 'network traffic analysis service', 'device_changes'),
     'REGULAR_INTERVAL': ('Connections recur at similar intervals.', 'Scheduled tasks, health checks and updates commonly do this; timing alone does not establish a beacon.', 'command control application layer protocol', 'device_changes'),
-    'PORT_53_BURST': ('Many observations used destination port 53 in one minute.', 'This counts observations, not confirmed DNS queries. Streaming, updates and retries can cause bursts.', 'DNS traffic analysis', 'evidence_summary'),
+    'PORT_53_BURST': ('Many observations used destination port 53 within sixty seconds.', 'This counts observations, not confirmed DNS queries. Streaming, updates and retries can cause bursts.', 'DNS traffic analysis', 'evidence_summary'),
     'INVENTORY_CHANGE': ('A device or reported service changed in the observed inventory.', 'Discovery can miss sleeping or inaccessible devices; absence is not proof that a device left.', 'asset inventory network discovery', 'device_changes'),
     'AI_MODEL_CHANGE': ('The configured local model identity changed.', 'A deliberate model selection may explain the change.', 'AI model supply chain integrity', 'ai_readiness'),
     'AI_EXPOSURE': ('The local AI admission check could not verify local-only operation.', 'Review which processes and devices can reach the AI service.', 'excessive agency access control', 'ai_readiness'),
@@ -75,15 +107,44 @@ def stable(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()[:32]
 
 
+def _history_by_key(previous):
+    """Partition once by exact source/interface/measurement identity.
+
+    Keep input order and references: eligibility, time windows and duplicate
+    resolution still belong to each consumer. Preserve scalar fields such as
+    an inventory interface explicitly recorded as null. Tuple or unhashable
+    keys cannot equal the list form of a current, hashable group key.
+    """
+    index = defaultdict(list)
+    for baseline in previous:
+        key = baseline.get('key')
+        if isinstance(key, list) and len(key) in {4, 5}:
+            try:
+                index[tuple(key)].append(baseline)
+            except TypeError:
+                continue
+    return index
+
+
 def candidate(rule, key, start, end, facts, references, segments, *, gaps=(), source_start=None):
     if len(set(segments))>MAX_DEPENDENCIES:raise ValueError('Pattern source dependency limit exceeded')
     happened, matters, query, workflow = CONTEXT[rule]
+    identity = {}
+    identity_gaps = []
+    if len(key) == 5:
+        identity = dict(sensor_name=key[4],sensor_identity_basis='producer_reported')
+        identity_gaps.append('Sensor and interface labels are producer-reported; engine, run and rules identity are unverified.')
+    elif key[2] == 'suricata-eve':
+        identity_gaps.append('Producer sensor identity was not recorded; engine, run and rules identity are unverified.')
+    if key[2] == 'suricata-eve' and key[1] == 'unreported':
+        identity_gaps.append('The sensor interface was not recorded.')
     return dict(id=stable([rule,key,start,facts]), fingerprint=stable([rule,key,facts.get('port'),facts.get('protocol')]),
         rule=rule,label='Unusual activity to review', device=key[0], interface=key[1],sensor=key[2],measurement=key[3],
+        **identity,
         start=utc(start),end=utc(end),source_start=utc(start if source_start is None else source_start),
         what_happened=happened,why_it_matters=matters,what_you_can_do=WORKFLOWS[workflow]['title'],
         workflow=workflow,knowledge_query=query,facts=facts,evidence_refs=references[:24],source_segments=sorted(set(segments)),
-        missing_information=list(dict.fromkeys(gaps))[:16]+['This sensor cannot establish all traffic between other devices.', 'Traffic patterns do not establish AI involvement.'],
+        missing_information=list(dict.fromkeys([*identity_gaps,*gaps]))[:16]+['This sensor cannot establish all traffic between other devices.', 'Traffic patterns do not establish AI involvement.'],
         required_measurements={'PORT_53_BURST':'Per-observation timestamps and destination ports',
             'LAYERED_ACTIVITY':'Two fixed signal families with source-qualified references in the same completed hour',
             'HOST_FANOUT':'At least 16 distinct unicast destinations on one TCP or UDP port within 60 seconds, using connection start times',
@@ -92,6 +153,16 @@ def candidate(rule, key, start, end, facts, references, segments, *, gaps=(), so
             'PROTOCOL_SHIFT':'At least 24 compatible, finding-free hourly samples',
             'SERVICE_SHIFT':'Sensor service labels in at least 24 compatible hourly samples'}.get(rule,'Committed source-qualified observations'),
         state='unreviewed',action_status='not_attempted')
+
+
+def _sensor_name(data):
+    """Missing historic identity stays missing; a name is only a producer claim."""
+    if 'sensor_name' not in data:
+        return None
+    name = safe_text(data['sensor_name'], 'producer sensor name', 128)
+    if not name or not name.isprintable() or name != name.strip() or len(name.encode('utf-8')) > 128:
+        raise ValueError('Invalid producer sensor name.')
+    return name
 
 
 def _connection_identity(row):
@@ -116,7 +187,7 @@ def _connection_identity(row):
         interface=data.get('interface'))
     source = safe_text(row['source'], 'connection source', 128)
     reference = safe_text(row['id'], 'connection reference', 128)
-    key = (source, event.interface or 'unreported', identity, event.observed_at)
+    key = (source, event.interface or 'unreported', _sensor_name(data), identity, event.observed_at)
     signature = (event.src_ip, event.dst_ip, event.src_port, event.dst_port, event.protocol)
     return key, signature, (epoch(row['observed_at']), reference)
 
@@ -164,9 +235,13 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
             peer=str(ipaddress.ip_address(data['dst_ip']))
         except (KeyError,ValueError,TypeError):
             all_gaps.append('Some source records lack endpoint addresses.');continue
+        try:sensor_name=_sensor_name(data)
+        except (ValueError,TypeError):
+            all_gaps.append('Some source records have invalid producer sensor labels.');continue
         kind='packet' if category=='packets' or compacted else 'flow' if category=='flows' else 'finding'
         if compacted:source='accepted packet metadata'
         key=(device,str(data.get('interface') or 'unreported'),source,kind)
+        if sensor_name is not None:key=(*key,sensor_name)
         if key not in groups:
             if len(groups)>=MAX_GROUPS:
                 all_gaps.append('Device grouping limit reached.');continue
@@ -219,16 +294,27 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
     # Every baseline still discloses all of the hour's gaps.
     hour_gaps=tuple(all_gaps)
     baselines=[];results=findings[:64]
-    affected={key[0] for key,g in groups.items() if g['finding']}|{f['device'] for f in findings}
+    affected={(key[0],key[1],key[4] if len(key)==5 else None) for key,g in groups.items() if g['finding']}
+    affected.update((f['device'],f['interface'],f.get('sensor_name')) for f in findings)
+    previous_by_key = _history_by_key(previous) if groups else {}
     for key,group in groups.items():
         key=list(key)
-        compatible=[p for p in previous if p.get('key')==key and p.get('eligible')
-                    and start-7*86400<=p['start']<start]
-        # Deduplicate a repeated import or interrupted hourly pass.
-        compatible=list({p['start']:p for p in compatible}.values())
+        # One completed hour is one sample. Identical copies add no weight;
+        # conflicting copies cannot let arrival order choose what is normal.
+        by_hour={};conflicting=set()
+        for prior in previous_by_key.get(tuple(key), ()):
+            if not start-7*86400<=prior['start']<start:continue
+            hour=prior['start']
+            if hour in by_hour and by_hour[hour]!=prior:conflicting.add(hour)
+            else:by_hour[hour]=prior
+        compatible=[p for hour,p in sorted(by_hour.items())
+                    if hour not in conflicting and p.get('eligible')]
+        if conflicting:
+            gap='Conflicting comparison-hour copies were excluded from learning.'
+            if gap not in all_gaps:all_gaps.append(gap)
         samples=len(compatible)
         count=sum(group['protocols'].values())
-        contaminated=key[0] in affected
+        contaminated=(key[0],key[1],key[4] if len(key)==5 else None) in affected
         eligible=not hour_gaps and not contaminated and count>=20 and max(group['times'])-min(group['times'])>=3000
         baseline=dict(id=stable([key,start]),key=key,start=start,end=end,eligible=eligible,
             count=count,protocols=dict(group['protocols']),ports=dict(group['ports']),services=dict(group['services']),
@@ -251,7 +337,7 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         batch=Batch('retained-'+key[3],key[3],tuple(record for record,_ in scoped),count,0,0,'v1','committed evidence')
         record_refs=[ref for _,ref in scoped]
         try:checks=[] if group.get('timing_limited') else offline_candidates(batch,
-            timing_provenance=True)
+            timing_provenance=True,rolling_bursts=True)
         except OfflineError:
             checks=[];all_gaps.append('Heuristic candidate limit reached; existing findings remain available.')
             baseline['eligible']=False;baseline['exclusion']='Heuristic work limit'
@@ -288,9 +374,15 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
                 if omitted:
                     check_gaps = [f'{omitted} supporting observations are outside this review\'s 24-reference page.'] + all_gaps
                 if check['rule']=='PORT_53_BURST':
-                    origin = min(record.observed_at.timestamp() for record in batch.records)
-                    window_start = origin + facts.pop('relative_minute')*60
-                    facts.update(window_start=utc(window_start),window_end=utc(window_start+60))
+                    # Relative offsets are exact integer microseconds. Preserve
+                    # that precision when projecting the selected half-open
+                    # window; the completed hour remains the input horizon.
+                    origin = min(record.observed_at for record in batch.records)
+                    window_start = origin + timedelta(microseconds=facts.pop('start_offset_us'))
+                    window_end = min(origin + timedelta(microseconds=facts.pop('end_offset_us')),
+                                     datetime.fromtimestamp(end,timezone.utc))
+                    facts.update(window_start=window_start.isoformat(timespec='microseconds').replace('+00:00','Z'),
+                                 window_end=window_end.isoformat(timespec='microseconds').replace('+00:00','Z'))
             results.append(candidate(check['rule'],key,start,end,facts,references,segments,gaps=check_gaps))
         if samples<MIN_SAMPLES or not baseline['eligible']:continue
         known={port for sample in compatible for port in sample['ports']}
@@ -302,17 +394,23 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
             if port not in known and n>=5 and len(results)<64:
                 protocol,number=port.split(':')
                 results.append(candidate('NEW_DESTINATION_PORT',key,start,end,dict(protocol=protocol,port=int(number),observations=n,eligible_hours=samples),
-                    group['refs'],segments,source_start=source_start))
+                    group['refs'],segments,source_start=source_start,
+                    gaps=([gap] if conflicting else ())))
         for field,rule in [('protocols','PROTOCOL_SHIFT'),('services','SERVICE_SHIFT')]:
             prior=Counter()
             for sample in compatible:prior.update(sample.get(field,{}))
             total=sum(prior.values());current=sum(group[field].values())
             if not total or not current:continue
             for label,n in group[field].items():
-                shift=round(100*(n/current-prior[label]/total),1)
-                if n>=5 and abs(shift)>=20 and len(results)<64:
+                # Compare the exact rational share delta before rounding it
+                # for display. Count products can exceed float's 53-bit range.
+                delta=n*total-prior[label]*current
+                denominator=current*total
+                if n>=5 and 100*abs(delta)>=SHARE_SHIFT_POINTS*denominator and len(results)<64:
+                    shift=float(round(Fraction(100*delta,denominator),1))
                     results.append(candidate(rule,key,start,end,dict(label=label,share_change_points=shift,observations=n,eligible_hours=samples),
-                        group['refs'],segments,source_start=source_start))
+                        group['refs'],segments,source_start=source_start,
+                        gaps=([gap] if conflicting else ())))
     all_gaps=list(dict.fromkeys(all_gaps))[:16]
     for baseline in baselines:baseline['gaps']=all_gaps
     return baselines,results,all_gaps
@@ -336,8 +434,9 @@ def inventory_hour(rows,start,end,previous):
         services=sorted({str(v.get('name',''))[:64] for v in node.get('services',[]) if isinstance(v,dict)})[:16]
         group['devices'][address]=dict(services=services,reference=row['id'])
         group['segments'].add(row['id'].split(':')[0])
+    previous_by_key = _history_by_key(previous) if groups else {}
     for key,group in groups.items():
-        priors=[p for p in previous if p['key']==list(key) and start-7200<=p['start']<start and 'devices' in p]
+        priors=[p for p in previous_by_key.get(key, ()) if start-7200<=p['start']<start and 'devices' in p]
         prior=max(priors,key=lambda p:p['start']) if priors else None
         if len(group['segments'])>MAX_DEPENDENCIES:continue
         segments=sorted(group['segments'])

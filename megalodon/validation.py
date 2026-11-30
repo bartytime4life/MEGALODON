@@ -225,6 +225,54 @@ def validate_packet_metadata(value: Any) -> dict[str, str]:
     return {"source_adapter": adapter}
 
 
+_DNS_LABEL = re.compile(r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?")
+
+
+def parse_dns_name(value: Any) -> str:
+    """A canonical DNS query name: lowercase, no root dot, valid labels, <= 253 chars.
+
+    Names are bounded, printable ASCII and never resolved here.
+    """
+    if not isinstance(value, str):
+        raise ValidationError("dns_query_name must be text")
+    name = value.strip().lower()
+    if name.endswith("."):
+        name = name[:-1]
+    if not name or len(name) > 253 or not name.isascii():
+        raise ValidationError("dns_query_name is not a valid DNS name")
+    if not all(_DNS_LABEL.fullmatch(label) for label in name.split(".")):
+        raise ValidationError("dns_query_name is not a valid DNS name")
+    return name
+
+
+_JA3 = re.compile(r"[0-9a-f]{32}")
+# JA4: protocol, TLS version, SNI flag, cipher and extension counts, ALPN, two hashes.
+_JA4 = re.compile(r"[tqd][0-9a-z]{2}[di][0-9]{4}[0-9a-z]{2}_[0-9a-f]{12}_[0-9a-f]{12}")
+
+
+_MAC = re.compile(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}")
+
+
+def parse_mac(value: Any) -> str:
+    """A canonical unicast Ethernet address: lowercase colon-separated, not all zero."""
+    text = value.strip().lower().replace("-", ":") if isinstance(value, str) else ""
+    if _MAC.fullmatch(text) is None or text == "00:00:00:00:00:00" or int(text[:2], 16) & 1:
+        raise ValidationError("a hardware address must be a unicast Ethernet address")
+    return text
+
+
+def parse_ja3(value: Any) -> str:
+    if not isinstance(value, str) or _JA3.fullmatch(value.strip().lower()) is None:
+        raise ValidationError("tls_ja3 must be a 32-character hexadecimal MD5")
+    return value.strip().lower()
+
+
+def parse_ja4(value: Any) -> str:
+    if not isinstance(value, str) or _JA4.fullmatch(value.strip().lower()) is None:
+        raise ValidationError("tls_ja4 is not a valid JA4 fingerprint")
+    return value.strip().lower()
+
+
 def is_global_unicast(value: str) -> bool:
     address = ipaddress.ip_address(value)
     return address.is_global and not address.is_multicast

@@ -56,11 +56,17 @@ forcing a successful scan. The scanner check itself performs no download.
 
 ## Everyday use
 
-Open **Reports** to read the latest saved report. **Make report now** covers the last 24 hours by default. Choose Today, Last 7 days, or custom dates when needed. **Save report** downloads a self-contained visual HTML file; **Print / save PDF** uses the browser's print dialog. Technical CSV, JSON, and the address-free hosted summary are under **Advanced exports**.
+Open **Reports** to read the latest saved report. **Make report now** covers the last 24 hours by default. Choose Today, Last 7 days, or custom dates when needed. **Save report** downloads a self-contained visual HTML file; **Print / save PDF** uses the browser's print dialog. Technical CSV and JSON are under **Advanced exports**.
+
+Finding details and page controls follow the selected saved report. Switching
+reports or expiry clears the previous details, including when a completed report
+becomes selected automatically. A failed detail page keeps the last successful
+page of that same report visible; **Next** retries the failed page. Reopen
+**Finding details & evidence references** to retry the current page.
 
 Automatic reports run in the local HUD service at **9 AM in this PC's time zone**, even with the browser closed. After downtime, the service catches up on the latest missed reporting interval once. Schedule settings allow daily or weekly reports and a different time. Reports identify missing or expired evidence; an empty interval does not prove inactivity.
 
-**Setup → Apps & connections** holds console addresses, downloads, availability checks, installation, configuration, verification, and removal guidance. Sensor views keep observed status and a Configure shortcut. **Start background tools** remains in the HUD.
+**Setup → Apps → Installed apps** holds console addresses, downloads, availability checks, installation, configuration, verification, and removal guidance. Sensor views keep observed status and a Configure shortcut. **Start background tools** remains in the HUD; its supporting-app inventory is an optional closed disclosure. The HUD's next-step links open existing views and do not start collection or AI.
 
 Reports and telemetry remain local. Downloaded copies belong to the user and are outside managed cleanup. The private hosted Site remains a separate reference and manual aggregate-summary viewer; it does not gain access to this PC.
 
@@ -93,13 +99,36 @@ Reproduce current measurements with `tools/benchmark_recording.py`, using `--rec
 
 Reports read retained source segments at fixed row watermarks in bounded pages. They do not use the dashboard's newest 500-record slice. Packet observations and each sensor's flow summaries remain separate. Cumulative flow counters can describe connection lifetimes beginning before the selected interval; their labels disclose this. Interface-speed readings include local-network traffic.
 
+Live PC telemetry sums integer process CPU ticks for each app and for the
+recognized suite before calculating percentages. It rounds each displayed
+percentage once, to three decimal places. A tick sum above the measured
+machine interval stays unavailable, even if its percentage would round to
+100; missing process measurements also stay unavailable. App percentages can
+therefore differ slightly from the suite total when their displayed values
+are added. This is concurrent resource use, not attribution of traffic or
+proof of sensor health.
+
+Report resource bins keep weighted means at floating-point precision during
+bounded compaction, with separate known-sample counts for each metric. CPU
+and memory percentages round to three decimal places only when the final
+report is built. Missing measurements do not become zero samples. This
+avoids repeatedly rounding an intermediate mean and feeding that rounded
+value into the next calculation; it does not add measurement precision to
+the retained observations.
+
 The report's network map uses the latest retained observation in the interval. Per-device observation rows saved in the same pass are combined into one map of at most 100 devices and 256 KiB; reaching either bound is disclosed and marks the report incomplete. Every row records its pass's device count; a pass with fewer retained devices than recorded (an interrupted batch write or retention), or without a usable count, is disclosed and marks the report incomplete. Older single-row topology snapshots remain readable; the newer observation is shown.
 
 Report jobs yield between pages and can be cancelled. Work, output, finding-detail, response-detail, grouping, and source-count limits are disclosed as partial coverage when reached. The response total still counts responses past the 5,000 retained details, which cannot be de-duplicated; dropping any detail marks the report incomplete. Values past the 4,096-key endpoint, protocol, source, or severity grouping limit are combined in 'Other / grouping limit', which also marks the report incomplete. Generated report records, schedule state, and reserved working space are included in the managed budget. Reports expire according to their source observations; making a new report does not extend source retention. Existing 7–30-day policies and capacity settings are preserved.
 
 HTML escapes source text and carries no executable report scripts or remote assets. Downloads use server-generated identifiers. Local report mutations use the existing Host, Origin, request-type, and per-launch token checks. CSV cells are protected against spreadsheet formula interpretation.
 
-Automated checks cover batching and failed-write rollback, persistent-WAL recovery, concurrent-reader pressure, multi-segment report totals, source separation, scheduling and daylight-saving transitions, cancellation, expiry, and export/request safety. Browser automation was administratively unavailable; source/DOM checks do not establish rendered appearance or printed pagination.
+Automated checks cover batching and failed-write rollback, persistent-WAL recovery, concurrent-reader pressure, multi-segment report totals, source separation, scheduling and daylight-saving transitions, cancellation, expiry, and export/request safety. Later regression protection includes [report selection/retry](../tests/test_dashboard_reports_ui.py), [integer CPU tick aggregation](../tests/test_host_telemetry.py), and [weighted compaction without intermediate rounding](../tests/test_reporting.py), introduced by [#769](https://github.com/bartytime4life/MEGALODON/pull/769), [#772](https://github.com/bartytime4life/MEGALODON/pull/772) and [#773](https://github.com/bartytime4life/MEGALODON/pull/773).
+
+Browser automation was administratively unavailable for the October 1 delivery
+record below. Later candidate tests and rendered synthetic HUD checks are
+identified separately in the [November refresh record](documentation-refresh-2026-11-11.md);
+they do not rerun that historical delivery or establish printed pagination or
+the state of an installed application.
 
 
 ## Delivery checks — October 1, 2026 UTC

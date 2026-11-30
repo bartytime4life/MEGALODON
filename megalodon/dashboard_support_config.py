@@ -4,6 +4,7 @@ from .dashboard_host_findings import HOST_FINDINGS_HTML, HOST_FINDINGS_CSS, HOST
 from .dashboard_persistence import PERSISTENCE_HTML, PERSISTENCE_CSS, PERSISTENCE_JS
 from .dashboard_gateway import GATEWAY_HTML, GATEWAY_CSS, GATEWAY_JS
 from .dashboard_process_network import PROCESS_NETWORK_HTML, PROCESS_NETWORK_CSS, PROCESS_NETWORK_JS
+from .dashboard_host_tripwires import HOST_TRIPWIRES_HTML, HOST_TRIPWIRES_CSS, HOST_TRIPWIRES_JS
 from .dashboard_recovery_readiness import RECOVERY_READINESS_HTML, RECOVERY_READINESS_CSS, RECOVERY_READINESS_JS
 from .dashboard_refresh import REFRESH_JS
 from .dashboard_startup import STARTUP_HTML, STARTUP_CSS, STARTUP_JS
@@ -25,6 +26,21 @@ SUPPORT_CONFIG_HTML = r'''
       <details class="support-desktop-options"><summary id="support-wireshark-title">Optional desktop inspection</summary><h6>Inspect in live Wireshark</h6><p>Open the selected interface in a managed Wireshark window.</p><div class="support-config-actions"><button type="button" id="support-config-wireshark-open" disabled>Open live Wireshark</button><button type="button" id="support-config-wireshark-stop" disabled>Close managed Wireshark</button></div><p class="support-config-note">Separate from HUD collection. Its capture stops after 15 minutes or 50,000 packets. Wireshark holds its own buffer; you choose whether to save it. Save any capture you want to keep before closing. This closes only the window opened here.</p><p id="support-wireshark-result" class="support-config-note">No saved Wireshark action result. Current window state is not monitored here.</p></details>
     </div>
     <div class="support-capture-reading"><p id="support-capture-message">No capture status loaded.</p><dl><div><dt>Received packets</dt><dd id="support-capture-received">—</dd></div><div><dt>Accepted records</dt><dd id="support-capture-accepted">—</dd></div><div><dt>Skipped packets</dt><dd id="support-capture-skipped">—</dd></div></dl><p id="support-capture-time" class="support-config-note">Capture time unavailable.</p></div>
+  </section>
+  <section id="support-network-defense" class="support-capture" aria-labelledby="support-network-defense-title">
+    <h5 id="support-network-defense-title">Network detection and alerts</h5>
+    <p>A PC can review traffic delivered to its capture interface. Broader visibility needs suitable network placement and a prepared sensor; local switched or mesh traffic may remain unseen. Monitoring pauses when this PC sleeps or the HUD stops.</p>
+    <p id="support-notifications-status" role="status">Desktop notification preference unavailable.</p>
+    <button type="button" id="support-notifications-toggle" disabled>Enable desktop hints</button>
+    <p class="support-config-note">Generic local hints for new detector findings and priority 1–2 Suricata alerts, at most once per minute. Review evidence in the HUD before responding. Desktop delivery is not verified.</p>
+    <details><summary>Suricata detection rules</summary>
+      <p>Stage ET Open rules from the official update service, then review and activate that exact generation. Existing custom rules are preserved; ambiguous configurations require manual review. Activation restarts the passive sensor and may request your system password.</p>
+      <label for="support-rules-home-net">Protected network (CIDR)</label><input id="support-rules-home-net" type="text" maxlength="64" spellcheck="false" placeholder="192.168.1.0/24" disabled>
+      <p class="support-config-note">Use the network actually visible on the selected capture interface above. A WAN tap needs a separate addressing review; the LAN subnet does not identify clients after IPv4 NAT.</p>
+      <p id="support-rules-status" role="status">Rules status unavailable.</p>
+      <div class="support-config-actions"><button type="button" id="support-rules-stage" disabled>Download and stage ET Open</button><button type="button" id="support-rules-activate" disabled>Activate reviewed generation</button><button type="button" id="support-rules-check" disabled>Recheck installed rules</button><button type="button" id="support-rules-rollback" disabled>Roll back last activation</button></div>
+      <p class="support-config-note">Dated validation and service status do not prove event delivery, detection accuracy or whole-home visibility. Recheck after changing configuration. Sleep and sensor outages leave monitoring gaps.</p>
+    </details>
   </section>
   <details class="support-collector-settings"><summary>Inventory and file-scan settings</summary><div class="support-tool-settings">
     <section aria-labelledby="support-config-nmap-title"><h5 id="support-config-nmap-title">Nmap</h5><p>Choose a private IPv4 address or network you manage, up to 256 addresses.</p><label for="support-config-nmap-target">Inventory target</label><input id="support-config-nmap-target" type="text" value="127.0.0.1/32" maxlength="18" spellcheck="false" disabled aria-describedby="support-nmap-help"><p id="support-nmap-help" class="support-config-note">Use /24–/32, such as 192.168.1.0/24. A single address uses /32.</p><button type="button" id="support-config-nmap-save" disabled>Save and collect inventory</button></section>
@@ -72,6 +88,7 @@ SUPPORT_CONFIG_HTML = r'''
     <!-- PERSISTENCE -->
     <!-- GATEWAY -->
     <!-- PROCESS_NETWORK -->
+    <!-- HOST_TRIPWIRES -->
     <p class="support-config-note">Audits run as your user and cover readable files only. The initial baseline is an observation, not a clean-system certificate. Checks preserve that baseline. Refresh downloads fixed Spamhaus DROP and IPsum references at most once per day; IP observations stay on this PC. Stale references stop matching. A match supplies context and never authorizes blocking or identifies an attacker.</p>
   </section>
   <details class="support-config-locations"><summary>Installed tool directories</summary>
@@ -84,9 +101,9 @@ SUPPORT_CONFIG_HTML = r'''
   </details>
   <details class="support-config-results"><summary>Latest tool results</summary><p class="support-config-note">Each result keeps its own check time. Setup and availability do not prove a tool is feeding the HUD.</p><ul id="support-config-tools"><li>No tool checks returned yet.</li></ul></details>
 </section>
-'''.replace('  <!-- STARTUP -->', STARTUP_HTML).replace('      <!-- MODEL_LIBRARY -->', MODEL_LIBRARY_HTML).replace('    <!-- HOST_FINDINGS -->', HOST_FINDINGS_HTML).replace('    <!-- RECOVERY_READINESS -->', RECOVERY_READINESS_HTML).replace('    <!-- HARDENING -->', HARDENING_HTML).replace('    <!-- PERSISTENCE -->', PERSISTENCE_HTML).replace('    <!-- GATEWAY -->', GATEWAY_HTML).replace('    <!-- PROCESS_NETWORK -->', PROCESS_NETWORK_HTML)
+'''.replace('  <!-- STARTUP -->', STARTUP_HTML).replace('      <!-- MODEL_LIBRARY -->', MODEL_LIBRARY_HTML).replace('    <!-- HOST_FINDINGS -->', HOST_FINDINGS_HTML).replace('    <!-- RECOVERY_READINESS -->', RECOVERY_READINESS_HTML).replace('    <!-- HARDENING -->', HARDENING_HTML).replace('    <!-- PERSISTENCE -->', PERSISTENCE_HTML).replace('    <!-- GATEWAY -->', GATEWAY_HTML).replace('    <!-- PROCESS_NETWORK -->', PROCESS_NETWORK_HTML).replace('    <!-- HOST_TRIPWIRES -->', HOST_TRIPWIRES_HTML)
 
-SUPPORT_CONFIG_CSS = STARTUP_CSS + MODEL_LIBRARY_CSS + HOST_FINDINGS_CSS + RECOVERY_READINESS_CSS + HARDENING_CSS + PERSISTENCE_CSS + GATEWAY_CSS + PROCESS_NETWORK_CSS + r'''
+SUPPORT_CONFIG_CSS = STARTUP_CSS + MODEL_LIBRARY_CSS + HOST_FINDINGS_CSS + RECOVERY_READINESS_CSS + HARDENING_CSS + PERSISTENCE_CSS + GATEWAY_CSS + PROCESS_NETWORK_CSS + HOST_TRIPWIRES_CSS + r'''
 .support-apps #support-apps-configure { border-color:#75e6e1; box-shadow:inset 0 0 0 1px #75e6e1; }
 .support-apps #support-apps-configure[aria-expanded="true"] { background:#244955; }
 .support-config { border-top:1px solid #4b6b79; margin-top:1rem; padding-top:1.25rem; }
@@ -118,13 +135,14 @@ SUPPORT_CONFIG_CSS = STARTUP_CSS + MODEL_LIBRARY_CSS + HOST_FINDINGS_CSS + RECOV
 @media(max-width:640px) { .support-capture-steps,.support-capture-destinations { grid-template-columns:1fr; gap:1rem; } .support-capture { padding:.9rem; } .support-config-actions button { flex:1 1 12rem; } .support-config select,.support-config input { max-width:none; } .support-config-results li { grid-template-columns:minmax(0,1fr) auto; } }
 '''
 
-SUPPORT_CONFIG_JS = REFRESH_JS + HOST_FINDINGS_JS + RECOVERY_READINESS_JS + HARDENING_JS + PERSISTENCE_JS + GATEWAY_JS + PROCESS_NETWORK_JS + r'''
+SUPPORT_CONFIG_JS = REFRESH_JS + HOST_FINDINGS_JS + RECOVERY_READINESS_JS + HARDENING_JS + PERSISTENCE_JS + GATEWAY_JS + PROCESS_NETWORK_JS + HOST_TRIPWIRES_JS + r'''
 renderHostFindings = stableReview(renderHostFindings);
 renderRecoveryReadiness = stableReview(renderRecoveryReadiness);
 renderHardening = stableReview(renderHardening);
 renderPersistence = stableReview(renderPersistence);
 renderGateway = stableReview(renderGateway);
 renderProcessNetwork = stableReview(renderProcessNetwork);
+renderHostTripwires = stableReview(renderHostTripwires);
 (() => {
   const el=id=>document.getElementById(id);
   if(typeof localHudLaunch==='undefined' || !el('support-config') || !el('support-apps-configure'))return;
@@ -136,6 +154,9 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
   if(!el('support-config-tool-id').value)el('support-config-tool-id').value='zeek';
   const state={configVisible:false,globeVisible:false,liveAction:false,open:false,pending:false,valid:false,token:null,payload:null,timer:null,dirty:new Set(),hydrated:false,submitted:null};
   const actions={
+    'support-notifications-toggle':'desktop_notifications',
+    'support-rules-stage':'suricata_rules_stage','support-rules-activate':'suricata_rules_activate',
+    'support-rules-check':'suricata_rules_check','support-rules-rollback':'suricata_rules_rollback',
     'startup-check':'startup_check','startup-enable':'startup_enable','startup-disable':'startup_disable','startup-services-enable':'startup_services',
     'host-security-audit':'security_audit','host-security-baseline':'security_baseline','host-security-check':'security_check','host-security-refresh':'security_refresh','persistence-baseline':'persistence_baseline',
     'support-model-cancel':'model_cancel','support-model-save':'model_select','support-model-refresh':'model_refresh','support-model-load':'model_load','support-model-ready':'model_policy',
@@ -152,12 +173,14 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
   Object.assign(actionNames,{model_stage_download:'Downloading and staging model',model_library_check:'Checking staged files',model_stage_cancel:'Cancelling model staging',model_library_reuse:'Checking existing local model files'});
   Object.assign(actionNames,{model_test:'Testing the saved local model',model_test_cancel:'Cancelling the local model test'});
   Object.assign(actionNames,{startup_check:'Checking startup settings',startup_enable:'Enabling HUD at sign-in',startup_disable:'Turning off HUD sign-in startup',startup_services:'Enabling installed services at boot'});
+  Object.assign(actionNames,{desktop_notifications:'Saving desktop notification preference'});
+  Object.assign(actionNames,{suricata_rules_stage:'Downloading and validating detection rules',suricata_rules_activate:'Activating reviewed rules',suricata_rules_check:'Rechecking installed rules',suricata_rules_rollback:'Restoring previous rules configuration'});
   const jobActions=new Set([...Object.keys(actionNames),'clamav_self_check']);
   const modelActions=new Set(['model_select','model_refresh','model_cancel','model_policy','model_load','qwen_check','qwen_configure']);
   const modelRunActions=new Set(['model_cancel','model_load','qwen_check','qwen_configure']);
   const modelUnbound=(model=state.payload?.model)=>model?.binding_status==='UNBOUND'||model?.model_state==='unbound'||model?.lifecycle?.state==='unbound'||model?.error_code==='OWNER_MODEL_BINDING_NOT_RECORDED';
   const inputIds=['support-config-interface','support-config-nmap-target','support-config-scan-folder','support-model-select','support-model-compute','support-model-timeout','support-config-tool-id','support-config-tool-directory'];
-  const interfaceActions=['capture_permissions','capture_start','wireshark_open','background_start','suricata_configure'];
+  const interfaceActions=['capture_permissions','capture_start','wireshark_open','background_start','suricata_configure','suricata_rules_stage'];
   const object=v=>v && typeof v==='object' && !Array.isArray(v);
   const text=(v,max=512)=>typeof v==='string' && v.length<=max && !/[\x00-\x1f\x7f]/.test(v);
   const stamp=v=>v===null || (text(v,40) && /Z$/.test(v) && Number.isFinite(Date.parse(v)));
@@ -190,6 +213,8 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     if(v.configured_collectors!==undefined&&(!Array.isArray(v.configured_collectors)||v.configured_collectors.length>3||!v.configured_collectors.every(x=>['nmap','clamav','osquery'].includes(x))))throw Error('Invalid saved collectors');
     if(v.model?.selection_state!==undefined&&!['none','configured','restored','saved','invalid'].includes(v.model.selection_state))throw Error('Invalid model preference state');
     libraryChecked(v.model_library);
+    if(v.desktop_notifications!==undefined){const n=v.desktop_notifications;if(!object(n)||n.schema!=='megalodon-desktop-notifications-v1'||typeof n.enabled!=='boolean'||!['closed','unavailable','disabled','ready','starting'].includes(n.state)||!count(n.pending_count)||n.pending_count>1000||n.interval_seconds!==60||!['not_attempted','attempted','submitted','unavailable'].includes(n.last_result)||!(n.last_attempt_at===null||(typeof n.last_attempt_at==='number'&&Number.isFinite(n.last_attempt_at)&&n.last_attempt_at>=0&&n.last_attempt_at<=253402300799))||n.delivery_verified!==false||n.action_authority!=='none')throw Error('Invalid desktop notification status');}
+    if(v.suricata_rules!==undefined){const r=v.suricata_rules;if(!object(r)||r.schema!=='megalodon-suricata-rules-v1'||!['unconfigured','staged','active','rolled_back','failed','needs_review'].includes(r.state)||!stamp(r.checked_at)||!(r.generation===null||/^[a-f0-9]{32}$/.test(r.generation))||!(r.interface===null||text(r.interface,15))||!(r.home_net===null||text(r.home_net,64))||!count(r.rule_count)||typeof r.native_test_passed!=='boolean'||!['active_at_check','inactive_at_check','not_checked','unknown'].includes(r.runtime_state)||!['available','restored','failed','none'].includes(r.rollback)||!text(r.message))throw Error('Invalid rules status');}
     return v;
   }
   const capturing=()=>state.payload && ['starting','running'].includes(state.payload.capture.state);
@@ -200,6 +225,12 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
   const workspaceVisible=()=>liveVisible()||setupVisible();
   const viewVisible=()=>workspaceVisible()&&(setupVisible()||typeof IntersectionObserver==='undefined'||state.globeVisible||(state.open&&state.configVisible));
   function feedback(message,kind='ready'){if(state.liveAction && el('live-action-status'))el('live-action-status').textContent=message;el('support-config-status').textContent=message;el('support-config').dataset.state=kind;}
+  function modelTestStatus(){
+    if(!state.valid)return;
+    const test=state.payload?.model?.response_test;
+    const draft=['model','compute_mode','timeout_seconds'].some(key=>state.dirty.has(key));
+    el('support-model-test-status').textContent=draft?'Unsaved changes · save, then test this choice. Previous results apply to saved settings.':test?(test.state==='running'?'Testing '+test.model+' · limit '+test.timeout_seconds+' s.':(test.model?test.model+' · ':'')+test.message+(test.finished_at?' · '+time(test.finished_at):'')):'Model testing is unavailable in this service version.';
+  }
   // Read only the already validated snapshot and current draft. Never probe or act here.
   function modelGuidance(){
     const model=state.payload?.model,test=model?.response_test;
@@ -236,16 +267,22 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     for(const [id,action] of Object.entries(actions)){
       if(!el(id))continue;el(id).disabled=blocked || (working() && !['capture_stop','background_stop','model_cancel','model_test_cancel'].includes(action)) || (interfaceActions.includes(action)&&!el('support-config-interface').value)
         || (action==='capture_start'&&!!capturing()) || (action==='capture_stop'&&!capturing())
+        || (action==='desktop_notifications'&&(!state.payload?.desktop_notifications||['closed','unavailable'].includes(state.payload.desktop_notifications.state)))
+        || (action.startsWith('suricata_rules_')&&!state.payload?.suricata_rules)
+        || (action==='suricata_rules_activate'&&(state.payload?.suricata_rules?.state!=='staged'||state.payload.suricata_rules.native_test_passed!==true||!state.payload.suricata_rules.generation))
+        || (action==='suricata_rules_stage'&&!el('support-rules-home-net')?.value.trim())
+        || (action==='suricata_rules_rollback'&&!['available','failed'].includes(state.payload?.suricata_rules?.rollback)&&state.payload?.suricata_rules?.error!=='PENDING_RECOVERY')
         || (action==='background_start'&&!!state.payload?.background?.enabled&&state.payload.background.state!=='failed') || (action==='background_stop'&&!state.payload?.background?.enabled&&!capturing())
         || (action==='tool_directory_set'&&state.payload?.tool_directories_status!=='ready') || (action==='model_select'&&!state.payload?.model?.options.some(row=>row.name===el('support-model-select').value)) || (action==='model_cancel'&&!state.payload?.model?.running)
         || (modelRunActions.has(action)&&aiBlocked) || (modelActions.has(action)&&!modelRunActions.has(action)&&choiceBlocked) || (action==='geography_disable'&&!state.payload?.geography_enabled) || (action==='persistence_baseline'&&!persistenceAllowsBaseline(state.payload?.persistence));
     }
-    el('support-model-adopt').disabled=aiBlocked||!!working();
+    el('support-model-adopt').disabled=choiceBlocked||!!working();
     el('support-model-load').disabled=aiBlocked||!!working()||!state.payload?.model?.model||state.payload?.model?.keep_ready!==true||['checking','loading'].includes(state.payload?.model?.lifecycle?.state);
     el('support-model-ready').disabled=choiceBlocked||!!working();
     el('support-model-test').disabled=blocked||!!working()||state.payload?.model?.response_test?.selection_saved!==true||['model','compute_mode','timeout_seconds'].some(key=>state.dirty.has(key));
     el('support-model-test-cancel').disabled=blocked||state.payload?.model?.response_test?.state!=='running';
     for(const id of inputIds)el(id).disabled=(id.startsWith('support-model-')?choiceBlocked:blocked)||!!working();
+    if(el('support-rules-home-net'))el('support-rules-home-net').disabled=blocked||!!working();
     // A failed status read or an authorization hold must retain a read-only retry.
     el('support-model-refresh').disabled=state.pending||!workspaceVisible()||(state.valid&&(!!working()||choiceBlocked));
     el('support-model-refresh').textContent=!state.valid?'Retry model status':'Refresh installed models';
@@ -253,11 +290,17 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     el('support-config').setAttribute('aria-busy',changing?'true':'false');
     const draft=['model','compute_mode','timeout_seconds'].some(key=>state.dirty.has(key));
     if(el('support-model-draft'))el('support-model-draft').textContent=draft?'Unsaved changes · save to use these settings after restart.':'Your saved choice stays selected across restarts. Refresh only to choose a different installed model.';
+    modelTestStatus();
     modelGuidance();
     startupControls(blocked);
     libraryControls(blocked);
   }
   function render(v){
+    const notice=v.desktop_notifications;
+    if(el('support-notifications-status'))el('support-notifications-status').textContent=notice ? `Desktop hints ${notice.enabled?'enabled':'disabled'} · ${notice.state}. Last attempt: ${notice.last_result.replace(/_/g,' ')}${notice.last_attempt_at===null?'':', '+time(new Date(notice.last_attempt_at*1000).toISOString())}. Delivery is not verified.` : 'Desktop notification preference unavailable.';
+    if(el('support-notifications-toggle'))el('support-notifications-toggle').textContent=notice?.enabled?'Disable desktop hints':'Enable desktop hints';
+    const rules=v.suricata_rules;
+    if(el('support-rules-status'))el('support-rules-status').textContent=rules ? `${rules.message} Checked: ${time(rules.checked_at)}. Rules: ${rules.rule_count}. Service: ${rules.runtime_state.replace(/_/g,' ')}.${rules.generation?' Generation '+rules.generation+'.':''}${rules.interface?' Interface '+rules.interface+'.':''}${rules.home_net?' Protected network '+rules.home_net+'.':''}` : 'Rules status unavailable.';
     startupRender(v);
     libraryRender(v.model_library);
     const h=v.host_security;
@@ -267,6 +310,7 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     renderPersistence(el('persistence-review'),v.persistence);
     renderGateway(el('gateway-review'),v.gateway);
     renderProcessNetwork(el('process-network-review'),v.process_network);
+    renderHostTripwires(el('host-tripwires-review'),v.host_tripwires);
     el('host-security-status').textContent='Host security status unavailable.';
     el('host-security-results').replaceChildren();
     if(h&&h.schema==='megalodon-host-security-v1'&&Array.isArray(h.feeds)&&h.feeds.length<=3){
@@ -286,8 +330,6 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
       el('support-model-saved').textContent=(remembered?'Saved preference · ':'')+(remembered?model.model:model.selection_state==='invalid'?'Saved profile needs attention':'No model saved');
       if(el('support-model-persistence'))el('support-model-persistence').textContent=model.selection_state==='restored'?'Restored from this computer · model, version, compute and response limit.':model.selection_state==='invalid'?'The private saved profile could not be read safely. Select and save a model again.':remembered?'Saved on this computer · restored at the next HUD start.':'Choose an installed model and save it once.';
       el('support-ollama-connection').textContent={reachable:'Ollama connected · installed models were read successfully.',unavailable:'Ollama unavailable at 127.0.0.1:11434. Check its service, then refresh.',error:'The Ollama connection check failed. Refresh to retry.',unchecked:'Ollama connection has not been checked in this session.'}[model.connection_state]||'Refresh installed models to check the Ollama connection.';
-      const test=model.response_test;
-      el('support-model-test-status').textContent=test?(test.state==='running'?'Testing '+test.model+' · limit '+test.timeout_seconds+' s.':test.message+(test.finished_at?' · '+time(test.finished_at):'')):'Model testing is unavailable in this service version.';
       el('support-model-authorization').hidden=!unbound;
       const options=model.options.map(row=>{const option=document.createElement('option');option.value=row.name;option.textContent=row.name+' · '+(row.size_bytes/1024**3).toFixed(1)+' GiB';return option;});
       const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=options.length?'Choose a model':unbound&&!model.updated_at?'Click Refresh installed models':model.running?'Model busy · refresh when finished':['checking','model_loading'].includes(model.model_state)?'Waiting for Ollama…':'No installed models returned';
@@ -344,7 +386,7 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     if(!viewVisible())feedback('Status updates paused while this view is hidden. Local actions and capture continue.','stale');
   }
   function cancel(){if(state.timer!==null)clearTimeout(state.timer);state.timer=null;}
-  function schedule(){cancel();if(!viewVisible())return;if(!state.valid){state.timer=setTimeout(()=>read(true),5000);return;}const active=working()||capturing()||state.payload?.background?.enabled||persistencePending(state.payload?.persistence)||processPending(state.payload?.process_network);if(active||state.open||setupVisible())state.timer=setTimeout(read,active?2000:10000);}
+  function schedule(){cancel();if(!viewVisible())return;if(!state.valid){state.timer=setTimeout(()=>read(true),5000);return;}const active=working()||capturing()||state.payload?.background?.enabled||persistencePending(state.payload?.persistence)||processPending(state.payload?.process_network)||hostTripwiresPending(state.payload?.host_tripwires);if(active||state.open||setupVisible())state.timer=setTimeout(read,active?2000:10000);}
   async function body(response){
     if(Number(response.headers.get('content-length'))>65536)throw Error('Response too large');
     if(response.body&&response.body.getReader){const reader=response.body.getReader(),parts=[];let size=0;try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>65536)throw Error('Response too large');parts.push(part.value);}}catch(error){await reader.cancel();throw error;}
@@ -362,6 +404,8 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
   }
   function accept(v){if(state.submitted && v.job.action===state.submitted.action && ['finished','failed'].includes(v.job.state)){if(v.job.state==='finished'){const action=state.submitted.action;if(interfaceActions.includes(action))state.dirty.delete('interface');if(action==='nmap_configure')state.dirty.delete('nmap_target');if(action==='clamav_configure')state.dirty.delete('scan_folder');if(action==='tool_directory_set')state.dirty.delete('tool_directory');if(action==='model_policy')state.dirty.delete('keep_ready');if(action==='model_select'){state.dirty.delete('model');state.dirty.delete('compute_mode');state.dirty.delete('timeout_seconds');}}state.submitted=null;}state.payload=v;if(v.token)state.token=v.token;state.valid=true;state.hydrated=true;el('support-config-retry').hidden=true;if(el('live-action-retry'))el('live-action-retry').hidden=true;render(v);}
   function modelUnavailable(){
+    if(el('support-notifications-status'))el('support-notifications-status').textContent='Desktop notification preference unavailable.';
+    if(el('support-rules-status'))el('support-rules-status').textContent='Rules status unavailable. Recheck before using an earlier result.';
     const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Model list unavailable · retry status';
     const select=el('support-model-select');select.replaceChildren(placeholder);delete select.dataset.optionsKey;
     el('support-model-authorization').hidden=true;
@@ -374,10 +418,13 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     el('support-model-status').textContent='Unable to read Local AI status. Use Retry model status to check again.';
     el('support-model-metrics').textContent='';el('support-model-adopt').hidden=true;
   }
-  function fail(error){modelUnavailable();renderRecoveryReadiness(el('recovery-readiness'),null);renderHostFindings(el('host-findings'),null);renderHardening(el('hardening-review'),null);renderPersistence(el('persistence-review'),null);renderGateway(el('gateway-review'),null);renderProcessNetwork(el('process-network-review'),null);el('host-security-status').textContent='Host security status unavailable.';el('host-security-results').replaceChildren();state.valid=false;state.token=null;if(!state.payload){if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface unavailable';if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent='Location-update setting unavailable';}el('support-capture-state').textContent='Status unavailable';el('support-capture-state').dataset.state='failed';const prefix=error.status===400?'The settings were rejected. Check the target, folder and interface.':error.status===403?'The action could not pass its local permission or session check.':'Unable to confirm configuration status.';feedback(document.hidden?'Status updates paused while this tab is hidden. The last request failed; check again when you return.':prefix+' Check again before retrying.',document.hidden?'stale':'failed');el('support-config-retry').hidden=false;if(state.liveAction&&el('live-action-retry'))el('live-action-retry').hidden=false;}
+  function fail(error){modelUnavailable();renderRecoveryReadiness(el('recovery-readiness'),null);renderHostFindings(el('host-findings'),null);renderHardening(el('hardening-review'),null);renderPersistence(el('persistence-review'),null);renderGateway(el('gateway-review'),null);renderProcessNetwork(el('process-network-review'),null);renderHostTripwires(el('host-tripwires-review'),null);el('host-security-status').textContent='Host security status unavailable.';el('host-security-results').replaceChildren();state.valid=false;state.token=null;if(!state.payload){if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface unavailable';if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent='Location-update setting unavailable';}el('support-capture-state').textContent='Status unavailable';el('support-capture-state').dataset.state='failed';const prefix=error.status===400?'The settings were rejected. Check the target, folder and interface.':error.status===403?'The action could not pass its local permission or session check.':'Unable to confirm configuration status.';feedback(document.hidden?'Status updates paused while this tab is hidden. The last request failed; check again when you return.':prefix+' Check again before retrying.',document.hidden?'stale':'failed');el('support-config-retry').hidden=false;if(state.liveAction&&el('live-action-retry'))el('live-action-retry').hidden=false;if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('megalodon-support-state',{detail:{status:'unavailable'}}));}
   async function read(force=false){if(state.pending||!workspaceVisible()||(!force&&!viewVisible()))return;cancel();let finished;state.readDone=new Promise(resolve=>{finished=resolve;});state.pending=true;if(!state.hydrated)feedback('Checking available tools and capture settings…','checking');controls();try{accept(await request());}catch(error){fail(error);}finally{state.pending=false;state.readDone=null;controls();schedule();finished();}}
   function payloadFor(action){
     const value={action};
+    if(action==='desktop_notifications')value.enabled=!state.payload.desktop_notifications.enabled;
+    if(action==='suricata_rules_stage'){value.home_net=el('support-rules-home-net').value.trim();if(!value.home_net.includes('/')||value.home_net.length>64)throw Error('Enter the protected network in CIDR notation.');}
+    if(action==='suricata_rules_activate')value.generation=state.payload.suricata_rules.generation;
     if(interfaceActions.includes(action)){value.interface=el('support-config-interface').value;if(!state.payload.interfaces.some(i=>i.name===value.interface))throw Error('Select an available capture interface.');}
     if(action==='nmap_configure'){
       let target=el('support-config-nmap-target').value.trim();if(!target.includes('/'))target+='/32';
@@ -403,13 +450,15 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     return value;
   }
   async function act(action){
+    const reviewedGeneration=action==='suricata_rules_activate'?state.payload?.suricata_rules?.generation:null;
     if(state.readDone)await state.readDone;
+    if(action==='suricata_rules_activate'&&reviewedGeneration!==state.payload?.suricata_rules?.generation){feedback('The staged rules changed. Review the displayed generation before activating.','stale');return;}
     const button=Object.entries(actions).find(([,value])=>value===action);
     if(!button||!el(button[0])||el(button[0]).disabled||state.pending||!state.valid||!state.token||!workspaceVisible()||(modelRunActions.has(action)&&modelUnbound()))return;
     let payload;try{payload=payloadFor(action);}catch(error){feedback(error.message,'failed');return;}
     const focusedControl=document.activeElement?.id;
-    cancel();state.pending=true;state.liveAction=['background_start','background_stop','geography_refresh','geography_disable'].includes(action);feedback(`${actionNames[action]|| (action==='model_cancel'?'Cancelling AI request':'Saving local AI settings')}…${['capture_permissions','signature_update','qwen_configure','suricata_configure','startup_services'].includes(action)?' A system authorization prompt may appear.':''}`,'working');controls();
-    try{let value;try{value=await request(payload);}catch(error){if(error.status!==403)throw error;const refreshed=await request();accept(refreshed);if(action==='model_stage_download'){el('model-library-online').checked=false;feedback('Setup permission changed. Review the model source and confirm the download again.','stale');return;}value=await request(payload);}if(value){state.submitted=payload;accept(value);}else{accept(await request());feedback('Another support action is already running. Wait for it to finish, then try again.','working');}}
+    cancel();state.pending=true;state.liveAction=['background_start','background_stop','geography_refresh','geography_disable'].includes(action);feedback(`${actionNames[action]|| (action==='model_cancel'?'Cancelling AI request':'Saving local AI settings')}…${(['capture_permissions','signature_update','qwen_configure','suricata_configure','startup_services'].includes(action)||action.startsWith('suricata_rules_'))?' A system authorization prompt may appear.':''}`,'working');controls();
+    try{let value;try{value=await request(payload);}catch(error){if(error.status!==403)throw error;if(action.startsWith('suricata_rules_')||action==='desktop_notifications')throw error;const refreshed=await request();accept(refreshed);if(action==='model_stage_download'){el('model-library-online').checked=false;feedback('Setup permission changed. Review the model source and confirm the download again.','stale');return;}value=await request(payload);}if(value){state.submitted=payload;accept(value);}else{accept(await request());feedback('Another support action is already running. Wait for it to finish, then try again.','working');}}
     catch(error){fail(error);}finally{state.pending=false;controls();schedule();if(focusedControl&&document.activeElement===document.body&&!el(focusedControl)?.disabled)el(focusedControl)?.focus({preventScroll:true});}
   }
   function open(value){state.open=value;el('support-config').hidden=setupWorkspace?false:!value;el('support-apps-configure').setAttribute('aria-expanded',value?'true':'false');
@@ -424,6 +473,7 @@ renderProcessNetwork = stableReview(renderProcessNetwork);
     el('support-model-select').value=model.model;state.dirty.delete('model');controls();act('model_select');
   });
   for(const [id,key] of [['support-model-timeout','timeout_seconds'],['support-model-select','model'],['support-model-compute','compute_mode'],['support-config-interface','interface'],['support-config-nmap-target','nmap_target'],['support-config-scan-folder','scan_folder']])el(id).addEventListener('change',()=>{state.dirty.add(key);controls();});
+  if(el('support-rules-home-net'))el('support-rules-home-net').addEventListener('input',controls);
   el('support-model-timeout').addEventListener('input',()=>{state.dirty.add('timeout_seconds');controls();});
   el('support-config-nmap-target').addEventListener('input',()=>state.dirty.add('nmap_target'));
   el('support-config-tool-id').addEventListener('change',()=>{state.dirty.delete('tool_directory');el('support-config-tool-directory').value=state.payload?.tool_directories?.[el('support-config-tool-id').value]||'';controls();});

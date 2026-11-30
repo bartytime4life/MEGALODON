@@ -62,3 +62,61 @@ def synthetic_runtime_binding(monkeypatch):
     """
     from megalodon import local_model_runtime
     monkeypatch.setattr(local_model_runtime, "binding_failure", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _results_kept_aside(tmp_path_factory):
+    """`megalodon CHECK check` keeps its latest result for `megalodon report`; in tests, never in the real home.
+
+    Not through `monkeypatch`: an autouse fixture that requests it would undo every test's patches only after
+    the test's own fixtures are torn down, so a fixture's teardown would run with the test's patches in place."""
+    from megalodon import results
+    before = results.DEFAULT_FOLDER
+    results.DEFAULT_FOLDER = str(tmp_path_factory.mktemp("results"))
+    yield
+    results.DEFAULT_FOLDER = before
+
+
+@pytest.fixture(autouse=True)
+def _no_journald():
+    """`respond init` reads the systemd journal where journald runs and no auth log file is kept. In tests it never
+    does, unless a test says journald runs, so no test reads this machine's journal."""
+    from megalodon import response_engine
+    before = response_engine.JOURNALD_RUNNING
+    response_engine.JOURNALD_RUNNING = "/nonexistent/megalodon-test/journald"
+    yield
+    response_engine.JOURNALD_RUNNING = before
+
+
+@pytest.fixture(autouse=True)
+def _no_auth_log_files():
+    """`respond init` writes the auth log file this machine keeps (/var/log/auth.log, /var/log/secure). In tests it
+    keeps none, so no test reads this machine's logins, unless it gives a log."""
+    from megalodon import response_engine
+    before = response_engine.AUTH_LOGS
+    response_engine.AUTH_LOGS = ()
+    yield
+    response_engine.AUTH_LOGS = before
+
+
+@pytest.fixture(autouse=True)
+def _no_managed_evidence(tmp_path_factory):
+    """`respond init` writes `audit_db = "managed"` where a HUD keeps evidence for this account, and the engine then
+    reads it. In tests no HUD does, so no test reads this machine's evidence, unless it gives a home of its own."""
+    from megalodon import managed_detections
+    before = managed_detections.HOME
+    managed_detections.HOME = str(tmp_path_factory.getbasetemp() / "no-hud-here")
+    yield
+    managed_detections.HOME = before
+
+
+@pytest.fixture(autouse=True)
+def _no_web_server_logs():
+    """`respond init` writes the web server's access log this machine keeps. In tests it keeps none, so no test reads
+    this machine's web logs, unless it gives one; and with no server known, none of this machine's processes is
+    taken for one."""
+    from megalodon import web_review
+    before = web_review.WEB_SERVERS
+    web_review.WEB_SERVERS = ()
+    yield
+    web_review.WEB_SERVERS = before

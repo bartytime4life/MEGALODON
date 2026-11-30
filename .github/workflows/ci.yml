@@ -128,7 +128,7 @@ jobs:
             -r constraints/lint-linux-cp311.txt
           python -m pip check
       - name: Lint application source (pyflakes-only findings)
-        run: python -m ruff check --no-cache megalodon tools
+        run: python -m ruff check --no-cache megalodon tools tests
 
   test:
     runs-on: ubuntu-24.04
@@ -210,7 +210,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m megalodon run --source sample --max-events 13
-          python -m megalodon run --source sample --demo-threat --max-events 114
+          python -m megalodon run --source sample --demo-threat --max-events 149
           python -m megalodon firewall-plan 8.8.8.8 --reason "CI smoke"
           python -m megalodon posture --platform windows
 

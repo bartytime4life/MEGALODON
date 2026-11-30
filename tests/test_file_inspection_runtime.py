@@ -1,12 +1,9 @@
 """Private runtime identity, fixed install recipe and extraction admission."""
 import io
-import json
 import os
 from pathlib import Path
-import stat
 import tarfile
 from types import SimpleNamespace
-import zipfile
 
 import pytest
 
@@ -112,6 +109,7 @@ def test_injected_downloader_does_not_bypass_artifact_identity(tmp_path, monkeyp
 
 
 def test_modified_runtime_is_preserved_not_overwritten(tmp_path, monkeypatch, prerequisite_files):
+    monkeypatch.setattr(runtime, '_tag', lambda: 'cp312')   # a Python the catalog has, whichever runs the tests
     tmp_path.chmod(0o700)
     root = runtime.runtime_path(tmp_path)
     runtime._owned_directory(root.parent, private=True)

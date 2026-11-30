@@ -1,5 +1,45 @@
 # Complete documentation catalog
 
+**234 tracked Markdown documents accounted for.** Inventory basis [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b).
+Each tracked Markdown path appears once in the tables, including maintained
+guides, Wiki source, versioned contracts, proposals, templates and dated
+records. JSON receipts and benchmarks sit alongside their owning guides.
+See the [November 26 evidence map](current-state.md#november-26-source-and-acceptance-map)
+for source and validation scope. Historical counts below keep their dates.
+
+## Current additions
+
+| Document | Repository path |
+| --- | --- |
+| [Suspension recovery evidence and acceptance](enforcement-recovery-acceptance.md) | `docs/enforcement-recovery-acceptance.md` |
+| [Agent harness for reviewing local monitoring evidence](agent-harness-playbook.md) | `docs/agent-harness-playbook.md` |
+| [Security science in Help](security-science-lab.md) | `docs/security-science-lab.md` |
+| [Repository and application review](repo-app-review-2026-11-17.md) | `docs/repo-app-review-2026-11-17.md` |
+| [Protect the PC running MEGALODON](host-protection.md) | `docs/host-protection.md` |
+
+## November 11 reconciliation
+
+These entries complete the current inventory. Their presence in this catalog
+does not change the acceptance state or dates of their contents.
+
+| Document | Repository path |
+| --- | --- |
+| [Science and mathematics behind the next improvements](science-and-math.md) | `docs/science-and-math.md` |
+| [Documentation refresh — November 11, 2026](documentation-refresh-2026-11-11.md) | `docs/documentation-refresh-2026-11-11.md` |
+| [Exact Zeek producer qualification](../contracts/zeek-conn-log/v1/qualification/README.md) | `contracts/zeek-conn-log/v1/qualification/README.md` |
+| [Independent file-inspection review — November 4, 2026](file-inspection-independent-review-2026-11-04.md) | `docs/file-inspection-independent-review-2026-11-04.md` |
+| [Layered activity review](layered-activity-review.md) | `docs/layered-activity-review.md` |
+| [Offline layered evaluation](layered-evaluation.md) | `docs/layered-evaluation.md` |
+| [Explicit Ollama response diagnostic](ollama-response-test.md) | `docs/ollama-response-test.md` |
+| [Pattern evidence provenance](pattern-evidence-provenance.md) | `docs/pattern-evidence-provenance.md` |
+| [Qwen offline corpus](qwen-offline-corpus.md) | `docs/qwen-offline-corpus.md` |
+| [UNBOUND operational generation fence](qwen-runtime-unbound.md) | `docs/qwen-runtime-unbound.md` |
+| [Stage 0 package projection parity](stage0-package-parity.md) | `docs/stage0-package-parity.md` |
+| [Startup and saved model preferences](startup-and-model-preferences.md) | `docs/startup-and-model-preferences.md` |
+| [Suricata netmask example](../examples/suricata-netmask/README.md) | `examples/suricata-netmask/README.md` |
+
+## Historical October 27 catalog basis
+
 **174 Markdown documents accounted for.** Basis: source
 `main@7c912322b12fe40fbe92de79b32fdc678054a3da` (October 27, 2026,
 America/Chicago), plus this documentation candidate. The inventory includes
@@ -9,7 +49,7 @@ fixture notes and visual provenance; generated caches are excluded.
 The October 22 count and checks remain in their dated records. This catalog
 is an inventory, not a manual audit or operational acceptance of every claim.
 Use [current state](current-state.md) for the latest reading and
-[validation scope](documentation-refresh-2026-10-27.md) for this pass.
+[validation scope](documentation-refresh-2026-10-27.md) for that pass.
 
 [Field guide](README.md) · [Visual Wiki](wiki/README.md) ·
 [Three investigation journeys](wiki/investigation-journeys.md)
@@ -19,6 +59,16 @@ Use [current state](current-state.md) for the latest reading and
 [Offline layered-review evaluation](layered-evaluation.md) adds the bundled
 synthetic corpus, measured limits and an authorized operational acceptance plan.
 The dated catalog count below is retained as its original inventory checkpoint.
+
+## November 9 additions
+
+These entries extend the dated inventory without changing its original count
+or source basis.
+
+| Document | Repository path |
+| --- | --- |
+| [Inspect a downloaded program](file-inspection.md) | `docs/file-inspection.md` |
+| [Practical project improvements — November 9, 2026](project-improvements-20261109.md) | `docs/project-improvements-20261109.md` |
 
 ## Newly reconciled entries
 
@@ -51,6 +101,9 @@ The dated catalog count below is retained as its original inventory checkpoint.
 
 | Document | Repository path |
 | --- | --- |
+| [ARTEX defense on a Google Wifi home network](artex-home-network-defense.md) | `docs/artex-home-network-defense.md` |
+| [Router compatibility and capture placement](router-compatibility.md) | `docs/router-compatibility.md` |
+| [Switch compatibility and mirror placement](switch-compatibility.md) | `docs/switch-compatibility.md` |
 | [Installing Suricata: offline configuration](installing-suricata.md) | `docs/installing-suricata.md` |
 | [Qwen completion and result integrity](advisory-result-integrity.md) | `docs/advisory-result-integrity.md` |
 | [Alert lifecycle and delivery outbox contract](alert-lifecycle-contract.md) | `docs/alert-lifecycle-contract.md` |
@@ -123,6 +176,42 @@ The dated catalog count below is retained as its original inventory checkpoint.
 | [Configure support apps from the local HUD](support-configuration.md) | `docs/support-configuration.md` |
 | [Suricata evidence projection v1](suricata-evidence-projection.md) | `docs/suricata-evidence-projection.md` |
 | [Offline threat-context reader v1](threat-context-reader.md) | `docs/threat-context-reader.md` |
+| [Threat-signal detection layer and IOC watchlist](threat-detection.md) | `docs/threat-detection.md` |
+| [Host tripwires: canary files and login review](host-tripwires.md) | `docs/host-tripwires.md` |
+| [Off-machine alerts: webhooks and syslog](off-machine-alerts.md) | `docs/off-machine-alerts.md` |
+| [Ransomware watch: live file-encryption alarm](ransomware-watch.md) | `docs/ransomware-watch.md` |
+| [Persistence watch: services, jobs, keys and startup files](persistence-watch.md) | `docs/persistence-watch.md` |
+| [Listener watch: new listening ports and bind shells](listener-watch.md) | `docs/listener-watch.md` |
+| [Program integrity: trojaned programs and libraries](binary-integrity.md) | `docs/binary-integrity.md` |
+| [Process ancestry watch: web shells and exploited services](process-ancestry.md) | `docs/process-ancestry.md` |
+| [Rootkit cross-checks: hidden processes, modules, ports and files](rootkit-check.md) | `docs/rootkit-check.md` |
+| [Device watch: new keyboards, network adapters and storage](device-watch.md) | `docs/device-watch.md` |
+| [Web-root watch: dropped scripts and web shells](webroot-watch.md) | `docs/webroot-watch.md` |
+| [Egress watch: programs connecting out](egress-watch.md) | `docs/egress-watch.md` |
+| [eBPF watch: kernel programs modern rootkits use](ebpf-watch.md) | `docs/ebpf-watch.md` |
+| [Container watch: escapes and ways out to the host](container-watch.md) | `docs/container-watch.md` |
+| [Hardening drift: weaker protections and quiet ways to root](hardening-drift.md) | `docs/hardening-drift.md` |
+| [Package sources and signing keys: who may sign what gets installed](package-sources.md) | `docs/package-sources.md` |
+| [Exposed secrets: keys, tokens and passwords others can read](exposed-secrets.md) | `docs/exposed-secrets.md` |
+| [Security report: the whole machine, in plain language](security-report.md) | `docs/security-report.md` |
+| [Incident timeline: each incident's findings, decisions and actions in order](incident-timeline.md) | `docs/incident-timeline.md` |
+| [Command log: every started program, in a log that cannot be quietly rewritten](command-log.md) | `docs/command-log.md` |
+| [Evidence off the machine: the command log and evidence bundles copied to the fleet collector](evidence-shipping.md) | `docs/evidence-shipping.md` |
+| [Process memory: fileless code, found and saved](memory-capture.md) | `docs/memory-capture.md` |
+| [Fleet view: every machine's heartbeats and alerts in one place](fleet.md) | `docs/fleet.md` |
+| [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
+| [Known-vulnerable software: fixes waiting, exposed services first](known-vulnerable-software.md) | `docs/known-vulnerable-software.md` |
+| [Boot integrity: kernels, initramfs, bootloader and boot-time protections](boot-integrity.md) | `docs/boot-integrity.md` |
+| [Login watch: successful logins that do not fit](login-watch.md) | `docs/login-watch.md` |
+| [Credential access watch: who reads keys, passwords and tokens](credential-watch.md) | `docs/credential-watch.md` |
+| [Tamper detection: a sensor switched off or changed](tamper-detection.md) | `docs/tamper-detection.md` |
+| [Scheduling the host watches](scheduling.md) | `docs/scheduling.md` |
+| [Evidence collection: sealed, hashed snapshots](evidence-collection.md) | `docs/evidence-collection.md` |
+| [Response engine: shadow-mode automated response](response-engine.md) | `docs/response-engine.md` |
+| [Automated attack campaigns: machine-speed attackers across sensors](automated-campaigns.md) | `docs/automated-campaigns.md` |
+| [Self-test drill: prove the detections fire](self-test-drill.md) | `docs/self-test-drill.md` |
+| [Log integrity: wiped, truncated or rewritten logs](log-integrity.md) | `docs/log-integrity.md` |
+| [Threat-feed refresh into the IOC watchlist](threat-feeds.md) | `docs/threat-feeds.md` |
 | [Tool heartbeat and one-click install](tool-heartbeat.md) | `docs/tool-heartbeat.md` |
 | [Local tool readiness receipt](tool-readiness.md) | `docs/tool-readiness.md` |
 | [Ubuntu candidate evidence coverage index](ubuntu-candidate-coverage.md) | `docs/ubuntu-candidate-coverage.md` |
@@ -204,7 +293,7 @@ The dated catalog count below is retained as its original inventory checkpoint.
 | [Bounded Suricata EVE reader contract v1](../contracts/suricata-eve/v1/reader/README.md) | `contracts/suricata-eve/v1/reader/README.md` |
 | [Read-only Suricata consumer reconciliation contract v1](../contracts/suricata-eve/v1/reconciliation/README.md) | `contracts/suricata-eve/v1/reconciliation/README.md` |
 | [Ubuntu candidate coverage contract v1](../contracts/ubuntu-candidate-coverage/v1/README.md) | `contracts/ubuntu-candidate-coverage/v1/README.md` |
-| [Zeek conn.log producer profile — PLACEHOLDER scaffold, not a qualified profile](../contracts/zeek-conn-log/v1/producer/README.md) | `contracts/zeek-conn-log/v1/producer/README.md` |
+| [Zeek 8.0.10 conn.log candidate producer profile — qualification pending](../contracts/zeek-conn-log/v1/producer/README.md) | `contracts/zeek-conn-log/v1/producer/README.md` |
 
 ## Wiki source
 

@@ -34,8 +34,13 @@ def catalog():
     return value
 
 
+def _tag():
+    """This Python's tag in the runtime catalog, as in `cp312`."""
+    return f'cp{sys.version_info.major}{sys.version_info.minor}'
+
+
 def runtime_path(home=None):
-    tag = f'cp{sys.version_info.major}{sys.version_info.minor}'
+    tag = _tag()
     return Path(home or Path.home()) / '.local/share/megalodon/support/file-inspector' / ('v1-' + tag)
 
 
@@ -66,7 +71,7 @@ def validate(home=None):
     root = runtime_path(home)
     if not root.is_dir():
         raise ValueError('Install the optional file inspector before inspecting a file.')
-    expected = catalog()['trees'][f'cp{sys.version_info.major}{sys.version_info.minor}']
+    expected = catalog()['trees'][_tag()]
     if tree_digest(root) != expected:
         raise ValueError('Inspector files changed or are incomplete. Preserve them and review the installation.')
     return root
@@ -190,7 +195,7 @@ def install(home=None, *, acquire=download):
         if os.path.lexists(root):
             validate(home)
             return
-        tag = f'cp{sys.version_info.major}{sys.version_info.minor}'
+        tag = _tag()
         definition = catalog()
         with tempfile.TemporaryDirectory(prefix='.prepare-', dir=root.parent) as temporary:
             stage = Path(temporary) / 'runtime'

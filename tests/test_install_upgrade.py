@@ -1,6 +1,5 @@
 """Upgrade handoff must not leave an old service or lose rollback state."""
 import json
-from pathlib import Path
 import pytest
 from megalodon import local_install, install_lifecycle
 from test_local_install import layout, source, release_factory
@@ -65,7 +64,6 @@ def test_readiness_requires_managed_listener_even_with_matching_digest(layout,mo
 
 def test_listener_requires_exact_address_and_service_socket(tmp_path,monkeypatch):
     from types import SimpleNamespace
-    import os
     root=tmp_path/'proc';process=root/'501';(process/'fd').mkdir(parents=True);(process/'net').mkdir()
     (process/'fd/4').symlink_to('socket:[200]')
     (process/'net/tcp').write_text('header\n 0: 0100007F:2253 00000000:0000 0A 0 0 0 0 0 200\n')
@@ -98,8 +96,6 @@ def test_listener_address_decodes_in_host_byte_order(tmp_path,monkeypatch,order,
 
 
 def test_retirement_preserves_release_directory_held_by_a_process(layout,monkeypatch):
-    from types import SimpleNamespace
-    import os
     local_install._prepare_directories(layout)
     ids=[f'1-20261001T12000{i}Z-aaaabbb{i}' for i in range(6)]
     for identifier in ids:(layout.releases/identifier).mkdir(parents=True,mode=0o700)

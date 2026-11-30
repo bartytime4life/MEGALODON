@@ -22,6 +22,88 @@ alert_cooldown_seconds = 30
 max_tracked_sources = 4096
 max_events_per_source_window = 4096
 
+[threat_detection]
+# Review signals beside the three core rules; see docs/threat-detection.md.
+# Findings are heuristics for review, never malware verdicts.
+enabled = true
+brute_force_window_seconds = 60
+brute_force_attempts = 15
+host_sweep_window_seconds = 15
+host_sweep_distinct_hosts = 24
+# SLOW_SCAN: distinct ports one source tries on one host, counted over a long
+# window, for scans paced below the core port_scan rule (60 to 86400 seconds).
+slow_scan_window_seconds = 1800
+slow_scan_distinct_ports = 40
+exfiltration_window_seconds = 300
+exfiltration_threshold_mib = 100
+beacon_min_intervals = 8
+beacon_min_interval_seconds = 5
+beacon_max_interval_seconds = 3600
+beacon_jitter_percent = 10
+alert_cooldown_seconds = 600
+max_tracked_keys = 8192
+# Optional owner-private IP/CIDR indicator file; empty disables IOC_MATCH.
+watchlist_path = ""
+watchlist_severity = "HIGH"
+# Tripwires: ports no service on your network uses, and unassigned internal
+# addresses. Any contact raises a CRITICAL DECOY_TOUCH finding.
+# Example: decoy_ports = [2222, 3390, 4455]; decoy_addresses = ["192.168.1.250"]
+decoy_ports = []
+decoy_addresses = []
+# DNS domain-name detection (generated names, tunnel-style subdomain churn and
+# domain watchlist hits). OFF by default: query names are a record of every
+# site visited. When on, names stay in memory; only a flagged domain is kept.
+dns_names = false
+dns_churn_window_seconds = 60
+dns_churn_distinct_subdomains = 30
+# TLS client fingerprinting (JA3/JA4 and server name). OFF by default: server
+# names are a record of sites visited. When on, they stay in memory; only a
+# fingerprint or name that triggers a finding is kept.
+tls_fingerprints = false
+# LAN integrity: ARP and IPv6 neighbour spoofing, rogue DHCP/DHCPv6 servers
+# and rogue IPv6 routers. OFF by default. When on, the capture keeps whole
+# packets (DHCP options lie past byte 256); hardware addresses stay in memory
+# unless they trigger a finding.
+lan_integrity = false
+arp_rebind_seconds = 300
+dhcp_window_seconds = 3600
+# The DHCP and DHCPv6 servers this network should have; empty means learn them.
+dhcp_servers = []
+# The IPv6 routers (link-local fe80:: addresses) this network should have;
+# empty means learn them.
+ipv6_routers = []
+router_window_seconds = 3600
+# DNS bypass: hosts resolving names outside this network's resolvers (plain
+# DNS or DNS over TLS to an outside server, DNS over HTTPS to a well-known
+# public resolver). OFF by default; uses addresses and ports only.
+dns_bypass = false
+# The resolvers hosts should use; empty means any internal resolver is fine.
+# List a local forwarder (Pi-hole, the router) so its upstream lookups pass.
+dns_resolvers = []
+
+# Threat-feed refresh (docs/threat-feeds.md): `megalodon feeds refresh` writes
+# feeds into one watchlist; point threat_detection.watchlist_path at its output.
+# [feeds]
+# output = "~/.config/megalodon/feeds.watchlist"
+# [[feeds.source]]
+# name = "feodo"
+# url = "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"
+# format = "ip"
+
+# Off-machine alerts (docs/off-machine-alerts.md). OFF by default. Saved
+# findings at or above min_severity go to each destination from background
+# threads; webhook URLs live in owner-private files (mode 600), never here.
+# [alerts]
+# enabled = true
+# min_severity = "HIGH"
+# detail = "standard"
+#
+# [[alerts.destination]]
+# name = "phone"
+# kind = "webhook"
+# format = "ntfy"
+# url_file = "~/.config/megalodon/alerts/ntfy.url"
+
 [blocking]
 # Keep this false; this evaluation-release candidate produces firewall plans only.
 enabled = false

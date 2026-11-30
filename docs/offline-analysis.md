@@ -29,7 +29,10 @@ separate Linux analyst VM with no network egress, no shared credentials, no
 cloud-synchronized input/report directories, and no access to production
 management interfaces. Run as a non-root, capability-free account. The command
 rejects root and nonzero inherited/permitted/effective/ambient capabilities;
-it does not create a VM, network namespace, seccomp policy, or resource cgroup.
+an inheritable capability that some desktop sessions hand every program
+(`CAP_WAKE_ALARM`) is discarded first, so nothing it starts can inherit it, and
+one that cannot be discarded is refused. It does not create a VM, network
+namespace, seccomp policy, or resource cgroup.
 
 Install and security-update the OS and Wireshark in a separate maintenance
 phase, then disconnect the analysis environment before loading hostile input.
@@ -567,3 +570,101 @@ All baseline consumers enforce adapter-specific byte totals consistent with
 small/medium/large band counts and a minute-zero origin for nonempty relative
 time distributions. See [exact limits and evidence boundaries](baseline-realizability.md).
 These checks reject impossible metadata without claiming source authenticity.
+
+## Stage 0 application entry fence — issue #750
+
+From a fresh reviewed source or installed-package process:
+
+```bash
+python -B -m megalodon --stage0-offline stage0-status
+```
+
+This initial slice latches a restrictive application mode. Only that in-memory
+status command is exposed in the fenced CLI; all other commands refuse with
+`STAGE0_OFFLINE_EFFECT_DENIED` and exit 2 before ordinary parsing, settings,
+databases or command dispatch. Duplicate, misplaced and abbreviated selectors
+cannot dispatch an installed workflow. No environment, browser request, model
+choice, saved setting or status result can lift the latch. There is no runtime
+reset API. Selecting the mode after a guarded installed workflow has already
+been entered refuses and leaves admission unavailable; it does not stop or
+certify existing activity. Always use a fresh process.
+
+Selection and check-and-mark admission share one lock created at trusted module
+import. If admission wins, late selection refuses; if selection wins, admission
+refuses. Effectful work runs outside that lock. Status fields derive from one
+state snapshot, so a concurrent transition cannot mix an old mode with a newer
+denial result. Import-time setup remains outside invocation tripwires.
+Ordinary CLI parsing/dispatch and support-action entry mark admission through
+that same guard; a status query alone cannot authorize either workflow. Exact
+`stage0-status` remains a read-only status path.
+
+The same process guard refuses HUD serving, support-manager construction and
+the complete support-action dispatcher before action validation, body reads,
+locks or worker creation. Model-library construction/execution/reuse, model
+telemetry/keep-ready entries, explicit provider tag reads and transport, fixed
+companion launch/collection, and the TShark process boundary have additional
+guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
+is served, so its online source/license buttons are not exposed in this lane.
+
+Pure TShark-field, Zeek-flow and Suricata-alert normalizers remain usable in
+memory. Completed-file readers are not promoted to native producer acceptance.
+The separate `megalodon.offline` report-publishing CLI refuses after the latch:
+it can create reports and launch TShark, so it is not a read-only entry point.
+No new native analyzer or model execution is authorized.
+
+Direct `tshark.replay()` calls also refuse at entry under Stage 0, before
+privilege checks, executable metadata, input access or temporary-directory
+creation. The lower process guard remains independent. Pure field parsing is
+unchanged; native replay does not become a read-only completed-field reader.
+
+The local installer CLI refuses before parsing, dispatch or password prompts.
+Its install, repair, uninstall, password read/set/clear and installation-status
+APIs, plus the five public install-lifecycle APIs, use the same admission guard
+before preflight. Installer status and extras discovery inspect host files, so
+they are denied too; use `megalodon --stage0-offline stage0-status` for the
+in-memory boundary projection. Ordinary fresh-process installer behavior is
+unchanged. These guards cover the named APIs, not arbitrary direct invocation of
+private filesystem helpers.
+
+The standalone HUD startup and reopen CLIs also refuse before argument parsing,
+settings reads, service observation, socket polling or browser launch. Startup
+mutators and metadata checks, their process helpers, the socket-wait helper and
+the shared listener-ownership probe guard before preflight. Explicit-path unit
+templates and the in-memory loaded-unit projection remain available. These are
+named entry fences, not a claim that every standalone host workflow has been fenced.
+
+Startup-policy construction, checks and mutations now refuse before lock creation,
+argument inspection, executable discovery or service observation. The standalone
+removal audit and plan APIs, their host-observation/process helpers and both CLIs
+also refuse before host preflight; even a read-only inventory is a host observation.
+Nested denial is propagated rather than reported as unknown, absent or an ordinary
+simulation failure. Default unit-template path discovery refuses too; explicitly
+supplied synthetic paths and pure package/simulation parsers remain available.
+
+This is a **partial #750 implementation**, not a universal no-effect claim.
+Trusted Python startup/imports, interpreter caches, ordinary developer/test
+setup, and test-output files are outside the invocation tripwires. The latch is
+trusted in-process code, not protection against arbitrary Python mutation,
+module reload, a compromised interpreter or native bypass. It is not an OS
+network/filesystem sandbox and does not retrofit all standalone tools, public
+APIs or helper scripts. The status projection has no acceptance authority and
+does not assert a fixture test pass or measured zero counters.
+
+`tests/test_stage0_boundary.py` exercises effect tripwires for these named
+entries. The exact-head Qwen workflow includes the serialization and installer
+regressions and retains their JUnit report with the in-memory status projection.
+`stage0-ci-receipt.json` records the workflow-supplied commit/tree, SHA-256 hashes
+of the binding/readiness/status/JUnit inputs, observed test-case totals and eleven
+required passing regression cases. Invalid inputs, missing required cases or
+reported failures cannot produce a success receipt. This is a CI evidence
+summary, not an independent attestation of its inputs. It does not infer zero
+tripwire counts from green tests: aggregate counters remain `null`, package
+parity and native lanes remain `NOT_RUN`, and every authority flag is false.
+Available partial artifacts are retained on workflow failure; a missing success
+receipt is unavailable evidence, never a pass.
+
+A complete fixture-digest/tripwire receipt, source/package comparison, remaining
+entry inventory, independent exact-head
+review and separate owner disposition remain #750 acceptance gates. Merge,
+release, installation, deployment, operator acceptance and host authority are
+distinct; none follows from this projection.

@@ -1,6 +1,8 @@
 # CI dependency and action policy
 
-> **Source qualification — October 22, 2026 / `2cb706039724d9ea0bda09cbd3c17698b15ba55c`:** merged #660 supplies Playwright 1.64.0, its native-focus driver profile and composed wheel lock; #657 supplies Pluggy 1.7.0. CI, Linux browser acceptance and CodeQL succeeded at this source pin. [Exact results](current-state.md#exact-source-head-checks-observed) are separate from installed-host or native-platform acceptance. Earlier dependency receipts keep their historical pins.
+> Current merged browser profile: Playwright 1.65.2, qualified by #779 at `dee4027a8541335f43460d6bef37024606f4bfdf`; its composed closure has fifteen wheels and no pyee requirement. The versioned details below retain exact artifact pins. [Current source and candidate](current-state.md) separates source delivery from installed-host acceptance.
+
+> **Historical source qualification — October 22, 2026 / `2cb706039724d9ea0bda09cbd3c17698b15ba55c`:** merged #660 supplies Playwright 1.64.0, its native-focus driver profile and composed wheel lock; #657 supplies Pluggy 1.7.0. CI, Linux browser acceptance and CodeQL succeeded at this source pin. [Exact results](current-state.md#exact-source-head-checks-observed) are separate from installed-host or native-platform acceptance. Earlier dependency receipts keep their historical pins.
 
 Status: ● implemented for the required pull-request validation inputs; the
 compatibility lane is non-required discovery work. This document does not change
@@ -239,17 +241,29 @@ with `--require-hashes --only-binary=:all:`, asserts exactly one wheel, prints
 the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
-The job then runs `ruff check megalodon tools` with `[tool.ruff.lint] select =
-["F"]` in `pyproject.toml`: pyflakes-only findings (unused imports/variables,
-redefinitions, shadowed imports), not pycodestyle/style rules, since the
-existing source uses a deliberately dense, semicolon/inline-colon style that
-style rules would flag wholesale without indicating a defect. The scope is
-`megalodon/` and `tools/` only. `tests/` is intentionally excluded for now: its
-established convention of importing pytest fixtures across test modules
-(`from test_x import some_fixture`) systematically trips pyflakes' F401/F811
-checks as false positives, and distinguishing those from genuine findings
-across the existing test suite is separate follow-up work, not part of wiring
-the required gate.
+The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
+select = ["F"]` in `pyproject.toml`: pyflakes-only findings (unused
+imports/variables, redefinitions, shadowed imports), not pycodestyle/style
+rules, since the existing source uses a deliberately dense, semicolon/inline-
+colon style that style rules would flag wholesale without indicating a defect.
+
+`tests/*` additionally ignores F401 and F811 via
+`[tool.ruff.lint.per-file-ignores]`. The test suite has an established
+convention of importing pytest fixtures across test modules (`from test_x
+import some_fixture`) so they can be reused as parameter names; pyflakes does
+not understand pytest's fixture-injection semantics and, depending on how a
+fixture's uses are arranged across a file's functions, reports the
+cross-module import as either F811 (a later same-named parameter treated as a
+redefinition) or F401 ("unused") even when the fixture is plainly requested by
+name elsewhere in the file. Trusting F401 as always-safe to autofix here was
+tried first and was wrong: `ruff --fix` removed several imports that were
+still genuinely in use, breaking 9 test files with "fixture not found"
+collection errors that ruff itself cannot see — only a full `pytest` run
+surfaces them, since ruff has no model of pytest's fixture resolution. Those
+breaks were caught and reverted before this gate shipped. F841 (unused local
+variable) is unrelated to this import-reuse idiom and stays enforced in
+`tests/`; every finding present when this gate was wired up was a genuine
+dead local variable, verified by hand, and fixed rather than ignored.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency
@@ -260,9 +274,10 @@ before accepting an updated pin.
 
 ## Hash-verified browser-test profile
 
-`constraints/browser-linux-cp311.txt` composes the existing twelve-wheel
+`constraints/browser-linux-cp311.txt` composes the existing thirteen-wheel
 `test-linux-cp311.txt` requirements through one fixed relative `-r` include, plus
-three exact browser wheels: Playwright 1.64.1, greenlet 3.5.6, and pyee 13.0.1.
+two exact browser wheels: Playwright 1.65.2 and greenlet 3.5.6.
+Playwright 1.65.2 no longer requires pyee; its unused pin is removed.
 The Playwright wheel is admitted with an accompanying exact-byte native-focus
 driver-profile review; its hash and filename come from the exact PyPI page
 recorded beside the pin.
@@ -280,7 +295,7 @@ there is no source-build or index fallback. Both composition files are packaged
 and byte-compared in the sdist; CPython 3.12 does not install the browser profile.
 
 This lock verifies the distributed Playwright wheel before the version-pinned
-`playwright-1.64.1-native-focus-v1` helper checks and copies its driver module.
+`playwright-1.65.2-native-focus-v1` helper checks and copies its driver module.
 It does not replace that helper's exact-byte checks or modify its one-setting
 native-focus correction. The real application still must pass all browser
 assertions. `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, the prepared Chrome binary,

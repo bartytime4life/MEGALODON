@@ -1,6 +1,6 @@
 # Unified roadmap: repository reconciliation
 
-> **Latest orientation — October 22, 2026:** [Current state](current-state.md) and the [documentation reconciliation](documentation-refresh-2026-10-22.md) govern present-tense reading. This file preserves dated proposal dispositions and lifecycle history. The current catalog has twelve entries including Lynis/AIDE and excludes OSSEC/Zabbix. #345 is closed; #445 and #446 remain open. Old no-license, missing-converter, open-issue and Site-version statements below retain only their original dates and pins.
+> **Latest orientation · November 26, 2026.** See the [source and acceptance map](current-state.md#november-26-source-and-acceptance-map), based on [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b). The sections below preserve dated proposal dispositions. Current Zeek selection, closed Qwen tracking, the UNBOUND release fence, and the partial Stage 0 boundary have separate acceptance gates.
 
 > Historical snapshot: OSSEC and Zabbix references below describe the prior
 > twelve-tool catalog. The later ten-tool catalog excluded both;

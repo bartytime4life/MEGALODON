@@ -2,11 +2,27 @@
 
 ## Using it
 
-Open **Setup → AI knowledge & patterns**. Three preferences control local
+Operational model generation remains blocked by the [UNBOUND release fence](qwen-runtime-unbound.md)
+for every model family. Explicit catalog/selection and the separate fixed READY
+diagnostic do not lift that hold. The explanation contracts below describe the
+implemented review pipeline and retained results, not authority to activate
+operational inference in this release; facts and coverage remain readable
+without a model.
+
+Open **Setup → Local AI → Knowledge and automatic review**. Three preferences control local
 baseline learning, automatic explanations, and daily public-reference updates.
 The HUD's **Review activity** link opens Findings. Each review answers **What
 happened**, **Why it matters**, and **What you can do**. Measurements, source
 references, alternative explanations and missing information are under Details.
+
+Reference results belong to the submitted search. Editing the query clears its
+old results, and an older response or error cannot replace a newer search.
+Saved device reviews likewise follow the current selection, including returning
+to a previously selected address.
+
+When local learning is off, the HUD says **Local learning paused**. Saved
+baseline progress and reviews remain available; a separately running explanation
+is identified as work on saved activity.
 
 The endpoint inspector uses the same committed-evidence explanation pipeline.
 The selected Ollama model is preserved. This feature retrieves reference text;
@@ -59,9 +75,22 @@ activation manifest. Each generation is capped at 160 MiB, allowing an active
 generation, its predecessor and staging. Updates need this headroom and a
 16 MiB free-disk reserve. Failed validation, interruption or insufficient
 space leaves the active version in place. Activation replaces the manifest
-atomically; **Use previous library** swaps the retained generations. Corrupt
-indexes fall back to the starter while visibly reporting the problem. The next
-successful update then keeps the last good predecessor as the rollback target
+atomically; **Use previous library** swaps the retained generations. A failed
+index read, including corruption detected after launch, switches status,
+search and pattern references to the verified packaged starter with a fixed
+review warning. These reads do not repair files, change the manifest, start an
+update or download anything. The damaged generation and last good predecessor
+remain available for explicit recovery. Restoring file bytes alone does not
+clear the warning; a validated rollback or successful activation does.
+
+Fallback exposes `starter:<SHA-256 of the packaged starter>` as its serving
+generation, so source attribution and cached explanations can distinguish it
+from the failed index. Stored active/previous identities stay unchanged during
+fallback reads. Digest-cache qualification includes device and change time,
+and file identity is checked around hashing and each index read. This detects
+observed local index changes; it is not protection against an owner who can
+rewrite the application, reference files and trust metadata together. The next
+successful update keeps the last good predecessor as the rollback target
 and retires the damaged generation. If an update activates but its final status
 cannot be saved, the status reports the activation rather than a failure.
 
@@ -83,8 +112,8 @@ truncation or read gap. This is not proof of complete capture. Unknown sensor
 health remains unknown.
 
 New ports need five observations. Protocol/service shifts need five observations
-and a 20-percentage-point difference. The existing regular-interval rule applies
-to flow observations, not packet ACK timing. Port-53 bursts count observations,
+and an exact, unrounded 20-percentage-point difference. The existing
+regular-interval rule applies to flow observations, not packet ACK timing. Port-53 bursts count observations,
 not verified DNS queries. Inventory comparisons never infer departure from
 absence. Ordinary backups, updates and scheduled tasks can produce candidates.
 
@@ -110,7 +139,60 @@ retirement reclaims dependent segments; mixed segments may expire early. Action
 ledgers keep review identifiers rather than longer-lived copies of explanations.
 Up to 256 source segments can support a comparison; larger sets report a gap.
 Hour completion is checkpointed after candidate persistence.
+
+### Exact comparison arithmetic and indexed history
+
+For a label with current count `n` out of `C` and baseline count `b` out of
+`B`, the share change in percentage points is `100 × (nB − bC) / (CB)`.
+Admission compares the integers `100 × abs(nB − bC)` and `20 × CB` before
+rounding. A 19.96-point difference therefore stays below the 20-point threshold,
+even though its one-decimal display would be 20.0. Exact 20-point changes
+remain eligible. Display values round the exact fraction to one decimal with
+ties to even. Counts may exceed floating-point precision after compaction and
+aggregation; [Python's rational arithmetic](https://docs.python.org/3.11/library/fractions.html)
+keeps this display step separate from the integer admission decision.
+
+Each hourly pass partitions retained baselines once by address, interface,
+sensor and measurement. History-key selection becomes `O(H + G)` rather than
+`O(H × G)`, for `H` historical rows and `G` current groups. Distribution
+aggregation still visits the selected historical counts. The index holds
+references for the current call only; it is not a cache that can outlive source
+expiry. Existing seven-day traffic and two-hour inventory windows, distinct-hour
+deduplication, input-order tie handling, coverage exclusions and dependencies
+remain in force. Indexing adds `O(H)` temporary references to the history already
+supplied for this call; the index is discarded when the call finishes.
+
+The [synthetic comparison measurements](benchmarks/pattern-comparison-20261111.json)
+compare complete pure hourly analysis against source revision
+`16f8d33e336173c0abd8916000bc801d7768e835`, using 1, 8, 32 and 128 groups with
+168 historical hours each. At 128 groups, history-key reads fell from 2,752,512
+to 21,504; median runtime across seven runs fell from 149.829 ms to 31.456 ms
+(about 4.8 times faster). Outputs, including two 25-point review candidates,
+matched exactly on these cases. Traced temporary peak allocation increased from
+425,804 to 613,780 bytes. Small histories pay indexing overhead; the one-group
+case rose from 0.197 ms to 0.213 ms. These finite timings describe this synthetic
+workload, not capture capacity, model performance or malware accuracy.
+
+Reproduce from a trusted Git checkout with:
+
+```bash
+python tools/benchmark_pattern_comparison.py \
+  --baseline-revision 16f8d33e336173c0abd8916000bc801d7768e835
+```
+
+The benchmark executes the selected local source snapshot and the current
+implementation against synthetic compacted metadata. It creates no evidence
+store and performs no capture, provider, model or host action. Boundary tests
+separately use exact rational expectations, large counts, display ties,
+source separation, expiry windows and duplicate hours; away-from-threshold
+benchmark parity does not cover the deliberately corrected threshold cases.
 Repeated work uses stable IDs. AI failure does not remove detector findings.
+
+[PR #771](https://github.com/bartytime4life/MEGALODON/pull/771) and
+[the arithmetic regression tests](../tests/test_pattern_comparison_math.py)
+define this change. The [November source reading and validation record](documentation-refresh-2026-11-11.md)
+keeps the saved benchmark, candidate checks and merged source distinct from
+new measurements or installed/model acceptance.
 
 ## Scheduling, feedback and reports
 
@@ -175,3 +257,31 @@ The comparison uses the existing saved review and refresh path. It does not
 invoke a model when expanded, add confidence scores, or introduce automatic
 reanalysis of changed evidence. Source-retention checks and existing opt-in
 analysis scheduling still govern which reviews are available.
+
+## Status failure and recovery
+
+The library and pattern status pair is single-flight. While it is refreshing,
+maintenance actions are visibly disabled. A failed pair clears current action
+capability, reference results, learning/storage claims and selected-review
+verification; a late search response cannot restore them. A subsequent successful
+pair restores controls and source/learning status. Unsaved preferences stay in
+the form. This recovery does not automatically start a reference update or model.
+
+For an API-independent explanation of false alarms, denominators and uncertainty,
+open **Help → Explore security science**. The [offline lab](security-science-lab.md)
+uses hypothetical cases and links defensive lessons to the existing workflows.
+
+### Comparison integrity and timing explanations (November 17 candidate)
+
+Historical comparison hours now count only once when their complete baseline
+copies agree. Conflicting copies are excluded regardless of arrival order;
+comparisons still require 24 unambiguous eligible hours within seven days for
+the exact source/interface/measurement key. The returned coverage diagnostic
+explains the exclusion. Findings explains a cadence using its actual lower
+median and longest-minus-shortest gap, with its fixed 5% tolerance and the
+possibility of scheduled jobs, jitter or missing starts. These are review
+explanations, not new response permissions. See [the mathematical contract](science-and-math.md).
+
+Incomplete HTTP-successful status responses also enter the unavailable state;
+rendering failures cannot leave current action authority behind or terminate the
+refresh loop. A later valid pair recovers, preserving unsaved preference choices.

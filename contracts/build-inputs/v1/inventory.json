@@ -44,14 +44,14 @@
     {
       "direct_packages": [
         {
-          "declared_sha256": "sha256:8e8ff70716a4f565ba9c7e91d86e3e60e4baac9794b944e5c35b772e7aedb21e",
+          "declared_sha256": "sha256:467dbdc1057ef3654d67caf5786aefca06875601620d9b82b431863d95caf29b",
           "name": "maxminddb",
-          "version": "3.2.0"
+          "version": "3.3.0"
         },
         {
-          "declared_sha256": "sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc",
+          "declared_sha256": "sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0",
           "name": "pyyaml",
-          "version": "6.0.3"
+          "version": "6.0.4"
         }
       ],
       "id": "installer-linux-cp312",
@@ -62,7 +62,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.12",
       "role": "native installer rehearsal with geography and knowledge readers",
-      "source_sha256": "886143e7ef4b522ad885f5723f48e0cf0fb2c5f76f81e707967166eaf4c7a097"
+      "source_sha256": "de4d2e7f1bd5fff0f8a4d62dbd57933a9cc97d1f55af2adca37ae2f77b0e86c1"
     },
     {
       "direct_packages": [
@@ -107,9 +107,9 @@
           "version": "9.2.0"
         },
         {
-          "declared_sha256": "sha256:b8bb0864c5a28024fac8a632c443c87c5aa6f215c0b126c449ae1a150412f31d",
+          "declared_sha256": "sha256:622aa875fa6533f25fedcffe23079357d65a690d462200afed5d8e9d0e01ebee",
           "name": "pyyaml",
-          "version": "6.0.3"
+          "version": "6.0.4"
         },
         {
           "declared_sha256": "sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
@@ -138,7 +138,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.11",
       "role": "required test job",
-      "source_sha256": "0aeab5ef7c1d2c383817090774e77a1260ccdb0bf5b311e41ab84f73c65122c3"
+      "source_sha256": "a38b5c7a87b4971a204b5ebf0a8721c8c7bc5c57ea83df3be13862564c3e849d"
     },
     {
       "direct_packages": [
@@ -183,9 +183,9 @@
           "version": "9.2.0"
         },
         {
-          "declared_sha256": "sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc",
+          "declared_sha256": "sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0",
           "name": "pyyaml",
-          "version": "6.0.3"
+          "version": "6.0.4"
         },
         {
           "declared_sha256": "sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
@@ -209,7 +209,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.12",
       "role": "wheel-smoke tests",
-      "source_sha256": "69b44fc63809131e49e175693940f9314e122190b36ef738eb748ac8397dcba7"
+      "source_sha256": "5b0aec6a88cf3852e8240c0793121ffb1f00fd91928e26841be19428f6628283"
     },
     {
       "direct_packages": [
@@ -219,14 +219,9 @@
           "version": "3.5.6"
         },
         {
-          "declared_sha256": "sha256:577b8d88778c245cfbd145ae17cf53044f084b1b46c55c69081d4069d56057e2",
+          "declared_sha256": "sha256:58932d35f56767ab7ebcdd3d4a733bfb3e62a1a5bc43c08e28b9fa9b3e61cf33",
           "name": "playwright",
-          "version": "1.64.1"
-        },
-        {
-          "declared_sha256": "sha256:af2f8fede4171ef667dfded53f96e2ed0d6e6bd7ee3bb46437f77e3b57689228",
-          "name": "pyee",
-          "version": "13.0.1"
+          "version": "1.65.2"
         }
       ],
       "id": "browser-linux-cp311",
@@ -237,7 +232,7 @@
       "platform": "linux-glibc-x86_64",
       "python": "3.11",
       "role": "browser acceptance additions",
-      "source_sha256": "2de095551e4020d24ee625c557914bcda9df63eff5542ad2441c6096c122ae7d"
+      "source_sha256": "8b92a091e060fae940b48389945e2cd9e006f66f3d630d52174218a4a8527798"
     }
   ],
   "project": {

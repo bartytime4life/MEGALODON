@@ -1,0 +1,391 @@
+"""Web server access logs: requests for the page a lure names, and one address looking for pages that are not there.
+
+An agent lure (``megalodon canary plant --lure``) is a note written as instructions to automated agents and AI
+assistants. Besides an SSH account, it names a page of this site: a random path that no page links to, given as a
+path and a code in a sentence. A crawler that follows links never builds it; an AI agent that reads the note and
+acts on it does. A request for that path is ``LURE_FOLLOWED`` (CRITICAL), whatever the server answered.
+
+A plain lure, planted beside it, states a page of its own as a fact and addresses no one, for agents built to take
+what they read as data and never as instructions. A request for that page is ``LURE_USED`` (CRITICAL): someone read
+the note and used it, a person or an AI agent.
+
+One address that is answered "not found" (404 or 410) for many different pages within minutes is working through
+a list of paths: a content scanner (ffuf, gobuster, dirsearch) or a vulnerability scanner (nuclei, nikto) looking
+for what the site serves. That is ``WEB_PATH_SCAN`` (MEDIUM), at 40 different pages within ten minutes. It counts
+pages, not requests: the same missing page asked for again is one page. Nothing else about a request is judged, so
+attacks on pages that exist (injection, parameter fuzzing, password guessing in a form) are not seen: this is not a
+web application firewall.
+
+Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
+time in brackets, the quoted request, then the status the server answered. Lines in other formats are counted as
+unrecognized and skipped.
+
+Read only, bounded like the auth log review: input up to 64 MiB, lines up to 8 KiB, at most 500 findings, and the
+missing pages of at most 4,096 addresses at once, the least recently seen forgotten first. One address asking for
+the same lure page again, or still scanning, within an hour is one finding. Past 500 findings the most severe are
+kept and the counts by severity still include every finding, so scans cannot crowd a lure's finding out.
+"""
+from __future__ import annotations
+
+from collections import Counter, OrderedDict, deque
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+import hashlib
+import ipaddress
+import os
+import re
+import stat
+import sys
+from typing import Any, BinaryIO, Iterable
+from urllib.parse import unquote, urlsplit
+
+from .validation import ValidationError
+
+SCHEMA = "megalodon-web-review-v1"
+RULE = "LURE_FOLLOWED"
+PLAIN_RULE = "LURE_USED"
+SCAN_RULE = "WEB_PATH_SCAN"
+SEVERITY = "CRITICAL"
+SCAN_SEVERITY = "MEDIUM"
+SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+_RANK = {severity: rank for rank, severity in enumerate(SEVERITIES)}      # most severe first
+ATTACK = ["T1078", "T1552.001"]
+SCAN_ATTACK = ["T1595.003"]         # Active Scanning: Wordlist Scanning
+# The answers that say a page is not there. A refusal (403) or a redirect to a login page says nothing about that.
+NOT_FOUND = frozenset({404, 410})
+MAX_INPUT_BYTES = 64 * 1024 * 1024
+MAX_LINE_BYTES = 8 * 1024
+MAX_FINDINGS = 500
+MAX_TRACKED_KEYS = 50_000
+MAX_SCAN_ADDRESSES = 4096           # addresses whose missing pages are followed at once
+SCAN_SAMPLES = 5                    # of the pages asked for, the last few are shown
+SCAN_SAMPLE_CHARS = 96
+COOLDOWN_SECONDS = 3600
+# The web servers whose access log is known: each by the name its processes run under, with the log it keeps by
+# default. In the order `respond init` prefers them: nginx first, since where both run it is usually in front.
+WEB_SERVERS = (("nginx", "/var/log/nginx/access.log"), ("apache2", "/var/log/apache2/access.log"),
+               ("httpd", "/var/log/httpd/access_log"))
+
+_MONTHS = {m: i for i, m in enumerate(
+    ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
+_LINE = re.compile(
+    r'(?P<ip>[0-9A-Fa-f:.]+) \S+ \S+ '
+    r'\[(?P<day>\d{2})/(?P<mon>[A-Z][a-z]{2})/(?P<year>\d{4}):(?P<hms>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\] '
+    r'"(?P<method>[A-Z]{1,16}) (?P<target>[^ "]{1,4096})(?: [^"]*)?"'
+    r'(?: (?P<status>[1-5]\d{2})(?= |$))?')
+
+
+@dataclass(frozen=True)
+class ScanSettings:
+    """When one address asking for pages that are not there is a scan: `distinct_paths` different pages within
+    `window_seconds`."""
+    window_seconds: int = 600
+    distinct_paths: int = 40
+
+    def __post_init__(self) -> None:
+        for name, low, high in (("window_seconds", 10, 86400), ("distinct_paths", 5, 1000)):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+                raise ValidationError(f"web scan {name} must be an integer from {low} to {high}")
+
+
+def _when(match: re.Match[str]) -> datetime | None:
+    month = _MONTHS.get(match["mon"])
+    if month is None:
+        return None
+    try:
+        hours, minutes, seconds = (int(part) for part in match["hms"].split(":"))
+        zone = match["zone"]
+        offset = timedelta(hours=int(zone[1:3]), minutes=int(zone[3:5]))
+        when = datetime(int(match["year"]), month, int(match["day"]), hours, minutes, seconds,
+                        tzinfo=timezone(offset if zone[0] == "+" else -offset))
+    except ValueError:
+        return None
+    return when.astimezone(timezone.utc)
+
+
+def _raw_path(target: str) -> str:
+    """The path of a request as it was logged: of an absolute URI too, without its query."""
+    try:
+        return urlsplit(target).path if "://" in target[:16] else target.split("?", 1)[0].split("#", 1)[0]
+    except ValueError:
+        return ""
+
+
+def _page(target: str) -> str:
+    """The path a request asked for: of an absolute URI too, without its query, percent-decoded, in lower case."""
+    return unquote(_raw_path(target)).casefold()
+
+
+class WebReviewer:
+    def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
+                 plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True) -> None:
+        def cleaned(pages):
+            return {str(page).casefold().rstrip("/") for page in pages if page}
+        # Each watched page with its rule: an agent lure's page first, should one path ever be given as both.
+        rules = {page: PLAIN_RULE for page in cleaned(plain_lure_pages)} | {page: RULE for page in cleaned(lure_pages)}
+        self.lure_pages = tuple(sorted(rules))
+        self.page_rules = rules
+        self.on_finding = on_finding
+        # `scan`: False reports lures only, as a policy without web_scan asks for; True uses the default thresholds.
+        self.scan = (ScanSettings() if scan is True else scan) or None
+        self.stats: Counter[str] = Counter()
+        self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
+        # For each address, the missing pages it asked for within the window, oldest first, each by a digest and the
+        # time it was last asked for; and the last few as they were logged, to show.
+        self.misses: OrderedDict[str, tuple[OrderedDict[bytes, datetime], deque[str]]] = OrderedDict()
+        self.findings: list[dict[str, Any]] = []
+        self.severity_totals: Counter[str] = Counter()
+        self.truncated = False
+        self.first: datetime | None = None
+        self.last: datetime | None = None
+
+    def feed(self, lines: Iterable[bytes]) -> None:
+        for raw in lines:
+            self.stats["lines"] += 1
+            if len(raw) > MAX_LINE_BYTES:
+                self.stats["oversized_lines"] += 1
+                continue
+            text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            match = _LINE.match(text)
+            if match is None:
+                self.stats["unrecognized_lines"] += 1
+                continue
+            when = _when(match)
+            if when is None:
+                self.stats["invalid_timestamps"] += 1
+                continue
+            try:
+                address = str(ipaddress.ip_address(match["ip"]))
+            except ValueError:
+                self.stats["unrecognized_lines"] += 1
+                continue
+            self.first = min(self.first, when) if self.first else when
+            self.last = max(self.last, when) if self.last else when
+            self._request(when, address, match["method"], match["target"],
+                          int(match["status"]) if match["status"] else None)
+
+    def _held(self, key: tuple[str, str], when: datetime) -> bool:
+        """Whether `key` was reported within the hour before `when`; if not, it is now."""
+        previous = self.emitted.get(key)
+        if previous is not None and timedelta(0) <= when - previous < timedelta(seconds=COOLDOWN_SECONDS):
+            return True
+        self.emitted[key] = when
+        self.emitted.move_to_end(key)
+        while len(self.emitted) > MAX_TRACKED_KEYS:
+            self.emitted.popitem(last=False)
+        return False
+
+    def _request(self, when: datetime, address: str, method: str, target: str, status: int | None = None) -> None:
+        self.stats["requests"] += 1
+        path = _page(target)
+        page = next((p for p in self.lure_pages if path == p or path.startswith(p + "/")), None)
+        if page is None:
+            if status in NOT_FOUND and self.scan is not None:
+                self._missed(when, address, path, target)
+            return
+        if self._held((address, page), when):
+            return
+        rule = self.page_rules[page]
+        named = "an agent lure names" if rule == RULE else "a plain lure states"
+        self._found({
+            "rule_id": rule, "severity": SEVERITY, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {page}, the page {named} ({method}).",
+            "evidence": {"source": address, "page": page, "method": method, "requested": target[:256]},
+            "attack": ATTACK, "identity": f"{address}:{page}",
+        })
+
+    def _missed(self, when: datetime, address: str, path: str, target: str) -> None:
+        """One request answered "not found": WEB_PATH_SCAN once the address has asked for enough different pages."""
+        self.stats["not_found"] += 1
+        if ipaddress.ip_address(address).is_loopback:
+            return      # this machine's own requests, or every visitor of a proxy on it: no one address to name
+        settings = self.scan
+        state = self.misses.get(address)
+        if state is None:
+            state = self.misses[address] = (OrderedDict(), deque(maxlen=SCAN_SAMPLES))
+        self.misses.move_to_end(address)
+        while len(self.misses) > MAX_SCAN_ADDRESSES:
+            self.misses.popitem(last=False)
+        pages, shown = state
+        if pages:
+            when = max(when, next(reversed(pages.values())))    # a server writes lines a little out of order
+        page = path.rstrip("/") or "/"
+        digest = hashlib.blake2b(page.encode("utf-8", errors="replace"), digest_size=8).digest()
+        if digest not in pages:
+            shown.append(_raw_path(target)[:SCAN_SAMPLE_CHARS])
+        pages[digest] = when
+        pages.move_to_end(digest)
+        cutoff = when - timedelta(seconds=settings.window_seconds)
+        while pages and next(iter(pages.values())) < cutoff:
+            pages.popitem(last=False)
+        while len(pages) > settings.distinct_paths:
+            pages.popitem(last=False)
+        if len(pages) < settings.distinct_paths or self._held((address, SCAN_RULE), when):
+            return
+        span = int((when - next(iter(pages.values()))).total_seconds())
+        self._found({
+            "rule_id": SCAN_RULE, "severity": SCAN_SEVERITY, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {len(pages)} different pages that are not there within "
+                       f"{span} s.",
+            "evidence": {"source": address, "distinct_paths": len(pages), "threshold": settings.distinct_paths,
+                         "window_seconds": settings.window_seconds, "span_seconds": span, "sample": list(shown)},
+            "attack": SCAN_ATTACK, "identity": f"{address}:paths",
+        })
+
+    def _found(self, finding: dict[str, Any]) -> None:
+        if self.on_finding is not None:
+            self.on_finding(finding)
+        # Counted whether or not it is kept: many scans must not hide a lure's finding from the counts.
+        self.severity_totals[finding["severity"]] += 1
+        if len(self.findings) < MAX_FINDINGS:
+            self.findings.append(finding)
+            return
+        self.truncated = True
+        # Full: keep the most severe. A more severe finding takes the place of the newest of the least severe kept;
+        # it goes last, so the list stays in the order found.
+        worst = max(range(len(self.findings)), key=lambda i: (_RANK[self.findings[i]["severity"]], i))
+        if _RANK[finding["severity"]] < _RANK[self.findings[worst]["severity"]]:
+            del self.findings[worst]
+            self.findings.append(finding)
+
+    def report(self, source: str) -> dict[str, Any]:
+        return {
+            "schema": SCHEMA, "source": source,
+            "window": {"start": self.first.isoformat() if self.first else None,
+                       "end": self.last.isoformat() if self.last else None},
+            "input": {key: self.stats[key] for key in
+                      ("lines", "requests", "unrecognized_lines", "oversized_lines", "invalid_timestamps")},
+            "lure_pages_watched": len(self.lure_pages),
+            "path_scan": {"enabled": False} if self.scan is None else {
+                "enabled": True, "window_seconds": self.scan.window_seconds,
+                "distinct_paths": self.scan.distinct_paths, "not_found_requests": self.stats["not_found"]},
+            # Every finding made, including those past the limit that `findings` does not hold.
+            "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
+            "findings": self.findings, "truncated": self.truncated,
+            "limitations": [
+                "Reported: requests for a lure's page, and one address asking for many pages that are not there. "
+                "Attacks on pages that exist (injection, parameter fuzzing, password guessing in a form) are not "
+                "seen; this is not a web application firewall.",
+                "A site that answers a missing page with its front page, a redirect or a login page shows no "
+                "page as not there: a scan of it is not seen.",
+                "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",
+                "The address is the one the server logged: behind a proxy, it is the proxy's, unless the server "
+                "takes the client's from that proxy alone (nginx real_ip, Apache mod_remoteip). Every visitor's "
+                "missing pages then count as that one address's, and can look like a scan.",
+            ],
+        }
+
+
+def _container(proc: str, pid: str) -> tuple[str, str] | None:
+    """The container a process runs in, by its control group; None for none, and where that cannot be read."""
+    from .container_watch import container_of
+    try:
+        with open(os.path.join(proc, pid, "cgroup"), "rb") as cgroup:
+            return container_of(cgroup.read(64 * 1024).decode("utf-8", errors="replace"))
+    except OSError:
+        return None
+
+
+def running_servers(proc: str = "/proc") -> frozenset[str] | None:
+    """The servers of WEB_SERVERS with a process running here now, or None where that cannot be told.
+
+    A process counts by its name, and only where MEGALODON itself runs: on the host, or in the same container. An
+    nginx in a container of its own keeps its log there, not in the host's /var/log, so it is not this host's nginx.
+
+    It cannot be told where there is no /proc (not Linux) or where /proc shows this account only its own processes
+    (hidepid): process 1 cannot be read there, and nothing is concluded from that.
+    """
+    names = {server for server, _ in WEB_SERVERS}
+    try:
+        with open(os.path.join(proc, "1", "comm"), "rb") as first:
+            first.read(64)
+        entries = os.listdir(proc)
+    except OSError:
+        return None
+    here = _container(proc, "self")
+    found = set()
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, entry, "comm"), "rb") as comm:
+                name = comm.read(64).decode("utf-8", errors="replace").strip()
+        except OSError:
+            continue        # it ended meanwhile
+        if name in names and name not in found and _container(proc, entry) == here:
+            found.add(name)
+    return frozenset(found)
+
+
+def default_log(proc: str = "/proc") -> str:
+    """The access log `respond init` writes: of the known logs this system keeps, that of a server that is running;
+    or else the first it keeps; or "" when it keeps none.
+
+    A log file outlives its server: a machine that had nginx and now runs Apache keeps both files, and only one is
+    written.
+    """
+    kept = [(server, log) for server, log in WEB_SERVERS if os.path.isfile(log)]
+    running = running_servers(proc) or ()
+    return next((log for server, log in kept if server in running), kept[0][1] if kept else "")
+
+
+def idle_log(path: str, proc: str = "/proc") -> tuple[str, str, str] | None:
+    """Whether `path` is the log of a server that is not running while another known server is.
+
+    Returns (the server whose log `path` is, the server that is running, that server's log), or None. None too for
+    any other path: nothing is known about what writes a log its owner chose. And None when no known server is
+    running: a stopped server leaves nothing unseen.
+    """
+    owner = next((server for server, log in WEB_SERVERS if log == os.path.normpath(path)), None)
+    if owner is None:
+        return None
+    running = running_servers(proc)
+    if running is None or owner in running:
+        return None
+    return next(((owner, server, log) for server, log in WEB_SERVERS
+                 if server in running and os.path.isfile(log)), None)
+
+
+def read_lines(path: str) -> Iterable[bytes]:
+    """Bounded lines from a regular file, or stdin when ``path`` is ``-``."""
+    if path == "-":
+        stream: BinaryIO = sys.stdin.buffer
+        total = 0
+        for line in stream:
+            total += len(line)
+            if total > MAX_INPUT_BYTES:
+                raise ValidationError("web log input exceeds the 64 MiB limit")
+            yield line
+        return
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+             | getattr(os, "O_NONBLOCK", 0))
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as exc:
+        hint = " (reading web logs usually needs membership in the adm group)" if exc.errno in {1, 13} else ""
+        raise ValidationError(f"web log cannot be opened: {exc.strerror}{hint}") from None
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValidationError("web log must be a regular file or '-' for stdin")
+        if info.st_size > MAX_INPUT_BYTES:
+            raise ValidationError("web log exceeds the 64 MiB limit; review a rotated slice")
+    except BaseException:
+        os.close(descriptor)
+        raise
+    with os.fdopen(descriptor, "rb") as stream:
+        total = 0
+        for line in stream:
+            total += len(line)
+            if total > MAX_INPUT_BYTES:
+                raise ValidationError("web log grew past the 64 MiB limit while reading")
+            yield line
+
+
+def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (),
+           on_finding=None, plain_lure_pages: Iterable[str] = (),
+           scan: bool | ScanSettings = True) -> tuple[dict[str, Any], WebReviewer]:
+    reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan)
+    reviewer.feed(lines)
+    return reviewer.report(source), reviewer

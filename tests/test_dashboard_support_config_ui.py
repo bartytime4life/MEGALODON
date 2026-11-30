@@ -7,10 +7,11 @@ import subprocess
 import pytest
 
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_CSS, DASHBOARD_JS
-from megalodon.dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_JS
+from megalodon.dashboard_support_config import SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_JS
+from megalodon.dashboard_settings import SETTINGS_JS
 
 
-@pytest.mark.parametrize("script", ["support_config_browser.cjs", "support_config_visibility.cjs", "support_setup_visibility.cjs", "support_refresh_browser.cjs", "model_library_browser.cjs", "ollama_model_test_browser.cjs", "startup_preferences_browser.cjs"])
+@pytest.mark.parametrize("script", ["support_config_browser.cjs", "support_config_visibility.cjs", "support_setup_visibility.cjs", "support_refresh_browser.cjs", "model_library_browser.cjs", "ollama_model_test_browser.cjs", "local_ai_usability_browser.cjs", "startup_preferences_browser.cjs", "support_status_browser.cjs", "network_defense_browser.cjs"])
 def test_support_config_behavior(script):
     node = shutil.which("node")
     if node is None:
@@ -37,7 +38,7 @@ def test_support_config_behavior(script):
     from megalodon.model_test import ModelTest
     model_test = ModelTest(lambda:settings).snapshot()
     result = subprocess.run([node, str(Path(__file__).with_name(script))],
-                            input=json.dumps(dict(code=SUPPORT_CONFIG_JS, fixture=fixture, unbound_model=unbound_model, library=library, model_test=model_test)),
+                            input=json.dumps(dict(code=SUPPORT_CONFIG_JS, settings_code=SETTINGS_JS, fixture=fixture, unbound_model=unbound_model, library=library, model_test=model_test)),
                             capture_output=True, text=True, timeout=10, check=False)
     assert result.returncode == 0, result.stderr
 
@@ -58,6 +59,14 @@ def test_support_config_composition():
     assert 'Other saved-file imports use their adapter commands.' in INDEX_HTML
     assert 'innerHTML' not in SUPPORT_CONFIG_JS
     assert 'localStorage' not in SUPPORT_CONFIG_JS
+
+
+def test_network_defense_controls_survive_settings_composition_once():
+    for identifier in ('support-network-defense','support-notifications-toggle',
+                       'support-rules-home-net','support-rules-stage','support-rules-activate',
+                       'support-rules-check','support-rules-rollback'):
+        assert INDEX_HTML.count(f'id="{identifier}"') == 1
+    assert INDEX_HTML.index('id="support-network-defense"') < INDEX_HTML.index('id="support-rules-activate"')
 
 
 def test_model_loading_is_secondary_to_explicit_selection_and_test():
@@ -108,3 +117,34 @@ def test_publisher_review_controls_expose_no_passive_navigation_target():
     for tag, attrs in parser.controls.values():
         assert tag == "button" and attrs["type"] == "button" and "disabled" in attrs
         assert not {"href", "src", "data-url"}.intersection(attrs)
+
+
+def test_existing_model_path_keeps_file_tools_available_but_secondary():
+    from html.parser import HTMLParser
+
+    class Disclosures(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.stack, self.parents, self.closed = [], {}, set()
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "details":
+                self.stack.append(attrs.get("id"))
+                if "open" not in attrs:
+                    self.closed.add(attrs.get("id"))
+            if attrs.get("id"):
+                self.parents[attrs["id"]] = tuple(self.stack)
+
+        def handle_endtag(self, tag):
+            if tag == "details":
+                self.stack.pop()
+
+    layout = Disclosures()
+    layout.feed(INDEX_HTML)
+    disclosure = "model-library-options"
+    assert disclosure in layout.closed
+    for control in ("model-library-reuse", "model-library-download", "model-library-check", "model-library-cancel"):
+        assert disclosure in layout.parents[control]
+    for control in ("support-model-refresh", "support-model-save", "support-model-test"):
+        assert disclosure not in layout.parents[control]
