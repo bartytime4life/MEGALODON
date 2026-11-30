@@ -100,6 +100,17 @@ def _no_auth_log_files():
 
 
 @pytest.fixture(autouse=True)
+def _no_managed_evidence(tmp_path_factory):
+    """`respond init` writes `audit_db = "managed"` where a HUD keeps evidence for this account, and the engine then
+    reads it. In tests no HUD does, so no test reads this machine's evidence, unless it gives a home of its own."""
+    from megalodon import managed_detections
+    before = managed_detections.HOME
+    managed_detections.HOME = str(tmp_path_factory.getbasetemp() / "no-hud-here")
+    yield
+    managed_detections.HOME = before
+
+
+@pytest.fixture(autouse=True)
 def _no_web_server_logs():
     """`respond init` writes the web server's access log this machine keeps. In tests it keeps none, so no test reads
     this machine's web logs, unless it gives one; and with no server known, none of this machine's processes is

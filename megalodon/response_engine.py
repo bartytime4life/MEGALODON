@@ -157,7 +157,10 @@ never_touch_accounts = []
 quarantine_roots = ["/tmp/", "/var/tmp/", "/dev/shm/", "/home/", "/root/", "/srv/", "/opt/", "/var/www/"]
 
 [response.sources]
-# The network audit store; use an absolute path when running from a timer. "" turns a source off.
+# The network audit store: the database `megalodon run` writes (use an absolute path when running from a timer), or
+# "managed" for the evidence the installed HUD keeps. `respond init` writes "managed" where a HUD has recorded for
+# this account and no database is in the folder it is run from. The HUD's segments are read once it has sealed them,
+# so its findings arrive up to an hour after they were made. "" turns a source off.
 audit_db = "data/megalodon.db"
 process_review = true
 # Programs whose process-review flags you reviewed and allowed (`megalodon respond allow`), each only while the
@@ -761,13 +764,19 @@ def write_default_policy(path=DEFAULT_POLICY, *, replace=False):
     if path.exists() and not replace:
         raise ResponseError(f'{path} exists; edit it, or pass --replace to start again from the defaults')
     # The network audit store as `megalodon run` started here creates it, written out in full: the scheduled pass
-    # runs from another folder, where the relative default names nothing.
+    # runs from another folder, where the relative default names nothing. Where there is no such database here and a
+    # HUD keeps managed evidence for this account, that is the store: the HUD writes no single database, and a path
+    # would name a file that never exists.
+    from . import managed_detections
     text = DEFAULT_POLICY_TEXT
-    try:
-        text = text.replace('audit_db = "data/megalodon.db"',
-                            f'audit_db = {_toml_string(str(Path("data/megalodon.db").resolve()))}', 1)
-    except UnicodeEncodeError:
-        pass        # a folder name that is not UTF-8 cannot be written in TOML: the relative default stays
+    if not Path('data/megalodon.db').is_file() and managed_detections.kept():
+        text = text.replace('audit_db = "data/megalodon.db"', f'audit_db = "{managed_detections.NAME}"', 1)
+    else:
+        try:
+            text = text.replace('audit_db = "data/megalodon.db"',
+                                f'audit_db = {_toml_string(str(Path("data/megalodon.db").resolve()))}', 1)
+        except UnicodeEncodeError:
+            pass    # a folder name that is not UTF-8 cannot be written in TOML: the relative default stays
     # The auth log this system keeps: Debian and Ubuntu's, or the RHEL family's; or else the journal, if journald runs.
     log = next((log for log in AUTH_LOGS if os.path.isfile(log)), '')
     if not log and os.path.isdir(JOURNALD_RUNNING):
@@ -899,9 +908,14 @@ def network_signals(db_path, cursor, now):
     """Unsuppressed network detections after `cursor`, read-only."""
     path = Path(db_path).expanduser()
     if not path.is_file():
+        from . import managed_detections
         hint = '' if path.is_absolute() else (
             f' ({db_path} is looked for from {Path.cwd()}: set audit_db in the response policy to the full path of '
             "the database `megalodon run` writes)")
+        if managed_detections.kept():
+            # The installed HUD writes no single database: its findings are in its managed evidence.
+            hint = (f'. A HUD keeps managed evidence for this account: set audit_db = "{managed_detections.NAME}" '
+                    'in the response policy to read its findings')
         raise ResponseError(f'no audit store at {path.resolve()}{hint}')
     connection = sqlite3.connect(f'{path.resolve().as_uri()}?mode=ro', uri=True, timeout=5)
     try:
@@ -910,16 +924,29 @@ def network_signals(db_path, cursor, now):
             'WHERE id > ? AND suppressed_reason IS NULL ORDER BY id LIMIT ?', (cursor, MAX_DB_ROWS)).fetchall()
     finally:
         connection.close()
-    signals = []
-    for row_id, detected_at, rule, severity, src, dst, message, evidence_json in rows:
-        try:
-            evidence = json.loads(evidence_json)
-        except ValueError:
-            evidence = {}
-        target = evidence.get('response_target') if isinstance(evidence, dict) else None
-        signals.append(Signal(f'network:{row_id}', 'network', rule, _severity(severity), detected_at, message,
-                              _entities(address=[target or src], peer=[src, dst])))
-    return signals, (rows[-1][0] if rows else cursor)
+    return [_detection_signal(f'network:{row[0]}', row) for row in rows], (rows[-1][0] if rows else cursor)
+
+
+def _detection_signal(key, row):
+    """One row of a `detections` table as a signal: the same from the single audit store and from a HUD's segment."""
+    _row_id, detected_at, rule, severity, src, dst, message, evidence_json = row
+    try:
+        evidence = json.loads(evidence_json)
+    except (TypeError, ValueError):
+        evidence = {}
+    target = evidence.get('response_target') if isinstance(evidence, dict) else None
+    return Signal(key, 'network', rule, _severity(severity), detected_at, message,
+                  _entities(address=[target or src], peer=[src, dst]))
+
+
+def managed_signals(cursor, now, *, home=None):
+    """Unsuppressed network detections of the installed HUD's sealed segments, not read before.
+
+    Returns (signals, cursor, notes). A segment's rows are numbered from 1 in each segment, so a signal is named by
+    its segment and its row."""
+    from . import managed_detections
+    rows, cursor, notes = managed_detections.read(cursor, now, home=home, limit=MAX_DB_ROWS, hours=AUTH_FIRST_HOURS)
+    return [_detection_signal(f'network:{segment[:12]}:{row[0]}', row) for segment, row in rows], cursor, notes
 
 
 def _program_sha256(path):
@@ -1414,7 +1441,16 @@ def collect(policy, state, now, *, root='/'):
                 return False
         return True
 
-    if sources.get('audit_db', 'data/megalodon.db'):
+    if sources.get('audit_db', 'data/megalodon.db') == 'managed':
+        # The installed HUD's evidence: its sealed segments, read without a lock. Not the one it is writing.
+        from .managed_detections import ManagedError
+        try:
+            found, state['managed_cursor'], notes = managed_signals(state.get('managed_cursor'), now)
+            signals += found
+            gaps += [f'network: {note}' for note in notes]
+        except (ManagedError, OSError) as exc:
+            gaps.append(f'network: {exc}')
+    elif sources.get('audit_db', 'data/megalodon.db'):
         try:
             found, state['cursor'] = network_signals(sources.get('audit_db', 'data/megalodon.db'),
                                                      state.get('cursor', 0), now)
@@ -1938,7 +1974,7 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
     with _StateLock(state_path):
         state = _read_state(state_path)
         # How far the network store and the logs were read, and when each slow check last ran.
-        for cursor in ('cursor', 'auth_cursor', 'web_cursor', 'source_checked', 'program_hashes'):
+        for cursor in ('cursor', 'managed_cursor', 'auth_cursor', 'web_cursor', 'source_checked', 'program_hashes'):
             if cursor in collected:
                 state[cursor] = collected[cursor]
         observed = []
