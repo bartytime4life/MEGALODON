@@ -201,8 +201,9 @@ canary_manifest = ""
 # needs membership in the adm group (the journal: adm or systemd-journal).
 auth_log = ""
 # The web server's access log (nginx's or Apache's), read for requests for the page a lure names (that needs
-# canary_manifest with a lure) and, with web_scan, for scans. `respond init` writes the log this system keeps, if
-# any; "" turns it off.
+# canary_manifest with a lure) and, with web_scan, for scans. `respond init` writes the log of the server running
+# here outside a container, or else the first of those logs this system keeps, if any; "" turns it off. One log is
+# read: where another server answers this machine's requests, name its log here.
 web_log = ""
 # WEB_PATH_SCAN: one address answered "not found" for 40 different pages within ten minutes, as a scanner working
 # through a list of paths is. It counts toward automated campaigns too. Turn it off where the server logs a
@@ -773,9 +774,10 @@ def write_default_policy(path=DEFAULT_POLICY, *, replace=False):
         from .auth_review import JOURNALCTL
         log = JOURNAL if any(os.path.isfile(program) for program in JOURNALCTL) else ''
     text = text.replace('auth_log = ""', f'auth_log = {_toml_string(log)}', 1)
+    # The access log of the web server running here; or else the first known log this system keeps. A log outlives
+    # its server, so the first file found may be one nothing writes any more.
     from . import web_review
-    web = next((log for log in web_review.WEB_LOGS if os.path.isfile(log)), '')
-    text = text.replace('web_log = ""', f'web_log = {_toml_string(web)}', 1)
+    text = text.replace('web_log = ""', f'web_log = {_toml_string(web_review.default_log())}', 1)
     _atomic_write(path, text.encode('utf-8'))
     return dict(action='init', policy=str(path), playbooks=len(load_policy(path).playbooks),
                 note='Shadow mode: decisions are recorded, never carried out. Review the playbooks before use.')
@@ -1567,8 +1569,8 @@ def collect(policy, state, now, *, root='/'):
     if sources.get('web_log') and (pages or scan):
         from . import web_review
         from .validation import ValidationError
+        path = str(Path(sources['web_log']).expanduser())
         try:
-            path = str(Path(sources['web_log']).expanduser())
             cursor = state.get('web_cursor') or dict(at=_iso(now - timedelta(hours=AUTH_FIRST_HOURS)))
             fresh = []
             plain = [p for p, lure in pages.items() if lure['plain']]
@@ -1580,6 +1582,14 @@ def collect(policy, state, now, *, root='/'):
             signals += found
         except (ValidationError, OSError) as exc:
             gaps.append(f'web: {exc}')
+        # The log is read as the policy names it, even when nothing writes it: but that is said. A machine that had
+        # nginx and now runs Apache keeps nginx's log, empty and readable, and nothing else would tell.
+        idle = web_review.idle_log(path, os.path.join(root, 'proc'))
+        if idle is not None:
+            owner, other, log = idle
+            gaps.append(f'web: {path} is the log of {owner}, and no {owner} is running here outside a container, '
+                        f'while {other} is: requests to {other} are not seen. If {log} is the log it writes, set '
+                        'web_log to that in the response policy')
     if sources.get('web_log') and not pages and sources.get('canary_manifest') and lures:
         gaps.append('web: the canary manifest\'s lures name no page (planted before pages were named): plant a lure '
                     'again with `megalodon canary plant --lure` for the web log to watch')

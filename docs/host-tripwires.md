@@ -334,3 +334,44 @@ address, as a sensor of its own beside the network and the login records. Nothin
 `WEB_PATH_SCAN` is listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but it is always MEDIUM and
 that playbook starts at HIGH. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
+
+### Which log is watched
+
+The response engine reads one access log, the one `web_log` names. `megalodon respond init` writes it: of
+`/var/log/nginx/access.log`, `/var/log/apache2/access.log` and `/var/log/httpd/access_log`, the log of the server
+that is running; or else the first of them that exists.
+
+It looks at which server is running because a log file outlives its server. A machine that had nginx and now runs
+Apache keeps both files, and only Apache's is written. The first file that exists is then nginx's: empty, readable,
+and nothing in it ever looks wrong.
+
+A server counts as running when a process has its name (`nginx`, `apache2`, `httpd`) outside a container. An nginx
+in a Docker, Podman or Kubernetes container shows among the host's processes under the same name, but it keeps its
+log in the container, not in the host's `/var/log`.
+
+A policy already written keeps the log it names. The engine reads that log as before. When it is the log of a
+server that is not running, while another of the three is and keeps a log, the pass says so in its `gaps`
+(`megalodon respond run` prints them):
+
+```text
+web: /var/log/nginx/access.log is the log of nginx, and no nginx is running here outside a container, while
+apache2 is: requests to apache2 are not seen. If /var/log/apache2/access.log is the log it writes, set web_log to
+that in the response policy
+```
+
+`megalodon report` says the same under "How you are protected", since nobody reads a scheduled pass's gaps. It
+counts as a part of the protection that is not working when the log is read (for scans, or for a lure's page), and
+as a note when the policy names the log and nothing reads it yet.
+
+**What this does not tell:**
+
+* **A log you named yourself.** Nothing is known about what writes a path that is not one of the three, so nothing
+  is said of it.
+* **Whether the running server writes its default log.** A site set up to log elsewhere, or in another format, is
+  not noticed. The gap says "if".
+* **A second server.** One log is read. Where nginx in front and Apache behind both run on the host, nginx's is
+  chosen; where a server in a container serves a site too, its requests are not seen unless its log is the one
+  named.
+* **Where processes cannot be listed** (no `/proc`, or `/proc` mounted with `hidepid`): the first log that exists
+  is chosen as before, and no gap is given.
+* **A process named like a server.** The name is all that is checked. This is advice on setup, not a control.

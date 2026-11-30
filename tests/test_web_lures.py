@@ -101,7 +101,7 @@ def test_one_address_asking_again_within_the_hour_is_one_finding():
 def engine(tmp_path, planted, monkeypatch):
     log = tmp_path / "access.log"
     log.write_text("placeholder\n")
-    monkeypatch.setattr(web_review, "WEB_LOGS", (str(tmp_path / "none"), str(log)))
+    monkeypatch.setattr(web_review, "WEB_SERVERS", (("nginx", str(tmp_path / "none")), ("apache2", str(log))))
     policy = tmp_path / "policy.toml"
     re_.write_default_policy(policy)
     text = policy.read_text().replace('canary_manifest = ""', f'canary_manifest = "{planted["manifest"]}"')
