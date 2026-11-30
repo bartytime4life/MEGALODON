@@ -1,7 +1,8 @@
 # Off-machine alerts
 
 MEGALODON can forward new findings to a phone, a chat channel or a SIEM, so an
-alert still reaches you when the monitored computer is the one under attack.
+alert still reaches you when the monitored computer is the one under attack. It
+can also show them as [desktop pop-ups](#desktop-pop-ups) on this computer.
 This is **off by default**. It applies to `megalodon run` and to the HUD's
 managed capture.
 
@@ -83,6 +84,42 @@ book are never sent. An alert carries `suppressed_before` when earlier findings
 were held back by the rate limit, a full queue or a failed delivery. An
 [evidence collection](evidence-collection.md) notice carries `digest`, the
 bundle's manifest SHA-256, at every detail level and in every format.
+
+### Desktop pop-ups
+
+A `desktop` destination shows each finding as a pop-up on this computer's desktop, through
+`/usr/bin/notify-send` (Debian and Ubuntu package `libnotify-bin`). Nothing leaves the machine. The scheduled jobs
+(`schedule install`) given `--alert` use it as they use the other kinds:
+
+```toml
+[alerts]
+enabled = true
+
+[[alerts.destination]]
+name = "screen"
+kind = "desktop"
+user = "alice"      # needed in root's settings: whose desktop shows it
+```
+
+* **What it shows.** The rule, its severity and the sensor's name, for example "MEGALODON HIGH NEW_LISTENER" and
+  "A new HIGH finding on devil. Open MEGALODON (the HUD, or timeline list) to review it." It never shows the
+  finding's message, addresses or other text: anyone at the screen can read a pop-up, and the desktop may keep it
+  in its notification history. Rule names and sensor names that are not plain labels are replaced, so a finding
+  cannot write its own text on the screen. `CRITICAL` findings are shown as critical, which many desktops keep on
+  screen until dismissed.
+* **Whose desktop.** In a user's own settings, their own session; `user` may be left out or must be their own name.
+  Root's jobs have no desktop session, so root's settings (`/root/.config/megalodon/settings.toml`) must name the
+  user. The helper then runs as that user, with their group only and none of root's, with a fixed environment
+  pointing at their own session bus (`/run/user/<uid>/bus`). It is never run as root, and never on a bus another
+  account owns.
+* **Not logged in.** A finding while the user has no session (logged out, or not logged in since boot) is a failed
+  delivery: retried as above, counted, and written to the job's journal. The finding itself is saved as always.
+* **Refused at startup.** A desktop destination without the helper, off Linux, as root without `user`, naming root
+  or an unknown user, or naming someone else when not run as root, is refused as the job starts, and
+  `schedule plan` and `install` say so before installing. It takes only `name`, `kind` and `user`.
+
+`alerts test` shows a pop-up titled "MEGALODON alert test" that says no finding occurred. Run it as the user whose
+settings you are testing; for root's, `sudo megalodon alerts test` while that user is logged in.
 
 ## How delivery works
 
