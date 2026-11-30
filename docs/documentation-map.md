@@ -9,8 +9,13 @@ for source and validation scope. Historical counts below keep their dates.
 
 ## Current additions
 
+The November 30 M06 candidate adds the two lab entries below. The earlier
+234-document count retains its November 26 inventory basis.
+
 | Document | Repository path |
 | --- | --- |
+| [M06 lab gateway and bounded response](lab-gateway-response.md) | `docs/lab-gateway-response.md` |
+| [M06 finite response experiment](../contracts/lab-response/v1/README.md) | `contracts/lab-response/v1/README.md` |
 | [Suspension recovery evidence and acceptance](enforcement-recovery-acceptance.md) | `docs/enforcement-recovery-acceptance.md` |
 | [Agent harness for reviewing local monitoring evidence](agent-harness-playbook.md) | `docs/agent-harness-playbook.md` |
 | [Security science in Help](security-science-lab.md) | `docs/security-science-lab.md` |
