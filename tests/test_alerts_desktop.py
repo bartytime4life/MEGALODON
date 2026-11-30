@@ -33,14 +33,22 @@ def helper(tmp_path, monkeypatch):
     return path
 
 
-def bus(run_user, uid, owner=None):
-    """A real Unix socket at <run_user>/<uid>/bus, owned by owner (default uid)."""
+UID, GID = os.getuid(), os.getgid()
+OTHER = UID + 1000          # a uid whose folder holds a socket this test, not that uid, owns
+
+
+def bus(run_user, uid):
+    """A real Unix socket at <run_user>/<uid>/bus, owned by whoever runs the test: no chown, so no root needed."""
     folder = run_user / str(uid)
     folder.mkdir(parents=True, exist_ok=True)
     sock = socket.socket(socket.AF_UNIX)
     sock.bind(str(folder / "bus"))
-    os.chown(folder / "bus", owner if owner is not None else uid, -1)
     return sock
+
+
+def own_desktop(name="screen"):
+    """The destination this test's own user may configure: as root it must name a user, otherwise its own."""
+    return AlertDestination(name, "desktop", user="nobody" if os.geteuid() == 0 else "")
 
 
 def value(**changes):
@@ -148,25 +156,25 @@ class Runner:
 
 def test_it_runs_the_fixed_helper_on_the_users_own_bus_as_that_user(tmp_path, monkeypatch, helper):
     monkeypatch.setattr(alerts, "RUN_USER", str(tmp_path / "run"))
-    held = bus(tmp_path / "run", 4321)
-    runner = Runner()
-    send_desktop((4321, 4400, True), ("MEGALODON HIGH X", "body", "normal"), runner=runner)
+    held = bus(tmp_path / "run", UID)
+    runner = Runner()                     # a stand-in: the user switch itself is the live test's, as root
+    send_desktop((UID, 4400, True), ("MEGALODON HIGH X", "body", "normal"), runner=runner)
     held.close()
     (argv, kwargs), = runner.calls
     assert argv == [str(helper), "--app-name=MEGALODON", "--urgency=normal", "--expire-time=10000", "--",
                     "MEGALODON HIGH X", "body"]
-    assert kwargs["env"] == {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": f"{tmp_path}/run/4321",
-                             "DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp_path}/run/4321/bus"}
-    assert (kwargs["user"], kwargs["group"], kwargs["extra_groups"]) == (4321, 4400, [])
+    assert kwargs["env"] == {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": f"{tmp_path}/run/{UID}",
+                             "DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp_path}/run/{UID}/bus"}
+    assert (kwargs["user"], kwargs["group"], kwargs["extra_groups"]) == (UID, 4400, [])
     assert kwargs["cwd"] == "/" and kwargs["close_fds"] and kwargs["timeout"] == alerts.TIMEOUT_SECONDS
     assert all(kwargs[k] is subprocess.DEVNULL for k in ("stdin", "stdout", "stderr"))
 
 
 def test_its_own_desktop_runs_the_helper_without_switching_user(tmp_path, monkeypatch, helper):
     monkeypatch.setattr(alerts, "RUN_USER", str(tmp_path / "run"))
-    held = bus(tmp_path / "run", os.getuid())
+    held = bus(tmp_path / "run", UID)
     runner = Runner()
-    send_desktop((os.getuid(), os.getgid(), False), ("t", "b", "normal"), runner=runner)
+    send_desktop((UID, GID, False), ("t", "b", "normal"), runner=runner)
     held.close()
     assert not {"user", "group", "extra_groups"} & set(runner.calls[0][1])
 
@@ -175,20 +183,19 @@ def test_no_session_bus_of_the_users_own_is_no_desktop_session(tmp_path, monkeyp
     monkeypatch.setattr(alerts, "RUN_USER", str(tmp_path / "run"))
     runner = Runner()
     with pytest.raises(NoDesktopSession):                                   # logged out: no bus
-        send_desktop((4321, 4400, True), ("t", "b", "normal"), runner=runner)
-    (tmp_path / "run/4321").mkdir(parents=True)
-    (tmp_path / "run/4321/bus").write_text("")                              # a file, not a socket
+        send_desktop((UID, GID, False), ("t", "b", "normal"), runner=runner)
+    (tmp_path / f"run/{UID}").mkdir(parents=True)
+    (tmp_path / f"run/{UID}/bus").write_text("")                            # a file, not a socket
     with pytest.raises(NoDesktopSession):
-        send_desktop((4321, 4400, True), ("t", "b", "normal"), runner=runner)
-    (tmp_path / "run/4321/bus").unlink()
-    held = bus(tmp_path / "run", 4321, owner=4322)                         # someone else's socket
+        send_desktop((UID, GID, False), ("t", "b", "normal"), runner=runner)
+    (tmp_path / f"run/{UID}/bus").unlink()
+    (tmp_path / f"run/{UID}/bus").symlink_to(tmp_path / "elsewhere")        # a link
     with pytest.raises(NoDesktopSession):
-        send_desktop((4321, 4400, True), ("t", "b", "normal"), runner=runner)
+        send_desktop((UID, GID, False), ("t", "b", "normal"), runner=runner)
+    held = bus(tmp_path / "run", OTHER)                                     # a socket OTHER does not own
+    with pytest.raises(NoDesktopSession):
+        send_desktop((OTHER, GID, True), ("t", "b", "normal"), runner=runner)
     held.close()
-    (tmp_path / "run/4321/bus").unlink()
-    (tmp_path / "run/4321/bus").symlink_to(tmp_path / "elsewhere")          # a link
-    with pytest.raises(NoDesktopSession):
-        send_desktop((4321, 4400, True), ("t", "b", "normal"), runner=runner)
     assert runner.calls == [], "the helper never runs without the user's own bus"
 
 
@@ -196,15 +203,15 @@ def test_no_session_bus_of_the_users_own_is_no_desktop_session(tmp_path, monkeyp
                                     Runner(error=subprocess.SubprocessError("x"))])
 def test_a_helper_that_fails_or_hangs_is_a_failed_delivery(tmp_path, monkeypatch, helper, runner):
     monkeypatch.setattr(alerts, "RUN_USER", str(tmp_path / "run"))
-    held = bus(tmp_path / "run", 4321)
+    held = bus(tmp_path / "run", UID)
     with pytest.raises(DesktopHelperFailed):
-        send_desktop((4321, 4400, True), ("t", "b", "normal"), runner=runner)
+        send_desktop((UID, GID, False), ("t", "b", "normal"), runner=runner)
     held.close()
 
 
 def test_a_delivery_with_no_session_is_counted_failed_and_retried_not_raised(helper, monkeypatch, tmp_path):
     monkeypatch.setattr(alerts, "RUN_USER", str(tmp_path / "run"))
-    settings = AlertSettings(enabled=True, destinations=(AlertDestination("screen", "desktop", user="nobody"),))
+    settings = AlertSettings(enabled=True, destinations=(own_desktop(),))
     channel = Channel(settings.destinations[0], settings, sleep=lambda _s: None)
     notice = HostNotice("NEW_LISTENER", "HIGH", NOW, "m")
     assert channel.deliver(notice) is False
@@ -212,10 +219,8 @@ def test_a_delivery_with_no_session_is_counted_failed_and_retried_not_raised(hel
 
 
 def test_alerts_test_marks_only_the_desktop_probe_as_a_test(helper, monkeypatch):
-    if os.geteuid() != 0:
-        pytest.skip("names another user's desktop, which only root may")
     seen = []
-    settings = AlertSettings(enabled=True, destinations=(AlertDestination("screen", "desktop", user="nobody"),))
+    settings = AlertSettings(enabled=True, destinations=(own_desktop(),))
     assert alerts.test_destinations(settings, transport=seen.append)["screen"] == dict(ok=True, error=None)
     assert seen[0]["test"] is True
     channel = Channel(settings.destinations[0], settings, transport=seen.append)
@@ -273,12 +278,11 @@ def test_schedule_checks_a_desktop_destination_before_it_installs(tmp_path, monk
     """`schedule plan` and `install` (#969) read the destination as the jobs will start it: without the helper they
     say so; with it, a root install naming the desktop user is ready."""
     from megalodon import schedule
-    if os.geteuid() != 0:
-        pytest.skip("a root install names another user's desktop")
     home = tmp_path / "home"
     (home / ".config/megalodon").mkdir(parents=True)
+    user = 'user = "nobody"\n' if os.geteuid() == 0 else ""          # root's settings name the desktop user
     (home / ".config/megalodon/settings.toml").write_text(
-        '[alerts]\nenabled = true\n[[alerts.destination]]\nname = "screen"\nkind = "desktop"\nuser = "nobody"\n')
+        '[alerts]\nenabled = true\n[[alerts.destination]]\nname = "screen"\nkind = "desktop"\n' + user)
     monkeypatch.setenv("HOME", str(home))
     jobs = [j for j in schedule.JOBS if j.name == "ancestry"]
     monkeypatch.setattr(alerts, "NOTIFY_SEND", str(tmp_path / "absent"))
