@@ -185,6 +185,7 @@ def test_the_scheduled_watch_listens_and_answers_at_once(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".config/megalodon").mkdir(parents=True)
     (home / ".config/megalodon/devices.json").write_text("{}")
+    (home / ".config/megalodon/settings.toml").write_text("")
     monkeypatch.setenv("HOME", str(home))
     result = sc.install(system=False, only=["devices"], directory=folder, launcher=["m"],
                         runner=lambda system, *args: calls.append(args) or Done())

@@ -24,6 +24,7 @@ class Systemctl:
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home/.config/megalodon").mkdir(parents=True)
+    (tmp_path / "home/.config/megalodon/settings.toml").write_text("")      # alerts read, and none configured
     return tmp_path / "home"
 
 
@@ -535,3 +536,92 @@ def test_a_refused_install_names_the_program_the_units_run(home, tmp_path):
         sc.install(system=False, only=["persistence"], directory=tmp_path / "units", launcher=launcher,
                    runner=Systemctl())
     assert f"(see `{program} schedule plan`)" in str(missing.value)
+
+
+WEBHOOK = ('[alerts]\nenabled = true\n[[alerts.destination]]\nname = "phone"\nkind = "webhook"\nformat = "ntfy"\n'
+           'url_file = "~/.config/megalodon/alerts/phone.url"\n')
+
+
+def _settings(home, text):
+    (home / ".config/megalodon/settings.toml").write_text(text)
+
+
+def test_install_refuses_jobs_that_send_alerts_where_none_can_be_read(home, tmp_path, monkeypatch):
+    """A watch given --alert reads the settings as it starts, and stops if it cannot: installed, systemd would restart
+    it every ten seconds. Refused before a unit is written or a baseline is taken."""
+    (home / ".config/megalodon/settings.toml").unlink()
+    taken = []
+    monkeypatch.setattr(sc.subprocess, "run", lambda *a, **k: taken.append(a) or subprocess.CompletedProcess(a, 0))
+    folder, systemctl = tmp_path / "units", Systemctl()
+    with pytest.raises(sc.ScheduleError) as refused:
+        sc.install(system=True, only=["ancestry", "listeners", "respond"], directory=folder, launcher=["m"],
+                   runner=systemctl, take_baselines=True)
+    message = str(refused.value)
+    assert message.startswith(f"no alert settings at {home}/.config/megalodon/settings.toml, and these jobs send "
+                              "alerts: listeners, ancestry. First write the alert settings"), message
+    assert f"install -D -m 600 /dev/null {home}/.config/megalodon/settings.toml" in message
+    assert (systemctl.calls, taken, folder.exists()) == ([], [], False)
+
+
+@pytest.mark.parametrize("text, why", [
+    ("[alerts\n", "is not valid TOML"),
+    ("[alerts]\nenabled = true\n", "needs at least one [[alerts.destination]]"),
+    (WEBHOOK, "phone.url"),                                              # the destination's URL file is not there
+])
+def test_install_refuses_alert_settings_a_job_could_not_start_with(home, tmp_path, text, why):
+    _settings(home, text)
+    baselines(home, "persistence.json")
+    with pytest.raises(sc.ScheduleError, match="cannot be used: .*" + __import__("re").escape(why)):
+        sc.install(system=False, only=["persistence"], directory=tmp_path / "units", launcher=["m"],
+                   runner=Systemctl())
+    assert not (tmp_path / "units").exists()
+
+
+@pytest.mark.parametrize("text", ["", "[alerts]\nenabled = false\n", WEBHOOK])
+def test_alert_settings_a_job_can_start_with_are_installed(home, tmp_path, text):
+    _settings(home, text)
+    secret = home / ".config/megalodon/alerts/phone.url"
+    secret.parent.mkdir()
+    secret.write_text("https://alerts.example/topic\n")
+    secret.chmod(0o600)
+    baselines(home, "persistence.json")
+    assert sc.alerts_missing([j for j in sc.JOBS if j.name == "persistence"]) is None
+    assert sc.install(system=False, only=["persistence"], directory=tmp_path / "units", launcher=["m"],
+                      runner=Systemctl())["ok"]
+
+
+def test_jobs_that_send_no_alerts_need_no_alert_settings(home, tmp_path):
+    (home / ".config/megalodon/settings.toml").unlink()
+    baselines(home, "response-policy.toml")
+    assert sc.alerts_missing([j for j in sc.JOBS if j.name in ("respond", "ransomware")]) is None
+    assert sc.install(system=False, only=["respond"], directory=tmp_path / "units", launcher=["m"],
+                      runner=Systemctl())["ok"]
+
+
+def test_the_plan_says_what_the_alert_settings_lack_before_the_install(home, tmp_path):
+    (home / ".config/megalodon/settings.toml").unlink()
+    baselines(home, "persistence.json")
+    result = sc.plan(system=False, only=["persistence"], directory=tmp_path / "u", launcher=["/usr/bin/megalodon"])
+    assert result["alerts"] == f"no alert settings at {home}/.config/megalodon/settings.toml"
+    assert result["note"] == (
+        f"Nothing was written. First no alert settings at {home}/.config/megalodon/settings.toml; write the alert "
+        f"settings (docs/off-machine-alerts.md), or an empty file for none: install -D -m 600 /dev/null "
+        f"{home}/.config/megalodon/settings.toml. Then run `/usr/bin/megalodon schedule install --yes`.")
+    both = sc.plan(system=False, only=["persistence", "listeners"], directory=tmp_path / "u", launcher=["m"])
+    assert both["note"].startswith("Nothing was written. First take the missing baselines on a system you trust; "
+                                   "then no alert settings at "), both["note"]
+    _settings(home, "")
+    ready = sc.plan(system=False, only=["persistence"], directory=tmp_path / "u", launcher=["m"])
+    assert ready["alerts"] is None and ready["note"] == "Nothing was written. Run `m schedule install --yes` to install these."
+
+
+def test_the_cli_refuses_an_install_without_alert_settings(home, tmp_path):
+    """Live: `schedule install --yes`, as typed, with a home that has no alert settings."""
+    (home / ".config/megalodon/settings.toml").unlink()
+    baselines(home, "persistence.json")
+    result = subprocess.run([sc.sys.executable, "-m", "megalodon", "schedule", "install", "--yes", "--only",
+                             "persistence", "--unit-dir", str(tmp_path / "units")],
+                            cwd=Path(sc.__file__).resolve().parents[1], env={"PATH": "/usr/bin:/bin", "HOME": str(home)},
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 2 and "no alert settings at" in result.stderr, result.stderr
+    assert not (tmp_path / "units").exists()

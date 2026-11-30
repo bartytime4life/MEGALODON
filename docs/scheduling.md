@@ -20,10 +20,20 @@ sudo megalodon schedule remove --yes
 
 * **`plan`** shows every job: its command, how often it runs, the unit files
   it would write, any baseline it still needs, and an equivalent crontab
-  line. It writes nothing.
+  line. It writes nothing. Its `alerts` says why the jobs given `--alert`
+  could not read their alert settings, if they could not.
 * **`install --yes`** writes the units and enables them. It refuses while a
   baseline is missing. Take baselines yourself on a system you trust, or
-  pass `--take-baselines` to have it take them first. A unit file with the
+  pass `--take-baselines` to have it take them first. It also refuses, before
+  it writes or takes anything, while the jobs given `--alert` could not use
+  the alert settings in the home of the user it runs as
+  (`~/.config/megalodon/settings.toml`, `/root/…` with `sudo`): the file is
+  missing, does not parse, or names a destination whose secret file cannot be
+  read. A watch reads them as it starts and stops if it cannot, so systemd
+  would restart it every ten seconds; a timed check reads them on its first
+  finding, and fails on it. Write them as [off-machine alerts](off-machine-alerts.md)
+  says, or, for no alerts, an empty file:
+  `install -D -m 600 /dev/null ~/.config/megalodon/settings.toml`. A unit file with the
   same name that MEGALODON did not write is left alone, and the install
   stops. It starts the timers and restarts the watches that run all the
   time, so that a watch already running from an earlier install runs as its
