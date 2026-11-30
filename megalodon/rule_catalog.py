@@ -136,6 +136,13 @@ RULES: tuple[RuleDescription, ...] = (
         "Browsers with secure DNS turned on, VPN clients, some phones and smart TVs use public resolvers too.",
         ("T1071.004", "T1572"), "dns", "destination",
     ),
+    RuleDescription(
+        "SLOW_SCAN", THREAT_LAYER, "MEDIUM", "distinct_ports", "distinct destination ports", True,
+        "One source tried many distinct ports on one host, paced too slowly for the port-scan rule's window.",
+        "File-transfer data connections, service monitors and some peer-to-peer software also open many "
+        "ports between two hosts.",
+        ("T1046",), "discovery", "source",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}

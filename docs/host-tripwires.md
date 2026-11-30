@@ -154,6 +154,37 @@ ignored, whether it comes through the proxy or not. Apache's `mod_remoteip` (`Re
 `RemoteIPInternalProxy`) does the same, but has not been tried here. Without either, leave `lure-followed` out of
 [enforcement](enforcement.md)'s policy and act on the decision yourself.
 
+### Plain lures: for agents that take what they read as data
+
+```bash
+megalodon canary plant --dir /srv/decoy --manifest ~/.config/megalodon/canary.json --lure --plain-lure
+```
+
+An agent lure tells its reader what to do. Some agents are built not to listen: the ARTEX penetration-testing
+agent, for one, frames everything its tools return as data and tells its model that such text is never an
+instruction. It still records the accounts and passwords it finds, and tries them.
+
+`--plain-lure` adds `DEPLOY-HANDOVER.txt` for those: a handover note that states a service account for this host
+and a job status page of this site as plain facts, and addresses no one. The account and the page are its own,
+random like an agent lure's, and no one else knows them. Either flag works alone; `--web-readable` applies to
+whichever notes are planted.
+
+A login tried as that account, or a request for that page, is `LURE_USED` (CRITICAL), found in the same logs by the
+same commands and by the response engine. The `lure-followed` playbook decides it as it decides `LURE_FOLLOWED`; a
+policy written before plain lures needs `LURE_USED` added to that playbook's `rules`.
+
+What it tells apart is less than an agent lure does:
+
+* **A person** who found the note would use it too. `LURE_USED` says someone read a file only an intruder has
+  reason to read, and used it. It does not say who.
+* **How soon** says the rest. Within two minutes of the note being read, the summary says "an AI agent reading text
+  and acting on it, at machine speed"; later, "someone read the note and used it, a person or an AI agent".
+* An [automated campaign](automated-campaigns.md) counts it as one more attempt, and never says "an AI agent is
+  driving it" because of it.
+
+A version of MEGALODON from before plain lures reads a manifest that holds one and does not watch it: the plain
+lure's account and page are kept under names of their own, so it is never taken for an agent lure.
+
 ### How read detection works and where it is blind
 
 After planting, each file's access time is set two days before its

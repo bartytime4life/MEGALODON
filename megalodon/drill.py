@@ -5,8 +5,9 @@ machine and version, instead of assuming it does. Each check reuses
 MEGALODON's own built-in sample or self-test, and runs in a temporary folder:
 
 * **network**: the built-in demo sample (``run --source sample --demo-threat``)
-  runs through the real service into a temporary audit store. Its core and
-  threat-signal findings must fire and be recorded.
+  runs through the real service into a temporary audit store, followed by a
+  port scan paced at two new ports a second, too slow for the port-scan rule.
+  Their core and threat-signal findings must fire and be recorded.
 * **canary**: a bait file is planted, then changed, and ``check`` must report it.
 * **ransomware** (Linux): the ransomware self-test encrypts throwaway files
   under a real inotify watch.
@@ -27,6 +28,7 @@ files are never touched.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
 import sys
@@ -34,7 +36,9 @@ import tempfile
 import time
 
 SCHEMA = 'megalodon-drill-v1'
-NETWORK_RULES = ['BEACONING', 'BRUTE_FORCE', 'DATA_EXFILTRATION', 'DNS_TUNNELING', 'HOST_SWEEP', 'SYN_FLOOD']
+NETWORK_RULES = ['BEACONING', 'BRUTE_FORCE', 'DATA_EXFILTRATION', 'DNS_TUNNELING', 'HOST_SWEEP', 'SLOW_SCAN',
+                 'SYN_FLOOD']
+PACED_PORTS = 45              # ports of the paced scan, two a second: more than SLOW_SCAN's default 40
 
 
 @dataclass
@@ -52,6 +56,16 @@ class Check:
                     seconds=round(self.seconds, 2))
 
 
+def _paced_scan():
+    """A port scan at two new ports a second, already over: PORT_SCAN's five seconds never hold twenty of them."""
+    from .models import PacketEvent
+    start = datetime.now(timezone.utc) - timedelta(seconds=PACED_PORTS)
+    for index in range(PACED_PORTS):
+        yield PacketEvent(observed_at=start + timedelta(milliseconds=500 * index), src_ip='198.51.100.77',
+                          dst_ip='192.0.2.20', protocol='TCP', src_port=45000 + index, dst_port=1000 + index,
+                          tcp_flags=frozenset({'SYN'}), byte_count=60, interface='sample')
+
+
 def _network(work):
     from .capture import iter_sample
     from .config import Settings
@@ -65,10 +79,12 @@ def _network(work):
         for event in iter_sample(include_demo_threat=True):
             found.update(item.rule_id for item in service.process(event))
             count += 1
+        for event in _paced_scan():
+            found.update(item.rule_id for item in service.process(event))
     with sqlite3.connect(settings.db_path) as connection:
         stored = {row[0] for row in connection.execute('SELECT DISTINCT rule_id FROM detections')}
     missing_from_store = sorted(found - stored)
-    detail = f'{count} sample events; findings recorded in a temporary store'
+    detail = f'{count} sample events and a {PACED_PORTS}-port paced scan; findings recorded in a temporary store'
     if missing_from_store:
         detail += f'; not recorded: {", ".join(missing_from_store)}'
     return sorted(found & stored), detail

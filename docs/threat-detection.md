@@ -9,6 +9,7 @@ adds the five detections a defender most often expects from a network sensor:
 | --- | --- | --- | --- | --- |
 | `BRUTE_FORCE` | 15 connection attempts from one source to **one host's authentication service** within 60 s | HIGH | source | T1110 |
 | `HOST_SWEEP` | one source contacts 24 distinct **internal** hosts within 15 s | MEDIUM | source | T1018, T1046 |
+| `SLOW_SCAN` | one source tries 40 distinct ports on **one host** within 1800 s, too slowly for the core `PORT_SCAN` rule | MEDIUM | source | T1046 |
 | `DATA_EXFILTRATION` | an internal host sends ≥ 100 MiB of reported bytes to **one public address** within 300 s | HIGH | destination | T1041, T1048 |
 | `BEACONING` | 8 consecutive connection starts from an internal host to one public `address:port` at a near-constant interval (≤ 10 % deviation from the median, 5 s – 3600 s) | MEDIUM | destination | T1071, T1573 |
 | `DECOY_TOUCH` | anything contacts a configured **decoy port** or **unassigned decoy address** | CRITICAL | source | T1046, T1018 |
@@ -28,6 +29,7 @@ Findings view shows next to the finding:
 
 * `BRUTE_FORCE` — reconnecting clients, health checks, configuration-management runs.
 * `HOST_SWEEP` — inventory scanners, backup agents, printer/NAS discovery.
+* `SLOW_SCAN` — file-transfer data connections (FTP), service monitors, some peer-to-peer and game software.
 * `DATA_EXFILTRATION` — cloud backup, file sync, video calls, large uploads.
 * `BEACONING` — update checks, telemetry, keep-alives, monitoring agents.
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
@@ -48,6 +50,10 @@ Findings view shows next to the finding:
   **Public** means globally routable unicast.
 * `HOST_SWEEP` counts TCP connection attempts, ICMP/ICMPv6 and UDP. UDP to
   service-discovery ports (DNS, DHCP, NTP, NetBIOS, SSDP, mDNS, LLMNR) is exempt.
+* `SLOW_SCAN` counts what `PORT_SCAN` counts (TCP to a port without `ACK` or
+  `RST`: SYN, FIN, Xmas and flagless probes), but for each pair of hosts and
+  over `slow_scan_window_seconds`. A port tried again counts once. See
+  [slow port scans](#slow-port-scans).
 * `DATA_EXFILTRATION` counts only bytes whose **source** is internal and whose
   destination is public (upload direction), in exact one-second buckets.
 * `BEACONING` collapses connection starts that arrive less than
@@ -82,6 +88,51 @@ capture sees: put the sensor where the traffic to them flows.
 
 For host-side tripwires (bait files) and authentication-log review, see
 [host tripwires and login review](host-tripwires.md).
+
+## Slow port scans
+
+`PORT_SCAN` reports 20 distinct ports from one source within 5 seconds: four
+new ports a second, or faster. A scanner told to go slower never fills that
+window, however many ports it tries in the end. Scanners make that easy
+(`nmap -T2`, `--max-rate`, `--scan-delay`), and tools that drive them set it
+for you: the ARTEX penetration-testing agent gives its scanners a rate from
+its noise profile, `nmap -T2 --max-rate 2 --max-retries 2` when `quiet`, 5
+packets a second when `balanced` and 20 when `aggressive`.
+
+`SLOW_SCAN` keeps, for each pair of hosts, when each port was last tried, and
+reports when 40 distinct ports were tried on one host within 30 minutes:
+
+| Pace of one source against one host | Reported by |
+| --- | --- |
+| 20 new ports a second (ARTEX `aggressive`, and an unpaced scan) | `PORT_SCAN` |
+| 5 new ports a second (ARTEX `balanced`, against a host that answers) | `PORT_SCAN` |
+| 5 packets a second, each port tried three times (`balanced` against a host that drops them) | `SLOW_SCAN` |
+| 2 new ports a second (ARTEX `quiet`) | `SLOW_SCAN` |
+| One new port every 45 seconds | `SLOW_SCAN` |
+| Slower than that | neither, at the default window |
+
+One scan is reported by one rule. `SLOW_SCAN` stays silent while the ports it
+counts hold a burst that `PORT_SCAN` reports (`port_scan_distinct_ports`
+within `port_scan_window_seconds`, as configured for the core rule), so a fast
+scan is not reported again when its source later connects to a port it found.
+No pace falls between the two: `tests/test_slow_scan.py` checks every pace
+from 0.5 to 10 new ports a second.
+
+Limits:
+
+* **Slower still.** Raise `slow_scan_window_seconds` (up to a day) for a
+  scanner that waits minutes between probes (`nmap -T0` waits five). A pair of
+  hosts that has been quiet is the first to be forgotten when
+  `max_tracked_keys` is reached.
+* **One host.** It counts ports on one host. One port tried slowly across many
+  hosts is not seen: `HOST_SWEEP` needs 24 hosts within 15 s.
+* **One port.** Many requests to one port, as a web scanner makes to 443, are
+  one port. That needs the web server's own log.
+* **One source.** A scan shared among several addresses is counted for each
+  on its own.
+* **Look-alikes.** FTP opens a new port for every transfer and listing, and
+  some monitoring, peer-to-peer and game software tries many ports on one
+  host. Allow-list the address of a scanner or monitor you run yourself.
 
 ## DNS domain names (opt-in)
 
@@ -325,8 +376,9 @@ or list the resolvers you accept.
 The layer uses the same staged `prepare → commit / rollback` protocol as the core
 detector. If the event's audit bundle does not commit, an undo journal restores
 every window, byte total and cooldown exactly. Each key holds at most its own
-threshold of entries (e.g. 15 attempt timestamps, 24 hosts, ≤ window-seconds
-byte buckets), and one LRU (`max_tracked_keys`, default 8192) caps all keys.
+threshold of entries (e.g. 15 attempt timestamps, 24 hosts, 40 ports, ≤
+window-seconds byte buckets), and one LRU (`max_tracked_keys`, default 8192)
+caps all keys.
 
 ## Response planning
 
@@ -346,6 +398,8 @@ brute_force_window_seconds = 60
 brute_force_attempts = 15
 host_sweep_window_seconds = 15
 host_sweep_distinct_hosts = 24
+slow_scan_window_seconds = 1800      # 60 to 86400
+slow_scan_distinct_ports = 40
 exfiltration_window_seconds = 300
 exfiltration_threshold_mib = 100
 beacon_min_intervals = 8
@@ -410,6 +464,8 @@ megalodon run --source sample --demo-threat
 The synthetic demo now also produces a brute-force burst, an internal host
 sweep, an upload large enough for `DATA_EXFILTRATION` and a regular beacon.
 `megalodon detectors` prints the threat-signal registry document.
+[`megalodon drill`](self-test-drill.md) adds a port scan paced at two new
+ports a second, which `SLOW_SCAN` must report and `PORT_SCAN` must not.
 
 ## Boundaries
 

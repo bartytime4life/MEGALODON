@@ -610,20 +610,30 @@ LURE_MEANING = ('Something read a note planted for automated agents (an agent lu
                 'for the page it names, '
                 'which no one else knows: the clearest sign MEGALODON has of an AI agent at work. '
                 '`megalodon timeline show` says how soon after the note was read.')
+LURE_USED_MEANING = ('Someone read a bait note that states an account and a page as plain facts (a plain lure) and '
+                     'tried the account or asked for the page, which no one else knows: whoever it is has read '
+                     'files on this machine or its site. A person would use the note too; `megalodon timeline show` '
+                     'says how soon after it was read, and within two minutes means an AI agent.')
+LURE_USED_TOO = ' It also used the account or the page a plain lure states: it has read files here.'
 AI_CAMPAIGN_MEANING = ('An AI-driven attack: one address tried many different kinds of attack within minutes, and it '
                        'followed a note planted for automated agents, trying the account or the page it names. '
                        '`megalodon timeline show` lists each attempt, in order.')
 # What an incident is, listed before the findings it was made of, so the six shown never cut it off.
-LEAD_RULES = ('AUTOMATED_CAMPAIGN', 'LURE_FOLLOWED')
+LEAD_RULES = ('AUTOMATED_CAMPAIGN', 'LURE_FOLLOWED', 'LURE_USED')
 
 
 def _incident_meaning(rules):
     """What an incident means in plain words, when its findings say more than their rule names do."""
-    campaign, lured = 'AUTOMATED_CAMPAIGN' in rules, 'LURE_FOLLOWED' in rules
-    if not (campaign or lured):
+    campaign, lured, used = 'AUTOMATED_CAMPAIGN' in rules, 'LURE_FOLLOWED' in rules, 'LURE_USED' in rules
+    if not (campaign or lured or used):
         return None
     from .login_watch import RULES as LOGIN_RULES
-    meaning = AI_CAMPAIGN_MEANING if campaign and lured else CAMPAIGN_MEANING if campaign else LURE_MEANING
+    # A plain lure says less than an agent lure, since a person would use it too: it says what the incident is only
+    # when neither of the others does.
+    meaning = (AI_CAMPAIGN_MEANING if campaign and lured else CAMPAIGN_MEANING if campaign
+               else LURE_MEANING if lured else LURE_USED_MEANING)
+    if used and (campaign or lured):
+        meaning += LURE_USED_TOO
     return meaning + (LOGIN_IN_CAMPAIGN if any(r in LOGIN_RULES for r in rules) else '')
 
 

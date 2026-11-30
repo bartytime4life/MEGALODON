@@ -30,6 +30,10 @@ brute_force_window_seconds = 60
 brute_force_attempts = 15
 host_sweep_window_seconds = 15
 host_sweep_distinct_hosts = 24
+# SLOW_SCAN: distinct ports one source tries on one host, counted over a long
+# window, for scans paced below the core port_scan rule (60 to 86400 seconds).
+slow_scan_window_seconds = 1800
+slow_scan_distinct_ports = 40
 exfiltration_window_seconds = 300
 exfiltration_threshold_mib = 100
 beacon_min_intervals = 8

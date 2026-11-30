@@ -69,7 +69,9 @@ The report reads saved results and local setup status. It runs no watch checks o
   them. An incident that is an [automated campaign](automated-campaigns.md), a
   followed [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work),
   or both ("An AI-driven attack") is listed with those first and says what it
-  means in plain words.
+  means in plain words. So is one where a
+  [plain lure](host-tripwires.md#plain-lures-for-agents-that-take-what-they-read-as-data)
+  was used, which a person would use too.
 * **The setup**: which scheduled jobs are installed, which still need a
   baseline, the alert settings, the response and enforcement policies, and
   the heartbeat. Each is read by the module that uses it, so a policy that

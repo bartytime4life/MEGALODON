@@ -21,6 +21,10 @@ address is among the attempts, the campaign is CRITICAL and its summary ends "It
 is driving it." That is evidence, not pace alone: the address read a note written for automated agents and acted on
 it. A campaign already raised, HIGH or CRITICAL, is raised again once it follows a lure.
 
+A used [plain lure](host-tripwires.md#plain-lures-for-agents-that-take-what-they-read-as-data) (`LURE_USED`) is
+counted as an attempt like any other, seen by the login records or the web log. It states its account and page as
+facts, which a person would use too, so it does not make a campaign say an AI agent is driving it.
+
 Attempts are placed by when they happened, not when a pass read them, so findings read late, or across several
 passes, are counted the same. Every window that holds a new attempt is looked at, not only the latest: a backlog
 read at once can hold a campaign that ended before its newest finding. When several qualify, the most severe is
@@ -68,8 +72,8 @@ The default `automated-campaign` playbook would collect evidence, block the addr
 As with every playbook, the response engine only records this. [Enforcement](enforcement.md) carries it out only if
 you list `automated-campaign` in its policy, and every block can be undone with `megalodon enforce undo ID`.
 
-Port scans, host sweeps, beaconing and generated domain names are always MEDIUM, so on their own they are alerted
-and not acted on. Many of them from one address, of several kinds, within minutes, are a campaign, and that is HIGH.
+Port scans, fast or [slow](threat-detection.md#slow-port-scans), host sweeps, beaconing and generated domain names
+are always MEDIUM, so on their own they are alerted and not acted on. Many of them from one address, of several kinds, within minutes, are a campaign, and that is HIGH.
 
 A campaign finding is not a second, independent source. It is made from the findings it counts, so it never
 corroborates a playbook that waits for one (`require_corroboration`).

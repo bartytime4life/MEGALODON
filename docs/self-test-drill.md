@@ -21,7 +21,7 @@ timer.
 
 | Check | Exercises | Must report |
 | --- | --- | --- |
-| network | The built-in demo sample (`run --source sample --demo-threat`) through the real service into a temporary audit store | `SYN_FLOOD`, `DNS_TUNNELING`, `BRUTE_FORCE`, `HOST_SWEEP`, `DATA_EXFILTRATION`, `BEACONING`, each also recorded in the store |
+| network | The built-in demo sample (`run --source sample --demo-threat`) through the real service into a temporary audit store, then a port scan paced at two new ports a second, too slow for `PORT_SCAN` | `SYN_FLOOD`, `DNS_TUNNELING`, `BRUTE_FORCE`, `HOST_SWEEP`, `DATA_EXFILTRATION`, `BEACONING`, `SLOW_SCAN`, each also recorded in the store |
 | canary | Plants one bait file in a temporary folder, changes it, then runs `check` | `CANARY_MODIFIED` |
 | ransomware | The ransomware self-test: throwaway files encrypted under a live inotify watch (Linux) | `RANSOMWARE_ENCRYPTION`, `RANSOM_NOTE` |
 | persistence | Baselines a throwaway folder tree, then adds a comment-only cron file and a comment line in a profile | `cron`, `shell_startup` changes |

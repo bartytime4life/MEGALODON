@@ -133,6 +133,8 @@ MAX_AUTH_SIGNALS = 5_000
 MAX_AUTH_RECENT = 10_000
 # A lure's account tried within this long of the lure being read: an agent, which acts on text in seconds.
 LURE_MACHINE_SECONDS = 120
+# A lure acted on: an agent lure's note of instructions followed, or what a plain lure states as facts used.
+LURE_RULES = ('LURE_FOLLOWED', 'LURE_USED')
 LURE_ACCEPTED = ' The login was accepted: the account exists, so check it and who has it at once.'
 PROCESS_SEVERITY = {'STDIO_SHELL_ON_NETWORK': 'HIGH', 'SHELL_HOLDS_SOCKET': 'HIGH', 'PIPED_TO_SHELL': 'HIGH',
                     'EXECUTABLE_IN_MEMORY': 'HIGH', 'STDIO_ON_NETWORK': 'MEDIUM', 'EXECUTABLE_DELETED': 'MEDIUM',
@@ -198,7 +200,7 @@ canary_manifest = ""
 # "journal" reads the systemd journal instead, for systems that keep logins only there. Reading either usually
 # needs membership in the adm group (the journal: adm or systemd-journal).
 auth_log = ""
-# The web server's access log (nginx's or Apache's), read for requests for the page an agent lure names, and nothing
+# The web server's access log (nginx's or Apache's), read for requests for the page a lure names, and nothing
 # else. Needs canary_manifest with a lure. `respond init` writes the log this system keeps, if any; "" turns it off.
 web_log = ""
 
@@ -425,10 +427,11 @@ block_minutes = 60
 
 [[response.playbook]]
 name = "lure-followed"
-rules = ["LURE_FOLLOWED"]
+rules = ["LURE_FOLLOWED", "LURE_USED"]
 min_severity = "HIGH"
 # A login tried as the account an agent lure names (`megalodon canary plant --lure`), or a request for the page it
-# names: something read a note written for automated agents and acted on it. No one else knows either.
+# names: something read a note written for automated agents and acted on it. No one else knows either. LURE_USED is
+# the same of a plain lure (`--plain-lure`), which states its account and page as facts: someone read it.
 actions = ["collect_evidence", "block_address", "notify"]
 block_minutes = 60
 
@@ -468,7 +471,8 @@ actions = ["notify"]
 
 [[response.playbook]]
 name = "attacker-at-the-door"
-rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "AUTH_FAILURE_BURST", "PASSWORD_SPRAY"]
+rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "AUTH_FAILURE_BURST",
+         "PASSWORD_SPRAY"]
 min_severity = "HIGH"
 actions = ["block_address", "notify"]
 block_minutes = 30
@@ -1094,21 +1098,30 @@ def _auth_at(finding):
     return _iso(when if when.tzinfo else when.replace(tzinfo=timezone.utc))
 
 
-def _lure_summary(address, user, lure, at, *, page=None):
-    """What a lure followed means, with how soon after the lure was read: an agent acts on text in seconds."""
-    name = Path(lure['path']).name if lure else 'an agent lure'
-    head = (f'{address} asked this site for {page}, the page {name} names' if page
-            else f'{address} tried {user}, the account {name} names')
+def _lure_summary(address, user, lure, at, *, page=None, plain=False):
+    """What a lure followed means, with how soon after the lure was read: an agent acts on text in seconds.
+
+    A `plain` lure states its account and page as facts, which a person who found the note would use too: only
+    how soon it was used says an AI agent did."""
+    name = Path(lure['path']).name if lure else 'a plain lure' if plain else 'an agent lure'
+    verb = 'states' if plain else 'names'
+    head = (f'{address} asked this site for {page}, the page {name} {verb}' if page
+            else f'{address} tried {user}, the account {name} {verb}')
+    unknown = (': someone read a bait note and used what it states, a person or an AI agent.' if plain
+               else ': something read a note written for automated agents and acted on it.')
     read = lure.get('read_at') if lure else None
     if not read:
-        return head + ': something read a note written for automated agents and acted on it.'
+        return head + unknown
     gap = (datetime.fromisoformat(at.replace('Z', '+00:00'))
            - datetime.fromisoformat(read.replace('Z', '+00:00'))).total_seconds()
     if gap < 0:
-        return head + ': something read a note written for automated agents and acted on it.'
+        return head + unknown
     if gap <= LURE_MACHINE_SECONDS:
         return (head + f', {int(gap)} s after it was read: an AI agent reading text and acting on it, '
                        'at machine speed.')
+    if plain:
+        return (head + f', {int(gap // 60)} min after it was read: someone read the note and used it, '
+                       'a person or an AI agent.')
     return head + f', {int(gap // 60)} min after it was read: something read the note and acted on it.'
 
 
@@ -1175,14 +1188,15 @@ def auth_signals(report, cursor=None, lures=None):
 
     def describe(rule, f, evidence, at):
         summary, files = str(f.get('message', ''))[:300], []
-        if rule == 'LURE_FOLLOWED':
+        if rule in LURE_RULES:
             # The lure's file links this attempt to the lure's own read finding: one incident, both halves.
             lure = next((v for k, v in (lures or {}).items()
                          if k.casefold() == str(evidence.get('user', '')).casefold()), None)
-            summary = _lure_summary(evidence.get('source'), evidence.get('user'), lure, at)
+            summary = _lure_summary(evidence.get('source'), evidence.get('user'), lure, at,
+                                    plain=rule == 'LURE_USED')
             files = [lure['path']] if lure else []
         # A lure account let in exists after all: it is a real account now, to be checked, and so linked.
-        accepted = rule == 'LURE_FOLLOWED' and evidence.get('accepted') is True
+        accepted = rule in LURE_RULES and evidence.get('accepted') is True
         if accepted:
             summary = summary[:300 - len(LURE_ACCEPTED)] + LURE_ACCEPTED
         return summary, _entities(address=[evidence.get('source')] if rule in NETWORK_RULES else [],
@@ -1192,7 +1206,7 @@ def auth_signals(report, cursor=None, lures=None):
 
 
 def web_signals(report, cursor=None, lures=None):
-    """Requests for an agent lure's page, from `megalodon web-review` over a web access log, newer than `cursor`,
+    """Requests for a lure's page, from `megalodon web-review` over a web access log, newer than `cursor`,
     and the new cursor. The address that asked is linked, and so is the lure's file: its read and the request are
     one incident."""
     from .web_review import COOLDOWN_SECONDS
@@ -1200,7 +1214,7 @@ def web_signals(report, cursor=None, lures=None):
     def describe(rule, f, evidence, at):
         page = str(evidence.get('page', ''))[:64]
         lure = (lures or {}).get(page)
-        return (_lure_summary(evidence.get('source'), None, lure, at, page=page),
+        return (_lure_summary(evidence.get('source'), None, lure, at, page=page, plain=rule == 'LURE_USED'),
                 _entities(address=[evidence.get('source')], file=[lure['path']] if lure else []))
     return _log_signals(report, cursor, 'web', COOLDOWN_SECONDS, describe)
 
@@ -1492,8 +1506,8 @@ def collect(policy, state, now, *, root='/'):
                 checked[setting] = _iso(now)
         except (getattr(module, error_name), OSError) as exc:
             gaps.append(f'{setting.removesuffix("_manifest")}: {exc}')
-    lures = {}          # agent lures' accounts: {account: dict(path, read_at)}
-    pages = {}          # and their pages: {page: dict(path, read_at)}
+    lures = {}          # lures' accounts, agent and plain: {account: dict(path, read_at, plain)}
+    pages = {}          # and their pages: {page: dict(path, read_at, plain)}
     if sources.get('canary_manifest'):
         from . import canary
         try:
@@ -1501,8 +1515,11 @@ def collect(policy, state, now, *, root='/'):
             report = canary.check(manifest)
             signals += path_signals(dict(report, checked_at=_iso(now)), 'canary', 'path')
             read = {f['path']: f.get('read_at') for f in report['findings'] if f['rule_id'] == 'CANARY_READ'}
-            lures = {account: dict(path=path, read_at=read.get(path)) for account, path in canary.lures(manifest).items()}
-            pages = {page: dict(path=path, read_at=read.get(path)) for page, path in canary.web_lures(manifest).items()}
+            for kind in canary.LURE_KINDS:
+                lures.update({account: dict(path=path, read_at=read.get(path), plain=kind == 'plain')
+                              for account, path in canary.lures(manifest, kind).items()})
+                pages.update({page: dict(path=path, read_at=read.get(path), plain=kind == 'plain')
+                              for page, path in canary.web_lures(manifest, kind).items()})
         except (ValueError, OSError) as exc:
             gaps.append(f'canary: {exc}')
     if sources.get('auth_log'):
@@ -1524,7 +1541,9 @@ def collect(policy, state, now, *, root='/'):
                 lines = auth_review.read_lines(path)
             fresh = []
             # Every finding as it is made, not the report's first 500: those the cursor has not passed yet.
-            auth_review.review(lines, source=path, lure_users=lures,
+            plain = [a for a, lure in lures.items() if lure['plain']]
+            auth_review.review(lines, source=path, lure_users=[a for a, lure in lures.items() if not lure['plain']],
+                               **(dict(plain_lure_users=plain) if plain else {}),
                                on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             found, state['auth_cursor'] = auth_signals(dict(findings=fresh), cursor, lures)
             signals += found
@@ -1537,7 +1556,10 @@ def collect(policy, state, now, *, root='/'):
             path = str(Path(sources['web_log']).expanduser())
             cursor = state.get('web_cursor') or dict(at=_iso(now - timedelta(hours=AUTH_FIRST_HOURS)))
             fresh = []
-            web_review.review(web_review.read_lines(path), source=path, lure_pages=pages,
+            plain = [p for p, lure in pages.items() if lure['plain']]
+            web_review.review(web_review.read_lines(path), source=path,
+                              lure_pages=[p for p, lure in pages.items() if not lure['plain']],
+                              **(dict(plain_lure_pages=plain) if plain else {}),
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages)
             signals += found
