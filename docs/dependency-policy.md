@@ -247,23 +247,35 @@ imports/variables, redefinitions, shadowed imports), not pycodestyle/style
 rules, since the existing source uses a deliberately dense, semicolon/inline-
 colon style that style rules would flag wholesale without indicating a defect.
 
-`tests/*` additionally ignores F401 and F811 via
-`[tool.ruff.lint.per-file-ignores]`. The test suite has an established
-convention of importing pytest fixtures across test modules (`from test_x
-import some_fixture`) so they can be reused as parameter names; pyflakes does
-not understand pytest's fixture-injection semantics and, depending on how a
-fixture's uses are arranged across a file's functions, reports the
-cross-module import as either F811 (a later same-named parameter treated as a
-redefinition) or F401 ("unused") even when the fixture is plainly requested by
-name elsewhere in the file. Trusting F401 as always-safe to autofix here was
+Exactly the test files that need it additionally ignore F401 and F811 via
+named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
+blanket. The test suite has an established convention of importing pytest
+fixtures across test modules (`from test_x import some_fixture`) so they can
+be reused as parameter names; pyflakes does not understand pytest's
+fixture-injection semantics and, depending on how a fixture's uses are
+arranged across a file's functions, reports the cross-module import as either
+F811 (a later same-named parameter treated as a redefinition) or F401
+("unused") even when the fixture is plainly requested by name elsewhere in
+the file. Trusting F401 as always-safe to autofix across all of `tests/` was
 tried first and was wrong: `ruff --fix` removed several imports that were
 still genuinely in use, breaking 9 test files with "fixture not found"
 collection errors that ruff itself cannot see — only a full `pytest` run
 surfaces them, since ruff has no model of pytest's fixture resolution. Those
-breaks were caught and reverted before this gate shipped. F841 (unused local
-variable) is unrelated to this import-reuse idiom and stays enforced in
-`tests/`; every finding present when this gate was wired up was a genuine
-dead local variable, verified by hand, and fixed rather than ignored.
+breaks were caught and reverted before this gate shipped; a blanket
+`tests/*` ignore was kept as the interim scope.
+
+A later pass narrowed that blanket to the 32 files `ruff check --isolated
+--select F401,F811 tests` actually flags (`--isolated` bypasses the ignore
+list itself to find the true count), fixed the two genuine dead imports that
+turned up in a 33rd file with no real fixture-reuse exposure, and added
+`tests/test_repository_hygiene.py::test_ruff_fixture_ignore_list_is_precise_and_sorted`
+to keep the listed file set sorted and existing. That test cannot detect a
+*new* file adopting the fixture-import pattern without being added to the
+list — re-run the `--isolated` command by hand after adding such a file.
+F841 (unused local variable) is unrelated to this import-reuse idiom and
+stays enforced everywhere in `tests/`, including the listed files; every
+finding present when this gate was wired up was a genuine dead local
+variable, verified by hand, and fixed rather than ignored.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency
