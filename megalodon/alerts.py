@@ -24,7 +24,6 @@ import ipaddress
 import json
 import logging
 import os
-import pwd
 import re
 import socket
 import stat
@@ -360,6 +359,7 @@ def desktop_target(destination, euid=None):
         info = None
     if info is None or not stat.S_ISREG(info.st_mode) or not os.access(NOTIFY_SEND, os.X_OK):
         raise AlertConfigError(f'alert destination {name}: desktop alerts need {NOTIFY_SEND} (package libnotify-bin)')
+    import pwd      # POSIX only: imported here, past the Linux check, so the module still imports on Windows
     euid = os.geteuid() if euid is None else euid
     if euid == 0:
         if not destination.user:

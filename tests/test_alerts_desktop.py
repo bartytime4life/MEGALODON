@@ -5,13 +5,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 import os
-import pwd
 import socket
 import stat
 import subprocess
 import tempfile
 
 import pytest
+
+pwd = pytest.importorskip("pwd", reason="desktop alerts are Linux only")
 
 from megalodon import alerts
 from megalodon.alerts import (AlertConfigError, AlertDestination, AlertSettings, Channel, DesktopHelperFailed,
