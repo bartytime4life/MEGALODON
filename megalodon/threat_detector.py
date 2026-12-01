@@ -37,7 +37,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import ipaddress
-from typing import Any
+from typing import Any, ClassVar
 
 from . import domain_signals, public_resolvers
 from .models import DetectionResult, PacketEvent
@@ -899,7 +899,7 @@ class ThreatDetector:
             evidence,
         )
 
-    _DNS_METHODS = {"dns": "plain DNS", "dot": "DNS over TLS", "doq": "DNS over QUIC",
+    _DNS_METHODS: ClassVar[dict] = {"dns": "plain DNS", "dot": "DNS over TLS", "doq": "DNS over QUIC",
                     "doh": "DNS over HTTPS"}
 
     def _dns_bypass(self, event, src, dst, now, journal, touched):
@@ -1160,7 +1160,7 @@ class ThreatDetector:
             suppressed_reason=suppressed,
         )
 
-    _STATE_MAPS = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
+    _STATE_MAPS: ClassVar[dict] = {"brute": "brute", "sweep": "sweep", "slow": "slow", "exfil": "exfil", "beacon": "beacon",
                    "churn": "churn", "arp": "arp", "nd": "nd"}
 
     def _touch(self, item: tuple[str, Any]) -> None:

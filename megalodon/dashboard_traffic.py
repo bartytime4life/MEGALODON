@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 import sqlite3
+from typing import ClassVar
 
 from . import __version__
 from .storage import DashboardStore, StorageSchemaError
@@ -176,7 +177,7 @@ def unavailable() -> dict:
 class TrafficDashboardStore(DashboardStore):
     """The new HUD projection adds only named metadata columns to the base reader."""
 
-    _AUTHORIZED_READS = {
+    _AUTHORIZED_READS: ClassVar[dict] = {
         **DashboardStore._AUTHORIZED_READS,
         "events": frozenset({"", *EVENT_COLUMNS}),
         "detections": frozenset({"", *DashboardStore.EVENT_FIELDS, *FINDING_COLUMNS}),

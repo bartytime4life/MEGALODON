@@ -65,7 +65,19 @@ target-version = "py311"
 # on this codebase's style on inspection, and the remainder are style
 # preferences, not defects — see the blanket-select noise levels and the
 # B023/B008 false-positive findings recorded in docs/dependency-policy.md.
-select = ["F", "B905", "B904"]
+#
+# RUF012 (mutable-class-default, ruff-specific): a mutable literal (list,
+# dict, set) as a class-body attribute default is the dataclass-field
+# analog of the classic "mutable default argument" bug — shared across
+# every instance unless the class is careful to reassign it. Every current
+# site turned out to already be safe in practice (a non-dataclass read-only
+# lookup-table constant, or a test double's accumulator that is always
+# freshly reassigned by a fixture before use, never mutated in place) and
+# was annotated `typing.ClassVar[...]` rather than restructured — a
+# type-only change with no runtime behavior difference — to make that
+# intent explicit and keep the rule useful for catching a real one later.
+# See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules
