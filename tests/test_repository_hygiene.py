@@ -171,7 +171,7 @@ def test_ci_constraints_are_exact_and_the_drift_lane_stays_separate():
         "iniconfig==2.3.1",
         "jsonschema==4.26.0",
         "jsonschema-specifications==2025.9.1",
-        "packaging==26.3",
+        "packaging==26.4",
         "pluggy==1.7.0",
         "pygments==2.21.0",
         "pyproject-hooks==1.3.3",
