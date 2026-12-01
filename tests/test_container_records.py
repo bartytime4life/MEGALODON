@@ -95,3 +95,29 @@ def test_an_escape_from_a_container_started_after_the_watch_names_it(host):  # n
     write_record(host, APT, cid, name="/scanner", image="greenbone/openvas:stable")
     w.handle(record("/usr/bin/cat"))
     assert "(scanner, greenbone/openvas:stable)" in found[0]["detail"]
+
+
+def test_two_daemons_containers_of_the_same_name_stay_apart(root, tmp_path):  # noqa: F811
+    """Docker names are unique within one daemon only: another daemon's `web`, named from its record, is its own
+    container, reported and judged, not merged into the API's `web`."""
+    other = "e" * 64
+    manifest = tmp_path / "m.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    process(root, 700, exe="/usr/sbin/nginx", seccomp="0", **in_container(other, 70))
+    write_record(root, APT, other, name="/web", image="nginx:other")
+    report = cw.check(manifest, api=API)
+    assert report["added"] == [f"docker:web@{other[:12]}"]
+    assert ("CONTAINER_UNCONFINED", f"container:docker:web@{other[:12]}:seccomp_off") in \
+        [(f["rule_id"], f["subject"]) for f in report["findings"]]
+    rows = {r["container"]: r["image"] for r in cw.baseline(tmp_path / "m2.json", root=str(root), api=API)["containers"]}
+    assert rows == {"docker:web": "nginx:1.27", f"docker:web@{other[:12]}": "nginx:other"}
+
+
+def test_two_records_of_the_same_name_both_keep_their_ids(root, tmp_path):  # noqa: F811
+    one, two = "1" * 64, "2" * 64
+    for pid, ident in ((710, one), (711, two)):
+        process(root, pid, exe="/usr/bin/app", **in_container(ident, pid))
+        write_record(root, APT if ident == one else SNAP, ident, name="/app", image=f"app:{ident[0]}")
+    rows = listed(root, tmp_path / "m.json")
+    assert {k: v for k, v in rows.items() if k.startswith("docker:app")} == {
+        f"docker:app@{one[:12]}": "app:1", f"docker:app@{two[:12]}": "app:2"}

@@ -82,8 +82,11 @@ socket does not list is named from Docker's own record of it,
 installs run side by side: they share the socket path `/run/docker.sock`, which
 only one of them answers, so the other's containers are unknown to `docker ps`
 and to that request. The record is read only, as a regular file (not a link),
-up to 1 MiB, and only when it names the same container. Otherwise containers are
-named by their ID. Nothing is started, stopped, entered or changed.
+up to 1 MiB, and only when it names the same container. Names are unique within
+one daemon only: where two containers share a name, the one the API listed keeps
+it, and each other one is keyed `name@<id>`, so the two are never merged and each
+is judged. Otherwise containers are named by their ID. Nothing is started,
+stopped, entered or changed.
 
 Naming a container that was named by its ID before changes its key: a baseline
 taken before reports it as gone, and as added under its name. Run

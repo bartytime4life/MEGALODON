@@ -436,6 +436,7 @@ def snapshot(*, root='/', api=None, settle=None):
     everything = (1 << (last + 1)) - 1
     devices = _host_paths(mounts(_text(host / 'mountinfo')))
     names = _names(root, api)
+    listed = set(names)         # named by a runtime's API: unique within that daemon; the others, from records
     containers, escaped, hidden = {}, [], 0
     try:
         pids = sorted((int(p.name) for p in proc.iterdir() if p.name.isdigit()))[:MAX_PROCESSES]
@@ -464,9 +465,9 @@ def snapshot(*, root='/', api=None, settle=None):
         except ValueError:
             caps = 0
         name, image = name_of(names, root, ident) if runtime == 'docker' else names.get(ident, ('', ''))
-        key = f"{runtime}:{name or ident[:12]}"
-        entry = containers.setdefault(key, dict(runtime=runtime, id=ident, name=name, image=image, risks=set(),
-                                                processes=[]))
+        # One entry per container, by its id: names are chosen once every container is known (below).
+        entry = containers.setdefault((runtime, ident), dict(runtime=runtime, id=ident, name=name, image=image,
+                                                             risks=set(), processes=[]))
         if len(entry['processes']) < 5:
             entry['processes'].append(dict(pid=pid, start=_start(here), program=exe or comm))
         risks = entry['risks']
@@ -495,6 +496,7 @@ def snapshot(*, root='/', api=None, settle=None):
         (settle or (lambda: time.sleep(SETTLE_SECONDS)))()
         escaped = [e for e in escaped if _start(proc / str(e['pid'])) == e['start']
                    and _link(proc / str(e['pid']) / 'ns/mnt') == host_ns['mnt']]
+    containers = _keyed(containers, listed)
     for entry in containers.values():
         if 'privileged' in entry['risks']:
             entry['risks'] = {r for r in entry['risks'] if not r.startswith('cap:') and r != 'seccomp_off'}
@@ -502,6 +504,28 @@ def snapshot(*, root='/', api=None, settle=None):
     members, primary = _group_members(root)
     return dict(containers=containers, escaped=escaped, hooks=hooks(root), api_listeners=_api_listeners(root),
                 open_sockets=_open_sockets(root), groups=members, primary_groups=primary, gaps=gaps)
+
+
+def _keyed(containers, listed):
+    """{'runtime:name': entry} from {(runtime, id): entry}. Names are unique within one daemon only, and two Docker
+    installs can run side by side: where containers of this pass share a name, the one its runtime's API listed
+    keeps the name alone and each other one keeps its id as well (`name@id`), so two are never merged and each is
+    judged. A container with no name is keyed by its id."""
+    sharing = {}
+    for (runtime, ident), entry in containers.items():
+        if entry['name']:
+            sharing.setdefault((runtime, entry['name']), []).append(ident)
+    keyed = {}
+    for (runtime, ident), entry in sorted(containers.items()):
+        name = entry['name']
+        if not name:
+            keyed[f'{runtime}:{ident[:12]}'] = entry
+            continue
+        group = sharing[(runtime, name)]
+        named_by_api = [i for i in group if i in listed]
+        alone = len(group) == 1 or (len(named_by_api) == 1 and named_by_api[0] == ident)
+        keyed[f'{runtime}:{name}' if alone else f'{runtime}:{name}@{ident[:12]}'] = entry
+    return keyed
 
 
 # ------------------------------------------------------------------ baseline and check
