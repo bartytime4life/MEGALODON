@@ -42,6 +42,12 @@ MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_PROCESSES = 65536
 MAX_READ = 1024 * 1024
 MAX_API_BYTES = 4 * 1024 * 1024
+# Where Docker keeps each container's own record, per install. Two installs can run side by side (Docker from the
+# distribution and from a snap), and one socket path serves only one of them: a container of the other, or of a
+# daemon no longer reachable, is still named from its record.
+DOCKER_RECORDS = ('var/lib/docker/containers', 'var/snap/docker/common/var-lib-docker/containers')
+MAX_RECORD_BYTES = 1024 * 1024
+MAX_RECORDS_KEPT = 4096
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 
 # Control-group paths name the container: docker-<id>.scope, /docker/<id>, libpod-<id>.scope, kubepods/.../<id>.
@@ -275,6 +281,55 @@ def _names(root, api):
     return found
 
 
+def _record(root, ident):
+    """(name, image) from Docker's own record of a running container (config.v2.json), for one the API did not
+    list; None when no install holds a readable record for it. Read only: a regular file, not a link, bounded,
+    and only when it names the same container."""
+    if not re.fullmatch(r'[0-9a-f]{64}', ident or ''):
+        return None
+    for folder in DOCKER_RECORDS:
+        try:
+            fd = os.open(Path(root, folder, ident, 'config.v2.json'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                         | getattr(os, 'O_CLOEXEC', 0))
+        except OSError:
+            continue
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_RECORD_BYTES:
+                continue
+            with os.fdopen(os.dup(fd), 'rb') as handle:
+                data = handle.read(MAX_RECORD_BYTES + 1)
+        except OSError:
+            continue
+        finally:
+            os.close(fd)
+        try:
+            record = json.loads(data) if len(data) <= MAX_RECORD_BYTES else None
+        except ValueError:
+            record = None
+        if not isinstance(record, dict) or record.get('ID') != ident:
+            continue
+        name, config = record.get('Name'), record.get('Config')
+        image = config.get('Image') if isinstance(config, dict) else None
+        return (name.lstrip('/')[:128] if isinstance(name, str) else '',
+                image[:256] if isinstance(image, str) else '')
+    return None
+
+
+def name_of(names, root, ident):
+    """(name, image) of a container: as its runtime's API listed it, or else from Docker's record of it. A record
+    found is kept, so a long watch reads each at most once; one not found is looked for again next time, since a
+    container started after the API was asked has its record by the time its processes run."""
+    found = names.get(ident)
+    if found is None:
+        found = _record(root, ident)
+        if found is None:
+            return '', ''
+        if len(names) < MAX_RECORDS_KEPT:
+            names[ident] = found
+    return found
+
+
 def hooks(root='/'):
     """The kernel hooks escapes overwrite: {name: value}."""
     found = {}
@@ -408,7 +463,7 @@ def snapshot(*, root='/', api=None, settle=None):
             caps = int(status.get('CapEff', '0'), 16)
         except ValueError:
             caps = 0
-        name, image = names.get(ident, ('', ''))
+        name, image = name_of(names, root, ident) if runtime == 'docker' else names.get(ident, ('', ''))
         key = f"{runtime}:{name or ident[:12]}"
         entry = containers.setdefault(key, dict(runtime=runtime, id=ident, name=name, image=image, risks=set(),
                                                 processes=[]))
@@ -699,7 +754,8 @@ class EscapeWatch:
             self.stats['runtime_steps'] += 1
             return []
         runtime, ident = owner
-        name, image = self.names.get(ident, ('', ''))
+        name, image = (name_of(self.names, self.root, ident) if runtime == 'docker'
+                       else self.names.get(ident, ('', '')))
         container = f'{runtime}:{ident}'
         program = record['path'] or record['comm']
         mark, now = (container, program), self.clock()
