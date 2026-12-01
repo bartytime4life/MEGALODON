@@ -11,7 +11,7 @@ import pytest
 
 from megalodon import egress_watch as ew
 from megalodon import response_engine as re_
-from test_process_network import proc, row, tables  # noqa: F401
+from test_process_network import proc, row, tables
 
 linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
 ME = ("192.168.1.5", 50000)

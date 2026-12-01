@@ -8,7 +8,7 @@ import pytest
 
 from megalodon import process_network
 from megalodon.dashboard_process_network import PROCESS_NETWORK_JS
-from test_process_network import UID, row, tables  # noqa: F401
+from test_process_network import UID, row, tables
 
 NOW = lambda: "2026-11-18T08:00:00Z"
 ATTACKER = ("203.0.113.66", 4444)
