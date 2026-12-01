@@ -546,10 +546,13 @@ def snapshot(*, root='/', api=None, settle=None):
                    and _link(proc / str(e['pid']) / 'ns/mnt') == host_ns['mnt']]
     unlisted = {key for key, entry in containers.items() if 'not_listed' in entry['risks']}
     if unlisted:
-        # Asked again: a container started after the first answer is listed now.
-        again = _found(_ask(root, api)[0])
-        for key in unlisted & {('docker', ident) for ident in again}:
-            containers[key]['risks'].discard('not_listed')
+        # Asked again: a container started after the first answer is listed now. Only Docker's list, given again,
+        # confirms one is missing: a request that fails the second time confirms nothing.
+        second, confirmed = _ask(root, api)
+        again = _found(second) if confirmed else None
+        for key in unlisted:
+            if again is None or key[1] in again:
+                containers[key]['risks'].discard('not_listed')
     containers = _keyed(containers, listed, installs)
     for entry in containers.values():
         if 'privileged' in entry['risks']:
