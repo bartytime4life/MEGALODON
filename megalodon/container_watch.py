@@ -45,7 +45,7 @@ MAX_API_BYTES = 4 * 1024 * 1024
 # Where Docker keeps each container's own record, per install. Two installs can run side by side (Docker from the
 # distribution and from a snap), and one socket path serves only one of them: a container of the other, or of a
 # daemon no longer reachable, is still named from its record.
-DOCKER_RECORDS = ('var/lib/docker/containers', 'var/snap/docker/common/var-lib-docker/containers')
+DOCKER_RECORDS = (('var/lib/docker/containers', 'system'), ('var/snap/docker/common/var-lib-docker/containers', 'snap'))
 MAX_RECORD_BYTES = 1024 * 1024
 MAX_RECORDS_KEPT = 4096
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
@@ -282,12 +282,12 @@ def _names(root, api):
 
 
 def _record(root, ident):
-    """(name, image) from Docker's own record of a running container (config.v2.json), for one the API did not
-    list; None when no install holds a readable record for it. Read only: a regular file, not a link, bounded,
+    """(name, image, install) from Docker's own record of a running container (config.v2.json), for one the API
+    did not list; None when no install holds a readable record for it. Read only: a regular file, not a link, bounded,
     and only when it names the same container."""
     if not re.fullmatch(r'[0-9a-f]{64}', ident or ''):
         return None
-    for folder in DOCKER_RECORDS:
+    for folder, install in DOCKER_RECORDS:
         try:
             fd = os.open(Path(root, folder, ident, 'config.v2.json'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
                          | getattr(os, 'O_CLOEXEC', 0))
@@ -312,22 +312,26 @@ def _record(root, ident):
         name, config = record.get('Name'), record.get('Config')
         image = config.get('Image') if isinstance(config, dict) else None
         return (name.lstrip('/')[:128] if isinstance(name, str) else '',
-                image[:256] if isinstance(image, str) else '')
+                image[:256] if isinstance(image, str) else '', install)
     return None
 
 
-def name_of(names, root, ident):
-    """(name, image) of a container: as its runtime's API listed it, or else from Docker's record of it. A record
-    found is kept, so a long watch reads each at most once; one not found is looked for again next time, since a
-    container started after the API was asked has its record by the time its processes run."""
+def name_of(names, root, ident, installs=None):
+    """(name, image) of a container: as its runtime's API listed it, or else from Docker's record of it, whose
+    install is then noted in `installs`. A record found is kept, so a long watch reads each at most once; one not
+    found is looked for again next time, since a container started after the API was asked has its record by the
+    time its processes run."""
     found = names.get(ident)
-    if found is None:
-        found = _record(root, ident)
-        if found is None:
-            return '', ''
-        if len(names) < MAX_RECORDS_KEPT:
-            names[ident] = found
-    return found
+    if found is not None:
+        return found
+    record = _record(root, ident)
+    if record is None:
+        return '', ''
+    if installs is not None:
+        installs[ident] = record[2]
+    if len(names) < MAX_RECORDS_KEPT:
+        names[ident] = record[:2]
+    return record[:2]
 
 
 def hooks(root='/'):
@@ -436,7 +440,7 @@ def snapshot(*, root='/', api=None, settle=None):
     everything = (1 << (last + 1)) - 1
     devices = _host_paths(mounts(_text(host / 'mountinfo')))
     names = _names(root, api)
-    listed = set(names)         # named by a runtime's API: unique within that daemon; the others, from records
+    listed, installs = set(names), {}     # named by a runtime's API; named from a record, by its install
     containers, escaped, hidden = {}, [], 0
     try:
         pids = sorted((int(p.name) for p in proc.iterdir() if p.name.isdigit()))[:MAX_PROCESSES]
@@ -464,7 +468,8 @@ def snapshot(*, root='/', api=None, settle=None):
             caps = int(status.get('CapEff', '0'), 16)
         except ValueError:
             caps = 0
-        name, image = name_of(names, root, ident) if runtime == 'docker' else names.get(ident, ('', ''))
+        name, image = (name_of(names, root, ident, installs) if runtime == 'docker'
+                       else names.get(ident, ('', '')))
         # One entry per container, by its id: names are chosen once every container is known (below).
         entry = containers.setdefault((runtime, ident), dict(runtime=runtime, id=ident, name=name, image=image,
                                                              risks=set(), processes=[]))
@@ -496,7 +501,7 @@ def snapshot(*, root='/', api=None, settle=None):
         (settle or (lambda: time.sleep(SETTLE_SECONDS)))()
         escaped = [e for e in escaped if _start(proc / str(e['pid'])) == e['start']
                    and _link(proc / str(e['pid']) / 'ns/mnt') == host_ns['mnt']]
-    containers = _keyed(containers, listed)
+    containers = _keyed(containers, listed, installs)
     for entry in containers.values():
         if 'privileged' in entry['risks']:
             entry['risks'] = {r for r in entry['risks'] if not r.startswith('cap:') and r != 'seccomp_off'}
@@ -506,25 +511,24 @@ def snapshot(*, root='/', api=None, settle=None):
                 open_sockets=_open_sockets(root), groups=members, primary_groups=primary, gaps=gaps)
 
 
-def _keyed(containers, listed):
-    """{'runtime:name': entry} from {(runtime, id): entry}. Names are unique within one daemon only, and two Docker
-    installs can run side by side: where containers of this pass share a name, the one its runtime's API listed
-    keeps the name alone and each other one keeps its id as well (`name@id`), so two are never merged and each is
-    judged. A container with no name is keyed by its id."""
-    sharing = {}
-    for (runtime, ident), entry in containers.items():
-        if entry['name']:
-            sharing.setdefault((runtime, entry['name']), []).append(ident)
+def _keyed(containers, listed, installs):
+    """{'runtime:name': entry} from {(runtime, id): entry}. Docker names are unique within one daemon only, and two
+    Docker installs can run side by side. A container its runtime's API listed keeps its name; one named from its
+    record keeps the install it belongs to as well (`name@system`, `name@snap`), whatever else runs, so its key
+    never passes to another container's when one starts or stops. One with no name is keyed by its id. A key taken
+    all the same, which one daemon's unique names rule out, keeps the id as well rather than merge two."""
     keyed = {}
     for (runtime, ident), entry in sorted(containers.items()):
         name = entry['name']
         if not name:
-            keyed[f'{runtime}:{ident[:12]}'] = entry
-            continue
-        group = sharing[(runtime, name)]
-        named_by_api = [i for i in group if i in listed]
-        alone = len(group) == 1 or (len(named_by_api) == 1 and named_by_api[0] == ident)
-        keyed[f'{runtime}:{name}' if alone else f'{runtime}:{name}@{ident[:12]}'] = entry
+            key = f'{runtime}:{ident[:12]}'
+        elif ident in listed or ident not in installs:
+            key = f'{runtime}:{name}'
+        else:
+            key = f'{runtime}:{name}@{installs[ident]}'
+        if key in keyed:
+            key = f'{key}@{ident[:12]}'
+        keyed[key] = entry
     return keyed
 
 

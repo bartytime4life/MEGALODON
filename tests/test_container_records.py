@@ -28,13 +28,13 @@ def listed(base, manifest):
     return {row["container"]: row["image"] for row in cw.baseline(manifest, root=str(base), api=API)["containers"]}
 
 
-@pytest.mark.parametrize("folder", [APT, SNAP])
-def test_a_container_the_api_does_not_list_is_named_from_its_record(root, tmp_path, folder):  # noqa: F811
+@pytest.mark.parametrize("folder, install", [(APT, "system"), (SNAP, "snap")])
+def test_a_container_the_api_does_not_list_is_named_from_its_record(root, tmp_path, folder, install):  # noqa: F811
     process(root, 400, exe="/usr/sbin/gvmd", **in_container(GVM, 40))
     assert listed(root, tmp_path / "before.json")["docker:1a4ef0257ca6"] == ""
     write_record(root, folder, GVM)
     assert listed(root, tmp_path / "after.json") == {
-        "docker:web": "nginx:1.27", "docker:greenbone-gvmd-1": "registry.community.greenbone.net/gvmd:stable"}
+        "docker:web": "nginx:1.27", f"docker:greenbone-gvmd-1@{install}": "registry.community.greenbone.net/gvmd:stable"}
 
 
 def test_what_the_api_lists_is_used_before_any_record(root, tmp_path):  # noqa: F811
@@ -106,18 +106,35 @@ def test_two_daemons_containers_of_the_same_name_stay_apart(root, tmp_path):  # 
     process(root, 700, exe="/usr/sbin/nginx", seccomp="0", **in_container(other, 70))
     write_record(root, APT, other, name="/web", image="nginx:other")
     report = cw.check(manifest, api=API)
-    assert report["added"] == [f"docker:web@{other[:12]}"]
-    assert ("CONTAINER_UNCONFINED", f"container:docker:web@{other[:12]}:seccomp_off") in \
+    assert report["added"] == ["docker:web@system"]
+    assert ("CONTAINER_UNCONFINED", "container:docker:web@system:seccomp_off") in \
         [(f["rule_id"], f["subject"]) for f in report["findings"]]
     rows = {r["container"]: r["image"] for r in cw.baseline(tmp_path / "m2.json", root=str(root), api=API)["containers"]}
-    assert rows == {"docker:web": "nginx:1.27", f"docker:web@{other[:12]}": "nginx:other"}
+    assert rows == {"docker:web": "nginx:1.27", "docker:web@system": "nginx:other"}
 
 
-def test_two_records_of_the_same_name_both_keep_their_ids(root, tmp_path):  # noqa: F811
+def test_two_records_of_the_same_name_keep_their_installs(root, tmp_path):  # noqa: F811
     one, two = "1" * 64, "2" * 64
     for pid, ident in ((710, one), (711, two)):
         process(root, pid, exe="/usr/bin/app", **in_container(ident, pid))
         write_record(root, APT if ident == one else SNAP, ident, name="/app", image=f"app:{ident[0]}")
     rows = listed(root, tmp_path / "m.json")
     assert {k: v for k, v in rows.items() if k.startswith("docker:app")} == {
-        f"docker:app@{one[:12]}": "app:1", f"docker:app@{two[:12]}": "app:2"}
+        "docker:app@system": "app:1", "docker:app@snap": "app:2"}
+
+
+def test_a_record_named_container_keeps_its_key_when_its_namesake_stops(root, tmp_path):  # noqa: F811
+    """Its key must not depend on which other containers run: when the API's `web` stops, the other daemon's `web`
+    is still judged against its own baseline, not the stopped one's."""
+    import shutil
+    other = "e" * 64
+    (root / "proc/300/status").write_text("Name:\tx\nCapEff:\t00000000a80425fb\nSeccomp:\t0\n")   # API web: unconfined
+    process(root, 700, exe="/usr/sbin/nginx", **in_container(other, 70))                          # record web: confined
+    write_record(root, APT, other, name="/web", image="nginx:other")
+    manifest = tmp_path / "m.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    shutil.rmtree(root / "proc/300")                                                              # API web stops
+    (root / "proc/700/status").write_text("Name:\tx\nCapEff:\t00000000a80425fb\nSeccomp:\t0\n")   # record web unconfined
+    report = cw.check(manifest, api=API)
+    assert ("CONTAINER_UNCONFINED", "container:docker:web@system:seccomp_off") in \
+        [(f["rule_id"], f["subject"]) for f in report["findings"]], report["findings"]
