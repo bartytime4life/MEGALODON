@@ -17,7 +17,7 @@ capture = ["scapy>=2.5,<3"]
 test = ["pytest>=9.0.3,<10", "jsonschema>=4.23,<5", "PyYAML>=6.0.3,<7"]
 geo = ["maxminddb>=2,<4"]
 knowledge = ["PyYAML>=6.0.3,<7"]
-lint = ["ruff==0.17.4"]
+lint = ["ruff==0.17.6"]
 
 [project.scripts]
 megalodon = "megalodon.cli:entry"
