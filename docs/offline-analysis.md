@@ -632,6 +632,16 @@ it holds until the process exits. From then on the kernel refuses the process:
   and io_uring and Linux AIO, which could otherwise carry out reads, writes and
   connections the filter cannot see.
 
+A crash cannot write a core file or start the host's crash handler either,
+though the kernel does both itself, outside every call the filter judges. Before
+the filter is installed the process is made not dumpable and its core-file limit
+is set to 1. That is below the smallest core file the kernel writes, and the
+value at which it refuses to pipe a crash to a handler such as apport, even
+where `fs.suid_dumpable` is 2. Neither can be undone: `prctl(PR_SET_DUMPABLE)`
+is refused, and resource limits can be read but not set. Where the account's
+hard core-file limit is already 0, it stays 0: still no core file, but a piped
+handler is no longer refused by that guard.
+
 Every system call newer than the last one reviewed for this list
 (`lsm_list_modules`, 461) is refused as not implemented, so a call a newer
 kernel adds, such as `setxattrat` or `file_setattr`, cannot slip past a list of

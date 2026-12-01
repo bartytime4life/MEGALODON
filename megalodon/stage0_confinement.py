@@ -12,6 +12,7 @@ itself unavailable and installs nothing.
 import ctypes
 import errno
 import platform
+import resource
 import struct
 import sys
 
@@ -59,7 +60,9 @@ SYSCALLS = {
     'swapoff': 168, 'quotactl': 179, 'acct': 163, 'settimeofday': 164, 'clock_settime': 227, 'adjtimex': 159,
     'clock_adjtime': 305, 'sethostname': 170, 'setdomainname': 171, 'keyctl': 250, 'add_key': 248,
     'request_key': 249, 'fanotify_init': 300, 'syslog': 103, 'iopl': 172, 'ioperm': 173, 'vhangup': 153,
-    'quotactl_fd': 443, '_sysctl': 156, 'uselib': 134, 'create_module': 174, 'nfsservctl': 180,
+    'quotactl_fd': 443,
+    # Resource limits are set through prlimit64 only, judged below: so the core-file limit stays 0.
+    'setrlimit': 160, '_sysctl': 156, 'uselib': 134, 'create_module': 174, 'nfsservctl': 180,
     # System V and POSIX IPC, whole: objects other processes made can be changed, consumed or removed by id.
     'shmget': 29, 'shmat': 30, 'shmctl': 31, 'semget': 64, 'semop': 65, 'semctl': 66, 'semtimedop': 220,
     'msgget': 68, 'msgsnd': 69, 'msgrcv': 70, 'msgctl': 71, 'mq_open': 240, 'mq_unlink': 241, 'mq_timedsend': 242,
@@ -75,7 +78,14 @@ NEWEST_REVIEWED = 461
 # each by a list of the read-only ones Python itself uses, every other refused (an ioctl on a file opened to read
 # can still set its flags, a fcntl lock can block another process); and resource limits and the process group,
 # this process's own only (a child made before the filter could otherwise be moved to another group).
-OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64, MADVISE, SETPGID = 2, 257, 16, 72, 302, 28, 109
+OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64, MADVISE, SETPGID, PRCTL = 2, 257, 16, 72, 302, 28, 109, 157
+# A crash must not write a core file or start the host's crash handler: the kernel does either itself, outside every
+# call judged here. Before the filter the process is made not dumpable, and its core-file limit is set to 1, below
+# the smallest core file the kernel writes and the value at which it refuses to pipe a crash to a handler (its guard
+# against a crashing handler) even where fs.suid_dumpable is 2. Neither can be undone: prctl's PR_SET_DUMPABLE is
+# refused, and prlimit64 may read limits but not set them.
+PR_GET_DUMPABLE, PR_SET_DUMPABLE = 3, 4
+CORE_LIMIT = (1, 1)
 # MADV_HWPOISON and MADV_SOFT_OFFLINE: with privilege, they take a physical page, one other processes may share,
 # out of use.
 MADVISE_REFUSED = (100, 101)
@@ -114,7 +124,8 @@ def program():
     code += [(JEQ, 'enosys', None, number) for number in sorted(NOT_IMPLEMENTED.values())]
     code += [(JEQ, 'open', None, OPEN), (JEQ, 'openat', None, OPENAT), (JEQ, 'ioctl', None, IOCTL),
              (JEQ, 'fcntl', None, FCNTL), (JEQ, 'prlimit', None, PRLIMIT64), (JEQ, 'madvise', None, MADVISE),
-             (JEQ, 'prlimit', None, SETPGID), ('allow',),
+             (JEQ, 'own_pid', None, SETPGID), (JEQ, 'prctl', None, PRCTL), ('allow',),
+             ('prctl',), (LD, None, None, _arg(0)), (JEQ, 'deny', None, PR_SET_DUMPABLE), ('allow',),
              ('madvise',), (LD, None, None, _arg(2)), *[(JEQ, 'deny', None, n) for n in MADVISE_REFUSED],
              ('allow',),
              ('open',), (LD, None, None, _arg(1)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
@@ -123,8 +134,12 @@ def program():
              ('eperm',),
              ('fcntl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in FCNTL_ALLOWED],
              ('eperm',),
-             # prlimit64 and setpgid: pid 0 is this process; a pid_t is the low half.
-             ('prlimit',), (LD, None, None, _arg(0)), (JEQ, 'allow_late', None, 0), ('eperm',),
+             # setpgid: pid 0 is this process; a pid_t is the low half.
+             ('own_pid',), (LD, None, None, _arg(0)), (JEQ, 'allow_late', None, 0), ('eperm',),
+             # prlimit64: this process (pid 0), and no new limit (a null pointer, both halves 0): reading only.
+             ('prlimit',), (LD, None, None, _arg(0)), (JEQ, None, 'eperm_late', 0),
+             (LD, None, None, _arg(2)), (JEQ, None, 'eperm_late', 0),
+             (LD, None, None, _arg(2) + 4), (JEQ, 'allow_late', None, 0), ('eperm_late',), ('eperm',),
              ('allow_late',), ('allow',), ('deny',), ('eperm',), ('enosys',), ('enosys_ret',)]
     # Resolve: a one-element tuple is a label (or, for the return names, the return itself).
     returns = {'kill': SECCOMP_RET_KILL_PROCESS, 'allow': SECCOMP_RET_ALLOW,
@@ -184,11 +199,20 @@ def apply():
     libc = ctypes.CDLL(None, use_errno=True)
     libc.prctl.restype = ctypes.c_int
     libc.syscall.restype = ctypes.c_long
-    if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
+    # No core file and no crash handler: not dumpable, and a core-file limit of 1 that cannot be changed. Where the
+    # hard limit is already 0 (an account may not raise it), 0: no core file either way.
+    try:
+        core = CORE_LIMIT if resource.getrlimit(resource.RLIMIT_CORE)[1] != 0 else (0, 0)
+        resource.setrlimit(resource.RLIMIT_CORE, core)
+    except (OSError, ValueError):
+        return dict(mechanism=MECHANISM, state='failed')
+    if libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0 or libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
         return dict(mechanism=MECHANISM, state='failed')
     # TSYNC: every thread of the process, or none (a thread that cannot be synchronized is named instead of 0).
     if libc.syscall(SYS_SECCOMP, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, ctypes.byref(prog)) != 0:
         return dict(mechanism=MECHANISM, state='failed')
     if _status_line('Seccomp') != '2' or _status_line('NoNewPrivs') != '1':
+        return dict(mechanism=MECHANISM, state='failed')
+    if libc.prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) != 0 or resource.getrlimit(resource.RLIMIT_CORE) != core:
         return dict(mechanism=MECHANISM, state='failed')
     return dict(mechanism=MECHANISM, state='applied', denies=list(DENIED_EFFECTS))

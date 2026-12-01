@@ -165,6 +165,16 @@ def pages_locked():
         raise OSError(ctypes.get_errno(), 'mlock')
     libc.munlock(ctypes.c_void_p(address), ctypes.c_size_t(len(page)))
 
+def dumpable_again():
+    if libc.prctl(4, 1, 0, 0, 0) != 0:                      # PR_SET_DUMPABLE
+        raise OSError(ctypes.get_errno(), 'prctl')
+
+def core_limit_set():
+    # Through the C library, which reports the refusal as such (Python's resource module makes it a ValueError).
+    limits = (ctypes.c_ulong * 2)(0, 0)
+    if libc.setrlimit(4, limits) != 0:                      # RLIMIT_CORE
+        raise OSError(ctypes.get_errno(), 'setrlimit')
+
 def async_signals():
     reader, writer = os.pipe()
     fcntl.fcntl(reader, fcntl.F_SETFL, fcntl.fcntl(reader, fcntl.F_GETFL) | os.O_ASYNC)
@@ -210,6 +220,8 @@ results = {
     'priority': attempt(lambda: os.setpriority(os.PRIO_PROCESS, 0, os.getpriority(os.PRIO_PROCESS, 0))),
     'limits_by_pid': attempt(lambda: __import__('resource').prlimit(os.getpid(), __import__('resource').RLIMIT_NOFILE)),
     'own_limits': attempt(lambda: __import__('resource').getrlimit(__import__('resource').RLIMIT_NOFILE)),
+    'dumpable': libc.prctl(3, 0, 0, 0, 0),
+    'core_limit': list(__import__('resource').getrlimit(__import__('resource').RLIMIT_CORE)),
     'set_blocking': attempt(set_blocking),
     'new_xattr_call': attempt(new_xattr_call),
     'linux_aio': attempt(linux_aio),
@@ -222,6 +234,9 @@ results = {
     'async_signals': attempt(async_signals),
     'inotify_watch': attempt(watch_removed),
     'pages_moved': attempt(pages_moved),
+    'dumpable_again': attempt(dumpable_again),
+    'core_limit_set': attempt(core_limit_set),
+    'setrlimit_call': raw(160, 4, ctypes.byref((ctypes.c_ulong * 2)(0, 0))),
     'pages_locked': attempt(pages_locked),
     'epoll_interest': attempt(lambda: interest.register(pair[1].fileno())),
     'timer_set': attempt(timer_set),
@@ -274,7 +289,8 @@ EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix"
            "shared_memory_removed", "flock", "record_lock", "priority", "limits_by_pid", "linux_aio",
            "read_process_memory", "peer_limits", "socket_shutdown", "socket_option", "child_group",
            "async_signals", "inotify_watch", "epoll_interest", "timer_set", "nonblocking_flag", "set_blocking",
-           "pages_moved", "pages_locked"]
+           "pages_moved", "pages_locked", "dumpable_again", "core_limit_set",
+           "setrlimit_call"]
 
 
 @linux_x86_64
@@ -304,10 +320,43 @@ def test_confined_the_kernel_refuses_every_effect_and_reads_still_work(tmp_path)
     # What Python itself needs still works: its own limits and process group (the blocking mode, shared with the
     # process a descriptor came from, does not).
     assert {value["results"][name] for name in ("own_limits", "own_group")} == {"done"}
+    assert value["results"]["dumpable"] == 0
+    # 1: no core file, and the kernel's guard against piping a crash to a handler; 0 where the hard limit already was.
+    import resource
+    assert value["results"]["core_limit"] == ([1, 1] if resource.getrlimit(resource.RLIMIT_CORE)[1] else [0, 0])
     # Reading, listing and an ordinary terminal query still reach the kernel's own answer.
     assert value["results"]["read_file"] == value["results"]["list_folder"] == "done"
     assert value["results"]["console_query"] == "ENOTTY"
     assert value["left"] == ["existing", "to-rename", "to-unlink"] and value["existing_unchanged"]
+
+
+CRASH = r"""
+import os, resource, sys
+sys.path.insert(0, sys.argv[1])
+resource.setrlimit(resource.RLIMIT_CORE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+if sys.argv[2] == 'confined':
+    from megalodon import execution_boundary as boundary
+    boundary.select_stage0()
+    assert boundary.confine()['state'] == 'applied'
+os.abort()
+"""
+
+
+@linux_x86_64
+def test_a_crash_writes_no_core_file(tmp_path):
+    """The kernel writes a core file (or starts the host's crash handler) itself, outside every call the filter
+    judges: the confined process is not dumpable and has a core-file limit of 1."""
+    left = {}
+    for mode in ("unconfined", "confined"):
+        work = tmp_path / mode
+        work.mkdir()
+        done = subprocess.run([sys.executable, "-I", "-B", "-c", CRASH, str(ROOT), mode], cwd=work,
+                              capture_output=True, timeout=60)
+        assert done.returncode < 0 or done.returncode > 128
+        left[mode] = sorted(path.name for path in work.iterdir())
+    if not left["unconfined"]:
+        pytest.skip("this host writes no core file into the working folder, so a missing one proves nothing")
+    assert left["confined"] == []
 
 
 @linux_x86_64
@@ -355,6 +404,31 @@ def test_a_filter_the_kernel_does_not_report_in_force_is_failed():
     done = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(ROOT)], capture_output=True, text=True,
                           timeout=60)
     assert (done.returncode, done.stdout) == (0, "failed\n")
+
+
+@linux_x86_64
+def test_a_core_limit_the_kernel_does_not_hold_is_failed():
+    """Read back after the filter: a core-file limit other than the one set is reported, never taken for applied."""
+    script = ("import resource, sys, types; sys.path.insert(0, sys.argv[1]); "
+              "from megalodon import stage0_confinement as c; calls = []; "
+              "c.resource = types.SimpleNamespace(RLIMIT_CORE=resource.RLIMIT_CORE, setrlimit=resource.setrlimit, "
+              "getrlimit=lambda which: calls.append(1) or (resource.getrlimit(which) if len(calls) == 1 else (5, 5))); "
+              "print(c.apply()['state'])")
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(ROOT)], capture_output=True, text=True,
+                          timeout=60)
+    assert (done.returncode, done.stdout) == (0, "failed\n")
+
+
+@linux_x86_64
+def test_a_hard_core_limit_of_0_is_kept():
+    """An account cannot raise a hard limit of 0 to 1: it stays 0, which still writes no core file."""
+    script = ("import resource, sys; sys.path.insert(0, sys.argv[1]); "
+              "resource.setrlimit(resource.RLIMIT_CORE, (0, 0)); "
+              "from megalodon import stage0_confinement as c; "
+              "print(c.apply()['state'], resource.getrlimit(resource.RLIMIT_CORE))")
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(ROOT)], capture_output=True, text=True,
+                          timeout=60)
+    assert (done.returncode, done.stdout) == (0, "applied (0, 0)\n")
 
 
 def test_the_write_flags_are_the_platforms():
