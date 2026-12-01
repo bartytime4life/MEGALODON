@@ -242,12 +242,13 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009"]`
-in `pyproject.toml`: pyflakes findings (unused imports/variables,
-redefinitions, shadowed imports) plus two flake8-bugbear rules and four
-ruff-specific rules, not pycodestyle/style rules, since the existing
-source uses a deliberately dense, semicolon/inline-colon style that style
-rules would flag wholesale without indicating a defect.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009",
+"RUF021"]` in `pyproject.toml`: pyflakes findings (unused
+imports/variables, redefinitions, shadowed imports) plus two
+flake8-bugbear rules and five ruff-specific rules, not pycodestyle/style
+rules, since the existing source uses a deliberately dense,
+semicolon/inline-colon style that style rules would flag wholesale
+without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -482,6 +483,26 @@ zero-risk form every other mutable-shaped default in the same class
 own object and closes the class of risk the B008 writeup noted does not
 apply here only because nothing happened to call a constructor this way
 yet.
+
+RUF021 (parenthesize-chained-operators, ruff-specific) flags a chain
+mixing `and` and `or` without parentheses around the `and` subexpression.
+Python's grammar always binds `and` tighter than `or`, so every site this
+rule finds already behaves exactly as the parenthesized form would — this
+is a human-misreading risk, not a current bug: a dense, multi-clause
+validation condition (this codebase's existing style, following the same
+"no pycodestyle" rationale recorded above) is easy to misjudge when a
+future edit adds or removes a clause without noticing which operator a
+term was actually grouped under. This pass found 18 sites, 16 in
+`megalodon/` (`ai_broker.py`, `binary_integrity.py`,
+`companion_automation.py`, `exposed_secrets.py`, `flow_ingestion.py`,
+`listener_watch.py`, `managed_receipts.py`, `offline/tshark.py`,
+`offline/zeek.py`, `siem_export.py`, `support_config.py`, `timeline.py`)
+and 2 in `tests/test_installed_recovery_evidence.py`. Every site was fixed
+with `ruff`'s own plain safe-fix (not `--unsafe-fixes`) — ruff itself
+marks this fix safe, since the parenthesization is a structural no-op
+given Python's fixed precedence — and the resulting 18-line diff was then
+reviewed site by site to confirm each change really is only the added
+parentheses and nothing else.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency

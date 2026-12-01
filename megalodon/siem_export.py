@@ -337,7 +337,7 @@ def write_export(
         # Match the trusted-directory rule used by storage: an untrusted local
         # user must not be able to substitute the temporary name before linking.
         if (info.st_uid not in {0, os.geteuid()}
-                or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and not info.st_mode & stat.S_ISVTX):
+                or (info.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and not info.st_mode & stat.S_ISVTX)):
             _fail("DESTINATION_UNSAFE")
         try:
             os.stat(name, dir_fd=parent_descriptor, follow_symlinks=False)

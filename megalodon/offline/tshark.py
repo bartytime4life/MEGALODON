@@ -260,7 +260,7 @@ def _bounded_process(argv: tuple[str, ...], *, env: dict[str, str], cwd: str,
 def parse_fields(row: str, *, dns_names: bool = False,
                  tls: tuple[str, ...] = (), lan: tuple[str, ...] = ()) -> PacketEvent | None:
     """Reject multi-valued/tunnel ambiguity, never silently take the first field."""
-    if len(row) > 1024 or any(ord(c) < 32 and c != '\t' or ord(c) > 126 for c in row):
+    if len(row) > 1024 or any((ord(c) < 32 and c != '\t') or ord(c) > 126 for c in row):
         raise OfflineError('INVALID_FIELD_ROW')
     columns = row.split('\t')
     if len(columns) != len(fields(dns_names, tls, lan)):

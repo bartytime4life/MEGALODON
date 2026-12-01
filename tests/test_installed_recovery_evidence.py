@@ -196,8 +196,8 @@ def test_rehearsal_fails_closed_on_bad_recovery(local_cli, monkeypatch, tmp_path
             (root / "backup/manifest.json").write_bytes(b"tampered")
         if arguments[0] == "database-restore":
             destination = root / "restored/audit.db"
-            if (expected_code == 0 and fault == "content"
-                    or expected_code == 2 and fault == "collision_content"):
+            if ((expected_code == 0 and fault == "content")
+                    or (expected_code == 2 and fault == "collision_content")):
                 with closing(sqlite3.connect(destination)) as db, db:
                     db.execute("UPDATE events SET byte_count = byte_count + 1 WHERE id = 1")
             if expected_code == 0 and fault == "foreign_key":

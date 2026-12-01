@@ -146,7 +146,7 @@ def _tsv_records(stream, limits: Limits) -> tuple[FlowRecord, ...]:
     fixed = {'separator': ['\\x09'], 'set_separator': [','], 'empty_field': ['(empty)'],
              'unset_field': ['-'], 'path': ['conn']}
     for text in stream:
-        if any(ord(c) < 32 and c != '\t' or ord(c) > 126 for c in text):
+        if any((ord(c) < 32 and c != '\t') or ord(c) > 126 for c in text):
             raise OfflineError('INVALID_ZEEK_TEXT')
         if closed:
             raise OfflineError('DATA_AFTER_ZEEK_CLOSE')
