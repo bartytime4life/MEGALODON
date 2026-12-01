@@ -375,7 +375,7 @@ class CompanionAutomation:
                     parts.append(self.config.watch_clamscan_exit)
                 signature = tuple((part.stat().st_ino, part.stat().st_mtime_ns, part.stat().st_size) for part in parts)
                 saved=self.evidence.checkpoint('companion_'+kind) if self.evidence is not None and self.evidence.enabled else None
-                if self._seen.get(kind) == signature or saved and saved.get('signature')==[list(v) for v in signature]:
+                if self._seen.get(kind) == signature or (saved and saved.get('signature')==[list(v) for v in signature]):
                     continue
                 raw = _read_bounded(path, _LIMITS[kind])
                 if kind == "nmap":

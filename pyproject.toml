@@ -121,7 +121,19 @@ target-version = "py311"
 # convention and closing the same class of risk B008 rejection noted was
 # "not applicable" only because nothing called a constructor this way yet.
 # See docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009"]
+#
+# RUF021 (parenthesize-chained-operators, ruff-specific): Python's grammar
+# always binds `and` tighter than `or`, so every site this flags already
+# behaves exactly as its parenthesized form would — this rule is about a
+# human misreading a dense chain, not a current bug, which is exactly the
+# precedence-confusion risk this codebase's existing "no pycodestyle" dense,
+# multi-clause validation conditions create for a future edit. Every one of
+# the 18 sites got the rule's own fix — `ruff --fix`'s plain (not
+# `--unsafe-fixes`) safe-fix path, since Python's fixed `and`-before-`or`
+# precedence makes the parenthesization a structural no-op — and the
+# resulting diff was reviewed site by site to confirm each change really is
+# only the added parentheses and nothing else. See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules

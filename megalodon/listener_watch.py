@@ -212,7 +212,7 @@ def _program(proc):
 
 
 def _scope(addresses):
-    if any(a.is_unspecified or getattr(a, 'ipv4_mapped', None) and a.ipv4_mapped.is_unspecified
+    if any(a.is_unspecified or (getattr(a, 'ipv4_mapped', None) and a.ipv4_mapped.is_unspecified)
            for a in addresses):
         return 'all'
     return 'loopback' if all(_loopback(a) for a in addresses) else 'specific'
