@@ -57,9 +57,16 @@ is covered:
 - LXC;
 - systemd-nspawn.
 
-Each process's namespaces, capabilities, seccomp mode and mount table are
-read from `/proc` and compared with the host's own, which are those of
-process 1. A host mount is recognized by its device and its path within that
+Each process's namespaces, capabilities, seccomp mode, AppArmor profile and
+mount table are read from `/proc` and compared with the host's own, which are
+those of process 1. The AppArmor profile is judged only where the kernel runs
+AppArmor (`/sys/module/apparmor/parameters/enabled` is `Y`), from AppArmor's own
+view `attr/apparmor/current` where several security modules are stacked, or
+`attr/current` otherwise. A process with no profile (`unconfined`), or one only
+complaining (it logs and blocks nothing), has AppArmor off. Docker confines
+each container with `docker-default` where AppArmor runs, so this is a container
+that left it off, as with `--security-opt apparmor=unconfined`. A privileged
+container, which runs without either, is reported as privileged instead. A host mount is recognized by its device and its path within that
 filesystem, so a bind mount is seen whatever path it is mounted at inside the
 container, including on a Btrfs subvolume root mounted from `/@`.
 
@@ -166,7 +173,7 @@ since it was gone within a second; `watch` reported it.
 | `ESCAPE_HOOK_CHANGED` | HIGH | One of those hooks changed to another program in the system folders |
 | `RUNTIME_GROUP_MEMBER_ADDED` | HIGH | An account joined `docker`, `lxd`, `incus-admin` or `microk8s`, each as good as root, or now has one as its own (primary) group. Against a baseline from before primary groups were read, such an account is reported once, as first checked now. |
 | `CONTAINER_HOST_NETWORK` | MEDIUM | A container shares the host's network namespace |
-| `CONTAINER_UNCONFINED` | MEDIUM | A container runs with seccomp off |
+| `CONTAINER_UNCONFINED` | MEDIUM | A container runs with seccomp off, or with AppArmor off where the kernel runs AppArmor. A baseline from before AppArmor was read reports each container already running without it, once |
 
 Container findings are reported when a container gains a risk the baseline
 did not record for it. That applies to a new container, or a known one

@@ -115,12 +115,12 @@ RULES = {
     'RUNTIME_GROUP_MEMBER_ADDED': ('HIGH', ['T1098'], 'An account joined a group that controls containers, which '
                                                       'is as good as root.'),
     'CONTAINER_HOST_NETWORK': ('MEDIUM', ['T1611'], 'A container shares the host\'s network namespace.'),
-    'CONTAINER_UNCONFINED': ('MEDIUM', ['T1611'], 'A container runs with seccomp off.'),
+    'CONTAINER_UNCONFINED': ('MEDIUM', ['T1611'], 'A container runs with seccomp or AppArmor off.'),
 }
 RISK_RULES = (('privileged', 'CONTAINER_PRIVILEGED'), ('socket:', 'CONTAINER_RUNTIME_SOCKET'),
               ('mount:', 'CONTAINER_HOST_PATH_MOUNTED'), ('cap:', 'CONTAINER_DANGEROUS_CAPABILITY'),
               ('host_pid', 'CONTAINER_HOST_PID'), ('host_net', 'CONTAINER_HOST_NETWORK'),
-              ('seccomp_off', 'CONTAINER_UNCONFINED'))
+              ('seccomp_off', 'CONTAINER_UNCONFINED'), ('apparmor_off', 'CONTAINER_UNCONFINED'))
 
 
 class ContainerError(ValueError):
@@ -334,6 +334,21 @@ def name_of(names, root, ident, installs=None):
     return record[:2]
 
 
+def apparmor_enabled(root='/'):
+    """True where the kernel runs AppArmor; elsewhere a process's security label is not AppArmor's to judge."""
+    return (_text(Path(root, 'sys/module/apparmor/parameters/enabled'), 16) or '').strip() == 'Y'
+
+
+def apparmor_off(proc_dir):
+    """True when a process runs without an AppArmor profile, or one only complaining (it logs, blocks nothing).
+    AppArmor's own view where several security modules are stacked; the shared one otherwise."""
+    label = _text(Path(proc_dir, 'attr/apparmor/current'), 4096)
+    if label is None:
+        label = _text(Path(proc_dir, 'attr/current'), 4096)
+    label = (label or '').strip().rstrip('\x00').strip()
+    return label == 'unconfined' or label.endswith('(complain)')
+
+
 def hooks(root='/'):
     """The kernel hooks escapes overwrite: {name: value}."""
     found = {}
@@ -440,6 +455,7 @@ def snapshot(*, root='/', api=None, settle=None):
     everything = (1 << (last + 1)) - 1
     devices = _host_paths(mounts(_text(host / 'mountinfo')))
     names = _names(root, api)
+    armored = apparmor_enabled(root)
     listed, installs = set(names), {}     # named by a runtime's API; named from a record, by its install
     containers, escaped, hidden = {}, [], 0
     try:
@@ -488,6 +504,9 @@ def snapshot(*, root='/', api=None, settle=None):
             risks.add('host_net')
         if status.get('Seccomp') == '0' and 'privileged' not in risks:
             risks.add('seccomp_off')
+        # Docker confines each container with its own profile (docker-default) where AppArmor runs.
+        if armored and 'privileged' not in risks and apparmor_off(here):
+            risks.add('apparmor_off')
         for device, inner, point, options, _ in mounts(_text(here / 'mountinfo')):
             outside = _outside(devices, device, inner)
             if os.path.basename(point) in SOCKETS or (outside and os.path.basename(outside) in SOCKETS):
@@ -504,7 +523,8 @@ def snapshot(*, root='/', api=None, settle=None):
     containers = _keyed(containers, listed, installs)
     for entry in containers.values():
         if 'privileged' in entry['risks']:
-            entry['risks'] = {r for r in entry['risks'] if not r.startswith('cap:') and r != 'seccomp_off'}
+            entry['risks'] = {r for r in entry['risks']
+                              if not r.startswith('cap:') and r not in ('seccomp_off', 'apparmor_off')}
         entry['risks'] = sorted(entry['risks'])
     members, primary = _group_members(root)
     return dict(containers=containers, escaped=escaped, hooks=hooks(root), api_listeners=_api_listeners(root),
