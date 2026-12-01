@@ -104,7 +104,24 @@ target-version = "py311"
 # (the rule's own suggested fix) changes no runtime behavior whatsoever —
 # it only makes the already-correct regex intent explicit, the same
 # annotation-only shape as RUF012 and RUF059. See docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043"]
+#
+# RUF009 (function-call-in-dataclass-default-argument, ruff-specific): the
+# dataclass-field counterpart of the B008 default-argument risk already
+# surveyed and rejected above — calling a constructor directly as a
+# dataclass field's default (instead of `field(default_factory=...)`)
+# evaluates that call exactly once, at class-definition time, so every
+# instance that does not override the field shares the identical
+# constructed object. The one site this found,
+# `response_engine.Policy.campaign`, was already safe in practice (the
+# constructed `campaign.Settings` is itself a frozen dataclass of only
+# bool/int/tuple fields, so sharing one instance is indistinguishable from
+# giving each `Policy` its own) and was switched to
+# `field(default_factory=campaigns.Settings)` anyway — the idiomatic,
+# zero-risk form that gives each instance its own object, matching dataclass
+# convention and closing the same class of risk B008 rejection noted was
+# "not applicable" only because nothing called a constructor this way yet.
+# See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules
