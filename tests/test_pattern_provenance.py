@@ -212,5 +212,5 @@ def test_existing_group_work_limit_still_abstains():
 def test_opt_in_provenance_refuses_over_limit_before_doing_analysis():
     record=PacketEvent(datetime.fromtimestamp(START,timezone.utc),'192.0.2.1','198.51.100.1','TCP',dst_port=53)
     batch=Batch('synthetic','flow',(record,)*(MAX_PROVENANCE_RECORDS+1),MAX_PROVENANCE_RECORDS+1,0,0,'v1','synthetic-only')
-    with pytest.raises(OfflineError,match='^TIMING_PROVENANCE_RECORD_LIMIT$'):
+    with pytest.raises(OfflineError,match=r'^TIMING_PROVENANCE_RECORD_LIMIT$'):
         candidates(batch,timing_provenance=True)

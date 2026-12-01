@@ -100,7 +100,7 @@ def test_disabled_provider_denies_without_any_io(monkeypatch, entry):
                     "model_present": False, "digest_matches": False, "error_code": "DISABLED",
                 }
             else:
-                with pytest.raises(ai_provider.AIProviderError, match="^DISABLED$"):
+                with pytest.raises(ai_provider.AIProviderError, match=r"^DISABLED$"):
                     if entry == "admitted":
                         ai_provider._admitted(settings)
                     else:
@@ -133,7 +133,7 @@ def test_provider_requires_exact_enablement_before_any_effect(monkeypatch, enabl
                 assert result["loopback_only"] is None
                 assert result["ollama_available"] is None
             else:
-                with pytest.raises(ai_provider.AIProviderError, match="^DISABLED$"):
+                with pytest.raises(ai_provider.AIProviderError, match=r"^DISABLED$"):
                     if entry == "admitted":
                         ai_provider._admitted(settings)
                     elif entry == "loaded":
@@ -165,7 +165,7 @@ def test_disabled_generation_cannot_preempt_or_relabel_active_work(monkeypatch, 
     monkeypatch.setattr(ai_provider, "_generation_lock",
                         SimpleNamespace(acquire=forbidden_acquire))
     with no_effects(monkeypatch):
-        with pytest.raises(ai_provider.AIProviderError, match="^DISABLED$"):
+        with pytest.raises(ai_provider.AIProviderError, match=r"^DISABLED$"):
             ai_provider.generate(settings, "Synthetic request", priority=priority)
     assert locks == []
     assert not cancel.is_set()
@@ -211,7 +211,7 @@ def test_canonical_unbound_assessor_is_pure_and_cannot_promote(monkeypatch, evid
     with no_effects(monkeypatch):
         for _ in range(2):
             if evidence is not None:
-                with pytest.raises(LocalModelReadinessError, match="^EVIDENCE_WITH_UNBOUND_BINDING$"):
+                with pytest.raises(LocalModelReadinessError, match=r"^EVIDENCE_WITH_UNBOUND_BINDING$"):
                     assess_readiness(binding, **{evidence: {}})
             else:
                 first = assess_readiness(binding)
@@ -246,7 +246,7 @@ def test_disabled_status_skips_even_read_only_posture(monkeypatch, probe):
 def test_disabled_question_stops_before_model_reader_or_receipts(monkeypatch):
     broker = ai_broker.Broker(object(), object(), AISettings(), BlockingSettings())
     with no_effects(monkeypatch):
-        with pytest.raises(ai_provider.AIProviderError, match="^DISABLED$"):
+        with pytest.raises(ai_provider.AIProviderError, match=r"^DISABLED$"):
             ai_interface.ask("seeing", broker)
 
 

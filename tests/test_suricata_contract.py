@@ -250,7 +250,7 @@ def test_record_terminators_and_braces_inside_strings(ending):
 def test_numeric_tokens_are_not_coerced(number):
     value = deepcopy(ACCEPTED[0]["input"])
     value["event"]["src_port"] = number
-    with pytest.raises(ContractError, match="^JSON_NUMBER$"):
+    with pytest.raises(ContractError, match=r"^JSON_NUMBER$"):
         _decode(json.dumps(value).encode("utf-8"))
 
 
@@ -328,7 +328,7 @@ def test_every_required_field_is_rejected_when_missing(target, path, field):
     _validate(value, target)
     del _contract_object(value, path)[field]
     # Require a shape rejection, not an incidental semantic KeyError afterward.
-    with pytest.raises(ContractError, match="^SCHEMA$"):
+    with pytest.raises(ContractError, match=r"^SCHEMA$"):
         _validate(value, target, semantic=False)
 
 
@@ -342,5 +342,5 @@ def test_command_field_is_rejected_at_every_object_site(target, path, name):
     assert "command" not in SCHEMA["$defs"][name]["properties"]
     # Inert marker only; no command is constructed or executed by this test.
     _contract_object(value, path)["command"] = "SYNTHETIC"
-    with pytest.raises(ContractError, match="^SCHEMA$"):
+    with pytest.raises(ContractError, match=r"^SCHEMA$"):
         _validate(value, target, semantic=False)

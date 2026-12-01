@@ -230,7 +230,7 @@ def test_sidecar_relookup_keeps_live_connections_locks(
     try:
         if replacement == "hard_linked":
             with pytest.raises(
-                StorageSchemaError, match="^STORAGE_PATH:UNSAFE_DATABASE$"
+                StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DATABASE$"
             ):
                 storage_module._validate_sqlite_sidecars(
                     path, None, writable=True, prefix="STORAGE_PATH"
@@ -262,18 +262,18 @@ def test_lock_preserving_open_fails_where_the_replaced_open_failed(
     with pytest.raises(OSError) as raised:
         storage_module._open_for_identity(sidecar, os.O_RDONLY | flags)
     assert raised.value.errno == errno.ELOOP
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:SYMLINK_REFUSED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:SYMLINK_REFUSED$"):
         storage_module._validate_sqlite_sidecars(
             path, None, writable=False, prefix="STORAGE_PATH"
         )
     sidecar.unlink()
 
     sidecar.mkdir(mode=0o700)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_SIDECAR$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_SIDECAR$"):
         storage_module._validate_sqlite_sidecars(
             path, None, writable=True, prefix="STORAGE_PATH"
         )
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_DATABASE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DATABASE$"):
         storage_module._validate_sqlite_sidecars(
             path, None, writable=False, prefix="STORAGE_PATH"
         )
@@ -285,7 +285,7 @@ def test_lock_preserving_open_fails_where_the_replaced_open_failed(
         # Keep the socket address below Linux's sun_path limit even when the
         # owner-private pytest directory has a long absolute pathname.
         listener.bind(f"/proc/self/fd/{directory}/{sidecar.name}")
-        with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_SIDECAR$"):
+        with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_SIDECAR$"):
             storage_module._validate_sqlite_sidecars(
                 path, None, writable=False, prefix="STORAGE_PATH"
             )
@@ -297,7 +297,7 @@ def test_lock_preserving_open_fails_where_the_replaced_open_failed(
     if os.geteuid() != 0:
         sidecar.write_bytes(b"")
         sidecar.chmod(0o400)
-        with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_SIDECAR$"):
+        with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_SIDECAR$"):
             storage_module._validate_sqlite_sidecars(
                 path, None, writable=True, prefix="STORAGE_PATH"
             )
@@ -505,11 +505,11 @@ def test_no_identity_alias_refuses_without_releasing_active_locks(
         with pytest.raises(OSError) as raised:
             storage_module._open_for_identity(path, os.O_RDWR | os.O_NOFOLLOW)
         assert raised.value.errno == errno.ENOTSUP
-        with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:OPEN_FAILED$"):
+        with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:OPEN_FAILED$"):
             storage_module._open_private_database(
                 path, None, writable=True, create=False, prefix="STORAGE_PATH"
             )
-        with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_SIDECAR$"):
+        with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_SIDECAR$"):
             storage_module._validate_sqlite_sidecars(
                 path, None, writable=True, prefix="STORAGE_PATH"
             )
@@ -525,7 +525,7 @@ def test_no_identity_alias_refuses_without_releasing_active_locks(
 def test_no_identity_alias_refuses_new_database_and_keeps_created_file(tmp_path, monkeypatch):
     path = _private(tmp_path)
     _hide_fd_aliases(monkeypatch, proc_directory=False, hide_dev=True)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:OPEN_FAILED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:OPEN_FAILED$"):
         Store(path)
     assert path.is_file()
     assert path.stat().st_size == 0
@@ -546,7 +546,7 @@ def test_failed_reopen_refuses_without_leaking_created_descriptor(tmp_path, monk
         return descriptor
 
     monkeypatch.setattr(os, "open", refuse_reopen)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:OPEN_FAILED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:OPEN_FAILED$"):
         Store(path)
     assert len(created) == 1
     with pytest.raises(OSError) as raised:
@@ -671,7 +671,7 @@ def test_mode_restore_by_name_refuses_a_swapped_sidecar(tmp_path):
     sidecar.rename(path.parent / "admitted")
     sidecar.write_bytes(b"")
     sidecar.chmod(0o644)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_SIDECAR$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_SIDECAR$"):
         storage_module._restore_private_mode_by_name(
             admitted, sidecar, "STORAGE_PATH"
         )
@@ -690,14 +690,14 @@ def test_capacity_sidecar_refusals_match_with_and_without_o_path(
         journal.symlink_to(path)
         with pytest.raises(
             storage_module.StorageCapacityError,
-            match="^STORAGE_CAPACITY:SIDECAR_UNREADABLE$",
+            match=r"^STORAGE_CAPACITY:SIDECAR_UNREADABLE$",
         ):
             store._sidecar_size("-journal")
         journal.unlink()
         journal.mkdir(mode=0o700)
         with pytest.raises(
             storage_module.StorageCapacityError,
-            match="^STORAGE_CAPACITY:UNSAFE_SIDECAR$",
+            match=r"^STORAGE_CAPACITY:UNSAFE_SIDECAR$",
         ):
             store._sidecar_size("-journal")
         journal.rmdir()
@@ -741,7 +741,7 @@ def test_stat_inspection_relooks_up_a_sidecar_replaced_mid_check(
     try:
         if replacement == "hard_linked":
             with pytest.raises(
-                StorageSchemaError, match="^STORAGE_PATH:UNSAFE_DATABASE$"
+                StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DATABASE$"
             ):
                 storage_module._validate_sqlite_sidecars(
                     path, None, writable=True, prefix="STORAGE_PATH"

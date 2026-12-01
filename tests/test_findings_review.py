@@ -293,7 +293,7 @@ def test_expired_source_never_serves_review_or_allows_action(service):
     review(service, detail)
     service.test_clock[0] += 15*86400
     assert service.snapshot()['items'] == []
-    with pytest.raises(ValueError, match='expired|outside'):
+    with pytest.raises(ValueError, match=r'expired|outside'):
         service.action(dict(action='analyze', finding_id=detail['finding']['id'], context_sha256=detail['context_sha256']))
     assert service.defense.calls == []
 
@@ -328,7 +328,7 @@ def test_cursor_is_scope_bound_and_changed_window_requires_restart(service):
     assert second['items'][0]['id'] != first['items'][0]['id']
     with pytest.raises(ValueError, match='scope'):
         service.snapshot(limit='1', source='detector', cursor=first['page']['next_cursor'])
-    with pytest.raises(ValueError, match='expired|changed'):
+    with pytest.raises(ValueError, match=r'expired|changed'):
         service.snapshot(cursor=first['page']['next_cursor']+'x')
 
 
