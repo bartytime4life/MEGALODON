@@ -235,7 +235,7 @@ def test_the_thresholds_can_be_set():
                                       dict(distinct_paths=1001), dict(distinct_paths=True),
                                       dict(window_seconds=60.0), dict(distinct_paths="40")])
 def test_thresholds_out_of_range_or_of_the_wrong_type_are_refused(settings):
-    with pytest.raises(ValidationError, match="web scan (window_seconds|distinct_paths) must be an integer from"):
+    with pytest.raises(ValidationError, match=r"web scan (window_seconds|distinct_paths) must be an integer from"):
         web_review.ScanSettings(**settings)
 
 
@@ -340,7 +340,7 @@ def test_the_default_policy_turns_web_scan_on_and_a_policy_without_it_leaves_it_
     engine["policy"].write_text(only_web(engine["default"], web_scan=None))
     assert "web_scan" not in re_.load_policy(engine["policy"]).sources
     engine["policy"].write_text(only_web(engine["default"], web_scan="yes"))
-    with pytest.raises(re_.ResponseError, match="response.sources.web_scan must be true or false"):
+    with pytest.raises(re_.ResponseError, match=r"response.sources.web_scan must be true or false"):
         re_.load_policy(engine["policy"])
 
 

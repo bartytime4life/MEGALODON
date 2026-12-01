@@ -87,7 +87,7 @@ def test_exact_legacy_database_requires_explicit_migration_without_mutation(
     path = tmp_path / "audit.db"
     _create_v1(path, version=version)
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:MIGRATION_REQUIRED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:MIGRATION_REQUIRED$"):
         Store(path)
 
     with sqlite3.connect(path) as connection:
@@ -198,7 +198,7 @@ def test_invalid_v2_receipt_rolls_back_v3_migration_and_keeps_backup(tmp_path):
         )
 
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_MIGRATION:MIGRATION_FAILED$"
+        StorageSchemaError, match=r"^STORAGE_MIGRATION:MIGRATION_FAILED$"
     ):
         migrate_database(path)
 
@@ -222,7 +222,7 @@ def test_v3_schema_with_weakened_status_constraint_is_refused(tmp_path):
             )
         connection.execute("PRAGMA user_version = 3")
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:INCOMPATIBLE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:INCOMPATIBLE$"):
         Store(path)
 
 
@@ -306,7 +306,7 @@ def test_existing_backup_is_never_overwritten(tmp_path):
     _create_v1(path)
     backup_path.write_bytes(b"operator-owned")
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_MIGRATION:BACKUP_EXISTS$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_MIGRATION:BACKUP_EXISTS$"):
         migrate_database(path)
 
     assert backup_path.read_bytes() == b"operator-owned"
@@ -315,7 +315,7 @@ def test_existing_backup_is_never_overwritten(tmp_path):
 
 
 def test_migration_refuses_missing_and_symlink_sources(tmp_path):
-    with pytest.raises(StorageSchemaError, match="^STORAGE_MIGRATION:NO_DATABASE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_MIGRATION:NO_DATABASE$"):
         migrate_database(tmp_path / "missing.db")
 
     path = tmp_path / "audit.db"
@@ -326,7 +326,7 @@ def test_migration_refuses_missing_and_symlink_sources(tmp_path):
     except OSError:
         pytest.skip("symlink creation is unavailable in this environment")
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_MIGRATION:SYMLINK_REFUSED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_MIGRATION:SYMLINK_REFUSED$"):
         migrate_database(alias)
     assert not alias.with_name(alias.name + MIGRATION_BACKUP_SUFFIX).exists()
 
@@ -350,7 +350,7 @@ def test_migration_refuses_unexpected_schema_objects_before_backup(
     with sqlite3.connect(path) as connection:
         connection.execute(extra_sql)
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:INCOMPATIBLE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:INCOMPATIBLE$"):
         migrate_database(path)
 
     assert not backup_path.exists()
@@ -372,7 +372,7 @@ def test_v2_schema_without_event_id_uniqueness_is_refused(tmp_path):
             )
         connection.execute("PRAGMA user_version = 2")
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:INCOMPATIBLE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:INCOMPATIBLE$"):
         Store(path)
 
 
@@ -392,7 +392,7 @@ def test_v1_schema_with_added_check_constraint_is_refused_before_backup(tmp_path
     if os.name == "posix":
         path.chmod(0o600)
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:INCOMPATIBLE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:INCOMPATIBLE$"):
         migrate_database(path)
 
     assert not backup_path.exists()
@@ -435,7 +435,7 @@ def test_failed_backup_validation_closes_descriptor_before_cleanup(
     monkeypatch.setattr(type(backup_path), "unlink", assert_closed_before_unlink)
 
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_MIGRATION:BACKUP_INVALID$"
+        StorageSchemaError, match=r"^STORAGE_MIGRATION:BACKUP_INVALID$"
     ):
         migrate_database(path)
 
@@ -459,7 +459,7 @@ def test_backup_creation_error_is_classified_as_backup_failure(
     monkeypatch.setattr(storage_module, "_open_regular_file", fail_backup_open)
 
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_MIGRATION:BACKUP_FAILED$"
+        StorageSchemaError, match=r"^STORAGE_MIGRATION:BACKUP_FAILED$"
     ) as raised:
         migrate_database(path)
 
@@ -479,7 +479,7 @@ def test_source_open_error_is_translated_to_fixed_migration_error(
     monkeypatch.setattr(sqlite3, "connect", fail_connect)
 
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_MIGRATION:SOURCE_OPEN_FAILED$"
+        StorageSchemaError, match=r"^STORAGE_MIGRATION:SOURCE_OPEN_FAILED$"
     ) as raised:
         migrate_database(path)
     assert "sensitive source path detail" not in str(raised.value)
@@ -509,7 +509,7 @@ def test_replaced_backup_path_cannot_redirect_sqlite_backup(tmp_path, monkeypatc
     monkeypatch.setattr(sqlite3, "connect", replace_before_backup_connect)
 
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_MIGRATION:BACKUP_CHANGED$"
+        StorageSchemaError, match=r"^STORAGE_MIGRATION:BACKUP_CHANGED$"
     ):
         migrate_database(path)
 
@@ -529,7 +529,7 @@ def test_migration_refuses_non_private_posix_directory(tmp_path):
     _create_v1(path)
 
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_MIGRATION:UNSAFE_DIRECTORY$"
+        StorageSchemaError, match=r"^STORAGE_MIGRATION:UNSAFE_DIRECTORY$"
     ):
         migrate_database(path)
 
@@ -543,7 +543,7 @@ def test_partial_unversioned_schema_is_refused_without_completion(tmp_path):
     with sqlite3.connect(path) as connection:
         connection.execute("CREATE TABLE events (id INTEGER PRIMARY KEY)")
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:INCOMPATIBLE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:INCOMPATIBLE$"):
         Store(path)
 
     assert _application_tables(path) == {"events"}
@@ -557,7 +557,7 @@ def test_versioned_schema_with_missing_index_is_refused(tmp_path):
         store.connection.execute("DROP INDEX idx_events_src_ip")
         store.connection.commit()
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:INCOMPATIBLE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:INCOMPATIBLE$"):
         Store(path)
 
     with sqlite3.connect(path) as connection:
@@ -576,7 +576,7 @@ def test_future_schema_is_refused_before_journal_or_table_mutation(tmp_path):
         connection.execute("CREATE TABLE future_marker (value TEXT NOT NULL)")
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:FUTURE_VERSION$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:FUTURE_VERSION$"):
         Store(path)
 
     assert _application_tables(path) == set()
@@ -594,7 +594,7 @@ def test_nonempty_unversioned_schema_is_refused_without_mutation(tmp_path):
             "CREATE INDEX idx_events_observed_at ON sentinel(observed_at)"
         )
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_SCHEMA:INCOMPATIBLE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_SCHEMA:INCOMPATIBLE$"):
         Store(path)
 
     assert _application_tables(path) == set()

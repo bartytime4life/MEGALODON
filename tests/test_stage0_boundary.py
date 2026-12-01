@@ -22,7 +22,7 @@ def isolated_mode(monkeypatch):
 
 
 def assert_denied(call):
-    with pytest.raises(boundary.Stage0Denied, match="^STAGE0_OFFLINE_EFFECT_DENIED$"):
+    with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
 
 

@@ -168,7 +168,7 @@ def test_addresses_must_be_canonical_without_zone_ids(tmp_path, source, destinat
         receipt = suricata_consumer.consume_publication(path, publication, consumer_attempt_id="address-attempt")
         assert receipt["status"] == "committed"
     else:
-        with pytest.raises(suricata_consumer.ConsumerPreflightError, match="INPUT_CONTRACT$"):
+        with pytest.raises(suricata_consumer.ConsumerPreflightError, match=r"INPUT_CONTRACT$"):
             suricata_consumer.consume_publication(path, publication, consumer_attempt_id="address-attempt")
         assert _counts(path) == (0, 0, 0)
 
@@ -765,7 +765,7 @@ def test_constructed_frozen_garbage_and_mutable_input_fail_before_store(tmp_path
     )
     with pytest.raises(
         suricata_consumer.ConsumerPreflightError,
-        match="INPUT_CONTRACT$",
+        match=r"INPUT_CONTRACT$",
     ):
         suricata_consumer.consume_publication(
             path, garbage, consumer_attempt_id="garbage-attempt"
@@ -773,7 +773,7 @@ def test_constructed_frozen_garbage_and_mutable_input_fail_before_store(tmp_path
     mutable = ([dict(_plain(publication[0][0]))], dict(_plain(publication[1])))
     with pytest.raises(
         suricata_consumer.ConsumerPreflightError,
-        match="INPUT_CONTRACT$",
+        match=r"INPUT_CONTRACT$",
     ):
         suricata_consumer.consume_publication(
             path, mutable, consumer_attempt_id="mutable-attempt"
@@ -792,7 +792,7 @@ def test_boolean_record_index_and_cyclic_proxy_fail_with_fixed_diagnostic(tmp_pa
     )
     with pytest.raises(
         suricata_consumer.ConsumerPreflightError,
-        match="INPUT_CONTRACT$",
+        match=r"INPUT_CONTRACT$",
     ):
         suricata_consumer.consume_publication(
             path, _freeze(malformed), consumer_attempt_id="boolean-index"
@@ -803,7 +803,7 @@ def test_boolean_record_index_and_cyclic_proxy_fail_with_fixed_diagnostic(tmp_pa
     backing["cycle"] = cyclic
     with pytest.raises(
         suricata_consumer.ConsumerPreflightError,
-        match="INPUT_CONTRACT$",
+        match=r"INPUT_CONTRACT$",
     ):
         suricata_consumer.consume_publication(
             path,

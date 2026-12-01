@@ -196,7 +196,7 @@ def test_validation_is_read_only_and_initializer_refuses_existing_store(tmp_path
 
 def test_validation_refuses_missing_future_partial_and_weakened_stores(tmp_path):
     missing = tmp_path / "missing" / "durable.db"
-    with pytest.raises(SuricataStoreError, match="^SURICATA_STORE:NO_DIRECTORY$"):
+    with pytest.raises(SuricataStoreError, match=r"^SURICATA_STORE:NO_DIRECTORY$"):
         validate_suricata_store(missing)
 
     cases = ("future", "partial", "weakened")
@@ -234,7 +234,7 @@ def test_validation_refuses_live_wal_sidecars_instead_of_reading_through(tmp_pat
         writer.commit()
         assert path.with_name(path.name + "-wal").exists()
 
-        with pytest.raises(SuricataStoreError, match="ACTIVE_SIDECAR_REFUSED$"):
+        with pytest.raises(SuricataStoreError, match=r"ACTIVE_SIDECAR_REFUSED$"):
             validate_suricata_store(path)
     finally:
         writer.close()
@@ -262,11 +262,11 @@ def test_persistent_wal_header_is_refused_before_sqlite_opens_it(tmp_path):
     path = tmp_path / "durable.db"
     entries = _persistent_wal_store(path)
 
-    with pytest.raises(SuricataStoreError, match="ROLLBACK_JOURNAL_REQUIRED$"):
+    with pytest.raises(SuricataStoreError, match=r"ROLLBACK_JOURNAL_REQUIRED$"):
         validate_suricata_store(path)
     assert sorted(item.name for item in tmp_path.iterdir()) == entries
 
-    with pytest.raises(SuricataStoreError, match="ROLLBACK_JOURNAL_REQUIRED$"):
+    with pytest.raises(SuricataStoreError, match=r"ROLLBACK_JOURNAL_REQUIRED$"):
         _open_writer(path)
     assert sorted(item.name for item in tmp_path.iterdir()) == entries
 
@@ -281,9 +281,9 @@ def test_foreign_page_size_and_oversized_header_are_refused_before_open(tmp_path
     finally:
         connection.close()
     assert int.from_bytes(large_pages.read_bytes()[16:18], "big") == 8192
-    with pytest.raises(SuricataStoreError, match="INCOMPATIBLE_PAGE_SIZE$"):
+    with pytest.raises(SuricataStoreError, match=r"INCOMPATIBLE_PAGE_SIZE$"):
         validate_suricata_store(large_pages)
-    with pytest.raises(SuricataStoreError, match="INCOMPATIBLE_PAGE_SIZE$"):
+    with pytest.raises(SuricataStoreError, match=r"INCOMPATIBLE_PAGE_SIZE$"):
         _open_writer(large_pages)
 
     oversized = tmp_path / "oversized.db"
@@ -293,7 +293,7 @@ def test_foreign_page_size_and_oversized_header_are_refused_before_open(tmp_path
     header[28:32] = (suricata_store._STORE_MAX_PAGES + 1).to_bytes(4, "big")
     oversized.write_bytes(bytes(header))
     for open_store in (validate_suricata_store, _open_writer):
-        with pytest.raises(SuricataStoreError, match="CAPACITY_EXCEEDED$"):
+        with pytest.raises(SuricataStoreError, match=r"CAPACITY_EXCEEDED$"):
             open_store(oversized)
     assert sorted(item.name for item in tmp_path.iterdir()) == [
         "large-pages.db", "oversized.db",
@@ -312,7 +312,7 @@ def test_initializer_writes_the_fixed_rollback_journal_page_layout(tmp_path):
     "operation", (initialize_suricata_store, validate_suricata_store)
 )
 def test_ambiguous_path_refusal_keeps_the_store_error_contract(tmp_path, operation):
-    with pytest.raises(SuricataStoreError, match="^SURICATA_STORE:AMBIGUOUS_PATH$"):
+    with pytest.raises(SuricataStoreError, match=r"^SURICATA_STORE:AMBIGUOUS_PATH$"):
         operation(tmp_path / "x" / ".." / "durable.db")
     assert list(tmp_path.iterdir()) == []
 

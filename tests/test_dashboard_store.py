@@ -64,7 +64,7 @@ def _sidecars(path: Path) -> set[Path]:
 
 def test_reader_requires_existing_parent_and_database_without_creating_them(tmp_path):
     missing_parent = tmp_path / "missing" / "audit.db"
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:NO_DIRECTORY$") as raised:
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:NO_DIRECTORY$") as raised:
         DashboardStore(missing_parent)
     assert str(missing_parent) not in str(raised.value)
     assert not missing_parent.parent.exists()
@@ -72,7 +72,7 @@ def test_reader_requires_existing_parent_and_database_without_creating_them(tmp_
     private = tmp_path / "private"
     private.mkdir(mode=0o700)
     missing_database = private / "audit.db"
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:NO_DATABASE$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:NO_DATABASE$"):
         DashboardStore(missing_database)
     assert not missing_database.exists()
     assert _sidecars(missing_database) == set()
@@ -83,7 +83,7 @@ def test_reader_requires_sqlite_with_read_only_wal_support(tmp_path, monkeypatch
     monkeypatch.setattr(sqlite3, "sqlite_version_info", (3, 21, 0))
 
     with pytest.raises(
-        StorageSchemaError, match="^DASHBOARD_STORE:UNSUPPORTED_SQLITE$"
+        StorageSchemaError, match=r"^DASHBOARD_STORE:UNSUPPORTED_SQLITE$"
     ):
         DashboardStore(path)
 
@@ -105,7 +105,7 @@ def test_writer_refuses_public_parent_symlink_and_hardlink_targets(tmp_path):
     public = tmp_path / "public"
     public.mkdir(mode=0o755)
     public.chmod(0o755)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_DIRECTORY$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DIRECTORY$"):
         Store(public / "audit.db")
     assert not (public / "audit.db").exists()
 
@@ -113,7 +113,7 @@ def test_writer_refuses_public_parent_symlink_and_hardlink_targets(tmp_path):
     real_parent.mkdir(mode=0o700)
     parent_alias = tmp_path / "parent-alias"
     parent_alias.symlink_to(real_parent, target_is_directory=True)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_DIRECTORY$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DIRECTORY$"):
         Store(parent_alias / "audit.db")
     assert not (real_parent / "audit.db").exists()
 
@@ -122,12 +122,12 @@ def test_writer_refuses_public_parent_symlink_and_hardlink_targets(tmp_path):
     _seed(path)
     alias = private / "alias.db"
     alias.symlink_to(path)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:SYMLINK_REFUSED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:SYMLINK_REFUSED$"):
         Store(alias)
 
     hardlink = private / "hardlink.db"
     os.link(path, hardlink)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_DATABASE$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DATABASE$"):
         Store(hardlink)
 
 
@@ -186,9 +186,9 @@ def test_reader_and_writer_refuse_a_replaceable_ancestor_before_sqlite(
         raise AssertionError("replaceable ancestor reached sqlite")
 
     monkeypatch.setattr(sqlite3, "connect", forbidden)
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:UNSAFE_ANCESTOR$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:UNSAFE_ANCESTOR$"):
         DashboardStore(candidate)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_ANCESTOR$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_ANCESTOR$"):
         Store(replaceable / "writer" / "audit.db")
     assert _sidecars(candidate) == set()
 
@@ -207,14 +207,14 @@ def test_reader_and_writer_require_a_stable_descriptor_sqlite_path(
 
     with pytest.raises(
         StorageSchemaError,
-        match="^DASHBOARD_STORE:DESCRIPTOR_PATH_UNAVAILABLE$",
+        match=r"^DASHBOARD_STORE:DESCRIPTOR_PATH_UNAVAILABLE$",
     ):
         DashboardStore(reader_path)
 
     writer_path = tmp_path / "writer" / "audit.db"
     with pytest.raises(
         StorageSchemaError,
-        match="^STORAGE_PATH:DESCRIPTOR_PATH_UNAVAILABLE$",
+        match=r"^STORAGE_PATH:DESCRIPTOR_PATH_UNAVAILABLE$",
     ):
         Store(writer_path)
     assert not writer_path.exists()
@@ -233,7 +233,7 @@ def test_migration_requires_private_source_and_repairs_nothing_implicitly(tmp_pa
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
 
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_MIGRATION:UNSAFE_DATABASE$"
+        StorageSchemaError, match=r"^STORAGE_MIGRATION:UNSAFE_DATABASE$"
     ):
         migrate_database(path)
 
@@ -260,7 +260,7 @@ def test_reader_refuses_a_foreign_owner_before_sqlite_connect(tmp_path, monkeypa
 
     monkeypatch.setattr(storage_module.os, "fstat", foreign_regular_file)
     monkeypatch.setattr(sqlite3, "connect", forbidden)
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:UNSAFE_DATABASE$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:UNSAFE_DATABASE$"):
         DashboardStore(path)
 
 
@@ -454,7 +454,7 @@ def test_ingestion_run_projection_rejects_unstored_source(tmp_path, source):
     with Store(path):
         pass
     with DashboardStore(path) as reader:
-        with pytest.raises(ValueError, match="^DASHBOARD_STORE:INVALID_SOURCE$"):
+        with pytest.raises(ValueError, match=r"^DASHBOARD_STORE:INVALID_SOURCE$"):
             reader.ingestion_runs(source=source)
 
 
@@ -464,7 +464,7 @@ def test_ingestion_run_projection_rejects_invalid_limits(tmp_path, limit):
     with Store(path):
         pass
     with DashboardStore(path) as reader:
-        with pytest.raises(ValueError, match="^DASHBOARD_STORE:INVALID_LIMIT$"):
+        with pytest.raises(ValueError, match=r"^DASHBOARD_STORE:INVALID_LIMIT$"):
             reader.ingestion_runs(limit)
 
 
@@ -550,7 +550,7 @@ def test_recent_rejects_type_confused_or_out_of_range_limits(tmp_path, limit):
     path = tmp_path / "private" / "audit.db"
     _seed(path)
     with DashboardStore(path) as reader:
-        with pytest.raises(ValueError, match="^DASHBOARD_STORE:INVALID_LIMIT$"):
+        with pytest.raises(ValueError, match=r"^DASHBOARD_STORE:INVALID_LIMIT$"):
             reader.recent(limit)
 
 
@@ -573,7 +573,7 @@ def test_incompatible_wal_format_database_creates_no_sidecars(tmp_path, contents
     before_stat = path.stat()
 
     with pytest.raises(
-        StorageSchemaError, match="^DASHBOARD_STORE:INCOMPATIBLE_SCHEMA$"
+        StorageSchemaError, match=r"^DASHBOARD_STORE:INCOMPATIBLE_SCHEMA$"
     ):
         DashboardStore(path)
 
@@ -600,7 +600,7 @@ def test_reader_refuses_legacy_and_future_versions_without_mutation(tmp_path, ve
     before_stat = path.stat()
 
     with pytest.raises(
-        StorageSchemaError, match="^DASHBOARD_STORE:INCOMPATIBLE_SCHEMA$"
+        StorageSchemaError, match=r"^DASHBOARD_STORE:INCOMPATIBLE_SCHEMA$"
     ):
         DashboardStore(path)
 
@@ -650,19 +650,19 @@ def test_reader_refuses_public_directory_database_and_sidecars_before_connect(
 
     path.chmod(0o644)
     monkeypatch.setattr(sqlite3, "connect", forbidden)
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:UNSAFE_DATABASE$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:UNSAFE_DATABASE$"):
         DashboardStore(path)
 
     path.chmod(0o600)
     path.parent.chmod(0o711)
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:UNSAFE_DIRECTORY$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:UNSAFE_DIRECTORY$"):
         DashboardStore(path)
 
     path.parent.chmod(0o700)
     victim = tmp_path / "victim"
     victim.write_bytes(b"operator-owned")
     path.with_name(path.name + "-wal").symlink_to(victim)
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:SYMLINK_REFUSED$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:SYMLINK_REFUSED$"):
         DashboardStore(path)
     assert victim.read_bytes() == b"operator-owned"
 
@@ -682,7 +682,7 @@ def test_reader_refuses_mixed_sqlite_sidecars_without_connecting(tmp_path, monke
     # A mixed set that outlasts the settle bound is refused.
     monkeypatch.setattr(storage_module, "_DASHBOARD_SETTLE_SECONDS", 0.05)
     with pytest.raises(
-        StorageSchemaError, match="^DASHBOARD_STORE:UNSAFE_SIDECAR_STATE$"
+        StorageSchemaError, match=r"^DASHBOARD_STORE:UNSAFE_SIDECAR_STATE$"
     ):
         DashboardStore(path)
 
@@ -699,7 +699,7 @@ def test_reader_refuses_a_sidecar_fifo_without_blocking_or_connecting(
         raise AssertionError("sidecar FIFO reached sqlite")
 
     monkeypatch.setattr(sqlite3, "connect", forbidden)
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:UNSAFE_DATABASE$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:UNSAFE_DATABASE$"):
         DashboardStore(path)
 
 
@@ -722,7 +722,7 @@ def test_reader_detects_database_replacement_during_open(tmp_path, monkeypatch):
     monkeypatch.setattr(sqlite3, "connect", replace_then_connect)
     with pytest.raises(
         StorageSchemaError,
-        match="^DASHBOARD_STORE:(DATABASE_CHANGED|OPEN_FAILED)$",
+        match=r"^DASHBOARD_STORE:(DATABASE_CHANGED|OPEN_FAILED)$",
     ):
         DashboardStore(path)
 
@@ -760,7 +760,7 @@ def test_reader_rejects_a_transient_public_sqlite_path_before_query(
         return connection
 
     monkeypatch.setattr(sqlite3, "connect", transient_then_connect)
-    with pytest.raises(StorageSchemaError, match="^DASHBOARD_STORE:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^DASHBOARD_STORE:DATABASE_CHANGED$"):
         DashboardStore(path)
 
     assert path.exists()
@@ -795,7 +795,7 @@ def test_writer_rejects_a_transient_public_sqlite_path_before_query(
         return connection
 
     monkeypatch.setattr(sqlite3, "connect", transient_then_connect)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
         Store(path)
 
     assert path.exists()
@@ -915,7 +915,7 @@ def test_reader_refuses_directory_change_that_persists_for_the_settle_bound(
     opened = _connect_changing_directory(monkeypatch, path.parent, times=None)
     started = time.monotonic()
     with pytest.raises(
-        StorageSchemaError, match="^DASHBOARD_STORE:DIRECTORY_CHANGED$"
+        StorageSchemaError, match=r"^DASHBOARD_STORE:DIRECTORY_CHANGED$"
     ):
         DashboardStore(path)
     assert 0.2 <= time.monotonic() - started < 5
@@ -935,7 +935,7 @@ def test_reader_does_not_retry_other_open_refusals(tmp_path, monkeypatch):
     pauses = []
     monkeypatch.setattr(storage_module, "sleep", pauses.append)
     with pytest.raises(
-        StorageSchemaError, match="^DASHBOARD_STORE:INCOMPATIBLE_SCHEMA$"
+        StorageSchemaError, match=r"^DASHBOARD_STORE:INCOMPATIBLE_SCHEMA$"
     ):
         DashboardStore(path)
     assert pauses == []
@@ -954,7 +954,7 @@ def test_reader_rejects_sidecar_aba_between_requests(tmp_path):
         os.replace(parked, sidecar)
 
         with pytest.raises(
-            StorageSchemaError, match="^DASHBOARD_STORE:DIRECTORY_CHANGED$"
+            StorageSchemaError, match=r"^DASHBOARD_STORE:DIRECTORY_CHANGED$"
         ):
             reader.summary()
 

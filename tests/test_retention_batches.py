@@ -101,7 +101,7 @@ def test_preview_is_bounded_path_free_and_non_mutating(tmp_path):
 )
 def test_preview_rejects_ambiguous_or_unbounded_batch_limits(tmp_path, batch_limit):
     with Store(tmp_path / "audit.db") as store:
-        with pytest.raises(RetentionError, match="^RETENTION:INVALID_BATCH_LIMIT$"):
+        with pytest.raises(RetentionError, match=r"^RETENTION:INVALID_BATCH_LIMIT$"):
             store.preview_purge(CUTOFF, batch_limit=batch_limit)
 
 
@@ -111,7 +111,7 @@ def test_apply_rejects_malformed_preview_tokens_without_deleting(tmp_path, previ
         _populate_bundle(store)
         before = store.summary()
 
-        with pytest.raises(RetentionError, match="^RETENTION:INVALID_PREVIEW_TOKEN$"):
+        with pytest.raises(RetentionError, match=r"^RETENTION:INVALID_PREVIEW_TOKEN$"):
             store.purge_before(
                 CUTOFF,
                 batch_limit=1,
@@ -127,7 +127,7 @@ def test_apply_rejects_stale_preview_after_candidate_change(tmp_path):
         _populate_bundle(store)
         before = store.summary()
 
-        with pytest.raises(RetentionError, match="^RETENTION:STALE_PREVIEW$"):
+        with pytest.raises(RetentionError, match=r"^RETENTION:STALE_PREVIEW$"):
             _apply_preview(store, preview)
 
         assert store.summary() == before
@@ -139,13 +139,13 @@ def test_preview_token_binds_cutoff_and_batch_limit(tmp_path):
         preview = store.preview_purge(CUTOFF, batch_limit=1)
         before = store.summary()
 
-        with pytest.raises(RetentionError, match="^RETENTION:STALE_PREVIEW$"):
+        with pytest.raises(RetentionError, match=r"^RETENTION:STALE_PREVIEW$"):
             store.purge_before(
                 CUTOFF + timedelta(seconds=1),
                 batch_limit=1,
                 preview_token=str(preview["preview_token"]),
             )
-        with pytest.raises(RetentionError, match="^RETENTION:STALE_PREVIEW$"):
+        with pytest.raises(RetentionError, match=r"^RETENTION:STALE_PREVIEW$"):
             store.purge_before(
                 CUTOFF,
                 batch_limit=2,
@@ -240,7 +240,7 @@ def test_batch_does_not_sever_a_link_to_a_non_candidate_detection(tmp_path):
 def test_active_or_reconciliation_required_run_blocks_preview(tmp_path):
     with Store(tmp_path / "audit.db") as store:
         run_id = store.start_ingestion_run("sample", started_at=STAMP)
-        with pytest.raises(RetentionError, match="^RETENTION:ACTIVE_RUN$"):
+        with pytest.raises(RetentionError, match=r"^RETENTION:ACTIVE_RUN$"):
             store.preview_purge(CUTOFF)
 
         store.mark_ingestion_run_reconciliation_required(
@@ -280,7 +280,7 @@ def test_reconciled_run_holds_evidence_under_its_own_code(tmp_path):
                 attempt()
 
         store.start_ingestion_run("sample")
-        with pytest.raises(RetentionError, match="^RETENTION:ACTIVE_RUN$"):
+        with pytest.raises(RetentionError, match=r"^RETENTION:ACTIVE_RUN$"):
             store.preview_purge(CUTOFF)
         assert store.summary() == before
 
@@ -290,7 +290,7 @@ def test_unrelated_open_transaction_blocks_preview_without_committing_it(tmp_pat
         store.connection.execute("BEGIN")
         try:
             with pytest.raises(
-                RetentionError, match="^RETENTION:ACTIVE_TRANSACTION$"
+                RetentionError, match=r"^RETENTION:ACTIVE_TRANSACTION$"
             ):
                 store.preview_purge(CUTOFF)
             assert store.connection.in_transaction is True

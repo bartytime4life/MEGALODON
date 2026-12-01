@@ -75,7 +75,7 @@ def test_filesystem_refusal_is_fixed_and_writes_nothing(tmp_path, monkeypatch, a
     try:
         with pytest.raises(
             suricata_consumer.ConsumerPreflightError,
-            match="SURICATA_CONSUMER_V1:STORAGE_CAPACITY$",
+            match=r"SURICATA_CONSUMER_V1:STORAGE_CAPACITY$",
         ) as caught:
             suricata_consumer.preflight_publication(
                 connection, publication, database_path=path,
@@ -92,7 +92,7 @@ def test_rejects_transaction_schema_and_publication_mismatch(tmp_path):
     publication = _publication(tmp_path)
     path, connection = _store(tmp_path)
     connection.execute("BEGIN")
-    with pytest.raises(suricata_consumer.ConsumerPreflightError, match="STORAGE_CAPACITY$"):
+    with pytest.raises(suricata_consumer.ConsumerPreflightError, match=r"STORAGE_CAPACITY$"):
         suricata_consumer.preflight_publication(connection, publication, database_path=path)
     connection.rollback()
     connection.close()
@@ -102,7 +102,7 @@ def test_rejects_transaction_schema_and_publication_mismatch(tmp_path):
     bad.execute("PRAGMA page_size=8192")
     bad.execute("VACUUM")
     try:
-        with pytest.raises(suricata_consumer.ConsumerPreflightError, match="SCHEMA_INCOMPATIBLE$"):
+        with pytest.raises(suricata_consumer.ConsumerPreflightError, match=r"SCHEMA_INCOMPATIBLE$"):
             suricata_consumer.preflight_publication(bad, publication, database_path=bad_path)
     finally:
         bad.close()
@@ -110,7 +110,7 @@ def test_rejects_transaction_schema_and_publication_mismatch(tmp_path):
     changed = (publication[0], dict(publication[1], normalized_batch_bytes=0))
     path, connection = _store(tmp_path)
     try:
-        with pytest.raises(suricata_consumer.ConsumerPreflightError, match="INPUT_CONTRACT$"):
+        with pytest.raises(suricata_consumer.ConsumerPreflightError, match=r"INPUT_CONTRACT$"):
             suricata_consumer.preflight_publication(connection, changed, database_path=path)
     finally:
         connection.close()
@@ -121,11 +121,11 @@ def test_rejects_mutable_or_wrong_store_publication_evidence(tmp_path):
     path, connection = _store(tmp_path)
     mutable = ([dict(publication[0][0])], dict(publication[1]))
     try:
-        with pytest.raises(suricata_consumer.ConsumerPreflightError, match="INPUT_CONTRACT$"):
+        with pytest.raises(suricata_consumer.ConsumerPreflightError, match=r"INPUT_CONTRACT$"):
             suricata_consumer.preflight_publication(connection, mutable, database_path=path)
         wrong = tmp_path / "wrong.db"
         wrong.touch()
-        with pytest.raises(suricata_consumer.ConsumerPreflightError, match="STORAGE_CAPACITY$"):
+        with pytest.raises(suricata_consumer.ConsumerPreflightError, match=r"STORAGE_CAPACITY$"):
             suricata_consumer.preflight_publication(connection, publication, database_path=wrong)
     finally:
         connection.close()
@@ -138,7 +138,7 @@ def test_rejects_frozen_but_contract_invalid_records(tmp_path):
     try:
         with pytest.raises(
             suricata_consumer.ConsumerPreflightError,
-            match="INPUT_CONTRACT$",
+            match=r"INPUT_CONTRACT$",
         ):
             suricata_consumer.preflight_publication(
                 connection, malformed, database_path=path,
@@ -153,7 +153,7 @@ def test_rejects_memory_and_unnamed_databases(tmp_path):
     try:
         with pytest.raises(
             suricata_consumer.ConsumerPreflightError,
-            match="STORAGE_CAPACITY$",
+            match=r"STORAGE_CAPACITY$",
         ):
             suricata_consumer.preflight_publication(
                 connection, publication, database_path=tmp_path,
@@ -178,7 +178,7 @@ def test_freelist_pages_are_observed_but_never_credited(tmp_path, monkeypatch):
     try:
         with pytest.raises(
             suricata_consumer.ConsumerPreflightError,
-            match="STORAGE_CAPACITY$",
+            match=r"STORAGE_CAPACITY$",
         ):
             suricata_consumer.preflight_publication(
                 connection, publication, database_path=path,

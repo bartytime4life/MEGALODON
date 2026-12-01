@@ -53,7 +53,7 @@ def test_detection_severity_is_closed_and_safe(severity):
 
 
 def test_detection_json_and_text_fields_are_bounded():
-    with pytest.raises(ValidationError, match="metadata .*exceeds"):
+    with pytest.raises(ValidationError, match=r"metadata .*exceeds"):
         _detection(evidence={"value": "x" * 9000})
     with pytest.raises(ValidationError, match="recommendation"):
         _detection(recommendation="x" * 65)
@@ -70,7 +70,7 @@ def test_action_status_is_closed_and_safe(status):
 def test_action_text_and_details_are_bounded():
     with pytest.raises(ValidationError, match="reason"):
         ActionRecord(STAMP, "block", "192.0.2.1", "planned", "line\nbreak")
-    with pytest.raises(ValidationError, match="metadata .*exceeds"):
+    with pytest.raises(ValidationError, match=r"metadata .*exceeds"):
         ActionRecord(
             STAMP,
             "block",
@@ -113,11 +113,11 @@ def test_store_revalidates_mutable_detection_and_action_json_before_each_write(t
             event.metadata["value"] = "x" * 9000
         valid_event_id = store.record_event(event)
         detection.evidence["value"] = "x" * 9000
-        with pytest.raises(ValidationError, match="metadata .*exceeds"):
+        with pytest.raises(ValidationError, match=r"metadata .*exceeds"):
             store.record_detection(valid_event_id, detection)
         assert store.summary()["detections"] == 0
 
         action.details["value"] = "x" * 9000
-        with pytest.raises(ValidationError, match="metadata .*exceeds"):
+        with pytest.raises(ValidationError, match=r"metadata .*exceeds"):
             store.record_action(action)
         assert store.summary()["actions"] == 0

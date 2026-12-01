@@ -645,7 +645,7 @@ def test_unknown_commit_requires_exact_reconciliation_before_success(publication
     )
     assert blind_retry["status"] == "rejected"
     assert blind_retry["failure_code"] == "REPLAY"
-    with pytest.raises(ConsumerError, match="RECONCILIATION_REQUIRED$"):
+    with pytest.raises(ConsumerError, match=r"RECONCILIATION_REQUIRED$"):
         _reconcile(database, reader_receipt["run_identity"], "wrong-attempt")
 
     reconciled = _reconcile(
@@ -661,22 +661,22 @@ def test_publication_counts_identity_sequence_and_bytes_are_recomputed(publicati
 
     changed = deepcopy(reader_receipt)
     changed["record_count"] = 1
-    with pytest.raises(ConsumerError, match="COUNT_MISMATCH$"):
+    with pytest.raises(ConsumerError, match=r"COUNT_MISMATCH$"):
         _validate_publication(batch, changed)
 
     changed = deepcopy(reader_receipt)
     changed["normalized_batch_bytes"] -= 1
-    with pytest.raises(ConsumerError, match="BATCH_BYTES$"):
+    with pytest.raises(ConsumerError, match=r"BATCH_BYTES$"):
         _validate_publication(batch, changed)
 
     changed_batch = list(deepcopy(batch))
     changed_batch[1]["source_record_index"] = 3
-    with pytest.raises(ConsumerError, match="INPUT_CONTRACT$"):
+    with pytest.raises(ConsumerError, match=r"INPUT_CONTRACT$"):
         _validate_publication(changed_batch, reader_receipt)
 
     changed_batch = list(deepcopy(batch))
     changed_batch[1]["source"]["run_id"] = "fixture-run-b"
-    with pytest.raises(ConsumerError, match="INPUT_CONTRACT$"):
+    with pytest.raises(ConsumerError, match=r"INPUT_CONTRACT$"):
         _validate_publication(changed_batch, reader_receipt)
 
 

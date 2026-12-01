@@ -139,9 +139,9 @@ def test_startup_snapshot_is_owned_and_rejects_invalid_results():
         _result(outcome="DENY", code="POLICY_DENIED", provider_request_performed=True),
     )
     for value in invalid:
-        with pytest.raises(ValueError, match="^dashboard advisory receipt is invalid$"):
+        with pytest.raises(ValueError, match=r"^dashboard advisory receipt is invalid$"):
             advisory_receipt_snapshot(value)
-    with pytest.raises(ValueError, match="^dashboard advisory receipt is invalid$"):
+    with pytest.raises(ValueError, match=r"^dashboard advisory receipt is invalid$"):
         advisory_receipt_snapshot(_result().to_dict())  # type: ignore[arg-type]
 
 

@@ -88,7 +88,7 @@ def test_read_only_candidate_refuses_expired_source(service):
     append(service)
     entry=next(e for e in service.evidence._catalog['entries'] if e['category']=='flows')
     entry['first_at']=utc(NOW-15*86400)
-    with pytest.raises(ContextError,match='^SOURCE_EXPIRED$'):
+    with pytest.raises(ContextError,match=r'^SOURCE_EXPIRED$'):
         service.context_for_device('192.0.2.8')
 
 
@@ -124,7 +124,7 @@ def test_read_only_candidate_rechecks_current_expiry_before_return(service, monk
         assert context['as_of']==NOW
         assert context_available(service.evidence,context,service.clock())
     else:
-        with pytest.raises(ContextError,match='^SOURCE_EXPIRED$'):
+        with pytest.raises(ContextError,match=r'^SOURCE_EXPIRED$'):
             service.context_for_device('192.0.2.8')
     assert service.evidence.history(category='intelligence')['total']==before
     assert service.reviews=={}
@@ -155,7 +155,7 @@ def test_read_only_candidate_does_not_relabel_learned_baseline_count(service):
 def test_read_only_candidate_refuses_unknown_reference_identity(service):
     service.knowledge=SimpleNamespace(for_pattern=lambda rule:[dict(id='attack@2026-08-05:T1046',
         source='attack',edition='2026-08-05',identifier='T1046')])
-    with pytest.raises(ContextError,match='^UNKNOWN_REFERENCE$'):
+    with pytest.raises(ContextError,match=r'^UNKNOWN_REFERENCE$'):
         service.context_for_device('192.0.2.8',reference_ids=('attack@2026-08-05:T9999',))
 
 
@@ -167,7 +167,7 @@ def test_read_only_candidate_refuses_library_change_during_projection(service):
         return ([dict(id='attack@2026-08-05:T1046',source='attack',edition='2026-08-05',identifier='T1046')]
                 if len(calls)==1 else [])
     service.knowledge=SimpleNamespace(for_pattern=references)
-    with pytest.raises(ContextError,match='^REFERENCE_UNAVAILABLE$'):
+    with pytest.raises(ContextError,match=r'^REFERENCE_UNAVAILABLE$'):
         service.context_for_device('192.0.2.8')
 
 

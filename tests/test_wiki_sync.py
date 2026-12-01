@@ -90,7 +90,7 @@ def test_edited_obsolete_page_refuses_before_any_page_or_manifest_change(directo
     (source / "Home.md").write_text("New home\n")
     (checkout / "old.md").write_text("Manual edits worth preserving\n")
     before = snapshot(checkout)
-    with pytest.raises(wiki.WikiSyncError, match="obsolete.*edited"):
+    with pytest.raises(wiki.WikiSyncError, match=r"obsolete.*edited"):
         wiki.synchronize(source, checkout)
     assert snapshot(checkout) == before
 

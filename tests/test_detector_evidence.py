@@ -31,7 +31,7 @@ def test_unregistered_detection_cannot_disappear_from_passing_evaluation(monkeyp
         return [*original(self, event), SimpleNamespace(rule_id="UNREGISTERED")]
 
     monkeypatch.setattr(loader.Detector, "analyze", analyze_with_unknown)
-    with pytest.raises(ReferenceDataError, match="^REFERENCE_DATA:UNKNOWN_DETECTOR$"):
+    with pytest.raises(ReferenceDataError, match=r"^REFERENCE_DATA:UNKNOWN_DETECTOR$"):
         evaluate_corpus("dns-protocol-gates-v1")
 
 
@@ -138,7 +138,7 @@ def test_invalid_source_identity_fails_before_resource_access(monkeypatch, field
         pytest.fail("invalid source identity reached corpus loading")
 
     monkeypatch.setattr(loader, "load_corpus", unexpected_read)
-    with pytest.raises(ReferenceDataError, match="^REFERENCE_DATA:INVALID_SOURCE_IDENTITY$"):
+    with pytest.raises(ReferenceDataError, match=r"^REFERENCE_DATA:INVALID_SOURCE_IDENTITY$"):
         corpus_evidence_report(**{**SOURCE, field: value})
 
 

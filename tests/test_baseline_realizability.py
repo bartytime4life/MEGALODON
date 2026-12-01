@@ -52,7 +52,7 @@ def test_all_band_combinations_have_exact_inclusive_total_bounds(adapter, ceilin
         for total in {low, high, (low + high) // 2}:
             assert validate_baseline(value((small, medium, large), total, adapter)).total_bytes == total
         for total in (low - 1, high + 1):
-            with pytest.raises(OfflineError, match='^INVALID_BASELINE$'):
+            with pytest.raises(OfflineError, match=r'^INVALID_BASELINE$'):
                 validate_baseline(value((small, medium, large), total, adapter))
 
 
@@ -66,9 +66,9 @@ def test_every_consumer_rejects_impossible_totals_without_mutating_input(bad):
     for consume in (validate_baseline, lambda x: validate_reference(x, batch),
                     lambda x: compare_baselines(x, good),
                     lambda x: build_anomaly_dossier(dossier(x))):
-        with pytest.raises(OfflineError, match='^INVALID_BASELINE$'):
+        with pytest.raises(OfflineError, match=r'^INVALID_BASELINE$'):
             consume(bad)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_BASELINE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_BASELINE$'):
         _baseline(bad, {'adapter': bad['adapter'], 'record_kind': 'packet', 'accepted_records': 20})
     assert bad == saved
 
@@ -76,7 +76,7 @@ def test_every_consumer_rejects_impossible_totals_without_mutating_input(bad):
 def test_nonempty_relative_time_requires_zero_but_allows_gaps_and_unsorted_bins():
     data = value()
     data['relative_minutes'] = [{'minute': 1, 'count': 5}]
-    with pytest.raises(OfflineError, match='^INVALID_BASELINE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_BASELINE$'):
         validate_baseline(data)
     data['relative_minutes'] = [{'minute': 100, 'count': 4}, {'minute': 0, 'count': 1}]
     assert validate_baseline(data).relative_minutes == ((0, 1), (100, 4))

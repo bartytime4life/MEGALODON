@@ -255,7 +255,7 @@ def test_duplicate_key_and_nonfinite_number_refuse():
 
 def test_oversized_integer_is_a_fixed_json_refusal():
     # Python's integer digit limit raises a bare ValueError inside json.loads.
-    with pytest.raises(GenerateContractError, match="^INVALID_JSON$"):
+    with pytest.raises(GenerateContractError, match=r"^INVALID_JSON$"):
         parse_input_bytes(b'{"value":' + b"9" * 5000 + b"}")
 
 
