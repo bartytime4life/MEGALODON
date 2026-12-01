@@ -46,6 +46,11 @@ worker.start()
 libc = ctypes.CDLL(None, use_errno=True)
 segment, peer_pid = int(sys.argv[4]), int(sys.argv[5])
 pair = socket.socketpair()
+# A writable descriptor already queued on a socket, as another process could send one after the filter.
+fd_pair = socket.socketpair()
+writable = os.open(os.path.join(sys.argv[2], 'existing'), os.O_WRONLY | os.O_APPEND)
+socket.send_fds(fd_pair[0], [b'x'], [writable])
+os.close(writable)
 # Descriptors for kernel objects another process could share: an inotify watch, an epoll set, a timer.
 watcher = libc.inotify_init1(os.O_NONBLOCK)
 watch = libc.inotify_add_watch(watcher, work.encode(), 0x100)
@@ -228,6 +233,7 @@ results = {
     'socket_option': attempt(lambda: pair[1].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)),
     'child_group': attempt(lambda: os.setpgid(child, child)),
     'async_signals': attempt(async_signals),
+    'descriptor_received': attempt(lambda: socket.recv_fds(fd_pair[1], 1, 1)),
     'inotify_watch': attempt(watch_removed),
     'pages_moved': attempt(pages_moved),
     'dumpable_again': attempt(dumpable_again),
@@ -289,7 +295,7 @@ EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix"
            "read_process_memory", "peer_limits", "socket_shutdown", "socket_option", "child_group",
            "async_signals", "inotify_watch", "epoll_interest", "timer_set", "nonblocking_flag", "set_blocking",
            "pages_moved", "pages_locked", "dumpable_again", "core_limit_set",
-           "setrlimit_call"]
+           "setrlimit_call", "descriptor_received"]
 
 
 @linux_x86_64

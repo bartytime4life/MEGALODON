@@ -29,6 +29,9 @@ SYSCALLS = {
     # The network, by any socket, and the ways to send on one already open.
     'socket': 41, 'socketpair': 53, 'connect': 42, 'bind': 49, 'listen': 50, 'accept': 43, 'accept4': 288,
     'sendto': 44, 'sendmsg': 46, 'sendmmsg': 307, 'shutdown': 48, 'setsockopt': 54,
+    # Receiving descriptors (SCM_RIGHTS) through an inherited socket would hand this process writable files after
+    # the filter: recvmsg and recvmmsg carry them, recvfrom cannot.
+    'recvmsg': 47, 'recvmmsg': 299,
     # Programs, processes and threads.
     'execve': 59, 'execveat': 322, 'fork': 57, 'vfork': 58, 'clone': 56,
     # Writing to and changing files.

@@ -598,7 +598,9 @@ it holds until the process exits. From then on the kernel refuses the process:
 
 - **network:** any socket or socket pair, of any family, including local
   (Unix) ones, and connecting, binding, listening, accepting, the `send`
-  calls, shutting one down or changing its options on one already open;
+  calls, shutting one down or changing its options on one already open, and
+  receiving descriptors through one (`recvmsg`, `recvmmsg`), so no writable
+  file can be handed to the process after the filter;
 - **programs, processes and threads:** running a program, forking, or
   starting a thread, so no descendant process can ever exist;
 - **files:** opening a file to write, create or truncate it, and renaming,
