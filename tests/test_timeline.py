@@ -180,6 +180,21 @@ def test_older_actions_go_to_their_own_incident_or_to_none(tmp_path):
         "each action goes with the decision on its target; one two incidents share goes with neither"
 
 
+def test_matches_fallback_requires_same_action_kind_family():
+    """Unit-level, with no 'entities' to settle it up front: the fallback must rely on the action's own
+    kind family, not just the raw target value, and must actually run (it is easy to accidentally drop)."""
+    account_event = dict(kind="action", entities={}, action="lock_account", target="admin")
+    process_event = dict(kind="action", entities={}, action="suspend_process", target="admin")
+    assert tl._matches(account_event, "account:admin") is True
+    assert tl._matches(account_event, "process:admin") is False
+    assert tl._matches(process_event, "process:admin") is True
+    assert tl._matches(process_event, "account:admin") is False
+    decision_event = dict(kind="decision", entities={},
+                          actions=[dict(action="suspend_process", target="admin")])
+    assert tl._matches(decision_event, "process:admin") is True
+    assert tl._matches(decision_event, "account:admin") is False
+
+
 def test_entity_lookup_does_not_cross_kinds(tmp_path):
     """An account and a process can share a bare name ("admin"): --entity account:admin must not also
     pull in the unrelated process's incident just because its target happens to equal the same string."""
