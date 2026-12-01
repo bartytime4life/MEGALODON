@@ -73,9 +73,11 @@ MADVISE_REFUSED = (100, 101)
 # TCGETS (isatty), TIOCGPGRP, TIOCGWINSZ (terminal size), FIONREAD, FIONBIO (blocking mode, as F_SETFL sets it),
 # FIONCLEX and FIOCLEX (inheritable).
 IOCTL_ALLOWED = (0x5401, 0x540F, 0x5413, 0x541B, 0x5421, 0x5450, 0x5451)
-# F_DUPFD, F_GETFD, F_SETFD, F_GETFL, F_SETFL, F_GETLK, F_GETOWN, F_OFD_GETLK, F_DUPFD_CLOEXEC, F_GETPIPE_SZ,
-# F_GET_SEALS: no lock is taken, no other process is signalled or notified.
-FCNTL_ALLOWED = (0, 1, 2, 3, 4, 5, 9, 36, 1030, 1032, 1034)
+# F_DUPFD, F_GETFD, F_SETFD, F_GETFL, F_GETLK, F_GETOWN, F_OFD_GETLK, F_DUPFD_CLOEXEC, F_GETPIPE_SZ, F_GET_SEALS:
+# no lock is taken, no other process is signalled or notified. F_SETFL too, but never with O_ASYNC: on a descriptor
+# another process owns (F_SETOWN), that would send it SIGIO, which ends a process by default.
+FCNTL_ALLOWED = (0, 1, 2, 3, 5, 9, 36, 1030, 1032, 1034)
+F_SETFL, O_ASYNC = 4, 0o20000
 # O_WRONLY, O_RDWR, O_CREAT, O_TRUNC (Linux). An append can write only with one of the first two; read-only with
 # O_APPEND writes nothing.
 WRITE_FLAGS = 0o1 | 0o2 | 0o100 | 0o1000
@@ -110,7 +112,8 @@ def program():
              ('ioctl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in IOCTL_ALLOWED],
              ('eperm',),
              ('fcntl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in FCNTL_ALLOWED],
-             ('eperm',),
+             (JEQ, 'setfl', None, F_SETFL), ('eperm',),
+             ('setfl',), (LD, None, None, _arg(2)), (JSET, 'deny', None, O_ASYNC), ('allow',),
              # prlimit64 and setpgid: pid 0 is this process; a pid_t is the low half.
              ('prlimit',), (LD, None, None, _arg(0)), (JEQ, 'allow_late', None, 0), ('eperm',),
              ('allow_late',), ('allow',), ('deny',), ('eperm',), ('enosys',), ('enosys_ret',)]

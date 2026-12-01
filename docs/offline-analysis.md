@@ -608,9 +608,11 @@ it holds until the process exits. From then on the kernel refuses the process:
   terminal, its size, bytes waiting, blocking mode, close-on-exec), so a file
   opened to read cannot have its inode flags changed, and nothing can be typed
   into a terminal;
-- **locks:** `flock`, and any `fcntl` operation other than reading and setting
-  a descriptor's own flags, duplicating it or querying a lock, so a lock on a
-  file opened to read cannot block another process;
+- **locks and signals by descriptor:** `flock`, and any `fcntl` operation
+  other than reading and setting a descriptor's own flags, duplicating it or
+  querying a lock, so a lock on a file opened to read cannot block another
+  process. Setting `O_ASYNC` is refused too: on a descriptor another process
+  owns, it would send that process `SIGIO`, which ends a process by default;
 - **other processes:** signals (including to itself), tracing, reading or
   writing their memory, taking their descriptors, moving their pages, their scheduling
   priority, policy and CPUs, their I/O priority, and the resource limits and
