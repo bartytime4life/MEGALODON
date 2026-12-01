@@ -41,6 +41,12 @@ htmlcov/
 
 # Captures, analyzer logs, and generated report sets
 *.pcap
+# Only the five project-generated M06 fixtures; captured traffic stays ignored.
+!/contracts/lab-traffic/v1/ordinary-tcp.pcap
+!/contracts/lab-traffic/v1/syn-fanout.pcap
+!/contracts/lab-traffic/v1/ordinary-source-only.pcap
+!/contracts/lab-traffic/v1/ordinary-tail-loss.pcap
+!/contracts/lab-traffic/v1/ordinary-truncated-record.pcap
 *.pcap.*
 *.pcapng
 *.pcapng.*
