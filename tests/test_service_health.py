@@ -1,0 +1,124 @@
+"""Synthetic tests for the read-only Linux systemd audit."""
+from __future__ import annotations
+
+import json
+import sys
+import time
+
+from megalodon import schedule
+from tools import service_health as health
+
+
+def test_known_schedule_matches_audit_inventory():
+    jobs = {job.name: job for job in schedule.JOBS}
+    assert health.LIVE == {name for name, job in jobs.items() if job.calendar is None}
+    assert health.INTERVAL == {name: job.interval for name, job in jobs.items() if job.calendar}
+    for name, job in jobs.items():
+        prefix = health.expected_command(name)
+        assert prefix and job.command[:len(prefix)] == prefix
+
+
+def test_timer_requires_recent_trigger_and_successful_service_exit():
+    trigger = int(time.monotonic() * 1_000_000) - 10_000_000
+    timer = {'LoadState': 'loaded', 'ActiveState': 'active'}
+    clocks = [trigger, int(time.time() * 1_000_000) + 1_000_000, 0]
+    service = {
+        'ExecMainStartTimestampMonotonic': str(trigger + 5000),
+        'ExecMainExitTimestampMonotonic': str(trigger + 10000),
+        'ExecMainCode': '1', 'ExecMainStatus': '1', 'SuccessExitStatus': '1', 'Result': 'success',
+    }
+    assert health.timer_health(timer, service, clocks, 60).endswith('successful service exit 1')
+    assert 'unverified' in health.timer_health(timer, service, clocks, 60, accepts_findings=False)
+    assert 'unverified' in health.timer_health(timer, {**service, 'SuccessExitStatus': ''}, clocks, 60)
+    assert 'unverified' in health.timer_health({}, service, clocks, 60)
+    assert 'associated service start unverified' in health.timer_health(
+        timer, {**service, 'ExecMainStartTimestampMonotonic': str(trigger - 2_000_000)}, clocks, 60,
+    )
+
+
+def test_process_activity_requires_the_current_invocation():
+    running = {'ActiveState': 'active', 'SubState': 'running', 'MainPID': '44', 'InvocationID': 'current'}
+    other = (1, 2, 'application finding', 'old', None)
+    current = (2, 3, 'application finding', 'current', None)
+    assert 'coverage unverified' in health.service_health(running, [other], False, True, 3)[0]
+    assert 'produced findings' in health.service_health(running, [current], False, True, 3)[0]
+    assert 'RESTART INSTABILITY' in health.service_health(running, [current], True, True, 3)[0]
+    assert 'current process state unverified' in health.service_health({}, [current], False, True, 3)[0]
+
+
+def test_journal_keeps_only_fixed_categories_for_attributed_records(monkeypatch):
+    unit = 'megalodon-hud.service'
+    uid = str(health.UID)
+    fixture = [
+        {'USER_UNIT': unit, '_UID': uid, '_COMM': 'systemd', 'MESSAGE_ID': health.RESTART,
+         '__REALTIME_TIMESTAMP': '100', 'MESSAGE': 'internal journal detail'},
+        {'USER_UNIT': unit, '_UID': uid, '_COMM': 'python', 'MESSAGE_ID': health.RESTART,
+         '__REALTIME_TIMESTAMP': '200'},
+        {'_SYSTEMD_USER_UNIT': unit, '_UID': uid, '__REALTIME_TIMESTAMP': '300',
+         'MESSAGE': 'alerts unavailable: https://example.invalid/private-token'},
+        {'_SYSTEMD_USER_UNIT': unit, '_UID': '99999', '__REALTIME_TIMESTAMP': '400',
+         'MESSAGE': 'alerts unavailable: other account'},
+    ]
+    monkeypatch.setattr(health, 'command', lambda _argv, timeout: (
+        0, '\n'.join(json.dumps(row) for row in fixture),
+    ))
+    records, status = health.journal('user', unit, 1)
+    assert status == 'bounded journal evidence'
+    assert [(row[0], row[2]) for row in records] == [(100, 'restart'), (300, 'alert setup error')]
+    assert 'private-token' not in repr(records)
+
+
+def test_webhook_preflight_checks_metadata_only(tmp_path, monkeypatch):
+    secret = tmp_path / 'private-alert-reference'
+    secret.write_text('https://example.invalid/private-token', encoding='utf-8')
+    secret.chmod(0o600)
+    context = health.Context('operator', tmp_path.stat().st_uid, tmp_path)
+    alerts = {'alerts': {'enabled': True, 'destination': [
+        {'name': 'private-destination-name', 'kind': 'webhook', 'url_file': str(secret)},
+    ]}}
+
+    def no_open(*_args, **_kwargs):
+        raise AssertionError('secret file opened')
+
+    monkeypatch.setattr(health, 'read_regular', no_open)
+    note, egress = health.alert_preflight(alerts, context, tmp_path, True)
+    assert egress == 'configured'
+    assert 'contents unchecked' in note
+    assert 'private-' not in note
+    secret.chmod(0o644)
+    assert 'metadata missing, refused, or inaccessible' in health.alert_preflight(
+        alerts, context, tmp_path, True,
+    )[0]
+
+
+def test_launchers_and_drop_ins_are_inspected_without_execution(tmp_path):
+    argv = ['/usr/bin/env', 'PYTHONPATH=/tmp/source', '/usr/bin/python3', '-m', 'megalodon', 'hud']
+    assert health.launcher(argv) == ('/usr/bin/python3', '/tmp/source', ['hud'], True)
+    argv.insert(3, '-I')
+    assert health.launcher(argv) == ('/usr/bin/python3', '', ['hud'], True)
+    unit = tmp_path / 'megalodon-listeners.service'
+    unit.write_text('[Service]\nExecStart=/usr/bin/false\n', encoding='utf-8')
+    drop_in = tmp_path / 'megalodon-.service.d'
+    drop_in.mkdir()
+    (drop_in / 'override.conf').touch()
+    assert health.disk_unit(unit, unit.name, (tmp_path,))[1]
+
+
+def test_host_response_risk_is_visible_with_disabled_enforcement():
+    config = ('TOML parsed', 'none configured', 'live blocking not selected', 'off in parsed policy')
+    assert 'external transmission command' in health.plan_risk(
+        'heartbeat', ['heartbeat', 'send'], config, True, 'user',
+    )
+    assert 'host response/recovery command (off in parsed policy)' in health.plan_risk(
+        'devices', ['devices', 'watch', '--respond'], config, True, 'user',
+    )
+    assert 'custom command requires review' in health.plan_risk(
+        'listeners', ['listeners', 'baseline'], config, True, 'user',
+    )
+
+
+def test_subprocess_output_and_time_are_bounded(monkeypatch):
+    monkeypatch.setattr(health, 'MAX_COMMAND_BYTES', 1024)
+    assert health.command([sys.executable, '-I', '-c', 'print(1234)']) == (0, '1234\n')
+    assert health.command([sys.executable, '-I', '-c', 'print("x" * 2048)']) == (125, '')
+    assert health.command([sys.executable, '-I', '-c', 'import time; time.sleep(15)'], timeout=0.1) == (125, '')
