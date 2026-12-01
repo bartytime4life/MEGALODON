@@ -69,7 +69,7 @@ def test_neighbor_states_and_malformed_rows(tmp_path):
     root = tree(tmp_path, [], [arp(GW, GW_MAC.upper()), arp('192.168.1.2', '00:00:00:00:00:00', flags='0x0'),
                                arp('192.168.1.3', OTHER_MAC, flags='0x6'), arp('999.1.1.1', OTHER_MAC),
                                arp('192.168.1.4', 'not-a-mac'), arp('192.168.1.5', OTHER_MAC, device='eth0$bad')])
-    rows, complete = neighbors(root)
+    rows, _complete = neighbors(root)
     assert [(r['ip'], r['mac'], r['state']) for r in rows] == [
         (GW, GW_MAC, 'complete'), ('192.168.1.2', '00:00:00:00:00:00', 'incomplete'), ('192.168.1.3', OTHER_MAC, 'permanent')]
 

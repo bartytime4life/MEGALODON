@@ -413,7 +413,7 @@ def test_reopen_opens_only_the_managed_unmodified_unit(reopen_layout, monkeypatc
 
 
 def test_reopen_opens_the_managed_unit(reopen_layout, monkeypatch):
-    paths, unit, settings, state, opened = reopen_layout
+    _paths, _unit, settings, state, opened = reopen_layout
     monkeypatch.setattr(hud_autostart, "_service_state", lambda: state, raising=False)
     assert hud_reopen.main([str(settings)]) == 0
     assert opened == ["http://127.0.0.1:8787/"]

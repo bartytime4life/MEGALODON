@@ -57,7 +57,7 @@ def test_a_manifest_too_large_for_one_request_arrives_whole_and_its_files_follow
 def test_an_interrupted_manifest_resumes_from_where_the_collector_stands(collector, tmp_path, monkeypatch):
     data, url, _view = collector
     web = Machine(tmp_path, url, data)
-    base, _ = capture(web, "b1")
+    _base, _ = capture(web, "b1")
     monkeypatch.setattr(shipping, "MAX_REQUESTS", 1)
     first = web.push()
     assert (first["requests"], first["manifests"], first["bundles_incomplete"]) == (1, 0, 1), "one piece only"

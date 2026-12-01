@@ -242,7 +242,7 @@ def test_anomaly_provider_reuses_exact_transport_and_result_policy(provider):
     assert len(provider.instances) == 1
     connection = provider.instances[0]
     assert (connection.host, connection.port) == ('127.0.0.1', 11434)
-    method, path, body, headers = connection.requests[0]
+    method, path, body, _headers = connection.requests[0]
     assert (method, path) == ('POST', '/api/generate')
     payload = json.loads(body)
     assert payload['prompt'] == admit().prompt

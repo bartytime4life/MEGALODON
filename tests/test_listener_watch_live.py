@@ -88,7 +88,7 @@ def test_a_listener_that_opened_and_closed_between_checks_is_heard(tmp_path):
 
 def test_a_listener_a_check_already_saw_is_not_reported_again_when_it_closes(tmp_path):
     closings = Closings()
-    watch, found = watcher(tmp_path, closings)
+    watch, _found = watcher(tmp_path, closings)
     watch.root = fake_proc(tmp_path / "web", BASE_SOCKETS + [("tcp", "0.0.0.0", 8080, "0A", 900)],
                            {**BASE_PROCESSES, 900: ("/usr/bin/python3", "python3", [900])})
     assert [f["listener"] for f in watch.poll()] == ["tcp:8080"]
