@@ -68,7 +68,7 @@ def test_corrupted_artifact_fails_before_replay(name, tmp_path):
     for filename, raw in ARTIFACTS.items():
         (tmp_path / filename).write_bytes(raw)
     (tmp_path / name).write_bytes(ARTIFACTS[name] + b"\n")
-    with pytest.raises(ModelEvaluationError, match="^CORPUS_ARTIFACT_MISMATCH$"):
+    with pytest.raises(ModelEvaluationError, match=r"^CORPUS_ARTIFACT_MISMATCH$"):
         corpus.verify_artifacts(ARTIFACTS, tmp_path)
 
 
@@ -81,7 +81,7 @@ def test_structural_manifest_validation_alone_cannot_find_fixture_tampering(tmp_
     # This is the demonstrated gap in the pre-existing manifest-only scope:
     # it intentionally does not read fixtures. The companion check must refuse.
     validate_corpus_manifest(parse_manifest_bytes((tmp_path / "manifest.json").read_bytes()))
-    with pytest.raises(ModelEvaluationError, match="^CORPUS_ARTIFACT_MISMATCH$"):
+    with pytest.raises(ModelEvaluationError, match=r"^CORPUS_ARTIFACT_MISMATCH$"):
         corpus.verify_artifacts(ARTIFACTS, tmp_path)
 
 
@@ -93,7 +93,7 @@ def test_manifest_cannot_be_silently_promoted_to_operator_frozen(tmp_path):
     promoted = corpus.encode(value)
     assert manifest_projection(validate_corpus_manifest(parse_manifest_bytes(promoted)))["state"] == "MANIFEST_VALIDATED"
     (tmp_path / "manifest.json").write_bytes(promoted)
-    with pytest.raises(ModelEvaluationError, match="^CORPUS_ARTIFACT_MISMATCH$"):
+    with pytest.raises(ModelEvaluationError, match=r"^CORPUS_ARTIFACT_MISMATCH$"):
         corpus.verify_artifacts(ARTIFACTS, tmp_path)
 
 
@@ -103,16 +103,16 @@ def test_changed_source_bytes_are_not_automatically_repinned(tmp_path):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((corpus.ROOT / relative).read_bytes())
     target.write_bytes(target.read_bytes() + b"\n")
-    with pytest.raises(ModelEvaluationError, match="^CORPUS_SOURCE_MISMATCH$"):
+    with pytest.raises(ModelEvaluationError, match=r"^CORPUS_SOURCE_MISMATCH$"):
         corpus.load_sources(tmp_path)
 
 
 def test_missing_artifact_and_final_symlink_fail_closed(tmp_path):
-    with pytest.raises(ModelEvaluationError, match="^CORPUS_ARTIFACT_READ$"):
+    with pytest.raises(ModelEvaluationError, match=r"^CORPUS_ARTIFACT_READ$"):
         corpus.verify_artifacts(ARTIFACTS, tmp_path)
     if os.name == "posix":
         (tmp_path / "cases.json").symlink_to(corpus.CORPUS_DIR / "cases.json")
-        with pytest.raises(ModelEvaluationError, match="^CORPUS_ARTIFACT_READ$"):
+        with pytest.raises(ModelEvaluationError, match=r"^CORPUS_ARTIFACT_READ$"):
             corpus.verify_artifacts(ARTIFACTS, tmp_path)
 
 

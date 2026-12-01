@@ -240,7 +240,7 @@ def test_projection_refuses_contradictions_without_editing_report(tmp_path, fiel
     rewrite_candidates(output, rows)
     before = {path.name: path.read_bytes() for path in output.iterdir()}
     # Numeric/JSON framing can refuse before the per-candidate shape gate.
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATES?$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATES?$'):
         load_offline_projection(output)
     assert {path.name: path.read_bytes() for path in output.iterdir()} == before
 
@@ -252,7 +252,7 @@ def test_projection_accepts_separate_groups_but_refuses_reused_record_numbers(tm
     rows = [json.loads(line) for line in (output / 'candidates.jsonl').read_text().splitlines()]
     rows[1]['evidence']['record_numbers'] = rows[0]['evidence']['record_numbers']
     rewrite_candidates(output, rows)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
 
 
@@ -262,9 +262,9 @@ def test_projection_refuses_duplicate_group_and_unsupported_minute(tmp_path):
     duplicate = deepcopy(rows[0])
     duplicate['evidence']['port'] = '445'
     rewrite_candidates(output, rows + [duplicate])
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
     rows[0]['evidence'].update(first_offset_us=60_000_000, last_offset_us=75_000_000)
     rewrite_candidates(output, rows)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)

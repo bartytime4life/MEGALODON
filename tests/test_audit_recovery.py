@@ -125,7 +125,7 @@ def test_catalog_state_refusal_precedes_all_recovery_and_preserves_files(manager
     monkeypatch.setattr(EvidenceStorage, '_recover_open', forbidden)
     monkeypatch.setattr(EvidenceStorage, '_recover_deletion', forbidden)
     for _ in range(2):  # Failed startup also releases the exclusive lease.
-        with pytest.raises(ValueError, match='catalog entry.*recovery requires review'):
+        with pytest.raises(ValueError, match=r'catalog entry.*recovery requires review'):
             restart(manager)
         assert database_bytes(manager) == before
         assert manager.catalog_path.read_bytes() == catalog

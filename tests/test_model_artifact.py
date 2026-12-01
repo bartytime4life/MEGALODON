@@ -112,25 +112,25 @@ def test_real_bytes_and_external_comparison_pins_without_provider_operation(stor
     'm'*97+':tag','model:tag\x00'])
 def test_unapproved_tag_refuses_before_file_access(store, monkeypatch, model):
     monkeypatch.setattr(os, 'open', lambda *_a, **_k: pytest.fail('invalid tag opened a file'))
-    with pytest.raises(artifact.ArtifactError, match='^EXACT_LOCAL_MODEL_TAG_REQUIRED$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^EXACT_LOCAL_MODEL_TAG_REQUIRED$'):
         artifact.observe_artifact(store[0], model, store[2])
 
 
 def test_explicit_namespace_does_not_fall_back_to_library(store):
-    with pytest.raises(artifact.ArtifactError,match='^ARTIFACT_UNAVAILABLE$'):
+    with pytest.raises(artifact.ArtifactError,match=r'^ARTIFACT_UNAVAILABLE$'):
         artifact.observe_artifact(store[0],'acme/qwen2.5:7b-instruct-fp16',store[2])
 
 
 def test_namespace_links_cannot_redirect_artifact_reads(store):
     base=store[0]/'manifests/registry.ollama.ai'
     (base/'acme').symlink_to(base/'library')
-    with pytest.raises(artifact.ArtifactError,match='^ARTIFACT_UNAVAILABLE$'):
+    with pytest.raises(artifact.ArtifactError,match=r'^ARTIFACT_UNAVAILABLE$'):
         artifact.observe_artifact(store[0],'acme/qwen2.5:7b-instruct-fp16',store[2])
 
 
 @pytest.mark.parametrize('pin', ['a' * 63, 'a' * 65, 'A' * 64, 'a' * 64 + '\n', 42, True])
 def test_invalid_pin_is_not_a_comparison_success(store, pin):
-    with pytest.raises(artifact.ArtifactError, match='^INVALID_PIN$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^INVALID_PIN$'):
         observe(store, manifest_pin=pin)
 
 
@@ -183,7 +183,7 @@ def test_closed_manifest_refuses_unknown_ambiguous_or_unsupported_data(store, mu
 
 def test_duplicate_json_field_refused(store):
     store[1].write_text('{"schemaVersion":2,"schemaVersion":2}')
-    with pytest.raises(artifact.ArtifactError, match='^DUPLICATE_MANIFEST_FIELD$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^DUPLICATE_MANIFEST_FIELD$'):
         observe(store)
 
 
@@ -193,17 +193,17 @@ def test_ollama_import_source_label_is_metadata_not_a_read_or_provenance(store):
     assert 'from' not in json.dumps(value) and 'registry.ollama.ai' not in json.dumps(value)
     assert value['provider']['provenance_verified'] is False
     change_manifest(store, lambda x: x['layers'][0].update({'from': {'url': 'https://untrusted.invalid'}}))
-    with pytest.raises(artifact.ArtifactError, match='^INVALID_COMPONENT$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^INVALID_COMPONENT$'):
         observe(store)
 
 
 def test_provider_and_store_links_are_refused(store):
     link = store[0].parent / 'linked-store'
     link.symlink_to(store[0])
-    with pytest.raises(artifact.ArtifactError, match='^ARTIFACT_UNAVAILABLE$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^ARTIFACT_UNAVAILABLE$'):
         artifact.observe_artifact(link, 'qwen2.5:7b-instruct-fp16', store[2])
     store[2].chmod(0o722)
-    with pytest.raises(artifact.ArtifactError, match='^UNSAFE_PROVIDER_FILE$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^UNSAFE_PROVIDER_FILE$'):
         observe(store)
 
 
@@ -222,7 +222,7 @@ def test_file_replacement_during_read_is_detected(store, monkeypatch):
             changed = True
         return data
     monkeypatch.setattr(os, 'read', read)
-    with pytest.raises(artifact.ArtifactError, match='^FILE_CHANGED$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^FILE_CHANGED$'):
         observe(store)
 
 
@@ -250,7 +250,7 @@ def test_directory_or_provider_replacement_after_reads_is_refused(store, monkeyp
                 shutil.copytree(saved, path)
         return result
     monkeypatch.setattr(artifact._Reader, 'read', read)
-    with pytest.raises(artifact.ArtifactError, match='^FILE_CHANGED$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^FILE_CHANGED$'):
         observe(store)
 
 
@@ -267,30 +267,30 @@ def test_earlier_component_mutation_is_detected_after_closure_read(store, monkey
             weight_completed = True
         return result
     monkeypatch.setattr(artifact._Reader, 'read', read)
-    with pytest.raises(artifact.ArtifactError, match='^FILE_CHANGED$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^FILE_CHANGED$'):
         observe(store)
 
 
 @pytest.mark.parametrize('raw', [b'{"schemaVersion":NaN}', b'\xff', b'[]'])
 def test_malformed_manifest_is_refused_without_echoing_contents(store, raw):
     store[1].write_bytes(raw)
-    with pytest.raises(artifact.ArtifactError, match='^INVALID_MANIFEST$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^INVALID_MANIFEST$'):
         observe(store)
 
 
 def test_budget_and_deadline_refuse_without_acceptance(store, monkeypatch):
     monkeypatch.setattr(artifact, 'MAX_TOTAL_BYTES', 8)
-    with pytest.raises(artifact.ArtifactError, match='^TOTAL_BYTES_LIMIT$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^TOTAL_BYTES_LIMIT$'):
         observe(store)
     ticks = iter([0, artifact.MAX_SECONDS + 1])
-    with pytest.raises(artifact.ArtifactError, match='^VERIFICATION_DEADLINE$'):
+    with pytest.raises(artifact.ArtifactError, match=r'^VERIFICATION_DEADLINE$'):
         observe(store, clock=lambda: next(ticks))
 
 
 @pytest.mark.parametrize('profile',[None,True,{},'unbounded','standard\n','96GiB'])
 def test_unknown_profiles_cannot_choose_arbitrary_budgets(store,monkeypatch,profile):
     monkeypatch.setattr(os,'open',lambda *_a,**_k:pytest.fail('invalid profile opened a file'))
-    with pytest.raises(artifact.ArtifactError,match='^INVALID_VERIFICATION_PROFILE$'):
+    with pytest.raises(artifact.ArtifactError,match=r'^INVALID_VERIFICATION_PROFILE$'):
         observe(store,verification_profile=profile)
 
 
@@ -301,7 +301,7 @@ def test_named_profile_reports_fixed_limits_and_enforces_deadline(store,profile,
     assert value['verification_limits']==dict(profile=profile,max_total_bytes=total,max_seconds=seconds,chunk_bytes=1024**2)
     assert value['binding_status']=='UNBOUND' and not any(value['authority'].values())
     ticks=iter([0,seconds+1])
-    with pytest.raises(artifact.ArtifactError,match='^VERIFICATION_DEADLINE$'):
+    with pytest.raises(artifact.ArtifactError,match=r'^VERIFICATION_DEADLINE$'):
         observe(store,verification_profile=profile,clock=lambda:next(ticks))
 
 
@@ -313,7 +313,7 @@ def test_over_budget_closure_refuses_before_reading_any_blob(store,monkeypatch,p
         assert not name.startswith('sha256-'),'over-budget model read a blob'
         return original(self,directory,name,*args,**kwargs)
     monkeypatch.setattr(artifact._Reader,'read',read)
-    with pytest.raises(artifact.ArtifactError,match='^TOTAL_BYTES_LIMIT$'):
+    with pytest.raises(artifact.ArtifactError,match=r'^TOTAL_BYTES_LIMIT$'):
         observe(store,verification_profile=profile)
 
 

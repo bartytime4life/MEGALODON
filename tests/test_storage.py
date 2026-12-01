@@ -76,11 +76,11 @@ def test_validate_connection_path_refuses_when_neither_expected_nor_anchor_match
             return _FakeRows()
 
     expected = tmp_path / "private" / "audit.db"
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
         storage._validate_connection_path(
             _FakeConnection(), expected, "STORAGE_PATH", anchor=Path("/dev/fd/9")
         )
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
         storage._validate_connection_path(_FakeConnection(), expected, "STORAGE_PATH")
 
 
@@ -227,7 +227,7 @@ def test_darwin_writable_sqlite_path_refuses_replaced_database(
         database.chmod(storage.PRIVATE_DATABASE_MODE)
         monkeypatch.setattr(storage.sys, "platform", "darwin")
         with pytest.raises(
-            StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"
+            StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"
         ):
             storage._writable_sqlite_connection_path(
                 database_fd, database, "STORAGE_PATH"
@@ -267,7 +267,7 @@ def test_darwin_store_refuses_runtime_database_replacement_before_write(
         database.write_bytes(replacement)
         database.chmod(storage.PRIVATE_DATABASE_MODE)
         with pytest.raises(
-            StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"
+            StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"
         ):
             store.start_ingestion_run("sample")
         assert database.read_bytes() == replacement
@@ -330,7 +330,7 @@ def test_darwin_store_refuses_ancestor_swap_while_sqlite_resolves_path(
     monkeypatch.setattr(storage.sys, "platform", "darwin")
     _swap_ancestor_during_connect(monkeypatch, admitted_root, other_root)
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
         Store(database, create=False)
 
     assert other.read_bytes() == other_bytes
@@ -349,7 +349,7 @@ def test_darwin_store_refuses_when_open_descriptors_cannot_be_listed(
     monkeypatch.setattr(storage.sys, "platform", "darwin")
     monkeypatch.setattr(storage, "_open_regular_file_identities", lambda: None)
     with pytest.raises(
-        StorageSchemaError, match="^STORAGE_PATH:DESCRIPTOR_PATH_UNAVAILABLE$"
+        StorageSchemaError, match=r"^STORAGE_PATH:DESCRIPTOR_PATH_UNAVAILABLE$"
     ):
         Store(database, create=False)
 
@@ -378,7 +378,7 @@ def test_darwin_store_accepts_reused_descriptor_only_with_unchanged_ancestors(
         return real_connect(*args, **kwargs)
 
     monkeypatch.setattr(storage.sqlite3, "connect", touching_connect)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
         Store(database, create=False)
     assert len(connects) == storage._VERIFIED_CONNECT_ATTEMPTS
 
@@ -448,7 +448,7 @@ def test_darwin_store_refuses_unattributed_open_without_admitted_descriptor(
     monkeypatch.setattr(
         storage, "_open_regular_file_identities", unattributed_every_attempt
     )
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
         Store(database, create=False)
     assert len(samples) == 2 * storage._VERIFIED_CONNECT_ATTEMPTS
 
@@ -483,7 +483,7 @@ def test_darwin_store_refuses_swap_to_file_with_reusable_sqlite_descriptor(
             storage, "_open_regular_file_identities", recording_identities
         )
         with pytest.raises(
-            StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"
+            StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"
         ):
             Store(database, create=False)
         # The swap is in place on every attempt, so each one refuses.
@@ -532,7 +532,7 @@ def test_darwin_store_refuses_swap_taken_before_ancestor_baseline(
 
         monkeypatch.setattr(storage, "_ancestor_generations", swapping_generations)
         with pytest.raises(
-            StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"
+            StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"
         ):
             Store(database, create=False)
         if held_root.exists():
@@ -589,7 +589,7 @@ def test_darwin_store_refuses_swapped_parent_holding_admitted_hardlink(
         monkeypatch.setattr(storage, "_ancestor_generations", swapping_generations)
         monkeypatch.setattr(storage.sqlite3, "connect", replacing_connect)
         with pytest.raises(
-            StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"
+            StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"
         ):
             Store(database, create=False)
         assert calls and len(calls) == 1
@@ -681,7 +681,7 @@ def test_store_refuses_directory_entry_change_on_every_connect(
     monkeypatch.setattr(storage, "_DIRECTORY_SETTLE_SECONDS", 0.2)
     connects = _connect_changing_directory(monkeypatch, tmp_path, every=True)
     started = time.monotonic()
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DIRECTORY_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DIRECTORY_CHANGED$"):
         Store(database, create=False)
     # A change that persists for the whole settle bound still refuses, after
     # several paced, fully re-verified attempts rather than a fixed count.
@@ -734,7 +734,7 @@ def test_new_database_is_kept_once_a_connection_opened(tmp_path, monkeypatch):
 
     monkeypatch.setattr(storage.sqlite3, "connect", churn_then_fail)
     # The open failure is classified, not raised raw (#345 review D3).
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:OPEN_FAILED$") as raised:
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:OPEN_FAILED$") as raised:
         Store(database)
     assert isinstance(raised.value.__cause__, sqlite3.OperationalError)
     assert len(connects) == 2
@@ -764,7 +764,7 @@ def test_store_connect_retry_revalidates_sidecars_planted_meanwhile(
         return real_connect(*args, **kwargs)
 
     monkeypatch.setattr(storage.sqlite3, "connect", planting_connect)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:SYMLINK_REFUSED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:SYMLINK_REFUSED$"):
         Store(database, create=False)
     assert target.read_bytes() == b"sidecar-target"
 
@@ -808,7 +808,7 @@ def test_store_still_refuses_unsafe_directory_planted_in_creation_race(
         return real_mkdir(name, mode, dir_fd=dir_fd)
 
     monkeypatch.setattr(storage.os, "mkdir", racing_mkdir)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:UNSAFE_DIRECTORY$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:UNSAFE_DIRECTORY$"):
         Store(database)
     assert list(elsewhere.iterdir()) == []
 
@@ -858,7 +858,7 @@ def test_store_still_refuses_symlinked_database_planted_in_creation_race(
         return real_open(path, flags, mode, dir_fd=dir_fd)
 
     monkeypatch.setattr(storage.os, "open", racing_open)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:SYMLINK_REFUSED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:SYMLINK_REFUSED$"):
         Store(database)
     assert target.read_bytes() == b"outside-sentinel"
     assert database.is_symlink()

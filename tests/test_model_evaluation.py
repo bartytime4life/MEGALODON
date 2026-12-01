@@ -159,7 +159,7 @@ def test_duplicate_key_and_nonfinite_number_refuse():
 
 def test_oversized_integer_is_a_fixed_json_refusal():
     # Python's integer digit limit raises a bare ValueError inside json.loads.
-    with pytest.raises(ModelEvaluationError, match="^INVALID_JSON$"):
+    with pytest.raises(ModelEvaluationError, match=r"^INVALID_JSON$"):
         parse_receipt_bytes(b'{"value":' + b"9" * 5000 + b"}")
 
 
@@ -167,7 +167,7 @@ def test_oversized_integer_is_a_fixed_json_refusal():
 def test_unhashable_evidence_class_is_a_fixed_refusal(evidence_class):
     value = receipt()
     value["evidence_class"] = evidence_class
-    with pytest.raises(ModelEvaluationError, match="^EVIDENCE_CLASS$"):
+    with pytest.raises(ModelEvaluationError, match=r"^EVIDENCE_CLASS$"):
         validate_evaluation_receipt(value)
 
 

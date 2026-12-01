@@ -313,7 +313,7 @@ def test_unbound_posture_is_a_named_hold():
 def test_non_string_binding_status_is_a_fixed_refusal(status):
     value = binding()
     value["status"] = status
-    with pytest.raises(LocalModelReadinessError, match="^BINDING_STATUS$"):
+    with pytest.raises(LocalModelReadinessError, match=r"^BINDING_STATUS$"):
         assess_readiness(value)
 
 

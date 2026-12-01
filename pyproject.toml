@@ -89,7 +89,22 @@ target-version = "py311"
 # clarity) rather than a bug in disguise, and the fix is the rule's own
 # convention — rename the unused binding with a leading underscore — a
 # pure rename with no runtime behavior change. See docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059"]
+#
+# RUF043 (pytest-raises-ambiguous-pattern, ruff-specific): a `pytest.raises(
+# ..., match="...")` pattern is matched as a regular expression, not a
+# literal string, so a plain (non-raw) string containing regex
+# metacharacters is ambiguous about whether that was intended — it can
+# silently mask a test that no longer actually checks the error message it
+# claims to. Every current site's pattern was confirmed to already behave
+# exactly as its author intended: the overwhelming majority are `^EXACT_
+# MESSAGE$` anchors over plain identifier text with no metacharacters other
+# than the anchors themselves, and one site uses a genuine `(A|B)`
+# alternation to match either of two acceptable messages. No pattern
+# contains a backslash or an f-string, so marking every one a raw string
+# (the rule's own suggested fix) changes no runtime behavior whatsoever —
+# it only makes the already-correct regex intent explicit, the same
+# annotation-only shape as RUF012 and RUF059. See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules
