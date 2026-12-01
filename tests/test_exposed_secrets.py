@@ -12,7 +12,7 @@ import pytest
 
 from megalodon import response_engine as re_
 from megalodon import exposed_secrets as sc
-from test_process_network import proc  # noqa: F401
+from test_process_network import proc
 
 GITHUB = "gh" + "p_" + "Zq7rT2" * 6
 AWS = "AK" + "IA" + "QW3RTY7UIOPASDF2"
