@@ -39,14 +39,14 @@ def _sender(pairs, release_reader, release_writer, other_pid):
                 pairs[0][1].sendmsg([CLAIM], [(socket.SOL_SOCKET, socket.SCM_CREDENTIALS, cred)])
             except OSError as exc:
                 if exc.errno != errno.EPERM:
-                    raise SystemExit(2)
+                    raise SystemExit(2) from None
             else:
                 raise SystemExit(1)
         # The parent holds both live identities until it has read the evidence.
         if os.read(release_reader, 1) != b'x':
             raise SystemExit(2)
     except OSError:
-        raise SystemExit(2)
+        raise SystemExit(2) from None
 
 
 def _classify(packet, registered_pid, second_pid, uid, gid):

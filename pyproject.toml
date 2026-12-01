@@ -43,11 +43,29 @@ target-version = "py311"
 # given `strict=True` where the operands are provably equal-length by
 # construction, or `strict=False` with that truncation being the intended
 # behavior (a pairwise/sliding-window pattern, or one operand deliberately
-# capped shorter than the other) — see docs/dependency-policy.md. Only this
-# one bugbear rule is selected, not the rest of "B": most other bugbear
-# findings on this codebase are style preferences (see the blanket-select
-# noise levels recorded in docs/dependency-policy.md) rather than defects.
-select = ["F", "B905"]
+# capped shorter than the other) — see docs/dependency-policy.md.
+#
+# B904 (raise-without-from-inside-except, from flake8-bugbear): a bare
+# `raise NewError(...)` inside an `except` block implicitly chains the
+# original exception into the shown traceback, which can leak something a
+# caught exception's own message was never meant to surface (raw filesystem
+# paths from an OSError, for instance) even when the new exception's own
+# message is already sanitized. Every site got an explicit choice after
+# reading its surrounding code: `from None` almost everywhere, including
+# several sites that sit right next to an existing "never emit private
+# paths" comment this rule's default behavior was quietly violating; `from
+# <exception>` only for two purely-internal invariant-check sites in
+# megalodon/detector.py with no path/secret involved, where preserving the
+# original exception is strictly more useful for debugging and costs
+# nothing — see docs/dependency-policy.md.
+#
+# Only these two bugbear rules are selected, not the rest of "B": the
+# others surveyed (B023 function-uses-loop-variable, B008
+# function-call-in-default-argument) turned out to be 100% false positives
+# on this codebase's style on inspection, and the remainder are style
+# preferences, not defects — see the blanket-select noise levels and the
+# B023/B008 false-positive findings recorded in docs/dependency-policy.md.
+select = ["F", "B905", "B904"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules

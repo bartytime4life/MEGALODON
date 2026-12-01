@@ -80,7 +80,7 @@ class _BoundedCaptureQueue:
             event = self._events.get(timeout=SCAPY_QUEUE_POLL_SECONDS)
         except queue.Empty:
             if self._overflowed.is_set():
-                raise self._overflow_error()
+                raise self._overflow_error() from None
             return None
         if self._overflowed.is_set():
             raise self._overflow_error()

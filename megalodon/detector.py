@@ -416,12 +416,12 @@ class Detector:
         try:
             undo.window.append(item)
             undo.appended = True
-        except BaseException:
+        except BaseException as exc:
             after = len(undo.window)
             if after == before + 1:
                 undo.appended = True
             elif after != before:
-                raise RuntimeError("window append invariant violated")
+                raise RuntimeError("window append invariant violated") from exc
             raise
 
     @staticmethod
@@ -434,13 +434,13 @@ class Detector:
             removed = undo.window.popleft()
             if removed != item:
                 raise RuntimeError("window removal invariant violated")
-        except BaseException:
+        except BaseException as exc:
             after_window = len(undo.window)
             if after_window == before_window:
                 while len(undo.removed) > before_journal:
                     undo.removed.pop()
             elif after_window != before_window - 1:
-                raise RuntimeError("window removal invariant violated")
+                raise RuntimeError("window removal invariant violated") from exc
             raise
 
     def _stage_port_window(

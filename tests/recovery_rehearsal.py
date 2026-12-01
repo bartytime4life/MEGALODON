@@ -93,4 +93,4 @@ if __name__ == '__main__':
         main()
     except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError):
         print('{"status":"failed","reason":"RECOVERY_REHEARSAL_FAILED"}', file=sys.stderr)
-        raise SystemExit(2)
+        raise SystemExit(2) from None

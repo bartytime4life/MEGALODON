@@ -198,7 +198,7 @@ class EvidenceStorage:
         for suffix in ('','-wal','-shm','-journal'):
             try: info = Path(str(path)+suffix).lstat()
             except FileNotFoundError:
-                if not suffix and not missing: raise ValueError('Managed evidence segment is missing.')
+                if not suffix and not missing: raise ValueError('Managed evidence segment is missing.') from None
                 continue
             if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1
                     or info.st_mode & 0o077):

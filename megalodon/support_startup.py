@@ -228,7 +228,7 @@ def main(argv=None):
                 raise
             systemctl = shutil.which("systemctl")
             if not systemctl:
-                raise ValueError("Open MEGALODON, then run this command again.")
+                raise ValueError("Open MEGALODON, then run this command again.") from None
             subprocess.run([systemctl, "--user", "start", "megalodon-hud.service"], check=True, timeout=15)
             for attempt in range(20):
                 try:

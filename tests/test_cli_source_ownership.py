@@ -47,7 +47,7 @@ class Source:
             return next(self.rows)
         except StopIteration:
             if self.read_error is not None:
-                raise self.read_error
+                raise self.read_error from None
             raise
 
     def close(self):
