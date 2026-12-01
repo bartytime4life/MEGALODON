@@ -173,11 +173,30 @@ def _load(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
     return out, final
 
 
+# A target's raw value is not namespaced by kind (an account and a process can both be named "admin"), so
+# matching it to a queried entity must also check that the action which carried it belongs to that entity's
+# kind family - never on the value alone. 'process' and 'address' cover a second, differently-shaped target
+# format the same family also uses (see PROCESS_ID and NAMESPACE_ADDRESS above).
+_ENTITY_KIND_FAMILIES = {'process': {'process', 'process_id'}, 'address': {'address', 'peer', 'namespace_address'}}
+
+
+def _action_entity_kinds(action):
+    entity = (engine.ACTIONS.get(action) or {}).get('entity')
+    return _ENTITY_KIND_FAMILIES.get(entity, {entity} if entity else set())
+
+
 def _matches(event, entity):
     if entity in _entity_keys(event.get('entities')):
         return True
-    _kind, _, value = entity.partition(':')
-    return event.get('target') == value or any(a.get('target') == value for a in event.get('actions', []))
+    kind, _, value = entity.partition(':')
+    if not value:
+        return False
+
+    def hit(action, target):
+        return target == value and kind in _action_entity_kinds(action)
+
+    return hit(event.get('action'), event.get('target')) or any(
+        hit(a.get('action'), a.get('target')) for a in event.get('actions', []))
 
 
 def summarize(identifier, items):
