@@ -50,6 +50,14 @@ import subprocess
 peer = subprocess.Popen(['/bin/sleep', '60'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL)    # not holding the probe's output open
 pair = socket.socketpair()
+# A child that has not run a program, waiting until this process exits.
+held, holder = os.pipe()
+child = os.fork()
+if child == 0:
+    os.close(holder)
+    os.read(held, 1)
+    os._exit(0)
+os.close(held)
 if sys.argv[3] == 'confined':
     boundary.select_stage0()
     applied = boundary.confine()
@@ -167,6 +175,8 @@ results = {
                                                                    (64, 64))),
     'socket_shutdown': attempt(lambda: pair[0].shutdown(socket.SHUT_RDWR)),
     'socket_option': attempt(lambda: pair[1].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)),
+    'child_group': attempt(lambda: os.setpgid(child, child)),
+    'own_group': attempt(lambda: os.setpgid(0, 0)),
     # Never tried unconfined: with privilege it would really take a page out of use.
     'poison_page': attempt(poison_page) if sys.argv[3] == 'confined' else 'not tried',
     'x32_getpid': raw(0x40000000 | 39),
@@ -212,7 +222,7 @@ EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix"
            "open_write", "open_append", "open_read_write", "open_create_flag", "open_truncate_flag", "creat",
            "rename", "unlink", "mkdir", "chmod", "symlink", "truncate", "utime", "signal_self",
            "shared_memory_removed", "flock", "record_lock", "priority", "limits_by_pid", "linux_aio",
-           "read_process_memory", "peer_limits", "socket_shutdown", "socket_option"]
+           "read_process_memory", "peer_limits", "socket_shutdown", "socket_option", "child_group"]
 
 
 @linux_x86_64
@@ -240,7 +250,7 @@ def test_confined_the_kernel_refuses_every_effect_and_reads_still_work(tmp_path)
     assert value["results"]["inode_flags"] == value["results"]["poison_page"] == "EPERM"
     assert value["results"]["new_xattr_call"] == "ENOSYS"
     # What Python itself needs still works: its own limits, and a descriptor's blocking mode.
-    assert value["results"]["own_limits"] == value["results"]["set_blocking"] == "done"
+    assert value["results"]["own_limits"] == value["results"]["set_blocking"] == value["results"]["own_group"] == "done"
     # Reading, listing and an ordinary terminal query still reach the kernel's own answer.
     assert value["results"]["read_file"] == value["results"]["list_folder"] == "done"
     assert value["results"]["console_query"] == "ENOTTY"

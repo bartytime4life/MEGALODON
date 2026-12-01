@@ -613,8 +613,8 @@ it holds until the process exits. From then on the kernel refuses the process:
   file opened to read cannot block another process;
 - **other processes:** signals (including to itself), tracing, reading or
   writing their memory, taking their descriptors, moving their pages, their scheduling
-  priority, policy and CPUs, their I/O priority, and resource limits of any
-  process but this one;
+  priority, policy and CPUs, their I/O priority, and the resource limits and
+  process group of any process but this one;
 - **IPC:** every System V shared-memory, semaphore and message-queue call and
   every POSIX message-queue call, so an object another process made cannot be
   changed, consumed or removed by its id;
@@ -654,8 +654,9 @@ Stage 0.
 `tests/test_stage0_confinement.py` tries every effect in a child process twice:
 unconfined, to show the probe sees it take effect, and confined, to show the
 kernel refuses it. That includes a thread started before the filter, a file's
-inode flags, `setxattrat`, and a shared-memory segment, a socket pair and a
-second process made before the filter, as another process's would be. The
+inode flags, `setxattrat`, and a shared-memory segment, a socket pair, a
+second process and a child that has not run a program, all made before the
+filter, as another process's would be. The
 control is judged by the effects alone, so a runner that itself runs under a
 seccomp filter does not fail it. The system call numbers are checked against the kernel's
 own table where it is installed.

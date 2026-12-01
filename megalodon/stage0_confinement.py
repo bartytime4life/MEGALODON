@@ -64,8 +64,9 @@ NOT_IMPLEMENTED = {'clone3': 435, 'openat2': 437}
 NEWEST_REVIEWED = 461
 # Judged by an argument: the open flags; the device and file requests (ioctl) and descriptor operations (fcntl),
 # each by a list of the read-only ones Python itself uses, every other refused (an ioctl on a file opened to read
-# can still set its flags, a fcntl lock can block another process); and resource limits, this process's own only.
-OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64, MADVISE = 2, 257, 16, 72, 302, 28
+# can still set its flags, a fcntl lock can block another process); and resource limits and the process group,
+# this process's own only (a child made before the filter could otherwise be moved to another group).
+OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64, MADVISE, SETPGID = 2, 257, 16, 72, 302, 28, 109
 # MADV_HWPOISON and MADV_SOFT_OFFLINE: with privilege, they take a physical page, one other processes may share,
 # out of use.
 MADVISE_REFUSED = (100, 101)
@@ -101,7 +102,7 @@ def program():
     code += [(JEQ, 'enosys', None, number) for number in sorted(NOT_IMPLEMENTED.values())]
     code += [(JEQ, 'open', None, OPEN), (JEQ, 'openat', None, OPENAT), (JEQ, 'ioctl', None, IOCTL),
              (JEQ, 'fcntl', None, FCNTL), (JEQ, 'prlimit', None, PRLIMIT64), (JEQ, 'madvise', None, MADVISE),
-             ('allow',),
+             (JEQ, 'prlimit', None, SETPGID), ('allow',),
              ('madvise',), (LD, None, None, _arg(2)), *[(JEQ, 'deny', None, n) for n in MADVISE_REFUSED],
              ('allow',),
              ('open',), (LD, None, None, _arg(1)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
@@ -110,7 +111,7 @@ def program():
              ('eperm',),
              ('fcntl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in FCNTL_ALLOWED],
              ('eperm',),
-             # pid 0 is this process; a pid_t is the low half.
+             # prlimit64 and setpgid: pid 0 is this process; a pid_t is the low half.
              ('prlimit',), (LD, None, None, _arg(0)), (JEQ, 'allow_late', None, 0), ('eperm',),
              ('allow_late',), ('allow',), ('deny',), ('eperm',), ('enosys',), ('enosys_ret',)]
     # Resolve: a one-element tuple is a label (or, for the return names, the return itself).
