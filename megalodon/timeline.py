@@ -188,17 +188,6 @@ def _action_entity_kinds(action):
 def _matches(event, entity):
     if entity in _entity_keys(event.get('entities')):
         return True
-    kind, _, value = entity.partition(':')
-    if not value:
-        return False
-
-    def hit(action, target):
-        return target == value and kind in _action_entity_kinds(action)
-
-    return hit(event.get('action'), event.get('target')) or any(
-        hit(a.get('action'), a.get('target')) for a in event.get('actions', []))
-
-
 def summarize(identifier, items):
     """One incident at a glance: when, how bad, which checks saw it, what it involved and what was done."""
     findings = [e for e in items if e['kind'] == 'finding']

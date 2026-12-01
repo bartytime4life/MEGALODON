@@ -61,7 +61,7 @@ def test_the_access_log_formats_are_read():
              b'not a request line\n',
              b'198.51.100.7 - - [27/Xyz/2026:12:00:00 +0000] "GET /placeholder HTTP/1.1" 200 5\n',
              b'x' * (web_review.MAX_LINE_BYTES + 1) + b'\n']
-    report, reviewer = web_review.review(lines, source="placeholder", lure_pages=[PAGE])
+    report, _reviewer = web_review.review(lines, source="placeholder", lure_pages=[PAGE])
     assert report["input"] == dict(lines=5, requests=2, unrecognized_lines=1, oversized_lines=1, invalid_timestamps=1)
     assert report["window"] == dict(start="2026-11-27T12:00:00+00:00", end="2026-11-27T12:00:01+00:00")
     assert report["findings"] == []

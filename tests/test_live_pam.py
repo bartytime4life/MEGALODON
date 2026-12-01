@@ -263,7 +263,7 @@ def test_sudo_dash_is_own_pam_service_counts_too():
     results = _wrong_password("sudo-i", tty)
     lines = _logged(start, tty, 1)
     assert all(result != 0 for result in results) and len(_kept(lines, b"pam_unix(sudo-i:auth)")) == 1
-    report, reviewer = auth_review.review(lines, source="journal")
+    _report, reviewer = auth_review.review(lines, source="journal")
     assert (reviewer.stats["sudo_failures"], reviewer.stats["local_login_failures"]) == (1, 0)
 
 

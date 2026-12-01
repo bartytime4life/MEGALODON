@@ -230,7 +230,7 @@ def local_failures(seconds, user="placeholder", service="gdm-password", settings
 
 
 def test_three_wrong_passwords_at_the_login_screen_within_ten_minutes_are_reported():
-    report, reviewer = local_failures([0, 60, 120])
+    report, _reviewer = local_failures([0, 60, 120])
     [finding] = report["findings"]
     assert (finding["rule_id"], finding["severity"], finding["subject"]) == (
         "LOCAL_LOGIN_FAILURES", "MEDIUM", "placeholder")
@@ -654,5 +654,5 @@ def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
 
 
 def test_libpams_count_on_a_sudo_handle_is_sudos():
-    report, reviewer = retried(("handle", "login", "41", "sudo"), ("more", "login", "41", 2, False))
+    _report, reviewer = retried(("handle", "login", "41", "sudo"), ("more", "login", "41", 2, False))
     assert (reviewer.stats["sudo_failures"], reviewer.stats["local_login_failures"]) == (2, 0)

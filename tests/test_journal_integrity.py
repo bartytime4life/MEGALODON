@@ -66,13 +66,13 @@ def check(manifest, root, **kw):
 
 def grow(path, tail, entries=None):
     data = bytearray(path.read_bytes())
-    old_entries, old_tail, head = struct.unpack_from("<QQQ", data, 152)
+    old_entries, old_tail, _head = struct.unpack_from("<QQQ", data, 152)
     struct.pack_into("<QQ", data, 152, entries if entries is not None else old_entries + tail - old_tail, tail)
     path.write_bytes(bytes(data))
 
 
 def test_the_header_is_read_as_the_format_lays_it_out(machine):
-    root, folder, manifest = machine
+    _root, folder, manifest = machine
     stored = json.loads(manifest.read_text())["journals"]["files"]
     active = next(r for r in stored.values() if r["path"].endswith("/system.journal"))
     assert (active["head"], active["tail"], active["n_entries"]) == (201, 250, 50)
@@ -142,7 +142,7 @@ def test_a_changed_first_entry_and_a_cut_file_are_found(machine):
     struct.pack_into("<Q", data, 152, 50)
     (folder / "system.journal").write_bytes(bytes(data))
     os.truncate(folder / "user-1000.journal", HEADER + 100)
-    found, report = check(manifest, root)
+    _found, report = check(manifest, root)
     why = {f["log"].rsplit("/", 1)[1]: f["detail"]["why"] for f in report["findings"]}
     assert why == {"system.journal": ["first entry number changed"],
                    "user-1000.journal": ["file shorter than its header says"]}
@@ -158,7 +158,7 @@ def test_an_edited_archive_is_found_and_an_untouched_one_is_not_read_again(machi
     data = bytearray(old.read_bytes())
     data[HEADER + 10] ^= 0xFF  # One byte of one record, same size, same header.
     old.write_bytes(bytes(data))
-    found, report = check(manifest, root)
+    found, _report = check(manifest, root)
     assert found == {("JOURNAL_ARCHIVE_CHANGED", old.name)} and read == [str(old)]
 
 
@@ -233,7 +233,7 @@ def test_vacuuming_is_judged_per_folder(machine):
     archive(other, 1, 10)
     li.check(manifest, root=str(root), advance=True)
     next(folder.glob(f"system@*-{1:016x}-*.journal")).unlink()
-    found, report = check(manifest, root)
+    found, _report = check(manifest, root)
     assert found == set(), "the other folder's files do not change this folder's oldest"
 
 
@@ -445,13 +445,13 @@ def test_a_forged_digest_in_the_progress_cannot_vouch_for_an_archive(machine):
             record["sha256"] = reviewed[file_id]["sha256"]   # what an intruder would write
     li._write(li.progress_path(manifest), dict(schema=li.SCHEMA, recorded_at="2026-11-26T00:00:00Z",
                                                 journals=journals, **li.snapshot(**options)))
-    found, report = check(manifest, root, advance=True)
+    found, _report = check(manifest, root, advance=True)
     assert found == {("JOURNAL_ARCHIVE_CHANGED", path.name)}
     assert check(manifest, root, advance=True)[0] == found, "reported until accept"
 
 
 def test_an_unchanged_archive_is_not_read_again_for_the_floor(machine, monkeypatch):
-    root, folder, manifest = machine
+    root, _folder, manifest = machine
     li.check(manifest, root=str(root), advance=True)
     read = []
     real = ji._digest

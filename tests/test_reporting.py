@@ -123,11 +123,11 @@ def test_findings_html_and_csv_are_inert_and_paginated(report_service):
     for n in range(3):
         add(report_service,'findings',dict(signature='<script>alert(1)</script>',severity='=2+2',src_ip='192.0.2.1',dst_ip='198.51.100.1'))
     value=make(report_service)
-    mime,html=report_service.download(value['id'],'html')
+    _mime,html=report_service.download(value['id'],'html')
     assert '<script>' not in html.decode()
     assert '&lt;script&gt;' in html.decode()
     assert 'http://' not in html.decode() and 'https://' not in html.decode()
-    mime,csv=report_service.download(value['id'],'csv')
+    _mime,csv=report_service.download(value['id'],'csv')
     assert "'=2+2" in csv.decode()
     page=report_service.findings(value['id'],offset=1,limit=1)
     assert page['total']==3 and len(page['records'])==1 and page['truncated']
@@ -307,7 +307,7 @@ def test_completion_checkpoint_recovers_settings_write_failure(report_service,mo
 ])
 def test_dst_nonexistent_or_standard_slot(day,expected):
     schedule=dict(enabled=True,time='02:30',frequency='daily',weekday=0)
-    identity,stamp=latest_slot(schedule,datetime.fromisoformat(day).timestamp(),ZoneInfo('America/Chicago'))
+    _identity,stamp=latest_slot(schedule,datetime.fromisoformat(day).timestamp(),ZoneInfo('America/Chicago'))
     assert stamp==datetime.fromisoformat(expected).timestamp()
 
 

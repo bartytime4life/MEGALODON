@@ -51,7 +51,7 @@ def manager(tree):
 
 def test_inventory_hashes_files_redacts_arguments_and_drops_key_comments(tree):
     home, root = tree
-    items, gaps, coverage = inventory(home, root)
+    items, gaps, _coverage = inventory(home, root)
     by_path = {row['path']: row for row in items}
     desktop = by_path[str(home/'.config/autostart/updater.desktop')]
     assert desktop['category'] == 'autostart' and desktop['attack'] == 'T1547.013'
@@ -85,7 +85,7 @@ def test_reads_and_listings_are_bounded(tree):
     (home/'.profile').write_bytes(b'x' * (MAX_READ + 10))
     for index in range(MAX_DIR_ENTRIES + 5):
         (root/'etc/cron.d'/f'job{index:04d}').write_text('')
-    items, gaps, coverage = inventory(home, root)
+    items, gaps, _coverage = inventory(home, root)
     profile = next(r for r in items if r['path'] == str(home/'.profile'))
     assert profile['truncated'] is True and profile['bytes'] == MAX_READ + 10
     assert sum(r['path'].startswith(str(root/'etc/cron.d')) for r in items) == MAX_DIR_ENTRIES
@@ -108,7 +108,7 @@ def test_item_bound_stops_file_reads_inside_a_location(tree, monkeypatch):
 
 
 def test_review_without_baseline_reports_only_unconditional_findings(tree):
-    home, root = tree
+    _home, root = tree
     (root/'etc/ld.so.preload').write_text('/usr/lib/libhook.so\n')
     (root/'etc/cron.d/job').chmod(0o646)
     result = manager(tree).review()
@@ -228,13 +228,13 @@ def test_directory_counting_stops_at_the_scan_bound_and_says_so(tree, monkeypatc
     monkeypatch.setattr(persistence_review, 'MAX_DIR_SCAN', 20)
     names, total, stopped = persistence_review._names(folder)
     assert total == 20 and stopped is True and len(names) == 20
-    items, gaps, coverage = inventory(home, root)
+    _items, gaps, coverage = inventory(home, root)
     assert '~/.config/autostart has more than 20 entries; only 20 were reviewed.' in gaps
     assert str(folder) in coverage['incomplete']  # baseline entries there are unconfirmed, not removed
 
 
 def test_findings_beyond_the_cap_are_counted_and_disclosed(tree, monkeypatch):
-    home, root = tree
+    home, _root = tree
     review = manager(tree)
     review.record_baseline()
     for index in range(persistence_review.MAX_FINDINGS + 6):
@@ -246,7 +246,7 @@ def test_findings_beyond_the_cap_are_counted_and_disclosed(tree, monkeypatch):
 
 
 def test_displaced_or_unlisted_baseline_paths_are_unconfirmed_not_removed(tree, monkeypatch):
-    home, root = tree
+    _home, root = tree
     monkeypatch.setattr(persistence_review, 'MAX_DIR_ENTRIES', 3)
     cron = root/'etc/cron.d'
     for name in ('b', 'c', 'd'):
@@ -272,7 +272,7 @@ def test_displaced_or_unlisted_baseline_paths_are_unconfirmed_not_removed(tree, 
 
 
 def test_gap_list_overflow_is_disclosed_and_baseline_warning_kept(tree, monkeypatch):
-    home, root = tree
+    _home, root = tree
     monkeypatch.setattr(persistence_review, 'MAX_GAPS', 3)
     for unit in range(4):
         (root/'etc/systemd/system'/f'u{unit}.d').mkdir()
@@ -289,7 +289,7 @@ def test_gap_list_overflow_is_disclosed_and_baseline_warning_kept(tree, monkeypa
 
 
 def test_changes_past_the_hashed_prefix_are_reported(tree):
-    home, root = tree
+    home, _root = tree
     profile = home/'.profile'
     profile.write_bytes(b'x' * (MAX_READ + 10))
     review = manager(tree)
@@ -306,7 +306,7 @@ def test_changes_past_the_hashed_prefix_are_reported(tree):
 
 
 def test_summary_is_bounded_and_carries_no_inventory_rows(tree):
-    home, root = tree
+    home, _root = tree
     folder = home/'.config/autostart'
     for index in range(persistence_review.SUMMARY_FINDINGS + 4):
         path = folder/(f'{index:02d}-' + 'x' * 200 + '.desktop')

@@ -501,7 +501,7 @@ def test_gaps_reported_by_the_source_checks_are_kept(paths, monkeypatch):
                                                          "ancestry_allow_file": "", "rootkit_check": False,
                                                          "credential_allow_file": "", "logins_manifest": "",
                                                          "listeners_manifest": "/x/listeners.json"}})
-    signals, gaps = re_.collect(policy, {}, NOW)
+    _signals, gaps = re_.collect(policy, {}, NOW)
     assert gaps == ["process_review: A socket table was not fully read",
                     "listeners: no visible program owns tcp:2024"]
 

@@ -156,7 +156,7 @@ def managed_fixture(home, package, name="selected"):
 
 @pytest.mark.parametrize("relative", [False, True])
 def test_managed_cli_accepts_standard_selector_without_installed_import(package, tmp_path, monkeypatch, capsys, relative):
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     (app / "current").symlink_to(Path("releases/selected") if relative else release)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local/share"))
     assert check.main([]) == 0
@@ -167,7 +167,7 @@ def test_managed_cli_accepts_standard_selector_without_installed_import(package,
 
 @pytest.mark.parametrize("replacement", ["different_release", "same_target_new_link"])
 def test_managed_cli_refuses_selector_change_during_observation(package, tmp_path, monkeypatch, capsys, replacement):
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     _, other_release, other = managed_fixture(tmp_path, package, "other")
     (other / "first.py").write_bytes(b"different selected files")
     current = app / "current"
@@ -189,7 +189,7 @@ def test_managed_cli_refuses_selector_change_during_observation(package, tmp_pat
 
 @pytest.mark.parametrize("linked", ["app", "releases", "release", "venv", "python"])
 def test_managed_cli_refuses_symlinked_ancestry_before_reading_sources(package, tmp_path, monkeypatch, capsys, linked):
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     (app / "current").symlink_to(release)
     selected = {"app": app, "releases": app / "releases", "release": release,
                 "venv": release / "venv", "python": release / "venv/lib/python3.11"}[linked]
@@ -207,7 +207,7 @@ def test_managed_cli_refuses_symlinked_ancestry_before_reading_sources(package, 
 
 
 def test_managed_cli_refuses_replaced_releases_directory_after_source_read(package, tmp_path, monkeypatch, capsys):
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     (app / "current").symlink_to(release)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local/share"))
     original = check.observe
@@ -225,7 +225,7 @@ def test_managed_cli_refuses_replaced_releases_directory_after_source_read(packa
 
 def test_managed_cli_refuses_relative_xdg_before_source_reads(package, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     (app / "current").symlink_to(release)
     monkeypatch.setenv("XDG_DATA_HOME", ".local/share")
     monkeypatch.setattr(check, "file_observation", lambda *_a, **_kw: pytest.fail("relative XDG reached source reads"))
@@ -234,7 +234,7 @@ def test_managed_cli_refuses_relative_xdg_before_source_reads(package, tmp_path,
 
 
 def test_managed_cli_has_no_write_network_process_or_installed_import(package, tmp_path, monkeypatch, capsys):
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     (app / "current").symlink_to(release)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local/share"))
     def forbidden(*_a, **_kw):
@@ -275,7 +275,7 @@ def test_managed_cli_refuses_package_replacement_after_discovery(package, tmp_pa
 
 
 def test_managed_cli_refuses_nested_release_selector(package, tmp_path, monkeypatch, capsys):
-    app, release, target = managed_fixture(tmp_path, package, "nested/selected")
+    app, release, _target = managed_fixture(tmp_path, package, "nested/selected")
     (app / "current").symlink_to(release)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local/share"))
     monkeypatch.setattr(check, "file_observation", lambda *_a, **_kw: pytest.fail("nonstandard release reached source reads"))
@@ -284,7 +284,7 @@ def test_managed_cli_refuses_nested_release_selector(package, tmp_path, monkeypa
 
 
 def test_managed_cli_refuses_new_package_version_during_observation(package, tmp_path, monkeypatch, capsys):
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     (app / "current").symlink_to(release)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local/share"))
     original = check.observe
@@ -301,7 +301,7 @@ def test_managed_cli_refuses_new_package_version_during_observation(package, tmp
 
 def test_managed_cli_checks_selector_after_directory_revalidation(package, tmp_path, monkeypatch, capsys):
     from contextlib import contextmanager
-    app, release, target = managed_fixture(tmp_path, package)
+    app, release, _target = managed_fixture(tmp_path, package)
     _, other_release, _ = managed_fixture(tmp_path, package, "other")
     current = app / "current"
     current.symlink_to(release)

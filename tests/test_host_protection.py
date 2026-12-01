@@ -144,7 +144,7 @@ def test_no_execution_when_opening_receipt_fails(manager, monkeypatch):
     {'counters': {'unsolicited': -1, 'invalid': 0, 'allowed_service': 0}}, {'extra': 'field'},
 ])
 def test_bad_helper_readback_cannot_claim_protection(manager, change):
-    defense, calls = fake_host(manager, dict(result(), **change))
+    defense, _calls = fake_host(manager, dict(result(), **change))
     plan = perform(defense, {'action': 'plan_host_protection', 'policy': POLICY})['result']
     assert perform(defense, {'action': 'apply_host_protection', 'plan_id': plan['id']})['state'] == 'failed'
     assert defense.snapshot()['host_protection']['state'] == 'needs_review'
