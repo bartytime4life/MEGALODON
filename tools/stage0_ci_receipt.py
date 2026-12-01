@@ -31,7 +31,13 @@ REQUIRED_CASES = {
     ('Stage0HostMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
     ('Stage0HostMaintenanceTests', 'test_cli_denies_before_parser_or_arguments'),
     ('TSharkStage0EntryTests', 'test_selected_replay_refuses_before_any_preflight'),
+    ('test_stage0_confinement', 'test_confined_the_kernel_refuses_every_effect_and_reads_still_work'),
+    ('test_stage0_confinement', 'test_the_command_confines_itself_and_says_so'),
 }
+# What the command reports once the kernel holds it: the seccomp filter it installed on itself.
+CONFINEMENT = {'mechanism': 'seccomp', 'state': 'applied',
+               'denies': ['network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes',
+                          'other_processes', 'kernel_mount_and_namespace_changes']}
 
 
 def _require(condition):
@@ -81,7 +87,8 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
     _require(boundary.get('effectful_entries_denied') is True)
     _require(boundary.get('denial_code') == 'STAGE0_OFFLINE_EFFECT_DENIED')
     _require(boundary.get('acceptance_authority') is False)
-    _require(boundary.get('scope') == 'application_entry_fences_not_os_containment')
+    _require(boundary.get('scope') == 'application_entry_fences_and_kernel_syscall_filter')
+    _require(boundary.get('os_confinement') == CONFINEMENT)
 
     _require(type(junit_raw) is bytes and 0 < len(junit_raw) <= MAX_BYTES)
     # Only UTF-8, declaration-free JUnit is accepted; no entity expansion.
@@ -121,6 +128,7 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
         'required_cases': [dict(classname=c, name=n) for c, n in sorted(REQUIRED_CASES)],
         'binding_state': 'UNBOUND',
         'denial_code': boundary['denial_code'],
+        'os_confinement': 'seccomp_applied',
         'tripwire_counts': None,
         'tripwire_measurement': 'not_aggregated_from_test_report',
         'source_package_parity': 'NOT_RUN',

@@ -55,6 +55,7 @@ jobs:
             tests/test_qwen_zero_effect.py \
             tests/test_qwen_runtime_gate.py \
             tests/test_stage0_boundary.py \
+            tests/test_stage0_confinement.py \
             tests/test_stage0_serialization.py \
             tests/test_stage0_installer.py \
             tests/test_stage0_hud_maintenance.py \
@@ -123,6 +124,7 @@ jobs:
           assert value["effectful_entries_denied"] is True
           assert value["denial_code"] == "STAGE0_OFFLINE_EFFECT_DENIED"
           assert value["acceptance_authority"] is False
+          assert value["os_confinement"]["state"] == "applied"
           PYSTAGE0
           python -B tools/stage0_ci_receipt.py \
             --commit "$EXPECTED_COMMIT" --tree "$(git rev-parse 'HEAD^{tree}')" \

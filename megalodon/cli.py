@@ -4160,14 +4160,16 @@ def entry(argv: list[str] | None = None) -> None:
     exit 1 as a successful run that found something (SuccessExitStatus=1), so an unexpected error, which Python
     would end with 1, exits 2. `main` still raises, for callers that run a command in-process."""
     try:
-        main(argv)
+        main(argv, confine=True)
     except Exception:
         import traceback
         traceback.print_exc()
         raise SystemExit(2) from None
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
+    """``confine``: the `megalodon` process itself (``entry``), which confines itself in Stage 0 with a filter it
+    cannot remove. Callers running ``main`` inside another process are fenced, never confined."""
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     if "--stage0-offline" in raw_argv:
         try:
@@ -4182,6 +4184,12 @@ def main(argv: list[str] | None = None) -> None:
         raw_argv = ["stage0-status"]
     if execution_boundary.effects_denied():
         if raw_argv == ["stage0-status"]:
+            if confine:
+                try:
+                    execution_boundary.confine()
+                except execution_boundary.Stage0Denied:
+                    print(execution_boundary.DENIAL, file=sys.stderr)
+                    raise SystemExit(2) from None
             print(json.dumps(execution_boundary.status(), sort_keys=True))
             raise SystemExit(0)
         print(execution_boundary.DENIAL, file=sys.stderr)

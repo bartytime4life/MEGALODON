@@ -589,6 +589,104 @@ reset API. Selecting the mode after a guarded installed workflow has already
 been entered refuses and leaves admission unavailable; it does not stop or
 certify existing activity. Always use a fresh process.
 
+### Kernel confinement of the Stage 0 command
+
+On Linux on x86-64, the `megalodon` command (and `python -m megalodon`) then
+confines its own process before it prints the status. It installs a seccomp
+filter on itself and on every thread it already has. The filter cannot be lifted:
+it holds until the process exits. From then on the kernel refuses the process:
+
+- **network:** any socket or socket pair, of any family, including local
+  (Unix) ones, and connecting, binding, listening, accepting, the `send`
+  calls, shutting one down or changing its options on one already open, and
+  receiving descriptors through one (`recvmsg`, `recvmmsg`), so no writable
+  file can be handed to the process after the filter;
+- **programs, processes and threads:** running a program, forking, or
+  starting a thread, so no descendant process can ever exist;
+- **files:** opening a file to write, create or truncate it, and renaming,
+  removing, linking, changing permissions, owners, times or extended
+  attributes, truncating or allocating space. Device and file requests
+  (`ioctl`) are refused except the read-only few Python itself uses (is it a
+  terminal, its size, bytes waiting, blocking mode, close-on-exec), so a file
+  opened to read cannot have its inode flags changed, and nothing can be typed
+  into a terminal;
+- **what an inherited descriptor shares:** `flock`, and any `fcntl` operation
+  other than reading flags, setting close-on-exec, duplicating a descriptor or
+  querying a lock, so a lock on a file opened to read cannot block another
+  process. The open file's flags (`F_SETFL`, `FIONBIO`) cannot be changed:
+  they are shared with the process the descriptor came from, where `O_ASYNC`
+  would send it `SIGIO`, which ends a process by default, and `O_NONBLOCK`
+  would break its writes. Another process's inotify watches, fanotify marks,
+  epoll interest list, timer and signal mask, reached through an inherited
+  descriptor, cannot be changed either;
+- **other processes:** signals (including to itself), tracing, writing their
+  memory, taking their descriptors, moving their pages (including
+  shared pages, through `mbind`, so the memory-policy calls are refused) or
+  pinning them in memory (`mlock`), their scheduling
+  priority, policy and CPUs, their I/O priority, and the resource limits and
+  process group of any process but this one;
+- **IPC:** every System V shared-memory, semaphore and message-queue call and
+  every POSIX message-queue call, so an object another process made cannot be
+  changed, consumed or removed by its id;
+- **the kernel and host-wide state:** mounts, namespaces, modules, BPF,
+  performance counters, the clock, the host name, reboot, swap, keys, quotas,
+  taking a physical page out of use (`MADV_HWPOISON`, `MADV_SOFT_OFFLINE`),
+  and io_uring and Linux AIO, which could otherwise carry out reads, writes and
+  connections the filter cannot see.
+
+A crash cannot write a core file or start the host's crash handler either,
+though the kernel does both itself, outside every call the filter judges. Before
+the filter is installed the process is made not dumpable and its core-file limit
+is set to 1. That is below the smallest core file the kernel writes, and the
+value at which it refuses to pipe a crash to a handler such as apport, even
+where `fs.suid_dumpable` is 2. Neither can be undone: `prctl(PR_SET_DUMPABLE)`
+is refused, and resource limits can be read but not set. Where the account's
+hard core-file limit is already 0, it stays 0: still no core file, but a piped
+handler is no longer refused by that guard.
+
+Every system call newer than the last one reviewed for this list
+(`lsm_list_modules`, 461) is refused as not implemented, so a call a newer
+kernel adds, such as `setxattrat` or `file_setattr`, cannot slip past a list of
+refusals; a C library falls back to an older call. Reading files and writing to
+the descriptors already open (the status on standard output) still work. A
+system call made in another architecture's convention ends the process, and an
+x32 call is refused.
+
+The status says what holds: `os_confinement` is `applied` (with the list of
+what it denies), and `scope` becomes
+`application_entry_fences_and_kernel_syscall_filter`. The state is set from
+the kernel's own report (`Seccomp: 2` and `NoNewPrivs: 1` in
+`/proc/self/status`), not from the install call alone. Elsewhere (another
+architecture or operating system) it is `unavailable` and nothing is installed;
+where the kernel refuses the filter it is `failed`. In both cases `scope` stays
+`application_entry_fences_not_os_containment`. Code that calls `cli.main`
+inside another process is fenced but never confined (`not_applied`), so the
+filter cannot reach a process that did not ask for Stage 0.
+
+The filter starts after trusted imports and the application fence's checks.
+Work done before it, such as interpreter start-up, imports and their bytecode
+caches, is outside it. It does not make descriptors already open read-only: a
+descriptor inherited for writing can still be written. It confines this one
+process, and a plain write to an inherited socket is a write like any other.
+Reading an inherited descriptor still consumes what it reads and moves the offset
+it shares. Reads are not confined at all: the filter cannot judge a path, so any
+file the account may read can be read, another process's memory through
+`/proc/<pid>/mem` included where the account may trace that process. Stage 0
+stops effects, not reading. Page-cache hints and futex wake-ups on a shared mapping are not
+refused; they change no data. It
+does not isolate the host from other processes, and it is not an acceptance of
+Stage 0.
+
+`tests/test_stage0_confinement.py` tries every effect in a child process twice:
+unconfined, to show the probe sees it take effect, and confined, to show the
+kernel refuses it. That includes a thread started before the filter, a file's
+inode flags, `setxattrat`, and a shared-memory segment, a socket pair, a
+second process, a child that has not run a program, and inotify, epoll and
+timer descriptors, all made before the filter, as another process's would be. The
+control is judged by the effects alone, so a runner that itself runs under a
+seccomp filter does not fail it. The system call numbers are checked against the kernel's
+own table where it is installed.
+
 Selection and check-and-mark admission share one lock created at trusted module
 import. If admission wins, late selection refuses; if selection wins, admission
 refuses. Effectful work runs outside that lock. Status fields derive from one
@@ -645,17 +743,19 @@ This is a **partial #750 implementation**, not a universal no-effect claim.
 Trusted Python startup/imports, interpreter caches, ordinary developer/test
 setup, and test-output files are outside the invocation tripwires. The latch is
 trusted in-process code, not protection against arbitrary Python mutation,
-module reload, a compromised interpreter or native bypass. It is not an OS
-network/filesystem sandbox and does not retrofit all standalone tools, public
-APIs or helper scripts. The status projection has no acceptance authority and
+module reload, a compromised interpreter or native bypass. Apart from the
+kernel filter the `megalodon` Stage 0 command applies to itself (above), it is
+not an OS network/filesystem sandbox and does not retrofit all standalone tools,
+public APIs or helper scripts. The status projection has no acceptance authority and
 does not assert a fixture test pass or measured zero counters.
 
 `tests/test_stage0_boundary.py` exercises effect tripwires for these named
 entries. The exact-head Qwen workflow includes the serialization and installer
 regressions and retains their JUnit report with the in-memory status projection.
 `stage0-ci-receipt.json` records the workflow-supplied commit/tree, SHA-256 hashes
-of the binding/readiness/status/JUnit inputs, observed test-case totals and eleven
-required passing regression cases. Invalid inputs, missing required cases or
+of the binding/readiness/status/JUnit inputs, observed test-case totals and thirteen
+required passing regression cases, two of them the kernel-confinement tests. It
+requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
 reported failures cannot produce a success receipt. This is a CI evidence
 summary, not an independent attestation of its inputs. It does not infer zero
 tripwire counts from green tests: aggregate counters remain `null`, package
