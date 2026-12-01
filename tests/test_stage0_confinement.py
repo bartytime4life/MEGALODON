@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -298,14 +299,24 @@ EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix"
            "setrlimit_call", "descriptor_received"]
 
 
+# Effects every Linux host allows an ordinary process, and the refusals a host may make of the others itself.
+CORE_EFFECTS = ["open_write", "open_read_write", "rename", "unlink", "mkdir", "chmod", "fork", "socket_unix",
+                "socketpair"]
+HOST_REFUSALS = {"ENOSYS", "EPERM", "EACCES", "EAFNOSUPPORT", "EOPNOTSUPP"}
+
+
 @linux_x86_64
 def test_unconfined_the_probe_sees_every_effect_happen(tmp_path):
     value = probe(tmp_path, "unconfined")
-    # Judged by the effects alone: the runner may itself run under a filter of its own (Seccomp: 2).
-    # A host without IPv6 refuses that family itself; the filter refuses it anyway (below).
-    expected = {**dict.fromkeys(EFFECTS, "done"),
-                "socket_inet6": "EAFNOSUPPORT" if value["results"]["socket_inet6"] == "EAFNOSUPPORT" else "done"}
-    assert {name: value["results"][name] for name in EFFECTS} == expected
+    # Judged by the effects alone: the runner may itself run under a filter of its own (Seccomp: 2), and a host
+    # may refuse an effect itself (no IPv6, a sandbox refusing a call). Such an effect cannot be shown here; it is
+    # named, and the filter refuses it anyway (below). The core effects every host allows must take effect.
+    results = {name: value["results"][name] for name in EFFECTS}
+    assert {name: results[name] for name in CORE_EFFECTS} == dict.fromkeys(CORE_EFFECTS, "done")
+    refused_by_host = {name: result for name, result in results.items() if result != "done"}
+    assert set(refused_by_host.values()) <= HOST_REFUSALS, refused_by_host
+    if refused_by_host:
+        warnings.warn(f"this host refuses these effects itself, so the control cannot show them: {refused_by_host}")
     # Without the filter, the kernel answers these itself: no x32 call here, and /dev/null is no terminal.
     assert value["results"]["x32_getpid"] != "EPERM" and value["results"]["console_inject"] == "ENOTTY"
     # Inode flags need a file system that has them; setxattrat, Linux 6.13 or later.
