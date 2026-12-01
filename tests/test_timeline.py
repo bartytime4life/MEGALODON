@@ -180,6 +180,29 @@ def test_older_actions_go_to_their_own_incident_or_to_none(tmp_path):
         "each action goes with the decision on its target; one two incidents share goes with neither"
 
 
+def test_entity_lookup_does_not_cross_kinds(tmp_path):
+    """An account and a process can share a bare name ("admin"): --entity account:admin must not also
+    pull in the unrelated process's incident just because its target happens to equal the same string."""
+    ledger, journal = tmp_path / "ledger.jsonl", tmp_path / "enforced.jsonl"
+    account_decision = dict(decided_at="2026-11-19T12:00:00Z", playbook="p", incident=dict(id="aaaaaaaaaaaa"),
+                            signal=dict(key="k-a", source="s", rule_id="R", severity="HIGH", summary="s",
+                                        entities=dict(account=["admin"])),
+                            actions=[dict(action="lock_account", target="admin", status="would_apply")])
+    process_decision = dict(decided_at="2026-11-19T12:00:00Z", playbook="p", incident=dict(id="bbbbbbbbbbbb"),
+                            signal=dict(key="k-b", source="s", rule_id="R", severity="HIGH", summary="s",
+                                        entities=dict(process=["admin"])),
+                            actions=[dict(action="suspend_process", target="admin", status="would_apply")])
+    write_log(ledger, [account_decision, process_decision])
+    write_log(journal, [dict(id="e1", at="2026-11-19T12:01:00Z", action="lock_account", target="admin",
+                             status="applied", playbook="p", rule_id="R", decided_at="2026-11-19T12:00:00Z"),
+                        dict(id="e2", at="2026-11-19T12:01:00Z", action="suspend_process", target="admin",
+                             status="applied", playbook="p", rule_id="R", decided_at="2026-11-19T12:00:00Z")])
+    shown = tl.show(entity="account:admin", ledger=ledger, journal=journal)
+    assert {e["incident"] for e in shown["events"]} == {"aaaaaaaaaaaa"}
+    shown = tl.show(entity="process:admin", ledger=ledger, journal=journal)
+    assert {e["incident"] for e in shown["events"]} == {"bbbbbbbbbbbb"}
+
+
 def test_a_large_journal_is_read_to_its_end(tmp_path):
     ledger, journal = tmp_path / "ledger.jsonl", tmp_path / "enforced.jsonl"
     write_log(ledger, [legacy_decision("aaaaaaaaaaaa", "10@1:/bin/sh")])
