@@ -300,8 +300,8 @@ class SupportConfiguration:
             if type(value) is not dict:
                 raise ValueError('Invalid local model profile')
             legacy=set(value)=={'model','model_digest'} and value.get('model_digest')==AISettings.model_digest
-            selected=((set(value)=={'schema','model','model_digest','compute_mode'} and value.get('schema')=='megalodon-local-model-v1' or
-                       set(value)=={'schema','model','model_digest','compute_mode','timeout_seconds'} and value.get('schema')=='megalodon-local-model-v2' and type(value['timeout_seconds']) is int and 1<=value['timeout_seconds']<=1800)
+            selected=(((set(value)=={'schema','model','model_digest','compute_mode'} and value.get('schema')=='megalodon-local-model-v1') or
+                       (set(value)=={'schema','model','model_digest','compute_mode','timeout_seconds'} and value.get('schema')=='megalodon-local-model-v2' and type(value['timeout_seconds']) is int and 1<=value['timeout_seconds']<=1800))
                       and value.get('compute_mode') in ('cpu','auto'))
             if (not (legacy or selected) or not valid_model_name(value.get('model')) or type(value.get('model_digest')) is not str
                     or not re.fullmatch(r'[a-f0-9]{64}',value['model_digest'])):

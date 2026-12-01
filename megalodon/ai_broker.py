@@ -351,9 +351,9 @@ def _recorded_measurement(rule: str, value: object) -> dict | None:
     count = value['value']
     threshold, window = value['threshold'], value['window_seconds']
     if (type(count) is not int or not 1 <= count <= 65536
-            or threshold is not None and (type(threshold) is not int or not 1 <= threshold <= count)
-            or window is not None and (type(window) is not int or not 1 <= window <= 3600)
-            or rule in UNWINDOWED_RULES and window is not None):
+            or (threshold is not None and (type(threshold) is not int or not 1 <= threshold <= count))
+            or (window is not None and (type(window) is not int or not 1 <= window <= 3600))
+            or (rule in UNWINDOWED_RULES and window is not None)):
         raise BrokerError('EVIDENCE_INVALID')
     return dict(value)
 

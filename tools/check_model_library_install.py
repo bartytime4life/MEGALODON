@@ -16,7 +16,7 @@ MAX_FILE_BYTES = 1024 * 1024
 EXPECTED = {
     "model_library.py": "45c3611b2f67c33c02d9cd4b0bad051df1a984a38fa3092fe08da0dac7d09f31",
     "dashboard_model_library.py": "4d3e8d97b523c8054ecf8b33727d00c846bc30055cb67f61dff53de72cfbb2d5",
-    "support_config.py": "fa574dc3fc8e47b006dfeb2946f5e117e415478665837e3b87f31b1e10b835cd",
+    "support_config.py": "1b313a0b94bee4c4eb1b04df1c43b21228ecd16ee9c481a3a6755ffecd4dae21",
     "dashboard_support_config.py": "3e243d78193b8c9f04ff32aac95ed1349c4fc83546e7359f121230deab4175b7",
     "model_artifact.py": "99f4df4ae3f83ecb235159eff8334f01cd7aa302975d9db27e1ee7f30be49fc3",
     "local_model_runtime.py": "9e0bc58b0f2937cdbb19702b66f2684e3012ba8e931a449d19c67e7b12c67405",

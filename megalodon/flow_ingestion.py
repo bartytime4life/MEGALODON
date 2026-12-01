@@ -337,7 +337,7 @@ class FlowIngestor:
                 if item and item[0]=='flows' and not include_flows:item=None
                 if item and not self.evidence.clock()-self.evidence.retention_days*86400<=epoch(item[1]['observed_at'])<=self.evidence.clock()+60:raise ValueError('Sensor time outside retention.')
             except (ValueError,KeyError,TypeError,OverflowError,RecursionError):rejected+=1;item=None
-            if item and (category is not None and category!=item[0] or len(batch)>=256):
+            if item and ((category is not None and category!=item[0]) or len(batch)>=256):
                 accepted+=self._commit(source,category,batch,last_checkpoint);batch=[]
             if item:category=item[0];batch.append(item[1]);has_flows=has_flows or item[0]=='flows'
             last_checkpoint=checkpoint
