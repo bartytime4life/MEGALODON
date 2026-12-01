@@ -59,7 +59,7 @@ def post(url, value, headers=None):
 def test_heartbeats_and_alerts_from_two_machines(collector, tmp_path):
     data, url, view = collector
     config_a, key_a = machine(tmp_path, url, "web-1")
-    config_b, key_b = machine(tmp_path, url, "db-1")
+    _config_b, key_b = machine(tmp_path, url, "db-1")
     token_a = fleet.enroll("web-1", key_a, data=data)["alert_token"]
     fleet.enroll("db-1", key_b, data=data)
     assert oct((data / "machines.json").stat().st_mode & 0o777) == "0o600"
@@ -97,7 +97,7 @@ def test_heartbeats_and_alerts_from_two_machines(collector, tmp_path):
 
 
 def test_forged_unknown_and_oversized_posts(collector, tmp_path):
-    data, url, view = collector
+    data, url, _view = collector
     config, key = machine(tmp_path, url, "web-1")
     token = fleet.enroll("web-1", key, data=data)["alert_token"]
     stranger_config, _ = machine(tmp_path, url, "stranger")

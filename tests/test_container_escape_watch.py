@@ -140,7 +140,7 @@ def test_a_reused_process_id_does_not_keep_the_runtime_identity(host):
 
 def test_a_parent_from_before_the_trace_is_read_from_proc(host):
     # runc started before the watch: its executable is read from /proc.
-    dev, ino = runc_file(host)
+    _dev, ino = runc_file(host)
     (host / 'proc/800').mkdir()
     os.symlink(host / 'usr/bin/runc', host / 'proc/800/exe')
     w, found = watch(host)

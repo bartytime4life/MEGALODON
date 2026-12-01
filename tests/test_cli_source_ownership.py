@@ -1179,7 +1179,7 @@ class SourceOwnershipTests(unittest.TestCase):
 
         # As on a runtime without POSIX signal masking.
         with patch.object(cli.signal, "pthread_sigmask", None):
-            code, store, out, err = self.run_source(
+            code, _store, out, err = self.run_source(
                 Source([]), finish_hook=interrupt_first_attempt
             )
         self.assertEqual((code, out), (130, ""))
@@ -1204,7 +1204,7 @@ class SourceOwnershipTests(unittest.TestCase):
         previous = signal.signal(signal.SIGTERM, handler)
         try:
             with patch.object(cli.signal, "pthread_sigmask", None):
-                code, store, out, err = self.run_source(
+                code, _store, out, err = self.run_source(
                     Source([]), finish_hook=terminate_during_attempt
                 )
             self.assertIs(signal.getsignal(signal.SIGTERM), handler)
@@ -1221,7 +1221,7 @@ class SourceOwnershipTests(unittest.TestCase):
         previous = signal.signal(signal.SIGTERM, signal.SIG_IGN)
         try:
             with patch.object(cli.signal, "pthread_sigmask", None):
-                code, store, out, err = self.run_source(
+                code, _store, _out, err = self.run_source(
                     Source([]),
                     finish_hook=lambda _reason: os.kill(os.getpid(), signal.SIGTERM),
                 )

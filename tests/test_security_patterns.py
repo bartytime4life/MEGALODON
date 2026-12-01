@@ -381,7 +381,7 @@ def test_candidate_overload_advances_completed_hour(service):
         for i in range(5):
             row=rows(START,count=1,category='packets',port=port+1000)[0]
             row['id']=segment+':1';row['observed_at']=utc(START+i*2);values.append(row)
-    base,checks,gaps=analyze_hour(values,START,START+3600,[])
+    base,_checks,gaps=analyze_hour(values,START,START+3600,[])
     assert any('candidate limit' in g for g in gaps)
     assert base and not base[0]['eligible']
     with patch.object(service,'_read',return_value=(values,[])):

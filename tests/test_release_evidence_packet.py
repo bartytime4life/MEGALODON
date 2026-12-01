@@ -256,7 +256,7 @@ def test_arbitrary_candidate_bytes_cannot_borrow_a_different_subject_declaration
     candidate, wheel, sdist, wrapper = make_inputs(tmp_path)
     other = tmp_path / "other"
     other.mkdir()
-    _, other_wheel, other_sdist, _ = make_inputs(other)
+    _, other_wheel, _other_sdist, _ = make_inputs(other)
     other_wheel.write_bytes(b"different retained wheel")
     subject_file = other_wheel.parent / "subjects.json"
     value = json.loads(subject_file.read_bytes())

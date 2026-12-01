@@ -176,7 +176,7 @@ def _load(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
 def _matches(event, entity):
     if entity in _entity_keys(event.get('entities')):
         return True
-    kind, _, value = entity.partition(':')
+    _kind, _, value = entity.partition(':')
     return event.get('target') == value or any(a.get('target') == value for a in event.get('actions', []))
 
 

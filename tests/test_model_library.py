@@ -393,7 +393,7 @@ def test_native_stage_end_to_end(private_tmp_path, monkeypatch):
 
 @pytest.fixture
 def existing(staged):
-    model, entry, calls = staged
+    model, _entry, calls = staged
     root = model.home / '.ollama/models'
     manifest = root / 'manifests/registry.ollama.ai/library/local-fixture/fixed'
     manifest.parent.mkdir(parents=True)

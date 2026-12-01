@@ -71,7 +71,7 @@ def test_a_conflict_never_trains_the_hour_but_other_supported_reviews_survive():
         row['data']['source_id']='healthy'+str(i)
         row['observed_at']=utc(START+i*59)
     values+=healthy
-    baselines,reviews,gaps=analyze(values)
+    baselines,reviews,_gaps=analyze(values)
     assert baselines and all(not base['eligible'] for base in baselines)
     review=next(item for item in reviews if item['rule']=='HOST_FANOUT')
     assert review['device']=='192.0.2.2'

@@ -347,7 +347,7 @@ def watcher(home, records=(), opens=()):
 
 def test_a_reader_gone_at_once_is_named_from_the_trace(home):
     key = str(home / '.ssh/id_ed25519')
-    w, found, source, trace = watcher(home, [gone_exec()], [(GONE, key)])
+    w, found, _source, trace = watcher(home, [gone_exec()], [(GONE, key)])
     assert w.processes is None, 'the trace replaces the process events'
     stop = threading.Event()
     worker = threading.Thread(target=w.run, args=(stop,), kwargs=dict(timeout=0.05))
@@ -457,7 +457,7 @@ def test_a_forked_reader_is_named_as_its_parent(home):
 def test_the_trace_is_read_after_the_opens(home):
     # The trace is read once the opens are, so an exec whose open is in this batch is already known.
     key = str(home / '.ssh/id_ed25519')
-    w, found, source, trace = watcher(home, [gone_exec()], [(GONE, key)])
+    w, found, _source, _trace = watcher(home, [gone_exec()], [(GONE, key)])
     stop = threading.Event()
     worker = threading.Thread(target=w.run, args=(stop,), kwargs=dict(timeout=0.05))
     worker.start()
