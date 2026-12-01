@@ -11,7 +11,7 @@ import pytest
 
 from megalodon import command_log as cl
 from megalodon import tamper
-from test_process_network import proc  # noqa: F401
+from test_process_network import proc
 
 
 class Clock:
