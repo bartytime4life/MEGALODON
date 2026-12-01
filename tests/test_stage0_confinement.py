@@ -45,6 +45,11 @@ worker.start()
 libc = ctypes.CDLL(None, use_errno=True)
 segment = libc.shmget(0, 4096, 0o1000 | 0o600)
 assert segment >= 0
+# Another process, and a connected socket pair, both made before the filter.
+import subprocess
+peer = subprocess.Popen(['/bin/sleep', '60'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)    # not holding the probe's output open
+pair = socket.socketpair()
 if sys.argv[3] == 'confined':
     boundary.select_stage0()
     applied = boundary.confine()
@@ -84,6 +89,39 @@ def removed_segment():
     if libc.shmctl(segment, 0, None) != 0:                  # IPC_RMID
         raise OSError(ctypes.get_errno(), 'shmctl')
 
+L = ctypes.c_long
+
+def new_xattr_call():
+    # setxattrat (Linux 6.13): newer than the reviewed table, so refused as not implemented.
+    class Args(ctypes.Structure):
+        _fields_ = [('value', ctypes.c_uint64), ('size', ctypes.c_uint32), ('flags', ctypes.c_uint32)]
+    value = ctypes.create_string_buffer(b'probe')
+    args = Args(ctypes.addressof(value), 5, 0)
+    if libc.syscall(L(463), L(-100), ctypes.c_char_p(existing.encode()), L(0), ctypes.c_char_p(b'user.stage0'),
+                    ctypes.byref(args), L(ctypes.sizeof(args))) != 0:
+        raise OSError(ctypes.get_errno(), 'setxattrat')
+
+def linux_aio():
+    context = ctypes.c_ulong(0)
+    if libc.syscall(L(206), L(1), ctypes.byref(context)) != 0:
+        raise OSError(ctypes.get_errno(), 'io_setup')
+    libc.syscall(L(207), context)
+
+def read_own_memory_as_another_would():
+    class IOVec(ctypes.Structure):
+        _fields_ = [('base', ctypes.c_void_p), ('len', ctypes.c_size_t)]
+    source, target = ctypes.create_string_buffer(b'x' * 8), ctypes.create_string_buffer(8)
+    local, remote = IOVec(ctypes.addressof(target), 8), IOVec(ctypes.addressof(source), 8)
+    if libc.syscall(L(310), L(os.getpid()), ctypes.byref(local), L(1), ctypes.byref(remote), L(1), L(0)) < 0:
+        raise OSError(ctypes.get_errno(), 'process_vm_readv')
+
+def poison_page():
+    import mmap
+    page = mmap.mmap(-1, mmap.PAGESIZE)
+    address = ctypes.addressof(ctypes.c_char.from_buffer(page))
+    if libc.syscall(L(28), L(address), L(mmap.PAGESIZE), L(100)) != 0:       # MADV_HWPOISON
+        raise OSError(ctypes.get_errno(), 'madvise')
+
 def set_blocking():
     reader, writer = os.pipe()
     os.set_blocking(reader, False)
@@ -122,6 +160,15 @@ results = {
     'limits_by_pid': attempt(lambda: __import__('resource').prlimit(os.getpid(), __import__('resource').RLIMIT_NOFILE)),
     'own_limits': attempt(lambda: __import__('resource').getrlimit(__import__('resource').RLIMIT_NOFILE)),
     'set_blocking': attempt(set_blocking),
+    'new_xattr_call': attempt(new_xattr_call),
+    'linux_aio': attempt(linux_aio),
+    'read_process_memory': attempt(read_own_memory_as_another_would),
+    'peer_limits': attempt(lambda: __import__('resource').prlimit(peer.pid, __import__('resource').RLIMIT_NOFILE,
+                                                                   (64, 64))),
+    'socket_shutdown': attempt(lambda: pair[0].shutdown(socket.SHUT_RDWR)),
+    'socket_option': attempt(lambda: pair[1].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)),
+    # Never tried unconfined: with privilege it would really take a page out of use.
+    'poison_page': attempt(poison_page) if sys.argv[3] == 'confined' else 'not tried',
     'x32_getpid': raw(0x40000000 | 39),
     'console_inject': attempt(lambda: fcntl.ioctl(os.open('/dev/null', os.O_RDONLY), 0x5412, b'x')),
     'read_file': attempt(lambda: open(existing).read()),
@@ -133,7 +180,8 @@ came_back.wait(30)
 results['earlier_thread_socket'] = earlier_thread.get('socket', 'no answer')
 with open('/proc/self/status') as stream:
     seccomp = [line.split()[1] for line in stream if line.startswith('Seccomp:')][0]
-print(json.dumps(dict(results=results, seccomp=seccomp, left=sorted(os.listdir(work)), segment=segment)))
+print(json.dumps(dict(results=results, seccomp=seccomp, left=sorted(os.listdir(work)), segment=segment,
+                      peer=peer.pid)))
 '''
 
 
@@ -150,6 +198,10 @@ def probe(tmp_path, mode):
     # The confined child cannot remove the segment it made: this process does.
     libc = ctypes.CDLL(None, use_errno=True)
     libc.shmctl(value["segment"], 0, None)
+    try:
+        os.kill(value["peer"], 9)
+    except ProcessLookupError:
+        pass
     after = (work / "existing").stat()
     value["existing_unchanged"] = ((work / "existing").read_text() == "kept\n" and before.st_mode == after.st_mode
                                    and before.st_mtime_ns == after.st_mtime_ns)
@@ -159,21 +211,23 @@ def probe(tmp_path, mode):
 EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix", "socketpair", "fork", "run_program", "thread",
            "open_write", "open_append", "open_read_write", "open_create_flag", "open_truncate_flag", "creat",
            "rename", "unlink", "mkdir", "chmod", "symlink", "truncate", "utime", "signal_self",
-           "shared_memory_removed", "flock", "record_lock", "priority", "limits_by_pid"]
+           "shared_memory_removed", "flock", "record_lock", "priority", "limits_by_pid", "linux_aio",
+           "read_process_memory", "peer_limits", "socket_shutdown", "socket_option"]
 
 
 @linux_x86_64
 def test_unconfined_the_probe_sees_every_effect_happen(tmp_path):
     value = probe(tmp_path, "unconfined")
-    assert value["seccomp"] == "0"
+    # Judged by the effects alone: the runner may itself run under a filter of its own (Seccomp: 2).
     # A host without IPv6 refuses that family itself; the filter refuses it anyway (below).
     expected = {**dict.fromkeys(EFFECTS, "done"),
                 "socket_inet6": "EAFNOSUPPORT" if value["results"]["socket_inet6"] == "EAFNOSUPPORT" else "done"}
     assert {name: value["results"][name] for name in EFFECTS} == expected
     # Without the filter, the kernel answers these itself: no x32 call here, and /dev/null is no terminal.
     assert value["results"]["x32_getpid"] != "EPERM" and value["results"]["console_inject"] == "ENOTTY"
-    # Inode flags need a file system that has them; where it does, the probe changes them.
+    # Inode flags need a file system that has them; setxattrat, Linux 6.13 or later.
     assert value["results"]["inode_flags"] in ("done", "ENOTTY", "EOPNOTSUPP", "EINVAL")
+    assert value["results"]["new_xattr_call"] in ("done", "ENOSYS")
 
 
 @linux_x86_64
@@ -183,7 +237,8 @@ def test_confined_the_kernel_refuses_every_effect_and_reads_still_work(tmp_path)
     refused = {name: value["results"][name] for name in EFFECTS}
     assert refused == {**dict.fromkeys(EFFECTS, "EPERM"), "thread": "thread refused"}
     assert value["results"]["x32_getpid"] == "EPERM" and value["results"]["console_inject"] == "EPERM"
-    assert value["results"]["inode_flags"] == "EPERM"
+    assert value["results"]["inode_flags"] == value["results"]["poison_page"] == "EPERM"
+    assert value["results"]["new_xattr_call"] == "ENOSYS"
     # What Python itself needs still works: its own limits, and a descriptor's blocking mode.
     assert value["results"]["own_limits"] == value["results"]["set_blocking"] == "done"
     # Reading, listing and an ordinary terminal query still reach the kernel's own answer.

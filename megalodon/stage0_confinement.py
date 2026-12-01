@@ -23,7 +23,7 @@ DENIED_EFFECTS = ('network', 'program_execution', 'new_processes_and_threads', '
 SYSCALLS = {
     # The network, by any socket, and the ways to send on one already open.
     'socket': 41, 'socketpair': 53, 'connect': 42, 'bind': 49, 'listen': 50, 'accept': 43, 'accept4': 288,
-    'sendto': 44, 'sendmsg': 46, 'sendmmsg': 307,
+    'sendto': 44, 'sendmsg': 46, 'sendmmsg': 307, 'shutdown': 48, 'setsockopt': 54,
     # Programs, processes and threads.
     'execve': 59, 'execveat': 322, 'fork': 57, 'vfork': 58, 'clone': 56,
     # Writing to and changing files.
@@ -33,10 +33,10 @@ SYSCALLS = {
     'chown': 92, 'fchown': 93, 'lchown': 94, 'fchownat': 260, 'truncate': 76, 'ftruncate': 77, 'fallocate': 285,
     'utime': 132, 'utimes': 235, 'utimensat': 280, 'futimesat': 261, 'setxattr': 188, 'lsetxattr': 189,
     'fsetxattr': 190, 'removexattr': 197, 'lremovexattr': 198, 'fremovexattr': 199,
-    # io_uring carries out reads, writes and connections without the calls above.
-    'io_uring_setup': 425, 'io_uring_enter': 426, 'io_uring_register': 427,
+    # io_uring and Linux AIO carry out reads, writes and connections without the calls above.
+    'io_uring_setup': 425, 'io_uring_enter': 426, 'io_uring_register': 427, 'io_setup': 206, 'io_submit': 209,
     # Other processes.
-    'ptrace': 101, 'process_vm_writev': 311, 'process_madvise': 440, 'pidfd_getfd': 438, 'kill': 62,
+    'ptrace': 101, 'process_vm_writev': 311, 'process_vm_readv': 310, 'process_madvise': 440, 'pidfd_getfd': 438, 'kill': 62,
     'tkill': 200, 'tgkill': 234, 'rt_sigqueueinfo': 129, 'rt_tgsigqueueinfo': 297, 'pidfd_send_signal': 424,
     'migrate_pages': 256, 'move_pages': 279, 'process_mrelease': 448, 'setpriority': 141, 'sched_setparam': 142,
     'sched_setscheduler': 144, 'sched_setaffinity': 203, 'sched_setattr': 314, 'ioprio_set': 251,
@@ -50,7 +50,7 @@ SYSCALLS = {
     'swapoff': 168, 'quotactl': 179, 'acct': 163, 'settimeofday': 164, 'clock_settime': 227, 'adjtimex': 159,
     'clock_adjtime': 305, 'sethostname': 170, 'setdomainname': 171, 'keyctl': 250, 'add_key': 248,
     'request_key': 249, 'fanotify_init': 300, 'syslog': 103, 'iopl': 172, 'ioperm': 173, 'vhangup': 153,
-    'quotactl_fd': 443,
+    'quotactl_fd': 443, '_sysctl': 156, 'uselib': 134, 'create_module': 174, 'nfsservctl': 180,
     # System V and POSIX IPC, whole: objects other processes made can be changed, consumed or removed by id.
     'shmget': 29, 'shmat': 30, 'shmctl': 31, 'semget': 64, 'semop': 65, 'semctl': 66, 'semtimedop': 220,
     'msgget': 68, 'msgsnd': 69, 'msgrcv': 70, 'msgctl': 71, 'mq_open': 240, 'mq_unlink': 241, 'mq_timedsend': 242,
@@ -59,10 +59,16 @@ SYSCALLS = {
 # Refused as not implemented, so a C library falls back to a call this filter can judge (clone3 to clone):
 # their arguments sit in memory a filter cannot read.
 NOT_IMPLEMENTED = {'clone3': 435, 'openat2': 437}
+# Every call newer than the last one reviewed here (lsm_list_modules) is refused as not implemented, until it is
+# reviewed: a kernel adds calls (setxattrat, file_setattr) a list of refusals would otherwise let through.
+NEWEST_REVIEWED = 461
 # Judged by an argument: the open flags; the device and file requests (ioctl) and descriptor operations (fcntl),
 # each by a list of the read-only ones Python itself uses, every other refused (an ioctl on a file opened to read
 # can still set its flags, a fcntl lock can block another process); and resource limits, this process's own only.
-OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64 = 2, 257, 16, 72, 302
+OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64, MADVISE = 2, 257, 16, 72, 302, 28
+# MADV_HWPOISON and MADV_SOFT_OFFLINE: with privilege, they take a physical page, one other processes may share,
+# out of use.
+MADVISE_REFUSED = (100, 101)
 # TCGETS (isatty), TIOCGPGRP, TIOCGWINSZ (terminal size), FIONREAD, FIONBIO (blocking mode, as F_SETFL sets it),
 # FIONCLEX and FIOCLEX (inheritable).
 IOCTL_ALLOWED = (0x5401, 0x540F, 0x5413, 0x541B, 0x5421, 0x5450, 0x5451)
@@ -89,11 +95,15 @@ def _arg(index):
 def program():
     """The filter, as (code, true jump, false jump, value) instructions; jumps are resolved from labels."""
     code = [(LD, None, None, _ARCH), (JEQ, 'arch_ok', None, AUDIT_ARCH_X86_64), ('kill',),
-            ('arch_ok',), (LD, None, None, _NR), (JGE, 'deny', None, X32_SYSCALL_BIT)]
+            ('arch_ok',), (LD, None, None, _NR), (JGE, 'deny', None, X32_SYSCALL_BIT),
+            (JGE, 'enosys', None, NEWEST_REVIEWED + 1)]
     code += [(JEQ, 'deny', None, number) for number in sorted(SYSCALLS.values())]
     code += [(JEQ, 'enosys', None, number) for number in sorted(NOT_IMPLEMENTED.values())]
     code += [(JEQ, 'open', None, OPEN), (JEQ, 'openat', None, OPENAT), (JEQ, 'ioctl', None, IOCTL),
-             (JEQ, 'fcntl', None, FCNTL), (JEQ, 'prlimit', None, PRLIMIT64), ('allow',),
+             (JEQ, 'fcntl', None, FCNTL), (JEQ, 'prlimit', None, PRLIMIT64), (JEQ, 'madvise', None, MADVISE),
+             ('allow',),
+             ('madvise',), (LD, None, None, _arg(2)), *[(JEQ, 'deny', None, n) for n in MADVISE_REFUSED],
+             ('allow',),
              ('open',), (LD, None, None, _arg(1)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
              ('openat',), (LD, None, None, _arg(2)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
              ('ioctl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in IOCTL_ALLOWED],

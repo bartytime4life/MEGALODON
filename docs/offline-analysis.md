@@ -597,8 +597,8 @@ filter on itself and on every thread it already has. The filter cannot be lifted
 it holds until the process exits. From then on the kernel refuses the process:
 
 - **network:** any socket or socket pair, of any family, including local
-  (Unix) ones, and connecting, binding, listening, accepting or the `send`
-  calls on one already open;
+  (Unix) ones, and connecting, binding, listening, accepting, the `send`
+  calls, shutting one down or changing its options on one already open;
 - **programs, processes and threads:** running a program, forking, or
   starting a thread, so no descendant process can ever exist;
 - **files:** opening a file to write, create or truncate it, and renaming,
@@ -611,8 +611,8 @@ it holds until the process exits. From then on the kernel refuses the process:
 - **locks:** `flock`, and any `fcntl` operation other than reading and setting
   a descriptor's own flags, duplicating it or querying a lock, so a lock on a
   file opened to read cannot block another process;
-- **other processes:** signals (including to itself), tracing, writing their
-  memory, taking their descriptors, moving their pages, their scheduling
+- **other processes:** signals (including to itself), tracing, reading or
+  writing their memory, taking their descriptors, moving their pages, their scheduling
   priority, policy and CPUs, their I/O priority, and resource limits of any
   process but this one;
 - **IPC:** every System V shared-memory, semaphore and message-queue call and
@@ -620,12 +620,17 @@ it holds until the process exits. From then on the kernel refuses the process:
   changed, consumed or removed by its id;
 - **the kernel and host-wide state:** mounts, namespaces, modules, BPF,
   performance counters, the clock, the host name, reboot, swap, keys, quotas,
-  and io_uring, which could otherwise carry out reads, writes and connections
-  the filter cannot see.
+  taking a physical page out of use (`MADV_HWPOISON`, `MADV_SOFT_OFFLINE`),
+  and io_uring and Linux AIO, which could otherwise carry out reads, writes and
+  connections the filter cannot see.
 
-Reading files and writing to the descriptors already open (the status on
-standard output) still work. A system call made in another architecture's
-convention ends the process, and an x32 call is refused.
+Every system call newer than the last one reviewed for this list
+(`lsm_list_modules`, 461) is refused as not implemented, so a call a newer
+kernel adds, such as `setxattrat` or `file_setattr`, cannot slip past a list of
+refusals; a C library falls back to an older call. Reading files and writing to
+the descriptors already open (the status on standard output) still work. A
+system call made in another architecture's convention ends the process, and an
+x32 call is refused.
 
 The status says what holds: `os_confinement` is `applied` (with the list of
 what it denies), and `scope` becomes
@@ -649,8 +654,10 @@ Stage 0.
 `tests/test_stage0_confinement.py` tries every effect in a child process twice:
 unconfined, to show the probe sees it take effect, and confined, to show the
 kernel refuses it. That includes a thread started before the filter, a file's
-inode flags, and a shared-memory segment made before the filter, as another
-process's would be. The system call numbers are checked against the kernel's
+inode flags, `setxattrat`, and a shared-memory segment, a socket pair and a
+second process made before the filter, as another process's would be. The
+control is judged by the effects alone, so a runner that itself runs under a
+seccomp filter does not fail it. The system call numbers are checked against the kernel's
 own table where it is installed.
 
 Selection and check-and-mark admission share one lock created at trusted module
