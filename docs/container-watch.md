@@ -103,7 +103,7 @@ also reported as not listed: `docker ps` does not show it. That is how a second
 Docker install's containers look, and also how a container started straight
 through containerd or runc looks, out of sight of `docker ps`. Before it is
 reported, the API is asked again, so a container started between the two looks
-is not. Nothing is judged when no Docker socket answers, or when only Podman's
+is not, and a second request that fails reports nothing. Nothing is judged when no Docker socket answers, or when only Podman's
 does. A rootless container, in its own user namespace, belongs to its user's own
 daemon, which the system socket cannot see by design, so it is not judged.
 
