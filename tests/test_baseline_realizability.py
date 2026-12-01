@@ -23,7 +23,7 @@ def value(bands=(1, 1, 3), total=13000, adapter='tshark-fields-v1'):
             'record_count': count, 'total_bytes': total,
             'protocols': [{'protocol': 'TCP', 'count': count}] if count else [],
             'destination_ports': [{'protocol': 'TCP', 'port': 443, 'count': count}] if count else [],
-            'byte_bands': dict(zip(('small', 'medium', 'large'), bands)),
+            'byte_bands': dict(zip(('small', 'medium', 'large'), bands, strict=True)),
             'relative_minutes': [{'minute': 0, 'count': count}] if count else []}
 
 

@@ -168,7 +168,7 @@ def test_invalid_hour_refused(start, end):
 
 def timed_pair():
     items = pair()
-    for item, first, last in zip(items, (0, 3000), (15, 3040)):
+    for item, first, last in zip(items, (0, 3000), (15, 3040), strict=True):
         item['facts'] = dict(first_seen=utc(START + first), last_seen=utc(START + last))
     return items
 

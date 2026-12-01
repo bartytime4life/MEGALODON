@@ -61,7 +61,7 @@ def _fanout_windows(batch: Batch, interval: tuple[datetime, datetime] | None):
         raise OfflineError('FANOUT_RECORD_LIMIT')
     groups = defaultdict(list)
     relative = offsets(batch)
-    for index, (record, offset) in enumerate(zip(batch.records, relative)):
+    for index, (record, offset) in enumerate(zip(batch.records, relative, strict=True)):
         if interval is not None and not interval[0] <= record.observed_at < interval[1]:
             continue
         if record.protocol not in {'TCP', 'UDP'} or record.dst_port is None:
@@ -172,7 +172,7 @@ def candidates(batch: Batch, reference: dict | None = None, *,
     bursts = Counter()
     burst_refs = defaultdict(list)
     rolling = defaultdict(list)
-    for number, (record, offset) in enumerate(zip(batch.records, offsets(batch)), 1):
+    for number, (record, offset) in enumerate(zip(batch.records, offsets(batch), strict=True), 1):
         if record.protocol in {'TCP', 'UDP'} and record.dst_port is not None:
             # One representative per distinct time; simultaneous connection
             # starts cannot inflate the cadence's unique-observation count.
@@ -188,7 +188,7 @@ def candidates(batch: Batch, reference: dict | None = None, *,
         ordered = sorted(times)
         if len(ordered) < 5:
             continue
-        intervals = [b - a for a, b in zip(ordered, ordered[1:])]
+        intervals = [b - a for a, b in zip(ordered, ordered[1:], strict=False)]
         mid = median_low(intervals)
         spread = max(intervals) - min(intervals)
         if 1_000_000 <= mid <= 3_600_000_000 and spread <= mid // 20:
@@ -213,7 +213,7 @@ def candidates(batch: Batch, reference: dict | None = None, *,
 def redacted_records(batch: Batch) -> list[dict]:
     labels = host_labels(batch)
     rows = []
-    for index, (record, offset) in enumerate(zip(batch.records, offsets(batch)), 1):
+    for index, (record, offset) in enumerate(zip(batch.records, offsets(batch), strict=True), 1):
         is_flow = isinstance(record, FlowRecord)
         rows.append({
             'record': index, 'record_kind': batch.kind, 'offset_us': offset,

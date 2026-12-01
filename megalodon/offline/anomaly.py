@@ -110,7 +110,7 @@ def _canonical_baseline(value: object) -> tuple[dict, object]:
             {'protocol': protocol, 'port': port, 'count': count}
             for protocol, port, count in baseline.destination_ports
         ],
-        'byte_bands': dict(zip(('small', 'medium', 'large'), baseline.byte_bands)),
+        'byte_bands': dict(zip(('small', 'medium', 'large'), baseline.byte_bands, strict=True)),
         'relative_minutes': [{'minute': minute, 'count': count}
                              for minute, count in baseline.relative_minutes],
     }

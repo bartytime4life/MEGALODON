@@ -150,7 +150,7 @@ def test_legitimate_changes_remain_a_conflict_and_no_integrity_or_ip_signal_auth
 def install_evidence(home):
     trust_path = home / '.config/megalodon/recovery-trust.json'
     root = home / '.local/share/megalodon/support/recovery-evidence'
-    for path, raw in zip((root / 'backup.json', root / 'restore-test.json', trust_path), packet(*records())):
+    for path, raw in zip((root / 'backup.json', root / 'restore-test.json', trust_path), packet(*records()), strict=True):
         path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         path.write_bytes(raw)
         path.chmod(0o600)

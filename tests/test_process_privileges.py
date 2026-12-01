@@ -19,7 +19,7 @@ class FakeCaps:
         if self.get_error:
             ctypes.set_errno(errno.EPERM)
             return -1
-        for target, source in zip(data, self.words):
+        for target, source in zip(data, self.words, strict=False):
             target.effective, target.permitted, target.inheritable = source
         return 0
 

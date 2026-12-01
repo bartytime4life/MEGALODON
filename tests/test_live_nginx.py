@@ -295,7 +295,7 @@ def proxied():
         manifest = base / "manifests" / "site.json"
         [page] = canary.plant(str(site), str(manifest), count=1, lure=True, web_readable=True)["lure_pages"]
         proxy, client, direct = _distinct(_loopback, 3)
-        ports = dict(zip(("plain", "trusting", "to_plain", "to_trusting"), _distinct(_port, 4)))
+        ports = dict(zip(("plain", "trusting", "to_plain", "to_trusting"), _distinct(_port, 4), strict=True))
         config = base / "nginx.conf"
         config.write_text(PROXIED.format(base=base, group=_group(), proxy=proxy, **ports))
         server = subprocess.Popen([NGINX, "-c", str(config), "-p", str(base), "-e", str(base / "error.log")],

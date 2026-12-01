@@ -93,7 +93,7 @@ def review(backup_raw, test_raw, trust_raw, *, now=None):
         approved = date(trust['approved_at'])
         _require(created <= verified <= started <= completed <= approved <= observed, 'conflicting')
         expiries = [date(row['expires_at']) for row in (backup, test, trust)]
-        for checked, expires in zip((verified, completed, approved), expiries):
+        for checked, expires in zip((verified, completed, approved), expiries, strict=True):
             _require(checked < expires <= checked + MAX_AGE)
             _require(checked <= observed < expires, 'expired')
         return dict(schema=SCHEMA, state='verified_external_evidence', reason='verified',

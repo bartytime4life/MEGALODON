@@ -22,7 +22,7 @@ def usb(sysfs, port, vendor, product, name, interfaces, serial=""):
     for number, triple in enumerate(interfaces):
         interface = base / f"{port}:1.{number}"
         interface.mkdir()
-        for field, value in zip(("bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"), triple.split("/")):
+        for field, value in zip(("bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"), triple.split("/"), strict=True):
             (interface / field).write_text(value + "\n")
 
 

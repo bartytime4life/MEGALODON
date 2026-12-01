@@ -148,7 +148,7 @@ def test_every_incomplete_claim_subset_refuses(indices, checkout):
 @pytest.mark.parametrize("indices", list(permutations(range(4))))
 def test_complete_claim_set_accepts_every_order_without_hiding_states(indices, checkout):
     capture = deepcopy(CAPTURE)
-    for claim, state in zip(capture["claims"], ("observed", "stale", "blocked", "unknown")):
+    for claim, state in zip(capture["claims"], ("observed", "stale", "blocked", "unknown"), strict=True):
         claim["state"] = state
     capture["claims"] = [capture["claims"][index] for index in indices]
     validator("capture").validate(capture)

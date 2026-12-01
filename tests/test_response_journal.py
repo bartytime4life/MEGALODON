@@ -218,7 +218,7 @@ def test_an_attack_that_goes_on_is_still_decided_about_hourly(paths, monkeypatch
     assert per_rule and all(5 <= len(times) <= 7 for times in per_rule.values()), per_rule
     for times in per_rule.values():
         gaps = [datetime.fromisoformat(b.replace("Z", "+00:00")) - datetime.fromisoformat(a.replace("Z", "+00:00"))
-                for a, b in zip(times, times[1:])]
+                for a, b in zip(times, times[1:], strict=False)]
         assert all(timedelta(hours=1) <= g < timedelta(hours=2) for g in gaps), gaps
 
 

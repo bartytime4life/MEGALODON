@@ -147,7 +147,7 @@ def test_backup_copies_one_snapshot_while_another_connection_commits(
     assert len(remaining_seen) > 5
     # A restart from page 1 stops the remaining page count from falling.
     assert all(
-        earlier > later for earlier, later in zip(remaining_seen, remaining_seen[1:])
+        earlier > later for earlier, later in zip(remaining_seen, remaining_seen[1:], strict=False)
     )
     with sqlite3.connect(artifact) as connection:
         assert connection.execute("SELECT count(*) FROM actions").fetchone()[0] == 0

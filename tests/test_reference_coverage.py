@@ -21,7 +21,7 @@ from test_dashboard_operations_ui import operations_fixture
     ((48,48,48),'stale',0), ((49,49,49),'stale',0), ((0,49,49),'partial',1)])
 def test_coverage_and_matching_share_one_read_and_expiry_instant(monkeypatch, ages, state, active):
     feeds = [parse_feed(source, source_body(source, NOW-timedelta(hours=age)), NOW-timedelta(hours=age))
-             for source,age in zip(SOURCES,ages)]
+             for source,age in zip(SOURCES,ages, strict=True)]
     calls=[]
     manager=HostSecurity(now=lambda:NOW, downloader=lambda *_:pytest.fail('Unexpected download'),
                          runner=lambda *_:pytest.fail('Unexpected process'))

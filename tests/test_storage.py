@@ -488,7 +488,7 @@ def test_darwin_store_refuses_swap_to_file_with_reusable_sqlite_descriptor(
             Store(database, create=False)
         # The swap is in place on every attempt, so each one refuses.
         assert len(snapshots) == 2 * storage._VERIFIED_CONNECT_ATTEMPTS
-        for before, after in zip(snapshots[::2], snapshots[1::2]):
+        for before, after in zip(snapshots[::2], snapshots[1::2], strict=True):
             assert not {
                 fd for fd, identity in after.items() if before.get(fd) != identity
             }

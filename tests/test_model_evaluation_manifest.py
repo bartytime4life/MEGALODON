@@ -416,7 +416,7 @@ def _reachable_by_enumeration(cases, failed, counts) -> bool:
     ]
     for picked in itertools.product(*choices):
         kept = dict.fromkeys(OUTCOMES, 0)
-        for category, indexes in zip(CATEGORIES, picked):
+        for category, indexes in zip(CATEGORIES, picked, strict=True):
             for index, expected in enumerate(by_category[category]):
                 if index not in indexes:
                     kept[expected] += 1
@@ -439,7 +439,7 @@ def test_outcome_feasibility_matches_exhaustive_enumeration():
         }
         cuts = sorted(rng.randint(0, len(cases)) for _ in range(3))
         counts = dict(
-            zip(OUTCOMES, [cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1], len(cases) - cuts[2]])
+            zip(OUTCOMES, [cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1], len(cases) - cuts[2]], strict=True)
         )
         expected = {c: dict.fromkeys(OUTCOMES, 0) for c in CATEGORIES}
         for category, outcome in cases:

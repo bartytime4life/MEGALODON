@@ -310,7 +310,7 @@ def _python_project(path, read, gaps, weaken, add_source):
                f'uv for {path} takes the highest version across its indexes ({", ".join(i[2] for i in uv)}, '
                f'and PyPI unless one is the default), set by index-strategy = "unsafe-best-match"', path)
     pdm = [i for i, item in zip([i for i in indexes if i[0] == 'pdm'],
-                                listed(_table(document, 'tool', 'pdm', 'source')))
+                                listed(_table(document, 'tool', 'pdm', 'source')), strict=False)
            if i[1].startswith('source') and not item.get('include_packages') and item.get('name') != 'pypi']
     if pdm and _table(document, 'tool', 'pdm', 'resolution', 'respect-source-order') is not True:
         weaken('PACKAGE_INDEX_MIXED', f'pdm:{path}:sources',

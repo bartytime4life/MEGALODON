@@ -62,7 +62,7 @@ def evidence():
         ('03 / RETAIN', 'SQLite evidence', ['Event + finding', 'Ingestion receipt', 'Private local history']),
         ('04 / INSPECT', 'Local workspace', ['Linked inspector', 'History + reports', 'Gaps stay visible']),
     ]
-    for box, data in zip(boxes, labels):
+    for box, data in zip(boxes, labels, strict=True):
         card(d, box, *data)
     for i in range(3):
         arrow(d, (boxes[i][2]+3, 327), (boxes[i+1][0]-3, 327))

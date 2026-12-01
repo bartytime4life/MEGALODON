@@ -242,10 +242,11 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
-select = ["F"]` in `pyproject.toml`: pyflakes-only findings (unused
-imports/variables, redefinitions, shadowed imports), not pycodestyle/style
-rules, since the existing source uses a deliberately dense, semicolon/inline-
-colon style that style rules would flag wholesale without indicating a defect.
+select = ["F", "B905"]` in `pyproject.toml`: pyflakes findings (unused
+imports/variables, redefinitions, shadowed imports) plus one flake8-bugbear
+rule, not pycodestyle/style rules, since the existing source uses a
+deliberately dense, semicolon/inline-colon style that style rules would flag
+wholesale without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -276,6 +277,51 @@ F841 (unused local variable) is unrelated to this import-reuse idiom and
 stays enforced everywhere in `tests/`, including the listed files; every
 finding present when this gate was wired up was a genuine dead local
 variable, verified by hand, and fixed rather than ignored.
+
+B905 (`zip-without-explicit-strict`) was added as a second rule after
+surveying other candidate bugbear/pylint/ruff-specific categories on this
+codebase: most (flake8-bandit `S`, the rest of flake8-bugbear `B`,
+`RUF001`/`RUF003` ambiguous-unicode, `PLE2502` bidirectional-unicode) were
+either pure noise for this codebase — `RUF001` flags ordinary curly
+quotes/en-dashes in UI copy strings, and `PLE2502` flags the literal bidi
+control-character regex `BANNED_CONTROLS` in `megalodon/model_profile.py`
+that exists specifically to *detect and reject* the attack that rule warns
+about — or too large to review by hand in one pass. B905 was narrow (58
+sites), unambiguous once reviewed, and genuinely correctness-relevant: an
+unmarked `zip()` silently truncates to its shortest argument instead of
+raising, which can hide a real length-mismatch bug.
+
+Ruff's own `--fix --unsafe-fixes` only ever inserts `strict=False`
+(behavior-preserving, since it has no way to know the intended semantics);
+it does not itself make the code safer. Every one of the 58 sites (31 in
+`megalodon`/`tools`, 27 in `tests`) was instead read by hand and classified:
+`strict=True` where the two operands are provably equal-length by
+construction in the surrounding code (a fixed-size tuple zipped with another
+fixed-size tuple or a 1:1 list/dict comprehension over it, or a case with an
+explicit preceding length check — several already had one, e.g.
+`megalodon/evidence_shipping.py` and `megalodon/offline/zeek.py`), or kept at
+`strict=False` with the truncation being the deliberate behavior: the
+`zip(seq, seq[1:])` pairwise/sliding-window idiom (always exactly one
+operand shorter by construction — several `itertools.pairwise`-shaped sites
+across `megalodon/campaign.py`, `megalodon/threat_detector.py`,
+`megalodon/response_engine.py`, and a handful of tests), one operand
+deliberately pre-capped shorter than the other
+(`megalodon/ebpf_watch.py`'s `pids[:8]` is the capped side, `infos` tracks
+it — that one *did* turn out equal-length and got `strict=True`; contrast
+`megalodon/offline/tshark.py`'s `zip(tls, optional)`, which the surrounding
+code proves is never equal-length, intentionally taking only the `tls`-sized
+prefix of a longer `optional` before a second zip consumes the remainder),
+or a length relationship this review could not prove from nearby code alone
+(for example `megalodon/live_connections.py`'s `totals` vs. a previous
+call's stored `prior[0]`, and `megalodon/nmap_inventory.py`'s XML-derived
+`represented_hosts` vs. `hosts`, left `strict=False` rather than risk an
+unhandled `ValueError` replacing that parser's deliberate `refuse()` path).
+Two genuine latent bugs were not found by this pass — none of the 58 sites'
+operands turned out to actually mismatch in the exercised test paths — but
+the review itself, and the full pytest suite re-run after every
+`strict=True` change (any wrong call would have surfaced as an immediate,
+loud `ValueError`), is the evidence that the now-explicit choices are
+correct, not merely that ruff stopped complaining.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency
