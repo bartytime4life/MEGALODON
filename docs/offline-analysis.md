@@ -603,18 +603,29 @@ it holds until the process exits. From then on the kernel refuses the process:
   starting a thread, so no descendant process can ever exist;
 - **files:** opening a file to write, create or truncate it, and renaming,
   removing, linking, changing permissions, owners, times or extended
-  attributes, truncating or allocating space;
+  attributes, truncating or allocating space. Device and file requests
+  (`ioctl`) are refused except the read-only few Python itself uses (is it a
+  terminal, its size, bytes waiting, blocking mode, close-on-exec), so a file
+  opened to read cannot have its inode flags changed, and nothing can be typed
+  into a terminal;
+- **locks:** `flock`, and any `fcntl` operation other than reading and setting
+  a descriptor's own flags, duplicating it or querying a lock, so a lock on a
+  file opened to read cannot block another process;
 - **other processes:** signals (including to itself), tracing, writing their
-  memory, taking their descriptors and moving their pages;
+  memory, taking their descriptors, moving their pages, their scheduling
+  priority, policy and CPUs, their I/O priority, and resource limits of any
+  process but this one;
+- **IPC:** every System V shared-memory, semaphore and message-queue call and
+  every POSIX message-queue call, so an object another process made cannot be
+  changed, consumed or removed by its id;
 - **the kernel and host-wide state:** mounts, namespaces, modules, BPF,
-  performance counters, the clock, the host name, reboot, swap, keys,
-  shared-memory and message-queue objects, and io_uring, which could
-  otherwise carry out reads, writes and connections the filter cannot see.
+  performance counters, the clock, the host name, reboot, swap, keys, quotas,
+  and io_uring, which could otherwise carry out reads, writes and connections
+  the filter cannot see.
 
 Reading files and writing to the descriptors already open (the status on
-standard output) still work. Typing into a terminal (`TIOCSTI`, `TIOCLINUX`) is
-refused; other terminal requests are not. A system call made in another
-architecture's convention ends the process, and an x32 call is refused.
+standard output) still work. A system call made in another architecture's
+convention ends the process, and an x32 call is refused.
 
 The status says what holds: `os_confinement` is `applied` (with the list of
 what it denies), and `scope` becomes
@@ -637,8 +648,10 @@ Stage 0.
 
 `tests/test_stage0_confinement.py` tries every effect in a child process twice:
 unconfined, to show the probe sees it take effect, and confined, to show the
-kernel refuses it. That includes a thread started before the filter. The system
-call numbers are checked against the kernel's own table where it is installed.
+kernel refuses it. That includes a thread started before the filter, a file's
+inode flags, and a shared-memory segment made before the filter, as another
+process's would be. The system call numbers are checked against the kernel's
+own table where it is installed.
 
 Selection and check-and-mark admission share one lock created at trusted module
 import. If admission wins, late selection refuses; if selection wins, admission

@@ -3,6 +3,7 @@ process, once unconfined (to show the probe sees it happen) and once confined (t
 test process itself is never confined."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
@@ -40,13 +41,16 @@ def earlier():
 
 worker = threading.Thread(target=earlier, daemon=True)
 worker.start()
+# A shared-memory segment that exists before the filter, as another process's would.
+libc = ctypes.CDLL(None, use_errno=True)
+segment = libc.shmget(0, 4096, 0o1000 | 0o600)
+assert segment >= 0
 if sys.argv[3] == 'confined':
     boundary.select_stage0()
     applied = boundary.confine()
     assert applied['state'] == 'applied', applied
 os.chdir(work)
 existing = os.path.join(work, 'existing')
-libc = ctypes.CDLL(None, use_errno=True)
 
 def attempt(action):
     try:
@@ -68,6 +72,21 @@ def forked():
     if pid == 0:
         os._exit(0)
     os.waitpid(pid, 0)
+
+def inode_flags():
+    fd = os.open(existing, os.O_RDONLY)
+    flags = bytearray(8)
+    fcntl.ioctl(fd, 0x80086601, flags)                      # FS_IOC_GETFLAGS
+    value = int.from_bytes(flags, sys.byteorder) ^ 0x40     # FS_NODUMP_FL
+    fcntl.ioctl(fd, 0x40086602, value.to_bytes(8, sys.byteorder))
+
+def removed_segment():
+    if libc.shmctl(segment, 0, None) != 0:                  # IPC_RMID
+        raise OSError(ctypes.get_errno(), 'shmctl')
+
+def set_blocking():
+    reader, writer = os.pipe()
+    os.set_blocking(reader, False)
 
 def run_program():
     import subprocess
@@ -95,6 +114,14 @@ results = {
     'truncate': attempt(lambda: os.truncate(existing, 0)),
     'utime': attempt(lambda: os.utime(existing, (0, 0))),
     'signal_self': attempt(lambda: os.kill(os.getpid(), 0)),
+    'inode_flags': attempt(inode_flags),
+    'shared_memory_removed': attempt(removed_segment),
+    'flock': attempt(lambda: fcntl.flock(os.open(existing, os.O_RDONLY), fcntl.LOCK_SH)),
+    'record_lock': attempt(lambda: fcntl.lockf(os.open(existing, os.O_RDONLY), fcntl.LOCK_SH)),
+    'priority': attempt(lambda: os.setpriority(os.PRIO_PROCESS, 0, os.getpriority(os.PRIO_PROCESS, 0))),
+    'limits_by_pid': attempt(lambda: __import__('resource').prlimit(os.getpid(), __import__('resource').RLIMIT_NOFILE)),
+    'own_limits': attempt(lambda: __import__('resource').getrlimit(__import__('resource').RLIMIT_NOFILE)),
+    'set_blocking': attempt(set_blocking),
     'x32_getpid': raw(0x40000000 | 39),
     'console_inject': attempt(lambda: fcntl.ioctl(os.open('/dev/null', os.O_RDONLY), 0x5412, b'x')),
     'read_file': attempt(lambda: open(existing).read()),
@@ -106,7 +133,7 @@ came_back.wait(30)
 results['earlier_thread_socket'] = earlier_thread.get('socket', 'no answer')
 with open('/proc/self/status') as stream:
     seccomp = [line.split()[1] for line in stream if line.startswith('Seccomp:')][0]
-print(json.dumps(dict(results=results, seccomp=seccomp, left=sorted(os.listdir(work)))))
+print(json.dumps(dict(results=results, seccomp=seccomp, left=sorted(os.listdir(work)), segment=segment)))
 '''
 
 
@@ -120,6 +147,9 @@ def probe(tmp_path, mode):
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     value = json.loads(done.stdout)
+    # The confined child cannot remove the segment it made: this process does.
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.shmctl(value["segment"], 0, None)
     after = (work / "existing").stat()
     value["existing_unchanged"] = ((work / "existing").read_text() == "kept\n" and before.st_mode == after.st_mode
                                    and before.st_mtime_ns == after.st_mtime_ns)
@@ -128,7 +158,8 @@ def probe(tmp_path, mode):
 
 EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix", "socketpair", "fork", "run_program", "thread",
            "open_write", "open_append", "open_read_write", "open_create_flag", "open_truncate_flag", "creat",
-           "rename", "unlink", "mkdir", "chmod", "symlink", "truncate", "utime", "signal_self"]
+           "rename", "unlink", "mkdir", "chmod", "symlink", "truncate", "utime", "signal_self",
+           "shared_memory_removed", "flock", "record_lock", "priority", "limits_by_pid"]
 
 
 @linux_x86_64
@@ -141,6 +172,8 @@ def test_unconfined_the_probe_sees_every_effect_happen(tmp_path):
     assert {name: value["results"][name] for name in EFFECTS} == expected
     # Without the filter, the kernel answers these itself: no x32 call here, and /dev/null is no terminal.
     assert value["results"]["x32_getpid"] != "EPERM" and value["results"]["console_inject"] == "ENOTTY"
+    # Inode flags need a file system that has them; where it does, the probe changes them.
+    assert value["results"]["inode_flags"] in ("done", "ENOTTY", "EOPNOTSUPP", "EINVAL")
 
 
 @linux_x86_64
@@ -150,6 +183,9 @@ def test_confined_the_kernel_refuses_every_effect_and_reads_still_work(tmp_path)
     refused = {name: value["results"][name] for name in EFFECTS}
     assert refused == {**dict.fromkeys(EFFECTS, "EPERM"), "thread": "thread refused"}
     assert value["results"]["x32_getpid"] == "EPERM" and value["results"]["console_inject"] == "EPERM"
+    assert value["results"]["inode_flags"] == "EPERM"
+    # What Python itself needs still works: its own limits, and a descriptor's blocking mode.
+    assert value["results"]["own_limits"] == value["results"]["set_blocking"] == "done"
     # Reading, listing and an ordinary terminal query still reach the kernel's own answer.
     assert value["results"]["read_file"] == value["results"]["list_folder"] == "done"
     assert value["results"]["console_query"] == "ENOTTY"
@@ -177,7 +213,8 @@ def test_the_command_confines_itself_and_says_so(tmp_path):
 def test_every_number_is_the_kernels_own():
     table = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define __NR_(\w+)\s+(\d+)", HEADER.read_text())}
     ours = {**confinement.SYSCALLS, **confinement.NOT_IMPLEMENTED, "open": confinement.OPEN,
-            "openat": confinement.OPENAT, "ioctl": confinement.IOCTL}
+            "openat": confinement.OPENAT, "ioctl": confinement.IOCTL, "fcntl": confinement.FCNTL,
+            "prlimit64": confinement.PRLIMIT64}
     assert {name: table.get(name) for name in ours} == ours
 
 

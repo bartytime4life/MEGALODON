@@ -38,7 +38,10 @@ SYSCALLS = {
     # Other processes.
     'ptrace': 101, 'process_vm_writev': 311, 'process_madvise': 440, 'pidfd_getfd': 438, 'kill': 62,
     'tkill': 200, 'tgkill': 234, 'rt_sigqueueinfo': 129, 'rt_tgsigqueueinfo': 297, 'pidfd_send_signal': 424,
-    'migrate_pages': 256, 'move_pages': 279,
+    'migrate_pages': 256, 'move_pages': 279, 'process_mrelease': 448, 'setpriority': 141, 'sched_setparam': 142,
+    'sched_setscheduler': 144, 'sched_setaffinity': 203, 'sched_setattr': 314, 'ioprio_set': 251,
+    # Locks on a file opened only to read still block other processes (fcntl's are judged below).
+    'flock': 73,
     # Mounts, namespaces, the kernel and host-wide state.
     'mount': 165, 'umount2': 166, 'pivot_root': 155, 'chroot': 161, 'open_tree': 428, 'move_mount': 429,
     'fsopen': 430, 'fsconfig': 431, 'fsmount': 432, 'fspick': 433, 'mount_setattr': 442, 'setns': 308,
@@ -47,17 +50,28 @@ SYSCALLS = {
     'swapoff': 168, 'quotactl': 179, 'acct': 163, 'settimeofday': 164, 'clock_settime': 227, 'adjtimex': 159,
     'clock_adjtime': 305, 'sethostname': 170, 'setdomainname': 171, 'keyctl': 250, 'add_key': 248,
     'request_key': 249, 'fanotify_init': 300, 'syslog': 103, 'iopl': 172, 'ioperm': 173, 'vhangup': 153,
-    'shmget': 29, 'msgget': 68, 'semget': 64, 'msgsnd': 69, 'mq_open': 240, 'mq_unlink': 241, 'mq_timedsend': 242,
+    'quotactl_fd': 443,
+    # System V and POSIX IPC, whole: objects other processes made can be changed, consumed or removed by id.
+    'shmget': 29, 'shmat': 30, 'shmctl': 31, 'semget': 64, 'semop': 65, 'semctl': 66, 'semtimedop': 220,
+    'msgget': 68, 'msgsnd': 69, 'msgrcv': 70, 'msgctl': 71, 'mq_open': 240, 'mq_unlink': 241, 'mq_timedsend': 242,
+    'mq_timedreceive': 243, 'mq_notify': 244, 'mq_getsetattr': 245,
 }
 # Refused as not implemented, so a C library falls back to a call this filter can judge (clone3 to clone):
 # their arguments sit in memory a filter cannot read.
 NOT_IMPLEMENTED = {'clone3': 435, 'openat2': 437}
-# Judged by an argument: the open flags, and the terminal requests that type into or control a console.
-OPEN, OPENAT, IOCTL = 2, 257, 16
+# Judged by an argument: the open flags; the device and file requests (ioctl) and descriptor operations (fcntl),
+# each by a list of the read-only ones Python itself uses, every other refused (an ioctl on a file opened to read
+# can still set its flags, a fcntl lock can block another process); and resource limits, this process's own only.
+OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64 = 2, 257, 16, 72, 302
+# TCGETS (isatty), TIOCGPGRP, TIOCGWINSZ (terminal size), FIONREAD, FIONBIO (blocking mode, as F_SETFL sets it),
+# FIONCLEX and FIOCLEX (inheritable).
+IOCTL_ALLOWED = (0x5401, 0x540F, 0x5413, 0x541B, 0x5421, 0x5450, 0x5451)
+# F_DUPFD, F_GETFD, F_SETFD, F_GETFL, F_SETFL, F_GETLK, F_GETOWN, F_OFD_GETLK, F_DUPFD_CLOEXEC, F_GETPIPE_SZ,
+# F_GET_SEALS: no lock is taken, no other process is signalled or notified.
+FCNTL_ALLOWED = (0, 1, 2, 3, 4, 5, 9, 36, 1030, 1032, 1034)
 # O_WRONLY, O_RDWR, O_CREAT, O_TRUNC (Linux). An append can write only with one of the first two; read-only with
 # O_APPEND writes nothing.
 WRITE_FLAGS = 0o1 | 0o2 | 0o100 | 0o1000
-TIOCSTI, TIOCLINUX = 0x5412, 0x541C
 
 AUDIT_ARCH_X86_64 = 0xC000003E
 X32_SYSCALL_BIT = 0x40000000
@@ -78,11 +92,17 @@ def program():
             ('arch_ok',), (LD, None, None, _NR), (JGE, 'deny', None, X32_SYSCALL_BIT)]
     code += [(JEQ, 'deny', None, number) for number in sorted(SYSCALLS.values())]
     code += [(JEQ, 'enosys', None, number) for number in sorted(NOT_IMPLEMENTED.values())]
-    code += [(JEQ, 'open', None, OPEN), (JEQ, 'openat', None, OPENAT), (JEQ, 'ioctl', None, IOCTL), ('allow',),
+    code += [(JEQ, 'open', None, OPEN), (JEQ, 'openat', None, OPENAT), (JEQ, 'ioctl', None, IOCTL),
+             (JEQ, 'fcntl', None, FCNTL), (JEQ, 'prlimit', None, PRLIMIT64), ('allow',),
              ('open',), (LD, None, None, _arg(1)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
              ('openat',), (LD, None, None, _arg(2)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
-             ('ioctl',), (LD, None, None, _arg(1)), (JEQ, 'deny', None, TIOCSTI), (JEQ, 'deny', None, TIOCLINUX),
-             ('allow',), ('deny',), ('eperm',), ('enosys',), ('enosys_ret',)]
+             ('ioctl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in IOCTL_ALLOWED],
+             ('eperm',),
+             ('fcntl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in FCNTL_ALLOWED],
+             ('eperm',),
+             # pid 0 is this process; a pid_t is the low half.
+             ('prlimit',), (LD, None, None, _arg(0)), (JEQ, 'allow_late', None, 0), ('eperm',),
+             ('allow_late',), ('allow',), ('deny',), ('eperm',), ('enosys',), ('enosys_ret',)]
     # Resolve: a one-element tuple is a label (or, for the return names, the return itself).
     returns = {'kill': SECCOMP_RET_KILL_PROCESS, 'allow': SECCOMP_RET_ALLOW,
                'eperm': SECCOMP_RET_ERRNO | errno.EPERM, 'enosys_ret': SECCOMP_RET_ERRNO | errno.ENOSYS}
