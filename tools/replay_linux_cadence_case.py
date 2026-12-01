@@ -140,7 +140,7 @@ def _connect(clients, listener, reserved, endpoint, parent, control, deadline):
             control.send_bytes(b'C')
         tcp._expect(control, b'Q', deadline)
     except (EOFError, OSError, ValueError):
-        raise SystemExit(2)
+        raise SystemExit(2) from None
 
 
 def _witness(subject, directory, slot, diag, sequence, flow, expected_inode, deadline):

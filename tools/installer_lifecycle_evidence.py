@@ -370,4 +370,4 @@ if __name__ == "__main__":
         # Never emit private paths, environment values, or build output.
         reason = str(exc) if isinstance(exc, EvidenceError) else "REFUSED"
         print("INSTALLER_LIFECYCLE:" + reason, file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from None

@@ -242,11 +242,11 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
-select = ["F", "B905"]` in `pyproject.toml`: pyflakes findings (unused
-imports/variables, redefinitions, shadowed imports) plus one flake8-bugbear
-rule, not pycodestyle/style rules, since the existing source uses a
-deliberately dense, semicolon/inline-colon style that style rules would flag
-wholesale without indicating a defect.
+select = ["F", "B905", "B904"]` in `pyproject.toml`: pyflakes findings
+(unused imports/variables, redefinitions, shadowed imports) plus two
+flake8-bugbear rules, not pycodestyle/style rules, since the existing
+source uses a deliberately dense, semicolon/inline-colon style that style
+rules would flag wholesale without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -316,12 +316,50 @@ or a length relationship this review could not prove from nearby code alone
 call's stored `prior[0]`, and `megalodon/nmap_inventory.py`'s XML-derived
 `represented_hosts` vs. `hosts`, left `strict=False` rather than risk an
 unhandled `ValueError` replacing that parser's deliberate `refuse()` path).
-Two genuine latent bugs were not found by this pass — none of the 58 sites'
+No genuine latent bug was found by this pass — none of the 58 sites'
 operands turned out to actually mismatch in the exercised test paths — but
 the review itself, and the full pytest suite re-run after every
 `strict=True` change (any wrong call would have surfaced as an immediate,
 loud `ValueError`), is the evidence that the now-explicit choices are
 correct, not merely that ruff stopped complaining.
+
+Before picking B905, other bugbear/pylint/ruff-specific categories were
+surveyed on this codebase and found a poor fit: `B023`
+(`function-uses-loop-variable`, 25 sites) and `B008`
+(`function-call-in-default-argument`, 6 sites) both turned out to be 100%
+false positives on inspection, not merely low-value. Every `B023` site
+(checked individually, including the one case that looked most like a real
+deferred-closure bug — a lambda assigned into a dict inside a loop in
+`tests/test_suricata_rules.py`) is a small nested helper function defined
+fresh each loop iteration and called only synchronously within that same
+iteration, a pattern this codebase uses pervasively; by the time any later
+iteration could rebind the captured variable, the closure has already been
+used and discarded. Every `B008` site but one is a `@dataclass(frozen=True)`
+default (`megalodon/offline/common.py`'s `Limits`, confirmed genuinely
+immutable with no mutation anywhere in the codebase, so the "shared mutable
+default" risk the rule exists to catch does not apply); the remaining one
+is a standard `object()` sentinel default. Neither rule is selected.
+
+B904 (`raise-without-from-inside-except`, from flake8-bugbear): a bare
+`raise NewError(...)` inside an `except` block implicitly chains the
+caught exception into the shown traceback. That default can leak something
+the caught exception's own message was never meant to surface — a raw
+filesystem path embedded in an `OSError`'s string, for instance — even when
+the newly raised exception's own message is already sanitized; several of
+the 15 sites sat right next to an existing "never emit private paths"-style
+comment whose intent that default chaining was quietly working against
+(`tools/installer_lifecycle_evidence.py`, `megalodon/evidence_storage.py`).
+Every site got an explicit, read-by-hand choice rather than a blanket
+default: 13 of 15 use `raise ... from None` (the sanitizing case above,
+plus routine control-flow exceptions like `StopIteration` or
+`subprocess.TimeoutExpired` that aren't informative as a "cause"). The
+remaining two, both in `megalodon/detector.py`, use `raise ... from exc`
+instead: they are purely internal `_WindowUndo` bookkeeping
+invariant-violation checks with no path or secret ever involved, where
+showing the original exception alongside the new one is strictly more
+useful for debugging and costs nothing — the opposite judgment from the
+other 13, reached the same way, by reading what the code actually does
+rather than applying one rule to every site.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency

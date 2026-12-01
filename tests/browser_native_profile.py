@@ -118,4 +118,4 @@ if __name__ == "__main__":
         failure = str(error) if isinstance(error, ProfileError) else type(error).__name__
         print("MEGALODON_BROWSER_DRIVER_PROFILE " + json.dumps(
             {"profile": PROFILE, "status": "failed", "failure": failure}, sort_keys=True), flush=True)
-        raise SystemExit(1)
+        raise SystemExit(1) from None
