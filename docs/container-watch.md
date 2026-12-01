@@ -75,8 +75,27 @@ namespace is an escape. There are two exceptions:
   time.
 
 When the Docker (or Podman) socket can be read, container names and images
-are asked of it with a read-only `GET /containers/json`. Otherwise containers
-are named by their ID. Nothing is started, stopped, entered or changed.
+are asked of it with a read-only `GET /containers/json`. A Docker container that
+socket does not list is named from Docker's own record of it,
+`config.v2.json`, in `/var/lib/docker/containers` or, for Docker from a snap,
+`/var/snap/docker/common/var-lib-docker/containers`. This matters where two Docker
+installs run side by side: they share the socket path `/run/docker.sock`, which
+only one of them answers, so the other's containers are unknown to `docker ps`
+and to that request. The record is read only, as a regular file (not a link),
+up to 1 MiB, and only when it names the same container. Names are unique within
+one daemon only, so a container named from its record is keyed with the install
+it belongs to as well: `docker:name@system` for `/var/lib/docker`,
+`docker:name@snap` for the snap. A container the API listed keeps `docker:name`.
+A key never depends on which other containers run, so one container is never
+judged against another's baseline when its namesake starts or stops. Otherwise
+containers are named by their ID. Nothing is started, stopped, entered or changed.
+
+Naming a container that was named by its ID before changes its key: a baseline
+taken before reports it as gone, and as added under its new key. The same happens
+when the socket passes from one install to the other, after a restart for example,
+since a container the API listed and one named from its record are keyed
+differently. Run `containers baseline` again, or `containers accept`, once you have
+checked them.
 
 ## Escapes as they start: `containers watch`
 
