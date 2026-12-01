@@ -8,7 +8,7 @@ import time
 import pytest
 
 from megalodon import vuln_check as vc
-from test_process_network import proc, row, tables  # noqa: F401
+from test_process_network import proc, row, tables
 
 APT = """NOTE: This is only a simulation!
 Inst libssl3 [3.0.2-0ubuntu1.10] (3.0.2-0ubuntu1.12 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
