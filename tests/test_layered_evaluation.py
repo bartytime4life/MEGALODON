@@ -152,7 +152,7 @@ def test_fanout_depends_only_on_qualifying_support_not_unrelated_segments():
     ('union', 'incorrect_layered_reference_union'),
 ])
 def test_oracle_detects_corrupted_evidence_without_reading_predictions_as_truth(mutation, error):
-    start, case, rows, oracle = scenario('late_fanout_with_noise')
+    start, _case, rows, oracle = scenario('late_fanout_with_noise')
     result = evaluation._run(rows, start, [])
     candidate = result['individual'][0]
     if mutation == 'missing':

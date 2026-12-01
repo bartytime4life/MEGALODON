@@ -28,7 +28,7 @@ def model_provider(monkeypatch):
 
 
 def test_other_local_model_uses_template_and_bounded_cpu_response(model_provider):
-    settings,state,requests=model_provider
+    settings,_state,requests=model_provider
     assert provider.generate(settings,'Return READY',max_tokens=32)=='READY'
     body=requests[-1][2]
     assert body['raw'] is False and body['options']['num_gpu']==0
@@ -55,7 +55,7 @@ def test_prepare_only_uses_pinned_empty_prompt_and_never_claims_a_verified_reply
 
 
 def test_keep_ready_policy_keeps_the_same_selected_model_after_a_reply(model_provider):
-    settings,state,requests=model_provider
+    settings,_state,requests=model_provider
     assert provider.generate(replace(settings,keep_warm=True),'Return READY')=='READY'
     assert requests[-1][2]['keep_alive']==300
     assert requests[-1][2]['model']==settings.model
@@ -66,7 +66,7 @@ def test_fresh_metadata_clears_disconnected_state_without_claiming_a_new_reply(m
     from datetime import datetime, timezone
     from megalodon import model_telemetry
     monkeypatch.setattr(model_telemetry, 'monotonic', lambda: clock)
-    settings,state,requests=model_provider
+    settings,_state,requests=model_provider
     telemetry=ModelTelemetry(lambda:settings)
     telemetry.snapshot();telemetry._thread.join(2)
     key=(settings.model,settings.model_digest,settings.compute_mode)
@@ -83,7 +83,7 @@ def test_fresh_metadata_clears_disconnected_state_without_claiming_a_new_reply(m
 
 
 def test_keep_ready_preference_survives_reopen_and_preserves_model_identity(model_provider,tmp_path,monkeypatch):
-    settings,state,requests=model_provider
+    settings,_state,requests=model_provider
     monkeypatch.setattr(support_config,'interfaces',lambda:[])
     manager=support_config.SupportConfiguration(Settings(ai=settings,db_path=tmp_path/'events.db'),home=tmp_path)
     manager.start({'action':'model_policy','keep_ready':False})
@@ -150,7 +150,7 @@ def test_past_or_future_response_does_not_claim_current_ai_readiness(model_provi
 
 
 def test_selector_persists_exact_identity_and_restarts(model_provider,tmp_path,monkeypatch):
-    settings,state,requests=model_provider
+    settings,state,_requests=model_provider
     monkeypatch.setattr(support_config,'interfaces',lambda:[])
     manager=support_config.SupportConfiguration(Settings(db_path=tmp_path/'data/events.db'),home=tmp_path)
     request=dict(action='model_select',model=settings.model,model_digest=settings.model_digest,compute_mode='cpu')

@@ -99,7 +99,7 @@ def test_in_place_encryption_of_recognized_files_is_critical(tmp_path):
 
 
 def test_encrypted_copy_next_to_a_deleted_original_counts(tmp_path):
-    d, clock = detector()
+    d, _clock = detector()
     found = []
     for i in range(5):
         original = write(tmp_path / f"photo{i}.jpg", b"\xff\xd8\xff\xe0" + os.urandom(8000))
@@ -113,7 +113,7 @@ def test_encrypted_copy_next_to_a_deleted_original_counts(tmp_path):
 
 
 def test_everyday_activity_stays_quiet(tmp_path):
-    d, clock = detector(min_files=3)
+    d, _clock = detector(min_files=3)
     d.seed([tmp_path])
     found = []
     for i in range(30):
@@ -125,7 +125,7 @@ def test_everyday_activity_stays_quiet(tmp_path):
 
 
 def test_unrelated_encrypted_files_only_raise_the_milder_mass_write(tmp_path):
-    d, clock = detector(min_files=3)
+    d, _clock = detector(min_files=3)
     found = []
     for i in range(9):
         found += d.written(write(tmp_path / f"blob{i}.bin", encrypted()))
@@ -228,7 +228,7 @@ def test_relative_and_linked_roots_seed_the_same_keys_events_use(tmp_path, monke
 
 
 def test_a_rename_onto_an_existing_document_counts_its_history(tmp_path):
-    d, clock = detector(min_files=3)
+    d, _clock = detector(min_files=3)
     targets = [write(tmp_path / f"doc{i}.docx", b"PK\x03\x04" + os.urandom(8000)) for i in range(3)]
     d.seed([tmp_path])
     found = []
@@ -241,7 +241,7 @@ def test_a_rename_onto_an_existing_document_counts_its_history(tmp_path):
 
 
 def test_staged_encrypted_files_renamed_to_new_enc_names_are_not_new_encryption(tmp_path):
-    d, clock = detector(min_files=3)
+    d, _clock = detector(min_files=3)
     d.seed([tmp_path])
     found = []
     for i in range(6):

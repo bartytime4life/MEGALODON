@@ -131,7 +131,7 @@ def test_expired_preview_cannot_mutate(manager):
 
 def test_subsecond_preview_expiry_is_compared_by_time(manager, monkeypatch):
     import megalodon.defense as module
-    defense,calls,_=manager
+    defense,_calls,_=manager
     plan=perform(defense,dict(action='plan_containment',ip='1.1.1.1'))['result']
     # Whole-second "now" sorts after a later fractional expiry as text.
     defense._plans[plan['id']]['expires_at']='2099-01-01T00:00:00.500000Z'
@@ -145,7 +145,7 @@ def test_subsecond_preview_expiry_is_compared_by_time(manager, monkeypatch):
 
 
 def test_ambiguous_host_action_retains_release_path_after_restart(manager):
-    defense,calls,_=manager
+    defense,_calls,_=manager
     plan=perform(defense,dict(action='plan_containment',ip='1.1.1.1'))['result']
     defense.run=lambda *a:(b'',1)
     assert perform(defense,dict(action='apply_containment',plan_id=plan['id']))['state']=='failed'
@@ -222,7 +222,7 @@ def test_failed_reapply_keeps_the_recorded_block_releasable(manager):
 def test_outcome_row_may_use_the_ledger_reserve_after_a_host_change(manager,monkeypatch):
     from megalodon import defense as defense_module
     from megalodon.ai_broker import ReceiptStore
-    defense,calls,_=manager
+    defense,_calls,_=manager
     plan=perform(defense,dict(action='plan_containment',ip='1.1.1.1'))['result']
     guard=defense.run
 
@@ -368,7 +368,7 @@ def test_restart_restores_blocks_within_their_lifetime_and_unfinished_applies(ma
     from datetime import datetime,timedelta
     from megalodon import defense as defense_module
     from megalodon.ai_broker import ReceiptStore
-    defense,calls,_=manager
+    defense,_calls,_=manager
     plan=perform(defense,dict(action='plan_containment',ip='1.1.1.1'))['result']
     assert perform(defense,dict(action='apply_containment',plan_id=plan['id']))['state']=='finished'
     with ReceiptStore(defense.path) as store:
@@ -395,7 +395,7 @@ def test_restart_restores_blocks_within_their_lifetime_and_unfinished_applies(ma
 
 def test_ambiguous_reapply_of_a_recorded_block_needs_review(manager):
     from megalodon.managed_capture import now
-    defense,calls,_=manager
+    defense,_calls,_=manager
     plan=perform(defense,dict(action='plan_containment',ip='1.1.1.1'))['result']
     assert perform(defense,dict(action='apply_containment',plan_id=plan['id']))['state']=='finished'
     defense._active['1.1.1.1']=dict(defense._active['1.1.1.1'],expires_at='2000-01-01T00:00:00Z')
@@ -410,7 +410,7 @@ def test_ambiguous_reapply_of_a_recorded_block_needs_review(manager):
 
 def test_finished_at_is_never_stamped_onto_the_next_job(manager):
     import threading,time
-    defense,calls,_=manager
+    defense,_calls,_=manager
     real=defense._lock;paused=threading.Event();go=threading.Event();gate=threading.Event()
 
     class Preempt:

@@ -219,7 +219,7 @@ def test_a_folder_moved_out_or_renamed_takes_its_new_scripts_with_it(site, tmp_p
 @linux
 def test_folders_made_while_events_were_lost_are_watched_again(site, tmp_path):  # noqa: F811
     from megalodon.ransomware_watch import IN_Q_OVERFLOW
-    watcher, _found, warned = watching(site, tmp_path)
+    watcher, _found, _warned = watching(site, tmp_path)
     try:
         (site / "html/late").mkdir()
         watcher.notify.events(0.5)                                   # its creation, lost

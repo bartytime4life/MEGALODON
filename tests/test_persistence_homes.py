@@ -41,7 +41,7 @@ def changes(report):
 
 
 def test_every_account_s_home_is_watched_by_name(homes):
-    root, home, options, manifest = homes
+    root, _home, options, manifest = homes
     summary = pw.baseline(manifest, **options)
     assert summary["homes"] == ["alice", "bob"], "real homes only, each once; not /, /proc or a name useradd refuses"
     state = pw.snapshot(**options)
@@ -64,7 +64,7 @@ def test_every_account_s_home_is_watched_by_name(homes):
 
 
 def test_a_baseline_from_before_lists_the_homes_instead_of_reporting_every_file(homes):
-    root, home, options, manifest = homes
+    root, _home, options, manifest = homes
     pw.baseline(manifest, **dict(options, all_homes=False))     # as an older version, or without root, recorded it
     put(root / "home/alice/.ssh/authorized_keys", key_line(7, "already-there"), 0o600)
     report = pw.check(manifest, **options)

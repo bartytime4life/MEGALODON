@@ -77,7 +77,19 @@ target-version = "py311"
 # type-only change with no runtime behavior difference — to make that
 # intent explicit and keep the rule useful for catching a real one later.
 # See docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012"]
+#
+# RUF059 (unused-unpacked-variable, ruff-specific): pyflakes' F841 (unused
+# local variable) does not flag a name bound by tuple/sequence unpacking
+# (`a, b = f()`), so a value silently never used after being destructured
+# can hide a missed field or a dropped error with no warning at all. Every
+# site was reviewed by hand: all were genuinely unused (the common test
+# idiom of destructuring a function's full return shape while asserting on
+# only some of its fields; two production sites that discard error/kind
+# information they do not currently need but keep the full unpacking for
+# clarity) rather than a bug in disguise, and the fix is the rule's own
+# convention — rename the unused binding with a leading underscore — a
+# pure rename with no runtime behavior change. See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules

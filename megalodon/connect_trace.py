@@ -158,7 +158,7 @@ class BTF:
         found = {}
 
         def walk(type_id, base):
-            kind, _name, _size, members = self.types[type_id]
+            _kind, _name, _size, members = self.types[type_id]
             for name, member_type, bits in members:
                 if name in wanted and name not in found:
                     found[name] = (base + bits) // 8

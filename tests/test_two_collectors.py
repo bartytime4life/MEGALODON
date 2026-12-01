@@ -128,7 +128,7 @@ def test_timelines_reach_each_collector_from_its_own_record(pair, tmp_path):
 
 
 def test_evidence_reaches_both_and_each_copy_verifies(pair, tmp_path):
-    first, second = pair
+    _first, _second = pair
     config = machine(tmp_path, pair)
     state, log = tmp_path / "commands-state.json", tmp_path / "commands.jsonl"
     key = cl.init(state=state, log=log)["key"]
@@ -223,7 +223,7 @@ def test_the_first_collector_down_does_not_stop_the_second(pair, tmp_path, monke
 
 
 def test_the_push_commands_fail_when_any_collector_failed(pair, tmp_path, monkeypatch, capsys):
-    first, second = pair
+    _first, second = pair
     config = machine(tmp_path, pair)
     finds(tmp_path, "a", 0)
     state, log = tmp_path / "commands-state.json", tmp_path / "commands.jsonl"
