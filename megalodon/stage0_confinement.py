@@ -36,6 +36,7 @@ SYSCALLS = {
     # io_uring and Linux AIO carry out reads, writes and connections without the calls above.
     'io_uring_setup': 425, 'io_uring_enter': 426, 'io_uring_register': 427, 'io_setup': 206, 'io_submit': 209,
     # Other processes.
+    # process_vm_readv is refused, but reading is not confined: /proc/<pid>/mem can be read where it may be traced.
     'ptrace': 101, 'process_vm_writev': 311, 'process_vm_readv': 310, 'process_madvise': 440, 'pidfd_getfd': 438, 'kill': 62,
     'tkill': 200, 'tgkill': 234, 'rt_sigqueueinfo': 129, 'rt_tgsigqueueinfo': 297, 'pidfd_send_signal': 424,
     'migrate_pages': 256, 'move_pages': 279,

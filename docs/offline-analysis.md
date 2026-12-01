@@ -617,8 +617,8 @@ it holds until the process exits. From then on the kernel refuses the process:
   would break its writes. Another process's inotify watches, fanotify marks,
   epoll interest list, timer and signal mask, reached through an inherited
   descriptor, cannot be changed either;
-- **other processes:** signals (including to itself), tracing, reading or
-  writing their memory, taking their descriptors, moving their pages (including
+- **other processes:** signals (including to itself), tracing, writing their
+  memory, taking their descriptors, moving their pages (including
   shared pages, through `mbind`, so the memory-policy calls are refused) or
   pinning them in memory (`mlock`), their scheduling
   priority, policy and CPUs, their I/O priority, and the resource limits and
@@ -657,7 +657,10 @@ caches, is outside it. It does not make descriptors already open read-only: a
 descriptor inherited for writing can still be written. It confines this one
 process, and a plain write to an inherited socket is a write like any other.
 Reading an inherited descriptor still consumes what it reads and moves the offset
-it shares. Page-cache hints and futex wake-ups on a shared mapping are not
+it shares. Reads are not confined at all: the filter cannot judge a path, so any
+file the account may read can be read, another process's memory through
+`/proc/<pid>/mem` included where the account may trace that process. Stage 0
+stops effects, not reading. Page-cache hints and futex wake-ups on a shared mapping are not
 refused; they change no data. It
 does not isolate the host from other processes, and it is not an acceptance of
 Stage 0.
