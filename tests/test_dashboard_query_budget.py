@@ -39,7 +39,7 @@ def test_vm_budget_aborts_real_sql_and_next_read_recovers(audit, monkeypatch, me
         patch.setattr(storage, 'DASHBOARD_QUERY_PROGRESS_STEPS', 1)
         patch.setattr(storage, 'DASHBOARD_QUERY_VM_STEPS', 5)
         with pytest.raises(storage.StorageSchemaError,
-                           match='^DASHBOARD_STORE:READ_BUDGET_EXCEEDED$'):
+                           match=r'^DASHBOARD_STORE:READ_BUDGET_EXCEEDED$'):
             getattr(reader, method)()
         assert not reader._connection.in_transaction
         # Callback was removed, even though the reduced limit remains in effect.
@@ -63,7 +63,7 @@ def test_deadline_covers_callbacks_and_short_queries(audit, monkeypatch, method,
         patch.setattr(storage, 'DASHBOARD_QUERY_PROGRESS_STEPS', progress_interval)
         patch.setattr(storage, 'monotonic', lambda: next(clock, 102.0))
         with pytest.raises(storage.StorageSchemaError,
-                           match='^DASHBOARD_STORE:READ_BUDGET_EXCEEDED$'):
+                           match=r'^DASHBOARD_STORE:READ_BUDGET_EXCEEDED$'):
             getattr(reader, method)()
     assert reader.summary()['detections'] == 500
 
@@ -139,7 +139,7 @@ def test_default_budget_stops_large_summary_but_keeps_indexed_recent_available(a
     )
     writer.connection.commit()
     with pytest.raises(storage.StorageSchemaError,
-                       match='^DASHBOARD_STORE:READ_BUDGET_EXCEEDED$'):
+                       match=r'^DASHBOARD_STORE:READ_BUDGET_EXCEEDED$'):
         reader.summary()
     assert len(reader.recent(200)) == 200
     assert not reader._connection.in_transaction

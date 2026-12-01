@@ -65,7 +65,7 @@ def test_individually_plausible_candidate_cannot_contradict_baseline(tmp_path, r
     row = next(row for row in rows if row['rule'] == rule)
     row['evidence'][field] = value
     replace_findings(output, rows)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
 
 
@@ -78,7 +78,7 @@ def test_duplicate_candidate_identity_cannot_inflate_counts(tmp_path, rule):
     key = 'relative_minute' if rule == 'PORT_53_BURST' else 'port'
     duplicate['evidence'][key] = str(duplicate['evidence'][key])
     replace_findings(output, rows + [duplicate])
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
 
 
@@ -89,7 +89,7 @@ def test_distinct_groups_cannot_overclaim_the_same_aggregate_support(tmp_path, r
     duplicate = deepcopy(next(row for row in rows if row['rule'] == rule))
     duplicate['evidence']['src'] = 'host-00003'
     replace_findings(output, rows + [duplicate])
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
 
 
@@ -100,7 +100,7 @@ def test_burst_requires_port_53_support_even_with_sufficient_minute_total(tmp_pa
                  'action_status': 'not_attempted',
                  'evidence': {'src': 'host-00001', 'relative_minute': 0, 'records': 20}})
     replace_findings(output, rows)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
 
 
@@ -112,7 +112,7 @@ def test_burst_minute_budget_is_separate_from_whole_run_port_support(tmp_path):
                  'action_status': 'not_attempted',
                  'evidence': {'src': 'host-00001', 'relative_minute': 0, 'records': 20}})
     replace_findings(output, rows)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
 
 
@@ -149,7 +149,7 @@ def test_impossible_regular_group_is_rejected_even_below_whole_run_count(tmp_pat
     rows = findings(output)
     next(row for row in rows if row['rule'] == 'REGULAR_INTERVAL' and row['evidence']['port'] == 53)['evidence']['unique_observations'] = 6
     replace_findings(output, rows)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_CANDIDATE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_CANDIDATE$'):
         load_offline_projection(output)
 
 

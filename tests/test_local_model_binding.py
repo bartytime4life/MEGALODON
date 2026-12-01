@@ -74,7 +74,7 @@ def test_impossible_timestamps_refuse(document, field, value) -> None:
         candidate["generated_at"] = value
     # The schema's date-time format only applies when an optional checker is
     # installed; the datetime parse refuses either way.
-    with pytest.raises(TOOL.BindingError, match="INVALID_TIMESTAMP|date-time"):
+    with pytest.raises(TOOL.BindingError, match=r"INVALID_TIMESTAMP|date-time"):
         TOOL.validate(candidate)
 
 

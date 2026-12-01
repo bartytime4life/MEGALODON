@@ -88,13 +88,13 @@ def test_all_baseline_consumers_reject_contradictions(alter):
             consume(value)
         assert str(error.value) in {'INVALID_BASELINE', 'INCOMPATIBLE_BASELINE'}
         assert 'SECRET' not in str(error.value)
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_BASELINE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_BASELINE$'):
         offline_projection._baseline(value, run)
 
 
 @pytest.mark.parametrize('value', [None, [], 'SECRET', 1, True])
 def test_top_level_json_types_fail_closed(value):
-    with pytest.raises(OfflineError, match='^INCOMPATIBLE_BASELINE$'):
+    with pytest.raises(OfflineError, match=r'^INCOMPATIBLE_BASELINE$'):
         compare.compare_baselines(value, _value())
 
 
@@ -182,7 +182,7 @@ def test_identical_relative_minutes_report_no_changes():
 def test_changed_relative_minutes_limit_fails_closed():
     before = _minute_value([(minute, 1) for minute in range(257)])
     after = _minute_value([(minute, 1 + minute % 2) for minute in range(257)])
-    with pytest.raises(OfflineError, match='^COMPARISON_MINUTE_LIMIT$'):
+    with pytest.raises(OfflineError, match=r'^COMPARISON_MINUTE_LIMIT$'):
         compare.compare_baselines(before, after)
 
 
@@ -192,24 +192,24 @@ def test_flows_compare_only_with_the_same_adapter(adapter, kind):
     before = _value()
     before.update(adapter=adapter, record_kind=kind)
     assert compare.compare_baselines(before, before)['record_kind'] == 'flow'
-    with pytest.raises(OfflineError, match='^INCOMPATIBLE_BASELINE$'):
+    with pytest.raises(OfflineError, match=r'^INCOMPATIBLE_BASELINE$'):
         compare.compare_baselines(before, _value())
     other = dict(before, adapter='zeek-conn-tsv-v1' if 'json' in adapter else 'zeek-conn-json-v1')
-    with pytest.raises(OfflineError, match='^INCOMPATIBLE_BASELINE$'):
+    with pytest.raises(OfflineError, match=r'^INCOMPATIBLE_BASELINE$'):
         compare.compare_baselines(before, other)
 
 
 def test_sample_and_output_bounds_never_return_a_successful_prefix():
-    with pytest.raises(OfflineError, match='^REFERENCE_BASELINE_TOO_SMALL$'):
+    with pytest.raises(OfflineError, match=r'^REFERENCE_BASELINE_TOO_SMALL$'):
         compare.compare_baselines(_value([('TCP', 443)] * 4), _value())
-    with pytest.raises(OfflineError, match='^CURRENT_BASELINE_EMPTY$'):
+    with pytest.raises(OfflineError, match=r'^CURRENT_BASELINE_EMPTY$'):
         compare.compare_baselines(_value(), _value([]))
     before = _value([('TCP', port) for port in range(128)])
     after = _value([('TCP', port) for port in range(128, 256)])
     result = compare.compare_baselines(before, after)
     assert result['changed_destination_ports_count'] == 256
     assert len(json.dumps(result).encode()) < compare.MAX_RECEIPT_BYTES
-    with pytest.raises(OfflineError, match='^COMPARISON_PORT_LIMIT$'):
+    with pytest.raises(OfflineError, match=r'^COMPARISON_PORT_LIMIT$'):
         compare.compare_baselines(before, _value([('TCP', port) for port in range(128, 257)]))
 
 
@@ -344,7 +344,7 @@ def test_contradictory_reference_cannot_publish_reports_or_enter_dashboard(tmp_p
     MALFORMED[0](reference)
     with monkeypatch.context() as guard:
         guard.setattr(reports, '_write', lambda *args: pytest.fail('report written'))
-        with pytest.raises(OfflineError, match='^INVALID_BASELINE$'):
+        with pytest.raises(OfflineError, match=r'^INVALID_BASELINE$'):
             reports.finish(-1, reports.manifest('synthetic', 'tshark', Limits()),
                            Limits(), batch=batch, reference=reference)
     output = tmp_path / 'run'
@@ -353,5 +353,5 @@ def test_contradictory_reference_cannot_publish_reports_or_enter_dashboard(tmp_p
                        Limits(), batch=batch)
     assert offline_projection.load_offline_projection(output)['summary']['record_count'] == 6
     (output / 'baseline.json').write_bytes(reports.json_bytes(reference))
-    with pytest.raises(OfflineError, match='^INVALID_OFFLINE_BASELINE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_OFFLINE_BASELINE$'):
         offline_projection.load_offline_projection(output)

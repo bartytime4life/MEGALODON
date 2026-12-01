@@ -473,7 +473,7 @@ def test_late_failure_never_publishes_a_partial_batch():
     second["event"]["command"] = "SYNTHETIC"
     raw = b"\n".join(json.dumps(value).encode("utf-8") for value in (first, second))
     publications = []
-    with pytest.raises(ReaderError, match="^SURICATA_READER_V1:SCHEMA$"):
+    with pytest.raises(ReaderError, match=r"^SURICATA_READER_V1:SCHEMA$"):
         _read_in_memory(raw, publish=publications.append)
     assert publications == []
 
@@ -482,19 +482,19 @@ def test_record_sequence_and_run_identity_are_run_level_gates():
     first = RECORD_CASES[0]["input"]
     gap = deepcopy(RECORD_CASES[1]["input"])
     gap["source_record_index"] = 3
-    with pytest.raises(ReaderError, match="RECORD_SEQUENCE$"):
+    with pytest.raises(ReaderError, match=r"RECORD_SEQUENCE$"):
         _read_in_memory(b"\n".join(json.dumps(v).encode() for v in (first, gap)))
 
     changed = deepcopy(RECORD_CASES[1]["input"])
     changed["source"]["run_id"] = "fixture-run-b"
-    with pytest.raises(ReaderError, match="RUN_IDENTITY$"):
+    with pytest.raises(ReaderError, match=r"RUN_IDENTITY$"):
         _read_in_memory(b"\n".join(json.dumps(v).encode() for v in (first, changed)))
 
 
 def test_replay_uses_completed_run_identity_without_content_hashes():
     first = RECORD_CASES[0]["input"]
     key = _run_key(first["source"])
-    with pytest.raises(ReaderError, match="REPLAY$"):
+    with pytest.raises(ReaderError, match=r"REPLAY$"):
         _read_in_memory(json.dumps(first).encode(), completed_run_keys={key})
     assert not any("hash" in field for field in first["source"])
 
@@ -503,7 +503,7 @@ def test_ordinal_bound_is_not_mistaken_for_stream_quota():
     boundary = RECORD_CASES[2]["input"]
     _validate_input(boundary)
     assert boundary["source_record_index"] == 10000
-    with pytest.raises(ReaderError, match="RECORD_SEQUENCE$"):
+    with pytest.raises(ReaderError, match=r"RECORD_SEQUENCE$"):
         _read_in_memory(json.dumps(boundary).encode())
 
 
@@ -540,7 +540,7 @@ def test_stream_failures_use_fixed_codes(raw, code):
 
 def test_logical_record_byte_boundary_includes_terminator():
     assert _decode(b" " * (MAX_RECORD_BYTES - 2) + b"{}") == {}
-    with pytest.raises(ReaderError, match="RECORD_BYTES$"):
+    with pytest.raises(ReaderError, match=r"RECORD_BYTES$"):
         _decode(b" " * (MAX_RECORD_BYTES - 1) + b"{}")
 
 

@@ -129,7 +129,7 @@ class StrSubclass(str):
 @pytest.mark.parametrize("key", ["population", "prevalence_ppm", "sensitivity_ppm", "false_positive_ppm"])
 @pytest.mark.parametrize("value", [True, False, None, 0.1, float("nan"), float("inf"), "1000", -1, 10**100, IntSubclass(1), Hostile()], ids=["true", "false", "null", "float", "nan", "infinity", "string", "negative", "huge", "subclass", "hostile"])
 def test_invalid_numeric_assumptions_refuse_without_coercion(key, value):
-    with pytest.raises(WorkloadInputError, match="^INVALID_BASE_RATE_INPUT$"):
+    with pytest.raises(WorkloadInputError, match=r"^INVALID_BASE_RATE_INPUT$"):
         project(**{key: value})
 
 
@@ -141,7 +141,7 @@ def test_invalid_numeric_assumptions_refuse_without_coercion(key, value):
     {"unit": StrSubclass("flow")}, {"unit": Hostile()},
 ], ids=["zero-population", "population-over", "prevalence-over", "sensitivity-over", "fpr-over", "unknown-unit", "newline", "oversized", "subclass", "hostile"])
 def test_bounds_and_unit_vocabulary(changes):
-    with pytest.raises(WorkloadInputError, match="^INVALID_BASE_RATE_INPUT$"):
+    with pytest.raises(WorkloadInputError, match=r"^INVALID_BASE_RATE_INPUT$"):
         project(**changes)
 
 

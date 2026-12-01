@@ -162,7 +162,7 @@ def test_seeded_cases_match_exhaustive_datetime_oracle(run):
 def test_rolling_mode_has_a_twenty_thousand_record_bound(run, provenance):
     item = PacketEvent(BASE, '192.0.2.1', '198.51.100.1', 'ICMP')
     assert bursts(run, batch([item] * 20_000), timing_provenance=provenance) == []
-    with pytest.raises(OfflineError, match='^ROLLING_BURST_RECORD_LIMIT$'):
+    with pytest.raises(OfflineError, match=r'^ROLLING_BURST_RECORD_LIMIT$'):
         bursts(run, batch([item] * 20_001), timing_provenance=provenance)
     if not provenance:
         assert run(batch([item] * 20_001), rolling_bursts=False) == []
@@ -170,7 +170,7 @@ def test_rolling_mode_has_a_twenty_thousand_record_bound(run, provenance):
 
 @pytest.mark.parametrize('invalid', [0, 1, None, 'true', [], {}])
 def test_rolling_mode_is_an_explicit_boolean(run, invalid):
-    with pytest.raises(OfflineError, match='^INVALID_ROLLING_BURST_MODE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_ROLLING_BURST_MODE$'):
         run(batch([]), rolling_bursts=invalid)
 
 

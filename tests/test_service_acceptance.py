@@ -407,7 +407,7 @@ def test_port_counter_journal_restores_failed_service_bundle_then_retries(
             expected_error = sqlite3.IntegrityError
 
         with caplog.at_level(logging.INFO, logger="megalodon.service"):
-            with pytest.raises(expected_error, match="synthetic .* failure"):
+            with pytest.raises(expected_error, match=r"synthetic .* failure"):
                 service.process(candidate)
 
         assert tuple(detector.port_windows.get(source, ())) == before_window

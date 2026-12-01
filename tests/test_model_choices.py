@@ -22,7 +22,7 @@ def test_catalog_exception_only_permits_exact_bodyless_tags_get(monkeypatch):
         ('/api/tags','POST',None,3,True), ('/api/tags','GET',None,4,True),
         ('/api/tags','GET',None,float('nan'),True), ('/api/tags','GET',None,3,1),
         ('http://outside.invalid/api/tags','GET',None,3,True)]:
-        with no_effects(monkeypatch), pytest.raises(provider.AIProviderError,match='^POLICY_REJECTION$'):
+        with no_effects(monkeypatch), pytest.raises(provider.AIProviderError,match=r'^POLICY_REJECTION$'):
             request(path,method,body,timeout,catalog_read=flag)
 
 
@@ -90,7 +90,7 @@ def test_failed_explicit_refresh_clears_old_choices_and_never_relabels_runtime(m
 def test_malformed_or_ambiguous_catalog_refused(change):
     value={'models':[dict(name='llama3.2:3b',digest='b'*64,size=1,details={'format':'gguf'})]}
     change(value)
-    with pytest.raises(provider.AIProviderError,match='^INVALID_RESPONSE$'):provider._catalog_rows(value)
+    with pytest.raises(provider.AIProviderError,match=r'^INVALID_RESPONSE$'):provider._catalog_rows(value)
 
 
 @pytest.fixture

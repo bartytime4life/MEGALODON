@@ -117,18 +117,18 @@ def test_sequence_run_identity_and_replay_fail_closed(tmp_path):
     second = json.loads(json.dumps(CASES[1]["input"]))
     second["source_record_index"] = 3
     path = _write(tmp_path / "sequence.jsonl", [first, second])
-    with pytest.raises(suricata.ReaderError, match="RECORD_SEQUENCE$"):
+    with pytest.raises(suricata.ReaderError, match=r"RECORD_SEQUENCE$"):
         suricata.read_completed_file(str(path))
 
     second["source_record_index"] = 2
     second["source"]["run_id"] = "different-run"
     path = _write(tmp_path / "identity.jsonl", [first, second])
-    with pytest.raises(suricata.ReaderError, match="RUN_IDENTITY$"):
+    with pytest.raises(suricata.ReaderError, match=r"RUN_IDENTITY$"):
         suricata.read_completed_file(str(path))
 
     path = _write(tmp_path / "replay.jsonl", [first])
     replay_view = frozenset({_run_key(first["source"])})
-    with pytest.raises(suricata.ReaderError, match="REPLAY$"):
+    with pytest.raises(suricata.ReaderError, match=r"REPLAY$"):
         suricata.read_completed_file(str(path), completed_run_keys=replay_view)
 
 
@@ -146,20 +146,20 @@ def test_unhashable_enums_are_schema_failures(tmp_path, field_path, value):
         target = target[key]
     target[field_path[-1]] = value
     path = _write(tmp_path / "alerts.jsonl", [record])
-    with pytest.raises(suricata.ReaderError, match="SCHEMA$"):
+    with pytest.raises(suricata.ReaderError, match=r"SCHEMA$"):
         suricata.read_completed_file(str(path))
 
 
 def test_file_policy_rejects_mode_symlink_and_fifo(tmp_path):
     path = _write(tmp_path / "mode.jsonl", [CASES[0]["input"]])
     path.chmod(0o644)
-    with pytest.raises(suricata.ReaderError, match="SOURCE_MODE$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_MODE$"):
         suricata.read_completed_file(str(path))
 
     target = _write(tmp_path / "target.jsonl", [CASES[0]["input"]])
     link = tmp_path / "link.jsonl"
     link.symlink_to(target)
-    with pytest.raises(suricata.ReaderError, match="SOURCE_SYMLINK$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_SYMLINK$"):
         suricata.read_completed_file(str(link))
 
     real_directory = tmp_path / "real"
@@ -167,17 +167,17 @@ def test_file_policy_rejects_mode_symlink_and_fifo(tmp_path):
     nested = _write(real_directory / "alerts.jsonl", [CASES[0]["input"]])
     linked_directory = tmp_path / "linked"
     linked_directory.symlink_to(real_directory, target_is_directory=True)
-    with pytest.raises(suricata.ReaderError, match="SOURCE_SYMLINK$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_SYMLINK$"):
         suricata.read_completed_file(str(linked_directory / nested.name))
 
     fifo = tmp_path / "alerts.fifo"
     os.mkfifo(fifo, 0o600)
-    with pytest.raises(suricata.ReaderError, match="SOURCE_TYPE$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_TYPE$"):
         suricata.read_completed_file(str(fifo))
 
     unix_socket = tmp_path / "alerts.sock"
     os.mknod(unix_socket, stat.S_IFSOCK | 0o600)
-    with pytest.raises(suricata.ReaderError, match="SOURCE_TYPE$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_TYPE$"):
         suricata.read_completed_file(str(unix_socket))
 
 
@@ -186,26 +186,26 @@ def test_file_and_record_budgets_fail_before_decoding(tmp_path):
     with oversized_file.open("wb") as stream:
         stream.truncate(suricata.MAX_TOTAL_BYTES + 1)
     oversized_file.chmod(0o600)
-    with pytest.raises(suricata.ReaderError, match="TOTAL_BYTES$"):
+    with pytest.raises(suricata.ReaderError, match=r"TOTAL_BYTES$"):
         suricata.read_completed_file(str(oversized_file))
 
     oversized_record = tmp_path / "record.jsonl"
     oversized_record.write_bytes(b"a" * (suricata.MAX_RECORD_BYTES + 1))
     oversized_record.chmod(0o600)
-    with pytest.raises(suricata.ReaderError, match="RECORD_BYTES$"):
+    with pytest.raises(suricata.ReaderError, match=r"RECORD_BYTES$"):
         suricata.read_completed_file(str(oversized_record))
 
 
 def test_owner_and_replay_view_types_are_closed(tmp_path, monkeypatch):
     path = _write(tmp_path / "alerts.jsonl", [CASES[0]["input"]])
     monkeypatch.setattr(suricata.os, "geteuid", lambda: os.stat(path).st_uid + 1)
-    with pytest.raises(suricata.ReaderError, match="SOURCE_OWNER$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_OWNER$"):
         suricata.read_completed_file(str(path))
 
     monkeypatch.setattr(suricata.os, "geteuid", lambda: os.stat(path).st_uid)
-    with pytest.raises(suricata.ReaderError, match="REPLAY$"):
+    with pytest.raises(suricata.ReaderError, match=r"REPLAY$"):
         suricata.read_completed_file(str(path), completed_run_keys=[])
-    with pytest.raises(suricata.ReaderError, match="REPLAY$"):
+    with pytest.raises(suricata.ReaderError, match=r"REPLAY$"):
         suricata.read_completed_file(str(path), completed_run_keys={("short",)})
 
 
@@ -222,12 +222,12 @@ def test_post_read_change_and_deadline_fail_before_publication(tmp_path, monkeyp
         original(descriptors, expected)
 
     monkeypatch.setattr(suricata, "_verify_identities", changed)
-    with pytest.raises(suricata.ReaderError, match="SOURCE_CHANGED$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_CHANGED$"):
         suricata.read_completed_file(str(path))
 
     ticks = iter((0.0, 31.0))
     monkeypatch.setattr(suricata.time, "monotonic", lambda: next(ticks))
-    with pytest.raises(suricata.ReaderError, match="TIME_LIMIT$"):
+    with pytest.raises(suricata.ReaderError, match=r"TIME_LIMIT$"):
         suricata.read_completed_file(str(path))
 
 
@@ -251,7 +251,7 @@ def test_ancestor_identity_is_checked_without_its_changing_contents(tmp_path, mo
     assert len(batch) == 1
     # An ancestor's mode is still part of its identity.
     monkeypatch.setattr(suricata, "_records", with_ancestor_change(lambda: private.chmod(0o750)))
-    with pytest.raises(suricata.ReaderError, match="SOURCE_CHANGED$"):
+    with pytest.raises(suricata.ReaderError, match=r"SOURCE_CHANGED$"):
         suricata.read_completed_file(str(path))
 
 
@@ -272,7 +272,7 @@ def test_hard_deadline_interrupts_a_stalled_regular_file_read(tmp_path, monkeypa
     monkeypatch.setattr(suricata, "MAX_ELAPSED_SECONDS", 0.02)
     monkeypatch.setattr(suricata.os, "read", stalled_read)
     started = time.monotonic()
-    with pytest.raises(suricata.ReaderError, match="TIME_LIMIT$"):
+    with pytest.raises(suricata.ReaderError, match=r"TIME_LIMIT$"):
         suricata.read_completed_file(str(path))
     assert time.monotonic() - started < 0.5
 
@@ -295,7 +295,7 @@ def test_timeout_remains_primary_when_descriptor_cleanup_fails(tmp_path, monkeyp
 
     monkeypatch.setattr(suricata, "_records", timed_out)
     monkeypatch.setattr(suricata.os, "close", close_then_fail)
-    with pytest.raises(suricata.ReaderError, match="TIME_LIMIT$"):
+    with pytest.raises(suricata.ReaderError, match=r"TIME_LIMIT$"):
         suricata.read_completed_file(str(path))
     assert failed is True
 

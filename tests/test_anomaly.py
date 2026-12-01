@@ -167,11 +167,11 @@ def test_baseline_and_selection_fingerprints_bind_the_approved_snapshot():
     data = sample()
     data['current']['baseline']['destination_ports'][0]['count'] = 14
     data['current']['baseline']['destination_ports'][1]['count'] = 6
-    with pytest.raises(OfflineError, match='^ANOMALY_BASELINE_FINGERPRINT_MISMATCH$'):
+    with pytest.raises(OfflineError, match=r'^ANOMALY_BASELINE_FINGERPRINT_MISMATCH$'):
         build_anomaly_dossier(data)
     data = sample()
     data['current']['window']['finished_at'] = '2026-09-15T02:00:01Z'
-    with pytest.raises(OfflineError, match='^ANOMALY_SELECTION_FINGERPRINT_MISMATCH$'):
+    with pytest.raises(OfflineError, match=r'^ANOMALY_SELECTION_FINGERPRINT_MISMATCH$'):
         build_anomaly_dossier(data)
 
 
@@ -187,7 +187,7 @@ def test_low_support_port_changes_are_filtered_before_candidate_limit():
 
 @pytest.mark.parametrize('value', [None, [], True, 1.5, 'SECRET', {'schema': 'bad'}])
 def test_invalid_top_level_is_fixed_error(value):
-    with pytest.raises(OfflineError, match='^ANOMALY_INPUT_INVALID$'):
+    with pytest.raises(OfflineError, match=r'^ANOMALY_INPUT_INVALID$'):
         build_anomaly_dossier(value)
 
 
@@ -200,7 +200,7 @@ def test_invalid_top_level_is_fixed_error(value):
 def test_malformed_windows_raise_non_echoing_errors(field, value):
     data = sample()
     data['current']['window'][field] = value
-    with pytest.raises(OfflineError, match='^ANOMALY_WINDOW_INVALID$'):
+    with pytest.raises(OfflineError, match=r'^ANOMALY_WINDOW_INVALID$'):
         build_anomaly_dossier(data)
 
 

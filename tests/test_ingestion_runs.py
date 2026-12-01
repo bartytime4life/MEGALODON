@@ -163,11 +163,11 @@ def test_terminal_run_cannot_transition_or_accept_another_event(tmp_path):
             finished_at=STAMP + timedelta(seconds=1),
         )
 
-        with pytest.raises(IngestionRunError, match="^INGESTION_RUN:NOT_ACTIVE$"):
+        with pytest.raises(IngestionRunError, match=r"^INGESTION_RUN:NOT_ACTIVE$"):
             store.finish_ingestion_run(
                 run_id, "source_exhausted", finished_at=STAMP + timedelta(seconds=2)
             )
-        with pytest.raises(IngestionRunError, match="^INGESTION_RUN:NOT_ACTIVE$"):
+        with pytest.raises(IngestionRunError, match=r"^INGESTION_RUN:NOT_ACTIVE$"):
             store.record_event_bundle(_event(), [], [], run_id=run_id)
 
         assert store.summary()["events"] == 0
@@ -180,11 +180,11 @@ def test_run_fields_are_closed_and_rejected_before_mutation(tmp_path):
     with Store(tmp_path / "audit.db") as store:
         for source in ("", "pcap", 7):
             with pytest.raises(
-                IngestionRunError, match="^INGESTION_RUN:INVALID_SOURCE$"
+                IngestionRunError, match=r"^INGESTION_RUN:INVALID_SOURCE$"
             ):
                 store.start_ingestion_run(source)  # type: ignore[arg-type]
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:INVALID_TIMESTAMP$"
+            IngestionRunError, match=r"^INGESTION_RUN:INVALID_TIMESTAMP$"
         ):
             store.start_ingestion_run("sample", started_at="")  # type: ignore[arg-type]
         assert store.connection.execute(
@@ -206,7 +206,7 @@ def test_run_fields_are_closed_and_rejected_before_mutation(tmp_path):
                     run_id, status, failure_code=failure, finished_at=STAMP  # type: ignore[arg-type]
                 )
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:INVALID_TIMESTAMP$"
+            IngestionRunError, match=r"^INGESTION_RUN:INVALID_TIMESTAMP$"
         ):
             store.finish_ingestion_run(
                 run_id, "source_exhausted", finished_at=STAMP - timedelta(seconds=1)
@@ -268,7 +268,7 @@ def test_low_level_write_cannot_bypass_active_run_bundle(tmp_path):
     with Store(tmp_path / "audit.db") as store:
         run_id = store.start_ingestion_run("sample", started_at=STAMP)
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:ATOMIC_WRITE_REQUIRED$"
+            IngestionRunError, match=r"^INGESTION_RUN:ATOMIC_WRITE_REQUIRED$"
         ):
             store.record_event(_event(), run_id=run_id)
         assert store.summary()["events"] == 0
@@ -299,7 +299,7 @@ def test_event_bundle_rejects_unbounded_or_oversized_collections_before_write(
         )
         for detections, actions in invalid:
             with pytest.raises(
-                IngestionRunError, match="^INGESTION_RUN:INVALID_BUNDLE$"
+                IngestionRunError, match=r"^INGESTION_RUN:INVALID_BUNDLE$"
             ):
                 store.record_event_bundle(  # type: ignore[arg-type]
                     event, detections, actions, run_id=run_id
@@ -356,11 +356,11 @@ def test_running_receipt_blocks_start_until_pinned_explicit_reconciliation(tmp_p
             }
         ]
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:RECONCILIATION_REQUIRED$"
+            IngestionRunError, match=r"^INGESTION_RUN:RECONCILIATION_REQUIRED$"
         ):
             store.start_ingestion_run("jsonl")
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:STALE_RECONCILIATION$"
+            IngestionRunError, match=r"^INGESTION_RUN:STALE_RECONCILIATION$"
         ):
             store.mark_ingestion_run_reconciliation_required(
                 run_id, expected_started_at=STAMP + timedelta(seconds=1)
@@ -419,7 +419,7 @@ def test_unknown_bundle_commit_poison_requires_reopen_and_reconciliation(
 
         monkeypatch.setattr(store, "_connection_commit", commit_then_report_failure)
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:RECONCILIATION_REQUIRED$"
+            IngestionRunError, match=r"^INGESTION_RUN:RECONCILIATION_REQUIRED$"
         ):
             service.process(event, run_id=run_id)
 
@@ -433,7 +433,7 @@ def test_unknown_bundle_commit_poison_requires_reopen_and_reconciliation(
             ).fetchone()
         ) == (1, 1, 1, "running")
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:RECONCILIATION_REQUIRED$"
+            IngestionRunError, match=r"^INGESTION_RUN:RECONCILIATION_REQUIRED$"
         ):
             service.process(event, run_id=run_id)
 
@@ -473,16 +473,16 @@ def test_bundle_rollback_failure_poison_refuses_every_later_write(
 
         monkeypatch.setattr(store, "_connection_rollback", fail_rollback)
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:RECONCILIATION_REQUIRED$"
+            IngestionRunError, match=r"^INGESTION_RUN:RECONCILIATION_REQUIRED$"
         ):
             service.process(event, run_id=run_id)
         assert event.src_ip not in service.detector.source_high_watermarks
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:RECONCILIATION_REQUIRED$"
+            IngestionRunError, match=r"^INGESTION_RUN:RECONCILIATION_REQUIRED$"
         ):
             store.record_action(_action(event))
         with pytest.raises(
-            IngestionRunError, match="^INGESTION_RUN:RECONCILIATION_REQUIRED$"
+            IngestionRunError, match=r"^INGESTION_RUN:RECONCILIATION_REQUIRED$"
         ):
             store.purge_before(STAMP + timedelta(seconds=1))
 

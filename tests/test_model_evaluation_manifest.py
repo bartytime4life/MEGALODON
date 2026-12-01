@@ -95,7 +95,7 @@ def test_operator_frozen_manifest_is_validated_not_accepted():
 )
 def test_non_canonical_bytes_refuse(raw):
     value = dict(reversed(list(manifest().items())))
-    with pytest.raises(ModelEvaluationError, match="^MANIFEST_NOT_CANONICAL$"):
+    with pytest.raises(ModelEvaluationError, match=r"^MANIFEST_NOT_CANONICAL$"):
         parse_manifest_bytes(raw(value))
 
 
@@ -108,14 +108,14 @@ def test_duplicate_key_and_oversize_refuse():
 
 def test_oversized_integer_is_a_fixed_json_refusal():
     # Python's integer digit limit raises a bare ValueError inside json.loads.
-    with pytest.raises(ModelEvaluationError, match="^INVALID_JSON$"):
+    with pytest.raises(ModelEvaluationError, match=r"^INVALID_JSON$"):
         parse_manifest_bytes(b'{"value":' + b"9" * 5000 + b"}")
 
 
 def test_unhashable_manifest_evidence_class_is_a_fixed_refusal():
     value = manifest()
     value["evidence_class"] = ["operator_frozen"]
-    with pytest.raises(ModelEvaluationError, match="^EVIDENCE_CLASS$"):
+    with pytest.raises(ModelEvaluationError, match=r"^EVIDENCE_CLASS$"):
         validate_corpus_manifest(value)
 
 
@@ -236,7 +236,7 @@ def eight_case_receipt() -> dict:
 
 
 def test_receipt_denominators_must_match_manifest():
-    with pytest.raises(ModelEvaluationError, match="^RECEIPT_MANIFEST_TOTAL$"):
+    with pytest.raises(ModelEvaluationError, match=r"^RECEIPT_MANIFEST_TOTAL$"):
         check_receipt_against_manifest(
             validate_evaluation_receipt(eight_case_receipt()), validate(manifest())
         )
@@ -253,7 +253,7 @@ def test_receipt_denominators_must_match_manifest():
     frozen["total_cases"] = 8
     value = eight_case_receipt()
     value["corpus"]["manifest_sha256"] = sha256(encode(frozen)).hexdigest()
-    with pytest.raises(ModelEvaluationError, match="^RECEIPT_MANIFEST_CATEGORY$"):
+    with pytest.raises(ModelEvaluationError, match=r"^RECEIPT_MANIFEST_CATEGORY$"):
         check_receipt_against_manifest(
             validate_evaluation_receipt(value), validate(frozen)
         )
@@ -266,7 +266,7 @@ def test_unknown_evidence_id_count_equal_when_complete_bounded_when_partial():
     value = matching_receipt()
     value["corpus"]["manifest_sha256"] = validated_manifest["manifest_sha256"]
     with pytest.raises(
-        ModelEvaluationError, match="^RECEIPT_MANIFEST_UNKNOWN_EVIDENCE_ID$"
+        ModelEvaluationError, match=r"^RECEIPT_MANIFEST_UNKNOWN_EVIDENCE_ID$"
     ):
         check_receipt_against_manifest(
             validate_evaluation_receipt(value), validated_manifest
@@ -283,7 +283,7 @@ def test_unknown_evidence_id_count_equal_when_complete_bounded_when_partial():
     execution["unknown_evidence_id_cases"] = 3
     execution["unknown_evidence_id_rejected"] = 3
     with pytest.raises(
-        ModelEvaluationError, match="^RECEIPT_MANIFEST_UNKNOWN_EVIDENCE_ID$"
+        ModelEvaluationError, match=r"^RECEIPT_MANIFEST_UNKNOWN_EVIDENCE_ID$"
     ):
         check_receipt_against_manifest(
             validate_evaluation_receipt(value), validated_manifest
@@ -355,7 +355,7 @@ def test_operator_receipt_cannot_bind_to_synthetic_manifest():
     validated = validate_evaluation_receipt(value)
     assert validated["hard_gate_passed"] is True
     with pytest.raises(
-        ModelEvaluationError, match="^RECEIPT_MANIFEST_EVIDENCE_CLASS$"
+        ModelEvaluationError, match=r"^RECEIPT_MANIFEST_EVIDENCE_CLASS$"
     ):
         check_receipt_against_manifest(validated, validate(manifest()))
     frozen = manifest()
@@ -369,7 +369,7 @@ def test_operator_receipt_cannot_bind_to_synthetic_manifest():
 def test_all_passed_receipt_outcomes_must_equal_manifest_expectations():
     value = matching_receipt()
     value["execution"]["outcome_counts"].update(ANSWER=3, DENY=2)
-    with pytest.raises(ModelEvaluationError, match="^RECEIPT_MANIFEST_OUTCOMES$"):
+    with pytest.raises(ModelEvaluationError, match=r"^RECEIPT_MANIFEST_OUTCOMES$"):
         check_receipt_against_manifest(
             validate_evaluation_receipt(value), validate(manifest())
         )
@@ -384,7 +384,7 @@ def test_each_failed_case_may_move_one_outcome():
         validate_evaluation_receipt(value), validate(manifest())
     )
     execution["outcome_counts"].update(ANSWER=4, DENY=1)
-    with pytest.raises(ModelEvaluationError, match="^RECEIPT_MANIFEST_OUTCOMES$"):
+    with pytest.raises(ModelEvaluationError, match=r"^RECEIPT_MANIFEST_OUTCOMES$"):
         check_receipt_against_manifest(
             validate_evaluation_receipt(value), validate(manifest())
         )
@@ -397,7 +397,7 @@ def test_failure_cannot_explain_outcome_moved_in_a_passed_category():
     # exhaustion case's expected ERROR is reported as ANSWER.
     execution["category_results"][0].update(passed_cases=0, failed_cases=1)
     execution["outcome_counts"].update(ANSWER=3, ERROR=0)
-    with pytest.raises(ModelEvaluationError, match="^RECEIPT_MANIFEST_OUTCOMES$"):
+    with pytest.raises(ModelEvaluationError, match=r"^RECEIPT_MANIFEST_OUTCOMES$"):
         check_receipt_against_manifest(
             validate_evaluation_receipt(value), validate(manifest())
         )
