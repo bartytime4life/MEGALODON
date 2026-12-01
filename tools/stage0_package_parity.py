@@ -27,7 +27,10 @@ COMMAND_SECONDS = 45
 STATUS = {
     'schema': 'megalodon-execution-boundary-v1', 'mode': 'stage0_offline',
     'effectful_entries_denied': True, 'denial_code': 'STAGE0_OFFLINE_EFFECT_DENIED',
-    'scope': 'application_entry_fences_not_os_containment', 'acceptance_authority': False,
+    'scope': 'application_entry_fences_and_kernel_syscall_filter', 'acceptance_authority': False,
+    'os_confinement': {'mechanism': 'seccomp', 'state': 'applied', 'denies': [
+        'network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes', 'other_processes',
+        'kernel_mount_and_namespace_changes']},
 }
 
 

@@ -1,0 +1,251 @@
+"""The Stage 0 kernel confinement: a seccomp filter the process installs on itself. Every effect is tried in a child
+process, once unconfined (to show the probe sees it happen) and once confined (to show the kernel refuses it); the
+test process itself is never confined."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from megalodon import cli
+from megalodon import execution_boundary as boundary
+from megalodon import stage0_confinement as confinement
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = Path("/usr/include/x86_64-linux-gnu/asm/unistd_64.h")
+linux_x86_64 = pytest.mark.skipif(not confinement.supported(), reason="the filter is for Linux on x86-64")
+
+# Each effect, tried in a child: 'done' when it took effect, else the error it met. Run in an empty folder.
+PROBE = r'''
+import ctypes, errno, fcntl, json, os, socket, sys, threading
+sys.path.insert(0, sys.argv[1])
+work = sys.argv[2]
+from megalodon import execution_boundary as boundary
+# A thread already running before the filter: it must be held by it too.
+go, came_back, earlier_thread = threading.Event(), threading.Event(), {}
+
+def earlier():
+    go.wait(30)
+    try:
+        socket.socket(socket.AF_INET, socket.SOCK_STREAM).close()
+        earlier_thread['socket'] = 'done'
+    except OSError as exc:
+        earlier_thread['socket'] = errno.errorcode.get(exc.errno, str(exc.errno))
+    came_back.set()
+
+worker = threading.Thread(target=earlier, daemon=True)
+worker.start()
+if sys.argv[3] == 'confined':
+    boundary.select_stage0()
+    applied = boundary.confine()
+    assert applied['state'] == 'applied', applied
+os.chdir(work)
+existing = os.path.join(work, 'existing')
+libc = ctypes.CDLL(None, use_errno=True)
+
+def attempt(action):
+    try:
+        action()
+        return 'done'
+    except PermissionError:
+        return 'EPERM'
+    except RuntimeError as exc:
+        return 'thread refused' if 'thread' in str(exc) else repr(exc)
+    except OSError as exc:
+        return errno.errorcode.get(exc.errno, str(exc.errno))
+
+def raw(number, *args):
+    result = libc.syscall(number, *args)
+    return 'done' if result >= 0 else errno.errorcode.get(ctypes.get_errno(), '?')
+
+def forked():
+    pid = os.fork()
+    if pid == 0:
+        os._exit(0)
+    os.waitpid(pid, 0)
+
+def run_program():
+    import subprocess
+    subprocess.run(['/bin/true'], check=True)
+
+results = {
+    'socket_inet': attempt(lambda: socket.socket(socket.AF_INET, socket.SOCK_STREAM).close()),
+    'socket_inet6': attempt(lambda: socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).close()),
+    'socket_unix': attempt(lambda: socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close()),
+    'socketpair': attempt(lambda: [s.close() for s in socket.socketpair()]),
+    'fork': attempt(forked),
+    'run_program': attempt(run_program),
+    'thread': attempt(lambda: threading.Thread(target=lambda: None).start()),
+    'open_write': attempt(lambda: open('new-file', 'w').close()),
+    'open_append': attempt(lambda: open(existing, 'a').close()),
+    'open_read_write': attempt(lambda: os.close(os.open(existing, os.O_RDWR))),
+    'open_create_flag': attempt(lambda: os.close(os.open('created', os.O_RDONLY | os.O_CREAT, 0o600))),
+    'open_truncate_flag': attempt(lambda: os.close(os.open(existing, os.O_RDONLY | os.O_TRUNC))),
+    'creat': raw(85, b'creat-file', 0o600),
+    'rename': attempt(lambda: os.rename(os.path.join(work, 'to-rename'), 'renamed')),
+    'unlink': attempt(lambda: os.unlink(os.path.join(work, 'to-unlink'))),
+    'mkdir': attempt(lambda: os.mkdir('folder')),
+    'chmod': attempt(lambda: os.chmod(existing, 0o644)),
+    'symlink': attempt(lambda: os.symlink(existing, 'link')),
+    'truncate': attempt(lambda: os.truncate(existing, 0)),
+    'utime': attempt(lambda: os.utime(existing, (0, 0))),
+    'signal_self': attempt(lambda: os.kill(os.getpid(), 0)),
+    'x32_getpid': raw(0x40000000 | 39),
+    'console_inject': attempt(lambda: fcntl.ioctl(os.open('/dev/null', os.O_RDONLY), 0x5412, b'x')),
+    'read_file': attempt(lambda: open(existing).read()),
+    'list_folder': attempt(lambda: os.listdir(work)),
+    'console_query': attempt(lambda: fcntl.ioctl(os.open('/dev/null', os.O_RDONLY), 0x5401, bytes(64))),
+}
+go.set()
+came_back.wait(30)
+results['earlier_thread_socket'] = earlier_thread.get('socket', 'no answer')
+with open('/proc/self/status') as stream:
+    seccomp = [line.split()[1] for line in stream if line.startswith('Seccomp:')][0]
+print(json.dumps(dict(results=results, seccomp=seccomp, left=sorted(os.listdir(work)))))
+'''
+
+
+def probe(tmp_path, mode):
+    work = tmp_path / mode
+    work.mkdir()
+    for name in ("existing", "to-rename", "to-unlink"):
+        (work / name).write_text("kept\n")
+    before = (work / "existing").stat()
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", PROBE, str(ROOT), str(work), mode],
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    value = json.loads(done.stdout)
+    after = (work / "existing").stat()
+    value["existing_unchanged"] = ((work / "existing").read_text() == "kept\n" and before.st_mode == after.st_mode
+                                   and before.st_mtime_ns == after.st_mtime_ns)
+    return value
+
+
+EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix", "socketpair", "fork", "run_program", "thread",
+           "open_write", "open_append", "open_read_write", "open_create_flag", "open_truncate_flag", "creat",
+           "rename", "unlink", "mkdir", "chmod", "symlink", "truncate", "utime", "signal_self"]
+
+
+@linux_x86_64
+def test_unconfined_the_probe_sees_every_effect_happen(tmp_path):
+    value = probe(tmp_path, "unconfined")
+    assert value["seccomp"] == "0"
+    # A host without IPv6 refuses that family itself; the filter refuses it anyway (below).
+    expected = {**dict.fromkeys(EFFECTS, "done"),
+                "socket_inet6": "EAFNOSUPPORT" if value["results"]["socket_inet6"] == "EAFNOSUPPORT" else "done"}
+    assert {name: value["results"][name] for name in EFFECTS} == expected
+    # Without the filter, the kernel answers these itself: no x32 call here, and /dev/null is no terminal.
+    assert value["results"]["x32_getpid"] != "EPERM" and value["results"]["console_inject"] == "ENOTTY"
+
+
+@linux_x86_64
+def test_confined_the_kernel_refuses_every_effect_and_reads_still_work(tmp_path):
+    value = probe(tmp_path, "confined")
+    assert value["seccomp"] == "2"
+    refused = {name: value["results"][name] for name in EFFECTS}
+    assert refused == {**dict.fromkeys(EFFECTS, "EPERM"), "thread": "thread refused"}
+    assert value["results"]["x32_getpid"] == "EPERM" and value["results"]["console_inject"] == "EPERM"
+    # Reading, listing and an ordinary terminal query still reach the kernel's own answer.
+    assert value["results"]["read_file"] == value["results"]["list_folder"] == "done"
+    assert value["results"]["console_query"] == "ENOTTY"
+    assert value["left"] == ["existing", "to-rename", "to-unlink"] and value["existing_unchanged"]
+
+
+@linux_x86_64
+def test_the_command_confines_itself_and_says_so(tmp_path):
+    done = subprocess.run([sys.executable, "-B", "-m", "megalodon", "--stage0-offline", "stage0-status"],
+                          cwd=ROOT, capture_output=True, text=True, timeout=60,
+                          env={**os.environ, "PYTHONPATH": str(ROOT)})
+    assert done.returncode == 0 and done.stderr == ""
+    value = json.loads(done.stdout)
+    assert value["scope"] == "application_entry_fences_and_kernel_syscall_filter"
+    assert value["os_confinement"] == {"mechanism": "seccomp", "state": "applied",
+                                       "denies": list(confinement.DENIED_EFFECTS)}
+    assert value["mode"] == "stage0_offline" and value["acceptance_authority"] is False
+    # Anything else is still refused by the application fence first, unconfined.
+    refused = subprocess.run([sys.executable, "-B", "-m", "megalodon", "--stage0-offline", "hud"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=60, env={**os.environ, "PYTHONPATH": str(ROOT)})
+    assert (refused.returncode, refused.stdout, refused.stderr) == (2, "", boundary.DENIAL + "\n")
+
+
+@pytest.mark.skipif(not HEADER.exists(), reason="the kernel's x86-64 system call table is not installed")
+def test_every_number_is_the_kernels_own():
+    table = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define __NR_(\w+)\s+(\d+)", HEADER.read_text())}
+    ours = {**confinement.SYSCALLS, **confinement.NOT_IMPLEMENTED, "open": confinement.OPEN,
+            "openat": confinement.OPENAT, "ioctl": confinement.IOCTL}
+    assert {name: table.get(name) for name in ours} == ours
+
+
+def test_the_program_checks_the_architecture_first_and_every_jump_lands():
+    code = confinement.program()
+    assert code[0] == (confinement.LD, 0, 0, 4)
+    assert code[1][0] == confinement.JEQ and code[1][3] == confinement.AUDIT_ARCH_X86_64
+    assert code[2] == (confinement.RET, 0, 0, confinement.SECCOMP_RET_KILL_PROCESS)
+    for here, (op, true, false, _) in enumerate(code):
+        if op != confinement.RET:
+            assert here + 1 + max(true, false) < len(code)
+    assert code[-1][0] == confinement.RET and len(confinement.encode(code)) == 8 * len(code)
+
+
+@linux_x86_64
+def test_a_filter_the_kernel_does_not_report_in_force_is_failed():
+    """The kernel's own word decides: here /proc is made to say no filter is in force."""
+    script = ("import sys; sys.path.insert(0, sys.argv[1]); from megalodon import stage0_confinement as c; "
+              "c._status_line = lambda name: '0'; print(c.apply()['state'])")
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(ROOT)], capture_output=True, text=True,
+                          timeout=60)
+    assert (done.returncode, done.stdout) == (0, "failed\n")
+
+
+def test_the_write_flags_are_the_platforms():
+    assert confinement.WRITE_FLAGS == (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC if confinement.supported()
+                                       else confinement.WRITE_FLAGS)
+
+
+@pytest.fixture
+def fresh(monkeypatch):
+    """A fresh fence for in-process cases: none of them installs a filter."""
+    monkeypatch.setattr(boundary, "_stage0_selected", False)
+    monkeypatch.setattr(boundary, "_effects_entered", False)
+    monkeypatch.setattr(boundary, "_confinement", None)
+    monkeypatch.setattr(confinement, "apply", lambda: pytest.fail("a filter would confine the test process"))
+
+
+def test_confine_only_after_stage0_is_selected(fresh):
+    with pytest.raises(boundary.Stage0Denied):
+        boundary.confine(apply=lambda: pytest.fail("applied outside Stage 0"))
+    assert boundary.status()["os_confinement"] == {"mechanism": "seccomp", "state": "not_selected"}
+    assert boundary.status()["scope"] == "application_entry_fences_not_os_containment"
+
+
+def test_main_in_another_process_is_fenced_never_confined(fresh, capsys):
+    with pytest.raises(SystemExit) as result:
+        cli.main(["--stage0-offline", "stage0-status"])
+    assert result.value.code == 0
+    value = json.loads(capsys.readouterr().out)
+    assert value["os_confinement"] == {"mechanism": "seccomp", "state": "not_applied"}
+    assert value["scope"] == "application_entry_fences_not_os_containment"
+
+
+@pytest.mark.parametrize("state", ["unavailable", "failed"])
+def test_a_filter_not_in_force_is_never_reported_as_containment(fresh, capsys, state):
+    boundary.select_stage0()
+    calls = []
+    result = boundary.confine(apply=lambda: calls.append(1) or {"mechanism": "seccomp", "state": state})
+    assert result["state"] == state
+    # Once only: a second call returns what the first applied.
+    assert boundary.confine(apply=lambda: pytest.fail("applied twice"))["state"] == state and calls == [1]
+    value = boundary.status()
+    assert value["scope"] == "application_entry_fences_not_os_containment"
+    assert value["os_confinement"] == {"mechanism": "seccomp", "state": state}
+
+
+def test_elsewhere_nothing_is_installed(monkeypatch):
+    monkeypatch.setattr(confinement, "supported", lambda: False)
+    monkeypatch.setattr(confinement.ctypes, "CDLL", lambda *a, **k: pytest.fail("reached the C library"))
+    assert confinement.apply() == {"mechanism": "seccomp", "state": "unavailable"}

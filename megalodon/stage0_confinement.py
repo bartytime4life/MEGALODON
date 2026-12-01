@@ -1,0 +1,151 @@
+"""Kernel confinement for a Stage 0 process: a seccomp filter it installs on itself and cannot remove.
+
+Once applied, the kernel refuses this process, and every thread it has, the system calls that reach the network,
+run a program, start a process or thread, open a file for writing or change one, act on another process, or change
+the kernel, mounts or namespaces. Writing to descriptors already open (standard output) still works, so the status
+can be printed. Nothing can lift the filter: it holds until the process exits, and no descendant can be started.
+
+Linux on x86-64 only, where each number below is checked against the kernel's own table. Elsewhere it reports
+itself unavailable and installs nothing.
+"""
+
+import ctypes
+import errno
+import platform
+import struct
+import sys
+
+MECHANISM = 'seccomp'
+DENIED_EFFECTS = ('network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes',
+                  'other_processes', 'kernel_mount_and_namespace_changes')
+
+# x86-64 system call numbers (arch/x86/entry/syscalls/syscall_64.tbl).
+SYSCALLS = {
+    # The network, by any socket, and the ways to send on one already open.
+    'socket': 41, 'socketpair': 53, 'connect': 42, 'bind': 49, 'listen': 50, 'accept': 43, 'accept4': 288,
+    'sendto': 44, 'sendmsg': 46, 'sendmmsg': 307,
+    # Programs, processes and threads.
+    'execve': 59, 'execveat': 322, 'fork': 57, 'vfork': 58, 'clone': 56,
+    # Writing to and changing files.
+    'creat': 85, 'open_by_handle_at': 304, 'rename': 82, 'renameat': 264, 'renameat2': 316, 'unlink': 87,
+    'unlinkat': 263, 'rmdir': 84, 'mkdir': 83, 'mkdirat': 258, 'mknod': 133, 'mknodat': 259, 'link': 86,
+    'linkat': 265, 'symlink': 88, 'symlinkat': 266, 'chmod': 90, 'fchmod': 91, 'fchmodat': 268, 'fchmodat2': 452,
+    'chown': 92, 'fchown': 93, 'lchown': 94, 'fchownat': 260, 'truncate': 76, 'ftruncate': 77, 'fallocate': 285,
+    'utime': 132, 'utimes': 235, 'utimensat': 280, 'futimesat': 261, 'setxattr': 188, 'lsetxattr': 189,
+    'fsetxattr': 190, 'removexattr': 197, 'lremovexattr': 198, 'fremovexattr': 199,
+    # io_uring carries out reads, writes and connections without the calls above.
+    'io_uring_setup': 425, 'io_uring_enter': 426, 'io_uring_register': 427,
+    # Other processes.
+    'ptrace': 101, 'process_vm_writev': 311, 'process_madvise': 440, 'pidfd_getfd': 438, 'kill': 62,
+    'tkill': 200, 'tgkill': 234, 'rt_sigqueueinfo': 129, 'rt_tgsigqueueinfo': 297, 'pidfd_send_signal': 424,
+    'migrate_pages': 256, 'move_pages': 279,
+    # Mounts, namespaces, the kernel and host-wide state.
+    'mount': 165, 'umount2': 166, 'pivot_root': 155, 'chroot': 161, 'open_tree': 428, 'move_mount': 429,
+    'fsopen': 430, 'fsconfig': 431, 'fsmount': 432, 'fspick': 433, 'mount_setattr': 442, 'setns': 308,
+    'unshare': 272, 'bpf': 321, 'perf_event_open': 298, 'init_module': 175, 'finit_module': 313,
+    'delete_module': 176, 'kexec_load': 246, 'kexec_file_load': 320, 'reboot': 169, 'swapon': 167,
+    'swapoff': 168, 'quotactl': 179, 'acct': 163, 'settimeofday': 164, 'clock_settime': 227, 'adjtimex': 159,
+    'clock_adjtime': 305, 'sethostname': 170, 'setdomainname': 171, 'keyctl': 250, 'add_key': 248,
+    'request_key': 249, 'fanotify_init': 300, 'syslog': 103, 'iopl': 172, 'ioperm': 173, 'vhangup': 153,
+    'shmget': 29, 'msgget': 68, 'semget': 64, 'msgsnd': 69, 'mq_open': 240, 'mq_unlink': 241, 'mq_timedsend': 242,
+}
+# Refused as not implemented, so a C library falls back to a call this filter can judge (clone3 to clone):
+# their arguments sit in memory a filter cannot read.
+NOT_IMPLEMENTED = {'clone3': 435, 'openat2': 437}
+# Judged by an argument: the open flags, and the terminal requests that type into or control a console.
+OPEN, OPENAT, IOCTL = 2, 257, 16
+# O_WRONLY, O_RDWR, O_CREAT, O_TRUNC (Linux). An append can write only with one of the first two; read-only with
+# O_APPEND writes nothing.
+WRITE_FLAGS = 0o1 | 0o2 | 0o100 | 0o1000
+TIOCSTI, TIOCLINUX = 0x5412, 0x541C
+
+AUDIT_ARCH_X86_64 = 0xC000003E
+X32_SYSCALL_BIT = 0x40000000
+SECCOMP_RET_KILL_PROCESS, SECCOMP_RET_ERRNO, SECCOMP_RET_ALLOW = 0x80000000, 0x00050000, 0x7FFF0000
+PR_SET_NO_NEW_PRIVS, SYS_SECCOMP, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC = 38, 317, 1, 1
+# struct seccomp_data: nr at 0, arch at 4, args[i] at 16 + 8 i (the low half first, on x86-64).
+_NR, _ARCH = 0, 4
+LD, JEQ, JGE, JSET, RET = 0x20, 0x15, 0x35, 0x45, 0x06     # BPF_LD|W|ABS, BPF_JMP|JEQ/JGE/JSET|K, BPF_RET|K
+
+
+def _arg(index):
+    return 16 + 8 * index
+
+
+def program():
+    """The filter, as (code, true jump, false jump, value) instructions; jumps are resolved from labels."""
+    code = [(LD, None, None, _ARCH), (JEQ, 'arch_ok', None, AUDIT_ARCH_X86_64), ('kill',),
+            ('arch_ok',), (LD, None, None, _NR), (JGE, 'deny', None, X32_SYSCALL_BIT)]
+    code += [(JEQ, 'deny', None, number) for number in sorted(SYSCALLS.values())]
+    code += [(JEQ, 'enosys', None, number) for number in sorted(NOT_IMPLEMENTED.values())]
+    code += [(JEQ, 'open', None, OPEN), (JEQ, 'openat', None, OPENAT), (JEQ, 'ioctl', None, IOCTL), ('allow',),
+             ('open',), (LD, None, None, _arg(1)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
+             ('openat',), (LD, None, None, _arg(2)), (JSET, 'deny', None, WRITE_FLAGS), ('allow',),
+             ('ioctl',), (LD, None, None, _arg(1)), (JEQ, 'deny', None, TIOCSTI), (JEQ, 'deny', None, TIOCLINUX),
+             ('allow',), ('deny',), ('eperm',), ('enosys',), ('enosys_ret',)]
+    # Resolve: a one-element tuple is a label (or, for the return names, the return itself).
+    returns = {'kill': SECCOMP_RET_KILL_PROCESS, 'allow': SECCOMP_RET_ALLOW,
+               'eperm': SECCOMP_RET_ERRNO | errno.EPERM, 'enosys_ret': SECCOMP_RET_ERRNO | errno.ENOSYS}
+    out, labels = [], {}
+    for item in code:
+        if len(item) == 1 and item[0] in returns:
+            out.append((RET, None, None, returns[item[0]]))
+        elif len(item) == 1:
+            labels[item[0]] = len(out)
+        else:
+            out.append(item)
+    resolved = []
+    for here, (op, true, false, value) in enumerate(out):
+        jumps = []
+        for target in (true, false):
+            distance = 0 if target is None else labels[target] - here - 1
+            if not 0 <= distance <= 255:
+                raise ValueError('seccomp jump out of range')
+            jumps.append(distance)
+        resolved.append((op, jumps[0], jumps[1], value))
+    return resolved
+
+
+def encode(instructions):
+    return b''.join(struct.pack('=HBBI', op, true, false, value) for op, true, false, value in instructions)
+
+
+def supported():
+    return sys.platform == 'linux' and platform.machine() in ('x86_64', 'AMD64') and struct.calcsize('P') == 8
+
+
+def _status_line(name):
+    try:
+        with open('/proc/self/status', encoding='ascii', errors='replace') as stream:
+            for line in stream:
+                key, _, value = line.partition(':')
+                if key == name:
+                    return value.strip()
+    except OSError:
+        return None
+    return None
+
+
+def apply():
+    """Install the filter on this process and all its threads. {'mechanism', 'state'[, 'denies']}: 'applied' once
+    the kernel reports it in force, 'unavailable' where it is not supported, 'failed' where the kernel refused."""
+    if not supported():
+        return dict(mechanism=MECHANISM, state='unavailable')
+    raw = encode(program())
+    buffer = ctypes.create_string_buffer(raw, len(raw))
+
+    class Program(ctypes.Structure):
+        _fields_ = [('len', ctypes.c_ushort), ('filter', ctypes.c_void_p)]
+
+    prog = Program(len(raw) // 8, ctypes.cast(buffer, ctypes.c_void_p))
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl.restype = ctypes.c_int
+    libc.syscall.restype = ctypes.c_long
+    if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
+        return dict(mechanism=MECHANISM, state='failed')
+    # TSYNC: every thread of the process, or none (a thread that cannot be synchronized is named instead of 0).
+    if libc.syscall(SYS_SECCOMP, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, ctypes.byref(prog)) != 0:
+        return dict(mechanism=MECHANISM, state='failed')
+    if _status_line('Seccomp') != '2' or _status_line('NoNewPrivs') != '1':
+        return dict(mechanism=MECHANISM, state='failed')
+    return dict(mechanism=MECHANISM, state='applied', denies=list(DENIED_EFFECTS))

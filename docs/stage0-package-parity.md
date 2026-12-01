@@ -35,7 +35,10 @@ database-connection and filesystem-write events, plus Python thread starts.
 Both the CLI captures and child output streams are byte-bounded, and each command
 has a deadline; failure kills the
 disposable process group. These are Python-level regression guards, not an OS
-sandbox or protection from arbitrary native code. Import-time setup, package
+sandbox or protection from arbitrary native code. The status child additionally
+runs under the kernel filter the Stage 0 command installs on itself, and both
+lanes must report it `applied`
+([kernel confinement](offline-analysis.md#kernel-confinement-of-the-stage-0-command)). Import-time setup, package
 building, temporary venv installation and evidence-output writes are outside
 the invocation guard.
 

@@ -34,7 +34,8 @@ def inputs():
     }
     boundary = {'schema': 'megalodon-execution-boundary-v1', 'mode': 'stage0_offline',
                 'effectful_entries_denied': True, 'denial_code': 'STAGE0_OFFLINE_EFFECT_DENIED',
-                'scope': 'application_entry_fences_not_os_containment', 'acceptance_authority': False}
+                'scope': 'application_entry_fences_and_kernel_syscall_filter', 'acceptance_authority': False,
+                'os_confinement': dict(receipt.CONFINEMENT)}
     root = ElementTree.Element('testsuites')
     suite = ElementTree.SubElement(root, 'testsuite')
     for cls, name in sorted(receipt.REQUIRED_CASES):
@@ -56,8 +57,9 @@ class Stage0CIReceiptTests(unittest.TestCase):
     def test_valid_receipt_is_deterministic_and_grants_no_authority(self):
         value = self.build()
         self.assertEqual(value, self.build())
-        self.assertEqual(value['junit_testcases']['passed'], 11)
+        self.assertEqual(value['junit_testcases']['passed'], len(receipt.REQUIRED_CASES))
         self.assertEqual(value['binding_state'], 'UNBOUND')
+        self.assertEqual(value['os_confinement'], 'seccomp_applied')
         self.assertTrue(all(v is False for v in value['authority'].values()))
         self.assertIsNone(value['tripwire_counts'])
         self.assertEqual(value['source_package_parity'], 'NOT_RUN')
@@ -86,7 +88,11 @@ class Stage0CIReceiptTests(unittest.TestCase):
 
     def test_wrong_boundary_or_missing_holds_are_refused(self):
         for key, invalid in (('mode', 'installed_runtime'), ('acceptance_authority', 0),
-                             ('effectful_entries_denied', 1), ('denial_code', 'OTHER')):
+                             ('effectful_entries_denied', 1), ('denial_code', 'OTHER'),
+                             ('scope', 'application_entry_fences_not_os_containment'),
+                             ('os_confinement', {'mechanism': 'seccomp', 'state': 'not_applied'}),
+                             ('os_confinement', {**receipt.CONFINEMENT, 'state': 'failed'}),
+                             ('os_confinement', {**receipt.CONFINEMENT, 'denies': ['network']})):
             damaged = {**self.boundary, key: invalid}
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.build(boundary_raw=encode(damaged))

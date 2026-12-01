@@ -589,6 +589,57 @@ reset API. Selecting the mode after a guarded installed workflow has already
 been entered refuses and leaves admission unavailable; it does not stop or
 certify existing activity. Always use a fresh process.
 
+### Kernel confinement of the Stage 0 command
+
+On Linux on x86-64, the `megalodon` command (and `python -m megalodon`) then
+confines its own process before it prints the status. It installs a seccomp
+filter on itself and on every thread it already has. The filter cannot be lifted:
+it holds until the process exits. From then on the kernel refuses the process:
+
+- **network:** any socket or socket pair, of any family, including local
+  (Unix) ones, and connecting, binding, listening, accepting or the `send`
+  calls on one already open;
+- **programs, processes and threads:** running a program, forking, or
+  starting a thread, so no descendant process can ever exist;
+- **files:** opening a file to write, create or truncate it, and renaming,
+  removing, linking, changing permissions, owners, times or extended
+  attributes, truncating or allocating space;
+- **other processes:** signals (including to itself), tracing, writing their
+  memory, taking their descriptors and moving their pages;
+- **the kernel and host-wide state:** mounts, namespaces, modules, BPF,
+  performance counters, the clock, the host name, reboot, swap, keys,
+  shared-memory and message-queue objects, and io_uring, which could
+  otherwise carry out reads, writes and connections the filter cannot see.
+
+Reading files and writing to the descriptors already open (the status on
+standard output) still work. Typing into a terminal (`TIOCSTI`, `TIOCLINUX`) is
+refused; other terminal requests are not. A system call made in another
+architecture's convention ends the process, and an x32 call is refused.
+
+The status says what holds: `os_confinement` is `applied` (with the list of
+what it denies), and `scope` becomes
+`application_entry_fences_and_kernel_syscall_filter`. The state is set from
+the kernel's own report (`Seccomp: 2` and `NoNewPrivs: 1` in
+`/proc/self/status`), not from the install call alone. Elsewhere (another
+architecture or operating system) it is `unavailable` and nothing is installed;
+where the kernel refuses the filter it is `failed`. In both cases `scope` stays
+`application_entry_fences_not_os_containment`. Code that calls `cli.main`
+inside another process is fenced but never confined (`not_applied`), so the
+filter cannot reach a process that did not ask for Stage 0.
+
+The filter starts after trusted imports and the application fence's checks.
+Work done before it, such as interpreter start-up, imports and their bytecode
+caches, is outside it. It does not make descriptors already open read-only: a
+descriptor inherited for writing can still be written. It confines this one
+process, and a plain write to an inherited socket is a write like any other. It
+does not isolate the host from other processes, and it is not an acceptance of
+Stage 0.
+
+`tests/test_stage0_confinement.py` tries every effect in a child process twice:
+unconfined, to show the probe sees it take effect, and confined, to show the
+kernel refuses it. That includes a thread started before the filter. The system
+call numbers are checked against the kernel's own table where it is installed.
+
 Selection and check-and-mark admission share one lock created at trusted module
 import. If admission wins, late selection refuses; if selection wins, admission
 refuses. Effectful work runs outside that lock. Status fields derive from one
@@ -645,17 +696,19 @@ This is a **partial #750 implementation**, not a universal no-effect claim.
 Trusted Python startup/imports, interpreter caches, ordinary developer/test
 setup, and test-output files are outside the invocation tripwires. The latch is
 trusted in-process code, not protection against arbitrary Python mutation,
-module reload, a compromised interpreter or native bypass. It is not an OS
-network/filesystem sandbox and does not retrofit all standalone tools, public
-APIs or helper scripts. The status projection has no acceptance authority and
+module reload, a compromised interpreter or native bypass. Apart from the
+kernel filter the `megalodon` Stage 0 command applies to itself (above), it is
+not an OS network/filesystem sandbox and does not retrofit all standalone tools,
+public APIs or helper scripts. The status projection has no acceptance authority and
 does not assert a fixture test pass or measured zero counters.
 
 `tests/test_stage0_boundary.py` exercises effect tripwires for these named
 entries. The exact-head Qwen workflow includes the serialization and installer
 regressions and retains their JUnit report with the in-memory status projection.
 `stage0-ci-receipt.json` records the workflow-supplied commit/tree, SHA-256 hashes
-of the binding/readiness/status/JUnit inputs, observed test-case totals and eleven
-required passing regression cases. Invalid inputs, missing required cases or
+of the binding/readiness/status/JUnit inputs, observed test-case totals and thirteen
+required passing regression cases, two of them the kernel-confinement tests. It
+requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
 reported failures cannot produce a success receipt. This is a CI evidence
 summary, not an independent attestation of its inputs. It does not infer zero
 tripwire counts from green tests: aggregate counters remain `null`, package
