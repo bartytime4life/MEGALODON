@@ -242,9 +242,9 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043"]` in
-`pyproject.toml`: pyflakes findings (unused imports/variables,
-redefinitions, shadowed imports) plus two flake8-bugbear rules and three
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009"]`
+in `pyproject.toml`: pyflakes findings (unused imports/variables,
+redefinitions, shadowed imports) plus two flake8-bugbear rules and four
 ruff-specific rules, not pycodestyle/style rules, since the existing
 source uses a deliberately dense, semicolon/inline-colon style that style
 rules would flag wholesale without indicating a defect.
@@ -459,6 +459,29 @@ is the one its author intended. This is the same annotation-only shape as
 RUF012 and RUF059: nothing here was a latent bug, and the fix exists to
 keep the rule useful for catching a real ambiguous pattern introduced
 later.
+
+RUF009 (function-call-in-dataclass-default-argument, ruff-specific) is
+the dataclass-field counterpart of the B008 default-argument risk
+surveyed and rejected earlier in this section: calling a constructor
+directly as a dataclass field's default (`field: T = T()`, instead of
+`field(default_factory=T)`) evaluates that call exactly once, at
+class-definition time, so every instance that does not override the
+field shares the identical constructed object — the dataclass-field
+analog of the classic "mutable default argument" bug, and of RUF012's
+class-attribute version of the same risk. This found exactly one site,
+`Policy.campaign` in `megalodon/response_engine.py`
+(`campaign: campaigns.Settings = campaigns.Settings()`). It was already
+safe in practice: `campaign.Settings` is itself `@dataclass(frozen=True)`
+with only `bool`, `int`, and `tuple` fields, so every `Policy` instance
+sharing the identical constructed `Settings()` object is behaviorally
+indistinguishable from each getting its own — nothing can mutate it in
+place, and nothing reassigns it on a frozen instance. The fix switches it
+to `field(default_factory=campaigns.Settings)` anyway: the idiomatic,
+zero-risk form every other mutable-shaped default in the same class
+(`sources`, `source_minutes`) already uses, which gives each instance its
+own object and closes the class of risk the B008 writeup noted does not
+apply here only because nothing happened to call a constructor this way
+yet.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency
