@@ -179,7 +179,7 @@ def test_unstable_or_failed_read_refuses_and_closes_descriptor(change, tmp_path,
         guard.setattr(os, "fstat", changed)
         if change == "read_error":
             guard.setattr(os, "read", failed_read)
-        with pytest.raises(evaluation_input.ModelEvaluationError, match="^RECEIPT_READ$"):
+        with pytest.raises(evaluation_input.ModelEvaluationError, match=r"^RECEIPT_READ$"):
             evaluation_input.read_receipt_file(path)
     assert len(descriptors) == 1
     with pytest.raises(OSError):
@@ -187,5 +187,5 @@ def test_unstable_or_failed_read_refuses_and_closes_descriptor(change, tmp_path,
 
 
 def test_embedded_nul_path_is_a_fixed_refusal():
-    with pytest.raises(evaluation_input.ModelEvaluationError, match="^RECEIPT_READ$"):
+    with pytest.raises(evaluation_input.ModelEvaluationError, match=r"^RECEIPT_READ$"):
         evaluation_input.read_receipt_file(Path("private\x00path"))

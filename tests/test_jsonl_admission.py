@@ -41,7 +41,7 @@ def test_invalid_records_fail_before_event_construction(text, monkeypatch):
     # Domain constructor is never reached for these lexical/schema failures.
     monkeypatch.setattr(PacketEvent, 'from_mapping',
                         lambda *_: pytest.fail('invalid input reached domain constructor'))
-    with pytest.raises(CaptureError, match='^invalid JSONL event at line 3$') as caught:
+    with pytest.raises(CaptureError, match=r'^invalid JSONL event at line 3$') as caught:
         list(iter_jsonl(StringIO('# comment\n\n' + text + '\n')))
     assert caught.value.__suppress_context__
     assert 'PRIVATE_MARKER' not in str(caught.value)
@@ -103,7 +103,7 @@ def test_file_byte_boundaries_preserve_utf8_and_line_endings(
 
 
 def test_literal_surrogate_normalizes_to_capture_error():
-    with pytest.raises(CaptureError, match='^invalid JSONL event at line 1$'):
+    with pytest.raises(CaptureError, match=r'^invalid JSONL event at line 1$'):
         list(iter_jsonl(StringIO('\ud800')))
 
 
@@ -112,7 +112,7 @@ def test_oversized_numeric_strings_normalize_to_capture_error(field):
     hostile = dict(EVENT, **{field: '9' * 5000})
     events = iter_jsonl(StringIO(json.dumps(EVENT) + '\n' + json.dumps(hostile) + '\n'))
     assert next(events).src_ip == EVENT['src_ip']
-    with pytest.raises(CaptureError, match='^invalid JSONL event at line 2$') as caught:
+    with pytest.raises(CaptureError, match=r'^invalid JSONL event at line 2$') as caught:
         next(events)
     assert caught.value.__suppress_context__
     assert list(events) == []
@@ -122,7 +122,7 @@ def test_decode_failure_normalizes_to_capture_error():
     class BrokenUtf8:
         def readline(self, *_):
             raise UnicodeDecodeError('utf-8', b'\xff', 0, 1, 'invalid start byte')
-    with pytest.raises(CaptureError, match='^invalid JSONL event at line 1$'):
+    with pytest.raises(CaptureError, match=r'^invalid JSONL event at line 1$'):
         list(iter_jsonl(BrokenUtf8()))
 
 
@@ -130,6 +130,6 @@ def test_valid_prefix_is_yielded_but_invalid_record_and_suffix_are_not():
     stream = StringIO(json.dumps(EVENT) + '\n' + record('"src_ip":"203.0.113.9"') + '\n' + json.dumps(EVENT))
     events = iter_jsonl(stream)
     assert next(events).src_ip == EVENT['src_ip']
-    with pytest.raises(CaptureError, match='^invalid JSONL event at line 2$'):
+    with pytest.raises(CaptureError, match=r'^invalid JSONL event at line 2$'):
         next(events)
     assert list(events) == []

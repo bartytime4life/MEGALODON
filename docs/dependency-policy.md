@@ -242,12 +242,12 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
-select = ["F", "B905", "B904", "RUF012", "RUF059"]` in `pyproject.toml`:
-pyflakes findings (unused imports/variables, redefinitions, shadowed
-imports) plus two flake8-bugbear rules and two ruff-specific rules, not
-pycodestyle/style rules, since the existing source uses a deliberately
-dense, semicolon/inline-colon style that style rules would flag wholesale
-without indicating a defect.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043"]` in
+`pyproject.toml`: pyflakes findings (unused imports/variables,
+redefinitions, shadowed imports) plus two flake8-bugbear rules and three
+ruff-specific rules, not pycodestyle/style rules, since the existing
+source uses a deliberately dense, semicolon/inline-colon style that style
+rules would flag wholesale without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -433,6 +433,32 @@ accounting (two sites the first autofix pass missed, because an earlier
 binding of the same name was dead on arrival once a later binding in the
 same scope was renamed, were caught by re-running the rule to a fixed
 point and fixed by hand).
+
+RUF043 (pytest-raises-ambiguous-pattern, ruff-specific) flags a
+`pytest.raises(..., match="...")` pattern that is not written as a raw
+string or passed through `re.escape()`, because `match=` is always matched
+as a regular expression, never as a literal string — a plain string
+containing regex metacharacters is ambiguous about whether the author
+knew that, and a wrong guess there can leave a test silently checking the
+wrong thing (or nothing at all) without ever failing loudly. This pass
+found 316 sites across 50 test files (no production file uses
+`pytest.raises`), and every pattern was checked, not just counted: the
+overwhelming majority are `^EXACT_ERROR_CODE$` anchors over plain
+identifier-shaped text (letters, digits, underscores, colons) that
+contains no regex metacharacters besides the anchors themselves, so
+interpreting them as regex or as literal text produces an identical
+match; one family of sites (`storage.py`'s `DASHBOARD_STORE:(...)` checks)
+uses a genuine `(A|B)` alternation, deliberately matching either of two
+acceptable messages. No pattern contains a backslash or is built as an
+f-string, so turning every one into a raw string — the rule's own
+suggested fix, applied by locating each exact span from `ruff`'s own
+JSON output and inserting the `r` prefix mechanically rather than
+hand-editing 316 call sites — changes no runtime behavior: it only makes
+explicit, for every site, that the regex interpretation already in effect
+is the one its author intended. This is the same annotation-only shape as
+RUF012 and RUF059: nothing here was a latent bug, and the fix exists to
+keep the rule useful for catching a real ambiguous pattern introduced
+later.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency

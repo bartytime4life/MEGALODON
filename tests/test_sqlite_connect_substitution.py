@@ -82,7 +82,7 @@ def test_store_refuses_a_file_substituted_while_sqlite_resolves_the_anchor(
     before = _digest(other / "private" / "audit.db")
     calls = _substitute_during_connect(monkeypatch, admitted, other, database)
 
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$"):
         Store(database, create=False)
     assert calls
     assert _digest(other / "private" / "audit.db") == before
@@ -102,7 +102,7 @@ def test_receipt_store_refuses_a_file_substituted_while_sqlite_resolves_the_anch
     before = _digest(other / "private" / "receipts.db")
     calls = _substitute_during_connect(monkeypatch, admitted, other, database)
 
-    with pytest.raises(StorageSchemaError, match="^AI_RECEIPT:DATABASE_CHANGED$"):
+    with pytest.raises(StorageSchemaError, match=r"^AI_RECEIPT:DATABASE_CHANGED$"):
         ReceiptStore(database)
     assert calls
     assert _digest(other / "private" / "receipts.db") == before
@@ -138,7 +138,7 @@ def test_evidence_segment_writer_refuses_a_substituted_segment(tmp_path, monkeyp
         before = _digest(replacement / segment.name)
         calls = _substitute_during_connect(monkeypatch, segment.parent, replacement, segment)
 
-        with pytest.raises(StorageSchemaError, match="^EVIDENCE:DATABASE_CHANGED$"):
+        with pytest.raises(StorageSchemaError, match=r"^EVIDENCE:DATABASE_CHANGED$"):
             with manager._db(entry, write=True):
                 pass
         assert calls
@@ -207,7 +207,7 @@ def test_verified_connect_refuses_same_directory_swap_with_reused_descriptor(
     monkeypatch.setattr(sqlite3, "connect", substituted_connect)
     monkeypatch.setattr(storage, "_open_regular_file_identities", identities)
     try:
-        with pytest.raises(StorageSchemaError, match="^PROBE:DATABASE_CHANGED$"):
+        with pytest.raises(StorageSchemaError, match=r"^PROBE:DATABASE_CHANGED$"):
             connection = storage._connect_verified_sqlite(
                 f"{anchor.as_uri()}?mode=rw", database, descriptor, directory, "PROBE"
             )
@@ -243,7 +243,7 @@ def test_writer_descriptor_inventory_uses_available_alias(
             assert store.summary()["actions"] == 0
     else:
         with pytest.raises(
-            StorageSchemaError, match="^STORAGE_PATH:DESCRIPTOR_PATH_UNAVAILABLE$"
+            StorageSchemaError, match=r"^STORAGE_PATH:DESCRIPTOR_PATH_UNAVAILABLE$"
         ):
             Store(database)
 
@@ -275,7 +275,7 @@ def test_store_classifies_an_ancestor_removed_while_sqlite_resolves_the_anchor(
             held.rename(admitted)
 
     monkeypatch.setattr(sqlite3, "connect", connect)
-    with pytest.raises(StorageSchemaError, match="^STORAGE_PATH:DATABASE_CHANGED$") as raised:
+    with pytest.raises(StorageSchemaError, match=r"^STORAGE_PATH:DATABASE_CHANGED$") as raised:
         Store(database, create=False)
     assert calls
     assert isinstance(raised.value.__cause__, sqlite3.OperationalError)
@@ -305,7 +305,7 @@ def test_verified_connect_classifies_an_open_failure_without_a_change(
 
     monkeypatch.setattr(sqlite3, "connect", refuse)
     try:
-        with pytest.raises(StorageSchemaError, match="^PROBE:OPEN_FAILED$") as raised:
+        with pytest.raises(StorageSchemaError, match=r"^PROBE:OPEN_FAILED$") as raised:
             storage._connect_verified_sqlite(
                 f"{anchor.as_uri()}?mode=rw", database, descriptor, directory, "PROBE"
             )

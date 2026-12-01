@@ -167,7 +167,7 @@ def test_integration_budget_failure_never_serves_a_partial_map(http_dashboard, m
 
 @pytest.mark.parametrize("transport", [[], {}, set(), True, None, 1, "TCP", "unknown"])
 def test_direct_reference_transport_types_fail_with_fixed_error(transport):
-    with pytest.raises(ReferenceLookupError, match="^invalid reference lookup$"):
+    with pytest.raises(ReferenceLookupError, match=r"^invalid reference lookup$"):
         ReferenceLibrary(failure="unavailable").lookup_port(transport, 443)
 
 

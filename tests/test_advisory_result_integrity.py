@@ -75,7 +75,7 @@ def test_python_and_contract_reject_control_spoofing_but_keep_language_and_emoji
         text = 'claim' + char + 'counterclaim'
         assert not qwen.bounded_advisory_text(text), repr(char)
         assert not text_validator.is_valid(text), repr(char)
-        with pytest.raises(ValueError, match='^dashboard advisory receipt is invalid$'):
+        with pytest.raises(ValueError, match=r'^dashboard advisory receipt is invalid$'):
             advisory_receipt_snapshot(_result(summary=text))
         with pytest.raises(ValueError):
             advisory_receipt_snapshot(_result(limitations=(text,)))
@@ -120,7 +120,7 @@ def test_result_validation_owns_accounting_without_invoking_input_methods(monkey
                 _result(provider_request_performed=False),
                 _result(output_bytes=1), _result(summary='🙂', output_bytes=3),
                 _result(prompt_bytes=True), _result(output_bytes=True)]:
-        with pytest.raises(ValueError, match='^Qwen advisory result is invalid$'):
+        with pytest.raises(ValueError, match=r'^Qwen advisory result is invalid$'):
             qwen.validated_qwen_result(bad)
 
 

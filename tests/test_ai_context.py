@@ -97,14 +97,14 @@ def test_bundled_reference_identity_is_preserved_exactly(reference):
 def test_source_specific_reference_grammar_stays_closed(source, edition, identifier):
     value = request()
     value["references"] = [{"source": source, "edition": edition, "id": identifier}]
-    with pytest.raises(ContextError, match="^INVALID_IDENTIFIER$"):
+    with pytest.raises(ContextError, match=r"^INVALID_IDENTIFIER$"):
         build_context(value)
 
 
 def test_kev_source_identity_is_not_rewritten_to_an_invented_alias():
     value = request()
     value["references"] = [{"source": "cisa-kev", "edition": "2026.10.01", "id": "CVE-2004-1464"}]
-    with pytest.raises(ContextError, match="^UNSUPPORTED_VALUE$"):
+    with pytest.raises(ContextError, match=r"^UNSUPPORTED_VALUE$"):
         build_context(value)
 
 
@@ -118,7 +118,7 @@ def test_flow_findings_field_is_refused_even_when_empty(sensor, findings):
     del row["missing"]["findings"]
     row["findings"] = findings
     value["records"] = [row]
-    with pytest.raises(ContextError, match="^UNSUPPORTED_FINDING$"):
+    with pytest.raises(ContextError, match=r"^UNSUPPORTED_FINDING$"):
         build_context(value)
 
 
@@ -296,7 +296,7 @@ def test_prohibited_fields_are_refused_not_redacted_or_forwarded(field, location
     target = {"root": value, "record": value["records"][0], "source": value["sources"][0],
               "coverage": value["coverage"], "reference": value["references"][0], "comparison": value["comparison"]}[location]
     target[field] = "synthetic-prohibited-content"
-    with pytest.raises(ContextError, match="^INVALID_FIELDS$") as error:
+    with pytest.raises(ContextError, match=r"^INVALID_FIELDS$") as error:
         build_context(value)
     assert "synthetic-prohibited-content" not in str(error.value)
 
@@ -327,7 +327,7 @@ def test_incomplete_incompatible_or_expired_comparisons_cannot_claim_a_delta(mut
 def test_omitted_fields_require_explicit_closed_missing_reason(field):
     value = request()
     del value["records"][0][field]
-    with pytest.raises(ContextError, match="^INVALID_FIELDS$"):
+    with pytest.raises(ContextError, match=r"^INVALID_FIELDS$"):
         build_context(value)
     value["records"][0]["missing"][field] = "not_collected"
     if field == "protocol":
@@ -345,7 +345,7 @@ def test_unknown_transport_cannot_claim_flags_or_ports_are_not_applicable(protoc
     for field in ("src_port", "dst_port", "tcp_flags"):
         del row[field]
         row["missing"][field] = "not_applicable"
-    with pytest.raises(ContextError, match="^INVALID_MISSINGNESS$"):
+    with pytest.raises(ContextError, match=r"^INVALID_MISSINGNESS$"):
         build_context(value)
     row["protocol"] = "ICMP"
     assert build_context(value)["groups"][0]["missing"]["tcp_flags"] == ["not_applicable"]
@@ -357,11 +357,11 @@ def test_counter_boundaries_do_not_round_and_expiry_is_rechecked_at_supplied_tim
     value["comparison"]["previous"][0]["count"] = 0
     assert build_context(value)["comparison"]["groups"][0]["delta"] == MAX_COUNT
     value["comparison"]["current"][0]["count"] += 1
-    with pytest.raises(ContextError, match="^INVALID_INTEGER$"):
+    with pytest.raises(ContextError, match=r"^INVALID_INTEGER$"):
         build_context(value)
     value = request()
     value["as_of"] = value["sources"][0]["expires_at"]
-    with pytest.raises(ContextError, match="^SOURCE_EXPIRED$"):
+    with pytest.raises(ContextError, match=r"^SOURCE_EXPIRED$"):
         build_context(value)
 
 
@@ -369,23 +369,23 @@ def test_counter_boundaries_do_not_round_and_expiry_is_rechecked_at_supplied_tim
 def test_patterns_and_external_alerts_cannot_be_recast_as_deterministic_findings(rule):
     value = request()
     value["records"][0]["findings"] = [{"id": 1, "rule": rule}]
-    with pytest.raises(ContextError, match="^UNSUPPORTED_VALUE$"):
+    with pytest.raises(ContextError, match=r"^UNSUPPORTED_VALUE$"):
         build_context(value)
 
 
 def test_finding_unknown_fields_duplicates_and_unused_dependencies_are_refused():
     value = request()
     value["records"][0]["findings"] = [{"id": 1, "rule": "SYN_FLOOD", "command": "synthetic"}]
-    with pytest.raises(ContextError, match="^INVALID_FIELDS$"):
+    with pytest.raises(ContextError, match=r"^INVALID_FIELDS$"):
         build_context(value)
     del value["records"][0]["findings"][0]["command"]
     value["records"].append(record(2))
     value["records"][1]["findings"] = deepcopy(value["records"][0]["findings"])
-    with pytest.raises(ContextError, match="^DUPLICATE_REFERENCE$"):
+    with pytest.raises(ContextError, match=r"^DUPLICATE_REFERENCE$"):
         build_context(value)
     value = request()
     value["sources"].append(source(FLOWS, "flows"))
-    with pytest.raises(ContextError, match="^UNUSED_SOURCE$"):
+    with pytest.raises(ContextError, match=r"^UNUSED_SOURCE$"):
         build_context(value)
 
 
@@ -393,7 +393,7 @@ def test_finding_unknown_fields_duplicates_and_unused_dependencies_are_refused()
 def test_duplicates_fail_instead_of_double_counting(where):
     value = request()
     value[where].append(deepcopy(value[where][0]))
-    with pytest.raises(ContextError, match="^DUPLICATE_"):
+    with pytest.raises(ContextError, match=r"^DUPLICATE_"):
         build_context(value)
 
 
@@ -402,13 +402,13 @@ def test_maximum_selection_is_bounded_without_silent_truncation():
     value["records"] = [record(i + 1) for i in range(MAX_RECORDS)]
     assert build_context(value)["groups"][0]["record_count"] == MAX_RECORDS
     value["records"].append(record(25))
-    with pytest.raises(ContextError, match="^INVALID_LIST$"):
+    with pytest.raises(ContextError, match=r"^INVALID_LIST$"):
         build_context(value)
     value["records"].pop()
     # Different ports grow the canonical projection; no fields disappear to fit.
     for i, row in enumerate(value["records"]):
         row.update(src_port=i, dst_port=i + 1)
-    with pytest.raises(ContextError, match="^CONTEXT_TOO_LARGE$"):
+    with pytest.raises(ContextError, match=r"^CONTEXT_TOO_LARGE$"):
         build_context(value)
 
 
@@ -423,12 +423,12 @@ def test_malformed_values_are_rejected_before_serialization(bad):
 def test_cycles_and_custom_types_cannot_run_hooks_or_exhaust_recursion():
     value = request()
     value["records"] = [value]
-    with pytest.raises(ContextError, match="^INPUT_TOO_LARGE$"):
+    with pytest.raises(ContextError, match=r"^INPUT_TOO_LARGE$"):
         build_context(value)
     class Hostile(dict):
         def items(self):
             raise AssertionError("must not run custom hooks")
-    with pytest.raises(ContextError, match="^INVALID_TYPE$"):
+    with pytest.raises(ContextError, match=r"^INVALID_TYPE$"):
         build_context(Hostile(request()))
 
 
@@ -471,6 +471,6 @@ def test_builder_has_no_io_or_runtime_imports(monkeypatch):
             patch.setattr(module, name, forbidden)
         packet = build_context(value)
         value["records"][0]["command"] = "synthetic"
-        with pytest.raises(ContextError, match="^INVALID_FIELDS$"):
+        with pytest.raises(ContextError, match=r"^INVALID_FIELDS$"):
             build_context(value)
     assert packet["comparison"]["groups"][0]["delta"] == 3

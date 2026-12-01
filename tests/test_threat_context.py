@@ -140,26 +140,26 @@ def test_fixed_decode_failures_expose_no_path(tmp_path, raw, code):
 
 def test_digest_depth_object_count_and_duplicate_identity_fail_closed(tmp_path, monkeypatch):
     path, digest = _write(tmp_path / "context.json")
-    with pytest.raises(threat_context.ThreatContextError, match="DIGEST$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"DIGEST$"):
         threat_context.read_completed_bundle(path, "sha256:" + "0" * 64)
 
     nested = "{}"
     for _ in range(threat_context.MAX_NESTING_DEPTH + 1):
         nested = '{"x":' + nested + "}"
     path, digest = _write(tmp_path / "deep.json", raw=nested.encode())
-    with pytest.raises(threat_context.ThreatContextError, match="DEPTH$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"DEPTH$"):
         threat_context.read_completed_bundle(path, digest)
 
     monkeypatch.setattr(threat_context, "MAX_OBJECTS", 2)
     path, digest = _write(tmp_path / "many.json")
-    with pytest.raises(threat_context.ThreatContextError, match="OBJECT_LIMIT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"OBJECT_LIMIT$"):
         threat_context.read_completed_bundle(path, digest)
 
     monkeypatch.setattr(threat_context, "MAX_OBJECTS", 4_096)
     duplicate = _bundle()
     duplicate["objects"].append(dict(duplicate["objects"][0]))
     path, digest = _write(tmp_path / "duplicate.json", duplicate)
-    with pytest.raises(threat_context.ThreatContextError, match="DUPLICATE_OBJECT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"DUPLICATE_OBJECT$"):
         threat_context.read_completed_bundle(path, digest)
 
 
@@ -188,34 +188,34 @@ def test_schema_and_marking_references_are_closed(tmp_path):
 
 def test_file_policy_rejects_relative_public_linked_symlink_and_fifo(tmp_path):
     path, digest = _write(tmp_path / "context.json")
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_PATH$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_PATH$"):
         threat_context.read_completed_bundle("context.json", digest)
 
     path.chmod(0o644)
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_MODE$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_MODE$"):
         threat_context.read_completed_bundle(path, digest)
 
     target, digest = _write(tmp_path / "target.json")
     link = tmp_path / "link.json"
     link.symlink_to(target)
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_SYMLINK$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_SYMLINK$"):
         threat_context.read_completed_bundle(link, digest)
 
     linked = tmp_path / "linked.json"
     os.link(target, linked)
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_LINK$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_LINK$"):
         threat_context.read_completed_bundle(target, digest)
 
     fifo = tmp_path / "context.fifo"
     os.mkfifo(fifo, 0o600)
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_TYPE$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_TYPE$"):
         threat_context.read_completed_bundle(fifo, digest)
 
 
 def test_owner_change_deadline_and_output_limit_refuse_before_success(tmp_path, monkeypatch):
     path, digest = _write(tmp_path / "context.json")
     monkeypatch.setattr(threat_context.os, "geteuid", lambda: os.stat(path).st_uid + 1)
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_OWNER$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_OWNER$"):
         threat_context.read_completed_bundle(path, digest)
 
     monkeypatch.setattr(threat_context.os, "geteuid", lambda: os.stat(path).st_uid)
@@ -227,18 +227,18 @@ def test_owner_change_deadline_and_output_limit_refuse_before_success(tmp_path, 
             threat_context.ThreatContextError("SOURCE_CHANGED")
         ),
     )
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_CHANGED$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_CHANGED$"):
         threat_context.read_completed_bundle(path, digest)
     monkeypatch.setattr(threat_context, "_verify_identities", original)
 
     clock = iter((0.0, 0.0, 16.0))
     monkeypatch.setattr(threat_context.time, "monotonic", lambda: next(clock, 16.0))
-    with pytest.raises(threat_context.ThreatContextError, match="TIME_LIMIT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"TIME_LIMIT$"):
         threat_context.read_completed_bundle(path, digest)
 
     monkeypatch.setattr(threat_context.time, "monotonic", lambda: 0.0)
     monkeypatch.setattr(threat_context, "MAX_NORMALIZED_BYTES", 1)
-    with pytest.raises(threat_context.ThreatContextError, match="OUTPUT_LIMIT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"OUTPUT_LIMIT$"):
         threat_context.read_completed_bundle(path, digest)
 
 
@@ -259,7 +259,7 @@ def test_unrelated_entry_beside_the_path_is_not_a_source_change(tmp_path, monkey
     threat_context.read_completed_bundle(path, digest)
     # An ancestor's mode is still part of its identity.
     monkeypatch.setattr(threat_context.os, "read", read_with_ancestor_change(lambda: private.chmod(0o750)))
-    with pytest.raises(threat_context.ThreatContextError, match="SOURCE_CHANGED$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"SOURCE_CHANGED$"):
         threat_context.read_completed_bundle(path, digest)
 
 
@@ -300,7 +300,7 @@ def test_surrogate_control_and_format_code_points_are_refused_as_text(tmp_path, 
     }[field]
     assert text.count(marker) == 1
     path, digest = _write(tmp_path / "context.json", raw=text.replace(marker, replacement).encode())
-    with pytest.raises(threat_context.ThreatContextError, match="TEXT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"TEXT$"):
         threat_context.read_completed_bundle(path, digest)
 
 
@@ -319,7 +319,7 @@ def test_normalized_output_is_measured_as_utf8_not_ascii_escapes(tmp_path, monke
     _, receipt = threat_context.read_completed_bundle(path, digest)
     assert receipt["normalized_context_bytes"] == expected
     monkeypatch.setattr(threat_context, "MAX_NORMALIZED_BYTES", expected - 1)
-    with pytest.raises(threat_context.ThreatContextError, match="OUTPUT_LIMIT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"OUTPUT_LIMIT$"):
         threat_context.read_completed_bundle(path, digest)
 
 
@@ -345,7 +345,7 @@ def test_json_structural_token_cap_refuses_before_parsing(tmp_path, monkeypatch)
 
     monkeypatch.setattr(threat_context, "MAX_JSON_TOKENS", tokens - 1)
     monkeypatch.setattr(threat_context.json, "loads", parse_forbidden)
-    with pytest.raises(threat_context.ThreatContextError, match="TOKEN_LIMIT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"TOKEN_LIMIT$"):
         threat_context.read_completed_bundle(path, digest)
 
 
@@ -354,7 +354,7 @@ def test_structural_scan_consults_the_deadline_while_scanning(monkeypatch):
     # The first check sees time left; a later in-scan check sees it expired.
     clock = iter((0.0,))
     monkeypatch.setattr(threat_context.time, "monotonic", lambda: next(clock, 16.0))
-    with pytest.raises(threat_context.ThreatContextError, match="TIME_LIMIT$"):
+    with pytest.raises(threat_context.ThreatContextError, match=r"TIME_LIMIT$"):
         threat_context._scan_depth(text, 0.0)
 
 
@@ -378,5 +378,5 @@ def test_valid_until_must_be_strictly_later_at_full_precision(tmp_path, valid_fr
         objects, _ = threat_context.read_completed_bundle(path, digest)
         assert objects[2]["valid_until"] == valid_until
     else:
-        with pytest.raises(threat_context.ThreatContextError, match="SCHEMA$"):
+        with pytest.raises(threat_context.ThreatContextError, match=r"SCHEMA$"):
             threat_context.read_completed_bundle(path, digest)

@@ -182,7 +182,7 @@ def test_open_input_close_failure_preserves_primary_error(tmp_path, monkeypatch)
 
 def test_open_input_close_failure_is_a_fixed_error(tmp_path, monkeypatch):
     (tmp_path / 'data').write_text('metadata')
-    with pytest.raises(OfflineError, match='^INPUT_IO_ERROR$') as error:
+    with pytest.raises(OfflineError, match=r'^INPUT_IO_ERROR$') as error:
         with common.open_input(str(tmp_path), 'data', Limits()):
             monkeypatch.setattr(common.os, 'close', lambda _fd: (_ for _ in ()).throw(OSError('SECRET')))
             pass
@@ -390,7 +390,7 @@ def test_zeek_icmp_rejects_address_protocol_mismatch(tmp_path, unprivileged, for
                 **{'id.orig_h': addresses[0], 'id.resp_h': addresses[1],
                    'id.orig_p': 8, 'id.resp_p': 0})
     (tmp_path / 'conn.log').write_text(json.dumps(data) + '\n' if format == 'json' else tsv(data))
-    with pytest.raises(OfflineError, match='^ZEEK_PROTOCOL_MISMATCH$'):
+    with pytest.raises(OfflineError, match=r'^ZEEK_PROTOCOL_MISMATCH$'):
         zeek.replay(str(tmp_path), 'conn.log', format=format, producer_version='8.2.2')
 
 
@@ -401,7 +401,7 @@ def test_zeek_icmp_rejects_non_octet_type_code(tmp_path, unprivileged, format, f
     data = conn(proto='icmp', ip_proto=1, **{'id.orig_p': 8, 'id.resp_p': 0})
     data[field] = value
     (tmp_path / 'conn.log').write_text(json.dumps(data) + '\n' if format == 'json' else tsv(data))
-    with pytest.raises(OfflineError, match='^INVALID_INTEGER$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_INTEGER$'):
         zeek.replay(str(tmp_path), 'conn.log', format=format, producer_version='8.2.2')
 
 
@@ -474,7 +474,7 @@ def test_zeek_tsv_rejects_malformed_escape_after_valid_row(tmp_path, unprivilege
     source = _ZEEK_ESCAPE_FIXTURES / name
     original = source.read_bytes()
     (tmp_path / 'conn.log').write_bytes(original)
-    with pytest.raises(OfflineError, match='^INVALID_ZEEK_ESCAPE$'):
+    with pytest.raises(OfflineError, match=r'^INVALID_ZEEK_ESCAPE$'):
         zeek.replay(str(tmp_path), 'conn.log', format='tsv', producer_version='8.0.10')
     assert source.read_bytes() == original
     assert (tmp_path / 'conn.log').read_bytes() == original
@@ -585,7 +585,7 @@ def test_output_directory_close_failure_preserves_primary_error(tmp_path, monkey
 
 
 def test_output_directory_close_failure_is_a_fixed_error(tmp_path, monkeypatch):
-    with pytest.raises(OfflineError, match='^OUTPUT_IO_ERROR$') as error:
+    with pytest.raises(OfflineError, match=r'^OUTPUT_IO_ERROR$') as error:
         with reports.output_directory(str(tmp_path / 'run')):
             monkeypatch.setattr(reports.os, 'close', lambda _fd: (_ for _ in ()).throw(OSError('SECRET')))
             pass
