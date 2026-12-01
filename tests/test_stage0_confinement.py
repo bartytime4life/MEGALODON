@@ -41,14 +41,10 @@ def earlier():
 
 worker = threading.Thread(target=earlier, daemon=True)
 worker.start()
-# A shared-memory segment that exists before the filter, as another process's would.
+# Another process's shared-memory segment and another process, made by the test (which removes both, whatever
+# this probe does), and a connected socket pair made before the filter.
 libc = ctypes.CDLL(None, use_errno=True)
-segment = libc.shmget(0, 4096, 0o1000 | 0o600)
-assert segment >= 0
-# Another process, and a connected socket pair, both made before the filter.
-import subprocess
-peer = subprocess.Popen(['/bin/sleep', '60'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL)    # not holding the probe's output open
+segment, peer_pid = int(sys.argv[4]), int(sys.argv[5])
 pair = socket.socketpair()
 # Descriptors for kernel objects another process could share: an inotify watch, an epoll set, a timer.
 watcher = libc.inotify_init1(os.O_NONBLOCK)
@@ -226,7 +222,7 @@ results = {
     'new_xattr_call': attempt(new_xattr_call),
     'linux_aio': attempt(linux_aio),
     'read_process_memory': attempt(read_own_memory_as_another_would),
-    'peer_limits': attempt(lambda: __import__('resource').prlimit(peer.pid, __import__('resource').RLIMIT_NOFILE,
+    'peer_limits': attempt(lambda: __import__('resource').prlimit(peer_pid, __import__('resource').RLIMIT_NOFILE,
                                                                    (64, 64))),
     'socket_shutdown': attempt(lambda: pair[0].shutdown(socket.SHUT_RDWR)),
     'socket_option': attempt(lambda: pair[1].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)),
@@ -255,8 +251,7 @@ came_back.wait(30)
 results['earlier_thread_socket'] = earlier_thread.get('socket', 'no answer')
 with open('/proc/self/status') as stream:
     seccomp = [line.split()[1] for line in stream if line.startswith('Seccomp:')][0]
-print(json.dumps(dict(results=results, seccomp=seccomp, left=sorted(os.listdir(work)), segment=segment,
-                      peer=peer.pid)))
+print(json.dumps(dict(results=results, seccomp=seccomp, left=sorted(os.listdir(work)))))
 '''
 
 
@@ -266,17 +261,21 @@ def probe(tmp_path, mode):
     for name in ("existing", "to-rename", "to-unlink"):
         (work / name).write_text("kept\n")
     before = (work / "existing").stat()
-    done = subprocess.run([sys.executable, "-I", "-B", "-c", PROBE, str(ROOT), str(work), mode],
-                          capture_output=True, text=True, timeout=60)
+    # Another process's segment and another process: made here, so they are removed even when the probe fails.
+    libc = ctypes.CDLL(None, use_errno=True)
+    segment = libc.shmget(0, 4096, 0o1000 | 0o600)
+    assert segment >= 0
+    peer = subprocess.Popen(["/bin/sleep", "60"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    try:
+        done = subprocess.run([sys.executable, "-I", "-B", "-c", PROBE, str(ROOT), str(work), mode, str(segment),
+                               str(peer.pid)], capture_output=True, text=True, timeout=60)
+    finally:
+        libc.shmctl(segment, 0, None)
+        peer.kill()
+        peer.wait()
     assert done.returncode == 0, done.stderr
     value = json.loads(done.stdout)
-    # The confined child cannot remove the segment it made: this process does.
-    libc = ctypes.CDLL(None, use_errno=True)
-    libc.shmctl(value["segment"], 0, None)
-    try:
-        os.kill(value["peer"], 9)
-    except ProcessLookupError:
-        pass
     after = (work / "existing").stat()
     value["existing_unchanged"] = ((work / "existing").read_text() == "kept\n" and before.st_mode == after.st_mode
                                    and before.st_mtime_ns == after.st_mtime_ns)
@@ -478,3 +477,13 @@ def test_elsewhere_nothing_is_installed(monkeypatch):
     monkeypatch.setattr(confinement, "supported", lambda: False)
     monkeypatch.setattr(confinement.ctypes, "CDLL", lambda *a, **k: pytest.fail("reached the C library"))
     assert confinement.apply() == {"mechanism": "seccomp", "state": "unavailable"}
+
+
+def test_without_the_resource_module_it_loads_and_is_unavailable():
+    """Windows has no resource module: the module still loads, and the command reports unavailable."""
+    script = ("import json, sys; sys.path.insert(0, sys.argv[1]); sys.modules['resource'] = None; "
+              "from megalodon import stage0_confinement as c; print(json.dumps(c.apply()))")
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(ROOT)], capture_output=True, text=True,
+                          timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == {"mechanism": "seccomp", "state": "unavailable"}

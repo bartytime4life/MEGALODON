@@ -12,9 +12,13 @@ itself unavailable and installs nothing.
 import ctypes
 import errno
 import platform
-import resource
 import struct
 import sys
+
+try:
+    import resource
+except ImportError:         # Windows has no resource module, and is never confined (supported() is false there)
+    resource = None
 
 MECHANISM = 'seccomp'
 DENIED_EFFECTS = ('network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes',
@@ -169,7 +173,8 @@ def encode(instructions):
 
 
 def supported():
-    return sys.platform == 'linux' and platform.machine() in ('x86_64', 'AMD64') and struct.calcsize('P') == 8
+    return (sys.platform == 'linux' and platform.machine() in ('x86_64', 'AMD64') and struct.calcsize('P') == 8
+            and resource is not None)
 
 
 def _status_line(name):
