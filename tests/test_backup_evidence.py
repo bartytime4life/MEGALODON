@@ -210,7 +210,7 @@ def test_changed_trust_is_refused(private_tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('case', ['file-replacement', 'parent-replacement', 'in-place-write'])
 def test_changes_during_read_are_refused(private_tmp_path, monkeypatch, case):
-    root, trust = install_evidence(private_tmp_path)
+    _root, trust = install_evidence(private_tmp_path)
     original, changed = os.read, []
     def raced(fd, size):
         raw = original(fd, size)

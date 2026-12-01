@@ -258,7 +258,7 @@ def test_without_advance_check_writes_nothing(logs):
 
 
 def test_an_unreadable_log_is_reported_and_keeps_its_record_when_advancing(logs, monkeypatch):
-    folder, options, manifest = logs
+    _folder, options, manifest = logs
     real = li._identity
     monkeypatch.setattr(li, "_identity", lambda path, tries=3: "unreadable" if path.endswith("syslog")
                         else real(path, tries))
@@ -332,11 +332,11 @@ def test_cli_advance_and_the_schedule_uses_it(logs, monkeypatch, capsys):
 @pytest.mark.parametrize("damage", [dict(piece_bytes=0), dict(piece_bytes="1"), dict(pieces=[]), dict(pieces="x"),
                                     dict(size=-1)])
 def test_a_damaged_record_is_reported_not_looped_on(logs, damage):
-    folder, options, manifest = logs
+    _folder, options, manifest = logs
     stored = json.loads(manifest.read_text())
     stored["logs"]["/var/log/auth.log"].update(damage)
     manifest.write_text(json.dumps(stored))
-    found, report = rules(manifest, options)
+    found, _report = rules(manifest, options)
     assert ("LOG_REWRITTEN", "/var/log/auth.log") in found or ("LOG_TRUNCATED", "/var/log/auth.log") in found
 
 
@@ -390,7 +390,7 @@ def test_accept_and_a_new_baseline_record_the_logs_and_start_again(logs, step):
 
 
 def test_a_progress_file_must_be_private_too(logs):
-    folder, options, manifest = logs
+    _folder, options, manifest = logs
     li.check(manifest, advance=True, **options)
     os.chmod(li.progress_path(manifest), 0o644)
     with pytest.raises(li.LogIntegrityError, match="mode-600"):
@@ -497,7 +497,7 @@ def test_a_log_gone_into_a_rotated_copy_is_quiet_for_the_floor(logs):
 def test_the_floor_adds_nothing_for_a_log_unreadable_now(logs, monkeypatch):
     # The comparison with the progress already reports it (and lists it among the gaps); the floor says nothing
     # more about a log it cannot read.
-    folder, options, manifest = logs
+    _folder, options, manifest = logs
     li.check(manifest, advance=True, **options)
     real = li._identity
     monkeypatch.setattr(li, "_identity", lambda path, tries=3: "unreadable" if path.endswith("/auth.log")

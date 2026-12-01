@@ -11,6 +11,11 @@ from test_container_watch import API, EVERYTHING, WEB, in_container, process, ro
 OTHER = "f" * 64
 
 
+def listed():
+    """The API's list, with OTHER on it unnamed: these containers are all ones `docker ps` shows."""
+    return API() + [dict(Id=OTHER, Names=[], Image="")]
+
+
 def apparmor(base, enabled="Y"):
     path = base / "sys/module/apparmor/parameters/enabled"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,7 +33,7 @@ def label(base, pid, text, *, own=True, shared=None):
 
 
 def risks(base, tmp_path, name="docker:web"):
-    rows = {r["container"]: r["risks"] for r in cw.baseline(tmp_path / "m.json", root=str(base), api=API)["containers"]}
+    rows = {r["container"]: r["risks"] for r in cw.baseline(tmp_path / "m.json", root=str(base), api=listed)["containers"]}
     return rows[name]
 
 

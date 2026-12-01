@@ -27,7 +27,7 @@ def canvas(kicker, title, subtitle):
 
 
 def card(draw, box, number, title, lines, accent=CYAN):
-    x, y, right, bottom = box
+    x, y, _right, _bottom = box
     draw.rounded_rectangle(box, radius=18, fill="#102c39", outline="#365363", width=2)
     draw.text((x+26, y+22), number, font=font(20, True), fill=accent)
     draw.text((x+26, y+62), title, font=font(29, True), fill=INK)

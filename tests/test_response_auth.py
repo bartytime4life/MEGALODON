@@ -134,7 +134,7 @@ def test_password_guessing_counts_toward_a_campaign_across_sensors(paths, monkey
     network = [re_.Signal(f"network:{n}", "network", ("PORT_SCAN", "HOST_SWEEP", "BRUTE_FORCE")[n % 3], "MEDIUM",
                           (NOW + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ"), "placeholder",
                           re_._entities(address=[ATTACKER], peer=[ATTACKER, host])) for n, host in enumerate(hosts)]
-    signals, gaps = re_.collect(re_.load_policy(paths["policy_path"]), {}, NOW + timedelta(minutes=5))
+    signals, _gaps = re_.collect(re_.load_policy(paths["policy_path"]), {}, NOW + timedelta(minutes=5))
     re_.run(signals=network + signals, now=NOW + timedelta(minutes=5),
             **{k: v for k, v in paths.items() if k != "log"})
     [decision] = [d for d in ledger(paths) if d["signal"]["rule_id"] == campaign.RULE_ID]
