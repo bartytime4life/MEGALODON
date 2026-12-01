@@ -72,6 +72,14 @@ def test_a_container_started_after_the_first_answer_is_listed_when_asked_again(r
     assert risks(root, tmp_path, api=api, name="docker:1a4ef0257ca6") == [] and len(asked) == 2
 
 
+@pytest.mark.parametrize("second", [None, {"message": "page not found"}, "nonsense"])
+def test_no_list_the_second_time_reports_nothing(root, tmp_path, second):  # noqa: F811
+    """Absence is reported only when Docker's list says so twice: a second request that fails confirms nothing."""
+    process(root, 400, exe="/usr/sbin/gvmd", **in_container(GVM, 40))
+    answers = [API(), second]
+    assert risks(root, tmp_path, api=lambda: answers.pop(0)) == [] and answers == []
+
+
 def test_one_named_from_its_record_is_reported_too(root, tmp_path):  # noqa: F811
     process(root, 400, exe="/usr/sbin/gvmd", **in_container(GVM, 40))
     write_record(root, APT, GVM)
