@@ -185,7 +185,7 @@ def validate_report(value):
     validate_rules(value['rules'])
     if type(value['tools']) is not list or len(value['tools']) != 2:
         raise ValueError('Invalid tool coverage.')
-    for item, identifier in zip(value['tools'], ('lief', 'die')):
+    for item, identifier in zip(value['tools'], ('lief', 'die'), strict=True):
         fields(item, ('id', 'state'))
         if item['id'] != identifier or item['state'] not in TOOL_STATES:
             raise ValueError('Invalid tool coverage.')
@@ -225,7 +225,7 @@ def report(size, results, rules=None):
         clues.append('rule_match')
     value = dict(schema=REPORT_SCHEMA, inspected_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
                  size_bytes=size, state=state, structure=structure, identification=identification,
-                 tools=[dict(id=k, state=r['state']) for k, r in zip(('lief', 'die'), results)],
+                 tools=[dict(id=k, state=r['state']) for k, r in zip(('lief', 'die'), results, strict=True)],
                  rules=rules,
                  clues=[dict(code=k, title=CLUES[k][0], meaning=CLUES[k][1]) for k in clues],
                  unknowns=list(UNKNOWNS), next_step=NEXT_STEP)

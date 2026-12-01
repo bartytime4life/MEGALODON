@@ -182,7 +182,7 @@ def _tsv_records(stream, limits: Limits) -> tuple[FlowRecord, ...]:
         fields = headers['fields']
         if len(values) != len(fields):
             raise OfflineError('ZEEK_COLUMN_MISMATCH')
-        records.append(parse_flow({key: _tsv_value(value, key) for key, value in zip(fields, values)}))
+        records.append(parse_flow({key: _tsv_value(value, key) for key, value in zip(fields, values, strict=True)}))
     if not closed or not {*fixed, 'fields', 'types'} <= headers.keys():
         raise OfflineError('INCOMPLETE_ZEEK_LOG')
     return tuple(records)

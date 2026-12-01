@@ -32,11 +32,22 @@ addopts = "-q"
 target-version = "py311"
 
 [tool.ruff.lint]
-# Pyflakes only: real correctness findings (unused imports/variables,
+# Pyflakes (F): real correctness findings (unused imports/variables,
 # redefinitions, shadowed imports). No pycodestyle/style rules, since the
 # existing source uses a deliberately dense, semicolon/inline-colon style
 # that pycodestyle rules would flag wholesale without indicating a defect.
-select = ["F"]
+#
+# B905 (zip-without-explicit-strict, from flake8-bugbear): zip() silently
+# truncates to its shortest argument, which can hide a real length-mismatch
+# bug. Every current call site was reviewed by hand (not just autofixed) and
+# given `strict=True` where the operands are provably equal-length by
+# construction, or `strict=False` with that truncation being the intended
+# behavior (a pairwise/sliding-window pattern, or one operand deliberately
+# capped shorter than the other) — see docs/dependency-policy.md. Only this
+# one bugbear rule is selected, not the rest of "B": most other bugbear
+# findings on this codebase are style preferences (see the blanket-select
+# noise levels recorded in docs/dependency-policy.md) rather than defects.
+select = ["F", "B905"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules

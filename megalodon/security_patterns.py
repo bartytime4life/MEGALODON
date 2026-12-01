@@ -327,7 +327,7 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
         # Poll/update time is not connection-start time. All hourly timing
         # checks use only observations in this completed, half-open hour.
         # Keep the reference mapping aligned with the filtered batch.
-        scoped=[(record,ref) for record,ref in zip(group['records'],group['record_refs'])
+        scoped=[(record,ref) for record,ref in zip(group['records'],group['record_refs'], strict=False)
                 if start<=record.observed_at.timestamp()<end]
         # Arrival order must not choose the supporting page or the representative
         # of simultaneous starts. This sort is inside the existing group cap;

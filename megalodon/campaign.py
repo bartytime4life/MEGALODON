@@ -244,7 +244,7 @@ def _kept(attempts, settings):
     groups = {}
     for key, times in seen.items():
         thinned = [times[0]]
-        for here, after in zip(times[1:-1], times[2:]):
+        for here, after in zip(times[1:-1], times[2:], strict=True):
             if _time(after[0], None) - _time(thinned[-1][0], None) > width:
                 thinned.append(here)
         if len(times) > 1:
@@ -280,7 +280,7 @@ def _assess(attempts, settings, addresses=0):
     # How soon a different kind of attack followed the previous one: an agent moves on in seconds.
     ordered = sorted(distinct.values())
     pivots = [(_time(b[0], None) - _time(a[0], None)).total_seconds()
-              for a, b in zip(ordered, ordered[1:]) if a[1] != b[1]]
+              for a, b in zip(ordered, ordered[1:], strict=False) if a[1] != b[1]]
     # A followed agent lure among the attempts: something read a note to AI agents and acted on it.
     lured = LURE_RULE in kinds
     severity = 'CRITICAL' if lured or len(kinds) >= settings.broad_kinds or len(sensors) >= 2 else 'HIGH'

@@ -762,7 +762,7 @@ class ThreatDetector:
         if len(starts) <= settings.beacon_min_intervals:
             return None
         ordered = list(starts)
-        intervals = sorted(b - a for a, b in zip(ordered, ordered[1:]))
+        intervals = sorted(b - a for a, b in zip(ordered, ordered[1:], strict=False))
         median = intervals[(len(intervals) - 1) // 2]
         if median > settings.beacon_max_interval_seconds * _US:
             return None

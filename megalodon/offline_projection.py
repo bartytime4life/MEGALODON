@@ -358,7 +358,7 @@ def _baseline(value: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
         "destination_ports": ranked_ports[:MAX_PROJECTED_PORTS],
         "destination_ports_total": len(ranked_ports),
         "destination_ports_truncated": len(ranked_ports) > MAX_PROJECTED_PORTS,
-        "byte_bands": dict(zip(("small", "medium", "large"), summary.byte_bands)),
+        "byte_bands": dict(zip(("small", "medium", "large"), summary.byte_bands, strict=True)),
         "relative_window_minutes": (summary.relative_minutes[-1][0] + 1
                                     if summary.relative_minutes else 0),
     }

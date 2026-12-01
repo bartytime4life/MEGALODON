@@ -253,7 +253,7 @@ def test_summed_process_cpu_above_the_machine_total_is_unmeasured(tmp_path):
 def test_cpu_totals_round_once_after_summing_integer_ticks(tmp_path, buckets):
     root = tmp_path / 'proc'
     write_proc(root)
-    names = [name for name, count in zip(('python', 'nmap', 'zeek'), buckets)
+    names = [name for name, count in zip(('python', 'nmap', 'zeek'), buckets, strict=True)
              for _ in range(count)]
     for pid, name in enumerate(names, 50):
         process(root, pid, name, 10)
@@ -265,7 +265,7 @@ def test_cpu_totals_round_once_after_summing_integer_ticks(tmp_path, buckets):
     value = sampler.sample(12)
     apps = {app['id']: app for app in value['apps']}
     assert value['suite']['cpu_percent'] == 100
-    for app, count in zip(('core', 'nmap', 'zeek'), buckets):
+    for app, count in zip(('core', 'nmap', 'zeek'), buckets, strict=True):
         assert apps[app]['cpu_percent'] == round(100 * count / 6, 3)
 
 
@@ -278,7 +278,7 @@ def test_cpu_overrun_cannot_be_hidden_by_individual_rounding(tmp_path, names):
     sampler = HostTelemetry(root, own_pid=42)
     sampler.sample(10)
     write_proc(root, total=251000, idle=800)
-    for pid, (name, ticks) in enumerate(zip(names, (125000, 125001)), 50):
+    for pid, (name, ticks) in enumerate(zip(names, (125000, 125001), strict=False), 50):
         process(root, pid, name, 10 + ticks)
     value = sampler.sample(12)
     assert value['suite']['cpu_percent'] is None
@@ -296,7 +296,7 @@ def test_cpu_partitioning_matches_fraction_oracle(tmp_path, monkeypatch):
         total = rng.randint(100, 1_000_000)
         excess = (-1, 0, 1)[case % 3]
         cuts = [0] + sorted(rng.randrange(total) for _ in range(7)) + [total + excess]
-        deltas = [right - left for left, right in zip(cuts, cuts[1:])]
+        deltas = [right - left for left, right in zip(cuts, cuts[1:], strict=False)]
         buckets = [rng.choice(('core', 'nmap', 'zeek')) for _ in deltas]
         processes = [{pid: dict(app=app, start=100, ticks=0, rss=0, io=(0, 0))
                       for pid, app in enumerate(buckets, 50)}]
@@ -305,13 +305,13 @@ def test_cpu_partitioning_matches_fraction_oracle(tmp_path, monkeypatch):
         write_proc(root)
         sampler.sample(10)
         processes[0] = {pid: dict(item, ticks=delta)
-                        for (pid, item), delta in zip(processes[0].items(), deltas)}
+                        for (pid, item), delta in zip(processes[0].items(), deltas, strict=True)}
         write_proc(root, total=1000 + total, idle=800)
         value = sampler.sample(12)
         expected = None if excess > 0 else round(float(Fraction(100 * sum(deltas), total)), 3)
         assert value['suite']['cpu_percent'] == expected, case
         for app in value['apps']:
-            count = sum(delta for bucket, delta in zip(buckets, deltas) if bucket == app['id'])
+            count = sum(delta for bucket, delta in zip(buckets, deltas, strict=True) if bucket == app['id'])
             expected = None if count > total else round(float(Fraction(100 * count, total)), 3)
             assert app['cpu_percent'] == expected, (case, app['id'])
 

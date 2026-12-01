@@ -39,7 +39,7 @@ class Limits:
     def __post_init__(self) -> None:
         ceilings = (64 * 1024 * 1024, 10_000, 8 * 1024 * 1024, 32 * 1024,
                     16 * 1024, 16 * 1024 * 1024, 30)
-        for name, ceiling in zip(self.__dataclass_fields__, ceilings):
+        for name, ceiling in zip(self.__dataclass_fields__, ceilings, strict=True):
             value = getattr(self, name)
             if type(value) is not int or not 1 <= value <= ceiling:
                 raise OfflineError('INVALID_LIMIT')

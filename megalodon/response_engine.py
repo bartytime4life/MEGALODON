@@ -1659,7 +1659,7 @@ def _protected_addresses(root='/'):
         pass
     try:
         lines = Path(root, 'proc/net/fib_trie').read_text().splitlines()
-        for previous, line in zip(lines, lines[1:]):
+        for previous, line in zip(lines, lines[1:], strict=False):
             if line.strip() == '/32 host LOCAL':
                 found.add(str(ipaddress.IPv4Address(previous.split()[-1])))
     except (OSError, ValueError, IndexError):

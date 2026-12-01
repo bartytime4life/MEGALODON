@@ -237,7 +237,7 @@ def observe_artifact(store, model, provider='/usr/local/bin/ollama', *,
                             expected_size=row['size_bytes'], expected_digest=row['sha256'])
                         identities.append(identity)
                     # Recheck every directory entry after the complete closure read.
-                    for row, identity in zip(descriptors, identities):
+                    for row, identity in zip(descriptors, identities, strict=True):
                         if _identity(os.stat('sha256-' + row['sha256'], dir_fd=blobs,
                                              follow_symlinks=False)) != identity:
                             raise ArtifactError('FILE_CHANGED')
@@ -255,7 +255,7 @@ def observe_artifact(store, model, provider='/usr/local/bin/ollama', *,
                     with _child_directory(current_root, ['blobs']) as current_blobs:
                         if _directory_identity(current_blobs) != blob_directory_identity:
                             raise ArtifactError('FILE_CHANGED')
-                        for row, identity in zip(descriptors, identities):
+                        for row, identity in zip(descriptors, identities, strict=True):
                             if _identity(os.stat('sha256-' + row['sha256'], dir_fd=current_blobs,
                                                  follow_symlinks=False)) != identity:
                                 raise ArtifactError('FILE_CHANGED')

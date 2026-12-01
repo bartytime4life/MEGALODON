@@ -17,7 +17,7 @@ from test_support_config import manager
 def workflow_fixture():
     states = ['connected', 'collecting', 'ready', 'stopped', 'standby', 'needs_setup', 'unavailable', 'error', 'connected', 'ready']
     ids = ['core', 'tshark', 'zeek', 'suricata', 'scapy', 'nftables', 'clamav', 'osquery', 'qwen', 'nmap']
-    return dict(schema='megalodon-support-workflows-v1', mode='background', observed_at='2026-09-30T20:10:00Z', tools=[dict(id=name, name=name, state=state, message=f'{name} synthetic observation.', updated_at='2026-09-30T20:09:30Z', metrics=[dict(label='Source records', value=12, unit='records')]) for name, state in zip(ids, states)])
+    return dict(schema='megalodon-support-workflows-v1', mode='background', observed_at='2026-09-30T20:10:00Z', tools=[dict(id=name, name=name, state=state, message=f'{name} synthetic observation.', updated_at='2026-09-30T20:09:30Z', metrics=[dict(label='Source records', value=12, unit='records')]) for name, state in zip(ids, states, strict=True)])
 
 
 def test_workflow_runtime_validation_and_visibility(manager):

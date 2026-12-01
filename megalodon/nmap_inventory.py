@@ -155,7 +155,7 @@ def summarize_report(raw: bytes, *, now: float | None = None) -> dict:
         parser.Parse(text, True)
     except expat.ExpatError:
         refuse()
-    if not (root_seen and stats_seen and finished_seen and hosts_seen) or any(a > b for a, b in zip(report['represented_hosts'], report['hosts'])):
+    if not (root_seen and stats_seen and finished_seen and hosts_seen) or any(a > b for a, b in zip(report['represented_hosts'], report['hosts'], strict=False)):
         refuse()
     if sum(report['explicit_states']) + sum(report['grouped_states']) > MAX_COUNT:
         refuse()

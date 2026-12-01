@@ -39,7 +39,7 @@ def test_input_agreement_bound_matches_independent_exhaustive_toy_classifiers():
              for index, (symbol, label) in enumerate(examples)]
     agreements = []
     for decisions in product(('ordinary', 'useful'), repeat=3):
-        predict = dict(zip(('x', 'y', 'z'), decisions))
+        predict = dict(zip(('x', 'y', 'z'), decisions, strict=True))
         agreements.append(sum(predict[symbol] == label for symbol, label in examples
                               if label != 'indeterminate'))
     result = evaluation._input_identifiability(cases)

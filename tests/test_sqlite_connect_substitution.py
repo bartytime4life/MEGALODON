@@ -216,7 +216,7 @@ def test_verified_connect_refuses_same_directory_swap_with_reused_descriptor(
         assert len(samples) == 2 * len(calls)
         assert all(
             not {fd for fd, identity in after.items() if before.get(fd) != identity}
-            for before, after in zip(samples[::2], samples[1::2])
+            for before, after in zip(samples[::2], samples[1::2], strict=True)
         )
         assert foreign.read_bytes() == before_bytes
     finally:

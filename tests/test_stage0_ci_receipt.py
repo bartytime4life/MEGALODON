@@ -130,7 +130,7 @@ class Stage0CIReceiptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             argv = ['--commit', 'a' * 40, '--tree', 'b' * 40]
             for key, raw in zip(('binding', 'readiness', 'boundary', 'junit'),
-                                (encode(self.binding), encode(self.readiness), encode(self.boundary), self.junit)):
+                                (encode(self.binding), encode(self.readiness), encode(self.boundary), self.junit), strict=True):
                 path = Path(directory) / key
                 path.write_bytes(raw)
                 argv += ['--' + key, str(path)]

@@ -187,10 +187,10 @@ class Operations:
                                     break
             endpoints = sorted(peers.values(),key=lambda r:(not r['local'],-r['bytes']))[:64]
             # Separate from names so defense/AI evidence keeps its fixed inputs.
-            for row,records in zip(endpoints,cap_name_review([name_review(row['names']) for row in endpoints])):
+            for row,records in zip(endpoints,cap_name_review([name_review(row['names']) for row in endpoints]), strict=True):
                 row['name_review']=records
             # Bounded like naming records; endpoints past the 64-row cut keep none.
-            for row,records in zip(endpoints,cap_name_review([row['tls'] for row in endpoints],tls_signals.MAX_SNAPSHOT_RECORDS)):
+            for row,records in zip(endpoints,cap_name_review([row['tls'] for row in endpoints],tls_signals.MAX_SNAPSHOT_RECORDS), strict=True):
                 row['tls']=records
             references = dict(schema='megalodon-reference-context-v1', checked_at=now(), state='unavailable', feeds=[])
             host_security = getattr(self.configuration, 'host_security', None)

@@ -48,7 +48,7 @@ def receipt():
                            "sha256:" + "1" * 64,
                            "sha256:" + "2" * 64 if index >= 2 else None,
                            {"operation": phase} if index != 1 else None)
-        for index, (phase, status) in enumerate(zip(tool.PHASES, tool.PHASE_STATUS))
+        for index, (phase, status) in enumerate(zip(tool.PHASES, tool.PHASE_STATUS, strict=True))
     ]
     return {
         "schema_version": "installed-wheel-recovery-v2", "status": "synthetic_slice_passed",

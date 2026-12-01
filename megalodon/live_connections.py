@@ -136,7 +136,7 @@ class LiveConnections:
             if prior and (len(prior)<4 or prior[3]!=byte_basis):
                 # Counter units changed: establish a new baseline, never a delta.
                 prior=None;self._timeline.clear()
-            if prior and (value['last_seen']<prior[1] or any(v<p for v,p in zip(totals,prior[0]))):return
+            if prior and (value['last_seen']<prior[1] or any(v<p for v,p in zip(totals,prior[0], strict=False))):return
             completed=bool(value.get('completed',True) or (prior and len(prior)>2 and prior[2]))
             if prior and totals==prior[0] and completed==prior[2]:return
             self._summary_counts.pop(identity,None)  # refresh recency so eviction drops the stalest baseline
@@ -149,7 +149,7 @@ class LiveConnections:
             endpoints=[dict(ip=value['src_ip'],port=value['src_port'],local=value['src_ip'] in self._local),
                        dict(ip=value['dst_ip'],port=value['dst_port'],local=value['dst_ip'] in self._local)]
             if reverse:endpoints.reverse()
-            delta=tuple(v-p for v,p in zip(totals,prior[0])) if prior else None
+            delta=tuple(v-p for v,p in zip(totals,prior[0], strict=False)) if prior else None
             directions=[]
             for index in range(2):
                 directions.append(dict(bytes=totals[index],packets=totals[index+2],

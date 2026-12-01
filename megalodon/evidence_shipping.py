@@ -321,7 +321,7 @@ def _push(settings, send, cursor_path, log, evidence_root, now, budget, dry_run)
         results = answer.get('items') if isinstance(answer, dict) else None
         if not isinstance(results, list) or len(results) != len(batch):
             raise ShippingError('the collector did not answer for each item it was sent')
-        for item, result in zip(batch, results):
+        for item, result in zip(batch, results, strict=True):
             result = result if isinstance(result, dict) else {}
             if item['kind'] == 'commands':
                 last = max(e['seq'] for e in item['lines'])

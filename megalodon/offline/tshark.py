@@ -271,8 +271,8 @@ def parse_fields(row: str, *, dns_names: bool = False,
     if dns_names:
         query_name = _dns_name(*optional[:2])
         optional = optional[2:]
-    ja3, ja4, sni = _tls(dict(zip(tls, optional))) if tls else (None, None, None)
-    lan_values = dict(zip(lan, optional[len(tls):]))
+    ja3, ja4, sni = _tls(dict(zip(tls, optional, strict=False))) if tls else (None, None, None)
+    lan_values = dict(zip(lan, optional[len(tls):], strict=True))
     if any(',' in value for value in columns):
         raise OfflineError('AMBIGUOUS_FIELD_ROW')
     at, src4, dst4, src6, dst6, proto4, proto6, ts, td, us, ud, flags, size = columns

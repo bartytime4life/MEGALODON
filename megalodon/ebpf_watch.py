@@ -209,7 +209,7 @@ def snapshot(*, root='/', bpf=None):
                 infos = [_proc_info(Path(root, 'proc', str(p))) for p in pids[:8]]
                 hidden.append(dict(id=prog_id, processes=[dict(pid=p, program=i['path'] if i else None,
                                                                start=i['start'] if i else None)
-                                                          for p, i in zip(pids[:8], infos)]))
+                                                          for p, i in zip(pids[:8], infos, strict=True)]))
     try:
         unprivileged = Path(root, 'proc/sys/kernel/unprivileged_bpf_disabled').read_text().strip()
     except OSError:

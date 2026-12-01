@@ -311,7 +311,7 @@ def why_not_disabled(category, location):
     # ~NAME/... is the same location in another account's home: it matches the pattern's ~/....
     first = '~' if _owner(location) else parts[0]
     if not any(len(pattern.split('/')) == len(parts) and
-               all(fnmatch.fnmatchcase(part, piece) for part, piece in zip([first, *parts[1:]], pattern.split('/')))
+               all(fnmatch.fnmatchcase(part, piece) for part, piece in zip([first, *parts[1:]], pattern.split('/'), strict=True))
                for pattern in patterns):
         return 'not a location the persistence watch covers'
     if os.path.basename(location).startswith('megalodon'):

@@ -301,7 +301,7 @@ def validate(receipt, checkout, commit, tree):
     require(isinstance(inputs, dict) and set(inputs) == {"lock_sha256", "wheels"}
             and inputs["lock_sha256"] == lock_sha256 and isinstance(inputs["wheels"], list)
             and len(inputs["wheels"]) == len(expected), "RECEIPT_BUILD_INPUTS")
-    for wheel, (name, sha256) in zip(inputs["wheels"], sorted(expected.items())):
+    for wheel, (name, sha256) in zip(inputs["wheels"], sorted(expected.items()), strict=True):
         require(isinstance(wheel, dict) and set(wheel) == {"filename", "sha256", "size_bytes"}
                 and wheel["filename"] == name and wheel["sha256"] == sha256
                 and type(wheel["size_bytes"]) is int and 0 < wheel["size_bytes"] <= _common.MAX_FILE,

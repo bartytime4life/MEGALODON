@@ -291,7 +291,7 @@ def load_manifest(path: str) -> dict[str, Any]:
                         or (isinstance(entry["lure_account"], str)
                             and LURE_ACCOUNT.fullmatch(entry["lure_account"])))
                 or not all(key not in entry or (isinstance(entry[key], str) and shape.fullmatch(entry[key]))
-                           for keys in _LURE_KEYS.values() for key, shape in zip(keys, (LURE_ACCOUNT, LURE_PATH)))):
+                           for keys in _LURE_KEYS.values() for key, shape in zip(keys, (LURE_ACCOUNT, LURE_PATH), strict=True))):
             raise ValidationError("canary manifest has an invalid entry")
     return manifest
 
@@ -353,7 +353,7 @@ def plant(directory: str, manifest_path: str, *, count: int = 3, replace: bool =
                             "sha256": _hash_without_access(path)})
             if name in noted:
                 kind, account, page = noted[name]
-                entries[-1].update(zip(_LURE_KEYS[kind], (account, page)))
+                entries[-1].update(zip(_LURE_KEYS[kind], (account, page), strict=True))
         manifest = {"schema": SCHEMA, "created_at": _now(), "directory": directory,
                     "read_detection": read_detection, "canaries": entries}
         _write_manifest(manifest_path, manifest, replace=replace)
