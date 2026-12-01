@@ -70,6 +70,13 @@ or executed by this change.
 
 ## Finite acceptance sequence
 
+The [finite offline traffic corpus](../contracts/lab-traffic/v1/README.md)
+prepares a header-only TCP control, controlled SYN fanout and known omission/
+truncation views with digest-bound packet ledgers. Its check/generation tools
+never capture, replay or start a native sensor. It is a reviewable synthetic
+input for the later sequence; native traffic generation, replay and acceptance
+remain separately gated.
+
 1. **Admit the plan.** Record the candidate commit/tree, applicable predecessor
    receipts, owner-selected hypervisor/images/sensor, exact interfaces and
    addresses, permitted operations, finite duration/resource budget, data rights,
