@@ -97,6 +97,16 @@ A key never depends on which other containers run, so one container is never
 judged against another's baseline when its namesake starts or stops. Otherwise
 containers are named by their ID. Nothing is started, stopped, entered or changed.
 
+A Docker container that runs with the host's root but that Docker's own API,
+answering on `/run/docker.sock` or `/var/run/docker.sock`, does not list is
+also reported as not listed: `docker ps` does not show it. That is how a second
+Docker install's containers look, and also how a container started straight
+through containerd or runc looks, out of sight of `docker ps`. Before it is
+reported, the API is asked again, so a container started between the two looks
+is not. Nothing is judged when no Docker socket answers, or when only Podman's
+does. A rootless container, in its own user namespace, belongs to its user's own
+daemon, which the system socket cannot see by design, so it is not judged.
+
 Naming a container that was named by its ID before changes its key: a baseline
 taken before reports it as gone, and as added under its new key. The same happens
 when the socket passes from one install to the other, after a restart for example,
@@ -174,6 +184,7 @@ since it was gone within a second; `watch` reported it.
 | `RUNTIME_GROUP_MEMBER_ADDED` | HIGH | An account joined `docker`, `lxd`, `incus-admin` or `microk8s`, each as good as root, or now has one as its own (primary) group. Against a baseline from before primary groups were read, such an account is reported once, as first checked now. |
 | `CONTAINER_HOST_NETWORK` | MEDIUM | A container shares the host's network namespace |
 | `CONTAINER_UNCONFINED` | MEDIUM | A container runs with seccomp off, or with AppArmor off where the kernel runs AppArmor. A baseline from before AppArmor was read reports each container already running without it, once |
+| `CONTAINER_UNLISTED` | MEDIUM | A Docker container runs with the host's root, but the Docker API answering its socket does not list it, so `docker ps` does not show it. A baseline from before this was read reports each such container once |
 
 Container findings are reported when a container gains a risk the baseline
 did not record for it. That applies to a new container, or a known one

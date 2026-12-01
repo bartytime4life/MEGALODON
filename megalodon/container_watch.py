@@ -116,11 +116,15 @@ RULES = {
                                                       'is as good as root.'),
     'CONTAINER_HOST_NETWORK': ('MEDIUM', ['T1611'], 'A container shares the host\'s network namespace.'),
     'CONTAINER_UNCONFINED': ('MEDIUM', ['T1611'], 'A container runs with seccomp or AppArmor off.'),
+    'CONTAINER_UNLISTED': ('MEDIUM', ['T1564', 'T1610'],
+                           'A container runs with the host\'s root that the Docker API answering its socket does not '
+                           'list: docker ps does not show it.'),
 }
 RISK_RULES = (('privileged', 'CONTAINER_PRIVILEGED'), ('socket:', 'CONTAINER_RUNTIME_SOCKET'),
               ('mount:', 'CONTAINER_HOST_PATH_MOUNTED'), ('cap:', 'CONTAINER_DANGEROUS_CAPABILITY'),
               ('host_pid', 'CONTAINER_HOST_PID'), ('host_net', 'CONTAINER_HOST_NETWORK'),
-              ('seccomp_off', 'CONTAINER_UNCONFINED'), ('apparmor_off', 'CONTAINER_UNCONFINED'))
+              ('seccomp_off', 'CONTAINER_UNCONFINED'), ('apparmor_off', 'CONTAINER_UNCONFINED'),
+              ('not_listed', 'CONTAINER_UNLISTED'))
 
 
 class ContainerError(ValueError):
@@ -265,20 +269,34 @@ def docker_api(path, request='/containers/json'):
         return None
 
 
-def _names(root, api):
-    """{container id: (name, image)} from the Docker API, when it answers."""
-    if api is None:
-        sock = next((p for p in (Path(root, 'run/docker.sock'), Path(root, 'var/run/docker.sock'),
-                                 Path(root, 'run/podman/podman.sock')) if p.exists()), None)
-        listed = docker_api(str(sock)) if sock else None
-    else:
+DOCKER_SOCKETS = ('run/docker.sock', 'var/run/docker.sock')
+
+
+def _ask(root, api):
+    """(the running containers the runtime's API lists, or None when none answers; whether that list is Docker's
+    own, from a Docker socket or the stand-in ``api``, so that a Docker container missing from it is one
+    ``docker ps`` does not show)."""
+    if api is not None:
         listed = api()
+        return listed, isinstance(listed, list)
+    sock = next((p for p in (*(Path(root, s) for s in DOCKER_SOCKETS), Path(root, 'run/podman/podman.sock'))
+                 if p.exists()), None)
+    listed = docker_api(str(sock)) if sock else None
+    return listed, isinstance(listed, list) and sock.name == 'docker.sock'
+
+
+def _found(listed):
     found = {}
     for item in listed if isinstance(listed, list) else []:
         if isinstance(item, dict) and isinstance(item.get('Id'), str):
             names = item.get('Names') or ['']
             found[item['Id']] = (str(names[0]).lstrip('/')[:128], str(item.get('Image', ''))[:256])
     return found
+
+
+def _names(root, api):
+    """{container id: (name, image)} from the Docker API, when it answers."""
+    return _found(_ask(root, api)[0])
 
 
 def _record(root, ident):
@@ -454,7 +472,8 @@ def snapshot(*, root='/', api=None, settle=None):
     last = int(last) if last and last.strip().isdigit() else 40
     everything = (1 << (last + 1)) - 1
     devices = _host_paths(mounts(_text(host / 'mountinfo')))
-    names = _names(root, api)
+    listing, judged = _ask(root, api)
+    names = _found(listing)
     armored = apparmor_enabled(root)
     listed, installs = set(names), {}     # named by a runtime's API; named from a record, by its install
     containers, escaped, hidden = {}, [], 0
@@ -507,6 +526,11 @@ def snapshot(*, root='/', api=None, settle=None):
         # Docker confines each container with its own profile (docker-default) where AppArmor runs.
         if armored and 'privileged' not in risks and apparmor_off(here):
             risks.add('apparmor_off')
+        # Running with the host's root, yet missing from the list Docker's API gave: a container `docker ps` does
+        # not show (another daemon's, or one started through containerd or runc directly). A rootless container
+        # belongs to its user's own daemon, which the system socket cannot see by design.
+        if judged and runtime == 'docker' and ident not in listed and _link(here / 'ns/user') == host_ns['user']:
+            risks.add('not_listed')
         for device, inner, point, options, _ in mounts(_text(here / 'mountinfo')):
             outside = _outside(devices, device, inner)
             if os.path.basename(point) in SOCKETS or (outside and os.path.basename(outside) in SOCKETS):
@@ -520,6 +544,12 @@ def snapshot(*, root='/', api=None, settle=None):
         (settle or (lambda: time.sleep(SETTLE_SECONDS)))()
         escaped = [e for e in escaped if _start(proc / str(e['pid'])) == e['start']
                    and _link(proc / str(e['pid']) / 'ns/mnt') == host_ns['mnt']]
+    unlisted = {key for key, entry in containers.items() if 'not_listed' in entry['risks']}
+    if unlisted:
+        # Asked again: a container started after the first answer is listed now.
+        again = _found(_ask(root, api)[0])
+        for key in unlisted & {('docker', ident) for ident in again}:
+            containers[key]['risks'].discard('not_listed')
     containers = _keyed(containers, listed, installs)
     for entry in containers.values():
         if 'privileged' in entry['risks']:
