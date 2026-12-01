@@ -42,6 +42,10 @@ SYSCALLS = {
     'sched_setscheduler': 144, 'sched_setaffinity': 203, 'sched_setattr': 314, 'ioprio_set': 251,
     # Locks on a file opened only to read still block other processes (fcntl's are judged below).
     'flock': 73,
+    # Kernel objects shared through an inherited descriptor, changed whatever the descriptor's access mode: another
+    # process's inotify watches, fanotify marks, epoll interest list, timer and signal mask.
+    'inotify_add_watch': 254, 'inotify_rm_watch': 255, 'fanotify_mark': 301, 'epoll_ctl': 233,
+    'epoll_ctl_old': 214, 'timerfd_settime': 286, 'signalfd': 282, 'signalfd4': 289,
     # Mounts, namespaces, the kernel and host-wide state.
     'mount': 165, 'umount2': 166, 'pivot_root': 155, 'chroot': 161, 'open_tree': 428, 'move_mount': 429,
     'fsopen': 430, 'fsconfig': 431, 'fsmount': 432, 'fspick': 433, 'mount_setattr': 442, 'setns': 308,
@@ -70,14 +74,15 @@ OPEN, OPENAT, IOCTL, FCNTL, PRLIMIT64, MADVISE, SETPGID = 2, 257, 16, 72, 302, 2
 # MADV_HWPOISON and MADV_SOFT_OFFLINE: with privilege, they take a physical page, one other processes may share,
 # out of use.
 MADVISE_REFUSED = (100, 101)
-# TCGETS (isatty), TIOCGPGRP, TIOCGWINSZ (terminal size), FIONREAD, FIONBIO (blocking mode, as F_SETFL sets it),
-# FIONCLEX and FIOCLEX (inheritable).
-IOCTL_ALLOWED = (0x5401, 0x540F, 0x5413, 0x541B, 0x5421, 0x5450, 0x5451)
+# TCGETS (isatty), TIOCGPGRP, TIOCGWINSZ (terminal size), FIONREAD, FIONCLEX and FIOCLEX (inheritable, this process's
+# own descriptor table). Not FIONBIO: the blocking mode belongs to the open file, which an inherited descriptor
+# shares with the process it came from (a non-blocking shared standard output breaks that process's writes).
+IOCTL_ALLOWED = (0x5401, 0x540F, 0x5413, 0x541B, 0x5450, 0x5451)
 # F_DUPFD, F_GETFD, F_SETFD, F_GETFL, F_GETLK, F_GETOWN, F_OFD_GETLK, F_DUPFD_CLOEXEC, F_GETPIPE_SZ, F_GET_SEALS:
-# no lock is taken, no other process is signalled or notified. F_SETFL too, but never with O_ASYNC: on a descriptor
-# another process owns (F_SETOWN), that would send it SIGIO, which ends a process by default.
+# no lock is taken, no other process is signalled or notified, and nothing an inherited descriptor shares changes.
+# Not F_SETFL: the open file's flags are shared with the process the descriptor came from (O_ASYNC would send it
+# SIGIO, which ends a process by default; O_NONBLOCK breaks its writes).
 FCNTL_ALLOWED = (0, 1, 2, 3, 5, 9, 36, 1030, 1032, 1034)
-F_SETFL, O_ASYNC = 4, 0o20000
 # O_WRONLY, O_RDWR, O_CREAT, O_TRUNC (Linux). An append can write only with one of the first two; read-only with
 # O_APPEND writes nothing.
 WRITE_FLAGS = 0o1 | 0o2 | 0o100 | 0o1000
@@ -112,8 +117,7 @@ def program():
              ('ioctl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in IOCTL_ALLOWED],
              ('eperm',),
              ('fcntl',), (LD, None, None, _arg(1)), *[(JEQ, 'allow_late', None, n) for n in FCNTL_ALLOWED],
-             (JEQ, 'setfl', None, F_SETFL), ('eperm',),
-             ('setfl',), (LD, None, None, _arg(2)), (JSET, 'deny', None, O_ASYNC), ('allow',),
+             ('eperm',),
              # prlimit64 and setpgid: pid 0 is this process; a pid_t is the low half.
              ('prlimit',), (LD, None, None, _arg(0)), (JEQ, 'allow_late', None, 0), ('eperm',),
              ('allow_late',), ('allow',), ('deny',), ('eperm',), ('enosys',), ('enosys_ret',)]

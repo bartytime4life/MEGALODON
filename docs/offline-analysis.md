@@ -608,11 +608,15 @@ it holds until the process exits. From then on the kernel refuses the process:
   terminal, its size, bytes waiting, blocking mode, close-on-exec), so a file
   opened to read cannot have its inode flags changed, and nothing can be typed
   into a terminal;
-- **locks and signals by descriptor:** `flock`, and any `fcntl` operation
-  other than reading and setting a descriptor's own flags, duplicating it or
+- **what an inherited descriptor shares:** `flock`, and any `fcntl` operation
+  other than reading flags, setting close-on-exec, duplicating a descriptor or
   querying a lock, so a lock on a file opened to read cannot block another
-  process. Setting `O_ASYNC` is refused too: on a descriptor another process
-  owns, it would send that process `SIGIO`, which ends a process by default;
+  process. The open file's flags (`F_SETFL`, `FIONBIO`) cannot be changed:
+  they are shared with the process the descriptor came from, where `O_ASYNC`
+  would send it `SIGIO`, which ends a process by default, and `O_NONBLOCK`
+  would break its writes. Another process's inotify watches, fanotify marks,
+  epoll interest list, timer and signal mask, reached through an inherited
+  descriptor, cannot be changed either;
 - **other processes:** signals (including to itself), tracing, reading or
   writing their memory, taking their descriptors, moving their pages, their scheduling
   priority, policy and CPUs, their I/O priority, and the resource limits and
@@ -649,7 +653,10 @@ The filter starts after trusted imports and the application fence's checks.
 Work done before it, such as interpreter start-up, imports and their bytecode
 caches, is outside it. It does not make descriptors already open read-only: a
 descriptor inherited for writing can still be written. It confines this one
-process, and a plain write to an inherited socket is a write like any other. It
+process, and a plain write to an inherited socket is a write like any other.
+Reading an inherited descriptor still consumes what it reads and moves the offset
+it shares. Page-cache hints and futex wake-ups on a shared mapping are not
+refused; they change no data. It
 does not isolate the host from other processes, and it is not an acceptance of
 Stage 0.
 
@@ -657,8 +664,8 @@ Stage 0.
 unconfined, to show the probe sees it take effect, and confined, to show the
 kernel refuses it. That includes a thread started before the filter, a file's
 inode flags, `setxattrat`, and a shared-memory segment, a socket pair, a
-second process and a child that has not run a program, all made before the
-filter, as another process's would be. The
+second process, a child that has not run a program, and inotify, epoll and
+timer descriptors, all made before the filter, as another process's would be. The
 control is judged by the effects alone, so a runner that itself runs under a
 seccomp filter does not fail it. The system call numbers are checked against the kernel's
 own table where it is installed.

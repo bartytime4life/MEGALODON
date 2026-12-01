@@ -50,6 +50,12 @@ import subprocess
 peer = subprocess.Popen(['/bin/sleep', '60'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL)    # not holding the probe's output open
 pair = socket.socketpair()
+# Descriptors for kernel objects another process could share: an inotify watch, an epoll set, a timer.
+watcher = libc.inotify_init1(os.O_NONBLOCK)
+watch = libc.inotify_add_watch(watcher, work.encode(), 0x100)
+import select
+interest = select.epoll()
+timer = libc.timerfd_create(1, 0)
 # A child that has not run a program, waiting until this process exits.
 held, holder = os.pipe()
 child = os.fork()
@@ -130,6 +136,15 @@ def poison_page():
     if libc.syscall(L(28), L(address), L(mmap.PAGESIZE), L(100)) != 0:       # MADV_HWPOISON
         raise OSError(ctypes.get_errno(), 'madvise')
 
+def watch_removed():
+    if libc.inotify_rm_watch(watcher, watch) != 0:
+        raise OSError(ctypes.get_errno(), 'inotify_rm_watch')
+
+def timer_set():
+    when = (ctypes.c_long * 4)(0, 0, 3600, 0)
+    if libc.timerfd_settime(timer, 0, when, None) != 0:
+        raise OSError(ctypes.get_errno(), 'timerfd_settime')
+
 def async_signals():
     reader, writer = os.pipe()
     fcntl.fcntl(reader, fcntl.F_SETFL, fcntl.fcntl(reader, fcntl.F_GETFL) | os.O_ASYNC)
@@ -185,6 +200,9 @@ results = {
     'socket_option': attempt(lambda: pair[1].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)),
     'child_group': attempt(lambda: os.setpgid(child, child)),
     'async_signals': attempt(async_signals),
+    'inotify_watch': attempt(watch_removed),
+    'epoll_interest': attempt(lambda: interest.register(pair[1].fileno())),
+    'timer_set': attempt(timer_set),
     'nonblocking_flag': attempt(nonblocking_flag),
     'own_group': attempt(lambda: os.setpgid(0, 0)),
     # Never tried unconfined: with privilege it would really take a page out of use.
@@ -233,7 +251,7 @@ EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix"
            "rename", "unlink", "mkdir", "chmod", "symlink", "truncate", "utime", "signal_self",
            "shared_memory_removed", "flock", "record_lock", "priority", "limits_by_pid", "linux_aio",
            "read_process_memory", "peer_limits", "socket_shutdown", "socket_option", "child_group",
-           "async_signals"]
+           "async_signals", "inotify_watch", "epoll_interest", "timer_set", "nonblocking_flag", "set_blocking"]
 
 
 @linux_x86_64
@@ -260,8 +278,9 @@ def test_confined_the_kernel_refuses_every_effect_and_reads_still_work(tmp_path)
     assert value["results"]["x32_getpid"] == "EPERM" and value["results"]["console_inject"] == "EPERM"
     assert value["results"]["inode_flags"] == value["results"]["poison_page"] == "EPERM"
     assert value["results"]["new_xattr_call"] == "ENOSYS"
-    # What Python itself needs still works: its own limits, and a descriptor's blocking mode.
-    assert {value["results"][name] for name in ("own_limits", "set_blocking", "own_group", "nonblocking_flag")} == {"done"}
+    # What Python itself needs still works: its own limits and process group (the blocking mode, shared with the
+    # process a descriptor came from, does not).
+    assert {value["results"][name] for name in ("own_limits", "own_group")} == {"done"}
     # Reading, listing and an ordinary terminal query still reach the kernel's own answer.
     assert value["results"]["read_file"] == value["results"]["list_folder"] == "done"
     assert value["results"]["console_query"] == "ENOTTY"
