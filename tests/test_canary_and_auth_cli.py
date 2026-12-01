@@ -32,7 +32,7 @@ def kinds(report):
 
 
 def test_plant_creates_private_bait_and_manifest(planted):
-    bait, manifest, result = planted
+    _bait, manifest, result = planted
     assert len(result["planted"]) == 5
     assert os.stat(manifest).st_mode & 0o777 == 0o600
     for path in result["planted"]:

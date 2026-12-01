@@ -299,7 +299,7 @@ def _tokens(text):
     """apt configuration tokens, with comments removed."""
     pattern = re.compile(r'"([^"]*)"|(/\*.*?\*/)|((?://|#)[^\n]*)|([{};])|([^\s{};"]+)', re.S)
     for match in pattern.finditer(text):
-        quoted, _block, comment, punct, word = match.groups()
+        quoted, _block, _comment, punct, word = match.groups()
         if quoted is not None:
             yield 'string', quoted
         elif punct:

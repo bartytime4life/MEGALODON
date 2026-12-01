@@ -102,14 +102,14 @@ class Bpf:
         return found
 
     def info(self, prog_id):
-        result, error, _ = self.call(BPF_PROG_GET_FD_BY_ID, struct.pack('=III', prog_id, 0, 0))
+        result, _error, _ = self.call(BPF_PROG_GET_FD_BY_ID, struct.pack('=III', prog_id, 0, 0))
         if result < 0:
             return None
         fd = result
         try:
             out = ctypes.create_string_buffer(256)
             attr = struct.pack('=IIQ', fd, 256, ctypes.addressof(out))
-            result, error, _ = self.call(BPF_OBJ_GET_INFO_BY_FD, attr)
+            result, _error, _ = self.call(BPF_OBJ_GET_INFO_BY_FD, attr)
             if result < 0:
                 return None
             raw = out.raw

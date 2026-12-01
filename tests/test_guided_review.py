@@ -36,7 +36,7 @@ def report_with_findings():
 
 
 def test_the_worst_comes_first_and_nothing_runs_without_yes(home, tmp_path):  # noqa: F811
-    done, said, ran, asked = go(report_with_findings(), ["4", "n", "s"], tmp_path)
+    done, said, ran, _asked = go(report_with_findings(), ["4", "n", "s"], tmp_path)
     first = next(line for line in said if line.startswith("[1/"))
     assert "HIGH" in first and "PERSISTENCE_ADDED" in first
     assert ran == [] and done[0]["ran"] is False and "    Not run." in said
@@ -44,7 +44,7 @@ def test_the_worst_comes_first_and_nothing_runs_without_yes(home, tmp_path):  # 
 
 def test_a_confirmed_choice_runs_its_arguments_without_a_shell(home, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(gr, "_launcher", lambda: ["/opt/megalodon/bin/megalodon"])
-    done, said, ran, asked = go(report_with_findings(), ["4", "y", "q"], tmp_path)
+    done, said, ran, _asked = go(report_with_findings(), ["4", "y", "q"], tmp_path)
     assert ran == [["/opt/megalodon/bin/megalodon", "persistence", "accept"]]
     assert done == [dict(schema=gr.SCHEMA, at="2026-11-26T08:00:00Z", choice="expected",
                          label="It was you: record things as they are now", command="megalodon persistence accept",
@@ -77,12 +77,12 @@ def test_a_hostile_name_runs_as_one_argument(home, tmp_path, monkeypatch):  # no
     report = build()
     choices = next(c for c in report["checks"] if c["check"] == "egress")["findings"][0]["choices"]
     number = next(i for i, c in enumerate(choices, 1) if c["choice"] == "expected")
-    done, said, ran, asked = go(report, [str(number), "y"], tmp_path)
+    _done, _said, ran, _asked = go(report, [str(number), "y"], tmp_path)
     assert ran == [["megalodon", "egress", "allow", "/tmp/x; rm -rf ~"]]
 
 
 def test_skipping_and_stopping(home, tmp_path):  # noqa: F811
-    done, said, ran, asked = go(report_with_findings(), ["", "99", "q"], tmp_path)
+    done, _said, ran, asked = go(report_with_findings(), ["", "99", "q"], tmp_path)
     assert done == [] and ran == [] and not (tmp_path / "review.jsonl").exists()
     assert sum(prompt == "Your choice: " for prompt in asked) == 2, "a blank answer and an unknown number skip"
 
@@ -98,7 +98,7 @@ def test_incidents_are_gone_through_too(home, tmp_path):  # noqa: F811
 
 
 def test_nothing_to_go_through(home, tmp_path):  # noqa: F811
-    done, said, ran, asked = go(build(), [], tmp_path)
+    done, said, _ran, asked = go(build(), [], tmp_path)
     assert done == [] and asked == [] and "There is nothing to go through." in said[0]
 
 
@@ -112,12 +112,12 @@ def test_the_command_needs_a_terminal(home, monkeypatch, capsys):  # noqa: F811
 
 @pytest.mark.parametrize("answer", ["", "maybe", "no"])
 def test_only_yes_runs_a_command(home, tmp_path, answer):  # noqa: F811
-    done, said, ran, asked = go(report_with_findings(), ["1", answer, "q"], tmp_path)
+    done, _said, ran, _asked = go(report_with_findings(), ["1", answer, "q"], tmp_path)
     assert ran == [] and done[0]["ran"] is False
 
 
 def test_stopping_ends_the_review(home, tmp_path):  # noqa: F811
-    done, said, ran, asked = go(report_with_findings(), ["q", "1", "y"], tmp_path)
+    _done, said, ran, _asked = go(report_with_findings(), ["q", "1", "y"], tmp_path)
     assert not any(line.startswith("[2/") for line in said) and ran == []
 
 
@@ -130,6 +130,6 @@ def test_the_worst_comes_first_whatever_check_found_it(home, tmp_path):  # noqa:
 
 def test_findings_beyond_those_listed_are_pointed_to(home, tmp_path):  # noqa: F811
     keep("secrets", [dict(rule_id="SECRET_IN_WEB_ROOT", severity="HIGH", path=f"/var/www/{n}.env") for n in range(30)])
-    done, said, ran, asked = go(build(), ["q"], tmp_path)
+    _done, said, _ran, _asked = go(build(), ["q"], tmp_path)
     assert any("5 more finding(s) were not listed here; all of them: megalodon report --all" in line
                for line in said)

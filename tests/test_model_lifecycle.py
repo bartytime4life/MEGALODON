@@ -81,7 +81,7 @@ def test_load_completion_for_old_selection_cannot_mark_new_selection_ready():
 
 
 def test_load_response_without_runtime_allocation_is_not_ready():
-    worker,state=fixture_worker()
+    worker,_state=fixture_worker()
     worker.prepare=lambda _:None
     worker._step()
     assert worker.snapshot()['state']=='retrying'

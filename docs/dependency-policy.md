@@ -242,12 +242,12 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
-select = ["F", "B905", "B904", "RUF012"]` in `pyproject.toml`: pyflakes
-findings (unused imports/variables, redefinitions, shadowed imports) plus
-two flake8-bugbear rules and one ruff-specific rule, not pycodestyle/style
-rules, since the existing source uses a deliberately dense,
-semicolon/inline-colon style that style rules would flag wholesale without
-indicating a defect.
+select = ["F", "B905", "B904", "RUF012", "RUF059"]` in `pyproject.toml`:
+pyflakes findings (unused imports/variables, redefinitions, shadowed
+imports) plus two flake8-bugbear rules and two ruff-specific rules, not
+pycodestyle/style rules, since the existing source uses a deliberately
+dense, semicolon/inline-colon style that style rules would flag wholesale
+without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -392,6 +392,47 @@ reader "this is deliberately one object shared by the class, not a
 per-instance default" — while leaving the rule enabled to catch a real
 future case where a mutable class attribute is added without that
 annotation and without the safety properties documented above.
+
+RUF059 (unused-unpacked-variable, ruff-specific) covers a gap pyflakes'
+F841 leaves open: F841 flags an unused plain local variable, but not a
+name bound by tuple/sequence unpacking (`a, b = f()`), so a value that is
+silently never used after being destructured gets no warning at all — a
+field quietly never checked, or an error code quietly never surfaced,
+neither of which a human reviewer is likely to notice in a long
+assignment. This pass found 111 sites (6 in `megalodon`/`tools`, the rest
+in `tests`) and reviewed every one by hand rather than trusting the
+autofix blindly. The dominant pattern in `tests/` is the same destructuring
+idiom repeated throughout the suite: a helper returns a fixed-shape tuple
+(for example a `(done, said, ran, asked)` quadruple from a guided-review
+driver, or `(app, release, target)` from a managed-install fixture), and
+an individual test destructures the whole shape for readability even
+though it only asserts on one or two of the fields — exactly the case the
+rule's own fix exists for. Three production sites are similarly inert:
+`BTF.offsets`'s inner `walk` in `megalodon/connect_trace.py` unpacks a
+type's `kind` only to recurse into a different type's kind two lines
+later; `_tokens` in `megalodon/package_sources.py` unpacks a regex match's
+line-comment group purely to let that branch fall through and discard
+it, matching the function's own "with comments removed" docstring; and
+`card` in `tools/render_wiki_showcase.py` destructures a box's `right`/
+`bottom` only to pass the whole box, unmodified, to the drawing call two
+lines later. Two sites in `megalodon/ebpf_watch.py`'s `Bpf.info` discard
+the `errno` a failed `bpf()` syscall returns, which is less informative
+than the same class's `ids()` method (which does inspect its error for
+`ENOENT`) but not wrong: `info()` already treats any negative result as
+"not found" and returns `None` uniformly. One site, in
+`megalodon/timeline.py`'s `_matches`, discards the entity-kind half of a
+`"kind:value"` pair before falling back to a bare value comparison against
+an event's `target` — worth a human's attention as a possible cross-kind
+value collision in incident-timeline correlation, flagged here rather than
+quietly fixed, since any behavior change there needs its own investigation
+and tests, separate from this lint-only change. Every site's actual fix is
+the rule's own suggested one: prefix the unused name with an underscore,
+a pure rename with no runtime behavior difference, applied via
+`ruff --fix --unsafe-fixes` and then reviewed site by site against this
+accounting (two sites the first autofix pass missed, because an earlier
+binding of the same name was dead on arrival once a later binding in the
+same scope was renamed, were caught by re-running the rule to a fixed
+point and fixed by hand).
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency
