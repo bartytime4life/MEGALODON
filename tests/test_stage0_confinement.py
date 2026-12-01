@@ -332,7 +332,8 @@ def test_confined_the_kernel_refuses_every_effect_and_reads_still_work(tmp_path)
 CRASH = r"""
 import os, resource, sys
 sys.path.insert(0, sys.argv[1])
-resource.setrlimit(resource.RLIMIT_CORE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+hard = resource.getrlimit(resource.RLIMIT_CORE)[1]
+resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))      # as far as the inherited hard limit allows
 if sys.argv[2] == 'confined':
     from megalodon import execution_boundary as boundary
     boundary.select_stage0()
