@@ -39,20 +39,59 @@ target-version = "py311"
 select = ["F"]
 
 [tool.ruff.lint.per-file-ignores]
-# tests/ has an established convention of importing pytest fixtures across
-# test modules (`from test_x import some_fixture`) so they can be reused as
-# parameter names. pyflakes does not understand pytest's fixture-injection
-# semantics: depending on how a fixture's uses are arranged across a file's
-# functions, it reports the cross-module import as either F811 (treating a
-# later same-named parameter as a redefinition) or, just as often, F401
-# ("unused") even when the fixture plainly is requested by name elsewhere in
-# the file. An earlier pass trusted F401 here as always safe to autofix and
-# `ruff --fix`'d away several imports that were still genuinely in use,
-# breaking 9 test files with "fixture not found" collection errors (caught
-# by a full `pytest` run, not by ruff itself). Both codes are therefore
-# ignored for tests/; F841 (unused local variable) is unrelated to this
-# import-reuse idiom and stays enforced.
-"tests/*" = ["F401", "F811"]
+# Exactly the test files that import a pytest fixture across modules
+# (`from test_x import some_fixture`) so it can be reused as a parameter
+# name. pyflakes does not understand pytest's fixture-injection semantics:
+# depending on how a fixture's uses are arranged across a file's functions,
+# it reports the cross-module import as either F811 (treating a later
+# same-named parameter as a redefinition) or, just as often, F401 ("unused")
+# even when the fixture is plainly requested by name elsewhere in the file.
+# An earlier pass trusted F401 as always safe to autofix across all of
+# tests/ and `ruff --fix`'d away several imports that were still genuinely
+# in use, breaking 9 files with "fixture not found" collection errors
+# (caught by a full `pytest` run, not by ruff itself). A later pass narrowed
+# the exemption from a `tests/*` blanket to exactly the files below, so
+# every other test file keeps real F401/F811 enforcement.
+#
+# This list was generated, not hand-picked: every file below is exactly one
+# that `ruff check --isolated --select F401,F811 tests` currently flags (run
+# with --isolated to bypass this very ignore list and see the true count).
+# Any file flagged by that command belongs here; any file listed here that
+# the command no longer flags should be removed. F841 (unused local
+# variable) is unrelated to this import-reuse idiom and stays enforced
+# everywhere, including these files.
+"tests/test_advisory_result_integrity.py" = ["F401", "F811"]
+"tests/test_clamav_check.py" = ["F401", "F811"]
+"tests/test_connection_names.py" = ["F401", "F811"]
+"tests/test_connection_program.py" = ["F401", "F811"]
+"tests/test_dashboard_process_network_ui.py" = ["F401", "F811"]
+"tests/test_dashboard_workflows_ui.py" = ["F401", "F811"]
+"tests/test_device_blocking.py" = ["F401", "F811"]
+"tests/test_end_to_end.py" = ["F401", "F811"]
+"tests/test_enforcement_expiry.py" = ["F401", "F811"]
+"tests/test_enforcement_order.py" = ["F401", "F811"]
+"tests/test_enforcement_overlapping_holds.py" = ["F401", "F811"]
+"tests/test_enforcement_persistence.py" = ["F401", "F811"]
+"tests/test_evidence_large_manifest.py" = ["F401", "F811"]
+"tests/test_evidence_shipping.py" = ["F401", "F811"]
+"tests/test_findings_resolver.py" = ["F401", "F811"]
+"tests/test_fleet_timeline.py" = ["F401", "F811"]
+"tests/test_host_protection.py" = ["F401", "F811"]
+"tests/test_install_upgrade.py" = ["F401", "F811"]
+"tests/test_live_respond.py" = ["F401", "F811"]
+"tests/test_namespace_block.py" = ["F401", "F811"]
+"tests/test_package_ecosystems.py" = ["F401", "F811"]
+"tests/test_package_environment.py" = ["F401", "F811"]
+"tests/test_package_lockfiles.py" = ["F401", "F811"]
+"tests/test_package_projects.py" = ["F401", "F811"]
+"tests/test_persistence_homes.py" = ["F401", "F811"]
+"tests/test_process_ancestry_apps.py" = ["F401", "F811"]
+"tests/test_process_ancestry_trace.py" = ["F401", "F811"]
+"tests/test_process_ancestry_unix.py" = ["F401", "F811"]
+"tests/test_ransomware_recovery.py" = ["F401", "F811"]
+"tests/test_ransomware_response.py" = ["F401", "F811"]
+"tests/test_release_inspection.py" = ["F401", "F811"]
+"tests/test_retained_history.py" = ["F401", "F811"]
 
 [tool.setuptools.packages.find]
 include = ["megalodon*"]

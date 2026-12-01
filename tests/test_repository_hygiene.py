@@ -193,6 +193,29 @@ def test_ci_constraints_are_exact_and_the_drift_lane_stays_separate():
     assert "constraints/ci.txt" not in drift
 
 
+def test_ruff_fixture_ignore_list_is_precise_and_sorted():
+    """The per-file F401/F811 exemption names exactly the files that need it.
+
+    A blanket `tests/*` exemption once hid real dead-import findings and
+    silently trusted a cross-module pytest-fixture-import false positive
+    that turned out not to be reliable; the exemption now lists each needy
+    file by name. This guards only against drift in the listed side
+    (a stale or sorted-wrong entry); it cannot detect a new file that starts
+    using the fixture-import pattern without being added here — that still
+    needs `ruff check --isolated --select F401,F811 tests` run by hand.
+    """
+    import tomllib
+
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    ignores = config["tool"]["ruff"]["lint"]["per-file-ignores"]
+    test_entries = {key: value for key, value in ignores.items() if key.startswith("tests/")}
+    assert test_entries, "expected at least one tests/ per-file-ignore entry"
+    assert list(test_entries) == sorted(test_entries)
+    for path, codes in test_entries.items():
+        assert (ROOT / path).is_file(), f"{path} is listed but no longer exists"
+        assert codes == ["F401", "F811"]
+
+
 def test_dependabot_only_opens_bounded_review_prs():
     policy = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
     assert policy == """version: 2
