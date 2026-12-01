@@ -82,8 +82,8 @@ class ManagedReceipts:
     def _valid_transition(prior,payload):
         state=payload.get('state')
         return (state in STATES and ((prior is None and (state=='not_attempted'
-                or state=='observed' and payload.get('tool')=='megalodon.ai.doctor'))
-            or prior=='not_attempted' and state in {'observed','applied','failed','awaiting_confirmation'}))
+                or (state=='observed' and payload.get('tool')=='megalodon.ai.doctor')))
+            or (prior=='not_attempted' and state in {'observed','applied','failed','awaiting_confirmation'})))
 
     def verify_chain(self,*,expected_head=None):
         with self.manager.lock:

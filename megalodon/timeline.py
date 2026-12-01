@@ -254,7 +254,7 @@ def show(incident=None, *, entity=None, **paths):
             raise TimelineError(f'no incident {incident} was recorded')
     else:
         involved = {e.get('incident') for e in every if _matches(e, entity)}
-        chosen = [e for e in every if e.get('incident') in involved and e.get('incident')
+        chosen = [e for e in every if (e.get('incident') in involved and e.get('incident'))
                   or _matches(e, entity)]
         if not chosen:
             raise TimelineError(f'nothing recorded involves {entity}')

@@ -205,7 +205,7 @@ def secrets_in(text, *, passwords=True):
         found.append((kind, kind, None, line_of(match.start())))
     tokens = []
     for kind, pattern in TOKENS:
-        if kind in LOOSE and not passwords or not any(marker in text for marker in MARKERS[kind]):
+        if (kind in LOOSE and not passwords) or not any(marker in text for marker in MARKERS[kind]):
             continue
         for match in pattern.finditer(text):
             value = match.group(0)

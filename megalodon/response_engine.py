@@ -563,7 +563,7 @@ class Policy:
     never_touch_accounts: frozenset = frozenset()
     quarantine_roots: tuple = DEFAULT_QUARANTINE_ROOTS
     sources: dict = field(default_factory=dict)
-    campaign: campaigns.Settings = campaigns.Settings()
+    campaign: campaigns.Settings = field(default_factory=campaigns.Settings)
     source_minutes: dict = field(default_factory=lambda: dict(SOURCE_MINUTES))
 
 

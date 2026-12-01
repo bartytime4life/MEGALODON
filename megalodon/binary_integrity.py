@@ -165,7 +165,7 @@ def _wanted(real, shown, mode, all_libraries):
         return False
     name = shown.rsplit('/', 1)[-1]
     if '.so' in name:
-        return (all_libraries or '/security/' in shown and name.endswith('.so')
+        return (all_libraries or ('/security/' in shown and name.endswith('.so'))
                 or any(fnmatch.fnmatch(name, pattern) for pattern in CRITICAL_LIBRARIES))
     return bool(mode & 0o111)
 
