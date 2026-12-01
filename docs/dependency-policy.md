@@ -242,11 +242,12 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 `pip check`.
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
-select = ["F", "B905", "B904"]` in `pyproject.toml`: pyflakes findings
-(unused imports/variables, redefinitions, shadowed imports) plus two
-flake8-bugbear rules, not pycodestyle/style rules, since the existing
-source uses a deliberately dense, semicolon/inline-colon style that style
-rules would flag wholesale without indicating a defect.
+select = ["F", "B905", "B904", "RUF012"]` in `pyproject.toml`: pyflakes
+findings (unused imports/variables, redefinitions, shadowed imports) plus
+two flake8-bugbear rules and one ruff-specific rule, not pycodestyle/style
+rules, since the existing source uses a deliberately dense,
+semicolon/inline-colon style that style rules would flag wholesale without
+indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -360,6 +361,37 @@ showing the original exception alongside the new one is strictly more
 useful for debugging and costs nothing — the opposite judgment from the
 other 13, reached the same way, by reading what the code actually does
 rather than applying one rule to every site.
+
+RUF012 (mutable-class-default, ruff-specific) flags a mutable literal
+(`{}`, `[]`, `set()`) assigned directly as a class-body attribute — the
+class-level analog of the classic "mutable default argument" bug, since the
+object is constructed once at class-definition time and shared by every
+instance (or, for a plain class attribute, simply lives on the class itself)
+unless something is careful to reassign rather than mutate it. This pass
+found exactly 6 sites, all on ordinary classes (none decorated
+`@dataclass`, where the equivalent risk is instead caught by B008/the
+dataclass-field machinery, not RUF012):
+`TrafficDashboardStore._AUTHORIZED_READS` in
+`megalodon/dashboard_traffic.py`, `DashboardStore._AUTHORIZED_READS` in
+`megalodon/storage.py`, and `ThreatDetector._DNS_METHODS` and
+`ThreatDetector._STATE_MAPS` in `megalodon/threat_detector.py` are all
+read-only lookup tables that are never mutated after class definition —
+sibling tuple constants on the same classes (`EVENT_FIELDS`,
+`INGESTION_RUN_FIELDS`) were correctly left unflagged because tuples are
+immutable. `FakeConnection.instances` in `tests/test_qwen_advisory.py` and
+`Receiver.bodies` in `tests/test_tamper.py` are test-double accumulators
+that look more dangerous (shared mutable list, intended to collect
+per-test state) but were confirmed, by reading each file, to always be
+reset to a fresh list (`FakeConnection.instances = []`,
+`Receiver.bodies = []`) by a fixture or test before any use — the sharing
+RUF012 warns about never actually happens across test runs. Because every
+site was already safe in practice, the fix at each one is
+`typing.ClassVar[...]` rather than any restructuring: this is a type-only
+annotation, changing nothing at runtime, that tells both ruff and a human
+reader "this is deliberately one object shared by the class, not a
+per-instance default" — while leaving the rule enabled to catch a real
+future case where a mutable class attribute is added without that
+annotation and without the safety properties documented above.
 
 This is a lint-tool acquisition lock, not a runtime dependency, SBOM, or
 provenance receipt. `ruff` is also available as the `lint` optional-dependency

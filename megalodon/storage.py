@@ -15,7 +15,7 @@ import stat
 import sys
 from threading import RLock
 from time import monotonic, sleep
-from typing import Any
+from typing import Any, ClassVar
 
 from .models import ActionRecord, DetectionResult, PacketEvent
 from .rule_catalog import ALL_RULE_IDS
@@ -2928,7 +2928,7 @@ class DashboardStore:
         "failure_code",
         "termination_reason",
     )
-    _AUTHORIZED_READS = {
+    _AUTHORIZED_READS: ClassVar[dict] = {
         "events": frozenset({""}),
         "detections": frozenset({"", *EVENT_FIELDS}),
         "actions": frozenset({""}),

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+from typing import ClassVar
 
 from jsonschema import Draft202012Validator
 import pytest
@@ -110,7 +111,7 @@ class FakeResponse:
 
 
 class FakeConnection:
-    instances: list["FakeConnection"] = []
+    instances: ClassVar[list["FakeConnection"]] = []
     next_response: FakeResponse = FakeResponse()
     request_error: BaseException | None = None
 

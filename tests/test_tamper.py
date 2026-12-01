@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import threading
+from typing import ClassVar
 
 import pytest
 
@@ -97,7 +98,7 @@ def test_stopped_disabled_and_overdue_watches_are_reported(world, tmp_path):
 
 
 class Receiver(BaseHTTPRequestHandler):
-    bodies: list = []
+    bodies: ClassVar[list] = []
 
     def do_POST(self):
         Receiver.bodies.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
