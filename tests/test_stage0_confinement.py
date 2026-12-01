@@ -145,6 +145,26 @@ def timer_set():
     if libc.timerfd_settime(timer, 0, when, None) != 0:
         raise OSError(ctypes.get_errno(), 'timerfd_settime')
 
+def own_page():
+    import mmap
+    page = mmap.mmap(-1, mmap.PAGESIZE)
+    page[0:1] = b'x'
+    return page, ctypes.addressof(ctypes.c_char.from_buffer(page))
+
+def pages_moved():
+    page, address = own_page()
+    # MPOL_MF_MOVE, which needs no privilege: the filter refuses mbind whatever its flags (MPOL_MF_MOVE_ALL, which
+    # moves pages other processes share, needs CAP_SYS_NICE, so an unprivileged probe could not show it done).
+    nodes = ctypes.c_ulong(1)                               # node 0, which every machine has
+    if libc.syscall(L(237), L(address), L(len(page)), L(2), ctypes.byref(nodes), L(64), L(1 << 1)) != 0:
+        raise OSError(ctypes.get_errno(), 'mbind')          # MPOL_BIND, MPOL_MF_MOVE
+
+def pages_locked():
+    page, address = own_page()
+    if libc.mlock(ctypes.c_void_p(address), ctypes.c_size_t(len(page))) != 0:
+        raise OSError(ctypes.get_errno(), 'mlock')
+    libc.munlock(ctypes.c_void_p(address), ctypes.c_size_t(len(page)))
+
 def async_signals():
     reader, writer = os.pipe()
     fcntl.fcntl(reader, fcntl.F_SETFL, fcntl.fcntl(reader, fcntl.F_GETFL) | os.O_ASYNC)
@@ -201,6 +221,8 @@ results = {
     'child_group': attempt(lambda: os.setpgid(child, child)),
     'async_signals': attempt(async_signals),
     'inotify_watch': attempt(watch_removed),
+    'pages_moved': attempt(pages_moved),
+    'pages_locked': attempt(pages_locked),
     'epoll_interest': attempt(lambda: interest.register(pair[1].fileno())),
     'timer_set': attempt(timer_set),
     'nonblocking_flag': attempt(nonblocking_flag),
@@ -251,7 +273,8 @@ EFFECTS = ["earlier_thread_socket", "socket_inet", "socket_inet6", "socket_unix"
            "rename", "unlink", "mkdir", "chmod", "symlink", "truncate", "utime", "signal_self",
            "shared_memory_removed", "flock", "record_lock", "priority", "limits_by_pid", "linux_aio",
            "read_process_memory", "peer_limits", "socket_shutdown", "socket_option", "child_group",
-           "async_signals", "inotify_watch", "epoll_interest", "timer_set", "nonblocking_flag", "set_blocking"]
+           "async_signals", "inotify_watch", "epoll_interest", "timer_set", "nonblocking_flag", "set_blocking",
+           "pages_moved", "pages_locked"]
 
 
 @linux_x86_64

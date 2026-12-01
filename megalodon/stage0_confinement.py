@@ -38,7 +38,11 @@ SYSCALLS = {
     # Other processes.
     'ptrace': 101, 'process_vm_writev': 311, 'process_vm_readv': 310, 'process_madvise': 440, 'pidfd_getfd': 438, 'kill': 62,
     'tkill': 200, 'tgkill': 234, 'rt_sigqueueinfo': 129, 'rt_tgsigqueueinfo': 297, 'pidfd_send_signal': 424,
-    'migrate_pages': 256, 'move_pages': 279, 'process_mrelease': 448, 'setpriority': 141, 'sched_setparam': 142,
+    'migrate_pages': 256, 'move_pages': 279,
+    # Memory policy and locking: with privilege, mbind (MPOL_MF_MOVE_ALL) moves pages other processes share to
+    # another NUMA node, and a lock pins them; this process needs neither.
+    'mbind': 237, 'set_mempolicy': 238, 'set_mempolicy_home_node': 450, 'mlock': 149, 'mlock2': 325,
+    'mlockall': 151, 'process_mrelease': 448, 'setpriority': 141, 'sched_setparam': 142,
     'sched_setscheduler': 144, 'sched_setaffinity': 203, 'sched_setattr': 314, 'ioprio_set': 251,
     # Locks on a file opened only to read still block other processes (fcntl's are judged below).
     'flock': 73,

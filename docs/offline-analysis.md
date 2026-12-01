@@ -618,7 +618,9 @@ it holds until the process exits. From then on the kernel refuses the process:
   epoll interest list, timer and signal mask, reached through an inherited
   descriptor, cannot be changed either;
 - **other processes:** signals (including to itself), tracing, reading or
-  writing their memory, taking their descriptors, moving their pages, their scheduling
+  writing their memory, taking their descriptors, moving their pages (including
+  shared pages, through `mbind`, so the memory-policy calls are refused) or
+  pinning them in memory (`mlock`), their scheduling
   priority, policy and CPUs, their I/O priority, and the resource limits and
   process group of any process but this one;
 - **IPC:** every System V shared-memory, semaphore and message-queue call and
