@@ -299,4 +299,4 @@ if __name__=='__main__':
         body,tag=_fetch(sys.argv[1],int(sys.argv[2]),sys.argv[3] or None)
         sys.stdout.buffer.write(json.dumps(dict(unchanged=body is None,etag=tag)).encode()+b'\n'+(body or b''))
     except Exception:
-        raise SystemExit(1)
+        raise SystemExit(1) from None

@@ -133,7 +133,7 @@ def dashboard(settings: Path, offline: Path | None = None):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
-                raise AssertionError("dashboard required forced cleanup")
+                raise AssertionError("dashboard required forced cleanup") from None
         os.close(terminal_master)
 
 

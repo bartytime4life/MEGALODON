@@ -133,7 +133,7 @@ def _client(listener, endpoint, client, spare, parent_end, control, deadline):
         control.send_bytes(b'C')
         _expect(control, b'Q', deadline)
     except (EOFError, OSError, ValueError):
-        raise SystemExit(2)
+        raise SystemExit(2) from None
 
 
 def _probe():
