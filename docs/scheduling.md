@@ -140,6 +140,36 @@ installed service or prove that it uses the expected account, journal, or
 installed package revision. Service updates and native acceptance remain
 separate operator actions.
 
+## Read-only workstation diagnostic
+
+From a MEGALODON checkout on Ubuntu with Python 3.11 or newer, run this in
+your regular desktop session:
+
+```bash
+/usr/bin/python3 -I -B tools/service_health.py
+```
+
+The diagnostic inspects user and system unit files, local manager properties,
+and a bounded current-boot journal. It reports launcher and revision evidence,
+restart counters sampled 12 seconds apart, timer-to-service execution
+correlation, baseline metadata, legacy unit shapes, and service account
+configuration readiness. Use `--sample-seconds 0` for one snapshot or
+`--scope user` for just the user manager. A successful audit exit means
+the diagnostic completed. Use the reported evidence to judge service health.
+
+The tool runs without elevation and uses settings and secret-file metadata
+without sending alerts. It reports fixed journal classifications and omits raw
+messages, destination identifiers, and secret contents. An unavailable manager
+or inaccessible service account leaves evidence gaps. Activation links only
+establish configuration on disk. Successful watcher startup does not establish
+sensor coverage, and a successful shadow pass can still lack a network input.
+
+For Stage 0, review response and recovery commands, egress-capable jobs,
+privileged capture, and configuration overrides before approving changes.
+The tool reports these conditions within the inspected systemd units. Native
+isolation and outstanding recovery require separate operator evidence. The
+diagnostic leaves service definitions, settings, and lifecycle state untouched.
+
 ## Notes
 
 * **Alerts need destinations.** Configure `[[alerts.destination]]` first, as
