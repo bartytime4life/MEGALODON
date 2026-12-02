@@ -59,7 +59,7 @@ target-version = "py311"
 # original exception is strictly more useful for debugging and costs
 # nothing — see docs/dependency-policy.md.
 #
-# Only these three bugbear rules are selected, not the rest of "B": the
+# Only these four bugbear rules are selected, not the rest of "B": the
 # others surveyed (B023 function-uses-loop-variable, B008
 # function-call-in-default-argument) turned out to be 100% false positives
 # on this codebase's style on inspection, and the remainder are style
@@ -149,7 +149,26 @@ target-version = "py311"
 # existing convention at the one site (`package_ecosystems.py`'s sibling
 # `python` loop) that already did this before the rule was selected — a
 # pure rename with no runtime behavior change. See docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007"]
+#
+# B017 (assert-raises-exception, from flake8-bugbear): `pytest.raises(
+# Exception)` (or the bare base `BaseException`) accepts any failure
+# whatsoever, so a test using it can keep passing after a code change
+# makes it raise a completely different, wrong exception — the test no
+# longer checks what it claims to. All 3 sites were hand-verified by
+# provoking the actual failure and reading the exception that came back,
+# not guessed from reading the implementation alone (one guess, for
+# `test_invalid_batch_is_atomic`, was wrong on the first pass: the
+# interrupted-bundle write visibly looked like it should surface as a bare
+# `AttributeError`, but `Store.record_event_bundles` already validates
+# bundle shape and raises `IngestionRunError` first), then narrowed to that
+# concrete type: `jsonschema.exceptions.ValidationError`
+# (`test_automation_contract.py`), `megalodon.storage.IngestionRunError`
+# (`test_buffered_recording.py`, already imported in that file), and
+# `megalodon.capture.CaptureError` (`test_dns_detection.py`). A type-only
+# narrowing, no behavior change: each test still exercises the same failure
+# path and still fails if that path stops raising. See
+# docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007", "B017"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules

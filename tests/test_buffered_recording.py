@@ -78,7 +78,7 @@ def test_failed_write_preserves_committed_detector_and_no_partial_rows(recorder)
 
 
 def test_invalid_batch_is_atomic(recorder):
-    with pytest.raises(Exception):
+    with pytest.raises(IngestionRunError):
         recorder.store.record_event_bundles([(event(),[],[]),(event(),['invalid'],[])],run_id=recorder.run_id)
     assert recorder.store.summary()['events']==0
 
