@@ -12,6 +12,7 @@ import sys
 from xml.etree import ElementTree
 
 DENIAL = 'STAGE0_CI_RECEIPT_INVALID'
+STAGE0_DENIAL = 'STAGE0_OFFLINE_EFFECT_DENIED'
 MAX_BYTES = 2 * 1024 * 1024
 EFFECTS = {'network_access_performed', 'model_pulled', 'model_installed',
            'model_started', 'alias_created', 'host_configuration_changed',
@@ -37,6 +38,8 @@ REQUIRED_CASES = {
 READER_CASE = ('tests.test_stage0_boundary', 'test_pure_packet_and_flow_normalizers_remain_available')
 READER_PROPERTY = 'stage0_reader_fixture_probe'
 READERS = {'tshark', 'zeek', 'suricata'}
+SUPPORT_ROUTE_CASE = ('tests.test_stage0_boundary', 'test_support_post_refuses_before_dispatch_preflight')
+SUPPORT_ROUTE_PROPERTY = 'stage0_support_route_probe'
 # What the command reports once the kernel holds it: the seccomp filter it installed on itself.
 CONFINEMENT = {'mechanism': 'seccomp', 'state': 'applied',
                'denies': ['network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes',
@@ -69,15 +72,19 @@ def _all_false(value, keys):
         item is False for item in value.values())
 
 
-def _reader_probe(cases):
-    matches = [case for case in cases if (case.get('classname'), case.get('name')) == READER_CASE]
+def _probe_property(cases, identity, property_name):
+    matches = [case for case in cases if (case.get('classname'), case.get('name')) == identity]
     _require(len(matches) == 1 and matches[0].find('skipped') is None)
     properties = [item for item in matches[0].findall('./properties/property')
-                  if item.get('name') == READER_PROPERTY]
+                  if item.get('name') == property_name]
     _require(len(properties) == 1)
     raw = properties[0].get('value', '').encode('utf-8')
     _require(0 < len(raw) <= 4096)
-    probe = _json(raw)
+    return _json(raw)
+
+
+def _reader_probe(cases):
+    probe = _probe_property(cases, READER_CASE, READER_PROPERTY)
     _require(set(probe) == {'readers', 'control_guarded_call_attempts'})
     control = probe['control_guarded_call_attempts']
     _require(type(control) is int and control == 1)
@@ -91,8 +98,18 @@ def _reader_probe(cases):
     return probe
 
 
+def _support_route_probe(cases):
+    probe = _probe_property(cases, SUPPORT_ROUTE_CASE, SUPPORT_ROUTE_PROPERTY)
+    _require(set(probe) == {'path', 'http_status', 'denial_code', 'preflight_calls', 'guarded_call_attempts'})
+    _require(probe['path'] == '/api/support-config' and probe['denial_code'] == STAGE0_DENIAL)
+    for key, expected in (('http_status', 403), ('preflight_calls', 0), ('guarded_call_attempts', 0)):
+        value = probe[key]
+        _require(type(value) is int and value == expected)
+    return probe
+
+
 def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_raw, *,
-                  require_reader_probe=False):
+                  require_reader_probe=False, require_support_route_probe=False):
     """Identity is supplied by the workflow's exact-checkout gate, not attested here."""
     for identity in (commit, tree):
         _require(type(identity) is str and re.fullmatch('[0-9a-f]{40}', identity))
@@ -111,7 +128,7 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
     _require(boundary.get('schema') == 'megalodon-execution-boundary-v1')
     _require(boundary.get('mode') == 'stage0_offline')
     _require(boundary.get('effectful_entries_denied') is True)
-    _require(boundary.get('denial_code') == 'STAGE0_OFFLINE_EFFECT_DENIED')
+    _require(boundary.get('denial_code') == STAGE0_DENIAL)
     _require(boundary.get('acceptance_authority') is False)
     _require(boundary.get('scope') == 'application_entry_fences_and_kernel_syscall_filter')
     _require(boundary.get('os_confinement') == CONFINEMENT)
@@ -164,9 +181,12 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
         'authority': {name: False for name in ('release', 'deployment', 'installation',
                       'model_execution', 'detector', 'response', 'host_control')},
     }
-    if require_reader_probe:
+    if require_reader_probe or require_support_route_probe:
         result['reader_fixture_probe'] = _reader_probe(cases)
         result['schema'] = 'megalodon-stage0-ci-receipt-v2'
+    if require_support_route_probe:
+        result['support_route_probe'] = _support_route_probe(cases)
+        result['schema'] = 'megalodon-stage0-ci-receipt-v3'
     return result
 
 
@@ -185,12 +205,15 @@ def main(argv=None):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--require-reader-probe', action='store_true',
                         help='Require scoped measured reader evidence and emit a v2 receipt.')
+    parser.add_argument('--require-support-route-probe', action='store_true',
+                        help='Require reader and support-route probe evidence and emit a v3 receipt.')
     args = parser.parse_args(argv)
     try:
         value = build_receipt(
             args.commit, args.tree, *(_read(getattr(args, name))
                                      for name in ('binding', 'readiness', 'boundary', 'junit')),
-            require_reader_probe=args.require_reader_probe)
+            require_reader_probe=args.require_reader_probe,
+            require_support_route_probe=args.require_support_route_probe)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, ElementTree.ParseError):
         print(DENIAL, file=sys.stderr)
         return 2

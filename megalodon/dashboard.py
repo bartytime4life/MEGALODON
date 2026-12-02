@@ -507,6 +507,15 @@ def _bounded_query(query: str, *, max_fields: int) -> dict[str, list[str]]:
         raise ValueError("invalid query parameters") from None
 
 
+def _admit_support_config_action(handler: DashboardHandler) -> bool:
+    try:
+        execution_boundary.require_effects_allowed()
+    except execution_boundary.Stage0Denied:
+        handler._send_json({"state": "denied", "error_code": execution_boundary.DENIAL}, status=403)
+        return False
+    return True
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     http_read_password: str | None = None
     http_password_verifier: PasswordVerifier | None = None
@@ -1174,6 +1183,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if response:self.wfile.write(response)
 
     def _dispatch_POST(self) -> None:
+        if self.path == "/api/support-config" and not _admit_support_config_action(self):
+            return
         if not self._has_expected_host():
             self._send_json({"error": "invalid request host"}, status=400)
             return
@@ -1622,10 +1633,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                              "error_code": getattr(exc, "code", "AI_UNAVAILABLE")}, status=503)
 
     def _support_config_action(self) -> None:
-        try:
-            execution_boundary.require_effects_allowed()
-        except execution_boundary.Stage0Denied:
-            self._send_json({"state": "denied", "error_code": execution_boundary.DENIAL}, status=403)
+        if not _admit_support_config_action(self):
             return
         expected_origin = f"http://{self.headers.get('Host')}"
         tokens = self.headers.get_all("X-Megalodon-Config-Token", [])

@@ -693,9 +693,11 @@ Ordinary CLI parsing/dispatch and support-action entry mark admission through
 that same guard; a status query alone cannot authorize either workflow. Exact
 `stage0-status` remains a read-only status path.
 
-The same process guard refuses HUD serving, support-manager construction and
-the complete support-action dispatcher before action validation, body reads,
-locks or worker creation. Model-library construction/execution/reuse, model
+The same process guard refuses HUD serving and support-manager construction.
+The exact `POST /api/support-config` route refuses before host validation,
+operator authentication, and the support-action handler. The handler and manager
+also guard their own entries before action validation, body reads, locks or
+worker creation. Model-library construction/execution/reuse, model
 telemetry/keep-ready entries, explicit provider tag reads and transport, fixed
 companion launch/collection, and the TShark process boundary have additional
 guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
@@ -760,7 +762,7 @@ parity and native lanes remain `NOT_RUN`, and every authority flag is false.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
-The workflow now requires the v2 receipt's `reader_fixture_probe`. The named
+The workflow requires the v3 receipt's `reader_fixture_probe`, introduced in v2. The named
 Stage 0 test runs one synthetic input through each in-memory TShark, Zeek and
 Suricata normalizer. It hashes each exact test input as canonical JSON, including
 the source context and ordinal passed to the Suricata normalizer. These are
@@ -768,9 +770,15 @@ digests of test metadata. The test records attempted calls at the existing
 Python tripwires separately for each normalizer, and exercises the file-write
 sentinel once using an invalid descriptor. The receipt requires three digests,
 three integer zero counts and the one observed control attempt, all attached
-to the unique passing testcase. The workflow logs the same bounded JSON it
-retains as the receipt. Older reports can still be summarized as v1 without
-this evidence.
+to the unique passing testcase.
+
+The `support_route_probe` records the HTTP 403 shape from the exact
+`/api/support-config` POST dispatcher on an in-memory handler. The probe
+requires zero calls to the host, authentication and action sentinels and zero
+attempted calls at the Python tripwires. The response is captured by a test
+double. A separate action matrix exercises manager and worker denials.
+The workflow logs the same bounded JSON it retains as the receipt. The
+collector still supports the v1 and v2 invocation modes for historical reports.
 
 The measured counts apply during the named normalizer calls. Fixture creation,
 serialization and trusted imports precede the probe. Full reader suites,

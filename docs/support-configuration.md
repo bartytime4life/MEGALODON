@@ -114,8 +114,10 @@ The fixed `qwen_configure` setup action can apply its OS-authorized local-listen
 configuration before later saved-model checks fail. An `UNBOUND` model result
 does not prove that this separately invoked host setup made no change. The HUD
 disables that action while its model binding is held; direct setup entry points
-retain their own action scope. Stage 0 is a separate application entry fence,
-not a model-readiness label.
+retain their own action scope. In [Stage 0](offline-analysis.md#stage-0-application-entry-fence--issue-750),
+the HUD server is unavailable. A direct invocation of the support-config POST
+dispatcher refuses with `STAGE0_OFFLINE_EFFECT_DENIED` before host validation,
+authentication, or request-body reads.
 A failed configuration read marks the Overview's Traffic and Local AI summaries
 **Unavailable**, disables controls that require the current configuration nonce,
 and retains the saved model label. The independent app heartbeat is not erased.
