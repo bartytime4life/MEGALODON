@@ -547,6 +547,9 @@ class Watcher:
         self.recorded: OrderedDict = OrderedDict()  # pid -> the cached Proc, when it came from the exec trace
         self.last: dict = {}
         self.stats = dict(started=0, vanished=0, lost=0, findings=0)
+        # pid -> True for each process counted in `vanished`, so a caller can tell whether one program it expected was
+        # among them. A later exec read at the same PID takes it out: the PID now names a process that was judged.
+        self.vanished_pids: OrderedDict = OrderedDict()
         # An exec trace (exec_trace.ExecTrace) gives each started program as the kernel recorded it at its exec:
         # one gone before it could be read is still judged, however far behind the watch is.
         self.trace = trace
@@ -603,7 +606,9 @@ class Watcher:
         proc = read_proc(self.base, pid)
         if proc is None:
             self.stats['vanished'] += 1
+            self._remember(self.vanished_pids, pid, True)
             return None
+        self.vanished_pids.pop(pid, None)
         return self._started(proc)
 
     def handle_traced(self, record):

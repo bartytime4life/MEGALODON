@@ -1,6 +1,6 @@
 # MEGALODON MVP specification and proposed platform extension
 
-> **Current evidence · December 1, 2026.** Read the [capability and evidence map](docs/current-state.md#december-1-capability-and-evidence-map) at [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b) for source, test scope, and pending acceptance. The dated contracts below govern their stated interfaces.
+> **Current evidence · December 2, 2026.** Read the [status and evidence](docs/current-state.md#december-2-status-and-evidence) at [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368) for source, test scope, and pending acceptance. The dated contracts below govern their stated interfaces.
 
 ## Offline security science and refresh recovery — November 17, 2026 candidate
 

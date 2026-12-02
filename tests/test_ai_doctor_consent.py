@@ -90,6 +90,7 @@ def test_doctor_preserves_disabled_setting_without_provider_io(
     assert output["checks"]["firewall_authority_disabled"] is True
     assert len(state["commands"]) == 2  # Only the fixed, mocked local diagnostics.
     assert len(state["receipts"]) == 1  # Still a receipt-writing command.
+    assert output["release_hold"] is None
     assert output["operator_action"] == (
         "Review the operator setup gates in docs/ai-control-plane.md; no host change was applied"
     )
@@ -225,6 +226,46 @@ def test_admitted_inventory_reads_only_one_tag_catalog(monkeypatch):
         "model_present": True, "digest_matches": True, "observed_digest": settings.model_digest,
     }
     assert calls == ["posture", ("/api/tags", "GET", None, settings.timeout_seconds)]
+
+
+@pytest.fixture
+def release_hold(monkeypatch):
+    """Put the release fence back for one test; the module lifts it for every other."""
+    from megalodon import local_model_runtime
+    monkeypatch.setattr(local_model_runtime, "binding_failure", lambda: "OWNER_MODEL_BINDING_NOT_RECORDED")
+    return ai_provider.RELEASE_HOLD_MESSAGE
+
+
+def test_doctor_names_the_release_hold_instead_of_setup_gates(doctor_environment, release_hold, monkeypatch,
+                                                              capsys):
+    monkeypatch.setattr(ai_provider, "_request", _forbidden_request)
+    code, output = _doctor(capsys)
+    assert code == 1
+    assert output["release_hold"] == release_hold
+    assert output["operator_action"] == release_hold + " No host change was applied."
+    assert "Setup cannot turn it on" in release_hold and "docs/qwen-runtime-unbound.md" in release_hold
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_ai_questions_name_the_release_hold(doctor_environment, release_hold, monkeypatch, capsys, enabled):
+    state = doctor_environment
+    state["settings"].ai = replace(state["settings"].ai, enabled=enabled)
+    monkeypatch.setattr(ai_provider, "_request", _forbidden_request)
+    assert cli._ai(Namespace(operation="ask", config=None, question="seeing", request=None)) == 2
+    assert capsys.readouterr().err == f"megalodon ai: {release_hold}\n"
+
+
+def test_ai_errors_without_the_hold_keep_their_code(doctor_environment, capsys):
+    assert cli._ai(Namespace(operation="ask", config=None, question="seeing", request=None)) == 2
+    assert capsys.readouterr().err == "megalodon ai: DISABLED\n"
+
+
+def test_ai_errors_without_a_code_say_what_went_wrong(monkeypatch, capsys):
+    def unreadable(_):
+        raise ValueError("configuration file could not be read")
+    monkeypatch.setattr(cli, "_load", unreadable)
+    assert cli._ai(Namespace(operation="doctor", config=None)) == 2
+    assert capsys.readouterr().err == "megalodon ai: configuration file could not be read\n"
 
 
 # These tests exercise dormant behavior below the release UNBOUND fence.

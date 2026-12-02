@@ -12,7 +12,7 @@ from threading import Lock, Thread
 from uuid import uuid4
 
 from .ai_broker import ReceiptStore, MAX_LEDGER_BYTES
-from .ai_provider import AIProviderError, generate, reject_response, _strict_pairs
+from .ai_provider import AIProviderError, generate, reject_response, release_hold_message, _strict_pairs
 from .companion_automation import _run_fixed
 from .defense_guard import ROOT_PROGRAM
 from .managed_capture import now
@@ -265,8 +265,11 @@ class Defense:
             elif action=='analyze' and getattr(self.configuration,'intelligence',None) is not None:
                 answer=self.configuration.intelligence.explain_device(request['ip'])
                 result=dict(ip=request['ip'],**answer,basis='committed_evidence')
+                # While the release hold stands every model call is refused, so "unavailable" means the hold.
+                hold=release_hold_message() if answer['analysis_state']=='unavailable' else None
                 message=('Local AI review saved with evidence citations. Choose any response yourself.'
                          if answer['analysis_state']=='ready' else
+                         hold+' Retained facts remain available; safety is unknown.' if hold else
                          'Local AI explanation '+answer['analysis_state'].replace('_',' ')+'. Retained facts remain available; safety is unknown.')
             elif action=='analyze':
                 row=self.operations.endpoint(request['ip'])
@@ -352,6 +355,10 @@ class Defense:
                 'MODEL_NOT_LOCAL':'The selected model is remote or lacks local text completion. Choose another installed model in Setup.',
                 'PROVIDER_ERROR':'Ollama could not complete model inference. Review its model and available memory in Setup, then retry.',
             }.get(exc.code, 'Local AI is unavailable; review its status in Setup.') if isinstance(exc, AIProviderError) else None
+            if (isinstance(exc, AIProviderError) and exc.code in {'DISABLED','OWNER_MODEL_BINDING_NOT_RECORDED'}
+                    and release_hold_message()):
+                # Configuring Setup cannot lift the release hold; say so instead of pointing there.
+                provider_message=release_hold_message()
             message=('Host action outcome needs review; the five-minute kernel timeout bounds a successfully added block. Use Release for any recorded block.' if attempted_host else
                      provider_message or (str(exc) if type(exc) is ValueError and len(str(exc))<=240 else
                      'Local defense workflow unavailable. No model proposal was executed.' if opened else

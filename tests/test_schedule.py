@@ -632,3 +632,28 @@ def test_the_cli_refuses_an_install_without_alert_settings(home, tmp_path):
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 2 and "no alert settings at" in result.stderr, result.stderr
     assert not (tmp_path / "units").exists()
+
+
+def test_root_watches_over_an_ebpf_baseline_say_to_accept_their_tracers(home, tmp_path, monkeypatch):
+    """The watches load MEGALODON's own eBPF tracers as they start, after the eBPF check's baseline: install says to
+    accept them once, as it does for units. Timers load none, nor user units, nor any watch where eBPF cannot run."""
+    monkeypatch.setattr(sc, "ebpf_missing", lambda: None)
+    program = "m"
+    result = sc.install(system=True, only=["ancestry", "rootkit"], directory=tmp_path / "units", launcher=["m"],
+                        runner=Systemctl())
+    assert result["next"] == [], "no eBPF baseline to tell"
+    baselines(home, "ebpf.json", "containers.json")
+    result = sc.install(system=True, only=["ancestry", "container-escapes", "containers"], directory=tmp_path / "units",
+                        launcher=["m"], runner=Systemctl())
+    assert result["next"] == [f"once ancestry, container-escapes have started, run `{program} ebpf accept` so the ebpf "
+                              "check records MEGALODON's own tracers"]
+    result = sc.install(system=True, only=["containers", "ebpf"], directory=tmp_path / "units", launcher=["m"],
+                        runner=Systemctl())
+    assert result["next"] == [], "timers load no tracer"
+    result = sc.install(system=False, only=["credentials"], directory=tmp_path / "u", launcher=["m"],
+                        runner=Systemctl())
+    assert not [line for line in result["next"] if "ebpf" in line], "user units load no eBPF"
+    monkeypatch.setattr(sc, "ebpf_missing", lambda: "the kernel has no type information")
+    result = sc.install(system=True, only=["ancestry", "ebpf"], directory=tmp_path / "units", launcher=["m"],
+                        runner=Systemctl())
+    assert result["next"] == [], "where eBPF cannot run, no watch loads a tracer"

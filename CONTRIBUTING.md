@@ -205,6 +205,13 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTEST_PLUGINS= PYTEST_ADDOPTS= \
 This drops capabilities for the test process and its children; it does not
 change the desktop session or weaken the application's privilege checks.
 
+Leave pytest's temporary folder at its default under `/tmp`. On December 2,
+2026, a run with `--basetemp` under the home folder failed ten tests that pass
+at the default: Unix socket paths grow too long, cases that expect a program
+in a temporary folder no longer see one, and Ubuntu's AppArmor profile stops
+real TShark reading captures outside temporary folders. The
+[run record](docs/current-state.md#local-suite-on-the-owners-pc) has the counts.
+
 The regression probes use real pytest with inert, temporary entry-point metadata.
 They show that an autoload tripwire executes without the policy, is not imported
 with it, and cannot return through inherited plugin/argument variables. They also

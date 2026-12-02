@@ -16,8 +16,9 @@ temporary reviewed-checkout launch uses `./scripts/start-local.sh`. The local
 loopback HUD can open before evidence exists and reads configured stores through
 bounded, read-only projections.
 
-The HUD's **Your next step** recommends an inspection path from current local
-observations. **Review findings**, **Explore connections** and **Open reports**
+The HUD opens on **Defense overview**, four cards that lead to PC protection,
+Live network, Findings and Local AI. Under **Live network**, **Your next step**
+recommends an inspection path from current local observations. **Review findings**, **Explore connections** and **Open reports**
 open existing views; status refresh/resume controls affect display polling.
 Returned sensor alert context routes to the connection lens, separate from the
 saved Findings queue. Sensor summaries need not require packet capture to be

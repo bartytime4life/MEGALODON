@@ -120,7 +120,9 @@ def test_cli_question_refuses_before_receipt_store_or_reader(monkeypatch, capsys
     with no_effects(monkeypatch):
         result = cli._ai(Namespace(operation="ask", config=None, question="report"))
     assert result == 2
-    assert capsys.readouterr().err == "megalodon ai: " + FAILURE + "\n"
+    # The operator sees the hold in words, still naming its fixed failure code.
+    assert capsys.readouterr().err == "megalodon ai: " + ai_provider.RELEASE_HOLD_MESSAGE + "\n"
+    assert FAILURE in ai_provider.RELEASE_HOLD_MESSAGE
     assert not list(tmp_path.iterdir())
 
 

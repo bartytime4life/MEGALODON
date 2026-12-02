@@ -1,7 +1,18 @@
 # Evidence Index
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
+
+## December 2 source and owner-PC checks
+
+The [status page](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence) pins
+[`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368). It links the hosted
+[CI run](https://github.com/bartytime4life/MEGALODON/actions/runs/46952405186), whose source and packaged suites each
+logged 10,464 passed, and the scoped browser, CodeQL, host-protection, Qwen and
+Stage 0 runs. It also records four checks run on the owner's PC: the full
+suite (10,486 passed, 87 skipped, none failed), the fixtures-only drill, the
+read-only service-health diagnostic and the opt-in real-TShark lane, which
+fails. A local result describes one machine on one day.
 
 ## December 1 source checks
 

@@ -1,8 +1,8 @@
 # Repository currentness v1
 
-For the latest maintained source orientation, read
-[current state](current-state.md#november-11-source-orientation) and the
-[November 11 refresh](documentation-refresh-2026-11-11.md). The dated
+For the latest maintained source orientation, read the
+[December 2 status](current-state.md#december-2-status-and-evidence). The
+[November 11 refresh](documentation-refresh-2026-11-11.md) keeps its own pins. The dated
 dispositions below remain frozen observations; this prose refresh is not a new
 validated v1 currentness manifest or an installed-state receipt.
 

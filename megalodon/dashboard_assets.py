@@ -860,15 +860,23 @@ function revealTargetDisclosure(target) {
     if (parent.tagName === 'DETAILS') parent.open = true;
   }
 }
-function restoreWorkspaceFromHash() {
+function focusWorkspaceTarget(target) {
+  if (typeof target?.focus !== 'function' || document.activeElement === target) return;
+  // Headings, regions, and disclosures must also accept fragment focus.
+  if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+  target.focus({preventScroll: true});
+}
+function restoreWorkspaceFromHash(event) {
   const hash = window.location && typeof window.location.hash === 'string' ? window.location.hash : '';
   const workspace = workspaceFromHash(hash);
   if (!workspace) return;
-  activateWorkspace(workspace);
   const targetId = hash === '#workspace-traffic' ? 'operations-history' : hash.startsWith('#') ? hash.slice(1) : '';
   const target = targetId ? byId(targetId) : null;
+  const fragment = targetId.startsWith('workspace-') ? null : target;
+  activateWorkspace(workspace);
   revealTargetDisclosure(target);
-  if (target && !targetId.startsWith('workspace-') && typeof target.scrollIntoView === 'function') target.scrollIntoView({block: 'start'});
+  if (event?.type === 'popstate') focusWorkspaceTarget(fragment ?? byId(`workspace-tab-${workspace}`));
+  fragment?.scrollIntoView?.({block: 'start'});
 }
 workspaceIds.forEach((workspace, index) => {
   const tab = byId(`workspace-tab-${workspace}`);
@@ -896,9 +904,7 @@ document.addEventListener('click', event => {
   const target = byId(hash === '#workspace-traffic' ? 'operations-history' : hash.slice(1));
   revealTargetDisclosure(target);
   if (target && typeof target.focus === 'function') {
-    // Headings, regions, and disclosures must also accept fragment focus.
-    if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1;
-    target.focus({preventScroll: true});
+    focusWorkspaceTarget(target);
     if (hash === window.location.hash) target.scrollIntoView?.({block: 'start'});
   }
   // Keep native fragment history and scrolling after exposing the target.

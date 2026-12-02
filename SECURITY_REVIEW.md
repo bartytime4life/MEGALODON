@@ -1,6 +1,6 @@
 # MEGALODON architecture security review
 
-> **Current evidence · December 1, 2026.** Read the [capability and evidence map](docs/current-state.md#december-1-capability-and-evidence-map) at [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b). It records the scoped Stage 0 filter, service-health reporting gap and distinct host, model and lab acceptance gates. The dated reviews below retain their original scope.
+> **Current evidence · December 2, 2026.** Read the [status and evidence](docs/current-state.md#december-2-status-and-evidence) at [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368). It records what merged since December 1, what works and does not on the owner's PC, and the distinct host, model and lab acceptance gates. The dated reviews below retain their original scope.
 
 The current HUD labels returned Suricata context as **Sensor observations** and
 keeps it separate from the retained Findings queue. Guidance links only navigate;

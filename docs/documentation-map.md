@@ -1,16 +1,17 @@
 # Complete documentation catalog
 
-**238 tracked Markdown documents accounted for.** Inventory basis [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b).
+**239 Markdown documents accounted for.** Inventory basis [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), which tracks 238, plus the completeness estimate added in the December 2 pass.
 Each tracked Markdown path appears once in the tables, including maintained
 guides, Wiki sources, versioned contracts, proposals, templates and dated
 records. JSON receipts and benchmarks sit alongside the owning guides.
-The [December 1 evidence map](current-state.md#december-1-capability-and-evidence-map) records the source and
+The [December 2 status](current-state.md#december-2-status-and-evidence) records the source and
 validation scope. Historical counts below keep their dates.
 
 ## Current additions
 
 | Document | Repository path |
 | --- | --- |
+| [Estimated completeness and vision — December 2, 2026](completeness-vision.md) | `docs/completeness-vision.md` |
 | [M06 lab gateway and bounded response](lab-gateway-response.md) | `docs/lab-gateway-response.md` |
 | [M06 finite response experiment](../contracts/lab-response/v1/README.md) | `contracts/lab-response/v1/README.md` |
 | [M06 finite offline traffic corpus](../contracts/lab-traffic/v1/README.md) | `contracts/lab-traffic/v1/README.md` |

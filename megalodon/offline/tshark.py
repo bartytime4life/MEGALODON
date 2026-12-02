@@ -359,7 +359,9 @@ def replay(root: str, relative: str, limits: Limits = Limits()) -> Batch:
                'XDG_CONFIG_HOME': home, 'XDG_CACHE_HOME': home, 'WIRESHARK_CONFIG_DIR': home}
         probe_limits = Limits(stdout_bytes=8192, stderr_bytes=4096, timeout_seconds=5)
         probe = _bounded_process((EXECUTABLE, '--version'), env=env, cwd=home, limits=probe_limits)
-        match = re.match(rb'TShark \(Wireshark\) ([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(?:\s|\()', probe)
+        # The version ends at whitespace, "(" or a sentence-ending full stop:
+        # TShark 4.6.4 prints "TShark (Wireshark) 4.6.4." and then a newline.
+        match = re.match(rb'TShark \(Wireshark\) ([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(?:\s|\(|\.\s)', probe)
         if not match:
             raise OfflineError('UNRECOGNIZED_ANALYZER_VERSION')
         tool_version = version(match.group(1).decode('ascii'))

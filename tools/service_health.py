@@ -306,7 +306,8 @@ def launcher(argv):
     if not re.fullmatch(r'python(?:3(?:\.\d+)?)?', Path(exe).name):
         return exe, search, [], False
     ignores_pythonpath = False
-    while index < len(argv) and argv[index] in {'-I', '-E', '-B', '-u', '-s', '-S'}:
+    # -s -P: what `schedule` gives root's units, so that they load only what it checked.
+    while index < len(argv) and argv[index] in {'-I', '-E', '-B', '-u', '-s', '-S', '-P'}:
         ignores_pythonpath |= argv[index] in {'-I', '-E'}
         index += 1
     if argv[index:index + 2] != ['-m', 'megalodon']:
@@ -314,8 +315,45 @@ def launcher(argv):
     return exe, '' if ignores_pythonpath else search, argv[index + 2:], True
 
 
+def root_owned_git_checkout(root):
+    """A protected, ordinary root-owned clone; Git indirection keeps its normal refusal."""
+    root = Path(root)
+    if not root.is_absolute() or '..' in root.parts:
+        return False
+    try:
+        for path in (root, *root.parents, root / '.git'):
+            info = os.lstat(path)
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0:
+                return False
+            # A root-owned entry in a sticky ancestor cannot be replaced by another account.
+            sticky_parent = path in root.parents and info.st_mode & stat.S_ISVTX
+            if info.st_mode & 0o022 and not sticky_parent:
+                return False
+        for name in ('config', 'config.worktree'):
+            try:
+                info = os.lstat(root / '.git' / name)
+            except FileNotFoundError:
+                if name == 'config.worktree':
+                    continue
+                return False
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                return False
+        # Linked worktrees and separate Git directories need their own metadata-owner evidence.
+        for name in ('commondir', 'gitdir'):
+            try:
+                os.lstat(root / '.git' / name)
+            except FileNotFoundError:
+                continue
+            return False
+    except OSError:
+        return False
+    return True
+
+
 def git(root, *args):
-    return command(['/usr/bin/git', '--no-optional-locks', '-C', str(root), *args])
+    # A root-owned wrapper alone does not establish that root controls the repository's settings.
+    trust = ['-c', f'safe.directory={root}'] if os.getuid() != 0 and root_owned_git_checkout(root) else []
+    return command(['/usr/bin/git', '--no-optional-locks', *trust, '-C', str(root), *args])
 
 
 def tracked_code_state(root, commit):

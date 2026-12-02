@@ -3697,7 +3697,7 @@ def _ai(args: argparse.Namespace) -> int:
     from uuid import uuid4
     from .ai_broker import Broker, BrokerError, ReceiptStore
     from .ai_interface import ask
-    from .ai_provider import AIProviderError, inventory, status, _require_enabled
+    from .ai_provider import AIProviderError, inventory, release_hold_message, status, _require_enabled
     from .provider_containment import qwen_provider_posture
     import shutil
     import subprocess
@@ -3753,9 +3753,16 @@ def _ai(args: argparse.Namespace) -> int:
                 checks["audit_database_writable"] = True
             except (OSError, ValueError, sqlite3.Error):
                 pass
+            hold = release_hold_message()
+            if hold:
+                operator_action = hold + " No host change was applied."
+            elif posture["loopback_only"] is not True or not egress_restricted:
+                operator_action = "Review the operator setup gates in docs/ai-control-plane.md; no host change was applied"
+            else:
+                operator_action = None
             print(json.dumps({"schema": "megalodon-ai-doctor-v1", "checks": checks,
                               "model_status": model_status, "model_inventory": model_inventory,
-                              "operator_action": "Review the operator setup gates in docs/ai-control-plane.md; no host change was applied" if (posture["loopback_only"] is not True or not egress_restricted) else None},
+                              "release_hold": hold, "operator_action": operator_action},
                              sort_keys=True))
             return 0 if all(checks.values()) else 1
         if args.operation != "tool":
@@ -3780,7 +3787,10 @@ def _ai(args: argparse.Namespace) -> int:
             print(json.dumps(result, sort_keys=True, allow_nan=False))
             return 0 if _ai_result_succeeded(result) else 1
     except (AIProviderError, BrokerError, OSError, ValueError, sqlite3.Error) as exc:
-        print(f"megalodon ai: {getattr(exc, 'code', 'UNAVAILABLE')}", file=sys.stderr)
+        code = getattr(exc, "code", None)
+        hold = release_hold_message() if code in {"DISABLED", "OWNER_MODEL_BINDING_NOT_RECORDED"} else None
+        # An error without a code (running as root, an unreadable settings file) still says what went wrong.
+        print(f"megalodon ai: {hold or code or str(exc)[:200] or 'UNAVAILABLE'}", file=sys.stderr)
         return 2
 
 

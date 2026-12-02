@@ -1,6 +1,6 @@
 # Operator Guide
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 > Historical November 11 operator navigation basis: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). [Current state and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) distinguishes code, host operation and acceptance. Historical evidence retains its own source pins.
 
@@ -10,7 +10,7 @@ The HUD combines evidence views with separately authorized local workflows. Read
 
 | Workspace | Task | Interpretation limit |
 | --- | --- | --- |
-| HUD | Follow **Your next step**, inspect connections, atlas, resources and history; separately start configured background tools | Sensor context is separate from saved Findings; captured observations are not whole-network visibility or physical routes |
+| HUD | Start at **Defense overview**, follow **Your next step**, inspect connections, atlas, resources and history; separately start configured background tools | Sensor context is separate from saved Findings; captured observations are not whole-network visibility or physical routes |
 | Findings | Review source-labelled packet-detector results, admitted sensor alerts and pattern candidates; request separate advice | Severity and model text are not attribution or action authority |
 | Sensors | See background workflow status and bounded source summaries | Installed, running, supported and admitted data are distinct |
 | Setup | Configure capture scope, storage, discovery, installed local models, apps and local sign-in | Saving settings and starting a workflow are different actions |

@@ -5,7 +5,9 @@ At [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f5
 [Issue #446](https://github.com/bartytime4life/MEGALODON/issues/446) was closed on November 2, 2026 Central time.
 The [current acceptance map](current-state.md#november-26-source-and-acceptance-map)
 links the scoped zero-effect and parity results and records the outstanding
-model acceptance evidence.
+model acceptance evidence. The record is unchanged at
+[`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), December 2; see the
+[December 2 status](current-state.md#december-2-status-and-evidence).
 
 This release has no accepted owner model binding. `megalodon/local_model_runtime.py`
 therefore returns `OWNER_MODEL_BINDING_NOT_RECORDED` without reading files,
@@ -34,6 +36,13 @@ evidence. The setting alone must not resume model operation after an upgrade.
 | Model telemetry | Return `needs_setup / unbound` without a refresh thread. Explicitly refreshed choices are cached separately and cannot imply runtime readiness. Queued runtime refresh also rechecks the hold. |
 | Keep-ready lifecycle | No worker start, provider inspection, retry, cancellation or change callback. Snapshot reports the hold, with no retry countdown. |
 
+What an operator sees: while the hold stands, the HUD's "Ask local AI about this IP" status line,
+`megalodon ai ask`/`tool` errors and the `megalodon ai doctor` report (`release_hold` and
+`operator_action`) say in words that local AI is off in this release, name
+`OWNER_MODEL_BINDING_NOT_RECORDED`, and point here. They do not send the operator to Setup, which cannot lift
+the hold. The wording lives in `megalodon/ai_provider.py` (`RELEASE_HOLD_MESSAGE`); the fence module itself is
+unchanged and stays hash-pinned.
+
 These are model-entry boundaries, not a universal application no-effect claim.
 Imports and input/config preparation are outside the guarded invocation. CLI
 `ai doctor` still intentionally reads host diagnostics, runs its two fixed
@@ -42,6 +51,26 @@ retain their own authority and audit contracts. Other defensive collection or
 analysis workers are not stopped by this change; their model calls are refused.
 Model-choice and readiness preferences are explicit private application writes.
 No firewall, service or existing external model process is changed.
+
+## What the HUD shows while UNBOUND
+
+Since [#1017](https://github.com/bartytime4life/MEGALODON/pull/1017), merged December 2, the HUD says so in place. The
+**Local AI control** panel in **Investigate** opens with the badge **Analysis
+paused**, and the **Local AI** card on **Defense overview** reads **General
+analysis paused**. The panel shows
+**General AI analysis is paused**, with the sentence "Choose and test an
+installed model in Setup. General analysis requires an approved model binding."
+and a link to model setup. Its check and question steps are hidden, and the
+panel does not fetch the operator token.
+
+Where the steps are shown, **Ask** needs a model check whose status reports a
+ready model with inference verified and no error. Editing the operator token,
+an authorization refusal, or a binding failure clears that check, and the model
+must be verified again. A finished request moves focus to **Ask** only while
+the panel is open and in the workspace in use.
+
+This changes what the page shows and when its controls are enabled. The fence
+above, and the server's authorization checks, decide every request as before.
 
 ## Choose other installed Ollama models
 

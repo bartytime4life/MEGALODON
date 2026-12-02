@@ -1,6 +1,6 @@
 # Visual Tour
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 ## A workspace you can inspect
 
@@ -27,7 +27,10 @@ atlas. It suggests a read-only destination from current observations while
 keeping **Review findings**, **Explore connections** and **Open reports**
 available. Sensor alert context opens in the connection lens; it is separate
 from the saved Findings queue. **Refresh observations** reads status and
-**Resume view** resumes display polling. Neither starts capture.
+**Resume view** resumes display polling. Neither starts capture. At source
+[`3c218ec`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), **Defense overview** sits above that
+panel: four cards that open PC protection, Live network, Findings and Local AI.
+No capture on this page shows it.
 
 Supporting-app tiles are closed under **Supporting apps · optional tools and
 status details**; Start and its feedback remain visible. Setup groups controls
