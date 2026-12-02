@@ -172,12 +172,24 @@ def _launcher(system=False):
     found = None if system else shutil.which('megalodon')
     if found:
         return [found]
-    command = [sys.executable, '-m', 'megalodon']
+    # Root's: -s, never root's own site-packages, and -P, never the folder the unit starts in; what is left is what
+    # `untrusted` reads.
+    command = [sys.executable, *(ROOT_FLAGS if system else ()), '-m', 'megalodon']
     source = _source_root(__file__, sys.path, '' if sys.flags.ignore_environment else
                           os.environ.get('PYTHONPATH', ''))
+    if system and source is None and Path(__file__).resolve().parent.parent == _user_site():
+        source = str(_user_site())      # installed with `pip install --user`, which -s would leave out
     # A timer runs from another folder than the one `python3 -m megalodon` was typed in, where an uninstalled
     # checkout is not importable: name it, in a form that systemd, cron and a shell all read alike.
     return [shutil.which('env') or '/usr/bin/env', f'PYTHONPATH={source}', *command] if source else command
+
+
+ROOT_FLAGS = ('-s', '-P')
+
+
+def _user_site():
+    import site
+    return Path(site.getusersitepackages()).resolve()
 
 
 def _source_root(module_file, path, environment_path=''):
@@ -194,11 +206,38 @@ def _source_root(module_file, path, environment_path=''):
 TRUSTED = frozenset({0})     # the accounts, and groups, whose files root's units may run
 
 
-def _changeable(info):
+ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK = 0x02, 0x04, 0x08, 0x10     # linux/posix_acl_xattr.h
+
+
+def _acl_writers(path):
+    """Whether a POSIX ACL on ``path`` lets an account or group other than root's write to it (the mode's group bits
+    are then only the ACL's mask). False without one; True where it cannot be read or understood."""
+    import errno
+    import struct
+    try:
+        raw = os.getxattr(path, 'system.posix_acl_access', follow_symlinks=False)
+    except OSError as exc:
+        return exc.errno not in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP)
+    if len(raw) < 4 or (len(raw) - 4) % 8 or struct.unpack_from('<I', raw)[0] != 2:
+        return True
+    entries = [struct.unpack_from('<HHI', raw, offset) for offset in range(4, len(raw), 8)]
+    mask = next((perm for tag, perm, _ in entries if tag == ACL_MASK), 0o7)
+    owner_group = os.lstat(path).st_gid
+    for tag, perm, ident in entries:
+        if not perm & mask & 0o2:
+            continue
+        if (tag in (ACL_USER, ACL_GROUP) and ident not in TRUSTED) or (tag == ACL_GROUP_OBJ and
+                                                                        owner_group not in TRUSTED):
+            return True
+    return False
+
+
+def _changeable(info, path):
     """Whether an account other than root could change this file or folder in place: not root's, writable by others,
-    or writable by a group other than root's."""
+    or writable by a group other than root's, or by anyone else a POSIX ACL names."""
     return (info.st_uid not in TRUSTED or bool(info.st_mode & 0o002)
-            or bool(info.st_mode & 0o020 and info.st_gid not in TRUSTED))
+            or bool(info.st_mode & 0o020 and info.st_gid not in TRUSTED)
+            or (not stat.S_ISLNK(info.st_mode) and _acl_writers(path)))
 
 
 LINKS_FOLLOWED = 40     # as the kernel allows, before a path is refused as a loop
@@ -246,6 +285,8 @@ def _foreign(path, missing_ok=False):
             else:
                 judge(candidate, final, info)
                 current = candidate
+        if last:
+            judge(current, final=True)      # also where it ends after a link to `.` or a `..`
         return current
 
     def judge(item, final, info=None):
@@ -258,7 +299,7 @@ def _foreign(path, missing_ok=False):
         # could, so it must be root's.
         if not final and info.st_mode & stat.S_ISVTX and info.st_uid in TRUSTED:
             return
-        if _changeable(info):
+        if _changeable(info, item):
             found.append(item)
 
     walk(str(Path(path).absolute()), Path('/'), True)
@@ -285,7 +326,7 @@ def _foreign_below(folder):
                         return found
                     if item.is_dir():
                         pending.append(item.resolve())
-                elif _changeable(info):
+                elif _changeable(info, item):
                     return item
                 elif stat.S_ISDIR(info.st_mode):
                     pending.append(item)
@@ -303,12 +344,19 @@ def _loads_from(path):
 
 
 def _startup():
-    """Where this Python loads code from as it starts and imports, besides the folder it is started in (the first
-    entry of its path): the standard library, site-packages and what their .pth files add, the user's
-    site-packages, and a virtual environment's settings."""
+    """Where this Python loads code from as a root unit starts it (`-s -P -m`): the standard library, site-packages
+    and what their .pth files add, and a virtual environment's settings; not root's own site-packages, nor the folder
+    it starts in. What this command was started with must not hide any of it: without `site` (-S), the folders .pth
+    files add are unknown, and PYTHONHOME or PYTHONPLATLIBDIR would move the standard library."""
     found = []
-    for entry in dict.fromkeys(sys.path[1:]):
-        if entry and os.path.exists(entry):
+    if sys.flags.no_site:
+        found.append(f'{sys.executable} -S (the folders site adds cannot be read)')
+    if not sys.flags.ignore_environment:
+        found += [f'{name}={os.environ[name]}' for name in ('PYTHONHOME', 'PYTHONPLATLIBDIR') if name in os.environ]
+    path = sys.path if getattr(sys.flags, 'safe_path', False) else sys.path[1:]
+    user = _user_site()
+    for entry in dict.fromkeys(path):
+        if entry and os.path.exists(entry) and Path(entry).resolve() != user:
             found += _loads_from(entry)
     if sys.prefix != sys.base_prefix:
         found.append(_foreign(Path(sys.prefix) / 'pyvenv.cfg'))
@@ -319,8 +367,9 @@ def untrusted(launcher, module_file=__file__):
     """What a root unit running ``launcher`` would run that an account other than root could change, and so have run
     as root: `env`, the Python and every folder above them; everything that Python loads code from; the folders
     `PYTHONPATH` puts ahead of the standard library, and everything below them; and the megalodon package. Only
-    `python -m megalodon` run by this same Python is judged, since nothing is run to find out what another would
-    load: any other program is not trusted. A program named without a folder is not judged."""
+    `python -s -P -m megalodon` run by this same Python is judged, since nothing is run to find out what another
+    would load: any other program, or other options, is not trusted. A program named without a folder is not
+    judged."""
     if not launcher or not os.path.isabs(launcher[0]):
         return []
     found, words = [], list(launcher)
@@ -333,7 +382,7 @@ def untrusted(launcher, module_file=__file__):
         given = []
     program = words[0] if words else ''
     found.append(_foreign(program) if os.path.isabs(program) else Path(program or '.'))
-    if words[1:3] != ['-m', 'megalodon'] or Path(program).resolve() != Path(sys.executable).resolve():
+    if words[1:] != [*ROOT_FLAGS, '-m', 'megalodon'] or Path(program).resolve() != Path(sys.executable).resolve():
         found.append(Path(program or '.'))
     else:
         found += _startup()

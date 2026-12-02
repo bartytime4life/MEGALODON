@@ -38,7 +38,7 @@ def mine(monkeypatch):
 def checkout(tmp_path, mine):
     """A checkout under a folder of its own, everything writable by its owner alone. Skipped where this Python, or
     what it loads, is another account's even so."""
-    if sc.untrusted([sys.executable, "-m", "megalodon"], module_file=Path(sc.__file__)):
+    if sc.untrusted([sys.executable, "-s", "-P", "-m", "megalodon"], module_file=Path(sc.__file__)):
         pytest.skip("this Python, or what it loads, is not root's alone")
     base = tmp_path / "opt"
     package = base / "megalodon" / "megalodon"
@@ -51,7 +51,7 @@ def checkout(tmp_path, mine):
 
 
 def env_launcher(folder, python=sys.executable):
-    return [shutil.which("env"), f"PYTHONPATH={folder}", python, "-m", "megalodon"]
+    return [shutil.which("env"), f"PYTHONPATH={folder}", python, "-s", "-P", "-m", "megalodon"]
 
 
 def test_root_sticky_folders_above_do_not_count(tmp_path, mine):
@@ -245,10 +245,10 @@ def test_the_interpreter_and_env_are_judged_too(checkout, tmp_path):
     env = tmp_path / "bin" / "env"
     env.write_text("")
     env.chmod(0o777)
-    assert sc.untrusted([str(env), f"PYTHONPATH={checkout}", str(python), "-m", "megalodon"]) == [str(env), str(python)]
+    assert sc.untrusted([str(env), f"PYTHONPATH={checkout}", str(python), "-s", "-P", "-m", "megalodon"]) == [str(env), str(python)]
     # One that is not there cannot be judged, so it is not trusted either.
     missing = tmp_path / "bin" / "gone" / "python3"
-    assert sc.untrusted([str(env), f"PYTHONPATH={checkout}", str(missing), "-m", "megalodon"]) == [str(env), str(missing)]
+    assert sc.untrusted([str(env), f"PYTHONPATH={checkout}", str(missing), "-s", "-P", "-m", "megalodon"]) == [str(env), str(missing)]
     assert sc.untrusted(env_launcher(checkout.parent / "gone")) == [str(checkout.parent / "gone")]
 
 
@@ -272,7 +272,7 @@ def test_another_python_or_a_script_is_not_trusted_and_nothing_is_run(checkout, 
     other = tmp_path / "opt" / "python3"
     shutil.copy(program, other)
     other.chmod(0o755)
-    assert sc.untrusted([str(other), "-m", "megalodon"]) == [str(other)]
+    assert sc.untrusted([str(other), "-s", "-P", "-m", "megalodon"]) == [str(other)]
     assert sc.untrusted(env_launcher(checkout, python=str(other))) == [str(other)]
     assert not ran.exists()
 
@@ -280,15 +280,15 @@ def test_another_python_or_a_script_is_not_trusted_and_nothing_is_run(checkout, 
 def test_installed_it_is_the_package_this_command_runs_from(checkout):
     module = checkout / "megalodon" / "schedule.py"
     module.write_text("")
-    assert sc.untrusted([sys.executable, "-m", "megalodon"], module_file=module) == []
+    assert sc.untrusted([sys.executable, "-s", "-P", "-m", "megalodon"], module_file=module) == []
     (checkout / "megalodon/cli.py").chmod(0o666)
-    assert sc.untrusted([sys.executable, "-m", "megalodon"], module_file=module) == [f"{checkout}/megalodon/cli.py"]
+    assert sc.untrusted([sys.executable, "-s", "-P", "-m", "megalodon"], module_file=module) == [f"{checkout}/megalodon/cli.py"]
 
 
 def test_root_units_run_this_python_not_a_script_on_path(monkeypatch):
     monkeypatch.setattr(sc.shutil, "which", lambda name: "/usr/local/bin/megalodon" if name == "megalodon" else None)
     assert sc._launcher() == ["/usr/local/bin/megalodon"]
-    assert sc._launcher(True)[-3:] == [sys.executable, "-m", "megalodon"]
+    assert sc._launcher(True)[-5:] == [sys.executable, "-s", "-P", "-m", "megalodon"]
 
 
 def test_a_program_named_without_a_folder_and_user_units_are_not_judged(tmp_path):
@@ -334,3 +334,123 @@ def test_the_command_refuses_a_checkout_another_account_owns(tmp_path):
                               "containers", "--unit-dir", str(units), "--yes"], **run)
     assert install.returncode == 2 and "install from a copy only root can change" in install.stderr
     assert not units.exists()
+
+
+def acl(*entries):
+    """A POSIX access ACL, as the kernel keeps it: (tag, permissions, id) entries."""
+    import struct
+    return struct.pack("<I", 2) + b"".join(struct.pack("<HHI", tag, perm, ident) for tag, perm, ident in entries)
+
+
+USER_OBJ, USER, GROUP_OBJ, GROUP, MASK, OTHER, ANY = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0xFFFFFFFF
+
+
+def with_acl(path, *named, mask=6):
+    """Sets an ACL with these named entries, in the order the kernel requires; skips where ACLs are not supported."""
+    import errno
+    entries = sorted([(USER_OBJ, 6, ANY), *named, (GROUP_OBJ, 4, ANY), (MASK, mask, ANY), (OTHER, 4, ANY)])
+    try:
+        os.setxattr(path, "system.posix_acl_access", acl(*entries))
+    except OSError as exc:
+        if exc.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP):
+            raise
+        pytest.skip(f"no POSIX ACLs here: {exc}")
+
+
+def test_an_acl_naming_another_account_that_may_write_is_seen(tmp_path, mine):
+    """The mode's group bits are then the ACL's mask: rw for a root:root file that another account may write."""
+    tmp_path.chmod(0o755)
+    module = tmp_path / "mod.py"
+    module.write_text("")
+    module.chmod(0o644)
+    with_acl(module, (USER, 6, 54321))
+    assert sc._foreign(module) == module
+    with_acl(module, (GROUP, 6, 54321))
+    assert sc._foreign(module) == module
+    with_acl(module, (USER, 4, 54321))
+    assert sc._foreign(module) is None, "named, but only to read"
+    with_acl(module, (USER, 6, ME))
+    assert sc._foreign(module) is None, "root's own"
+    with_acl(module, (USER, 6, 54321), mask=4)
+    assert sc._foreign(module) is None, "the mask takes the write away"
+
+
+def test_an_acl_that_cannot_be_understood_is_not_trusted(tmp_path, mine, monkeypatch):
+    tmp_path.chmod(0o755)
+    module = tmp_path / "mod.py"
+    module.write_text("")
+    module.chmod(0o644)
+    monkeypatch.setattr(sc.os, "getxattr", lambda *a, **k: b"\x03\x00\x00\x00")
+    assert sc._foreign(module) == module
+
+    def refused(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr(sc.os, "getxattr", refused)
+    assert sc._foreign(module) == module, "nor one that cannot be read"
+
+
+def test_where_a_link_ends_is_judged_as_the_folder_itself(tmp_path, mine):
+    """A link to `.` or `..` in root's sticky folder: the sticky folder is then where code is imported from."""
+    shared = tmp_path / "shared"
+    (shared / "sub").mkdir(parents=True)
+    for path in (tmp_path, shared / "sub"):
+        path.chmod(0o755)
+    shared.chmod(0o1777)
+    (shared / "here").symlink_to(".")
+    (shared / "sub" / "up").symlink_to("..")
+    assert sc._foreign(shared / "here") == shared
+    assert sc._foreign(shared / "sub" / "up") == shared
+    assert sc._loads_from(shared / "here")[0] == shared
+
+
+def test_root_units_leave_out_roots_own_site_packages_and_start_folder(checkout):
+    """-s and -P: what `untrusted` reads is then all the unit's Python loads. Without them it is not trusted."""
+    assert sc.untrusted([shutil.which("env"), f"PYTHONPATH={checkout}", sys.executable, "-m", "megalodon"])
+    assert sc.untrusted([shutil.which("env"), f"PYTHONPATH={checkout}", sys.executable, "-s", "-m", "megalodon"])
+    assert sc.untrusted(env_launcher(checkout)) == []
+
+
+def test_installed_for_root_alone_it_is_named_on_the_command(tmp_path, monkeypatch):
+    """`pip install --user` as root: -s would leave it out, so its folder is named, and so judged."""
+    user_site = tmp_path / "site-packages"
+    monkeypatch.setattr(sc, "__file__", str(user_site / "megalodon" / "schedule.py"))
+    monkeypatch.setattr(sc, "_user_site", lambda: user_site)
+    monkeypatch.setattr(sc.sys, "path", ["", str(user_site), *sys.path[1:]])
+    launcher = sc._launcher(True)
+    assert launcher[1] == f"PYTHONPATH={user_site}" and launcher[-5:] == [sys.executable, "-s", "-P", "-m", "megalodon"]
+
+
+def startup_report(tmp_path, *flags, **environment):
+    """`untrusted` for root's launcher, from a Python started with these flags and this environment."""
+    code = "import json; from megalodon import schedule as sc; print(json.dumps(sc.untrusted(sc._launcher(True))))"
+    result = subprocess.run([sys.executable, *flags, "-c", code], cwd="/", capture_output=True, text=True, timeout=300,
+                            env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "PYTHONPATH": str(REPO), **environment})
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_roots_own_site_packages_are_neither_loaded_nor_judged(tmp_path):
+    """Scheduled with -s or without: the unit runs with -s, so a user site-packages anyone may write is not loaded."""
+    user_site = tmp_path / ".local" / "lib" / f"python{sys.version_info[0]}.{sys.version_info[1]}" / "site-packages"
+    user_site.mkdir(parents=True)
+    user_site.chmod(0o777)
+    for flags in ((), ("-s",)):
+        assert not [entry for entry in startup_report(tmp_path, *flags) if entry.startswith(str(tmp_path))]
+
+
+@pytest.mark.parametrize("flags, environment, expected", [
+    (("-S",), {}, "-S (the folders site adds cannot be read)"),
+    ((), {"PYTHONHOME": sys.prefix}, f"PYTHONHOME={sys.prefix}"),
+    ((), {"PYTHONPLATLIBDIR": "lib"}, "PYTHONPLATLIBDIR=lib"),
+])
+def test_a_start_that_would_hide_what_the_unit_loads_is_not_trusted(tmp_path, flags, environment, expected):
+    assert any(entry.endswith(expected) for entry in startup_report(tmp_path, *flags, **environment))
+
+
+def test_with_p_the_first_path_entry_is_judged_too(tmp_path):
+    """Started with -P, the first entry of the path is no longer the folder it started in."""
+    loose = tmp_path / "loose"
+    loose.mkdir()
+    loose.chmod(0o777)
+    report = startup_report(tmp_path, "-P", PYTHONPATH=f"{loose}:{REPO}")
+    assert str(loose) in report
