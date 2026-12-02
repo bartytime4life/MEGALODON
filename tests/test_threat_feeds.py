@@ -162,6 +162,55 @@ def test_conditional_requests_and_if_older(tmp_path, server):
     assert len(server.requests) == count
 
 
+@pytest.mark.parametrize("future_fields", [("checked_at", "validated_at"), ("validated_at",)])
+def test_feed_cache_after_clock_rollback_is_stale_and_rechecked(tmp_path, future_fields):
+    source = FeedSource("feodo", "https://feeds.example.test/feodo")
+    settings = settings_for(tmp_path, source)
+    threat_feeds.refresh(settings, fetcher=lambda *_: (200, FEODO.encode(), None, None))
+    metadata = Path(settings.state_dir) / "feodo.json"
+    cached = json.loads(metadata.read_text())
+    assert cached["indicators"] == 2
+    future = "2099-01-01T00:00:00Z"
+    metadata.write_text(json.dumps(dict(cached, **dict.fromkeys(future_fields, future))))
+    observations = []
+
+    def unavailable(current, previous):
+        observations.append(current.name)
+        assert previous["validated_at"] == future
+        raise FeedError("fixture source unavailable")
+
+    snapshot = threat_feeds.status(settings)
+    report = threat_feeds.refresh(settings, fetcher=unavailable, only_if_older_minutes=60)
+    result = report["sources"]["feodo"]
+    assert snapshot["sources"]["feodo"]["stale"] is True
+    assert observations == ["feodo"]
+    assert result["status"] == "failed" and result["stale"] is True and result["indicators"] == 2
+    assert load_watchlist(report["output"]["path"]).match("203.0.113.66")
+
+
+@pytest.mark.parametrize(("age_hours", "stale"), [(0, False), (2, True)])
+def test_feed_recent_skip_reports_freshness(tmp_path, monkeypatch, age_hours, stale):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 1, 21, 0, tzinfo=tz)
+
+    monkeypatch.setattr(threat_feeds, "datetime", FixedClock)
+    settings = settings_for(tmp_path, FeedSource("feodo", "https://feeds.example.test/feodo"), stale_hours=1)
+    threat_feeds.refresh(settings, fetcher=lambda *_: (200, FEODO.encode(), None, None))
+    metadata = Path(settings.state_dir) / "feodo.json"
+    cached = json.loads(metadata.read_text())
+    stamp = (FixedClock.now(timezone.utc) - timedelta(hours=age_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    metadata.write_text(json.dumps(dict(cached, checked_at=stamp, validated_at=stamp)))
+
+    def forbidden(*_args):
+        pytest.fail("a recent verified cache should skip fetching")
+
+    result = threat_feeds.refresh(settings, fetcher=forbidden, only_if_older_minutes=180)["sources"]["feodo"]
+    assert result["status"] == "skipped_recent"
+    assert result["stale"] is stale
+
+
 @pytest.mark.parametrize("route", ["html", "error", "empty", "binary"])
 def test_a_bad_download_keeps_the_last_good_copy(tmp_path, server, route):
     settings = settings_for(tmp_path, FeedSource("feodo", server.serve("/feodo", FEODO)))
