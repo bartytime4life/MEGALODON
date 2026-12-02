@@ -291,9 +291,22 @@ process.stdin.on('end', async () => {
     assert.equal(nodeFor('workspace-live').hidden, false);
     clickFragment('#setup-title');
     assert.equal(nodeFor('workspace-setup').hidden, false);
-    context.window.location.hash = '#ops-lens-title'; run('restoreWorkspaceFromHash()');
+    function traverseHistory(hash) {
+      context.window.location.hash = hash;
+      run("restoreWorkspaceFromHash({type: 'popstate'})");
+      run("restoreWorkspaceFromHash({type: 'hashchange'})");
+    }
+    traverseHistory('#ops-lens-title');
     assert.equal(nodeFor('workspace-live').hidden, false, 'Back restores connection context to its owning workspace');
     assert.equal(nodeFor('workspace-setup').hidden, true);
+    assert.equal(document.activeElement, nodeFor('ops-lens-title'), 'Back focuses the destination fragment');
+    traverseHistory('#setup-title');
+    assert.equal(document.activeElement, nodeFor('setup-title'), 'Forward focuses the destination fragment');
+    traverseHistory('#workspace-analysis');
+    assert.equal(document.activeElement, nodeFor('workspace-tab-analysis'), 'a tab-only history entry focuses its tab');
+    traverseHistory('');
+    assert.equal(nodeFor('workspace-live').hidden, false, 'the original URL restores the default workspace');
+    assert.equal(document.activeElement, nodeFor('workspace-tab-live'), 'the original URL focuses the default tab');
     run("activateWorkspace('setup')"); clickFragment('#ops-lens-title');
     assert.equal(nodeFor('workspace-live').hidden, false);
     assert.equal(document.activeElement, nodeFor('ops-lens-title'));

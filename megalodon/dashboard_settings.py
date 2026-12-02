@@ -267,7 +267,13 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
   return true;
  }
  window.megalodonSettings={reveal,select,get active(){return active;}};
- function fromHash(moveFocus=false){const id=(window.location.hash||'').slice(1),target=document.getElementById(id);reveal(target,moveFocus&&!id.startsWith('setup-category-'));if(moveFocus&&id.startsWith('setup-category-'))document.getElementById('settings-tab-'+id.slice('setup-category-'.length))?.focus({preventScroll:true});}
+ function fromHash(moveFocus=false){
+  const id=(window.location.hash||'').slice(1),target=document.getElementById(id);
+  const category=id.startsWith('setup-category-');
+  // The workspace router owns focus for the workspace's own history entry.
+  reveal(target,moveFocus&&id!=='workspace-setup'&&!category);
+  if(moveFocus&&category)document.getElementById('settings-tab-'+id.slice('setup-category-'.length))?.focus({preventScroll:true});
+ }
  root.addEventListener('keydown',event=>{
   const index=tabs.indexOf(event.target);if(index<0)return;
   let next=index;if(['ArrowRight','ArrowDown'].includes(event.key))next=(index+1)%tabs.length;
