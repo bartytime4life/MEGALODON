@@ -10,6 +10,7 @@ process with a seccomp filter it cannot remove (``confine``). Code calling
 ``cli.main`` inside another process is fenced but not confined.
 """
 
+from copy import deepcopy
 from threading import Lock
 
 DENIAL = "STAGE0_OFFLINE_EFFECT_DENIED"
@@ -18,6 +19,7 @@ _effects_entered = False
 _confinement = None             # what ``confine`` applied, once
 # Trusted import-time setup; never construct a lock on a denied invocation.
 _admission_lock = Lock()
+_confinement_lock = Lock()
 
 
 class Stage0Denied(ValueError):
@@ -62,18 +64,20 @@ def confine(apply=None) -> dict:
     """Confine this Stage 0 process with the kernel's seccomp filter, once; what was applied. Only after
     selection: the filter is irreversible, so the ordinary runtime never reaches it."""
     global _confinement
-    with _admission_lock:
-        if globals().get("_stage0_selected") is not True:
-            raise Stage0Denied()
-        if _confinement is not None:
-            return dict(_confinement)
-    if apply is None:
-        from . import stage0_confinement
-        apply = stage0_confinement.apply
-    result = dict(apply())
-    with _admission_lock:
-        _confinement = result
-    return dict(result)
+    # Serialize the installer while leaving mode and status reads available.
+    with _confinement_lock:
+        with _admission_lock:
+            if globals().get("_stage0_selected") is not True:
+                raise Stage0Denied()
+            result = _confinement
+        if result is None:
+            if apply is None:
+                from . import stage0_confinement
+                apply = stage0_confinement.apply
+            result = deepcopy(dict(apply()))
+            with _admission_lock:
+                _confinement = result
+        return deepcopy(result)
 
 
 def status() -> dict:
@@ -87,8 +91,10 @@ def status() -> dict:
     if selected is not True:
         confinement = {"mechanism": "seccomp", "state": "not_selected"}
     else:
-        confinement = dict(confined) if isinstance(confined, dict) else {"mechanism": "seccomp",
-                                                                          "state": "not_applied"}
+        confinement = (
+            deepcopy(confined) if isinstance(confined, dict)
+            else {"mechanism": "seccomp", "state": "not_applied"}
+        )
     applied = confinement.get("state") == "applied"
     return {"schema": "megalodon-execution-boundary-v1", "mode": mode,
             "effectful_entries_denied": denied,
