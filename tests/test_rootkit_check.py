@@ -208,7 +208,7 @@ def _ipv6_listener_on_a_port_free_for_ipv4(tries=20):
         # The same bind the module's IPv4 probe makes, closed at once.
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as ipv4:
             try:
-                ipv4.bind(("127.0.0.1", port))
+                ipv4.bind(("0.0.0.0", port))
             except OSError:
                 listener.close()
                 continue
