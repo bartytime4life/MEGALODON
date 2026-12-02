@@ -172,6 +172,7 @@ def test_read_only_candidate_refuses_library_change_during_projection(service):
 
 
 @pytest.mark.parametrize('code,state', [('OLLAMA_UNAVAILABLE','unavailable'),('DISABLED','unavailable'),
+    ('OWNER_MODEL_BINDING_NOT_RECORDED','unavailable'),
     ('REQUEST_TIMEOUT','timeout'),('REQUEST_CANCELLED','cancelled'),('INVALID_RESPONSE','rejected')])
 def test_provider_failure_preserves_committed_facts(service, code, state):
     append(service)

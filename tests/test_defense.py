@@ -434,3 +434,52 @@ def test_finished_at_is_never_stamped_onto_the_next_job(manager):
     assert (job['action'],job['state'],job['finished_at'])==('refresh_inventory','running',None)
     gate.set();defense._thread.join(3)
     assert defense.snapshot()['job']['finished_at'] is not None
+
+
+def _endpoint_analysis(defense,state):
+    defense.configuration.intelligence=SimpleNamespace(explain_device=lambda ip:dict(
+        review_id='a'*24,explanation='Retained facts only.',proposal='observe',analysis_state=state),
+        endpoint_result_valid=lambda result:True)
+    return perform(defense,dict(action='analyze',ip='1.1.1.1'))
+
+
+def test_an_unavailable_explanation_names_the_release_hold(manager):
+    from megalodon import ai_provider
+    defense,calls,_=manager
+    result=_endpoint_analysis(defense,'unavailable')
+    assert result['state']=='finished' and not calls
+    assert result['message']==ai_provider.RELEASE_HOLD_MESSAGE+' Retained facts remain available; safety is unknown.'
+    assert 'UNBOUND' in result['message'] and 'cannot turn it on' in result['message']
+
+
+def test_an_unavailable_explanation_without_the_hold_keeps_its_plain_state(manager,synthetic_runtime_binding):
+    defense,_,_=manager
+    result=_endpoint_analysis(defense,'unavailable')
+    assert result['message']=='Local AI explanation unavailable. Retained facts remain available; safety is unknown.'
+
+
+def test_other_explanation_states_are_not_blamed_on_the_hold(manager):
+    defense,_,_=manager
+    result=_endpoint_analysis(defense,'timeout')
+    assert result['message']=='Local AI explanation timeout. Retained facts remain available; safety is unknown.'
+
+
+@pytest.mark.parametrize('code',['DISABLED','OWNER_MODEL_BINDING_NOT_RECORDED'])
+def test_a_refused_model_names_the_release_hold_not_setup(manager,code):
+    from megalodon import ai_provider
+    from megalodon.ai_provider import AIProviderError
+    defense,calls,_=manager
+    def refused(*a,**k):raise AIProviderError(code)
+    defense.model=refused
+    result=perform(defense,dict(action='analyze',ip='1.1.1.1'))
+    assert result['state']=='failed' and result['result'] is None and not calls
+    assert result['message']==ai_provider.RELEASE_HOLD_MESSAGE
+
+
+def test_disabled_without_the_hold_still_points_to_setup(manager,synthetic_runtime_binding):
+    from megalodon.ai_provider import AIProviderError
+    defense,_,_=manager
+    def disabled(*a,**k):raise AIProviderError('DISABLED')
+    defense.model=disabled
+    result=perform(defense,dict(action='analyze',ip='1.1.1.1'))
+    assert result['message']=='Configure local AI in Setup before requesting IP analysis.'

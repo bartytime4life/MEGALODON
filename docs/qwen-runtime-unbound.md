@@ -36,6 +36,13 @@ evidence. The setting alone must not resume model operation after an upgrade.
 | Model telemetry | Return `needs_setup / unbound` without a refresh thread. Explicitly refreshed choices are cached separately and cannot imply runtime readiness. Queued runtime refresh also rechecks the hold. |
 | Keep-ready lifecycle | No worker start, provider inspection, retry, cancellation or change callback. Snapshot reports the hold, with no retry countdown. |
 
+What an operator sees: while the hold stands, the HUD's "Ask local AI about this IP" status line,
+`megalodon ai ask`/`tool` errors and the `megalodon ai doctor` report (`release_hold` and
+`operator_action`) say in words that local AI is off in this release, name
+`OWNER_MODEL_BINDING_NOT_RECORDED`, and point here. They do not send the operator to Setup, which cannot lift
+the hold. The wording lives in `megalodon/ai_provider.py` (`RELEASE_HOLD_MESSAGE`); the fence module itself is
+unchanged and stays hash-pinned.
+
 These are model-entry boundaries, not a universal application no-effect claim.
 Imports and input/config preparation are outside the guarded invocation. CLI
 `ai doctor` still intentionally reads host diagnostics, runs its two fixed
