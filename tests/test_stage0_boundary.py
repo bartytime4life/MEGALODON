@@ -225,7 +225,7 @@ def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch, record_p
     }
     boundary.select_stage0()
     # An invalid descriptor keeps this control inert even if the guard is absent.
-    with pytest.raises(AssertionError, match="^forbidden effect: write$"):
+    with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
         with no_effects(monkeypatch) as control:
             os.write(-1, b"")
     assert control == ["write"]
