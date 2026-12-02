@@ -3,6 +3,7 @@
 HOST_PROTECTION_HTML = '''
 <section class="host-protection" aria-labelledby="host-protection-title">
   <header><div><p class="eyebrow">PROTECT THIS PC</p><h2 id="host-protection-title" tabindex="-1">Control incoming connections</h2></div><span id="host-protection-badge">Not checked</span></header>
+  <a class="host-protection-return" href="#page-title"><span aria-hidden="true">←</span> Defense overview</a>
   <p>Automatically drop unsolicited inbound traffic. Keep outbound connections and their replies. Choose any services other devices may connect to.</p>
   <p id="host-protection-status" role="status" aria-live="polite">Reading the last recorded protection check…</p>
   <p id="host-protection-counts"></p>
@@ -27,6 +28,7 @@ HOST_PROTECTION_HTML = '''
 
 HOST_PROTECTION_CSS = '''
 .host-protection{margin:0 0 1.25rem;padding:1.25rem;border:1px solid #416577;border-left:4px solid #67d9ca;background:#0a1d28;border-radius:6px;color:#e7f2f5}
+.host-protection-return{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;margin-bottom:.35rem;color:#a9ece5;text-underline-offset:3px}
 .host-protection header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap}.host-protection h2{margin:.25rem 0;font-size:1.4rem}.host-protection p{line-height:1.6;max-width:95ch}.host-protection .eyebrow{margin:0;color:#8ee5d9}
 #host-protection-badge{padding:.4rem .7rem;border:1px solid #587783;border-radius:4px;font-size:.85rem}.host-protection-actions{display:flex;gap:.6rem;flex-wrap:wrap}.host-protection button,.host-protection input,.host-protection select,.host-protection summary{min-height:44px}.host-protection details{margin:.85rem 0}.host-protection summary{cursor:pointer;display:flex;align-items:center;font-weight:600}.host-protection summary::before{content:'›';margin-right:.6rem}.host-protection details[open]>summary::before{content:'⌄'}.host-protection label{display:grid;gap:.35rem;font-size:.85rem}.host-protection-duration{max-width:19rem;margin:1rem 0}.host-protection-service{display:grid;grid-template-columns:6rem 6rem minmax(8rem,1fr) auto;gap:.6rem;align-items:end;margin:.8rem 0}.host-protection input,.host-protection select{width:100%;min-width:0;box-sizing:border-box;background:#102b37;color:#eefaff;border:1px solid #64818e;border-radius:3px;padding:.5rem;font:inherit}.host-protection input:focus-visible,.host-protection select:focus-visible,.host-protection button:focus-visible{outline:2px solid #8ee5d9;outline-offset:3px}#host-protection-plan{padding:1rem;border:1px solid #bba16a;background:#29291f;margin:1rem 0}#host-protection-plan h3{margin-top:0}#host-protection-apply{background:#a9eadd;color:#102127}#host-protection-message{color:#f1cf8b}.host-protection button:disabled{opacity:.55}.host-protection li{overflow-wrap:anywhere}
 @media(max-width:600px){.host-protection{padding:1rem}.host-protection-service{grid-template-columns:1fr 1fr}.host-protection-service label:nth-child(3){grid-column:1/-1}.host-protection-service button{grid-column:1/-1}.host-protection-actions>*{width:100%}}
@@ -43,6 +45,11 @@ HOST_PROTECTION_JS = r'''
   const stamp=v=>typeof v==='string'&&v.length<=40&&Number.isFinite(Date.parse(v));
   const message=s=>{get('message').textContent=s;};
   const put=(id,text)=>{if(get(id).textContent!==text)get(id).textContent=text;};
+  function protectionBadge(label, overviewLabel=label) {
+    put('badge',label);
+    const overview=document.getElementById('defense-entry-pc');
+    if(overview&&overview.textContent!==overviewLabel)overview.textContent=overviewLabel;
+  }
   const make=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
   function policyValid(p){return object(p)&&[900,3600,28800].includes(p.duration_seconds)&&Array.isArray(p.services)&&p.services.length<=8&&p.services.every(r=>object(r)&&['tcp','udp'].includes(r.protocol)&&Number.isInteger(r.port)&&r.port>0&&r.port<=65535&&typeof r.source==='string'&&r.source.length<=49);}
   function valid(v){
@@ -62,10 +69,10 @@ HOST_PROTECTION_JS = r'''
     if(state.plan&&Date.parse(state.plan.expires_at)<=Date.now()){clearPlan();message('Preview expired. Create a fresh preview.');}
     get('apply').disabled=!ready||!state.plan;
     const h=state.data?.host_protection;
-    if(!h){put('badge','Unknown');put('status','No verified protection readback is available.');put('counts','');get('current-services').replaceChildren();get('reuse').hidden=true;return;}
+    if(!h){protectionBadge('Unknown','Protection status unavailable');put('status','No verified protection readback is available.');put('counts','');get('current-services').replaceChildren();get('reuse').hidden=true;return;}
     const elapsed=h.expires_at&&Date.parse(h.expires_at)<=Date.now();
     const labels={unknown:'Not checked',needs_review:'Needs verification',last_verified_active:elapsed?'Lease elapsed':'Last verified active',last_verified_inactive:'Last verified inactive',lease_elapsed:'Lease elapsed'};
-    put('badge',labels[h.state]);
+    protectionBadge(labels[h.state]);
     let text=h.verified_at?`Last kernel check: ${new Date(h.verified_at).toLocaleString()}. `:'No kernel check has been recorded. ';
     if(h.state==='last_verified_active'&&!elapsed)text+=`Lease ends ${new Date(h.expires_at).toLocaleString()}. This is the last verified state; external firewall changes are not polled.`;
     else if(elapsed||h.state==='lease_elapsed')text+='The recorded lease has elapsed. Verify protection before relying on it.';
