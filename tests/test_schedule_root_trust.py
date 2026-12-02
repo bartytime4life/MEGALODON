@@ -440,7 +440,7 @@ def test_roots_own_site_packages_are_neither_loaded_nor_judged(tmp_path):
 
 @pytest.mark.parametrize("flags, environment, expected", [
     (("-S",), {}, "-S (the folders site adds cannot be read)"),
-    ((), {"PYTHONHOME": sys.prefix}, f"PYTHONHOME={sys.prefix}"),
+    ((), {"PYTHONHOME": sys.base_prefix}, f"PYTHONHOME={sys.base_prefix}"),
     ((), {"PYTHONPLATLIBDIR": "lib"}, "PYTHONPLATLIBDIR=lib"),
 ])
 def test_a_start_that_would_hide_what_the_unit_loads_is_not_trusted(tmp_path, flags, environment, expected):
