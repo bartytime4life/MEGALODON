@@ -29,16 +29,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from itertools import chain
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
 import time
 
+from . import execution_boundary
+
 SCHEMA = 'megalodon-drill-v1'
 NETWORK_RULES = ['BEACONING', 'BRUTE_FORCE', 'DATA_EXFILTRATION', 'DNS_TUNNELING', 'HOST_SWEEP', 'SLOW_SCAN',
                  'SYN_FLOOD']
 PACED_PORTS = 45              # ports of the paced scan, two a second: more than SLOW_SCAN's default 40
+LIVE_CHECKS = frozenset({'ransomware', 'listeners', 'ancestry'})
 
 
 @dataclass
@@ -88,6 +92,23 @@ def _network(work):
     if missing_from_store:
         detail += f'; not recorded: {", ".join(missing_from_store)}'
     return sorted(found & stored), detail
+
+
+def _network_fixture(_work):
+    from .capture import iter_sample
+    from .config import Settings
+    from .detector import Detector
+    from .threat_detector import ThreatDetector
+
+    settings = Settings()
+    core = Detector(settings.detection, settings.blocking.allowlist)
+    threat = ThreatDetector(settings.threat, settings.blocking.allowlist, fast_scan=(
+        settings.detection.port_scan_window_seconds, settings.detection.port_scan_distinct_ports))
+    found = set()
+    for event in chain(iter_sample(include_demo_threat=True), _paced_scan()):
+        found.update(item.rule_id for item in core.analyze(event))
+        found.update(item.rule_id for item in threat.analyze(event))
+    return sorted(found), 'sample and paced-scan metadata evaluated in memory'
 
 
 def _canary(work):
@@ -202,10 +223,13 @@ def _alerts(settings):
         f'failed: {", ".join(failed)}' if failed else 'a labeled test notice reached every destination')
 
 
-def run(*, alert_settings=None):
-    """Run every check; returns the drill report."""
+def run(*, alert_settings=None, fixtures_only=False):
+    """Run the drill and return the statuses of all its checks."""
+    execution_boundary.require_effects_allowed()
+    if type(fixtures_only) is not bool or (fixtures_only and alert_settings is not None):
+        raise ValueError('invalid drill profile or alert settings')
     checks = [
-        ('network', NETWORK_RULES, _network),
+        ('network', NETWORK_RULES, _network_fixture if fixtures_only else _network),
         ('canary', ['CANARY_MODIFIED'], _canary),
         ('ransomware', ['RANSOMWARE_ENCRYPTION', 'RANSOM_NOTE'], _ransomware),
         ('persistence', ['cron', 'shell_startup'], _persistence),
@@ -218,7 +242,9 @@ def run(*, alert_settings=None):
         for name, expected, function in checks:
             check = Check(name, expected)
             started = time.monotonic()
-            if name in ('ransomware', 'listeners', 'ancestry') and not sys.platform.startswith('linux'):
+            if fixtures_only and name in LIVE_CHECKS:
+                check.status, check.detail = 'skipped', 'live check excluded by --fixtures-only'
+            elif name in LIVE_CHECKS and not sys.platform.startswith('linux'):
                 check.status, check.detail = 'skipped', 'needs Linux'
             else:
                 work = Path(base) / name
@@ -231,7 +257,9 @@ def run(*, alert_settings=None):
             check.seconds = time.monotonic() - started
             results.append(check)
     alerts = Check('alerts', [])
-    if alert_settings is None:
+    if fixtures_only:
+        alerts.status, alerts.detail = 'skipped', 'alert delivery excluded by --fixtures-only'
+    elif alert_settings is None:
         alerts.status, alerts.detail = 'skipped', 'not requested (use --alerts)'
     elif not alert_settings.destinations:
         alerts.status, alerts.detail = 'skipped', 'no [[alerts.destination]] is configured'
@@ -246,5 +274,8 @@ def run(*, alert_settings=None):
         alerts.seconds = time.monotonic() - started
     results.append(alerts)
     counts = {status: sum(1 for c in results if c.status == status) for status in ('passed', 'failed', 'skipped')}
-    return dict(schema=SCHEMA, checks=[c.to_dict() for c in results], **counts,
-                note='Synthetic data in temporary folders only; nothing real was changed.')
+    report = dict(schema=SCHEMA, checks=[c.to_dict() for c in results], **counts,
+                  note='Synthetic detection inputs; requested alert delivery may contact configured destinations.')
+    if fixtures_only:
+        report.update(profile='fixtures_only', note='Temporary fixtures only; live checks and alert delivery skipped.')
+    return report

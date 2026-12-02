@@ -1,6 +1,6 @@
 # Windows and Linux platform baseline
 
-> **Current reading · November 26, 2026.** See the [source and acceptance map](current-state.md#november-26-source-and-acceptance-map). The September tables below are a historical baseline. Current hosted Windows and macOS fixture lanes are scoped synthetic evidence. Linux remains the operating reference.
+> **Current reading · December 1, 2026.** See the [capability and evidence map](current-state.md#december-1-capability-and-evidence-map) for hosted Windows and macOS synthetic checks and Linux installation evidence. The tables and executable recipes below retain the original historical pin.
 
 **Baseline v1 — immutable inspected configuration and delivery plan.**
 Repository state was observed at 2026-09-10T02:06:08Z against

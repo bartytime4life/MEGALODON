@@ -51,10 +51,12 @@ jobs:
       - name: Prove scoped denial and UNBOUND behavior
         run: |
           set -euo pipefail
-          python -m pytest -p no:cacheprovider -q --junitxml="$RUNNER_TEMP/stage0-scoped-tests.xml" \
+          python -m pytest -p no:cacheprovider -q -o junit_family=xunit1 \
+            --junitxml="$RUNNER_TEMP/stage0-scoped-tests.xml" \
             tests/test_qwen_zero_effect.py \
             tests/test_qwen_runtime_gate.py \
             tests/test_stage0_boundary.py \
+            tests/test_stage0_confinement.py \
             tests/test_stage0_serialization.py \
             tests/test_stage0_installer.py \
             tests/test_stage0_hud_maintenance.py \
@@ -123,14 +125,15 @@ jobs:
           assert value["effectful_entries_denied"] is True
           assert value["denial_code"] == "STAGE0_OFFLINE_EFFECT_DENIED"
           assert value["acceptance_authority"] is False
+          assert value["os_confinement"]["state"] == "applied"
           PYSTAGE0
           python -B tools/stage0_ci_receipt.py \
             --commit "$EXPECTED_COMMIT" --tree "$(git rev-parse 'HEAD^{tree}')" \
             --binding "$RUNNER_TEMP/qwen-unbound-binding.json" \
             --readiness "$RUNNER_TEMP/qwen-unbound-readiness.json" \
             --boundary "$RUNNER_TEMP/stage0-entry-boundary.json" \
-            --junit "$RUNNER_TEMP/stage0-scoped-tests.xml" \
-            > "$RUNNER_TEMP/stage0-ci-receipt.json"
+            --junit "$RUNNER_TEMP/stage0-scoped-tests.xml" --require-support-route-probe \
+            | tee "$RUNNER_TEMP/stage0-ci-receipt.json"
       - name: Upload bounded exact-head evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

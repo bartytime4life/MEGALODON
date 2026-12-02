@@ -1,5 +1,98 @@
 # Current state and evidence boundaries
 
+## December 1 capability and evidence map
+
+Source readback, December 1, 2026 (America/Chicago):
+[`main@857bb610d0e470c39dad8a13e1634be90e93b32b`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b),
+tree `d17c63d54dddc75918af223bac2abedd63b84859`. The reconstructed tree matched
+all 1,451 tracked files. The [catalog](documentation-map.md) indexes all 238
+tracked Markdown paths, including 14 Wiki source pages. The
+[specification](../SPECIFICATION.md) and [security review](../SECURITY_REVIEW.md)
+define the governing constraints. The November records below preserve their
+original source and test scope.
+
+### Capability and remaining evidence
+
+| Area | OBSERVED in the source | Evidence and work still needed |
+| --- | --- | --- |
+| Packet admission, rules, and SQLite | Admit bounded metadata, apply three fixed default heuristics, and keep private linked findings, run receipts and retained evidence. Flow summaries and extra configured signals are distinct inputs. [Rules](detector-acceptance.md) · [admission](jsonl-admission.md) · [storage](storage-layout.md) | Unit and acceptance fixtures cover validation and bounds. Representative sensor loss, sustained workload, and independently labeled detection outcomes need measurement. |
+| HUD and operator workflows | The Linux loopback HUD presents Findings, Sensors, recorded history, local reports and Setup. Protected controls have their own admission checks. A completed run, current service state and admitted data are separate observations. [Operator guide](wiki/operator-guide.md) · [HTTP contract](dashboard-http-contract.md) | Hosted browser acceptance runs controlled journeys. Repeat on the installed operator PC with actual sources, degraded states, and assistive technology. |
+| Detection and campaign review | Pattern reviews and campaign rules join bounded observed evidence. Campaign attribution distinguishes observed actors and shared infrastructure. Grouped signals support review. [Layered evaluation](layered-evaluation.md) · [campaign rules](automated-campaigns.md) | The 25-case replay reports reviews in 8 of 10 investigation-useful and 4 of 10 ordinary cases, with five indeterminate cases excluded from both denominators. Real-world attribution, false-alert workload and detection accuracy require independent labels and exposure measures. |
+| Sensor imports and companions | Bounded JSONL, TShark and Zeek readers, closed Suricata producer and consumer contracts, plus separately configured local collectors and optional tools. [Offline analysis](offline-analysis.md) · [integrations](integration-hub.md) · [background tools](background-tools.md) | Reader fixtures and declared producer profiles have scoped tests. Native Zeek identity, loaded scripts and writer settings, same-build outputs and provenance remain open. Suricata and TShark deployment evidence has its own lane. [Zeek #445](https://github.com/bartytime4life/MEGALODON/issues/445) |
+| Host checks and reports | Host posture, package and boot integrity, persistence, credentials, listeners, devices, containers, traces, log integrity, auth logs and local review produce scoped records. Native tests for selected logging mechanisms have dated receipts. [Host security](host-security.md) · [report](security-report.md) · [tripwires](host-tripwires.md) | Verify current installed coverage, privileges, journal rotation/vacuum, loss under load and desktop login-manager behavior. Missing sources or unreadable history limit a report's conclusions. |
+| Services and notifications | Read-only service-health tool, generated systemd units, optional alert destinations and explicit delivery workflows. [#967](https://github.com/bartytime4life/MEGALODON/pull/967), [#969](https://github.com/bartytime4life/MEGALODON/pull/969), [#970](https://github.com/bartytime4life/MEGALODON/pull/970) and [#998](https://github.com/bartytime4life/MEGALODON/pull/998) cover launcher and alert-error paths. [Scheduling](scheduling.md) | [#993](https://github.com/bartytime4life/MEGALODON/pull/993) supplies the diagnostic. Live manager counters, native timer clocks, service-account settings and delivery on the installed PC need readback. The ransomware alert classification gap at this pin was resolved in the [follow-up](#december-1-follow-up-on-main). |
+| Effects and rollback | The network metadata planner records plans. Separate Linux host-input protection and operator controls use bounded approvals. Opt-in host enforcement uses its own policy and recovery ledger. [Host protection](host-protection.md) · [response](response-engine.md) · [recovery](enforcement-recovery-acceptance.md) | Isolated packet tests cover finite cases. Installed policy interaction, service identity, long-running fault recovery and native rollback need their own evidence. M06 prevention has a separate gate. |
+| Evidence and incident exchange | Explicit file review, evidence bundles and verification, fleet/timeline and separately configured shipping. Entity lookup matches the relevant action kind. [File inspection](file-inspection.md) · [collection](evidence-collection.md) · [shipping](evidence-shipping.md) · [#991](https://github.com/bartytime4life/MEGALODON/pull/991) | Verify custody, privacy, load and delivery failure handling before operational use. Host bundles may contain local artifacts that fall outside packet metadata. |
+| AI and model staging | Explicit fixed-catalog staging and verification, saved model selection, and a fixed no-telemetry response diagnostic. Canonical operational generation remains `UNBOUND` with owner decision `NOT_RECORDED`. [Binding](../config/model-bindings/qwen.unbound.json) · [runtime boundary](qwen-runtime-unbound.md) | Browserless cancellation checks cover request scoping. Live provider cancel/compute release, reviewed model provenance and loaded identity, signed evaluation and owner acceptance are outstanding. [Staging #732](https://github.com/bartytime4life/MEGALODON/issues/732) · [cancellation evidence](ai-control-plane.md#november-28-browserless-cancellation-simulation) |
+| Stage 0 | A process-local admission latch refuses named effectful entries. [#997](https://github.com/bartytime4life/MEGALODON/pull/997) adds seccomp to the fresh Linux x86-64 Stage 0 status command. Workflow receipts cover scoped refusal and source/wheel status parity. [Boundary](offline-analysis.md#stage-0-application-entry-fence--issue-750) | Startup and trusted imports precede the filter. Existing writable descriptors retain write capabilities, permitted reads continue, and other processes remain outside the filter. Other architectures, complete entry coverage, independent review, and owner disposition remain open. [#750](https://github.com/bartytime4life/MEGALODON/issues/750) |
+| M06 VM lab | Mock intent, expiry and rollback receipts plus a fixed synthetic packet corpus and source oracles. The lab issue records a staged Ubuntu image and package inventory. [Lab guide](lab-gateway-response.md) · [mock #973](https://github.com/bartytime4life/MEGALODON/issues/973) | Predecessor and exact plan disposition, guest sensor and firmware provenance, isolation and resource budgets, and separately authorized native passive and alert-only evidence. Prevention needs its own later decision. [Plan #974](https://github.com/bartytime4life/MEGALODON/issues/974) · [passive #975](https://github.com/bartytime4life/MEGALODON/issues/975) · [prevention #976](https://github.com/bartytime4life/MEGALODON/issues/976) |
+| Installation, recovery and compatibility | Per-user Linux installation, opt-in startup, SQLite restoration to a new destination, and read-only host backup evidence. Hosted Windows and macOS jobs cover narrow synthetic lanes. [Setup](local-pc-setup.md) · [recovery](sqlite-recovery-contract.md) · [platforms](platform-baseline.md) | Installed-PC service and recovery behavior, real backups and restore drills, and wider native platform parity need targeted receipts. |
+| Delivery and publication | CI, staged package verification, GitHub Wiki projection and the separate Site viewer have distinct workflows. [Wiki publication for #919](https://github.com/bartytime4life/MEGALODON/actions/runs/45888852941) succeeded. The GitHub releases list was empty at readback. [Release evidence](ubuntu-release-evidence.md) · [Site scope](../site/README.md) | Current Site/live Wiki parity, release acceptance and deployment require their own readbacks. Passing CI is evidence of the selected checks. |
+
+### Checks and changes in status
+
+All workflow results in this section are **OBSERVED** from GitHub for the
+named revision. At `857bb610d0e470c39dad8a13e1634be90e93b32b`, the push runs
+for [CI](https://github.com/bartytime4life/MEGALODON/actions/runs/46767998436),
+[Linux browser](https://github.com/bartytime4life/MEGALODON/actions/runs/46767998651),
+[CodeQL](https://github.com/bartytime4life/MEGALODON/actions/runs/46767998438),
+[host protection](https://github.com/bartytime4life/MEGALODON/actions/runs/46767998607),
+[Qwen zero-effect](https://github.com/bartytime4life/MEGALODON/actions/runs/46767998410)
+and [Stage 0 parity](https://github.com/bartytime4life/MEGALODON/actions/runs/46767998409)
+succeeded. The source and packaged suites each logged **10,408 passed, 88
+skipped and 747 subtests passed**. The CI identity-artifact jobs were skipped on that push.
+
+PR #998 candidate `4c9679e6d55d5e35d420822b48f863692dc5b548` has the same tree.
+The candidate-only [Windows synthetic core](https://github.com/bartytime4life/MEGALODON/actions/runs/46754894341),
+[macOS synthetic sample](https://github.com/bartytime4life/MEGALODON/actions/runs/46754894273),
+[Linux installer](https://github.com/bartytime4life/MEGALODON/actions/runs/46754894114),
+[Ubuntu recovery rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/46754894172),
+[installed-wheel recovery](https://github.com/bartytime4life/MEGALODON/actions/runs/46754894237)
+and [release-subject](https://github.com/bartytime4life/MEGALODON/actions/runs/46754894189)
+lanes succeeded. Their scope remains candidate fixtures and packaging.
+
+The [preceding packaged run](https://github.com/bartytime4life/MEGALODON/actions/runs/46754855384/job/143027535465)
+failed an IPv4 assertion in the IPv6 rootkit test. That test was unchanged
+between the failed and passing trees. The cause remains unverified, so repeatable
+isolated test coverage remains work.
+
+**VERIFIED for this review:** the pinned service-health classifier omitted an
+external alert-transport label for a synthetic scheduled ransomware watch.
+The explicit-alert control produced the label. The verification used the
+classifier in memory with no live service or alert delivery. See the
+[scheduling limitation](scheduling.md#read-only-workstation-diagnostic).
+
+The local documentation, platform, Wiki, diagnostic and synthetic lab
+selection passed 137 tests. Catalog equality, local links, generated Wiki
+projection, repository static audit, Python compilation and CLI help passed.
+The M06 fixture checker verified the retained bytes. The 25-case layered replay
+checked 841 evidence references with zero provenance errors or permutation
+differences. These runs establish the named checks on this tree.
+
+### December 1 follow-up on main
+
+**OBSERVED** at
+[`a9307feb9229449a330d7e3dea83878a9e017043`](https://github.com/bartytime4life/MEGALODON/commit/a9307feb9229449a330d7e3dea83878a9e017043),
+tree `c5a34b6bf24a350257d3c4d99ac5e1260ce05b88`.
+[PR #1001](https://github.com/bartytime4life/MEGALODON/pull/1001) adds
+implicit ransomware alert-transport classification to the diagnostic and
+distinguishes missing optional settings from settings it cannot read or parse.
+The classification comes from diagnostic inputs. Actual delivery and installed
+service-account readability still need workstation evidence.
+[PR #1002](https://github.com/bartytime4life/MEGALODON/pull/1002) replaced
+port-availability-dependent IPv4 exclusion in the rootkit regression with
+deterministic address-family assertions and kept a separate positive IPv6
+listener check.
+
+The merged tree matches PR #1001 head
+`1c03ae94042fe9bd18543be9ac32231e1875dc3a`. Its hosted [source
+suite](https://github.com/bartytime4life/MEGALODON/actions/runs/46786465737/job/143137593201)
+and [packaged suite](https://github.com/bartytime4life/MEGALODON/actions/runs/46786465737/job/143137593323)
+each logged 10,413 passed, 88 skipped and 747 subtests passed. The
+[Stage 0 evidence readback](offline-analysis.md#stage-0-evidence-readback)
+records the distinct scoped denial and package projection results on the merge
+commit.
+
 ## November 28 cancellation simulation
 
 **VERIFIED, scoped workspace result** at
@@ -40,7 +133,7 @@ their own evidence.
 | Response and containment | The metadata planner records plans. The Linux HUD has separate scoped, expiring containment and host-input policy. The host response engine records decisions in shadow mode. Separate policy-pinned, default-off enforcement can act only through configured guards and records recovery outcomes. [Host protection](host-protection.md) · [response](response-engine.md) · [enforcement](enforcement.md) | Native installed-policy verification and rollback evidence. Timed process recovery depends on later invocations, access to the same journal and usable target identity. [Recovery acceptance](enforcement-recovery-acceptance.md) |
 | Artifacts and external delivery | Explicit confined structural/file identification and optional YARA inspection, evidence collection and verification, opt-in alerts/heartbeat/shipping/fleet workflows. [File inspection](file-inspection.md) · [collection](evidence-collection.md) · [shipping](evidence-shipping.md) · [fleet](fleet.md) | Per-tool confinement and coverage on the target, review of enabled destinations and data, delivery failure and recovery drills. Host bundles and reports can contain sensitive local artifacts and are distinct from packet metadata. |
 | Model preparation and AI | Explicit installed-model discovery/selection, saved preferences, offline component verification/staging, and a fixed no-telemetry diagnostic have separate scopes. Canonical record is `UNBOUND`, operator decision `NOT_RECORDED`, and operational generation is refused before provider access. [Binding record](../config/model-bindings/qwen.unbound.json) · [runtime fence](qwen-runtime-unbound.md) | [#446](https://github.com/bartytime4life/MEGALODON/issues/446) was closed by the owner on November 2 Central time. Authenticated provenance, loaded-byte attestation, signed corpus/model evaluation, provider confinement, independent review and acceptance remain unproved by that closure. [#732](https://github.com/bartytime4life/MEGALODON/issues/732) remains open for model staging/library follow-up. |
-| Stage 0 | Fresh-process application latch refuses named entry points, with source/wheel parity and scoped effect tripwires. Fixed companion schedules and host watch schedules belong to other modes. [Application fence](offline-analysis.md#stage-0-application-entry-fence--issue-750) | [#750](https://github.com/bartytime4life/MEGALODON/issues/750) remains open for immutable OS-level isolation, complete entry/descendant coverage and acceptance. A process-local fence cannot undo work that already started. |
+| Stage 0 | At this November pin, the fresh-process application latch refused named entry points, with source/wheel parity and scoped effect tripwires. Fixed companion schedules and host watch schedules belong to other modes. The December map above records the later Linux x86-64 kernel confinement. [Application fence](offline-analysis.md#stage-0-application-entry-fence--issue-750) | [#750](https://github.com/bartytime4life/MEGALODON/issues/750) remains open for isolation beyond this one process, complete entry coverage, other architectures and acceptance. A process-local fence cannot undo work that already started. |
 | Installation and recovery | Per-user Linux installation, loopback service and opt-in login startup. Explicit SQLite backup/restore targets new databases. Host backup/test receipt validation is read-only and leaves `restore_eligible` false. [Setup](local-pc-setup.md) · [SQLite recovery](sqlite-recovery-contract.md) · [host receipt scope](host-backup-evidence.md) | An installed workstation, real backups and restore drill, native storage fault evidence and an operator-approved recovery path. Synthetic recovery and source/wheel smoke cover bounded scenarios. |
 | Platform, delivery and publication | Linux is the reference. Windows and macOS have narrow synthetic CI jobs. Packaging, Wiki projection and release-evidence workflows have separate entry points. The Site is a separately published address-free snapshot viewer. [Platform gates](platform-baseline.md) · [release evidence](ubuntu-release-evidence.md) · [Site scope](../site/README.md) | Native platform parity, an accepted release packet and current Wiki/Site parity. GitHub's releases endpoint returned no published releases when inspected. |
 
@@ -330,7 +423,7 @@ The October records below retain their original pins and check receipts.
 | --- | --- | --- |
 | Inspect a downloaded program | Signed-in Linux HUD submission; bounded structural and identification adapters; completed metadata survives a later adapter's isolation-setup refusal | Optional runtime and host isolation prerequisites; partial coverage stays visible; the submitted program is never launched and receives no safety verdict. [Inspection guide](file-inspection.md) |
 | Prepare and review local model files | Explicit installed-model discovery/selection, offline file verification, pinned GGUF staging and source/license review controls | Maintenance and the separate fixed response diagnostic do not activate operational inference. The release fence remains **UNBOUND**, including for other model families. [Model library](model-library.md), [runtime hold](qwen-runtime-unbound.md) |
-| Select the Stage 0 application boundary | A one-way, process-local latch exposes the in-memory status command and refuses ordinary CLI dispatch plus named HUD, provider, companion, installer, startup/reopen and native TShark entries | Partial [#750](https://github.com/bartytime4life/MEGALODON/issues/750) implementation; trusted Python entry fences are not OS network/filesystem containment or universal helper coverage. [Exact scope](offline-analysis.md#stage-0-application-entry-fence--issue-750) |
+| Select the Stage 0 application boundary | A one-way, process-local latch exposes the in-memory status command and refuses ordinary CLI dispatch plus named HUD, provider, companion, installer, startup/reopen and native TShark entries | Partial [#750](https://github.com/bartytime4life/MEGALODON/issues/750) implementation; the command's own process is held by a kernel seccomp filter on Linux x86-64, but the entry fences are not universal helper coverage. [Exact scope](offline-analysis.md#stage-0-application-entry-fence--issue-750) |
 
 Use a fresh process for Stage 0. Selection cannot stop existing workers or undo
 earlier activity; ordinary fresh-process installed operation retains its separate

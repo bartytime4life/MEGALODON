@@ -31,7 +31,7 @@ release-candidate, model and OS-isolation limits. M06 cannot waive them.
 | Predecessors | Fresh GitHub and coordination-log readback; explicit dependency map | Exact-candidate disposition of applicable M02–M05 exit criteria, including qualified producer and supported isolation evidence |
 | Passive sensor | Existing source contracts and the VM topology below | Selected native sensor identity/configuration, topology visibility, provenance, loss/asymmetry and bounded replay receipts |
 | Operator intent | Closed synthetic input, documentation targets, no generated intent path | Authenticated operator identity, separate per-action approval, exact target/duration binding, revocation and replay protection at actual admission |
-| Mock lifecycle | In-memory expiry, withdrawal, crash-boundary replay, no reapply, ownership-conflict cases | Independent review and exact-head local/packaged checks; no native durability claim follows |
+| Mock lifecycle | In-memory expiry, withdrawal, crash-boundary replay, no reapply, ownership-conflict cases, with exact-tree source and packaged checks | Independent review, owner disposition and native durability evidence |
 | Alert-only VM lab | A bounded plan and evidence requirements | New owner-approved plan; retained native sensor/observer evidence and false-alert/availability observations |
 | Bounded prevention | Mock cleanup and ownership invariants | A separate exact-scope owner decision after alert-only acceptance, native timeout/rollback/reconciliation and blast-radius evidence |
 
@@ -46,6 +46,23 @@ The existing response engine and explicitly invoked host actions have their
 own [guards and lifecycle](response-engine.md). Their presence, configuration
 or execution does not satisfy M06's operator-intent or lab-acceptance gates.
 This change connects none of them to the mock.
+
+## December 1 preparation and evidence
+
+The mock lifecycle merged in [#977](https://github.com/bartytime4life/MEGALODON/pull/977)
+and the fixed synthetic traffic corpus merged in [#995](https://github.com/bartytime4life/MEGALODON/pull/995).
+Their recorded source and packaged tests cover controlled inputs and expected
+outcomes. Derived traffic views reuse the same underlying cases.
+The [plan checkpoint](https://github.com/bartytime4life/MEGALODON/issues/974) also records
+matched Ubuntu image bytes and publisher package inventory. The firmware
+candidate, guest sensor and dependency provenance, resource limits,
+predecessor dispositions and approved native execution remain held.
+
+[#445](https://github.com/bartytime4life/MEGALODON/issues/445) records a valid archive signature
+against the observed Zeek release key. The SHA-1 policy disposition and
+archive-to-binary provenance remain open. The scoped Linux x86-64 status
+filter in [#997](https://github.com/bartytime4life/MEGALODON/pull/997) is progress on [#750](https://github.com/bartytime4life/MEGALODON/issues/750).
+The proposed lab still requires separate isolation evidence and authorization.
 
 ## Proposed isolated VM topology
 

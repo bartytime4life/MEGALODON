@@ -589,6 +589,106 @@ reset API. Selecting the mode after a guarded installed workflow has already
 been entered refuses and leaves admission unavailable; it does not stop or
 certify existing activity. Always use a fresh process.
 
+### Kernel confinement of the Stage 0 command
+
+On Linux on x86-64, the `megalodon` command (and `python -m megalodon`) then
+confines its own process before it prints the status. It installs a seccomp
+filter on itself and on every thread it already has. The filter cannot be lifted:
+it holds until the process exits. From then on the kernel refuses the process:
+
+- **network:** any socket or socket pair, of any family, including local
+  (Unix) ones, and connecting, binding, listening, accepting, the `send`
+  calls, shutting one down or changing its options on one already open, and
+  receiving descriptors through one (`recvmsg`, `recvmmsg`), so no writable
+  file can be handed to the process after the filter;
+- **programs, processes and threads:** running a program, forking, or
+  starting a thread, so no descendant process can ever exist;
+- **files:** opening a file to write, create or truncate it, and renaming,
+  removing, linking, changing permissions, owners, times or extended
+  attributes, truncating or allocating space. Device and file requests
+  (`ioctl`) are refused except the read-only few Python itself uses (is it a
+  terminal, its size, bytes waiting, blocking mode, close-on-exec), so a file
+  opened to read cannot have its inode flags changed, and nothing can be typed
+  into a terminal;
+- **what an inherited descriptor shares:** `flock`, and any `fcntl` operation
+  other than reading flags, setting close-on-exec, duplicating a descriptor or
+  querying a lock, so a lock on a file opened to read cannot block another
+  process. The open file's flags (`F_SETFL`, `FIONBIO`) cannot be changed:
+  they are shared with the process the descriptor came from, where `O_ASYNC`
+  would send it `SIGIO`, which ends a process by default, and `O_NONBLOCK`
+  would break its writes. Another process's inotify watches, fanotify marks,
+  epoll interest list, timer and signal mask, reached through an inherited
+  descriptor, cannot be changed either;
+- **other processes:** signals (including to itself), tracing, writing their
+  memory, taking their descriptors, moving their pages (including
+  shared pages, through `mbind`, so the memory-policy calls are refused) or
+  pinning them in memory (`mlock`), their scheduling
+  priority, policy and CPUs, their I/O priority, and the resource limits and
+  process group of any process but this one;
+- **IPC:** every System V shared-memory, semaphore and message-queue call and
+  every POSIX message-queue call, so an object another process made cannot be
+  changed, consumed or removed by its id;
+- **the kernel and host-wide state:** mounts, namespaces, modules, BPF,
+  performance counters, the clock, the host name, reboot, swap, keys, quotas,
+  taking a physical page out of use (`MADV_HWPOISON`, `MADV_SOFT_OFFLINE`),
+  and io_uring and Linux AIO, which could otherwise carry out reads, writes and
+  connections the filter cannot see.
+
+A crash cannot write a core file or start the host's crash handler either,
+though the kernel does both itself, outside every call the filter judges. Before
+the filter is installed the process is made not dumpable and its core-file limit
+is set to 1. That is below the smallest core file the kernel writes, and the
+value at which it refuses to pipe a crash to a handler such as apport, even
+where `fs.suid_dumpable` is 2. Neither can be undone: `prctl(PR_SET_DUMPABLE)`
+is refused, and resource limits can be read but not set. Where the account's
+hard core-file limit is already 0, it stays 0: still no core file, but a piped
+handler is no longer refused by that guard.
+
+Every system call newer than the last one reviewed for this list
+(`lsm_list_modules`, 461) is refused as not implemented, so a call a newer
+kernel adds, such as `setxattrat` or `file_setattr`, cannot slip past a list of
+refusals; a C library falls back to an older call. Reading files and writing to
+the descriptors already open (the status on standard output) still work. A
+system call made in another architecture's convention ends the process, and an
+x32 call is refused.
+
+The status says what holds: `os_confinement` is `applied` (with the list of
+what it denies), and `scope` becomes
+`application_entry_fences_and_kernel_syscall_filter`. The state is set from
+the kernel's own report (`Seccomp: 2` and `NoNewPrivs: 1` in
+`/proc/self/status`), not from the install call alone. Elsewhere (another
+architecture or operating system) it is `unavailable` and nothing is installed;
+where the kernel refuses the filter it is `failed`. In both cases `scope` stays
+`application_entry_fences_not_os_containment`. Code that calls `cli.main`
+inside another process is fenced but never confined (`not_applied`), so the
+filter cannot reach a process that did not ask for Stage 0.
+
+Overlapping confinement calls share the first completed installation result.
+Status remains available and reports `not_applied` until the result is published.
+Each call receives a separate copy of the result, including the reported list
+of denied operation groups.
+
+The filter starts after trusted imports and the application fence's checks.
+Work done before it, such as interpreter start-up, imports and their bytecode
+caches, is outside it. It does not make descriptors already open read-only: a
+descriptor inherited for writing can still be written. It confines this one
+process, and a plain write to an inherited socket is a write like any other.
+Reading an inherited descriptor still consumes what it reads and moves the offset
+it shares. Path-based reads retain the calling account's existing access.
+The filter covers the listed operations in this process, including its
+threads. Host-wide isolation, startup effects, and full Stage 0 acceptance
+require separate evidence.
+
+`tests/test_stage0_confinement.py` tries every effect in a child process twice:
+unconfined, to show the probe sees it take effect, and confined, to show the
+kernel refuses it. That includes a thread started before the filter, a file's
+inode flags, `setxattrat`, and a shared-memory segment, a socket pair, a
+second process, a child that has not run a program, and inotify, epoll and
+timer descriptors, all made before the filter, as another process's would be. The
+control is judged by the effects alone, so a runner that itself runs under a
+seccomp filter does not fail it. The system call numbers are checked against the kernel's
+own table where it is installed.
+
 Selection and check-and-mark admission share one lock created at trusted module
 import. If admission wins, late selection refuses; if selection wins, admission
 refuses. Effectful work runs outside that lock. Status fields derive from one
@@ -598,9 +698,12 @@ Ordinary CLI parsing/dispatch and support-action entry mark admission through
 that same guard; a status query alone cannot authorize either workflow. Exact
 `stage0-status` remains a read-only status path.
 
-The same process guard refuses HUD serving, support-manager construction and
-the complete support-action dispatcher before action validation, body reads,
-locks or worker creation. Model-library construction/execution/reuse, model
+The same process guard refuses HUD serving and support-manager construction.
+Direct calls to the dashboard GET and POST handlers and the internal POST
+dispatcher refuse before path, header, host, authentication or lock access.
+The support-config handler and manager also guard their own entries before
+action validation, body reads, locks or worker creation.
+Model-library construction/execution/reuse, model
 telemetry/keep-ready entries, explicit provider tag reads and transport, fixed
 companion launch/collection, and the TShark process boundary have additional
 guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
@@ -645,17 +748,19 @@ This is a **partial #750 implementation**, not a universal no-effect claim.
 Trusted Python startup/imports, interpreter caches, ordinary developer/test
 setup, and test-output files are outside the invocation tripwires. The latch is
 trusted in-process code, not protection against arbitrary Python mutation,
-module reload, a compromised interpreter or native bypass. It is not an OS
-network/filesystem sandbox and does not retrofit all standalone tools, public
-APIs or helper scripts. The status projection has no acceptance authority and
+module reload, a compromised interpreter or native bypass. Apart from the
+kernel filter the `megalodon` Stage 0 command applies to itself (above), it is
+not an OS network/filesystem sandbox and does not retrofit all standalone tools,
+public APIs or helper scripts. The status projection has no acceptance authority and
 does not assert a fixture test pass or measured zero counters.
 
 `tests/test_stage0_boundary.py` exercises effect tripwires for these named
 entries. The exact-head Qwen workflow includes the serialization and installer
 regressions and retains their JUnit report with the in-memory status projection.
 `stage0-ci-receipt.json` records the workflow-supplied commit/tree, SHA-256 hashes
-of the binding/readiness/status/JUnit inputs, observed test-case totals and eleven
-required passing regression cases. Invalid inputs, missing required cases or
+of the binding/readiness/status/JUnit inputs, observed test-case totals and thirteen
+required passing regression cases, two of them the kernel-confinement tests. It
+requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
 reported failures cannot produce a success receipt. This is a CI evidence
 summary, not an independent attestation of its inputs. It does not infer zero
 tripwire counts from green tests: aggregate counters remain `null`, package
@@ -663,8 +768,49 @@ parity and native lanes remain `NOT_RUN`, and every authority flag is false.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
-A complete fixture-digest/tripwire receipt, source/package comparison, remaining
-entry inventory, independent exact-head
-review and separate owner disposition remain #750 acceptance gates. Merge,
-release, installation, deployment, operator acceptance and host authority are
-distinct; none follows from this projection.
+The workflow requires the v3 receipt's `reader_fixture_probe`, introduced in v2. The named
+Stage 0 test runs one synthetic input through each in-memory TShark, Zeek and
+Suricata normalizer. It hashes each exact test input as canonical JSON, including
+the source context and ordinal passed to the Suricata normalizer. These are
+digests of test metadata. The test records attempted calls at the existing
+Python tripwires separately for each normalizer, and exercises the file-write
+sentinel once using an invalid descriptor. The receipt requires three digests,
+three integer zero counts and the one observed control attempt, all attached
+to the unique passing testcase.
+
+The `support_route_probe` records the HTTP 403 shape from the exact
+`/api/support-config` POST dispatcher on an in-memory handler. The probe
+requires zero calls to the host, authentication and action sentinels and zero
+attempted calls at the Python tripwires. The response is captured by a test
+double. Separate tests call the dashboard GET and POST entry methods and the
+internal POST dispatcher without accessible request state, in both Stage 0
+and unavailable mode. The action matrix exercises manager and worker denials.
+The workflow logs the same bounded JSON it retains as the receipt. The
+collector still supports the v1 and v2 invocation modes for historical reports.
+
+The measured counts apply during the named normalizer calls. Fixture creation,
+serialization and trusted imports precede the probe. Full reader suites,
+completed-file I/O, native producers, installed-wheel fixture parity and
+complete Stage 0 tripwire counts require separate evidence.
+
+### Stage 0 evidence readback
+
+**OBSERVED on December 1, 2026 (America/Chicago)** at
+[`a9307feb9229449a330d7e3dea83878a9e017043`](https://github.com/bartytime4life/MEGALODON/commit/a9307feb9229449a330d7e3dea83878a9e017043),
+tree `c5a34b6bf24a350257d3c4d99ac5e1260ce05b88`.
+The older #750 checkpoint predates the Linux x86-64 process filter merged
+in [#997](https://github.com/bartytime4life/MEGALODON/pull/997).
+
+| Evidence | Exercised on this revision | Remaining scope |
+| --- | --- | --- |
+| [Qwen zero-effect run 46787602958](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602958) · [artifact 15560068490](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602958/artifacts/15560068490) | The successful hosted job exercised named application denials and Linux x86-64 syscall probes with controls. Its receipt step required canonical Qwen `UNBOUND` and a fresh CLI status with seccomp applied. | Aggregate measured tripwire counts, a complete entry inventory and fixture-digest coverage for all three readers remain open. This workflow's `source_package_parity` field remains `NOT_RUN`. |
+| [Stage 0 package projection run 46787602544](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602544) · [artifact 15558873465](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602544/artifacts/15558873465) | The separate successful job compared package bytes and matched the fresh-process status and refused-help projections between source and an isolated wheel, with seccomp applied in both status processes. | The [parity contract](stage0-package-parity.md) covers those projections. Complete guarded-entry and fixture-suite parity remain open. |
+
+GitHub reported both artifacts retained. The workflow result and upload records
+establish what the jobs ran. Independent evidence review must also inspect the
+retained receipt bytes. Native analyzer operation, owner-PC behavior, confinement
+before trusted imports, inherited descriptor isolation, and platform support
+beyond Linux x86-64 remain outside these runs.
+[#750](https://github.com/bartytime4life/MEGALODON/issues/750) remains open for
+the outstanding evidence, independent exact-candidate review and separate
+owner disposition.

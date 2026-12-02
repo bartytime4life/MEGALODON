@@ -170,6 +170,13 @@ The tool reports these conditions within the inspected systemd units. Native
 isolation and outstanding recovery require separate operator evidence. The
 diagnostic leaves service definitions, settings, and lifecycle state untouched.
 
+The audit includes alert settings for `ransomware watch`, which can dispatch
+alerts without an `--alert` flag. Read its per-unit **Stage 0 review** alongside
+the list of dedicated external transport jobs. The report distinguishes a
+missing optional default file in the audit account from a required file that
+is missing, unreadable settings, and configured external transport. Cross-account
+access and actual delivery remain separate evidence.
+
 ## Notes
 
 * **Alerts need destinations.** Configure `[[alerts.destination]]` first, as

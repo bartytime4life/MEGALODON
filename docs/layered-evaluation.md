@@ -324,6 +324,13 @@ still exist. The historical 796-reference receipts below include references
 repeated across individual and combined reviews; those occurrences are not
 independent samples.
 
+Use these synthetic cases for regression and workload comparison. Operational
+evaluation needs independently reviewed labels, observation time and sensor
+coverage, dropped or unavailable records, and a false-alert denominator that
+reflects the deployed network. Sommer and Paxson's research explains why
+offline intrusion-detection results transfer poorly when real traffic and
+operating conditions differ. [Outside the Closed World](https://scispace.com/papers/outside-the-closed-world-on-using-machine-learning-for-4oj3n5uk26)
+
 ## Current rolling-window comparison
 
 Comparison base: `main@201fe4939cbfb160dccb80782455d106cdebaed4`.

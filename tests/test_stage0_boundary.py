@@ -1,6 +1,9 @@
 """Scoped application fences, never native containment or model acceptance."""
 
+from hashlib import sha256
 import json
+import os
+from unittest.mock import Mock
 import pytest
 
 from megalodon import ai_provider, cli, companion_automation, dashboard
@@ -170,6 +173,81 @@ def test_http_support_action_refuses_before_body_or_auth_state(monkeypatch):
     assert sent == [({"state": "denied", "error_code": boundary.DENIAL}, {"status": 403})]
 
 
+@pytest.mark.parametrize("entry", ["do_GET", "do_POST", "_dispatch_POST"])
+@pytest.mark.parametrize("mode", ["stage0", "unavailable"])
+def test_dashboard_http_denies_before_request_access(monkeypatch, entry, mode):
+    if mode == "stage0":
+        boundary.select_stage0()
+    else:
+        monkeypatch.setattr(boundary, "_stage0_selected", None)
+    respond = Mock()
+
+    class UnreadableRequest:
+        _send_json = respond
+
+        def __getattr__(self, name):
+            pytest.fail(f"request state reached: {name}")
+
+    with no_effects(monkeypatch):
+        getattr(dashboard.DashboardHandler, entry)(UnreadableRequest())
+
+    respond.assert_called_once_with({"state": "denied", "error_code": boundary.DENIAL}, status=403)
+
+
+def test_installed_dashboard_health_retains_its_response(monkeypatch):
+    handler = object.__new__(dashboard.DashboardHandler)
+    handler.path = "/healthz"
+    handler._has_expected_host = Mock(return_value=True)
+    handler._send_json = Mock()
+    with no_effects(monkeypatch):
+        handler.do_GET()
+    handler._has_expected_host.assert_called_once_with()
+    handler._send_json.assert_called_once_with({"status": "ready", "package_sha256": dashboard.PACKAGE_DIGEST})
+
+
+def test_support_post_refuses_before_dispatch_preflight(monkeypatch, record_property):
+    boundary.select_stage0()
+    handler = object.__new__(dashboard.DashboardHandler)
+    handler.path = "/api/support-config"
+    handler._send_json = Mock()
+    host_check = handler._has_expected_host = Mock(side_effect=AssertionError("host validation reached"))
+    auth_check = handler._has_operator_http_auth = Mock(side_effect=AssertionError("operator authentication reached"))
+    action = handler._support_config_action = Mock(side_effect=AssertionError("support action reached"))
+
+    with no_effects(monkeypatch) as attempts:
+        handler.do_POST()
+
+    handler._send_json.assert_called_once_with({"state": "denied", "error_code": boundary.DENIAL}, status=403)
+    preflight_calls = sum(item.call_count for item in (host_check, auth_check, action))
+    assert preflight_calls == 0
+    response = handler._send_json.call_args
+    record_property("stage0_support_route_probe", json.dumps({
+        "path": handler.path, "http_status": response.kwargs["status"],
+        "denial_code": response.args[0]["error_code"], "preflight_calls": preflight_calls,
+        "guarded_call_attempts": len(attempts),
+    }, sort_keys=True, separators=(",", ":")))
+
+
+@pytest.mark.parametrize(("valid_host", "authorized"), [(False, False), (True, False), (True, True)])
+def test_installed_support_post_keeps_host_and_operator_checks(monkeypatch, valid_host, authorized):
+    handler = object.__new__(dashboard.DashboardHandler)
+    handler.path = "/api/support-config"
+    handler._operator_authenticated = False
+    handler._send_json = Mock()
+    handler._has_expected_host = Mock(return_value=valid_host)
+    handler._has_operator_http_auth = Mock(return_value=authorized)
+    handler._support_config_action = Mock()
+
+    with no_effects(monkeypatch):
+        handler.do_POST()
+
+    handler._has_expected_host.assert_called_once_with()
+    assert handler._has_operator_http_auth.call_count == int(valid_host)
+    assert handler._support_config_action.call_count == int(valid_host and authorized)
+    if not valid_host:
+        handler._send_json.assert_called_once_with({"error": "invalid request host"}, status=400)
+
+
 @pytest.mark.parametrize("owner,method,args", [
     (support_config.SupportConfiguration, "resume", ()),
     (support_config.SupportConfiguration, "start_background_tools", ()),
@@ -207,20 +285,45 @@ def test_direct_provider_collector_and_report_entries_refuse(monkeypatch):
             assert_denied(entry)
 
 
-def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch):
+def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch, record_property):
     packet_row, flow_row, alert_row = field_row(), conn(), _minimal()
     source = {"sensor_id": "sensor-a", "run_id": "run-a", "ruleset_id": "ruleset-a",
               "engine": "suricata", "adapter_profile": "suricata-eve-alert-v1",
               "declared_version": "8.0.7", "version_basis": "operator_declared",
               "ruleset_basis": "operator_declared"}
+    alert_context = {"source_identity": source, "source_record_index": 1}
+    inputs = {"tshark": packet_row, "zeek": flow_row,
+              "suricata": {"record": alert_row, **alert_context}}
+    digests = {
+        reader: sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
+                                  allow_nan=False).encode("utf-8")).hexdigest()
+        for reader, value in inputs.items()
+    }
     boundary.select_stage0()
-    with no_effects(monkeypatch):
+    # An invalid descriptor keeps this control inert even if the guard is absent.
+    with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
+        with no_effects(monkeypatch) as control:
+            os.write(-1, b"")
+    assert control == ["write"]
+
+    with no_effects(monkeypatch) as packet_attempts:
         packet = tshark.parse_fields(packet_row)
+    with no_effects(monkeypatch) as flow_attempts:
         flow = zeek.parse_flow(flow_row)
-        alert = suricata_eve._normalize_raw(alert_row, source_identity=source, source_record_index=1)
+    with no_effects(monkeypatch) as alert_attempts:
+        alert = suricata_eve._normalize_raw(alert_row, **alert_context)
     assert packet.src_ip == flow.src_ip == "192.0.2.10"
     assert packet.dst_ip == flow.dst_ip == "198.51.100.20"
     assert alert["src_ip"] == "192.0.2.10"
+    assert alert["dst_ip"] == "198.51.100.20"
+    results = {
+        reader: {"input_sha256": digests[reader], "guarded_call_attempts": len(attempts)}
+        for reader, attempts in (("tshark", packet_attempts), ("zeek", flow_attempts),
+                                 ("suricata", alert_attempts))
+    }
+    record_property("stage0_reader_fixture_probe", json.dumps({
+        "readers": results, "control_guarded_call_attempts": len(control),
+    }, sort_keys=True, separators=(",", ":")))
 
 
 def test_default_cli_keeps_ordinary_dispatch(monkeypatch):

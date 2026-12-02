@@ -34,7 +34,8 @@ def inputs():
     }
     boundary = {'schema': 'megalodon-execution-boundary-v1', 'mode': 'stage0_offline',
                 'effectful_entries_denied': True, 'denial_code': 'STAGE0_OFFLINE_EFFECT_DENIED',
-                'scope': 'application_entry_fences_not_os_containment', 'acceptance_authority': False}
+                'scope': 'application_entry_fences_and_kernel_syscall_filter', 'acceptance_authority': False,
+                'os_confinement': dict(receipt.CONFINEMENT)}
     root = ElementTree.Element('testsuites')
     suite = ElementTree.SubElement(root, 'testsuite')
     for cls, name in sorted(receipt.REQUIRED_CASES):
@@ -56,12 +57,113 @@ class Stage0CIReceiptTests(unittest.TestCase):
     def test_valid_receipt_is_deterministic_and_grants_no_authority(self):
         value = self.build()
         self.assertEqual(value, self.build())
-        self.assertEqual(value['junit_testcases']['passed'], 11)
+        self.assertEqual(value['junit_testcases']['passed'], len(receipt.REQUIRED_CASES))
         self.assertEqual(value['binding_state'], 'UNBOUND')
+        self.assertEqual(value['os_confinement'], 'seccomp_applied')
         self.assertTrue(all(v is False for v in value['authority'].values()))
         self.assertIsNone(value['tripwire_counts'])
         self.assertEqual(value['source_package_parity'], 'NOT_RUN')
         self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v1')
+        self.assertNotIn('reader_fixture_probe', value)
+
+    def measured_junit(self):
+        root = ElementTree.fromstring(self.junit)
+        cls, name = receipt.READER_CASE
+        case = ElementTree.SubElement(root.find('testsuite'), 'testcase', classname=cls, name=name)
+        properties = ElementTree.SubElement(case, 'properties')
+        probe = {
+            'readers': {reader: {'input_sha256': 'c' * 64, 'guarded_call_attempts': 0}
+                        for reader in ('tshark', 'zeek', 'suricata')},
+            'control_guarded_call_attempts': 1,
+        }
+        prop = ElementTree.SubElement(properties, 'property', name=receipt.READER_PROPERTY,
+                                     value=encode(probe).decode())
+        return root, case, prop, probe
+
+    def test_measured_probe_retains_scoped_observations_only(self):
+        root, _, _, probe = self.measured_junit()
+        value = self.build(junit_raw=ElementTree.tostring(root), require_reader_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v2')
+        self.assertEqual(value['reader_fixture_probe'], probe)
+        self.assertIsNone(value['tripwire_counts'])
+        self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
+        self.assertTrue(all(v is False for v in value['authority'].values()))
+
+    def support_junit(self):
+        root, _, _, reader_probe = self.measured_junit()
+        cls, name = receipt.SUPPORT_ROUTE_CASE
+        case = ElementTree.SubElement(root.find('testsuite'), 'testcase', classname=cls, name=name)
+        properties = ElementTree.SubElement(case, 'properties')
+        support_probe = {
+            'path': '/api/support-config', 'http_status': 403, 'denial_code': receipt.STAGE0_DENIAL,
+            'preflight_calls': 0, 'guarded_call_attempts': 0,
+        }
+        prop = ElementTree.SubElement(properties, 'property', name=receipt.SUPPORT_ROUTE_PROPERTY,
+                                     value=encode(support_probe).decode())
+        return root, prop, support_probe, reader_probe
+
+    def test_v3_receipt_requires_both_probes_and_keeps_authority_closed(self):
+        root, _, support_probe, reader_probe = self.support_junit()
+        value = self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v3')
+        self.assertEqual(value['reader_fixture_probe'], reader_probe)
+        self.assertEqual(value['support_route_probe'], support_probe)
+        self.assertIsNone(value['tripwire_counts'])
+        self.assertTrue(all(v is False for v in value['authority'].values()))
+        missing_support, *_ = self.measured_junit()
+        with self.assertRaises(ValueError):
+            self.build(junit_raw=ElementTree.tostring(missing_support), require_support_route_probe=True)
+        suite = root.find('testsuite')
+        suite.remove(suite.find(f"testcase[@name='{receipt.READER_CASE[1]}']"))
+        with self.assertRaises(ValueError):
+            self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
+
+    def test_support_route_probe_refuses_incorrect_denials_or_counts(self):
+        for field, value in (
+            ('path', '/api/other'), ('http_status', 401), ('http_status', 403.0),
+            ('denial_code', 'unclassified'), ('preflight_calls', 1),
+            ('guarded_call_attempts', False), ('guarded_call_attempts', 1), ('extra', True),
+        ):
+            root, prop, probe, _ = self.support_junit()
+            probe[field] = value
+            prop.set('value', encode(probe).decode())
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
+
+    def test_measured_probe_refuses_missing_skipped_or_ambiguous_evidence(self):
+        with self.assertRaises(ValueError):
+            self.build(require_reader_probe=True)
+        for fault in ('skipped', 'other_class', 'no_property', 'duplicate_case', 'duplicate_property'):
+            root, case, prop, _ = self.measured_junit()
+            if fault == 'skipped':
+                ElementTree.SubElement(case, 'skipped')
+            elif fault == 'other_class':
+                case.set('classname', 'other.test_stage0_boundary')
+            elif fault == 'no_property':
+                case.find('properties').remove(prop)
+            elif fault == 'duplicate_case':
+                root.find('testsuite').append(deepcopy(case))
+            else:
+                case.find('properties').append(deepcopy(prop))
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_reader_probe=True)
+
+    def test_measured_probe_refuses_unbound_digests_and_counts(self):
+        for field, bad in (
+            ('input_sha256', 'C' * 64), ('input_sha256', 'c' * 63),
+            ('guarded_call_attempts', False), ('guarded_call_attempts', 1),
+            ('control_guarded_call_attempts', True), ('control_guarded_call_attempts', 0),
+            ('readers', {}), ('extra', 'not projected'),
+        ):
+            root, _, prop, probe = self.measured_junit()
+            if field in ('input_sha256', 'guarded_call_attempts'):
+                probe['readers']['tshark'][field] = bad
+            else:
+                probe[field] = bad
+            prop.set('value', encode(probe).decode())
+            with self.subTest(field=field, bad=bad), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_reader_probe=True)
 
     def test_identity_must_be_exact_canonical_git_sha(self):
         for value in ('', 'a' * 39, 'A' * 40, 'private/path', None):
@@ -86,7 +188,11 @@ class Stage0CIReceiptTests(unittest.TestCase):
 
     def test_wrong_boundary_or_missing_holds_are_refused(self):
         for key, invalid in (('mode', 'installed_runtime'), ('acceptance_authority', 0),
-                             ('effectful_entries_denied', 1), ('denial_code', 'OTHER')):
+                             ('effectful_entries_denied', 1), ('denial_code', 'OTHER'),
+                             ('scope', 'application_entry_fences_not_os_containment'),
+                             ('os_confinement', {'mechanism': 'seccomp', 'state': 'not_applied'}),
+                             ('os_confinement', {**receipt.CONFINEMENT, 'state': 'failed'}),
+                             ('os_confinement', {**receipt.CONFINEMENT, 'denies': ['network']})):
             damaged = {**self.boundary, key: invalid}
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.build(boundary_raw=encode(damaged))

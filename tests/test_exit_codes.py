@@ -28,6 +28,22 @@ def broken_settings(tmp_path):
     return settings
 
 
+@pytest.fixture(params=["does-not-parse", "secret-file-missing"])
+def unusable_settings(request, tmp_path):
+    """Alert settings a command cannot send with, and the line it must print instead of a traceback: a file that
+    does not parse, and one that parses but names a webhook whose URL file is missing (refused as the dispatcher
+    is built)."""
+    settings = tmp_path / "settings.toml"
+    if request.param == "does-not-parse":
+        settings.write_text("[alerts\nenabled = true\n")
+        return settings, "megalodon: alerts unavailable: "
+    gone = tmp_path / "alerts" / "gone.url"
+    settings.write_text('[alerts]\nenabled = true\n\n[[alerts.destination]]\nname = "phone"\nkind = "webhook"\n'
+                        f'format = "ntfy"\nurl_file = "{gone}"\n', encoding="utf-8")
+    return settings, (f"megalodon: alerts unavailable: alert secret file {gone} cannot be opened "
+                      "(No such file or directory)\n")
+
+
 @pytest.mark.parametrize("argv, module, function", [
     (["tamper", "check"], "megalodon.tamper", "check"),
     (["persistence", "check"], "megalodon.persistence_watch", "check"),
@@ -46,14 +62,29 @@ def broken_settings(tmp_path):
     (["logins", "check"], "megalodon.login_watch", "check"),
     (["rootkit", "check"], "megalodon.rootkit_check", "check"),
 ])
-def test_findings_whose_alert_cannot_be_sent_are_an_error(argv, module, function, broken_settings, monkeypatch,
+def test_findings_whose_alert_cannot_be_sent_are_an_error(argv, module, function, unusable_settings, monkeypatch,
                                                           capsys):
     import importlib
+    settings, expected = unusable_settings
     monkeypatch.setattr(importlib.import_module(module), function, lambda *a, **k: dict(findings=[FINDING]))
-    assert code([*argv, "--alert", "--config", str(broken_settings)]) == 2
-    assert "alerts unavailable" in capsys.readouterr().err
+    assert code([*argv, "--alert", "--config", str(settings)]) == 2
+    err = capsys.readouterr().err
+    assert expected in err and "Traceback" not in err
     # Without --alert, findings are findings.
     assert code(argv) == 1
+
+
+@pytest.mark.parametrize("argv", [
+    ["listeners", "watch"], ["ancestry", "watch"], ["devices", "watch"], ["devices", "check"], ["webroot", "watch"],
+    ["egress", "watch"], ["egress", "check"], ["containers", "watch"], ["credentials", "watch"],
+])
+def test_a_watch_that_cannot_alert_stops_before_it_starts(argv, unusable_settings, capsys):
+    """These read their alert settings before they look at anything, so they stop at once, rather than run on with
+    no way to send what they find."""
+    settings, expected = unusable_settings
+    assert code([*argv, "--alert", "--config", str(settings)]) == 2
+    err = capsys.readouterr().err
+    assert expected in err and "Traceback" not in err
 
 
 def test_a_settings_file_that_does_not_parse_is_a_settings_error(broken_settings):
@@ -126,9 +157,11 @@ def test_a_missing_alert_secret_file_is_a_clean_error(argv, module, function, mi
     assert "Traceback" not in err
 
 
-def test_an_evidence_digest_whose_alert_cannot_be_sent_is_an_error(broken_settings, tmp_path, monkeypatch, capsys):
+def test_an_evidence_digest_whose_alert_cannot_be_sent_is_an_error(unusable_settings, tmp_path, monkeypatch, capsys):
     from megalodon import evidence
+    settings, expected = unusable_settings
     monkeypatch.setattr(evidence, "collect", lambda **k: dict(output=str(tmp_path / "bundle"), files=[]))
     assert code(["evidence", "collect", "--output", str(tmp_path / "bundle"), "--alert",
-                 "--config", str(broken_settings)]) == 2
-    assert "alerts unavailable" in capsys.readouterr().err
+                 "--config", str(settings)]) == 2
+    err = capsys.readouterr().err
+    assert expected in err and "Traceback" not in err

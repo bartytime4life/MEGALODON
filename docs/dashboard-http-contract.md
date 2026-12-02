@@ -70,6 +70,12 @@ existing consumers and tests. No static CDN or additional server is introduced.
 
 ## Authority and transport
 
+The [Stage 0 fence](offline-analysis.md#stage-0-application-entry-fence--issue-750)
+refuses HUD startup. Direct calls to the GET and POST entry methods and the
+internal POST dispatcher return the fixed HTTP 403 Stage 0 denial before
+inspecting request state. The same refusal applies when mode state is
+unavailable. The following transport contract applies to installed mode.
+
 The server binds to numeric IPv4 loopback. The public `serve()` boundary refuses
 non-loopback addresses, IPv6 for this IPv4 server, and any attempt to enable the
 legacy remote override. Expected-Host validation happens before routing or store

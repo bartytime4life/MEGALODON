@@ -507,6 +507,15 @@ def _bounded_query(query: str, *, max_fields: int) -> dict[str, list[str]]:
         raise ValueError("invalid query parameters") from None
 
 
+def _admit_dashboard_request(handler: DashboardHandler) -> bool:
+    try:
+        execution_boundary.require_effects_allowed()
+    except execution_boundary.Stage0Denied:
+        handler._send_json({"state": "denied", "error_code": execution_boundary.DENIAL}, status=403)
+        return False
+    return True
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     http_read_password: str | None = None
     http_password_verifier: PasswordVerifier | None = None
@@ -555,6 +564,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
     _operator_authenticated = False
 
     def do_GET(self) -> None:  # noqa: N802
+        if not _admit_dashboard_request(self):
+            return
         if not self._has_expected_host():
             self._send_json({"error": "invalid request host"}, status=400)
             return
@@ -1144,6 +1155,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self._send(404, "text/plain; charset=utf-8", b"not found")
 
     def do_POST(self) -> None:  # noqa: N802
+        if not _admit_dashboard_request(self):
+            return
         # Validate the support action before choosing its lock policy. Cancellation
         # must be reachable while a synchronous compatibility AI request owns it.
         # Sign-in changes only login state, which its own login lock serializes,
@@ -1174,6 +1187,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if response:self.wfile.write(response)
 
     def _dispatch_POST(self) -> None:
+        if not _admit_dashboard_request(self):
+            return
         if not self._has_expected_host():
             self._send_json({"error": "invalid request host"}, status=400)
             return
@@ -1622,10 +1637,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                              "error_code": getattr(exc, "code", "AI_UNAVAILABLE")}, status=503)
 
     def _support_config_action(self) -> None:
-        try:
-            execution_boundary.require_effects_allowed()
-        except execution_boundary.Stage0Denied:
-            self._send_json({"state": "denied", "error_code": execution_boundary.DENIAL}, status=403)
+        if not _admit_dashboard_request(self):
             return
         expected_origin = f"http://{self.headers.get('Host')}"
         tokens = self.headers.get_all("X-Megalodon-Config-Token", [])

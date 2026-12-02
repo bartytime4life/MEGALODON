@@ -113,12 +113,12 @@ status. Flow counts are not packet counts; registrations are not observations;
 detection counters are not incident identities; API reachability is not sensor
 health. Never turn a display label into an authorization decision.
 
-The [Stage 0 application entry fence](docs/offline-analysis.md#stage-0-application-entry-fence--issue-750)
-is a partial process-local implementation of issue #750. Trusted Python launch
-code must select it in a fresh process before effectful construction. Its named
-entry-point refusals do not establish OS network/filesystem containment, stop
-existing workers, or prove universal helper coverage. Ordinary installed-runtime
-mode and its explicit action permissions remain separate.
+The [Stage 0 boundary](docs/offline-analysis.md#stage-0-application-entry-fence--issue-750)
+has a process-local application latch and, for the fresh Linux x86-64 status
+command, an additional kernel filter. Trusted launch code selects the mode
+before effectful construction. Imports and initialization before the filter,
+inherited writable descriptors, other processes and other architectures need
+their own evidence. Ordinary installed-runtime permissions remain separate.
 
 Synthetic fixtures and redistributable public reference material belong in the
 repository only with their existing schema, provenance, integrity, size, and

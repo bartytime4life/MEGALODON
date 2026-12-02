@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import socket
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
-from megalodon import drill
+from megalodon import drill, execution_boundary
 from megalodon.alerts import AlertDestination, AlertSettings
 
 
@@ -39,6 +40,78 @@ def test_a_broken_layer_is_reported_and_the_rest_still_run(monkeypatch):
     assert checks["canary"]["status"] == "failed" and "canary layer unavailable" in checks["canary"]["detail"]
     assert checks["ransomware"]["status"] == "failed" and checks["ransomware"]["missing"] == ["RANSOM_NOTE"]
     assert checks["network"]["status"] == "passed" and checks["persistence"]["status"] == "passed"
+
+
+def test_fixtures_only_runs_the_selected_checks_without_live_operations(monkeypatch):
+    def refused(*_args, **_kwargs):
+        pytest.fail("fixture profile reached a live operation")
+
+    for name in ("_network", "_ransomware", "_listeners", "_ancestry", "_alerts"):
+        monkeypatch.setattr(drill, name, refused)
+    monkeypatch.setattr(drill.sqlite3, "connect", refused)
+    monkeypatch.setattr(socket, "socket", refused)
+    monkeypatch.setattr(socket, "getaddrinfo", refused)
+    monkeypatch.setattr(subprocess, "Popen", refused)
+    before = set(Path(tempfile.gettempdir()).glob("megalodon-drill-*"))
+
+    report = drill.run(fixtures_only=True)
+
+    checks = by_name(report)
+    assert report["profile"] == "fixtures_only"
+    assert {name for name, result in checks.items() if result["status"] == "passed"} == {
+        "network", "canary", "persistence", "binaries",
+    }
+    assert {name for name, result in checks.items() if result["status"] == "skipped"} == {
+        "ransomware", "listeners", "ancestry", "alerts",
+    }
+    assert (report["passed"], report["failed"], report["skipped"]) == (4, 0, 4)
+    assert checks["network"]["observed"] == drill.NETWORK_RULES
+    assert "in memory" in checks["network"]["detail"]
+    assert set(Path(tempfile.gettempdir()).glob("megalodon-drill-*")) == before
+
+
+def test_drill_rejects_conflicting_or_invalid_profiles_before_setup(monkeypatch):
+    def refused(*_args, **_kwargs):
+        pytest.fail("invalid options reached fixture setup")
+
+    monkeypatch.setattr(drill.tempfile, "TemporaryDirectory", refused)
+    with pytest.raises(ValueError, match="invalid drill profile or alert settings"):
+        drill.run(fixtures_only=True, alert_settings=AlertSettings())
+    with pytest.raises(ValueError, match="invalid drill profile or alert settings"):
+        drill.run(fixtures_only="true")
+
+
+def test_drill_api_refuses_stage0_before_temporary_storage(monkeypatch):
+    def refused(*_args, **_kwargs):
+        pytest.fail("Stage 0 reached fixture setup")
+
+    monkeypatch.setattr(execution_boundary, "_stage0_selected", False)
+    monkeypatch.setattr(execution_boundary, "_effects_entered", False)
+    monkeypatch.setattr(drill.tempfile, "TemporaryDirectory", refused)
+    execution_boundary.select_stage0()
+    with pytest.raises(execution_boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
+        drill.run(fixtures_only=True)
+    with pytest.raises(execution_boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
+        drill.run(alert_settings=AlertSettings())
+
+
+def test_cli_fixtures_only_exits_zero_and_rejects_alerts_before_settings(monkeypatch, capsys):
+    from megalodon import cli
+
+    def refused(*_args, **_kwargs):
+        pytest.fail("fixture profile accessed alert settings")
+
+    monkeypatch.setattr(cli, "load_settings", refused)
+    with pytest.raises(SystemExit) as result:
+        cli.main(["drill", "--fixtures-only"])
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)["profile"] == "fixtures_only"
+    assert "SKIPPED  listeners" in output.err
+    with pytest.raises(SystemExit) as invalid:
+        cli.main(["drill", "--fixtures-only", "--alerts"])
+    assert invalid.value.code == 2
+    assert capsys.readouterr().out == ""
 
 
 def test_alerts_are_exercised_against_each_destination(tmp_path):

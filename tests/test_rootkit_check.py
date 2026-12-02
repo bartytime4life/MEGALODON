@@ -161,15 +161,35 @@ def test_a_hidden_port_on_another_address_is_found():
         assert {(f["protocol"], f["port"]) for f in found} >= {("tcp", port), ("udp", udp)}
 
 
+@pytest.mark.parametrize('family, address', [(socket.AF_INET, '0.0.0.0'), (socket.AF_INET6, '::')])
+def test_tcp_probe_uses_requested_address_family(monkeypatch, family, address):
+    from unittest.mock import MagicMock
+
+    factory = MagicMock()
+    probe = factory.return_value.__enter__.return_value
+    monkeypatch.setattr(rk.socket, 'socket', factory)
+
+    assert rk._in_use('tcp', family, 43210) is False
+
+    factory.assert_called_once_with(family, socket.SOCK_STREAM)
+    probe.bind.assert_called_once_with((address, 43210))
+    if family == socket.AF_INET6:
+        probe.setsockopt.assert_called_once_with(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+    else:
+        probe.setsockopt.assert_not_called()
+
+
 @pytest.mark.skipif(not socket.has_ipv6, reason="needs IPv6")
 def test_a_hidden_ipv6_port_is_found():
     try:
-        backdoor = socket.socket(socket.AF_INET6)
-        backdoor.bind(("::1", 0))
+        listener = socket.socket(socket.AF_INET6)
     except OSError:
-        pytest.skip("no IPv6 loopback here")
-    with backdoor:
-        backdoor.listen(1)
-        port = backdoor.getsockname()[1]
+        pytest.skip("no IPv6 socket here")
+    with listener:
+        try:
+            listener.bind(("::1", 0))
+        except OSError:
+            pytest.skip("no IPv6 loopback here")
+        listener.listen(1)
+        port = listener.getsockname()[1]
         assert rk._in_use("tcp", socket.AF_INET6, port) is True
-        assert rk._in_use("tcp", socket.AF_INET, port) is False, "an IPv6 socket is not reported for IPv4"
