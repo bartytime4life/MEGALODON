@@ -90,6 +90,47 @@ class Stage0CIReceiptTests(unittest.TestCase):
         self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
         self.assertTrue(all(v is False for v in value['authority'].values()))
 
+    def support_junit(self):
+        root, _, _, reader_probe = self.measured_junit()
+        cls, name = receipt.SUPPORT_ROUTE_CASE
+        case = ElementTree.SubElement(root.find('testsuite'), 'testcase', classname=cls, name=name)
+        properties = ElementTree.SubElement(case, 'properties')
+        support_probe = {
+            'path': '/api/support-config', 'http_status': 403, 'denial_code': receipt.STAGE0_DENIAL,
+            'preflight_calls': 0, 'guarded_call_attempts': 0,
+        }
+        prop = ElementTree.SubElement(properties, 'property', name=receipt.SUPPORT_ROUTE_PROPERTY,
+                                     value=encode(support_probe).decode())
+        return root, prop, support_probe, reader_probe
+
+    def test_v3_receipt_requires_both_probes_and_keeps_authority_closed(self):
+        root, _, support_probe, reader_probe = self.support_junit()
+        value = self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v3')
+        self.assertEqual(value['reader_fixture_probe'], reader_probe)
+        self.assertEqual(value['support_route_probe'], support_probe)
+        self.assertIsNone(value['tripwire_counts'])
+        self.assertTrue(all(v is False for v in value['authority'].values()))
+        missing_support, *_ = self.measured_junit()
+        with self.assertRaises(ValueError):
+            self.build(junit_raw=ElementTree.tostring(missing_support), require_support_route_probe=True)
+        suite = root.find('testsuite')
+        suite.remove(suite.find(f"testcase[@name='{receipt.READER_CASE[1]}']"))
+        with self.assertRaises(ValueError):
+            self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
+
+    def test_support_route_probe_refuses_incorrect_denials_or_counts(self):
+        for field, value in (
+            ('path', '/api/other'), ('http_status', 401), ('http_status', 403.0),
+            ('denial_code', 'unclassified'), ('preflight_calls', 1),
+            ('guarded_call_attempts', False), ('guarded_call_attempts', 1), ('extra', True),
+        ):
+            root, prop, probe, _ = self.support_junit()
+            probe[field] = value
+            prop.set('value', encode(probe).decode())
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
+
     def test_measured_probe_refuses_missing_skipped_or_ambiguous_evidence(self):
         with self.assertRaises(ValueError):
             self.build(require_reader_probe=True)

@@ -3,6 +3,7 @@
 from hashlib import sha256
 import json
 import os
+from unittest.mock import Mock
 import pytest
 
 from megalodon import ai_provider, cli, companion_automation, dashboard
@@ -170,6 +171,49 @@ def test_http_support_action_refuses_before_body_or_auth_state(monkeypatch):
     with no_effects(monkeypatch):
         handler._support_config_action()
     assert sent == [({"state": "denied", "error_code": boundary.DENIAL}, {"status": 403})]
+
+
+def test_support_post_refuses_before_dispatch_preflight(monkeypatch, record_property):
+    boundary.select_stage0()
+    handler = object.__new__(dashboard.DashboardHandler)
+    handler.path = "/api/support-config"
+    handler._send_json = Mock()
+    host_check = handler._has_expected_host = Mock(side_effect=AssertionError("host validation reached"))
+    auth_check = handler._has_operator_http_auth = Mock(side_effect=AssertionError("operator authentication reached"))
+    action = handler._support_config_action = Mock(side_effect=AssertionError("support action reached"))
+
+    with no_effects(monkeypatch) as attempts:
+        handler.do_POST()
+
+    handler._send_json.assert_called_once_with({"state": "denied", "error_code": boundary.DENIAL}, status=403)
+    preflight_calls = sum(item.call_count for item in (host_check, auth_check, action))
+    assert preflight_calls == 0
+    response = handler._send_json.call_args
+    record_property("stage0_support_route_probe", json.dumps({
+        "path": handler.path, "http_status": response.kwargs["status"],
+        "denial_code": response.args[0]["error_code"], "preflight_calls": preflight_calls,
+        "guarded_call_attempts": len(attempts),
+    }, sort_keys=True, separators=(",", ":")))
+
+
+@pytest.mark.parametrize(("valid_host", "authorized"), [(False, False), (True, False), (True, True)])
+def test_installed_support_post_keeps_host_and_operator_checks(monkeypatch, valid_host, authorized):
+    handler = object.__new__(dashboard.DashboardHandler)
+    handler.path = "/api/support-config"
+    handler._operator_authenticated = False
+    handler._send_json = Mock()
+    handler._has_expected_host = Mock(return_value=valid_host)
+    handler._has_operator_http_auth = Mock(return_value=authorized)
+    handler._support_config_action = Mock()
+
+    with no_effects(monkeypatch):
+        handler.do_POST()
+
+    handler._has_expected_host.assert_called_once_with()
+    assert handler._has_operator_http_auth.call_count == int(valid_host)
+    assert handler._support_config_action.call_count == int(valid_host and authorized)
+    if not valid_host:
+        handler._send_json.assert_called_once_with({"error": "invalid request host"}, status=400)
 
 
 @pytest.mark.parametrize("owner,method,args", [
