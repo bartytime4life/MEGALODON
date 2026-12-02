@@ -318,7 +318,8 @@ def test_unconfined_the_probe_sees_every_effect_happen(tmp_path):
     refused_by_host = {name: result for name, result in results.items() if result != "done"}
     assert set(refused_by_host.values()) <= HOST_REFUSALS, refused_by_host
     if refused_by_host:
-        warnings.warn(f"this host refuses these effects itself, so the control cannot show them: {refused_by_host}")
+        warnings.warn(f"this host refuses these effects itself, so the control cannot show them: {refused_by_host}",
+                      stacklevel=1)
     # Without the filter, the kernel answers these itself: no x32 call here, and /dev/null is no terminal.
     assert value["results"]["x32_getpid"] != "EPERM" and value["results"]["console_inject"] == "ENOTTY"
     # Inode flags need a file system that has them; setxattrat, Linux 6.13 or later.

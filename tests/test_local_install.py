@@ -86,7 +86,7 @@ def test_password_command_refuses_getpass_echo_fallback(layout, monkeypatch, cap
     ))
 
     def warning_fallback(_prompt):
-        warnings.warn("password may be echoed", local_install.getpass.GetPassWarning)
+        warnings.warn("password may be echoed", local_install.getpass.GetPassWarning, stacklevel=2)
         return "synthetic private phrase 123"
 
     monkeypatch.setattr(local_install.getpass, "getpass", warning_fallback)
