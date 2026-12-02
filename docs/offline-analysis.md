@@ -694,10 +694,11 @@ that same guard; a status query alone cannot authorize either workflow. Exact
 `stage0-status` remains a read-only status path.
 
 The same process guard refuses HUD serving and support-manager construction.
-The exact `POST /api/support-config` route refuses before host validation,
-operator authentication, and the support-action handler. The handler and manager
-also guard their own entries before action validation, body reads, locks or
-worker creation. Model-library construction/execution/reuse, model
+Direct calls to the dashboard GET and POST handlers and the internal POST
+dispatcher refuse before path, header, host, authentication or lock access.
+The support-config handler and manager also guard their own entries before
+action validation, body reads, locks or worker creation.
+Model-library construction/execution/reuse, model
 telemetry/keep-ready entries, explicit provider tag reads and transport, fixed
 companion launch/collection, and the TShark process boundary have additional
 guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
@@ -776,7 +777,9 @@ The `support_route_probe` records the HTTP 403 shape from the exact
 `/api/support-config` POST dispatcher on an in-memory handler. The probe
 requires zero calls to the host, authentication and action sentinels and zero
 attempted calls at the Python tripwires. The response is captured by a test
-double. A separate action matrix exercises manager and worker denials.
+double. Separate tests call the dashboard GET and POST entry methods and the
+internal POST dispatcher without accessible request state, in both Stage 0
+and unavailable mode. The action matrix exercises manager and worker denials.
 The workflow logs the same bounded JSON it retains as the receipt. The
 collector still supports the v1 and v2 invocation modes for historical reports.
 
