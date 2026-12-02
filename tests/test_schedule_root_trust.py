@@ -1,6 +1,7 @@
 """Root's units run only code that root alone can change: what another account could put in a checkout, the package,
-the interpreter or a folder above them would otherwise run as root. Folders are built under a stand-in root: the
-test's own account is counted as root's (``TRUSTED``), and a file of another account is one it cannot write."""
+the interpreter, what it loads at start or a folder above them would otherwise run as root. Folders are built under a
+stand-in root: the test's own account is counted as root's (``TRUSTED``), and a file of another account is one it
+cannot write. Nothing is run to find out what would be loaded."""
 from __future__ import annotations
 
 import json
@@ -29,13 +30,16 @@ class Systemctl:
 
 @pytest.fixture
 def mine(monkeypatch):
-    """This account's files count as root's, and the interpreter running the tests as root's too."""
+    """This account's files, and its group's, count as root's."""
     monkeypatch.setattr(sc, "TRUSTED", frozenset({0, ME, os.getgid()}))
 
 
 @pytest.fixture
 def checkout(tmp_path, mine):
-    """A checkout under a folder of its own, everything writable by its owner alone."""
+    """A checkout under a folder of its own, everything writable by its owner alone. Skipped where this Python, or
+    what it loads, is another account's even so."""
+    if sc.untrusted([sys.executable, "-m", "megalodon"], module_file=Path(sc.__file__)):
+        pytest.skip("this Python, or what it loads, is not root's alone")
     base = tmp_path / "opt"
     package = base / "megalodon" / "megalodon"
     (package / "assets").mkdir(parents=True)
@@ -50,23 +54,90 @@ def env_launcher(folder, python=sys.executable):
     return [shutil.which("env"), f"PYTHONPATH={folder}", python, "-m", "megalodon"]
 
 
-def interpreter_ok():
-    return sc._foreign(sys.executable) is None and sc._foreign(shutil.which("env")) is None
+def test_root_sticky_folders_above_do_not_count(tmp_path, mine):
+    """Not skipped with the checkouts: a check that wrongly counted /tmp (where these tests build them) would
+    otherwise just skip them all."""
+    folder = tmp_path / "a" / "b"
+    folder.mkdir(parents=True)
+    for path in (tmp_path, tmp_path / "a", folder):
+        path.chmod(0o755)
+    assert sc._foreign(folder) is None
+    (tmp_path / "a").chmod(0o1777)
+    assert sc._foreign(folder) is None
+    (tmp_path / "a").chmod(0o777)
+    assert sc._foreign(folder) == tmp_path / "a"
 
 
-needs_trusted_interpreter = pytest.mark.skipif(not interpreter_ok(), reason="this Python or env is not root's alone")
+def test_a_link_to_nothing_below_a_folder_is_judged_by_its_folders(tmp_path, mine):
+    """Not skipped either: a system library's dangling link (common in site-packages) must not count by itself."""
+    folder = tmp_path / "pkg"
+    folder.mkdir()
+    for path in (tmp_path, folder):
+        path.chmod(0o755)
+    (folder / "gone.so").symlink_to(tmp_path / "nothing.so")
+    assert sc._foreign_below(folder) is None
+    (folder / "away.so").symlink_to(tmp_path / "open" / "nothing.so")
+    (tmp_path / "open").mkdir(mode=0o777)
+    (tmp_path / "open").chmod(0o777)
+    assert sc._foreign_below(folder) == tmp_path / "open"
 
 
-@needs_trusted_interpreter
+def test_every_folder_a_link_leads_through_is_judged(tmp_path, mine):
+    """safe/link -> open/hop -> safe/checkout: whoever can write open/ can point hop elsewhere later."""
+    safe, open_ = tmp_path / "safe", tmp_path / "open"
+    checkout = safe / "checkout"
+    (checkout / "megalodon").mkdir(parents=True)
+    open_.mkdir()
+    for path in (tmp_path, safe, checkout, checkout / "megalodon", open_):
+        path.chmod(0o755)
+    (open_ / "hop").symlink_to(checkout)
+    (safe / "link").symlink_to(open_ / "hop")
+    assert sc._foreign(safe / "link") is None
+    open_.chmod(0o777)
+    assert sc._foreign(safe / "link") == open_
+    assert sc._foreign(safe / "link" / "megalodon") == open_, "and below it"
+
+
+def test_relative_links_are_followed_from_where_they_are(tmp_path, mine):
+    folder = tmp_path / "a" / "b"
+    folder.mkdir(parents=True)
+    (tmp_path / "open").mkdir()
+    for path in (tmp_path, tmp_path / "a", folder, tmp_path / "open"):
+        path.chmod(0o755)
+    (folder / "up").symlink_to("../../open")
+    assert sc._foreign(folder / "up") is None
+    (tmp_path / "open").chmod(0o777)
+    assert sc._foreign(folder / "up") == tmp_path / "open"
+    (tmp_path / "a").chmod(0o777)
+    assert sc._foreign(folder / "up") == tmp_path / "open", "the deepest is named"
+
+
+def test_a_link_loop_is_refused(tmp_path, mine):
+    tmp_path.chmod(0o755)
+    (tmp_path / "one").symlink_to(tmp_path / "two")
+    (tmp_path / "two").symlink_to(tmp_path / "one")
+    assert sc._foreign(tmp_path / "one") is not None
+
+
+def test_a_link_to_roots_sticky_folder_above_is_allowed(tmp_path, mine):
+    shared = tmp_path / "shared"
+    (shared / "checkout").mkdir(parents=True)
+    for path in (tmp_path, shared / "checkout"):
+        path.chmod(0o755)
+    shared.chmod(0o1777)
+    (tmp_path / "link").symlink_to(shared)
+    assert sc._foreign(tmp_path / "link" / "checkout") is None
+    assert sc._foreign(tmp_path / "link") == shared, "but not as the folder itself"
+
+
 def test_a_checkout_only_root_can_change_is_trusted(checkout):
     assert sc.untrusted(env_launcher(checkout)) == []
 
 
-@needs_trusted_interpreter
 @pytest.mark.parametrize("change, expected", [
     (lambda c: c.chmod(0o777), "{c}"),                                              # anyone may add json.py
     (lambda c: c.parent.chmod(0o777), "{c.parent}"),                                # or swap the checkout
-    (lambda c: (c / "README.md").chmod(0o666), "{c}/README.md"),                    # directly in the import folder
+    (lambda c: (c / "README.md").chmod(0o666), "{c}/README.md"),                    # anywhere in the import folder
     (lambda c: (c / "megalodon/assets/hud.js").chmod(0o646), "{c}/megalodon/assets/hud.js"),   # deep in the package
     (lambda c: (c / "megalodon/assets").chmod(0o757), "{c}/megalodon/assets"),
 ])
@@ -75,37 +146,60 @@ def test_what_another_account_could_change_is_named(checkout, change, expected):
     assert sc.untrusted(env_launcher(checkout)) == [expected.format(c=checkout)]
 
 
-@needs_trusted_interpreter
-def test_a_link_is_judged_by_where_it_leads(checkout, tmp_path):
+def test_a_linked_file_is_judged_by_where_it_leads(checkout, tmp_path):
     elsewhere = tmp_path / "home"
-    elsewhere.mkdir(mode=0o777)
+    elsewhere.mkdir()
     elsewhere.chmod(0o777)
     (elsewhere / "helper.py").write_text("")
     (checkout / "megalodon/helper.py").symlink_to(elsewhere / "helper.py")
     assert sc.untrusted(env_launcher(checkout)) == [str(elsewhere)]
 
 
-@needs_trusted_interpreter
-def test_a_sticky_folder_above_is_not_held_against_it(checkout):
-    # Like /tmp: others may add their own names there, but cannot replace root's.
+def test_a_linked_folder_is_followed_into(checkout, tmp_path):
+    """Root's own folder, linked in as a subpackage: what is inside it is judged too, and a loop is walked once."""
+    target = tmp_path / "shared"
+    target.mkdir(mode=0o755)
+    (target / "mod.py").write_text("")
+    (target / "mod.py").chmod(0o644)
+    (target / "again").symlink_to(target)
+    (checkout / "megalodon/sub").symlink_to(target)
+    assert sc.untrusted(env_launcher(checkout)) == []
+    (target / "mod.py").chmod(0o666)
+    assert sc.untrusted(env_launcher(checkout)) == [str(target / "mod.py")]
+
+
+def test_a_link_to_nothing_is_judged_by_the_folder_that_could_add_it(checkout, tmp_path):
+    (checkout / "megalodon/gone.py").symlink_to(tmp_path / "opt" / "nothing.py")
+    assert sc.untrusted(env_launcher(checkout)) == [], "only root could add it"
+    (tmp_path / "opt").chmod(0o777)
+    assert str(tmp_path / "opt") in sc.untrusted(env_launcher(checkout))
+
+
+def test_a_sticky_folder_above_is_allowed_only_when_it_is_roots(checkout):
+    # Like /tmp: others may add their own names there, but cannot replace root's. Its owner could.
     checkout.parent.chmod(0o1777)
     assert sc.untrusted(env_launcher(checkout)) == []
-    # The import folder itself is another matter: a name added there is imported ahead of the standard library.
+    if ME != 0:
+        pytest.skip("only root can give the folder to another account and keep the checkout")
+    os.chown(checkout.parent, 65534, 65534)
+    assert sc.untrusted(env_launcher(checkout)) == [str(checkout.parent)], "a sticky folder of another account"
+
+
+def test_the_import_folder_itself_may_not_be_sticky(checkout):
+    # A name added there is imported ahead of the standard library.
     checkout.chmod(0o1777)
     assert sc.untrusted(env_launcher(checkout)) == [str(checkout)]
 
 
-@needs_trusted_interpreter
 def test_a_group_may_write_only_where_it_is_roots(checkout, monkeypatch):
     (checkout / "megalodon/cli.py").chmod(0o664)
     assert sc.untrusted(env_launcher(checkout)) == []          # the test's own group stands in for root's
     if os.getgid() in (0, ME):
         pytest.skip("the test's group cannot be told apart from root's or its own account")
     monkeypatch.setattr(sc, "TRUSTED", frozenset({0, ME}))
-    assert sc.untrusted(env_launcher(checkout)) == [f"{checkout}/megalodon/cli.py"]
+    assert f"{checkout}/megalodon/cli.py" in sc.untrusted(env_launcher(checkout))
 
 
-@needs_trusted_interpreter
 def test_something_that_cannot_be_read_is_not_trusted(checkout):
     if ME == 0:
         pytest.skip("root reads everything")
@@ -113,8 +207,34 @@ def test_something_that_cannot_be_read_is_not_trusted(checkout):
     locked.chmod(0)
     try:
         assert sc.untrusted(env_launcher(checkout)) == [str(locked)]
+        assert sc._foreign(locked / "hud.js") == locked / "hud.js", "nor what cannot even be looked up"
     finally:
         locked.chmod(0o755)
+
+
+def test_what_this_python_loads_at_start_is_judged(checkout, tmp_path, monkeypatch):
+    """A folder a .pth file adds, or any other entry of this Python's path: imported from, so judged like the package.
+    The folder this command was started in and its own PYTHONPATH are not where a unit's Python looks."""
+    added = tmp_path / "added"
+    added.mkdir(mode=0o755)
+    (added / "helper.py").write_text("")
+    (added / "helper.py").chmod(0o666)
+    monkeypatch.setattr(sc.sys, "path", [str(added), *sys.path[1:]])
+    assert sc.untrusted(env_launcher(checkout)) == [], "the first entry is the folder this command started in"
+    monkeypatch.setattr(sc.sys, "path", [sys.path[0], *sys.path[1:], str(added)])
+    assert sc.untrusted(env_launcher(checkout)) == [str(added / "helper.py")]
+    assert sc.untrusted(env_launcher(f"{checkout}:{added}")) == [str(added / "helper.py")], "named, it is judged anyway"
+
+
+def test_a_virtual_environments_settings_are_judged(checkout, tmp_path, monkeypatch):
+    venv = tmp_path / "venv"
+    venv.mkdir(mode=0o755)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    (venv / "pyvenv.cfg").chmod(0o644)
+    monkeypatch.setattr(sc.sys, "prefix", str(venv))
+    assert sc.untrusted(env_launcher(checkout)) == []
+    (venv / "pyvenv.cfg").chmod(0o666)
+    assert sc.untrusted(env_launcher(checkout)) == [str(venv / "pyvenv.cfg")]
 
 
 def test_the_interpreter_and_env_are_judged_too(checkout, tmp_path):
@@ -129,9 +249,34 @@ def test_the_interpreter_and_env_are_judged_too(checkout, tmp_path):
     # One that is not there cannot be judged, so it is not trusted either.
     missing = tmp_path / "bin" / "gone" / "python3"
     assert sc.untrusted([str(env), f"PYTHONPATH={checkout}", str(missing), "-m", "megalodon"]) == [str(env), str(missing)]
+    assert sc.untrusted(env_launcher(checkout.parent / "gone")) == [str(checkout.parent / "gone")]
 
 
-@needs_trusted_interpreter
+def test_this_python_is_judged_where_it_is(checkout, tmp_path, monkeypatch):
+    python = tmp_path / "opt" / "python3"
+    python.write_text("")
+    python.chmod(0o755)
+    monkeypatch.setattr(sc.sys, "executable", str(python))
+    assert sc.untrusted(env_launcher(checkout, python=str(python))) == []
+    python.chmod(0o757)
+    assert sc.untrusted(env_launcher(checkout, python=str(python))) == [str(python)]
+
+
+def test_another_python_or_a_script_is_not_trusted_and_nothing_is_run(checkout, tmp_path):
+    """What another program would load could only be learned by running it, as root: it is not run, nor trusted."""
+    ran = tmp_path / "ran"
+    program = tmp_path / "opt" / "megalodon-run"
+    program.write_text(f"#!/bin/sh\n: > '{ran}'\n")
+    program.chmod(0o755)
+    assert sc.untrusted([str(program)]) == [str(program)]
+    other = tmp_path / "opt" / "python3"
+    shutil.copy(program, other)
+    other.chmod(0o755)
+    assert sc.untrusted([str(other), "-m", "megalodon"]) == [str(other)]
+    assert sc.untrusted(env_launcher(checkout, python=str(other))) == [str(other)]
+    assert not ran.exists()
+
+
 def test_installed_it_is_the_package_this_command_runs_from(checkout):
     module = checkout / "megalodon" / "schedule.py"
     module.write_text("")
@@ -140,47 +285,10 @@ def test_installed_it_is_the_package_this_command_runs_from(checkout):
     assert sc.untrusted([sys.executable, "-m", "megalodon"], module_file=module) == [f"{checkout}/megalodon/cli.py"]
 
 
-def script(path, first_line):
-    path.write_text(f"{first_line}\nimport megalodon\n")
-    path.chmod(0o755)
-    return path
-
-
-def answering(path, package):
-    """A stand-in interpreter that answers where it imports megalodon from."""
-    path.write_text(f"#!/bin/sh\n: > '{path.parent}/asked'\nprintf %s '{package}/__init__.py'\n")
-    path.chmod(0o755)
-    return path
-
-
-@pytest.mark.skipif(sc._foreign("/bin/sh") is not None, reason="/bin/sh is not root's alone")
-def test_a_script_is_judged_with_its_interpreter_and_the_package_it_imports(checkout, tmp_path):
-    python = answering(tmp_path / "opt" / "python3", checkout / "megalodon")
-    program = script(tmp_path / "opt" / "megalodon-run", f"#!{python}")
-    assert sc.untrusted([str(program)]) == []
-    (checkout / "megalodon/assets/hud.js").chmod(0o666)
-    assert sc.untrusted([str(program)]) == [f"{checkout}/megalodon/assets/hud.js"]
-    asked = tmp_path / "opt" / "asked"
-    assert asked.exists()
-    asked.unlink()
-    python.chmod(0o777)
-    assert sc.untrusted([str(program)]) == [str(python)]
-    assert not asked.exists(), "root does not run an interpreter another account can change"
-    program.chmod(0o777)
-    assert sc.untrusted([str(program)])[0] == str(program)
-
-
-def test_a_script_without_an_interpreter_is_not_trusted(checkout, tmp_path):
-    program = script(tmp_path / "opt" / "megalodon-run", "import megalodon")
-    assert sc.untrusted([str(program)]) == [str(program)]
-
-
-def test_an_env_first_line_finds_its_interpreter_as_systemd_would(monkeypatch, tmp_path):
-    found = []
-    monkeypatch.setattr(sc.shutil, "which", lambda name, path=None: found.append((name, path)) or "/usr/bin/python3")
-    assert sc._shebang(script(tmp_path / "m", "#!/usr/bin/env -S PYTHONSAFEPATH=1 python3 -I")) == "/usr/bin/python3"
-    assert found == [("python3", sc.SYSTEMD_PATH)]
-    assert sc._shebang(script(tmp_path / "m", "#!/usr/bin/python3.12 -I")) == "/usr/bin/python3.12"
+def test_root_units_run_this_python_not_a_script_on_path(monkeypatch):
+    monkeypatch.setattr(sc.shutil, "which", lambda name: "/usr/local/bin/megalodon" if name == "megalodon" else None)
+    assert sc._launcher() == ["/usr/local/bin/megalodon"]
+    assert sc._launcher(True)[-3:] == [sys.executable, "-m", "megalodon"]
 
 
 def test_a_program_named_without_a_folder_and_user_units_are_not_judged(tmp_path):
