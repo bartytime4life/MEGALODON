@@ -760,8 +760,24 @@ parity and native lanes remain `NOT_RUN`, and every authority flag is false.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
-A complete fixture-digest/tripwire receipt, source/package comparison, remaining
-entry inventory, independent exact-head
-review and separate owner disposition remain #750 acceptance gates. Merge,
-release, installation, deployment, operator acceptance and host authority are
-distinct; none follows from this projection.
+### Stage 0 evidence readback
+
+**OBSERVED on December 1, 2026 (America/Chicago)** at
+[`a9307feb9229449a330d7e3dea83878a9e017043`](https://github.com/bartytime4life/MEGALODON/commit/a9307feb9229449a330d7e3dea83878a9e017043),
+tree `c5a34b6bf24a350257d3c4d99ac5e1260ce05b88`.
+The older #750 checkpoint predates the Linux x86-64 process filter merged
+in [#997](https://github.com/bartytime4life/MEGALODON/pull/997).
+
+| Evidence | Exercised on this revision | Remaining scope |
+| --- | --- | --- |
+| [Qwen zero-effect run 46787602958](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602958) · [artifact 15560068490](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602958/artifacts/15560068490) | The successful hosted job exercised named application denials and Linux x86-64 syscall probes with controls. Its receipt step required canonical Qwen `UNBOUND` and a fresh CLI status with seccomp applied. | Aggregate measured tripwire counts, a complete entry inventory and fixture-digest coverage for all three readers remain open. This workflow's `source_package_parity` field remains `NOT_RUN`. |
+| [Stage 0 package projection run 46787602544](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602544) · [artifact 15558873465](https://github.com/bartytime4life/MEGALODON/actions/runs/46787602544/artifacts/15558873465) | The separate successful job compared package bytes and matched the fresh-process status and refused-help projections between source and an isolated wheel, with seccomp applied in both status processes. | The [parity contract](stage0-package-parity.md) covers those projections. Complete guarded-entry and fixture-suite parity remain open. |
+
+GitHub reported both artifacts retained. The workflow result and upload records
+establish what the jobs ran. Independent evidence review must also inspect the
+retained receipt bytes. Native analyzer operation, owner-PC behavior, confinement
+before trusted imports, inherited descriptor isolation, and platform support
+beyond Linux x86-64 remain outside these runs.
+[#750](https://github.com/bartytime4life/MEGALODON/issues/750) remains open for
+the outstanding evidence, independent exact-candidate review and separate
+owner disposition.
