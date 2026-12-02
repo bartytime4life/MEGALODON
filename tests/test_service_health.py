@@ -283,21 +283,56 @@ def test_a_checkout_root_owns_is_read_by_another_account(tmp_path, monkeypatch):
     """Git refuses a repository another account owns; root's own copy, as root's units now run from, is let through,
     and only that one."""
     import os
+    from pathlib import Path
     calls = []
     monkeypatch.setattr(health, 'command', lambda argv, timeout=5: calls.append(argv) or (1, ''))
     health.git(tmp_path, 'rev-parse', 'HEAD')
-    owned_by_root = os.lstat(tmp_path).st_uid == 0
-    assert any(arg.startswith('safe.directory=') for arg in calls[-1]) is (owned_by_root and os.getuid() != 0)
+    assert not any(arg.startswith('safe.directory=') for arg in calls[-1]), 'not a root-owned Git checkout'
+    root = Path('/tmp/megalodon-root-trust-test')
+    layout = {
+        '/': (0o40755, 0), '/tmp': (0o41777, 0), str(root): (0o40755, 0),
+        str(root / '.git'): (0o40755, 0), str(root / '.git/config'): (0o100644, 0),
+    }
     real = os.lstat
-    monkeypatch.setattr(health.os, 'lstat', lambda path, *a, **k: os.stat_result((0o40755, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-                        if str(path) == str(tmp_path) else real(path, *a, **k))
+
+    def info(path, *args, **kwargs):
+        name = str(path)
+        if name in layout:
+            mode, uid = layout[name]
+            return os.stat_result((mode, 0, 0, 0, uid, 0, 0, 0, 0, 0))
+        if name.startswith(str(root)):
+            raise FileNotFoundError(name)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(health.os, 'lstat', info)
     monkeypatch.setattr(health.os, 'getuid', lambda: 1000)
-    health.git(tmp_path, 'rev-parse', 'HEAD')
-    assert calls[-1][:5] == ['/usr/bin/git', '--no-optional-locks', '-c', f'safe.directory={tmp_path}', '-C']
-    monkeypatch.setattr(health.os, 'lstat', lambda path, *a, **k: os.stat_result((0o40755, 0, 0, 0, 1001, 0, 0, 0, 0, 0))
-                        if str(path) == str(tmp_path) else real(path, *a, **k))
-    health.git(tmp_path, 'rev-parse', 'HEAD')
-    assert not any(arg.startswith('safe.directory=') for arg in calls[-1]), "another account's is still refused"
+    health.git(root, 'rev-parse', 'HEAD')
+    assert calls[-1][:5] == ['/usr/bin/git', '--no-optional-locks', '-c', f'safe.directory={root}', '-C']
+    unsafe = (
+        (root, (0o40755, 1001)), (root, (0o40777, 0)), (root, (0o120777, 0)),
+        (root / '.git', (0o40755, 1001)), (root / '.git', (0o40775, 0)),
+        (root / '.git', (0o120777, 0)), (root / '.git', (0o100644, 0)),
+        (root / '.git/config', (0o100644, 1001)), (root / '.git/config', (0o100664, 0)),
+        (root / '.git/config', (0o120777, 0)), (root / '.git/config', None),
+        (root / '.git/config.worktree', (0o100644, 1001)),
+        (root / '.git/commondir', (0o100644, 0)), (root / '.git/gitdir', (0o120777, 0)),
+        (Path('/tmp'), (0o40777, 0)), (Path('/tmp'), (0o41777, 1001)),
+    )
+    for path, replacement in unsafe:
+        original = layout.get(str(path))
+        if replacement is None:
+            layout.pop(str(path), None)
+        else:
+            layout[str(path)] = replacement
+        health.git(root, 'rev-parse', 'HEAD')
+        assert not any(arg.startswith('safe.directory=') for arg in calls[-1]), (path, replacement)
+        if original is None:
+            layout.pop(str(path), None)
+        else:
+            layout[str(path)] = original
+    monkeypatch.setattr(health.os, 'getuid', lambda: 0)
+    health.git(root, 'rev-parse', 'HEAD')
+    assert not any(arg.startswith('safe.directory=') for arg in calls[-1]), 'root keeps Git\'s native check'
 
 
 def test_a_checkout_root_owns_has_its_commit_named_live():
@@ -320,6 +355,33 @@ def test_a_checkout_root_owns_has_its_commit_named_live():
         _read_roots_checkout_as_another_account(tmp_path)
     finally:
         shutil.rmtree(tmp_path)
+
+
+def test_root_checkout_trust_does_not_cover_another_accounts_git_directory(tmp_path, monkeypatch):
+    """A root-owned worktree can still contain Git metadata another account controls."""
+    import os
+    calls = []
+    metadata = tmp_path / '.git'
+    metadata.mkdir()
+    (metadata / 'config').write_text('[core]\nrepositoryformatversion = 0\n')
+    real = os.lstat
+    protected = {str(tmp_path), *(str(path) for path in tmp_path.parents), str(metadata / 'config')}
+
+    def info(path, *args, **kwargs):
+        observed = real(path, *args, **kwargs)
+        fields = list(observed)
+        # Model the root-owned wrapper and metadata another account controls without changing owners.
+        if str(path) in protected:
+            fields[4] = 0
+        elif str(path) == str(metadata):
+            fields[4] = 1001
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(health.os, 'lstat', info)
+    monkeypatch.setattr(health.os, 'getuid', lambda: 1000)
+    monkeypatch.setattr(health, 'command', lambda argv, timeout=5: calls.append(argv) or (1, ''))
+    health.git(tmp_path, 'rev-parse', 'HEAD')
+    assert not any(arg.startswith('safe.directory=') for arg in calls[-1])
 
 
 def _read_roots_checkout_as_another_account(tmp_path):
