@@ -3,7 +3,7 @@ const assert = require('node:assert/strict'), vm = require('node:vm'), fs = requ
 const {webcrypto} = require('node:crypto');
 const code = fs.readFileSync(0, 'utf8');
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r)); };
-function environment() {
+function environment({bindingHeld = false} = {}) {
   const nodes = new Map(), timers = new Map(), requests = []; let serial = 0;
   function node() {
     const classes = new Set();
@@ -14,6 +14,7 @@ function environment() {
       replaceChildren(...v){this.children=v;},querySelectorAll(){return this.children;},focus(){}};
   }
   const get = id => {if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
+  get('ai-control').dataset.bindingHeld = String(bindingHeld);
   get('ai-token').value = 'a'.repeat(32); get('ai-question').value='seeing';
   get('ai-question').options=[{value:'seeing',textContent:'What is MEGALODON seeing?'}];
   get('ai-ask').disabled=true;get('ai-cancel').hidden=true;get('ai-result').hidden=true;
@@ -74,5 +75,34 @@ function environment() {
   t.reply(c,{schema:'megalodon-ai-cancel-v1',request_id:requestId,cancelled:true});await expired;
   assert.match(t.get('ai-state').textContent,/browser deadline.*accepted cancellation/);assert.equal(t.timers.size,0);
   assert.ok([...e.cancels(),...t.cancels()].every(r=>r.options.body!=='{}'),'New browser code never invokes broad legacy cancellation');
+
+  const held=environment({bindingHeld:true});
+  assert.equal(held.get('defense-entry-ai').textContent,'General analysis paused');
+  held.get('ai-control').events.toggle({currentTarget:{open:true}});
+  await held.click('ai-check');await held.click('ai-ask');
+  assert.equal(held.requests.length,0,'The build-time hold keeps navigation and controls from probing AI');
+
+  const ready=environment();
+  const unverified=ready.click('ai-check');await settle();
+  ready.reply(ready.main()[0],{schema:'megalodon-ai-status-v1',state:'model_ready',inference_verified:false});
+  await unverified;
+  assert.equal(ready.get('ai-ask').disabled,true,'An inconsistent response cannot establish readiness');
+  await ready.verify();
+  ready.get('ai-token').value='b'.repeat(32);
+  ready.get('ai-token').events.input();
+  assert.equal(ready.get('ai-ask').disabled,true,'Changing the operator token requires another check');
+  await ready.verify();
+  const rejected=ready.click('ai-ask');await settle();
+  ready.reply(ready.main().at(-1),{error:'AI operator authorization required'},403);await rejected;
+  assert.equal(ready.get('ai-ask').disabled,true);
+  assert.equal(ready.get('defense-entry-ai').textContent,'Verification needed');
+  await ready.verify();
+  const unbound=ready.click('ai-ask');await settle();
+  ready.reply(ready.main().at(-1),{schema:'megalodon-ai-answer-v1',state:'unbound',error_code:'OWNER_MODEL_BINDING_NOT_RECORDED'},503);
+  await unbound;
+  assert.equal(ready.get('ai-ask').disabled,true);
+  assert.equal(ready.get('ai-result').hidden,true);
+  assert.equal(ready.get('ai-setup-link').hidden,false);
+  assert.equal(ready.get('defense-entry-ai').textContent,'Analysis paused');
   console.log('Scoped cancellation: original controller/token, immediate abort, bounded acknowledgement, late replies, invalid replies, no false readiness/output and exact deadline cancellation passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
