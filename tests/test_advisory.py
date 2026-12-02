@@ -284,6 +284,8 @@ def test_incident_containment_cases_cannot_silently_disappear() -> None:
 
 def test_non_string_registry_schema_is_denied_without_invoking_equality() -> None:
     class HostileEquality:
+        __hash__ = object.__hash__  # identity hash only; never invokes __eq__ below
+
         def __eq__(self, other: object) -> bool:
             raise AssertionError("registry validation invoked caller-defined equality")
 
