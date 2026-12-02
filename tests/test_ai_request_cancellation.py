@@ -11,13 +11,21 @@ import pytest
 from megalodon import ai_provider as provider
 from megalodon.config import AISettings
 from megalodon.dashboard import DashboardHandler
-from megalodon.dashboard_ai_assets import AI_JS
+from megalodon.dashboard_ai_assets import AI_JS, AI_PANEL
+from megalodon.local_model_runtime import binding_failure
 
 
 @pytest.fixture(autouse=True)
 def isolated_request_ids(monkeypatch):
     # Provider bookkeeping is process-local; each synthetic case owns its IDs.
     monkeypatch.setattr(provider, '_operator_ids', provider.OrderedDict())
+
+
+def test_ai_panel_reflects_the_release_binding_and_links_to_model_setup():
+    held = str(binding_failure() is not None).lower()
+    assert f'data-binding-held="{held}"' in AI_PANEL
+    assert 'class="ai-binding-notice"' in AI_PANEL
+    assert 'href="#support-model-title"' in AI_PANEL
 
 
 def test_browser_cancellation_is_scoped_bounded_and_truthful():
