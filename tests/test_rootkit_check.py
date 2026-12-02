@@ -181,15 +181,36 @@ def test_tcp_probe_uses_requested_address_family(monkeypatch, family, address):
 
 @pytest.mark.skipif(not socket.has_ipv6, reason="needs IPv6")
 def test_a_hidden_ipv6_port_is_found():
-    try:
-        listener = socket.socket(socket.AF_INET6)
-    except OSError:
-        pytest.skip("no IPv6 socket here")
-    with listener:
-        try:
-            listener.bind(("::1", 0))
-        except OSError:
-            pytest.skip("no IPv6 loopback here")
+    with _ipv6_listener_on_a_port_free_for_ipv4() as listener:
         listener.listen(1)
         port = listener.getsockname()[1]
         assert rk._in_use("tcp", socket.AF_INET6, port) is True
+        assert rk._in_use("tcp", socket.AF_INET, port) is False, "an IPv6 socket is not reported for IPv4"
+
+
+def _ipv6_listener_on_a_port_free_for_ipv4(tries=20):
+    """An IPv6 socket bound on ::1 whose port number no IPv4 socket on this machine holds.
+
+    The kernel picks the IPv6 port without looking at IPv4, so an unrelated IPv4 socket on the runner can
+    already hold the same number. The IPv4 check above would then see that socket, not a bug, so such a
+    port is given back and another one tried."""
+    for _ in range(tries):
+        try:
+            listener = socket.socket(socket.AF_INET6)
+        except OSError:
+            pytest.skip("no IPv6 socket here")
+        try:
+            listener.bind(("::1", 0))
+        except OSError:
+            listener.close()
+            pytest.skip("no IPv6 loopback here")
+        port = listener.getsockname()[1]
+        # The same bind the module's IPv4 probe makes, closed at once.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as ipv4:
+            try:
+                ipv4.bind(("0.0.0.0", port))
+            except OSError:
+                listener.close()
+                continue
+        return listener
+    pytest.skip(f"no port free for both IPv6 and IPv4 in {tries} tries")

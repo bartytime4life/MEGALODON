@@ -125,7 +125,7 @@ def test_a_baseline_on_a_compromised_machine_says_so(machine):
     root, _home, options, manifest = machine
     clean = pw.baseline(manifest, **options)
     assert clean["suspicious"] == [] and "note" not in clean
-    for category, path, text, _ in SIGNED:
+    for _category, path, text, _ in SIGNED:
         put(root / path.lstrip("/"), text)
     put(root / "etc/ld.so.preload", "# comment\n/usr/lib/placeholder.so\n")
     put(root / "etc/passwd", PASSWD + "toor:x:0:0::/root:/bin/sh\n")

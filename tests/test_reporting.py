@@ -120,7 +120,7 @@ def test_report_producer_group_bound_remains_explicit(report_service,monkeypatch
 
 
 def test_findings_html_and_csv_are_inert_and_paginated(report_service):
-    for n in range(3):
+    for _n in range(3):
         add(report_service,'findings',dict(signature='<script>alert(1)</script>',severity='=2+2',src_ip='192.0.2.1',dst_ip='198.51.100.1'))
     value=make(report_service)
     _mime,html=report_service.download(value['id'],'html')

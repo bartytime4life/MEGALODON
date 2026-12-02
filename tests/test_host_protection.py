@@ -157,7 +157,7 @@ def test_elapsed_lease_is_not_presented_as_active(manager):
 
 
 def test_changed_or_extra_firewall_structure_is_refused():
-    for index, row in enumerate(document()['nftables']):
+    for index, _row in enumerate(document()['nftables']):
         altered = document()
         item = next(iter(altered['nftables'][index].values()))
         item['foreign'] = True

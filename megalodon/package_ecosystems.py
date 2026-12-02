@@ -437,7 +437,7 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
                                                    gaps), env, PIP_ENV)
         _pip_report(f'virtual environment {folder}', settings, weaken, add_source, own=own)
     # A requirements file's options apply to `pip install -r` on it, over every settings file.
-    for path, account in (projects or {}).get('requirements', ()):
+    for path, _account in (projects or {}).get('requirements', ()):
         options = _requirement_options(read, path, gaps)
         if options:
             _pip_report(f'requirements {path}', options, weaken, add_source, own=path)
