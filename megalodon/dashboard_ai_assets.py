@@ -1,13 +1,21 @@
 """Explicit, bounded local AI controls for the Investigate workspace."""
 
+from .local_model_runtime import binding_failure
 from .status_glossary import GLOSSARY_ANCHOR_ID
 
+GENERAL_AI_HELD = binding_failure() is not None
+
 AI_PANEL = """
-  <details class="panel ai-control" id="ai-control" aria-labelledby="ai-control-title" data-ai-phase="idle">
+  <details class="panel ai-control" id="ai-control" aria-labelledby="ai-control-title" data-ai-phase="idle" data-binding-held="__BINDING_HELD__">
     <summary>
-      <span class="ai-summary-title"><span class="ai-orb" aria-hidden="true"></span><span><strong id="ai-control-title">Local AI control</strong><small>Ask the selected local model about bounded MEGALODON metadata after a live model check.</small></span></span>
-      <span class="ai-summary-meta"><span class="ai-badge" id="ai-badge" data-tone="idle">Not checked</span><span class="summary-action" id="ai-control-action">Open AI controls</span></span>
+      <span class="ai-summary-title"><span class="ai-orb" aria-hidden="true"></span><span><strong id="ai-control-title" tabindex="-1">Local AI control</strong><small>Review bounded local evidence with a verified model.</small></span></span>
+      <span class="ai-summary-meta"><span class="ai-badge" id="ai-badge" data-tone="__INITIAL_TONE__">__INITIAL_STATE__</span><span class="summary-action" id="ai-control-action">Open AI controls</span></span>
     </summary>
+    <div class="ai-binding-notice">
+      <strong>General AI analysis is paused</strong>
+      <p>Choose and test an installed model in Setup. General analysis requires an approved model binding.</p>
+      <a href="#support-model-title">Open model setup →</a>
+    </div>
     <p class="ai-intro">Model output is advice. Tool selection passes through MEGALODON policy and every attempt gets an audit receipt. This HUD offers bounded reads and report snapshots; firewall application remains unavailable. (This panel's own states are explained in full below; other pages' statuses are in the <a href="#__GLOSSARY_ANCHOR__">status glossary</a>.)</p>
     <ol class="ai-steps">
       <li class="ai-step" id="ai-step-token" data-step-state="active">
@@ -67,7 +75,10 @@ AI_PANEL = """
 """
 if "__GLOSSARY_ANCHOR__" not in AI_PANEL:
     raise AssertionError("glossary anchor placeholder missing from AI_PANEL")
-AI_PANEL = AI_PANEL.replace("__GLOSSARY_ANCHOR__", GLOSSARY_ANCHOR_ID)
+AI_PANEL = (AI_PANEL.replace("__GLOSSARY_ANCHOR__", GLOSSARY_ANCHOR_ID)
+            .replace("__BINDING_HELD__", "true" if GENERAL_AI_HELD else "false")
+            .replace("__INITIAL_TONE__", "warn" if GENERAL_AI_HELD else "idle")
+            .replace("__INITIAL_STATE__", "Analysis paused" if GENERAL_AI_HELD else "Not checked"))
 
 AI_CSS = """
 .ai-control { --ai-tone: var(--muted); margin: 0 0 18px; }
@@ -95,6 +106,11 @@ AI_CSS = """
 .ai-badge[data-tone="error"] { color: var(--rose); border-color: rgba(255, 117, 143, .45); background: rgba(255, 117, 143, .07); }
 @keyframes ai-blink { 50% { opacity: .25; } }
 .ai-intro { margin: 14px 20px 4px; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.ai-control[data-binding-held="true"] > :is(.ai-intro,.ai-steps,.ai-status,.ai-result),
+.ai-control[data-binding-held="false"] > .ai-binding-notice { display:none; }
+.ai-binding-notice { margin:1rem; padding:1rem; border:1px solid #896e47; border-radius:8px; background:#23251f; }
+.ai-binding-notice p { margin:.4rem 0; color:#d8d7cb; line-height:1.5; }
+.ai-binding-notice a { display:inline-flex; align-items:center; min-height:44px; color:#a9ece5; text-underline-offset:3px; }
 .ai-steps { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(320px, 1.4fr); grid-template-areas: "token ask" "check ask"; align-items: start; gap: 12px; margin: 0; padding: 12px 20px 14px; list-style: none; }
 #ai-step-token { grid-area: token; }
 #ai-step-check { grid-area: check; }
@@ -172,6 +188,11 @@ AI_CSS = """
 
 AI_JS = r"""
 const aiPanel = document.getElementById('ai-control');
+const aiBindingHeld = aiPanel.dataset?.bindingHeld === 'true';
+if (aiBindingHeld) {
+  const overview = document.getElementById('defense-entry-ai');
+  if (overview) overview.textContent = 'General analysis paused';
+}
 const aiCheck = document.getElementById('ai-check');
 const aiAsk = document.getElementById('ai-ask');
 const aiState = document.getElementById('ai-state');
@@ -193,6 +214,7 @@ let aiElapsedTimer = null;
 let aiPhase = 'idle';
 const AI_STATE_TEXT = {
   disabled: 'Local AI is turned off. Choose a local model in Setup, or run megalodon ai doctor --config config/settings.toml and set [ai] enabled = true (see docs/ai-control-plane.md).',
+  unbound: 'General AI analysis is paused. Choose and test an installed model in Setup. General analysis requires an approved model binding.',
   ollama_unavailable: 'Ollama is not reachable on loopback. Start Ollama (ollama serve) and verify again.',
   model_missing: 'The selected local model is not installed in Ollama.',
   model_available: 'The model tag is present but has not completed a live inference check.',
@@ -206,15 +228,16 @@ const AI_STATE_TEXT = {
   provider_error: 'Ollama returned an error for this request.',
   policy_rejection: 'The current configuration or model identity fails a fixed safety check.',
 };
-const AI_STATE_TONE = {model_ready: 'ok', model_available: 'warn', model_loading: 'warn', disabled: 'warn', cancelled: 'warn'};
+const AI_STATE_TONE = {model_ready: 'ok', model_available: 'warn', model_loading: 'warn', disabled: 'warn', unbound: 'warn', cancelled: 'warn'};
 const AI_STATE_BADGE = {model_ready: 'Model ready', model_available: 'Unverified', model_loading: 'Slot busy', disabled: 'AI off',
-  ollama_unavailable: 'Ollama offline', model_missing: 'Model missing', cancelled: 'Cancelled', request_timeout: 'Timed out'};
+  unbound: 'Analysis paused', ollama_unavailable: 'Ollama offline', model_missing: 'Model missing', cancelled: 'Cancelled', request_timeout: 'Timed out'};
 const AI_ERROR_TEXT = {
   CONCURRENCY_LIMIT_REACHED: 'another AI request is already using the one local inference slot',
   CONCURRENCY_CONTROL_UNAVAILABLE: 'the local concurrency lock could not be acquired',
   MODEL_MISMATCH: 'Ollama now has a different copy of the selected model than MEGALODON pinned; open Setup → Local AI and press Use installed version',
   MODEL_MISSING: 'the selected model is no longer installed in Ollama; choose an installed model in Setup → Local AI',
   MODEL_NOT_LOCAL: 'the model is not a local completion model',
+  OWNER_MODEL_BINDING_NOT_RECORDED: 'the release has no approved model binding',
   OLLAMA_UNAVAILABLE: 'Ollama is not reachable on loopback',
   REQUEST_TIMEOUT: 'the local model did not finish within the configured timeout',
   REQUEST_CANCELLED: 'the request was cancelled',
@@ -247,7 +270,8 @@ const AI_DRIFT = {
   MODEL_MISMATCH: {badge: 'Model changed', text: 'Ollama now has a different copy of the selected model than MEGALODON pinned. Open Setup → Local AI and press Use installed version'},
   MODEL_MISSING: {badge: 'Model missing', text: 'The selected model is no longer installed in Ollama. Open Setup → Local AI and choose an installed model'},
 };
-const AI_SETUP_CODES = new Set(['MODEL_MISMATCH', 'MODEL_MISSING', 'MODEL_NOT_LOCAL', 'DISABLED']);
+const AI_BINDING_CODE = 'OWNER_MODEL_BINDING_NOT_RECORDED';
+const AI_SETUP_CODES = new Set(['MODEL_MISMATCH', 'MODEL_MISSING', 'MODEL_NOT_LOCAL', 'DISABLED', AI_BINDING_CODE]);
 function aiShowSetupLink(code) {
   const link = document.getElementById('ai-setup-link');
   if (link) link.hidden = !AI_SETUP_CODES.has(code);
@@ -255,6 +279,7 @@ function aiShowSetupLink(code) {
 let aiTokenLoad = null;
 function aiLoadToken() {
   // One shared request: opening the panel and pressing Verify must not race each other.
+  if (aiBindingHeld) return Promise.resolve(false);
   if (aiTokenInput.value.trim()) return Promise.resolve(true);
   if (!aiTokenLoad) aiTokenLoad = aiFetchToken().finally(() => { aiTokenLoad = null; });
   return aiTokenLoad;
@@ -282,7 +307,11 @@ function aiSetStatus(text, tone = 'idle', badge = null) {
   aiState.textContent = text;
   aiStatusBox.setAttribute('data-tone', tone);
   aiBadge.setAttribute('data-tone', tone);
-  if (badge) aiBadge.textContent = badge;
+  if (badge) {
+    aiBadge.textContent = badge;
+    const overview = document.getElementById('defense-entry-ai');
+    if (overview) overview.textContent = badge === 'Answered' ? 'Last request answered' : badge;
+  }
 }
 function aiSetPhase(phase) {
   aiPhase = phase;
@@ -353,13 +382,21 @@ aiTokenToggle.addEventListener('click', () => {
   aiTokenToggle.textContent = showing ? 'Show' : 'Hide';
   aiTokenToggle.setAttribute('aria-pressed', String(!showing));
 });
-aiTokenInput.addEventListener('input', () => { if (!aiBusy) aiSetPhase(aiPhase); });
+aiTokenInput.addEventListener('input', () => {
+  if (aiBusy) return;
+  aiVerified = false;
+  aiTimeoutSeconds = null;
+  aiAsk.disabled = true;
+  aiResult.hidden = true;
+  if (aiPhase !== 'idle') aiSetStatus('Operator token updated. Verify the selected model to continue.', 'idle', 'Model check needed');
+  aiSetPhase('idle');
+});
 aiTokenInput.addEventListener('keydown', event => {
   if (event.key === 'Enter') { event.preventDefault(); if (!aiBusy) aiCheck.click(); }
 });
 aiPanel.addEventListener('toggle', event => {
   document.getElementById('ai-control-action').textContent = event.currentTarget.open ? 'Close AI controls' : 'Open AI controls';
-  if (event.currentTarget.open) aiLoadToken();
+  if (event.currentTarget.open && !aiBindingHeld) aiLoadToken();
 });
 async function aiReadJSON(response, maximum = 16384) {
   const declared = response.headers.get('Content-Length');
@@ -428,7 +465,7 @@ aiCancel.addEventListener('click', () => {
 });
 async function aiFetch(path, header, body = null, deadlineMs = 50000) {
   const controller = new AbortController();
-  const operation = {controller, token: aiTokenInput.value, id: [...crypto.getRandomValues(new Uint8Array(16))]
+  const operation = {controller, token: aiTokenInput.value.trim(), id: [...crypto.getRandomValues(new Uint8Array(16))]
     .map(value => value.toString(16).padStart(2, '0')).join(''), cancellation: null, reason: null};
   aiActiveOperation = operation;
   const timer = setTimeout(() => aiStopOperation(operation, 'timeout'), deadlineMs);
@@ -456,25 +493,29 @@ async function aiFetch(path, header, body = null, deadlineMs = 50000) {
 function aiBeginBusy(button, label) {
   aiBusy = true; aiUserCanceled = false;
   aiCheck.disabled = true; aiAsk.disabled = true; aiQuestion.disabled = true; aiSyncQuestionChips();
+  aiTokenInput.disabled = true; aiTokenToggle.disabled = true;
   button.textContent = label; button.setAttribute('aria-busy', 'true');
   aiCancel.hidden = false; aiCancel.disabled = false;
   aiState.classList.remove('ai-integrity-alert');
 }
 function aiEndBusy() {
   aiBusy = false; aiStopElapsed();
+  aiTokenInput.disabled = false; aiTokenToggle.disabled = false;
   aiCheck.disabled = false; aiCheck.textContent = 'Verify selected model'; aiCheck.removeAttribute('aria-busy');
   aiAsk.disabled = !aiVerified; aiAsk.textContent = 'Ask locally'; aiAsk.removeAttribute('aria-busy');
   aiQuestion.disabled = false; aiSyncQuestionChips();
   aiCancel.hidden = true;
 }
 aiCheck.addEventListener('click', async () => {
-  if (aiBusy) return;
+  if (aiBindingHeld || aiBusy) return;
   if (!aiTokenInput.value.trim()) await aiLoadToken();
   if (aiBusy) return;
   if (!aiTokenInput.value.trim()) {
     aiSetStatus('Paste the AI operator token first. The background HUD writes it to its log: journalctl --user -u megalodon-hud.service | grep "AI operator token".', 'warn', 'Token needed');
     aiTokenInput.focus(); return;
   }
+  aiVerified = false;
+  aiResult.hidden = true;
   aiBeginBusy(aiCheck, 'Checking…');
   aiSetPhase('checking');
   aiSetStatus('Checking the configured model with one bounded local inference…', 'busy', 'Checking');
@@ -485,15 +526,20 @@ aiCheck.addEventListener('click', async () => {
     if (response.status === 403) { aiVerified = false; aiSetStatus(aiTokenErrorText(value), 'error', 'Token rejected'); return; }
     if (!response.ok || value.schema !== 'megalodon-ai-status-v1') throw new Error('AI status unavailable');
     if (Number.isInteger(value.timeout_seconds)) aiTimeoutSeconds = value.timeout_seconds;
-    aiVerified = value.state === 'model_ready';
+    aiVerified = value.state === 'model_ready' && value.inference_verified === true && !value.error_code;
     phase = aiVerified ? 'ready' : 'error';
+    if (value.state === 'model_ready' && !aiVerified) {
+      aiSetStatus('The status response did not confirm a verified inference. Verify the model again.', 'warn', 'Unverified');
+      aiShowSetupLink(value.error_code);
+      return;
+    }
     const drift = AI_DRIFT[value.error_code];
     // Model drift is the operator's next step, so lead with it instead of the generic safety-check line.
     const summary = drift ? `${drift.text} (${value.error_code}).`
       : `${AI_STATE_TEXT[value.state] || `Unrecognized status (${value.state}).`}${aiErrorReason(value.error_code)}`;
     aiSetStatus(`${summary} Model ${value.model || 'unknown'}. Inference verified: ${value.inference_verified === true ? 'yes' : 'no'}.`,
       drift ? 'warn' : AI_STATE_TONE[value.state] || 'error', drift ? drift.badge : AI_STATE_BADGE[value.state] || 'Not ready');
-    aiShowSetupLink(value.error_code);
+    aiShowSetupLink(value.state === 'unbound' ? AI_BINDING_CODE : value.error_code);
   } catch (err) {
     aiVerified = false;
     if (err && err.name === 'AbortError') {
@@ -502,10 +548,17 @@ aiCheck.addEventListener('click', async () => {
     } else {
       aiSetStatus('AI check failed. Core MEGALODON remains available.', 'error', 'Check failed');
     }
-  } finally { aiEndBusy(); aiSetPhase(phase); if (aiVerified) aiAsk.focus({preventScroll: true}); }
+  } finally {
+    aiEndBusy(); aiSetPhase(phase);
+    const owner = aiPanel.closest?.('.workspace-view');
+    const focus = document.activeElement;
+    if (aiVerified && aiPanel.open && !owner?.hidden && (focus === document.body || aiPanel.contains(focus))) {
+      aiAsk.focus({preventScroll: true});
+    }
+  }
 });
 aiAsk.addEventListener('click', async () => {
-  if (aiBusy || aiAsk.disabled) return;
+  if (aiBindingHeld || aiBusy || !aiVerified || aiAsk.disabled) return;
   const question = aiQuestion.value;
   aiBeginBusy(aiAsk, 'Asking…');
   aiResult.hidden = true;
@@ -515,7 +568,18 @@ aiAsk.addEventListener('click', async () => {
   let phase = 'ready';
   try {
     const {response, value} = await aiFetch('/api/ai/ask', 'X-Megalodon-AI-Ask', {question}, aiQuestionDeadlineMs(question));
-    if (response.status === 403) { aiSetStatus(aiTokenErrorText(value), 'error', 'Token rejected'); phase = 'error'; return; }
+    if (response.status === 403) {
+      aiVerified = false; phase = 'error';
+      aiSetStatus('AI authorization was refused. Verify the selected model to check its current availability.', 'error', 'Verification needed');
+      return;
+    }
+    if (value.error_code === AI_BINDING_CODE || value.state === 'unbound') {
+      aiVerified = false; phase = 'error';
+      aiSetStatus(AI_STATE_TEXT.unbound, 'warn', AI_STATE_BADGE.unbound);
+      aiShowSetupLink(AI_BINDING_CODE);
+      return;
+    }
+    if (AI_SETUP_CODES.has(value.error_code)) aiVerified = false;
     if (response.status === 409) { aiSetStatus('Another local operation is in progress. Try again shortly.', 'warn', 'Busy'); return; }
     if (value.error_code === 'REQUEST_TIMEOUT' && !response.ok) {
       phase = 'error';
