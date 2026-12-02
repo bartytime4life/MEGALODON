@@ -243,11 +243,11 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
 select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009",
-"RUF021", "B007", "B017"]` in `pyproject.toml`: pyflakes findings (unused
-imports/variables, redefinitions, shadowed imports) plus four
-flake8-bugbear rules and five ruff-specific rules, not pycodestyle/style
-rules, since the existing source uses a deliberately dense,
-semicolon/inline-colon style that style rules would flag wholesale
+"RUF021", "B007", "B017", "PLW1641"]` in `pyproject.toml`: pyflakes findings
+(unused imports/variables, redefinitions, shadowed imports) plus four
+flake8-bugbear rules, five ruff-specific rules, and one pylint rule, not
+pycodestyle/style rules, since the existing source uses a deliberately
+dense, semicolon/inline-colon style that style rules would flag wholesale
 without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
@@ -411,6 +411,29 @@ for a different assertion — `iter_jsonl` wraps it). Every fix is a
 type-only narrowing of the same `pytest.raises(...)` call: each test still
 exercises the identical failure path and still fails if that path stops
 raising, so nothing about what is being tested changed.
+
+PLW1641 (`eq-without-hash`, from pylint) flags a class that overrides
+`__eq__` without also defining `__hash__`. Python silently sets a class's
+`__hash__` to `None` the moment `__eq__` is defined on it without
+`__hash__` also being defined, so an instance that used to be hashable (as
+every plain object is, by identity) stops being hashable with no error or
+warning at the point of definition — only later, the first time something
+tries to put an instance in a `set` or use it as a `dict` key, does it
+raise `TypeError`. Both of the 2 sites this found
+(`tests/test_advisory.py`'s `HostileEquality`,
+`tests/test_alert_workload.py`'s `Hostile`) are "hostile" test doubles
+whose entire purpose is to raise `AssertionError` if their `__eq__` is
+ever invoked by the code under test — neither is currently used as a
+hashable key, so this is a latent risk rather than a bug hit today, the
+same shape as RUF012's and RUF009's "not a current bug, but closes a real
+risk class" reasoning. Both got the same fix: `__hash__ =
+object.__hash__`, restoring the identity-based hash the class would have
+had for free had `__eq__` never been overridden. Confirmed by hand, not
+assumed from the rule's wording: `object.__hash__` is implemented without
+calling `__eq__` at all, so adding it back cannot trip either class's
+"raise if touched" assertion, and a quick interactive check
+(`hash(instance)` and putting an instance in a `set`) confirmed both now
+work exactly as a never-overridden `__eq__` class would.
 
 RUF012 (mutable-class-default, ruff-specific) flags a mutable literal
 (`{}`, `[]`, `set()`) assigned directly as a class-body attribute — the

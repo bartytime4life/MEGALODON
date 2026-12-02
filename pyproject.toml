@@ -168,7 +168,22 @@ target-version = "py311"
 # narrowing, no behavior change: each test still exercises the same failure
 # path and still fails if that path stops raising. See
 # docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007", "B017"]
+#
+# PLW1641 (eq-without-hash, from pylint): a class that overrides `__eq__`
+# but not `__hash__` is silently made unhashable by Python — defining
+# `__eq__` alone sets the class's `__hash__` to `None`, so any attempt to
+# hash an instance (put it in a `set`, use it as a `dict` key) raises
+# `TypeError`, with no warning anywhere else that this changed. The 2 sites
+# this found are both "hostile" test doubles whose whole purpose is to
+# raise if their `__eq__` is ever invoked by code under test; neither is
+# currently used as a hashable key, so this is latent rather than an active
+# bug, but the same shape as RUF012/RUF009's "not a current bug, but closes
+# a real risk class" reasoning. Both got the same fix: `__hash__ =
+# object.__hash__`, restoring the identity-based hash Python would have
+# given the class for free had `__eq__` never been overridden — confirmed
+# by hand that `object.__hash__` never calls `__eq__`, so it cannot trip
+# either class's "raise if touched" assertion. See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007", "B017", "PLW1641"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules
