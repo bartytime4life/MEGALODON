@@ -59,7 +59,7 @@ target-version = "py311"
 # original exception is strictly more useful for debugging and costs
 # nothing — see docs/dependency-policy.md.
 #
-# Only these four bugbear rules are selected, not the rest of "B": the
+# Only these five bugbear rules are selected, not the rest of "B": the
 # others surveyed (B023 function-uses-loop-variable, B008
 # function-call-in-default-argument) turned out to be 100% false positives
 # on this codebase's style on inspection, and the remainder are style
@@ -183,7 +183,29 @@ target-version = "py311"
 # given the class for free had `__eq__` never been overridden — confirmed
 # by hand that `object.__hash__` never calls `__eq__`, so it cannot trip
 # either class's "raise if touched" assertion. See docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007", "B017", "PLW1641"]
+#
+# B028 (no-explicit-stacklevel, from flake8-bugbear): `warnings.warn(...)`
+# without an explicit `stacklevel` defaults to blaming the exact line of
+# the `warn()` call itself — correct only when that call sits at the top
+# level of the code the warning concerns, and wrong whenever it is issued
+# from inside a helper, where the useful location is the caller, not the
+# helper's own internals. Ruff's own suggested fix is a blanket
+# `stacklevel=2` and is marked unsafe for exactly this reason (its own
+# rule description says so: "the user may wish to assign a higher
+# stacklevel"). The 2 sites here needed opposite answers, confirmed by
+# reading each call's context rather than applying the suggested default
+# uniformly: `tests/test_local_install.py`'s `warning_fallback` stands in
+# for the real `getpass.getpass`, called by `local_install`'s own code —
+# `stacklevel=2` matches the exact call shape of CPython's own
+# `getpass.fallback_getpass`, which this test deliberately simulates.
+# `tests/test_stage0_confinement.py`'s `warnings.warn(...)` sits directly
+# in the test's own body with no helper to skip past, so the correct value
+# is the explicit `stacklevel=1` — ruff's blanket `stacklevel=2` suggestion
+# would have wrongly pushed the blamed line up into pytest's own internal
+# call machinery, confirmed empirically (`warnings.catch_warnings`, under
+# both values, before deciding, not by inspection alone). See
+# docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007", "B017", "PLW1641", "B028"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules
