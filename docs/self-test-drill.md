@@ -1,8 +1,24 @@
 # Self-test drill
 
-`megalodon drill` checks that MEGALODON's detections still fire on this
-machine and version, end to end. It doesn't rely on unit tests passing
-somewhere else.
+`megalodon drill` exercises selected detection paths on the installed
+machine and version using controlled inputs.
+
+Run the four temporary fixture checks on Linux, including systems where
+loopback sockets or child processes are unavailable:
+
+```bash
+megalodon drill --fixtures-only
+```
+
+This profile exercises network detection in memory, plus temporary canary,
+persistence and program-integrity fixtures. Its JSON report sets `profile`
+to `fixtures_only` and reports the native ransomware, listener,
+ancestry and alert checks as `SKIPPED`. It uses temporary disk storage.
+`--fixtures-only` and `--alerts` are mutually exclusive. Stage 0 refuses
+the drill before temporary storage is created.
+
+Run the standard profile to include SQLite audit verification and the
+supported native checks:
 
 ```bash
 megalodon drill
@@ -21,7 +37,7 @@ timer.
 
 | Check | Exercises | Must report |
 | --- | --- | --- |
-| network | The built-in demo sample (`run --source sample --demo-threat`) through the real service into a temporary audit store, then a port scan paced at two new ports a second, too slow for `PORT_SCAN` | `SYN_FLOOD`, `DNS_TUNNELING`, `BRUTE_FORCE`, `HOST_SWEEP`, `DATA_EXFILTRATION`, `BEACONING`, `SLOW_SCAN`, each also recorded in the store |
+| network | The built-in demo metadata and a paced scan fixture. The fixture profile runs both through the detectors in memory. The standard drill uses the service and commits its results to temporary SQLite | `SYN_FLOOD`, `DNS_TUNNELING`, `BRUTE_FORCE`, `HOST_SWEEP`, `DATA_EXFILTRATION`, `BEACONING`, `SLOW_SCAN`. The standard drill also verifies their storage |
 | canary | Plants one bait file in a temporary folder, changes it, then runs `check` | `CANARY_MODIFIED` |
 | ransomware | The ransomware self-test: throwaway files encrypted under a live inotify watch (Linux) | `RANSOMWARE_ENCRYPTION`, `RANSOM_NOTE` |
 | persistence | Baselines a throwaway folder tree, then adds a comment-only cron file and a comment line in a profile | `cron`, `shell_startup` changes |
@@ -46,10 +62,9 @@ timer.
 
 ## Limits
 
-* **It proves the detection logic, not the sensor.** It doesn't show that your
-  capture interface, TShark, inotify limits or cron schedule are working on
-  live data. Use the HUD's capture status and each tool's own status output
-  for that.
+* **Controlled evidence.** A pass covers the checked path and fixture.
+  Live capture, TShark, inotify load and scheduler acceptance need separate
+  measurements. The HUD and each tool's status show available observations.
 * **Some layers are not covered.** Opt-in DNS, TLS and LAN rules, the IOC
   watchlist, login review and YARA file inspection have their own tests, but
   no drill check yet.
