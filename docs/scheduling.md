@@ -64,6 +64,45 @@ cron passes that variable on to a timer. Run `schedule` with the Python you want
 (`/usr/bin/python3 -m megalodon schedule plan` from the checkout), and keep the checkout where it is. The setup
 steps and the next command that `plan` prints use the same program.
 
+### Root's units run only code root alone can change
+
+A system unit runs its command as root, so whoever can change that code can run anything as root, and can also
+silence the watches. A checkout in a home folder is changeable by its user, and by anything that runs as that user.
+A file added next to the package, such as `sitecustomize.py`, would run as root at the next timer. So, for system
+units, `plan` lists under `untrusted` everything the units would run that an account other than root could change,
+and `install` refuses before it takes a baseline or writes a unit. These are checked:
+
+- the program the units start (`env`, the Python, or an installed `megalodon` script and the interpreter its first
+  line names), and every folder above each, both as named and where links lead;
+- the `PYTHONPATH` folder, which is ahead of the standard library, and everything directly in it;
+- every file and folder of the `megalodon` package. For a script, the interpreter is asked where it imports the
+  package from, and only after that interpreter has passed.
+
+A file or folder passes when it belongs to root and only root, or root's group, can write to it. A link is judged by
+where it leads. A sticky folder above, like `/tmp`, is allowed, since others cannot replace root's entries there. One
+that cannot be read does not pass. User units run as their user, so they are not checked.
+
+To run root's units from a copy only root can change:
+
+```bash
+sudo git clone https://github.com/bartytime4life/MEGALODON.git /opt/megalodon
+```
+
+```bash
+cd /opt/megalodon && sudo /usr/bin/python3 -m megalodon schedule install --system --yes
+```
+
+This rewrites MEGALODON's existing system units to run from `/opt/megalodon`, and restarts its always-running watches.
+Root's settings and baselines stay where they are. To update the copy later, pull it as root and run the same
+`install` again to restart the watches:
+
+```bash
+sudo git -C /opt/megalodon pull --ff-only
+```
+
+Units written before this check keep running as written until `install` is run again. `tools/service_health.py`
+reports any that point to a checkout owned by another account.
+
 ## The jobs
 
 | Job | Runs | Command |

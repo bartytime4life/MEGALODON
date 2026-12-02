@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -188,6 +189,120 @@ def _source_root(module_file, path, environment_path=''):
     return None if root in elsewhere else str(root)
 
 
+TRUSTED = frozenset({0})     # the accounts, and groups, whose files root's units may run
+
+
+def _changeable(info):
+    """Whether an account other than root could change this file or folder in place: not root's, writable by others,
+    or writable by a group other than root's."""
+    return (info.st_uid not in TRUSTED or bool(info.st_mode & 0o002)
+            or bool(info.st_mode & 0o020 and info.st_gid not in TRUSTED))
+
+
+def _foreign(path):
+    """The first of ``path`` and the folders above it, as named and as resolved, that an account other than root could
+    change; None where there is none. One that cannot be read counts too, since it cannot be judged."""
+    path = Path(path)
+    for named in dict.fromkeys((path.absolute(), path.resolve())):
+        for item in (named, *named.parents):
+            try:
+                info = os.lstat(item)
+            except OSError:
+                return item
+            # A link cannot be changed in place: the folder holding it and the place it leads to are judged instead.
+            # Nor can root's entry in a sticky folder above (/tmp): others may add names there, not replace root's.
+            if stat.S_ISLNK(info.st_mode) or (item != named and info.st_mode & stat.S_ISVTX):
+                continue
+            if _changeable(info):
+                return item
+    return None
+
+
+def _foreign_within(folder, deep):
+    """The first entry of ``folder`` (with ``deep``, of everything below it) that an account other than root could
+    change, or that leads somewhere one could; None where there is none."""
+    def entries():
+        if not deep:
+            yield from (Path(entry.path) for entry in os.scandir(folder))
+            return
+        def unreadable(error):
+            raise error
+        for top, folders, files in os.walk(folder, onerror=unreadable):
+            yield from (Path(top, name) for name in (*folders, *files))
+    try:
+        for item in entries():
+            info = os.lstat(item)
+            found = _foreign(item) if stat.S_ISLNK(info.st_mode) else (item if _changeable(info) else None)
+            if found:
+                return found
+    except OSError as exc:
+        return Path(exc.filename or folder)
+    return None
+
+
+SYSTEMD_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'     # what a system unit is given
+
+
+def _shebang(script):
+    """The program a script's first line names, found as systemd would find a bare name; None without one."""
+    try:
+        with open(script, 'rb') as handle:
+            line = handle.readline(4096)
+    except OSError:
+        return None
+    words = line[2:].decode('utf-8', 'replace').split() if line.startswith(b'#!') else []
+    if words and Path(words[0]).name == 'env':
+        words = [word for word in words[1:] if not word.startswith('-') and '=' not in word]
+        return shutil.which(words[0], path=SYSTEMD_PATH) if words else None
+    return words[0] if words else None
+
+
+def untrusted(launcher, module_file=__file__):
+    """What a root unit running ``launcher`` would run that an account other than root could change, and so have run
+    as root: the program, its interpreter, the folder `PYTHONPATH` puts ahead of the standard library and everything
+    directly in it, and the megalodon package. A program named without a folder is not judged."""
+    if not launcher or not os.path.isabs(launcher[0]):
+        return []
+    found, words = [], list(launcher)
+    if Path(words[0]).name == 'env':
+        found.append(_foreign(words.pop(0)))
+        given = [word.split('=', 1)[1] for word in words if word.startswith('PYTHONPATH=')]
+        words = [word for word in words if '=' not in word]
+    else:
+        given = []
+    program = words[0] if words else ''
+    found.append(_foreign(program) if os.path.isabs(program) else Path(program or '.'))
+    if words[1:3] == ['-m', 'megalodon']:
+        for folder in (entry for value in given for entry in value.split(os.pathsep) if entry):
+            found += [_foreign(folder), _foreign_within(folder, deep=False)]
+            if (Path(folder) / 'megalodon').is_dir():
+                found.append(_foreign_within(Path(folder) / 'megalodon', deep=True))
+        if not given:
+            package = Path(module_file).resolve().parent
+            found += [_foreign(package), _foreign_within(package, deep=True)]
+    else:
+        # A script: the interpreter it names, then the package that interpreter imports, asked only once both are
+        # root's alone. -E: no PYTHONPATH, as systemd and cron give none; from / so the current folder adds nothing.
+        interpreter = _shebang(program)
+        found.append(_foreign(interpreter) if interpreter and os.path.isabs(interpreter) else Path(program))
+        if not any(found):
+            try:
+                result = subprocess.run([interpreter, '-E', '-c', 'import megalodon, sys; '
+                                         'sys.stdout.write(megalodon.__file__)'],
+                                        cwd='/', check=False, capture_output=True, text=True, timeout=60)
+                package = Path(result.stdout).parent if result.returncode == 0 and result.stdout else None
+            except (OSError, subprocess.SubprocessError):
+                package = None
+            found += [_foreign(package), _foreign_within(package, deep=True)] if package else [Path(program)]
+    return list(dict.fromkeys(str(item) for item in found if item))
+
+
+def _untrusted_note(paths):
+    return (f'install from a copy only root can change: another account can change {", ".join(paths)}, which root\'s '
+            'units would run as root (as root: git clone https://github.com/bartytime4life/MEGALODON /opt/megalodon, '
+            'then run `schedule` from that folder; see docs/scheduling.md)')
+
+
 def _system_mode(system):
     return os.geteuid() == 0 if system is None else system
 
@@ -342,10 +457,12 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
                                                       else _setup(job, launcher)),
                          cron=f'{job.cron} {_cron_exec(job, launcher)}' if job.cron else None))
     alerts = alerts_missing(_selected(only, system))
-    first = [*(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
+    foreign = untrusted(launcher) if system else []
+    first = [*([_untrusted_note(foreign)] if foreign else []),
+             *(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
              *([f'{alerts}; {_alerts_setup()}'] if alerts else [])]
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
-                systemd=has_systemd(), jobs=rows, skipped=skipped, alerts=alerts,
+                systemd=has_systemd(), jobs=rows, skipped=skipped, alerts=alerts, untrusted=foreign,
                 note=(f'Nothing was written. First {"; then ".join(first)}. Then run '
                       f'`{program} schedule install --yes`.' if first else
                       f'Nothing was written. Run `{program} schedule install --yes` to install these.'))
@@ -363,6 +480,10 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     folder = Path(directory) if directory else unit_dir(system)
     if directory is None and not has_systemd():
         raise ScheduleError('systemd is not running; add the cron lines from `megalodon schedule plan` instead')
+    foreign = untrusted(launcher) if system else []
+    if foreign:
+        # Before anything is taken or written: a root unit would run whatever that account puts there.
+        raise ScheduleError(_untrusted_note(foreign))
     jobs = _selected(only, system)
     program = ' '.join(shlex.quote(part) for part in launcher)     # what to type, as the units run it
     missing = [j for j in jobs if j.manifest and not Path(j.manifest).expanduser().exists()]
