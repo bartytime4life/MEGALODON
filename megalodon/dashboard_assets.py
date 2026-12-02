@@ -814,21 +814,23 @@ const ingestionTerminationReasons = new Set(['source_exhausted', 'event_limit_re
 function byId(value) { return document.getElementById(value); }
 function activateWorkspace(nextWorkspace, moveFocus = false) {
   if (!workspaceIds.includes(nextWorkspace)) return;
-  const pageScroll = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 560px), (max-height: 500px)').matches;
-  const scroller = pageScroll ? document.scrollingElement || document.documentElement : byId('workspace-content');
-  const positions = pageScroll ? workspaceNavigation.pageScroll : workspaceNavigation.scroll;
-  positions[workspaceNavigation.active] = scroller.scrollTop;
-  workspaceIds.forEach(workspace => {
-    const selected = workspace === nextWorkspace;
-    const tab = byId(`workspace-tab-${workspace}`);
-    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
-    tab.tabIndex = selected ? 0 : -1;
-    byId(`workspace-${workspace}`).hidden = !selected;
-  });
-  scroller.scrollTop = positions[nextWorkspace] || 0;
-  workspaceNavigation.active = nextWorkspace;
-  window.MegalodonNetwork?.refresh();
-  if (nextWorkspace === 'interfaces' && typeof maybeLoadIntegrationMap === 'function') maybeLoadIntegrationMap();
+  if (nextWorkspace !== workspaceNavigation.active) {
+    const pageScroll = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 560px), (max-height: 500px)').matches;
+    const scroller = pageScroll ? document.scrollingElement || document.documentElement : byId('workspace-content');
+    const positions = pageScroll ? workspaceNavigation.pageScroll : workspaceNavigation.scroll;
+    positions[workspaceNavigation.active] = scroller.scrollTop;
+    for (const workspace of workspaceIds) {
+      const selected = workspace === nextWorkspace;
+      const tab = byId(`workspace-tab-${workspace}`);
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      byId(`workspace-${workspace}`).hidden = !selected;
+    }
+    scroller.scrollTop = positions[nextWorkspace] || 0;
+    workspaceNavigation.active = nextWorkspace;
+    window.MegalodonNetwork?.refresh();
+    if (nextWorkspace === 'interfaces' && typeof maybeLoadIntegrationMap === 'function') maybeLoadIntegrationMap();
+  }
   if (moveFocus) {
     const tab = byId(`workspace-tab-${nextWorkspace}`);
     if (typeof tab.focus === 'function') tab.focus();
@@ -845,8 +847,12 @@ function navigateWorkspace(workspace, moveFocus = false) {
 function workspaceFromHash(value) {
   if (typeof value !== 'string' || value.length > 128 || (value && !value.startsWith('#'))) return null;
   const target = value.startsWith('#') ? value.slice(1) : '';
+  const owner = byId(target)?.closest?.('.workspace-view[role="tabpanel"]');
+  const workspace = owner?.id.slice('workspace-'.length);
+  if (workspaceIds.includes(workspace)) return workspace;
+  // Preserve aliases and links to cards that appear after their data loads.
   if (Object.prototype.hasOwnProperty.call(workspaceTargets, target)) return workspaceTargets[target];
-  return byId(target)?.closest?.('#workspace-setup') ? 'setup' : null;
+  return null;
 }
 function revealTargetDisclosure(target) {
   window.megalodonSettings?.reveal(target);
@@ -889,7 +895,12 @@ document.addEventListener('click', event => {
   activateWorkspace(workspace);
   const target = byId(hash === '#workspace-traffic' ? 'operations-history' : hash.slice(1));
   revealTargetDisclosure(target);
-  if (target && typeof target.focus === 'function') target.focus({preventScroll: true});
+  if (target && typeof target.focus === 'function') {
+    // Headings, regions, and disclosures must also accept fragment focus.
+    if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({preventScroll: true});
+    if (hash === window.location.hash) target.scrollIntoView?.({block: 'start'});
+  }
   // Keep native fragment history and scrolling after exposing the target.
 });
 if (typeof window.addEventListener === 'function') {
@@ -2225,4 +2236,4 @@ DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + 
 DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + "\nbootstrap();\n"
 
 DASHBOARD_JS = local_support_script(local_workflow_script(DASHBOARD_JS))
-INDEX_HTML = INDEX_HTML.replace('<section class="ops-desk" aria-labelledby="operations-title">', HOST_PROTECTION_HTML + '<section class="ops-desk" aria-labelledby="operations-title">', 1)
+INDEX_HTML = INDEX_HTML.replace('<details class="ops-history" id="operations-history">', HOST_PROTECTION_HTML + '<details class="ops-history" id="operations-history">', 1)

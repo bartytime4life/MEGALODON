@@ -19,6 +19,30 @@ def _take(html: str, element_id: str) -> tuple[str, str]:
     raise AssertionError(f'operations composition unclosed {element_id}')
 
 
+DEFENSE_OVERVIEW_HTML = '''
+<section class="defense-overview" aria-labelledby="page-title">
+  <h1 id="page-title" tabindex="-1">Defense overview</h1>
+  <nav class="defense-entry-grid" aria-label="Defense tasks">
+    <a class="defense-entry" data-task="pc" href="#host-protection-title">
+      <span class="defense-entry-icon" aria-hidden="true">▣</span><strong>Protect this PC</strong>
+      <span id="defense-entry-pc">Protection check pending</span>
+    </a>
+    <a class="defense-entry" data-task="network" href="#operations-title">
+      <span class="defense-entry-icon" aria-hidden="true">⌘</span><strong>Monitor network</strong>
+      <span id="defense-entry-network">Checking local telemetry</span>
+    </a>
+    <a class="defense-entry" data-task="findings" href="#room-findings-title">
+      <span class="defense-entry-icon" aria-hidden="true">≡</span><strong>Review findings</strong>
+      <span>Saved observations</span>
+    </a>
+    <a class="defense-entry" data-task="ai" href="#ai-control-title">
+      <span class="defense-entry-icon" aria-hidden="true">✦</span><strong>Local AI</strong>
+      <span id="defense-entry-ai">Model setup and analysis</span>
+    </a>
+  </nav>
+</section>
+'''
+
 OPERATIONS_HTML = r'''
 <section class="ops-desk" aria-labelledby="operations-title">
   <header class="ops-heading"><h2 id="operations-title" tabindex="-1">Live network</h2><span id="ops-status" class="ops-status" role="status">Connecting to local telemetry</span></header>
@@ -67,7 +91,7 @@ def compose_operations(html: str) -> str:
     """Compose the local visual desk while preserving all established handler IDs."""
     from .dashboard_network import NETWORK_HTML, NETWORK_SETUP_HTML
     from .dashboard_storage import STORAGE_SETUP_HTML, STORAGE_EVIDENCE_HTML
-    html = re.sub(r'<section class="hero" aria-labelledby="page-title">.*?</section>', '<h1 id="page-title" class="sr-only" tabindex="-1">MEGALODON visual HUD</h1>', html, count=1, flags=re.S)
+    html = re.sub(r'<section class="hero" aria-labelledby="page-title">.*?</section>', DEFENSE_OVERVIEW_HTML, html, count=1, flags=re.S)
     html, setup = _take(html, 'support-config')
     setup = setup.replace(' hidden>', '>', 1).replace('Close configuration', 'Return to HUD')
     html, software = _take(html, 'setup') if 'id="setup"' in html else (html, '')
@@ -122,6 +146,22 @@ def compose_operations(html: str) -> str:
 
 
 OPERATIONS_CSS = r'''
+.defense-overview { margin:0 0 1.2rem; }
+.defense-overview h1 { margin:.35rem 0 .85rem; font-size:clamp(1.8rem,3vw,2.65rem); letter-spacing:-.055em; line-height:1.15; }
+.defense-entry-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; }
+.defense-entry { --entry-accent:#9be6da; position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:start; column-gap:.35rem; row-gap:.25rem; min-width:0; padding:.85rem; border:1px solid #3a5868; border-radius:8px; background:linear-gradient(145deg,#142d38,#0b1d28 65%); color:var(--text); text-decoration:none; }
+.defense-entry[data-task="network"] { --entry-accent:#a7dcff; }
+.defense-entry[data-task="findings"] { --entry-accent:#f1cf94; }
+.defense-entry[data-task="ai"] { --entry-accent:#d9caff; }
+.defense-entry::after { content:""; grid-column:2; grid-row:1; align-self:center; width:.45rem; height:.45rem; margin:.25rem; transform:rotate(-45deg); border-right:2px solid currentColor; border-bottom:2px solid currentColor; color:var(--entry-accent); }
+.defense-entry-icon { grid-column:1; display:grid; place-items:center; width:2rem; height:2rem; border:1px solid currentColor; border-radius:6px; color:var(--entry-accent); background:#0a1b25; font-size:1.15rem; line-height:1; }
+.defense-entry strong { grid-column:1/-1; margin-top:.2rem; font-size:1rem; line-height:1.25; }
+.defense-entry > span:last-child { grid-column:1/-1; color:#bed0db; font-size:.8rem; line-height:1.4; overflow-wrap:anywhere; }
+.defense-entry:hover { background:#193946; border-color:var(--entry-accent); }
+.defense-entry:focus-visible { outline:3px solid var(--entry-accent); outline-offset:2px; }
+@media(max-width:780px) { .defense-entry-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:400px) { .defense-entry { padding:.65rem; } .defense-entry strong { font-size:.92rem; } }
+@media(forced-colors:active) { .defense-entry:focus-visible { outline-color:Highlight; } }
 .ops-guide{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(16rem,1fr);gap:1rem 2rem;margin:.5rem 0 .9rem;padding:1.1rem 1.2rem;border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);border-radius:5px;background:#0a202a}.ops-guide .eyebrow{margin:0 0 .4rem}.ops-guide h3{margin:0;color:var(--text);font-size:1.25rem;line-height:1.3;letter-spacing:-.025em}.ops-guide-copy>p:not(.eyebrow){max-width:72ch;margin:.5rem 0 .75rem;color:var(--ops-muted);font-size:.875rem;line-height:1.55}.ops-guide-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}.ops-guide-actions a,.ops-guide-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;box-sizing:border-box;font-size:.875rem;line-height:1.4}.ops-guide-actions a{padding:.55rem .8rem;border:1px solid #57968d;border-radius:5px;background:#163c41;color:#c6f8ec;text-decoration:none;font-weight:650}.ops-guide-actions button{padding:.55rem .8rem;border:1px solid #4c6b77;background:transparent;color:#d1e4ec}.ops-guide[data-state="unavailable"] .ops-guide-actions button{border-color:#57968d;background:#163c41;color:#c6f8ec;font-weight:650}.ops-guide[data-state="unavailable"] .ops-guide-actions a{border-color:transparent;background:transparent;font-weight:500;text-decoration:underline;text-underline-offset:3px}.ops-guide-actions a:hover,.ops-guide-routes a:hover{background:#16333f;color:#e9fbf5}.ops-guide-routes{display:grid;align-content:center;min-width:0;border-left:1px solid var(--ops-line);padding-left:1.2rem}.ops-guide-routes a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.6rem;align-items:center;min-height:44px;padding:.4rem .3rem;border-bottom:1px solid var(--ops-line);color:#cfe4eb;text-decoration:none;font-size:.825rem;line-height:1.45}.ops-guide-routes a:last-child{border-bottom:0}.ops-guide-routes strong{font-weight:650;color:#b4eddf}.ops-guide-routes a>span{color:var(--ops-muted)}.ops-guide .ops-guide-note{grid-column:1/-1;margin:0;padding-top:.65rem;border-top:1px solid var(--ops-line);font-size:.8rem;line-height:1.5;color:var(--ops-muted)}.ops-guide :is(a,button):focus-visible{outline:3px solid var(--ops-teal);outline-offset:3px}.ops-guide button[aria-disabled="true"]{opacity:.65;cursor:wait}@media(max-width:900px){.ops-guide{grid-template-columns:1fr;gap:.85rem;padding:1rem}.ops-guide-routes{border-left:0;border-top:1px solid var(--ops-line);padding:.4rem 0 0}.ops-guide-routes a{font-size:.875rem;gap:.75rem}.ops-guide .ops-guide-note{font-size:.825rem}}@media(max-width:480px){.ops-guide{padding:.9rem .8rem}.ops-guide-actions{gap:.5rem}.ops-guide-actions :is(a,button){flex:1 1 12rem;text-align:center}.ops-guide-routes a{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}@media(forced-colors:active){.ops-guide,.ops-guide-actions a,.ops-guide-actions button{border-color:CanvasText}}
 .ops-setup-shortcuts{margin:0 0 1.5rem;padding:1rem;border:1px solid #426270;background:#0b202b;border-radius:4px}.ops-setup-shortcuts h3{margin:0 0 .5rem;font-size:1.15rem}.ops-setup-shortcuts p{max-width:80ch;line-height:1.6;color:#b7ccd8;font-size:.9rem}.ops-setup-shortcuts nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}.ops-setup-shortcuts a{display:grid;gap:.45rem;align-content:start;min-height:44px;padding:.9rem;border:1px solid #3e6877;border-radius:4px;background:#102b38;color:#e3f2f5;text-decoration:none;overflow-wrap:anywhere}.ops-setup-shortcuts a strong{display:flex;justify-content:space-between;gap:.5rem;color:#a6eee2}.ops-setup-shortcuts a>span{font-size:.875rem;line-height:1.5;color:#c6d8e2}.ops-setup-shortcuts a:hover{background:#183e4c;border-color:#87e8dc}.ops-setup-shortcuts a:focus-visible{outline:3px solid #edc883;outline-offset:3px}@media(max-width:900px){.ops-setup-shortcuts nav{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ops-setup-shortcuts nav{grid-template-columns:1fr}}
 .ops-reference-coverage{border:1px solid var(--ops-line);border-left:3px solid var(--ops-amber);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-reference-coverage .ops-reference-status{font-weight:700}.ops-reference-coverage p,.ops-reference-coverage li{line-height:1.6}
@@ -203,6 +243,13 @@ OPERATIONS_JS = r'''
     panel.dataset.state=state;
     // Keep the same controls and announce nothing on routine polling.
     for(const [id,value]of [['ops-guide-title',title],['ops-guide-message',message],['ops-guide-next',label],['ops-guide-refresh',view.paused?'Resume view':'Refresh observations']])if(el(id).textContent!==value)el(id).textContent=value;
+    const networkCard=el('defense-entry-network');
+    const captureLabels={running:'Packet capture running',stopped:'Packet capture stopped',idle:'Packet capture idle',
+      failed:'Packet capture unavailable',unconfigured:'Capture setup needed'};
+    const networkStatus=view.paused?'View paused':!current()?(view.pending&&!p&&!view.failed?'Checking local telemetry':'Current status unavailable'):
+      sensor?'Sensor summary view':p.capture.failure_reason==='permission_required'?'Capture needs permission':
+        Object.hasOwn(captureLabels,p.capture.state)?captureLabels[p.capture.state]:'Capture state unknown';
+    if(networkCard&&networkCard.textContent!==networkStatus)networkCard.textContent=networkStatus;
     el('ops-guide-next').setAttribute('href',target);el('ops-guide-refresh').setAttribute('aria-disabled',String(view.pending));
   }
   const selected=()=>view.payload?.endpoints.find(e=>e.ip===view.selected)||null;
