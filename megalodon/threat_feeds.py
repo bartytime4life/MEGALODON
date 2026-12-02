@@ -292,7 +292,8 @@ def _age_hours(stamp, now=None):
         then = datetime.strptime(stamp, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
     except (TypeError, ValueError):
         return None
-    return ((now or datetime.now(timezone.utc)) - then).total_seconds() / 3600
+    age = ((now or datetime.now(timezone.utc)) - then).total_seconds() / 3600
+    return age if age >= 0 else None
 
 
 # ---------------------------------------------------------------- refresh
@@ -306,12 +307,15 @@ def refresh(settings, *, fetcher=fetch, only_if_older_minutes=None):
     for source in settings.sources:
         meta, entries = _read_state(state, source)
         item = dict(format=source.format, url_host=urllib.parse.urlsplit(source.url).hostname)
-        if (only_if_older_minutes is not None and meta
-                and (_age_hours(meta.get('checked_at')) or 1e9) * 60 < only_if_older_minutes):
-            item.update(status='skipped_recent', indicators=len(entries), fetched_at=meta.get('fetched_at'),
-                        validated_at=meta.get('validated_at'))
-            report['sources'][source.name] = item
-            continue
+        if only_if_older_minutes is not None and meta:
+            now = datetime.now(timezone.utc)
+            checked_age = _age_hours(meta.get('checked_at'), now=now)
+            validated_age = _age_hours(meta.get('validated_at'), now=now)
+            if checked_age is not None and validated_age is not None and checked_age * 60 < only_if_older_minutes:
+                item.update(status='skipped_recent', indicators=len(entries), fetched_at=meta.get('fetched_at'),
+                            validated_at=meta.get('validated_at'), stale=validated_age > settings.stale_hours)
+                report['sources'][source.name] = item
+                continue
         try:
             status, body, etag, modified = fetcher(source, meta)
             if status == 304:
