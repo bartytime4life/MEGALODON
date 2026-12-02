@@ -306,9 +306,15 @@ def test_a_checkout_root_owns_has_its_commit_named_live():
     from pathlib import Path
     import shutil
     import tempfile
+    import subprocess
+    import pytest
     if os.getuid() != 0 or not shutil.which('setpriv') or not os.path.exists('/usr/bin/git'):
-        import pytest
         pytest.skip('needs root, setpriv and git to read root\'s checkout as another account')
+    # This Python may not start as that account (one under /root, such as pyenv's): then the test cannot run.
+    probe = subprocess.run(['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', sys.executable, '-I', '-c',
+                            'pass'], capture_output=True, timeout=60, env={'HOME': '/tmp', 'PATH': '/usr/bin:/bin'})
+    if probe.returncode != 0:
+        pytest.skip(f'{sys.executable} does not start as another account')
     tmp_path = Path(tempfile.mkdtemp(prefix='megalodon-root-checkout-'))     # one the other account may enter
     try:
         _read_roots_checkout_as_another_account(tmp_path)
