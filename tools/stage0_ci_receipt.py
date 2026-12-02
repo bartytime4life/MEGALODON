@@ -34,6 +34,9 @@ REQUIRED_CASES = {
     ('test_stage0_confinement', 'test_confined_the_kernel_refuses_every_effect_and_reads_still_work'),
     ('test_stage0_confinement', 'test_the_command_confines_itself_and_says_so'),
 }
+READER_CASE = ('tests.test_stage0_boundary', 'test_pure_packet_and_flow_normalizers_remain_available')
+READER_PROPERTY = 'stage0_reader_fixture_probe'
+READERS = {'tshark', 'zeek', 'suricata'}
 # What the command reports once the kernel holds it: the seccomp filter it installed on itself.
 CONFINEMENT = {'mechanism': 'seccomp', 'state': 'applied',
                'denies': ['network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes',
@@ -66,7 +69,30 @@ def _all_false(value, keys):
         item is False for item in value.values())
 
 
-def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_raw):
+def _reader_probe(cases):
+    matches = [case for case in cases if (case.get('classname'), case.get('name')) == READER_CASE]
+    _require(len(matches) == 1 and matches[0].find('skipped') is None)
+    properties = [item for item in matches[0].findall('./properties/property')
+                  if item.get('name') == READER_PROPERTY]
+    _require(len(properties) == 1)
+    raw = properties[0].get('value', '').encode('utf-8')
+    _require(0 < len(raw) <= 4096)
+    probe = _json(raw)
+    _require(set(probe) == {'readers', 'control_guarded_call_attempts'})
+    control = probe['control_guarded_call_attempts']
+    _require(type(control) is int and control == 1)
+    readers = probe['readers']
+    _require(type(readers) is dict and set(readers) == READERS)
+    for result in readers.values():
+        _require(type(result) is dict and set(result) == {'input_sha256', 'guarded_call_attempts'})
+        digest, count = result['input_sha256'], result['guarded_call_attempts']
+        _require(type(digest) is str and re.fullmatch('[0-9a-f]{64}', digest))
+        _require(type(count) is int and count == 0)
+    return probe
+
+
+def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_raw, *,
+                  require_reader_probe=False):
     """Identity is supplied by the workflow's exact-checkout gate, not attested here."""
     for identity in (commit, tree):
         _require(type(identity) is str and re.fullmatch('[0-9a-f]{40}', identity))
@@ -116,7 +142,7 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
     _require(counts['failed'] == counts['errors'] == 0)
     _require(REQUIRED_CASES <= passed)
 
-    return {
+    result = {
         'schema': 'megalodon-stage0-ci-receipt-v1',
         'evidence_level': 'synthetic',
         'commit': commit, 'tree': tree,
@@ -138,6 +164,10 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
         'authority': {name: False for name in ('release', 'deployment', 'installation',
                       'model_execution', 'detector', 'response', 'host_control')},
     }
+    if require_reader_probe:
+        result['reader_fixture_probe'] = _reader_probe(cases)
+        result['schema'] = 'megalodon-stage0-ci-receipt-v2'
+    return result
 
 
 def _read(path):
@@ -153,10 +183,14 @@ def main(argv=None):
     parser.add_argument('--tree', required=True)
     for name in ('binding', 'readiness', 'boundary', 'junit'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--require-reader-probe', action='store_true',
+                        help='Require scoped measured reader evidence and emit a v2 receipt.')
     args = parser.parse_args(argv)
     try:
-        value = build_receipt(args.commit, args.tree, *(
-            _read(getattr(args, name)) for name in ('binding', 'readiness', 'boundary', 'junit')))
+        value = build_receipt(
+            args.commit, args.tree, *(_read(getattr(args, name))
+                                     for name in ('binding', 'readiness', 'boundary', 'junit')),
+            require_reader_probe=args.require_reader_probe)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, ElementTree.ParseError):
         print(DENIAL, file=sys.stderr)
         return 2

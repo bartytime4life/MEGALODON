@@ -64,6 +64,65 @@ class Stage0CIReceiptTests(unittest.TestCase):
         self.assertIsNone(value['tripwire_counts'])
         self.assertEqual(value['source_package_parity'], 'NOT_RUN')
         self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v1')
+        self.assertNotIn('reader_fixture_probe', value)
+
+    def measured_junit(self):
+        root = ElementTree.fromstring(self.junit)
+        cls, name = receipt.READER_CASE
+        case = ElementTree.SubElement(root.find('testsuite'), 'testcase', classname=cls, name=name)
+        properties = ElementTree.SubElement(case, 'properties')
+        probe = {
+            'readers': {reader: {'input_sha256': 'c' * 64, 'guarded_call_attempts': 0}
+                        for reader in ('tshark', 'zeek', 'suricata')},
+            'control_guarded_call_attempts': 1,
+        }
+        prop = ElementTree.SubElement(properties, 'property', name=receipt.READER_PROPERTY,
+                                     value=encode(probe).decode())
+        return root, case, prop, probe
+
+    def test_measured_probe_retains_scoped_observations_only(self):
+        root, _, _, probe = self.measured_junit()
+        value = self.build(junit_raw=ElementTree.tostring(root), require_reader_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v2')
+        self.assertEqual(value['reader_fixture_probe'], probe)
+        self.assertIsNone(value['tripwire_counts'])
+        self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
+        self.assertTrue(all(v is False for v in value['authority'].values()))
+
+    def test_measured_probe_refuses_missing_skipped_or_ambiguous_evidence(self):
+        with self.assertRaises(ValueError):
+            self.build(require_reader_probe=True)
+        for fault in ('skipped', 'other_class', 'no_property', 'duplicate_case', 'duplicate_property'):
+            root, case, prop, _ = self.measured_junit()
+            if fault == 'skipped':
+                ElementTree.SubElement(case, 'skipped')
+            elif fault == 'other_class':
+                case.set('classname', 'other.test_stage0_boundary')
+            elif fault == 'no_property':
+                case.find('properties').remove(prop)
+            elif fault == 'duplicate_case':
+                root.find('testsuite').append(deepcopy(case))
+            else:
+                case.find('properties').append(deepcopy(prop))
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_reader_probe=True)
+
+    def test_measured_probe_refuses_unbound_digests_and_counts(self):
+        for field, bad in (
+            ('input_sha256', 'C' * 64), ('input_sha256', 'c' * 63),
+            ('guarded_call_attempts', False), ('guarded_call_attempts', 1),
+            ('control_guarded_call_attempts', True), ('control_guarded_call_attempts', 0),
+            ('readers', {}), ('extra', 'not projected'),
+        ):
+            root, _, prop, probe = self.measured_junit()
+            if field in ('input_sha256', 'guarded_call_attempts'):
+                probe['readers']['tshark'][field] = bad
+            else:
+                probe[field] = bad
+            prop.set('value', encode(probe).decode())
+            with self.subTest(field=field, bad=bad), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_reader_probe=True)
 
     def test_identity_must_be_exact_canonical_git_sha(self):
         for value in ('', 'a' * 39, 'A' * 40, 'private/path', None):

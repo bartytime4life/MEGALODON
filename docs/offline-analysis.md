@@ -760,6 +760,23 @@ parity and native lanes remain `NOT_RUN`, and every authority flag is false.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
+The workflow now requires the v2 receipt's `reader_fixture_probe`. The named
+Stage 0 test runs one synthetic input through each in-memory TShark, Zeek and
+Suricata normalizer. It hashes each exact test input as canonical JSON, including
+the source context and ordinal passed to the Suricata normalizer. These are
+digests of test metadata. The test records attempted calls at the existing
+Python tripwires separately for each normalizer, and exercises the file-write
+sentinel once using an invalid descriptor. The receipt requires three digests,
+three integer zero counts and the one observed control attempt, all attached
+to the unique passing testcase. The workflow logs the same bounded JSON it
+retains as the receipt. Older reports can still be summarized as v1 without
+this evidence.
+
+The measured counts apply during the named normalizer calls. Fixture creation,
+serialization and trusted imports precede the probe. Full reader suites,
+completed-file I/O, native producers, installed-wheel fixture parity and
+complete Stage 0 tripwire counts require separate evidence.
+
 ### Stage 0 evidence readback
 
 **OBSERVED on December 1, 2026 (America/Chicago)** at

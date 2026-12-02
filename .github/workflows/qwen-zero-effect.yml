@@ -51,7 +51,8 @@ jobs:
       - name: Prove scoped denial and UNBOUND behavior
         run: |
           set -euo pipefail
-          python -m pytest -p no:cacheprovider -q --junitxml="$RUNNER_TEMP/stage0-scoped-tests.xml" \
+          python -m pytest -p no:cacheprovider -q -o junit_family=xunit1 \
+            --junitxml="$RUNNER_TEMP/stage0-scoped-tests.xml" \
             tests/test_qwen_zero_effect.py \
             tests/test_qwen_runtime_gate.py \
             tests/test_stage0_boundary.py \
@@ -131,8 +132,8 @@ jobs:
             --binding "$RUNNER_TEMP/qwen-unbound-binding.json" \
             --readiness "$RUNNER_TEMP/qwen-unbound-readiness.json" \
             --boundary "$RUNNER_TEMP/stage0-entry-boundary.json" \
-            --junit "$RUNNER_TEMP/stage0-scoped-tests.xml" \
-            > "$RUNNER_TEMP/stage0-ci-receipt.json"
+            --junit "$RUNNER_TEMP/stage0-scoped-tests.xml" --require-reader-probe \
+            | tee "$RUNNER_TEMP/stage0-ci-receipt.json"
       - name: Upload bounded exact-head evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
