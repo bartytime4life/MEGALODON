@@ -72,9 +72,16 @@ jobs:
         run: |
           set -euo pipefail
           for i in $(seq 200); do
-            out=$(python -m pytest -q -p no:cacheprovider -rs \
+            out=$(python -m pytest -p no:cacheprovider -rs --junitxml="$RUNNER_TEMP/r.xml" \
               "tests/test_rootkit_check.py::test_a_hidden_ipv6_port_is_found" 2>&1) || { echo "$out"; echo "FAILED on run $i"; exit 1; }
-            echo "$out" | grep -q "1 passed" || { echo "$out"; echo "NOT PASSED (skipped?) on run $i"; exit 1; }
+            # pyproject's addopts already make the output quiet, so count from the junit report instead.
+            python - "$RUNNER_TEMP/r.xml" "$i" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          s = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(s.get(k)) for k in ("tests", "failures", "errors", "skipped")}
+          if counts != {"tests": 1, "failures": 0, "errors": 0, "skipped": 0}:
+              raise SystemExit(f"run {sys.argv[2]}: not a clean pass: {counts}")
+          PY
           done
           echo "200/200 passed"
       - name: Rootkit tests
