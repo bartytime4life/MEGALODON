@@ -101,7 +101,12 @@ and sensor operation remain explicit separate workflows.
 
 ### Read live connections through the connection lens
 
-The HUD's **Live network** view starts with **Your next step**. Its recommendation
+The HUD opens on **Defense overview**. Its cards link to PC protection, **Live
+network**, Findings and Local AI, and show the last verified protection state
+and the current capture or sensor view. A link to a section selects its
+workspace, opens the section that holds it and moves focus there.
+
+The **Live network** view starts with **Your next step**. Its recommendation
 uses the current validated snapshot: refresh an unavailable or older view,
 review capture settings when packet capture is stopped, wait for observations
 when a running collector has returned no metadata, or inspect returned sensor

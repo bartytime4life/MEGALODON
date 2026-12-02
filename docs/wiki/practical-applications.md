@@ -1,6 +1,6 @@
 # Practical Applications
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 MEGALODON is useful when a person needs to understand a local observation and
 retain the evidence behind a decision. These walkthroughs use implemented

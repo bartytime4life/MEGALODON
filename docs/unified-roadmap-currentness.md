@@ -1,6 +1,6 @@
 # Unified roadmap: repository reconciliation
 
-> **Latest orientation · December 1, 2026.** See the [capability and evidence map](current-state.md#december-1-capability-and-evidence-map) at [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b). The dated sections below preserve prior dispositions. M06 planning, Zeek producer qualification, Stage 0 acceptance and model activation each have separate evidence requirements.
+> **Latest orientation · December 2, 2026.** See the [status and evidence](current-state.md#december-2-status-and-evidence) at [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368) and the [completeness estimate](completeness-vision.md). The dated sections below preserve prior dispositions. M06 planning, Zeek producer qualification, Stage 0 acceptance and model activation each have separate evidence requirements.
 
 > Historical snapshot: OSSEC and Zabbix references below describe the prior
 > twelve-tool catalog. The later ten-tool catalog excluded both;

@@ -1,6 +1,6 @@
 # Quick Start
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 > [See the interface first](visual-tour.md) · [Current scope and open gates](roadmap-and-limits.md). Commands below are run from the root of a reviewed checkout as your ordinary user.
 
@@ -26,7 +26,9 @@ Use `./Start-MEGALODON.sh --check` for installation checks. A reviewed newer che
 
 Use the printed localhost address on the same PC. Follow the launch output for the service/foreground mode and stop instructions. Do not expose the HUD through a tunnel or remote listener.
 
-Start with **HUD → Your next step**. **Refresh observations** reads the current
+The HUD opens on **Defense overview**; its cards lead to PC protection, Live
+network, Findings and Local AI. Under **Live network**, start with **Your next
+step**. **Refresh observations** reads the current
 local snapshot; it does not start capture. The fixed **Review findings**,
 **Explore connections** and **Open reports** links keep saved evidence within
 reach. **Review sensor observations** opens returned connection context, separate

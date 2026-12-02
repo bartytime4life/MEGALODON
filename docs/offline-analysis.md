@@ -273,6 +273,44 @@ raw analyzer stderr, packet bytes, and capture/payload hashes are not copied,
 persisted, or printed by MEGALODON. Raw capture custody remains a separate,
 protected analyst responsibility.
 
+### TShark 4.6.4 on Ubuntu 26.04.1
+
+VERIFIED on the owner's PC on December 2, 2026, at
+[`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368):
+this adapter did not run there. Two separate causes were seen at that pinned baseline.
+
+- **The version line.** TShark 4.6.4 prints `TShark (Wireshark) 4.6.4.`, with a
+  full stop after the version. The adapter accepts a version followed by a space
+  or `(`, so `python -m megalodon.offline --source tshark` ends `failed` with
+  `UNRECOGNIZED_ANALYZER_VERSION` before TShark is given the capture. The opt-in lane
+  `MEGALODON_TEST_TSHARK=1` fails `test_system_tshark_headers_only` the same
+  way. The suite's other TShark cases supply a fixed 4.6.0 line, so they pass.
+- **AppArmor.** Ubuntu 26.04.1 confines `/usr/bin/tshark` with a profile from
+  its `apparmor` package. It lets TShark read temporary folders such as `/tmp`,
+  and refuses a capture elsewhere, including one handed over as
+  `/proc/self/fd/N`: `tshark: You don't have permission to read the file`. A
+  capture under the home folder, as in the example above, would be refused
+  once the version line is accepted. The same capture under `/tmp` is read.
+
+Neither was fixed at that source, and no issue was filed at the original readback.
+
+**Version-line follow-up:** [PR #1024](https://github.com/bartytime4life/MEGALODON/pull/1024),
+at [`c6c2c36`](https://github.com/bartytime4life/MEGALODON/commit/c6c2c36d1af1a4cdcd17eb02765c4e9a137dcc68),
+accepts the three-part version followed by a full stop and whitespace, while
+rejecting fourth version components and malformed suffixes. Its positive and
+negative controls exercise the parser with fake processes. Its author also
+reports one successful header-only real-TShark run from a temporary folder;
+that observation is not a general compatibility or containment receipt.
+The PR changes no AppArmor rule, capture path, descriptor handling or analyzer
+arguments. Capture reads outside permitted folders remain a separate limit.
+Check whether the reviewed correction is present in the checkout and installed
+release before relying on it; this source note does not establish either merge
+or installation state and does not replace the baseline failure above.
+
+The Zeek sources parse their logs in Python and start no TShark. Changing the
+AppArmor profile is a host security change for the operator to decide; this
+guide does not recommend one.
+
 ### `zeek-conn-json-v1` / `zeek-conn-tsv-v1`: flows
 
 The separate API-only [8.0.10 declared profile](../contracts/zeek-conn-log/v1/producer/README.md)

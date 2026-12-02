@@ -185,6 +185,13 @@ remain required. The cancellation route stays outside the maintenance lock
 that a running `/api/ai/ask` holds. A cancellation between model calls is retained
 in that operation's event so its next model call is refused.
 
+Since [#1017](https://github.com/bartytime4life/MEGALODON/pull/1017), the page keeps **Ask** disabled until a check
+reports `model_ready` with `inference_verified` true and no error code. It
+clears that state when the operator token is edited, when a request is refused
+with HTTP 403, and on a binding or setup failure. While the release is
+[UNBOUND](qwen-runtime-unbound.md#what-the-hud-shows-while-unbound), the panel
+shows the hold in place of these steps.
+
 The browser captures the original controller, request ID and token. Cancel
 stops waiting for that browser response immediately; it waits at most three
 seconds for a bounded, matching cancellation acknowledgement before admitting

@@ -3,9 +3,18 @@
 Open MEGALODON, check what is available, then choose the task you need. You can
 read saved data and make reports without installing every companion tool.
 
+## Start at Defense overview
+
+The HUD opens on **Defense overview**. **Protect this PC** opens the inbound
+protection controls and shows the last verified policy state. **Monitor
+network** opens **Live network**. **Review findings** opens saved observations.
+**Local AI** opens the analysis panel, which says **General AI analysis is
+paused** while the release has no approved model binding. A card opens a view;
+it starts no capture, tool or model.
+
 ## Read your next step in the HUD
 
-The **Your next step** panel uses the current local snapshot to suggest what to
+Under **Live network**, the **Your next step** panel uses the current local snapshot to suggest what to
 inspect. **Refresh observations** reads status; **Resume view** resumes a paused
 display. Neither starts capture. To collect new packet observations, use
 **Review capture settings** and make that separate choice in Setup.
