@@ -8,7 +8,7 @@ import secrets
 
 import pytest
 
-from megalodon.capture import iter_jsonl
+from megalodon.capture import CaptureError, iter_jsonl
 from megalodon.config import Settings, load_settings
 from megalodon.managed_capture import capture_commands
 from megalodon.models import PacketEvent
@@ -72,7 +72,7 @@ def test_jsonl_accepts_names_and_refuses_bad_ones(tmp_path):
     with path.open("r", encoding="utf-8") as stream:
         assert [e.dns_query_name for e in iter_jsonl(stream)] == ["a.example.com"]
     path.write_text(json.dumps(dict(good, dns_query_name="bad..name")) + "\n")
-    with path.open("r", encoding="utf-8") as stream, pytest.raises(Exception):
+    with path.open("r", encoding="utf-8") as stream, pytest.raises(CaptureError):
         list(iter_jsonl(stream))
 
 

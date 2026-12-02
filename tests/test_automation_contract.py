@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import ValidationError
 
 
 ROOT = Path(__file__).parents[1] / "contracts" / "automation" / "v1"
@@ -60,7 +61,7 @@ def test_count_until_regression_control_is_discriminating() -> None:
     )
     for name in rejected:
         case = load(ROOT / "fixtures" / "rejected" / name)
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             validator(case["schema"]).validate(case["value"])
         weakened_validator.validate(case["value"])
 
