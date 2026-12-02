@@ -5,7 +5,13 @@ traffic globe, local topology and endpoint details. **Findings** and retained
 history provide evidence tables. **Setup** contains installation, permissions
 and configuration; **Start background tools** remains in the HUD.
 
-Begin with **Your next step**. The recommendation reads the current snapshot;
+Start at **Defense overview**. **Protect this PC** opens the existing inbound
+protection controls and shows the last verified policy state when available.
+**Monitor network** opens activity observed from this computer and its configured
+sensors. **Review findings** opens saved observations. **Local AI** opens the
+analysis panel. Model setup and testing are available in Setup.
+
+Under **Live network**, **Your next step** reads the current snapshot;
 the fixed **Review findings**, **Explore connections** and **Open reports**
 links open their existing views. **Refresh observations** reads status and
 **Resume view** resumes display polling. Neither starts collection. The optional
