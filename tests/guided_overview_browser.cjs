@@ -39,6 +39,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.equal(get('ops-guide-refresh').disabled, false, 'loading keeps the control focusable');
   release(); held = null; await settle();
   expect('observed', 'Explore observed connections', '#ops-lens-title');
+  assert.equal(get('defense-entry-network').textContent, 'Packet capture running');
   assert.match(get('ops-guide-message').textContent, /No sensor alert labels returned/);
   const next = get('ops-guide-next'); next.focus(); await poll();
   assert.equal(get('ops-guide-next'), next); assert.equal(document.activeElement, next, 'polling preserves the focused link');
@@ -63,6 +64,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   }
   payload = {...fixture, capture: {state: 'failed', failure_reason: 'permission_required'}}; await poll();
   expect('capture', 'Review capture access', '#support-capture-title');
+  assert.equal(get('defense-entry-network').textContent, 'Capture needs permission');
   payload = {...fixture, endpoints: [], timeline: [], protocols: [], summary: Object.fromEntries(Object.keys(fixture.summary).map(key => [key, 0]))};
   await poll(); expect('waiting', 'Waiting for observations', '#support-capture-title');
   assert.match(get('ops-guide-message').textContent, /no observed metadata/);
@@ -78,6 +80,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   for (const state of ['idle', 'stopped', 'failed']) {
     payload = {...structuredClone(fixture), recording_mode: 'connection_summaries', capture: {state}};
     await poll(); expect('observed', 'Explore sensor summaries', '#ops-lens-title');
+    assert.equal(get('defense-entry-network').textContent, 'Sensor summary view');
     assert.doesNotMatch(get('ops-guide-message').textContent, /capture settings/);
     payload.endpoints[1].findings = [{...shared, source: 'Synthetic sensor context', signature: 'Observe'}];
     await poll(); expect('sensor', 'Review sensor observations', '#ops-lens-title');
@@ -87,12 +90,14 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   payload = {...structuredClone(fixture), recording_mode: 'packet_metadata'}; await poll();
   await click('ops-pause'); expect('unavailable', 'Resume current observations', '#ops-lens-title');
   assert.equal(get('ops-guide-refresh').textContent, 'Resume view');
+  assert.equal(get('defense-entry-network').textContent, 'View paused');
   const paused = requests.length; await click('ops-guide-refresh');
   assert.equal(requests.length, paused + 1, 'resume changes display refresh only');
   expect('observed', 'Explore observed connections', '#ops-lens-title');
   now += 11000; await poll(); expect('unavailable', 'Refresh current observations', '#room-findings-title');
   assert.match(get('ops-guide-message').textContent, /no longer current/);
   failure = true; await poll(); expect('unavailable', 'Refresh current observations', '#room-findings-title');
+  assert.equal(get('defense-entry-network').textContent, 'Current status unavailable');
   assert.match(get('ops-guide-message').textContent, /could not be checked/);
   failure = false; now = Date.parse(fixture.observed_at); payload = structuredClone(fixture);
   await click('ops-guide-refresh'); expect('observed', 'Explore observed connections', '#ops-lens-title');

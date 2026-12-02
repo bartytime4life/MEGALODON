@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from megalodon.dashboard_assets import INDEX_HTML
+from megalodon.dashboard_assets import DASHBOARD_JS, INDEX_HTML
 from megalodon.dashboard_operations import OPERATIONS_JS
 from test_dashboard_operations_ui import operations_fixture
 
@@ -49,6 +49,96 @@ def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
     assert 'Sensor observations' in INDEX_HTML
     assert 'AI is optional.' in INDEX_HTML
     assert 'aria-live' not in page.nodes['ops-guide'][1], 'routine guidance polling must not announce repeatedly'
+
+
+def test_defense_overview_reaches_existing_workflows():
+    page = Composition()
+    page.feed(INDEX_HTML)
+    assert list(page.nodes).index('page-title') < list(page.nodes).index('operations-title')
+    assert list(page.nodes).index('operations-title') < list(page.nodes).index('host-protection-title')
+    links = {
+        attrs['data-task']: attrs['href'][1:]
+        for attrs, parents in page.links
+        if any(parent.get('class') == 'defense-entry-grid' for _, parent in parents)
+    }
+    assert links == {
+        'pc': 'host-protection-title', 'network': 'operations-title',
+        'findings': 'room-findings-title', 'ai': 'ai-control-title',
+    }
+    assert all(page.nodes[target][1]['tabindex'] == '-1' for name, target in links.items() if name != 'ai')
+    assert any(tag == 'summary' for tag, _ in page.nodes[links['ai']][2])
+
+
+def test_workspace_fragments_reveal_and_focus_their_target_without_duplicate_activation():
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node unavailable')
+    start = DASHBOARD_JS.index('const workspaceIds =')
+    end = DASHBOARD_JS.index('const state =', start)
+    router = DASHBOARD_JS[start:end] + DASHBOARD_JS[DASHBOARD_JS.index('function byId('):DASHBOARD_JS.index('function textNode(')]
+    harness = r'''
+const assert = require('node:assert/strict');
+const nodes = new Map(), events = {};
+let refreshed = 0, focused = null, scrolled = null;
+const workspace = id => mock('workspace-' + id, null, 'SECTION');
+function mock(id, owner, tagName = 'DIV') {
+  const element = {id, tagName, tabIndex: -1, scrollTop: 0, handlers: {}, attributes: {},
+    setAttribute(key, value) {this.attributes[key] = value;},
+    hasAttribute(key) {return Object.hasOwn(this.attributes, key);},
+    closest() {return owner || (this.id.startsWith('workspace-') ? this : null);},
+    addEventListener(key, handler) {this.handlers[key] = handler;},
+    focus() {focused = this.id;}, scrollIntoView() {scrolled = this.id;}};
+  nodes.set(id, element);
+  return element;
+}
+const document = {getElementById: id => nodes.get(id), addEventListener: (key, fn) => {events[key] = fn;}};
+const window = {location: {hash: ''}, history: {pushState(_, __, hash) {window.location.hash = hash;}},
+  addEventListener: document.addEventListener, MegalodonNetwork: {refresh: () => refreshed++}};
+'''
+    exercise = r'''
+for (const id of workspaceIds) {
+  workspace(id).hidden = id !== 'live';
+  mock('workspace-tab-' + id);
+  nodes.get('workspace-tab-' + id).setAttribute('aria-selected', String(id === 'live'));
+}
+const scrollport = mock('workspace-content');
+const details = mock('timeline-layout', byId('workspace-live'), 'DETAILS');
+mock('ops-pulse-title', byId('workspace-live')).parentElement = details;
+mock('operations-history', byId('workspace-live'), 'DETAILS');
+mock('ai-control-title', byId('workspace-analysis')).parentElement = mock('ai-control', byId('workspace-analysis'), 'DETAILS');
+function clickLink(hash) {
+  const link = {getAttribute: () => hash, hasAttribute: () => false};
+  events.click({button: 0, target: {closest: () => link}});
+}
+'''
+    # The router installs tab event handlers after all panels are present.
+    index = router.index('workspaceIds.forEach((workspace, index)')
+    script = harness + router[:index] + exercise + router[index:] + r'''
+scrollport.scrollTop = 84;
+clickLink('#ai-control-title');
+assert.equal(workspaceNavigation.active, 'analysis');
+assert.equal(focused, 'ai-control-title');
+assert.equal(byId('ai-control').open, true);
+assert.equal(byId('workspace-tab-analysis').attributes['aria-selected'], 'true');
+scrollport.scrollTop = 50;
+window.location.hash = '#ops-pulse-title';
+events.hashchange();
+assert.equal(workspaceNavigation.active, 'live');
+assert.equal(scrollport.scrollTop, 84);
+assert.equal(details.open, true);
+assert.equal(scrolled, 'ops-pulse-title');
+clickLink('#ops-pulse-title');
+assert.equal(focused, 'ops-pulse-title');
+assert.equal(refreshed, 2, 'repeated anchors do not reactivate the current tab');
+window.location.hash = '#workspace-traffic';
+events.hashchange();
+assert.equal(byId('operations-history').open, true);
+assert.equal(scrolled, 'operations-history');
+assert.equal(workspaceFromHash('#unknown'), null);
+assert.equal(workspaceFromHash('#setup-app-zeek'), 'setup');
+'''
+    result = subprocess.run([node, '-'], input=script, text=True, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
 
 
 def test_supporting_apps_are_optional_closed_details_with_actions_outside():
