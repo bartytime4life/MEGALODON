@@ -179,7 +179,11 @@ def test_a_live_service_starting_a_shell_is_caught(tmp_path):
     mine = [f for f in found if f["evidence"]["service"]["program"] == str(service)]
     assert ("SERVICE_SPAWNED_SHELL", "HIGH") in {(f["rule_id"], f["severity"]) for f in mine}, watcher.mode
     if watcher.mode == "process events":
-        assert "SERVICE_SPAWNED_TOOL" in {f["rule_id"] for f in mine}, "every exec is seen"
+        # The connector is machine-wide. On a busy machine the watch falls behind: the kernel drops events (`lost`),
+        # or `id` has exited before /proc is read (`vanished`). Either is counted. A miss that neither explains is a bug.
+        stats = watcher.stats
+        assert "SERVICE_SPAWNED_TOOL" in {f["rule_id"] for f in mine} or stats["lost"] or stats["vanished"], (
+            f"every exec is seen, or its loss is counted: {stats}")
 
 
 def test_cli_allow_and_check(tmp_path, capsys):
