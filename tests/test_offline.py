@@ -252,6 +252,57 @@ def test_tshark_replay_errors_discard_output(tmp_path, fake_tshark, monkeypatch,
         tshark.replay(str(tmp_path), 'capture.pcap', Limits(records=1))
 
 
+@pytest.mark.parametrize('probe,expected', [
+    # The first line TShark 4.6.4 prints on Ubuntu 26.04.1: a full stop
+    # directly after the version, then a blank line.
+    (b'TShark (Wireshark) 4.6.4.\n\n', '4.6.4'),
+    (b'TShark (Wireshark) 4.6.4.\r\n', '4.6.4'),
+    (b'TShark (Wireshark) 4.6.0 (test)\n', '4.6.0'),
+    (b'TShark (Wireshark) 4.6.0(test).\n', '4.6.0'),
+    (b'TShark (Wireshark) 4.6.0\n', '4.6.0'),
+])
+def test_tshark_version_line_accepted(tmp_path, fake_tshark, monkeypatch, probe, expected):
+    capture(tmp_path)
+    monkeypatch.setattr(tshark, '_bounded_process', lambda argv, **kw:
+                        probe if '--version' in argv else (field_row() + '\n').encode())
+    result = tshark.replay(str(tmp_path), 'capture.pcap')
+    assert result.tool_version == expected and result.scanned == 1
+
+
+@pytest.mark.parametrize('probe', [
+    b'',
+    b'TShark (Wireshark) 4.6.4',             # cut off before the line ends
+    b'TShark (Wireshark) 4.6.4.',            # cut off after the full stop
+    b'TShark (Wireshark) 4.6.4.1\n',         # a fourth part is not dropped
+    b'TShark (Wireshark) 4.6.4.rc1\n',
+    b'TShark (Wireshark) 4.6.4..\n',
+    b'TShark (Wireshark) 4.6.4-rc1\n',
+    b'TShark (Wireshark) 4.6.4rc1\n',
+    b'TShark (Wireshark) 4.6.\n',
+    b'TShark (Wireshark) 4.6\n',
+    b'TShark (Wireshark) 4.6.4444.\n',
+    b'TShark (Wireshark) v4.6.4.\n',
+    b'TShark (Wireshark)  4.6.4.\n',
+    b'TShark 4.6.4.\n',
+    b'tshark (wireshark) 4.6.4.\n',
+    b' TShark (Wireshark) 4.6.4.\n',         # anchored at the first byte
+    b'\nTShark (Wireshark) 4.6.4.\n',
+    b'Running as user "root".\nTShark (Wireshark) 4.6.4.\n',
+])
+def test_tshark_version_line_refused_before_the_capture_is_read(tmp_path, fake_tshark, monkeypatch, probe):
+    capture(tmp_path)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return probe if '--version' in argv else (field_row() + '\n').encode()
+
+    monkeypatch.setattr(tshark, '_bounded_process', run)
+    with pytest.raises(OfflineError, match='UNRECOGNIZED_ANALYZER_VERSION'):
+        tshark.replay(str(tmp_path), 'capture.pcap')
+    assert calls == [(tshark.EXECUTABLE, '--version')]
+
+
 def test_missing_tshark_and_bad_format(tmp_path, unprivileged, monkeypatch):
     monkeypatch.setattr(tshark, 'EXECUTABLE', str(tmp_path / 'missing'))
     capture(tmp_path)
