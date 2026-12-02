@@ -142,6 +142,16 @@ def test_a_reused_pid_is_not_taken_for_the_parent_that_exited(root):
     assert [f["evidence"]["pid"] for f in found] == [600]
 
 
+def test_the_watch_names_which_processes_vanished(root):
+    # A process gone before it is read is counted and named; once its PID is read again, it names a judged process.
+    watcher = anc.Watcher(lambda finding: None, root=root, source=Events([]))
+    watcher.handle("exec", 900, 0)
+    assert watcher.stats["vanished"] == 1 and 900 in watcher.vanished_pids
+    proc(root, 900, 61, "/usr/bin/id", ["id"])
+    watcher.handle("exec", 900, 0)
+    assert watcher.stats["vanished"] == 1 and 900 not in watcher.vanished_pids
+
+
 def test_watch_findings_become_targeted_shadow_decisions(root, tmp_path):
     proc(root, 700, 11, "/usr/bin/dash", ["sh", "-c", "id"], start=424242)
     line = json.dumps(anc.check(root, now=NOW)["findings"][0])
@@ -162,6 +172,7 @@ def test_watch_findings_become_targeted_shadow_decisions(root, tmp_path):
 def test_a_live_service_starting_a_shell_is_caught(tmp_path):
     service = tmp_path / "nginx"
     shutil.copy("/bin/bash", service)
+    tool_pid = tmp_path / "id.pid"
     found = []
     watcher = anc.Watcher(found.append, interval=0.05)
     stop = threading.Event()
@@ -169,8 +180,8 @@ def test_a_live_service_starting_a_shell_is_caught(tmp_path):
     worker.start()
     try:
         time.sleep(0.3)
-        subprocess.run([str(service), "-c", "/bin/sh -c 'sleep 0.6; /usr/bin/id >/dev/null; sleep 0.6'; true"],
-                       check=True)
+        command = "/bin/sh -c 'sleep 0.6; /usr/bin/id >/dev/null & echo $! > \"$TOOL_PID\"; wait; sleep 0.6'; true"
+        subprocess.run([str(service), "-c", command], check=True, env={**os.environ, "TOOL_PID": str(tool_pid)})
         time.sleep(0.5)
     finally:
         stop.set()
@@ -179,11 +190,13 @@ def test_a_live_service_starting_a_shell_is_caught(tmp_path):
     mine = [f for f in found if f["evidence"]["service"]["program"] == str(service)]
     assert ("SERVICE_SPAWNED_SHELL", "HIGH") in {(f["rule_id"], f["severity"]) for f in mine}, watcher.mode
     if watcher.mode == "process events":
-        # The connector is machine-wide. On a busy machine the watch falls behind: the kernel drops events (`lost`),
-        # or `id` has exited before /proc is read (`vanished`). Either is counted. A miss that neither explains is a bug.
-        stats = watcher.stats
-        assert "SERVICE_SPAWNED_TOOL" in {f["rule_id"] for f in mine} or stats["lost"] or stats["vanished"], (
-            f"every exec is seen, or its loss is counted: {stats}")
+        # The connector is machine-wide. On a busy machine the watch falls behind: the kernel drops events (`lost`,
+        # which does not say whose), or `id` itself has exited before /proc is read (its PID is in `vanished_pids`).
+        # A miss that neither explains is a bug; another process vanishing does not excuse it.
+        pid = int(tool_pid.read_text())
+        seen = ("SERVICE_SPAWNED_TOOL", pid) in {(f["rule_id"], f["evidence"]["pid"]) for f in mine}
+        assert seen or watcher.stats["lost"] or pid in watcher.vanished_pids, (
+            f"every exec is seen, or its loss is counted: id was pid {pid}, {watcher.stats}")
 
 
 def test_cli_allow_and_check(tmp_path, capsys):
