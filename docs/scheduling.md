@@ -162,7 +162,10 @@ without sending alerts. It reports fixed journal classifications and omits raw
 messages, destination identifiers, and secret contents. An unavailable manager
 or inaccessible service account leaves evidence gaps. Activation links only
 establish configuration on disk. Successful watcher startup does not establish
-sensor coverage, and a successful shadow pass can still lack a network input.
+sensor coverage. For shadow response, the diagnostic separately reports whether
+the latest complete sampled report lists coverage gaps. It reconstructs split
+journal messages only within a single service invocation and output stream.
+When no complete report is visible, shadow coverage remains unverified.
 
 For Stage 0, review response and recovery commands, egress-capable jobs,
 privileged capture, and configuration overrides before approving changes.

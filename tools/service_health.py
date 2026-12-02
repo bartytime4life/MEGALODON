@@ -57,6 +57,13 @@ SHA = re.compile(r'[a-f0-9]{40}(?:[a-f0-9]{24})?')
 ACTIVE_LINK = {'enabled', 'enabled-runtime', 'linked', 'linked-runtime'}
 ACCOUNTS = {}
 MAX_COMMAND_BYTES = 2 * 1024 * 1024
+JOURNAL_RECORDS = 80
+SHADOW_RECORDS = 512
+SHADOW_REPORT_LIMIT = 128 * 1024
+SHADOW_SERVICE = 'megalodon-respond.service'
+SHADOW_GAPS = 'shadow pass with reported gaps'
+SHADOW_CLEAR = 'shadow pass reported no gaps'
+JSON_BRACKETS = re.compile(r'"(?:[^"\\]|\\.)*"|[{}\[\]]')
 MAX_TRACKED_BYTES = 64 * 1024 * 1024
 MAX_TRACKED_FILES = 1024
 UID = os.geteuid()
@@ -70,7 +77,7 @@ RESTART = '5eb03494b6584870a536b337290809b3'
 MAIN_EXIT = '98e322203f7a4ed290d09fe03c09fe15'
 JOURNAL_FIELDS = (
     'MESSAGE,MESSAGE_ID,UNIT,USER_UNIT,EXIT_CODE,EXIT_STATUS,_PID,_UID,'
-    '_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,INVOCATION_ID,_SYSTEMD_INVOCATION_ID,_COMM'
+    '_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,INVOCATION_ID,_SYSTEMD_INVOCATION_ID,_COMM,_STREAM_ID,_LINE_BREAK'
 )
 PROPS = (
     'Id,LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload,'
@@ -541,21 +548,77 @@ def option(args, key):
     return None
 
 
+def json_object(message):
+    try:
+        parsed = json.loads(message)
+    except (ValueError, RecursionError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def shadow_report_event(message):
+    report = json_object(message)
+    if not report or report.get('schema') != 'megalodon-response-run-v1' or report.get('mode') != 'shadow':
+        return None
+    gaps = report.get('gaps')
+    if not isinstance(gaps, list) or not all(isinstance(gap, str) for gap in gaps):
+        return None
+    return SHADOW_GAPS if gaps else SHADOW_CLEAR
+
+
+def shadow_stream_events(invocation, records):
+    """Recover complete JSON objects from one invocation's single journal stream."""
+    lines = []
+    size = depth = 0
+    for stamp_us, clock, message in records:
+        if not isinstance(message, str):
+            # A journal line split at its size limit or omitted from JSON
+            # breaks the frame. Do not join the surrounding lines.
+            lines.clear()
+            size = depth = 0
+            continue
+        message = message.strip()
+        if not lines and not message.startswith('{'):
+            continue
+        size += len(message.encode('utf-8', errors='replace')) + 1
+        if size > SHADOW_REPORT_LIMIT:
+            lines.clear()
+            size = depth = 0
+            continue
+        lines.append(message)
+        for token in JSON_BRACKETS.findall(message):
+            if token in ('{', '['):
+                depth += 1
+            elif token in ('}', ']'):
+                depth -= 1
+        if depth > 0:
+            continue
+        if depth == 0:
+            event = shadow_report_event('\n'.join(lines))
+            if event:
+                yield stamp_us, clock, event, invocation, None
+        lines.clear()
+        size = depth = 0
+
+
+
 def journal(scope, unit, hours):
     rows = []
+    shadow_streams = defaultdict(list)
     opt = '--user-unit' if scope == 'user' else '--unit'
     for lifecycle in (False, True):
+        limit = SHADOW_RECORDS if unit == SHADOW_SERVICE and not lifecycle else JOURNAL_RECORDS
         # A busy watch can bury restart messages. Read a separate bounded window
         # of manager records alongside the recent application records.
         matches = ['MESSAGE_ID=' + mid for mid in
                    (STARTED, STARTING, STOPPED, FAILED, RESTART, MAIN_EXIT)] if lifecycle else []
         rc, out = command([
-            '/usr/bin/journalctl', '--no-pager', '-q', '-b', f'--since=-{hours}h', '-n', '80',
+            '/usr/bin/journalctl', '--no-pager', '-q', '-b', f'--since=-{hours}h', '-n', str(limit),
             '-o', 'json', '--output-fields=' + JOURNAL_FIELDS, opt, unit, *matches,
         ], timeout=7)
-        if rc and not rows and lifecycle:
+        if rc and not rows and not shadow_streams and lifecycle:
             return [], 'query unavailable'
-        for line in out.splitlines()[:80]:
+        for line in out.splitlines()[:limit]:
             try:
                 row = json.loads(line)
             except (ValueError, RecursionError):
@@ -582,6 +645,21 @@ def journal(scope, unit, hours):
                 STARTED: 'started-or-finished', STARTING: 'starting', STOPPED: 'stopped',
                 FAILED: 'failed', RESTART: 'restart', MAIN_EXIT: 'main-exit',
             }.get(mid) if role == 'manager' and isinstance(mid, str) else None
+            if role == 'app' and unit == SHADOW_SERVICE and not lifecycle and ts:
+                trusted_invocation = row.get('_SYSTEMD_INVOCATION_ID')
+                if not isinstance(trusted_invocation, str) or not re.fullmatch(r'[0-9a-f]{32}', trusted_invocation):
+                    trusted_invocation = ''
+                stream = row.get('_STREAM_ID')
+                message_for_report = None if '_LINE_BREAK' in row else message
+                if trusted_invocation and isinstance(stream, str) and re.fullmatch(r'[0-9a-f]{32}', stream):
+                    shadow_streams[trusted_invocation, stream].append((ts, clock, message_for_report))
+                elif (isinstance(message_for_report, str) and message_for_report.lstrip().startswith('{')
+                      and len(message_for_report) <= SHADOW_REPORT_LIMIT):
+                    # A complete single message doesn't need joining and can
+                    # be classified without a stream ID.
+                    summary = shadow_report_event(message_for_report)
+                    if summary:
+                        rows.append((ts, clock, summary, trusted_invocation, None))
             if role == 'app' and isinstance(message, str):
                 low = message.lower()
                 if unit == 'megalodon-hud.service' and 'kind must be webhook or syslog' in low:
@@ -597,19 +675,11 @@ def journal(scope, unit, hours):
                     event = 'trace coverage reduced'
                 elif low.startswith('megalodon: watching'):
                     event = 'watcher startup message'
-                elif low.startswith('{'):
-                    try:
-                        parsed = json.loads(message)
-                    except (ValueError, RecursionError):
-                        parsed = None
-                    if isinstance(parsed, dict):
-                        rule = parsed.get('rule_id')
-                        if isinstance(rule, str) and re.fullmatch(r'[A-Z][A-Z0-9_]{1,63}', rule):
-                            event = 'application finding'
-                        elif parsed.get('schema') == 'megalodon-response-pass-v1' or (
-                                unit == 'megalodon-respond.service' and parsed.get('mode') == 'shadow'):
-                            event = ('shadow pass with reported gaps' if parsed.get('gaps') else
-                                     'shadow pass output')
+                elif low.startswith('{') and unit != SHADOW_SERVICE:
+                    parsed = json_object(message)
+                    rule = parsed.get('rule_id') if parsed else None
+                    if isinstance(rule, str) and re.fullmatch(r'[A-Z][A-Z0-9_]{1,63}', rule):
+                        event = 'application finding'
                 if event is None and any(phrase in low for phrase in (
                         'already running', 'already held', 'another instance', 'lease is held')):
                     event = 'possible ownership or lease conflict'
@@ -618,6 +688,8 @@ def journal(scope, unit, hours):
                                    and re.fullmatch(r'[0-9]{1,3}', status)) else None
             if event and ts:
                 rows.append((ts, clock, event, invocation if isinstance(invocation, str) else '', code))
+    for (invocation, _stream), records in shadow_streams.items():
+        rows.extend(shadow_stream_events(invocation, records))
     return sorted(set(rows), key=lambda row: row[:3]), (
         'bounded journal evidence' if rows else 'no classified records visible')
 
@@ -822,7 +894,8 @@ def main():
     cutoff = int((now - 600) * 1_000_000)
     snapshots, first, second, logs, clocks = inspect_scopes(scopes, opts.hours, opts.sample_seconds)
     print(f'MEGALODON service health | collected {stamp(int(now * 1_000_000))}')
-    print(f'Current-boot journal, last {opts.hours}h; up to 80 recent and 80 lifecycle records per unit.')
+    print(f'Current-boot journal, last {opts.hours}h; up to {JOURNAL_RECORDS} recent and '
+          f'{JOURNAL_RECORDS} lifecycle records per unit, with {SHADOW_RECORDS} recent records for shadow reports.')
     print('Settings and journal messages are summarized. Secret files are checked by metadata only.')
     print('Timer threshold: scheduled interval plus 180s. Recent restart window: 10 minutes.')
     print('Stage 0 conclusions apply to inspected MEGALODON units; host-wide isolation requires separate evidence.')
@@ -968,8 +1041,7 @@ def main():
                         code = f' | sampled exit {latest[4]}' if latest[4] is not None else ''
                         print(f'    Last journal {kind}: {stamp(latest[0])}{code}')
                 issues = ('alert setup error', 'HUD package rejects desktop alert kind', 'Python import error', 'traceback',
-                          'trace coverage reduced', 'possible ownership or lease conflict',
-                          'shadow pass with reported gaps')
+                          'trace coverage reduced', 'possible ownership or lease conflict')
                 for issue in issues:
                     dates = [item[0] for item in events if item[2] == issue]
                     if dates:
@@ -983,7 +1055,13 @@ def main():
             if job == 'report':
                 print('    Report rendering; no sensor invoked by this job.')
             if job == 'respond':
-                print('    Shadow report; check upstream sensor gaps independently.')
+                latest = next((entry for entry in reversed(events) if entry[2] in (SHADOW_GAPS, SHADOW_CLEAR)), None)
+                if latest:
+                    print(f'    Latest complete sampled shadow report {stamp(latest[0])}: {latest[2]}.')
+                    if latest[2] == SHADOW_GAPS:
+                        action['Review sources with reported shadow coverage gaps'].add(f'{scope}/{name}')
+                else:
+                    print('    Shadow coverage unverified: no complete validated report visible.')
                 if context:
                     policy_file = option(args, '--policy')
                     policy_path = (expand(policy_file, context, Path('/')) if policy_file is not None else
