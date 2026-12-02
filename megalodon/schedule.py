@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -165,16 +166,30 @@ class ScheduleError(ValueError):
     pass
 
 
-def _launcher():
-    found = shutil.which('megalodon')
+def _launcher(system=False):
+    # Root's units run this Python, not a `megalodon` script found on PATH: what this interpreter loads its code from
+    # can be checked here (`untrusted`) without running anything, which a script's interpreter could not.
+    found = None if system else shutil.which('megalodon')
     if found:
         return [found]
-    command = [sys.executable, '-m', 'megalodon']
+    # Root's: -s, never root's own site-packages, and -P, never the folder the unit starts in; what is left is what
+    # `untrusted` reads.
+    command = [sys.executable, *(ROOT_FLAGS if system else ()), '-m', 'megalodon']
     source = _source_root(__file__, sys.path, '' if sys.flags.ignore_environment else
                           os.environ.get('PYTHONPATH', ''))
+    if system and source is None and Path(__file__).resolve().parent.parent == _user_site():
+        source = str(_user_site())      # installed with `pip install --user`, which -s would leave out
     # A timer runs from another folder than the one `python3 -m megalodon` was typed in, where an uninstalled
     # checkout is not importable: name it, in a form that systemd, cron and a shell all read alike.
     return [shutil.which('env') or '/usr/bin/env', f'PYTHONPATH={source}', *command] if source else command
+
+
+ROOT_FLAGS = ('-s', '-P')
+
+
+def _user_site():
+    import site
+    return Path(site.getusersitepackages()).resolve()
 
 
 def _source_root(module_file, path, environment_path=''):
@@ -186,6 +201,203 @@ def _source_root(module_file, path, environment_path=''):
     given = {Path(entry).resolve() for entry in environment_path.split(os.pathsep) if entry}
     elsewhere = {Path(entry).resolve() for entry in path[1:] if entry} - given
     return None if root in elsewhere else str(root)
+
+
+TRUSTED = frozenset({0})     # the accounts, and groups, whose files root's units may run
+
+
+ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK = 0x02, 0x04, 0x08, 0x10     # linux/posix_acl_xattr.h
+
+
+def _acl_writers(path):
+    """Whether a POSIX ACL on ``path`` lets an account or group other than root's write to it (the mode's group bits
+    are then only the ACL's mask). False without one; True where it cannot be read or understood."""
+    import errno
+    import struct
+    try:
+        raw = os.getxattr(path, 'system.posix_acl_access', follow_symlinks=False)
+    except OSError as exc:
+        return exc.errno not in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP)
+    if len(raw) < 4 or (len(raw) - 4) % 8 or struct.unpack_from('<I', raw)[0] != 2:
+        return True
+    entries = [struct.unpack_from('<HHI', raw, offset) for offset in range(4, len(raw), 8)]
+    mask = next((perm for tag, perm, _ in entries if tag == ACL_MASK), 0o7)
+    owner_group = os.lstat(path).st_gid
+    for tag, perm, ident in entries:
+        if not perm & mask & 0o2:
+            continue
+        if (tag in (ACL_USER, ACL_GROUP) and ident not in TRUSTED) or (tag == ACL_GROUP_OBJ and
+                                                                        owner_group not in TRUSTED):
+            return True
+    return False
+
+
+def _changeable(info, path):
+    """Whether an account other than root could change this file or folder in place: not root's, writable by others,
+    or writable by a group other than root's, or by anyone else a POSIX ACL names."""
+    return (info.st_uid not in TRUSTED or bool(info.st_mode & 0o002)
+            or bool(info.st_mode & 0o020 and info.st_gid not in TRUSTED)
+            or (not stat.S_ISLNK(info.st_mode) and _acl_writers(path)))
+
+
+LINKS_FOLLOWED = 40     # as the kernel allows, before a path is refused as a loop
+
+
+def _foreign(path, missing_ok=False):
+    """The deepest of ``path`` and the folders above it that an account other than root could change, following each
+    link hop by hop, so that every folder a link leads through is judged too; None where there is none. One that
+    cannot be read counts too, since it cannot be judged, and so does one that is not there, unless ``missing_ok``
+    (where a link leads nowhere): only the folders above could then add it."""
+    found, hops = [], [0]
+
+    def walk(target, base, last):
+        """Judge ``target`` (relative to ``base``) part by part; ``last`` when nothing lies below it. Where it ends."""
+        current = Path('/') if os.path.isabs(target) else base
+        parts = Path(target).parts[1:] if os.path.isabs(target) else Path(target).parts
+        if os.path.isabs(target):
+            judge(current, final=last and not parts)
+        for index, name in enumerate(parts):
+            final = last and index == len(parts) - 1
+            if name in ('', '.'):
+                continue
+            if name == '..':
+                current = current.parent
+                continue
+            candidate = current / name
+            try:
+                info = os.lstat(candidate)
+            except FileNotFoundError:
+                if not missing_ok:
+                    found.append(Path(path).absolute())     # named as given: what is missing, not where
+                return None
+            except OSError:
+                found.append(candidate)
+                return None
+            if stat.S_ISLNK(info.st_mode):
+                # A link cannot be changed in place: the folder holding it is judged, then each place it leads.
+                hops[0] += 1
+                if hops[0] > LINKS_FOLLOWED:
+                    found.append(candidate)
+                    return None
+                current = walk(os.readlink(candidate), current, final)
+                if current is None:
+                    return None
+            else:
+                judge(candidate, final, info)
+                current = candidate
+        if last:
+            judge(current, final=True)      # also where it ends after a link to `.` or a `..`
+        return current
+
+    def judge(item, final, info=None):
+        try:
+            info = info or os.lstat(item)
+        except OSError:
+            found.append(item)
+            return
+        # Root's sticky folder above (/tmp): others may add names there, but not rename or remove root's. Its owner
+        # could, so it must be root's.
+        if not final and info.st_mode & stat.S_ISVTX and info.st_uid in TRUSTED:
+            return
+        if _changeable(info, item):
+            found.append(item)
+
+    walk(str(Path(path).absolute()), Path('/'), True)
+    return found[-1] if found else None
+
+
+def _foreign_below(folder):
+    """The first file or folder below ``folder`` that an account other than root could change, or that leads somewhere
+    one could; None where there is none. Linked folders are followed, each once."""
+    seen, pending = set(), [Path(folder)]
+    try:
+        while pending:
+            top = pending.pop()
+            info = os.stat(top)
+            if (info.st_dev, info.st_ino) in seen:
+                continue
+            seen.add((info.st_dev, info.st_ino))
+            for entry in os.scandir(top):
+                item = Path(entry.path)
+                info = os.lstat(item)
+                if stat.S_ISLNK(info.st_mode):
+                    found = _foreign(item, missing_ok=True)
+                    if found:
+                        return found
+                    if item.is_dir():
+                        pending.append(item.resolve())
+                elif _changeable(info, item):
+                    return item
+                elif stat.S_ISDIR(info.st_mode):
+                    pending.append(item)
+    except OSError as exc:
+        return Path(exc.filename or folder)
+    return None
+
+
+def _loads_from(path):
+    """What an import from ``path`` could run that another account could change: the folder or file, and with a
+    folder, everything below it."""
+    if not os.path.isdir(path):
+        return [_foreign(path)]
+    return [_foreign(path), _foreign_below(path)]
+
+
+def _startup():
+    """Where this Python loads code from as a root unit starts it (`-s -P -m`): the standard library, site-packages
+    and what their .pth files add, and a virtual environment's settings; not root's own site-packages, nor the folder
+    it starts in. What this command was started with must not hide any of it: without `site` (-S), the folders .pth
+    files add are unknown, and PYTHONHOME or PYTHONPLATLIBDIR would move the standard library."""
+    found = []
+    if sys.flags.no_site:
+        found.append(f'{sys.executable} -S (the folders site adds cannot be read)')
+    if not sys.flags.ignore_environment:
+        found += [f'{name}={os.environ[name]}' for name in ('PYTHONHOME', 'PYTHONPLATLIBDIR') if name in os.environ]
+    path = sys.path if getattr(sys.flags, 'safe_path', False) else sys.path[1:]
+    user = _user_site()
+    for entry in dict.fromkeys(path):
+        if entry and os.path.exists(entry) and Path(entry).resolve() != user:
+            found += _loads_from(entry)
+    if sys.prefix != sys.base_prefix:
+        found.append(_foreign(Path(sys.prefix) / 'pyvenv.cfg'))
+    return found
+
+
+def untrusted(launcher, module_file=__file__):
+    """What a root unit running ``launcher`` would run that an account other than root could change, and so have run
+    as root: `env`, the Python and every folder above them; everything that Python loads code from; the folders
+    `PYTHONPATH` puts ahead of the standard library, and everything below them; and the megalodon package. Only
+    `python -s -P -m megalodon` run by this same Python is judged, since nothing is run to find out what another
+    would load: any other program, or other options, is not trusted. A program named without a folder is not
+    judged."""
+    if not launcher or not os.path.isabs(launcher[0]):
+        return []
+    found, words = [], list(launcher)
+    if Path(words[0]).name == 'env':
+        found.append(_foreign(words.pop(0)))
+        given = [entry for word in words if word.startswith('PYTHONPATH=')
+                 for entry in word.split('=', 1)[1].split(os.pathsep) if entry]
+        words = [word for word in words if '=' not in word]
+    else:
+        given = []
+    program = words[0] if words else ''
+    found.append(_foreign(program) if os.path.isabs(program) else Path(program or '.'))
+    if words[1:] != [*ROOT_FLAGS, '-m', 'megalodon'] or Path(program).resolve() != Path(sys.executable).resolve():
+        found.append(Path(program or '.'))
+    else:
+        found += _startup()
+        for folder in given:
+            found += _loads_from(folder)
+        if not given:
+            package = Path(module_file).resolve().parent
+            found += _loads_from(package)
+    return list(dict.fromkeys(str(item) for item in found if item))
+
+
+def _untrusted_note(paths):
+    return (f'install from a copy only root can change: another account can change {", ".join(paths)}, which root\'s '
+            'units would run as root (as root: git clone https://github.com/bartytime4life/MEGALODON /opt/megalodon, '
+            'then run `schedule` from that folder; see docs/scheduling.md)')
 
 
 def _system_mode(system):
@@ -323,7 +535,7 @@ def _selected(only, system):
 
 def plan(*, system=None, only=None, directory=None, launcher=None):
     system = _system_mode(system)
-    launcher = launcher or _launcher()
+    launcher = launcher or _launcher(system)
     folder = Path(directory) if directory else unit_dir(system)
     program = ' '.join(shlex.quote(part) for part in launcher)     # what to type, as the units run it
     rows, skipped = [], []
@@ -342,10 +554,12 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
                                                       else _setup(job, launcher)),
                          cron=f'{job.cron} {_cron_exec(job, launcher)}' if job.cron else None))
     alerts = alerts_missing(_selected(only, system))
-    first = [*(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
+    foreign = untrusted(launcher) if system else []
+    first = [*([_untrusted_note(foreign)] if foreign else []),
+             *(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
              *([f'{alerts}; {_alerts_setup()}'] if alerts else [])]
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
-                systemd=has_systemd(), jobs=rows, skipped=skipped, alerts=alerts,
+                systemd=has_systemd(), jobs=rows, skipped=skipped, alerts=alerts, untrusted=foreign,
                 note=(f'Nothing was written. First {"; then ".join(first)}. Then run '
                       f'`{program} schedule install --yes`.' if first else
                       f'Nothing was written. Run `{program} schedule install --yes` to install these.'))
@@ -358,11 +572,15 @@ def _systemctl(system, *args):
 
 def install(*, system=None, only=None, directory=None, launcher=None, runner=None, take_baselines=False):
     system = _system_mode(system)
-    launcher = launcher or _launcher()
+    launcher = launcher or _launcher(system)
     runner = runner or _systemctl
     folder = Path(directory) if directory else unit_dir(system)
     if directory is None and not has_systemd():
         raise ScheduleError('systemd is not running; add the cron lines from `megalodon schedule plan` instead')
+    foreign = untrusted(launcher) if system else []
+    if foreign:
+        # Before anything is taken or written: a root unit would run whatever that account puts there.
+        raise ScheduleError(_untrusted_note(foreign))
     jobs = _selected(only, system)
     program = ' '.join(shlex.quote(part) for part in launcher)     # what to type, as the units run it
     missing = [j for j in jobs if j.manifest and not Path(j.manifest).expanduser().exists()]
