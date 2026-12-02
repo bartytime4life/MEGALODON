@@ -170,6 +170,14 @@ The tool reports these conditions within the inspected systemd units. Native
 isolation and outstanding recovery require separate operator evidence. The
 diagnostic leaves service definitions, settings, and lifecycle state untouched.
 
+**Known diagnostic gap at December 1 source.** The scheduled ransomware watch
+loads alert settings implicitly. The service-health report looks for
+`--alert` when classifying external alert delivery for watches, so its
+output can omit a configured external destination for this job. The omission
+was reproduced with synthetic settings in memory. Treat this job's alert
+delivery scope as unresolved until verified independently. [Watch source](https://github.com/bartytime4life/MEGALODON/blob/857bb610d0e470c39dad8a13e1634be90e93b32b/megalodon/cli.py#L3273) ·
+[Diagnostic source](https://github.com/bartytime4life/MEGALODON/blob/857bb610d0e470c39dad8a13e1634be90e93b32b/tools/service_health.py#L746)
+
 ## Notes
 
 * **Alerts need destinations.** Configure `[[alerts.destination]]` first, as

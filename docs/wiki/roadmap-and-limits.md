@@ -1,6 +1,6 @@
 # Roadmap and Current Limits
 
-> [Current capabilities, checks and remaining acceptance](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-26-source-and-acceptance-map) · November 26, 2026. Pinned examples below keep their original dates.
+> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
 
 ## Implemented source, separate acceptance
 
@@ -56,6 +56,15 @@ Neither establishes installed-PC or cross-platform acceptance.
 Merged #664/#665 add read-only recovery readiness and external backup/test receipt
 admission. They add no host restoration. Merged #663 admits listener posture
 before model inventory, without completing canonical Qwen acceptance.
+
+## December 1 lab and Stage 0 gates
+
+The Linux x86-64 [Stage 0 status command](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#kernel-confinement-of-the-stage-0-command)
+applies a kernel filter after startup. Native work still needs the evidence in
+[#750](https://github.com/bartytime4life/MEGALODON/issues/750). The [M06 plan](https://github.com/bartytime4life/MEGALODON/issues/974)
+has synthetic mock and traffic evidence plus staged image bytes. Producer
+qualification, isolation, predecessor dispositions and the owner decision
+remain prerequisites for a native passive or alert-only run.
 
 ## A useful forward path
 

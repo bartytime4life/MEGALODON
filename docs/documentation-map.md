@@ -1,16 +1,13 @@
 # Complete documentation catalog
 
-**234 tracked Markdown documents accounted for.** Inventory basis [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b).
+**238 tracked Markdown documents accounted for.** Inventory basis [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b).
 Each tracked Markdown path appears once in the tables, including maintained
-guides, Wiki source, versioned contracts, proposals, templates and dated
-records. JSON receipts and benchmarks sit alongside their owning guides.
-See the [November 26 evidence map](current-state.md#november-26-source-and-acceptance-map)
-for source and validation scope. Historical counts below keep their dates.
+guides, Wiki sources, versioned contracts, proposals, templates and dated
+records. JSON receipts and benchmarks sit alongside the owning guides.
+The [December 1 evidence map](current-state.md#december-1-capability-and-evidence-map) records the source and
+validation scope. Historical counts below keep their dates.
 
 ## Current additions
-
-The November 30 M06 candidate adds the two lab entries below. The earlier
-234-document count retains its November 26 inventory basis.
 
 | Document | Repository path |
 | --- | --- |
