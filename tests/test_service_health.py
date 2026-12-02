@@ -193,3 +193,71 @@ def test_subprocess_output_and_time_are_bounded(monkeypatch):
     assert health.command([sys.executable, '-I', '-c', 'print(1234)']) == (0, '1234\n')
     assert health.command([sys.executable, '-I', '-c', 'print("x" * 2048)']) == (125, '')
     assert health.command([sys.executable, '-I', '-c', 'import time; time.sleep(15)'], timeout=0.1) == (125, '')
+
+
+def _shadow_rows(lines, invocation='a' * 32, stream='b' * 32, start=1):
+    return [
+        {
+            '_SYSTEMD_USER_UNIT': health.SHADOW_SERVICE, '_UID': str(health.UID),
+            '_SYSTEMD_INVOCATION_ID': invocation, '_STREAM_ID': stream,
+            '__REALTIME_TIMESTAMP': str(i), '__MONOTONIC_TIMESTAMP': str(i),
+            'MESSAGE': message,
+        }
+        for i, message in enumerate(lines, start)
+    ]
+
+
+def _shadow_journal(monkeypatch, rows):
+    def command(argv, timeout):
+        if any(item.startswith('MESSAGE_ID=') for item in argv):
+            return 0, ''
+        assert argv[argv.index('-n') + 1] == str(health.SHADOW_RECORDS)
+        return 0, '\n'.join(json.dumps(row) for row in rows)
+
+    monkeypatch.setattr(health, 'command', command)
+    return health.journal('user', health.SHADOW_SERVICE, 1)[0]
+
+
+def test_shadow_journal_classifies_actual_scheduled_cli_output(monkeypatch, capsys):
+    from argparse import Namespace
+    from megalodon import cli, response_engine
+
+    monkeypatch.setattr(response_engine, 'run', lambda **_paths: {
+        'schema': response_engine.REPORT_SCHEMA, 'mode': 'shadow',
+        'gaps': ['network: private marker [invalid] "quoted" \\ newline\n details'],
+        'latest': [{'actions': ['collect evidence'], 'status': 'evaluated'}],
+    })
+    args = Namespace(respond_command='run', policy=None, ledger=None, state=None)
+    assert cli._respond(args) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == '{' and len(lines) > 1
+    # journald may trim the line indentation.
+    rows = _shadow_rows([line.lstrip() for line in lines])
+    events = _shadow_journal(monkeypatch, rows)
+    assert events == [(len(lines), len(lines), health.SHADOW_GAPS, 'a' * 32, None)]
+    assert 'private marker' not in repr(events)
+
+
+def test_shadow_journal_reports_compact_and_complete_clear_evidence(monkeypatch):
+    report = {'schema': 'megalodon-response-run-v1', 'mode': 'shadow', 'gaps': []}
+    compact = _shadow_rows([json.dumps(report)])
+    del compact[0]['_STREAM_ID']
+    indented = _shadow_rows(json.dumps(report, indent=2).splitlines(), stream='c' * 32, start=4)
+    events = _shadow_journal(monkeypatch, compact + indented)
+    assert [event[2] for event in events] == [health.SHADOW_CLEAR, health.SHADOW_CLEAR]
+
+
+def test_shadow_journal_does_not_join_across_invocations_streams_or_missing_lines(monkeypatch):
+    report = {'schema': 'megalodon-response-run-v1', 'mode': 'shadow', 'gaps': []}
+    lines = json.dumps(report, indent=2).splitlines()
+    for field, value in (('_SYSTEMD_INVOCATION_ID', 'c' * 32), ('_STREAM_ID', 'd' * 32)):
+        rows = _shadow_rows(lines)
+        rows[-1][field] = value
+        assert _shadow_journal(monkeypatch, rows) == []
+    rows = _shadow_rows(lines)
+    rows[1]['_LINE_BREAK'] = 'line-max'
+    assert _shadow_journal(monkeypatch, rows) == []
+    assert _shadow_journal(monkeypatch, _shadow_rows(lines[1:])) == []
+    assert _shadow_journal(monkeypatch, _shadow_rows(lines[:-1])) == []
+    monkeypatch.setattr(health, 'SHADOW_REPORT_LIMIT', 10)
+    assert _shadow_journal(monkeypatch, _shadow_rows(lines)) == []
