@@ -243,8 +243,8 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
 select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009",
-"RUF021", "B007"]` in `pyproject.toml`: pyflakes findings (unused
-imports/variables, redefinitions, shadowed imports) plus three
+"RUF021", "B007", "B017"]` in `pyproject.toml`: pyflakes findings (unused
+imports/variables, redefinitions, shadowed imports) plus four
 flake8-bugbear rules and five ruff-specific rules, not pycodestyle/style
 rules, since the existing source uses a deliberately dense,
 semicolon/inline-colon style that style rules would flag wholesale
@@ -386,6 +386,31 @@ already used at one site before the rule was even selected
 `_account`; the newly selected rule's one remaining unused `account` sits
 two loops above it, in the otherwise-identical `requirements` loop). A pure
 rename, no runtime behavior change.
+
+B017 (`assert-raises-exception`, from flake8-bugbear) flags a
+`pytest.raises(Exception)` (or the bare base `BaseException`) — an
+assertion so broad it accepts any failure whatsoever, so a test can keep
+passing after a later code change makes the code under test raise a
+completely different, wrong exception; the test no longer checks what it
+claims to. Only 3 sites exist, and each was resolved by provoking the
+actual failure and reading back the real exception, not by guessing from
+the implementation: a first guess for `test_invalid_batch_is_atomic`
+(`tests/test_buffered_recording.py`) was wrong — the interrupted batch
+write looked, from reading `Store.record_event_bundles` alone, like it
+should let a string's missing `.evidence` attribute bubble up as a bare
+`AttributeError`, but that method already validates each bundle's shape
+up front and raises its own `IngestionRunError` first, which only a live
+reproduction caught. The other two narrowed the same way:
+`test_automation_contract.py`'s `jsonschema.Draft202012Validator.validate`
+failure is `jsonschema.exceptions.ValidationError` (consistent with a
+sibling test in the same file that already asserts the caught exception's
+module starts with `"jsonschema"`), and `test_dns_detection.py`'s
+malformed-DNS-name `iter_jsonl` failure is `megalodon.capture.CaptureError`
+(not the `megalodon.validation.ValidationError` the file already imports
+for a different assertion — `iter_jsonl` wraps it). Every fix is a
+type-only narrowing of the same `pytest.raises(...)` call: each test still
+exercises the identical failure path and still fails if that path stops
+raising, so nothing about what is being tested changed.
 
 RUF012 (mutable-class-default, ruff-specific) flags a mutable literal
 (`{}`, `[]`, `set()`) assigned directly as a class-body attribute — the
