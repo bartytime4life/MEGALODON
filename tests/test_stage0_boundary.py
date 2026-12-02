@@ -1,6 +1,8 @@
 """Scoped application fences, never native containment or model acceptance."""
 
+from hashlib import sha256
 import json
+import os
 import pytest
 
 from megalodon import ai_provider, cli, companion_automation, dashboard
@@ -207,20 +209,45 @@ def test_direct_provider_collector_and_report_entries_refuse(monkeypatch):
             assert_denied(entry)
 
 
-def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch):
+def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch, record_property):
     packet_row, flow_row, alert_row = field_row(), conn(), _minimal()
     source = {"sensor_id": "sensor-a", "run_id": "run-a", "ruleset_id": "ruleset-a",
               "engine": "suricata", "adapter_profile": "suricata-eve-alert-v1",
               "declared_version": "8.0.7", "version_basis": "operator_declared",
               "ruleset_basis": "operator_declared"}
+    alert_context = {"source_identity": source, "source_record_index": 1}
+    inputs = {"tshark": packet_row, "zeek": flow_row,
+              "suricata": {"record": alert_row, **alert_context}}
+    digests = {
+        reader: sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
+                                  allow_nan=False).encode("utf-8")).hexdigest()
+        for reader, value in inputs.items()
+    }
     boundary.select_stage0()
-    with no_effects(monkeypatch):
+    # An invalid descriptor keeps this control inert even if the guard is absent.
+    with pytest.raises(AssertionError, match="^forbidden effect: write$"):
+        with no_effects(monkeypatch) as control:
+            os.write(-1, b"")
+    assert control == ["write"]
+
+    with no_effects(monkeypatch) as packet_attempts:
         packet = tshark.parse_fields(packet_row)
+    with no_effects(monkeypatch) as flow_attempts:
         flow = zeek.parse_flow(flow_row)
-        alert = suricata_eve._normalize_raw(alert_row, source_identity=source, source_record_index=1)
+    with no_effects(monkeypatch) as alert_attempts:
+        alert = suricata_eve._normalize_raw(alert_row, **alert_context)
     assert packet.src_ip == flow.src_ip == "192.0.2.10"
     assert packet.dst_ip == flow.dst_ip == "198.51.100.20"
     assert alert["src_ip"] == "192.0.2.10"
+    assert alert["dst_ip"] == "198.51.100.20"
+    results = {
+        reader: {"input_sha256": digests[reader], "guarded_call_attempts": len(attempts)}
+        for reader, attempts in (("tshark", packet_attempts), ("zeek", flow_attempts),
+                                 ("suricata", alert_attempts))
+    }
+    record_property("stage0_reader_fixture_probe", json.dumps({
+        "readers": results, "control_guarded_call_attempts": len(control),
+    }, sort_keys=True, separators=(",", ":")))
 
 
 def test_default_cli_keeps_ordinary_dispatch(monkeypatch):

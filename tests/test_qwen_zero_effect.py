@@ -82,7 +82,7 @@ def no_effects(monkeypatch):
             for name in names:
                 if hasattr(owner, name):
                     guard.setattr(owner, name, forbidden(name))
-        yield
+        yield attempts
     assert attempts == []
 
 
