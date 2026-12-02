@@ -1,0 +1,81 @@
+name: TEMP ipv6 port flake verification
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: python -m pip install -e ".[test]"
+      - name: Control (IPv4 port held during the check)
+        run: |
+          cat > "$RUNNER_TEMP/control.py" <<'CONTROL'
+          """Hold an IPv4 port open and force the first IPv6 port-0 bind onto it."""
+          import socket, sys
+          sys.path.insert(0, ".")
+          import pytest
+          from megalodon import rootkit_check as rk
+          import tests.test_rootkit_check as t
+
+          RealSocket = socket.socket
+          holder = RealSocket(socket.AF_INET, socket.SOCK_STREAM)
+          holder.bind(("0.0.0.0", 0)); holder.listen(1)
+          HELD = holder.getsockname()[1]
+          forced = {"done": False}
+
+          class Colliding(RealSocket):
+              def bind(self, addr):
+                  if self.family == socket.AF_INET6 and addr == ("::1", 0) and not forced["done"]:
+                      forced["done"] = True
+                      addr = ("::1", HELD)          # the kernel's "random" choice lands on the held IPv4 port
+                  return super().bind(addr)
+
+          socket.socket = Colliding
+
+          def old_body():
+              with socket.socket(socket.AF_INET6) as listener:
+                  listener.bind(("::1", 0)); listener.listen(1)
+                  port = listener.getsockname()[1]
+                  assert rk._in_use("tcp", socket.AF_INET6, port) is True
+                  assert rk._in_use("tcp", socket.AF_INET, port) is False, "an IPv6 socket is not reported for IPv4"
+                  return port
+
+          forced["done"] = False
+          try:
+              p = old_body(); print("OLD: passed on port", p, "- control did not reproduce"); sys.exit(1)
+          except AssertionError as e:
+              print(f"OLD: FAILED on held port {HELD}: {e}")
+
+          forced["done"] = False
+          with t._ipv6_listener_on_a_port_free_for_ipv4() as l:
+              p = l.getsockname()[1]
+              print(f"NEW: helper skipped held port {HELD}, picked {p}; collision forced: {forced['done']}")
+              l.listen(1)
+              assert rk._in_use("tcp", socket.AF_INET6, p) is True
+              assert rk._in_use("tcp", socket.AF_INET, p) is False
+              print("NEW: both assertions pass")
+          CONTROL
+          python "$RUNNER_TEMP/control.py"
+      - name: Run the test 200 times
+        run: |
+          set -euo pipefail
+          for i in $(seq 200); do
+            out=$(python -m pytest -q -p no:cacheprovider -rs \
+              "tests/test_rootkit_check.py::test_a_hidden_ipv6_port_is_found" 2>&1) || { echo "$out"; echo "FAILED on run $i"; exit 1; }
+            echo "$out" | grep -q "1 passed" || { echo "$out"; echo "NOT PASSED (skipped?) on run $i"; exit 1; }
+          done
+          echo "200/200 passed"
+      - name: Rootkit tests
+        run: python -m pytest -ra tests/test_rootkit_check.py
