@@ -67,7 +67,11 @@ megalodon feeds status
 
 `refresh` exits 1 if any source failed, and `status` exits 1 if any source is
 older than `stale_hours`, so both work from cron or a systemd timer. With
-`--if-older 360`, a source checked within the last six hours is skipped.
+`--if-older 360`, a source with usable cache timestamps and a successful
+check within the last six hours is skipped. The refresh result still reports
+whether that copy is stale under `stale_hours`. A validation time ahead of
+the local clock is treated as unknown and stale. A future check or validation
+time cannot defer a refresh.
 A user crontab entry that refreshes every six hours, using the installed application's environment:
 
 ```bash
