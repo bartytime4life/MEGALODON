@@ -1,5 +1,95 @@
 # Current state and evidence boundaries
 
+## December 2 status and evidence
+
+Source readback, December 2, 2026 (America/Chicago):
+[`main@3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368),
+tree `391ae8575b3818e4ecf4ed49f3b8f32220cfc129`, merged through
+[PR #1017](https://github.com/bartytime4life/MEGALODON/pull/1017). That tree holds 1,452 tracked files and 238
+Markdown paths. This pass adds one document, the [completeness estimate](completeness-vision.md),
+so the [catalog](documentation-map.md) indexes 239.
+
+This section records what merged after the [December 1 follow-up](#december-1-follow-up-on-main),
+what was checked on December 2, and what works and what does not. The
+[December 1 table](#capability-and-remaining-evidence) below still describes each area and links
+its guides. **OBSERVED** means source, GitHub state or a hosted result was read. **VERIFIED**
+means a named check was run in this pass. A passing check supports only the property and the
+environment it exercised.
+
+### Merged since the December 1 follow-up
+
+OBSERVED from the source and each pull request. GitHub shows no failed technical check at any of
+these merge commits except `wheel-smoke` at #1014's, described in its row.
+
+| Change | What changed | Remaining limit |
+| --- | --- | --- |
+| [#1004](https://github.com/bartytime4life/MEGALODON/pull/1004) ([`90ac5dd`](https://github.com/bartytime4life/MEGALODON/commit/90ac5dd1a926b254246e0dabbb2f253f255b9661)) | The Stage 0 CI receipt requires a `reader_fixture_probe`: one synthetic input through each in-memory TShark, Zeek and Suricata normalizer, with three input digests, three zero tripwire counts and one control attempt. [Stage 0](offline-analysis.md#stage-0-application-entry-fence--issue-750) | The counts apply during the named normalizer calls. Full reader suites, completed-file I/O, native producers and installed-wheel fixture parity are not covered. |
+| [#1005](https://github.com/bartytime4life/MEGALODON/pull/1005) ([`092dda1`](https://github.com/bartytime4life/MEGALODON/commit/092dda1a29b60386810ec1ad36174077f59aef75)), [#1006](https://github.com/bartytime4life/MEGALODON/pull/1006) ([`64e30d2`](https://github.com/bartytime4life/MEGALODON/commit/64e30d2dc03bc6e9f78bc17af7572457d49e2a8b)) | In Stage 0, the dashboard's GET and POST entry methods, its internal POST dispatcher and the exact `POST /api/support-config` route return the fixed HTTP 403 denial before path, header, host, authentication or lock access, also when mode state is unavailable. The receipt adds a `support_route_probe`. [HTTP contract](dashboard-http-contract.md) | In-memory handlers, with a test double capturing the response. The HUD server does not start in Stage 0, so no served request is shown. |
+| [#1007](https://github.com/bartytime4life/MEGALODON/pull/1007) ([`1a12a05`](https://github.com/bartytime4life/MEGALODON/commit/1a12a05e8f717a906d21d894778d0834bfe1207d)) | Overlapping Stage 0 confinement calls share the first completed installation result. Status reports `not_applied` until it is published, and each caller gets its own copy. | The Linux x86-64 status command only, as before. |
+| [#1008](https://github.com/bartytime4life/MEGALODON/pull/1008) ([`cf77f06`](https://github.com/bartytime4life/MEGALODON/commit/cf77f06694a4d50e91b0d74b49431e900b16c8a9)) | `megalodon drill --fixtures-only` runs network detection in memory and temporary canary, persistence and program-integrity fixtures, and reports the native ransomware, listener, ancestry and alert checks as `SKIPPED`. It cannot be combined with `--alerts`, and Stage 0 refuses it. [Drill](self-test-drill.md) | Controlled fixtures. This profile exercises no live capture, native watcher or alert delivery. |
+| [#1009](https://github.com/bartytime4life/MEGALODON/pull/1009) ([`8b3fcb2`](https://github.com/bartytime4life/MEGALODON/commit/8b3fcb249d7c46b37e8626d1bf7f504d3afe2088)) | Threat-feed freshness treats a validation time ahead of the local clock as unknown and stale. A future check or validation time cannot defer a refresh. [Feeds](threat-feeds.md) | The local clock is the reference. |
+| [#1012](https://github.com/bartytime4life/MEGALODON/pull/1012) ([`2addea5`](https://github.com/bartytime4life/MEGALODON/commit/2addea520c8ef85cb56c81293b62138db165efe8)) | The service-health diagnostic reads a shadow-response report split over several journal messages, within one service invocation and output stream, and says whether the latest complete report lists coverage gaps. [Diagnostic](scheduling.md#read-only-workstation-diagnostic) | With no complete report visible, shadow coverage stays unverified. |
+| [#1014](https://github.com/bartytime4life/MEGALODON/pull/1014) ([`95f881d`](https://github.com/bartytime4life/MEGALODON/commit/95f881d530e369efd990f47ff3e4d0d19c10e8ff)), [#1015](https://github.com/bartytime4life/MEGALODON/pull/1015) ([`73155d7`](https://github.com/bartytime4life/MEGALODON/commit/73155d7d0cf44550721b848a902c13d2345d1ff2)) | `schedule install --system` refuses, before it takes a baseline or writes a unit, when root's units would run code an account other than root could change; `plan` lists that code under `untrusted`. Root's units run the Python that ran `schedule`, as `python3 -s -P -m megalodon`, and every link on the way must be root's. [Scheduling](scheduling.md#roots-units-run-only-code-root-alone-can-change) | Nothing is run to find this out. Units written before the check keep running as written until `install` is run again, and user units are not checked. `wheel-smoke` [failed](https://github.com/bartytime4life/MEGALODON/actions/runs/46833008808) at #1014's merge commit: one test started a child Python with `PYTHONHOME` set to the virtual environment's folder. #1015 fixed the test, and the job has passed from its merge commit on. |
+| [#1018](https://github.com/bartytime4life/MEGALODON/pull/1018) ([`f661aae`](https://github.com/bartytime4life/MEGALODON/commit/f661aae05e5fc865a575c252995b97122b0d0f80)) | The HUD opens on **Defense overview**. Its four cards, **Protect this PC**, **Monitor network**, **Review findings** and **Local AI**, open existing views and show the last verified protection state and the current capture or sensor view. A link to a section selects its workspace, opens the section that holds it and restores focus and scroll. [HUD guide](hud-workflow.md) | The cards open existing workflows; host protection still needs its preview and OS authorization. Hosted browser acceptance passed at the merge commit, with controlled fixtures. |
+| [#1017](https://github.com/bartytime4life/MEGALODON/pull/1017) ([`3c218ec`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368)) | With no approved model binding, **Local AI** shows **General AI analysis is paused**, the badge **Analysis paused** and a link to model setup. **Ask** needs a model check that confirmed inference; a token edit, an authorization refusal or a binding failure clears it. A finished request no longer moves focus out of the workspace in use. [UNBOUND fence](qwen-runtime-unbound.md#what-the-hud-shows-while-unbound) | Presentation and readiness controls. The binding and the operator authorization gates decide inference, as before. The pull request reports native browser verification as pending in its sandbox; hosted browser acceptance passed at the merge commit. |
+| [#1010](https://github.com/bartytime4life/MEGALODON/pull/1010), [#1011](https://github.com/bartytime4life/MEGALODON/pull/1011), [#1013](https://github.com/bartytime4life/MEGALODON/pull/1013), [#1016](https://github.com/bartytime4life/MEGALODON/pull/1016) | A CodeQL action update; the rootkit IPv6 test picks a port no IPv4 socket holds; the ruff gate adds B007 and B017. [Dependency policy](dependency-policy.md) | Test and tooling changes. |
+
+### What works, with the evidence for it
+
+| Claim | Evidence | What it does not show |
+| --- | --- | --- |
+| The automated suite passes at this source | OBSERVED: hosted [CI](https://github.com/bartytime4life/MEGALODON/actions/runs/46952405186) at `3c218ec`. The source and packaged suites each logged **10,464 passed, 109 skipped and 768 subtests passed**; lint, wheel smoke and SQLite lock acceptance succeeded. VERIFIED on the owner's PC: the [local run](#local-suite-on-the-owners-pc) logged **10,486 passed, 87 skipped and 768 subtests passed**, with no failure. | Fixtures and synthetic inputs. The skips are opt-in native, live and platform lanes. |
+| The scoped hosted lanes pass | OBSERVED at `3c218ec`: [Linux browser](https://github.com/bartytime4life/MEGALODON/actions/runs/46952404942), [CodeQL](https://github.com/bartytime4life/MEGALODON/actions/runs/46952405208), [host protection](https://github.com/bartytime4life/MEGALODON/actions/runs/46952405160), [Qwen zero-effect](https://github.com/bartytime4life/MEGALODON/actions/runs/46952404817) and [Stage 0 parity](https://github.com/bartytime4life/MEGALODON/actions/runs/46952404842). PR #1017's head `d26d9e7d514f8e6749c426945b73324692a8eb2e` has the same tree; its [Windows synthetic core](https://github.com/bartytime4life/MEGALODON/actions/runs/46945944197), [macOS synthetic sample](https://github.com/bartytime4life/MEGALODON/actions/runs/46945943932), [Linux installer](https://github.com/bartytime4life/MEGALODON/actions/runs/46945944231), [recovery rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/46945944094), [installed-wheel recovery](https://github.com/bartytime4life/MEGALODON/actions/runs/46945944275) and [release-subject](https://github.com/bartytime4life/MEGALODON/actions/runs/46945944285) lanes succeeded. | Controlled fixtures, fresh namespaces and packaging. The Windows and macOS lanes are narrow synthetic samples. |
+| The detection paths answer controlled inputs on the owner's PC | VERIFIED: `python -m megalodon drill --fixtures-only` from this source. The network, canary, persistence and program-integrity checks passed, the profile skipped the four native and alert checks, and none failed. | The standard drill, with its native watcher checks, was not run in this pass. |
+| The scheduled protection is installed and running on the owner's PC | VERIFIED with the [read-only diagnostic](scheduling.md#read-only-workstation-diagnostic) at 2026-12-02 19:41 UTC, on Ubuntu 26.04.1 with systemd 259. Both systemd managers were reachable, with 24 services and 15 timers. The nine always-running services (process ancestry, container escapes, credentials, devices, egress, listeners, ransomware, web root and the HUD) were live with no restart across the 12-second sample. Eleven timers' latest trigger matched a finished service run. | Startup and exit status. Sensor coverage, and the items in the next table, are separate. |
+| Repository structure and documentation hold together | VERIFIED: the static audit exits 0 with 290 static controls, no duplicate IDs and no missing anchors. The build-input inventory and the M06 fixture bytes verify. After this pass's edits, the catalog lists each of the 239 Markdown paths once, 1,842 local file and anchor targets resolve with none missing, and the Wiki projection prepares 16 files. | Static structure and navigation targets. External URLs are not crawled, and nothing is published. |
+
+### What does not work, is held, or is not shown
+
+| Item | State at readback | Evidence and tracking |
+| --- | --- | --- |
+| Offline TShark analysis on the owner's PC | **Not working.** VERIFIED: `python -m megalodon.offline --source tshark` on a synthetic capture ends `failed` with `UNRECOGNIZED_ANALYZER_VERSION`, and the opt-in lane `MEGALODON_TEST_TSHARK=1` fails `test_system_tshark_headers_only` the same way. TShark 4.6.4 prints `TShark (Wireshark) 4.6.4.`, and the adapter expects a space or `(` after the version. Ubuntu 26.04.1's AppArmor profile for `/usr/bin/tshark` also refuses capture files outside temporary folders, even through an inherited descriptor. | No issue filed at readback. The suite's own TShark cases use a fixed 4.6.0 banner, so CI does not show this. [Note in the offline guide](offline-analysis.md#tshark-464-on-ubuntu-26041) |
+| Local AI analysis | **Off in this release, by design.** The canonical record is `UNBOUND` with owner decision `NOT_RECORDED`, and generation is refused before provider access. Model selection, staging, verification and the fixed READY diagnostic remain. | [Fence](qwen-runtime-unbound.md) · [#732](https://github.com/bartytime4life/MEGALODON/issues/732) open · open [#1022](https://github.com/bartytime4life/MEGALODON/pull/1022) rewords the HUD's message |
+| Zeek producer qualification | Open. The readers accept closed-profile logs; no native Zeek producer is qualified. | [#445](https://github.com/bartytime4life/MEGALODON/issues/445) |
+| Stage 0 | Partial: entry fences, and kernel confinement of the Linux x86-64 status command. The owner's PC runs in ordinary mode. The diagnostic lists six always-running watches there as Stage 0 conflicts and reports acceptance as HOLD. | [#750](https://github.com/bartytime4life/MEGALODON/issues/750) |
+| Response coverage on the owner's PC | The latest complete shadow report is a pass **with reported gaps**, and no absolute SQLite network input is set, so that engine does not read the HUD's network findings. For the four user watches that answer at once (credentials, devices, egress, ransomware), the diagnostic finds no enforcement policy and no recovery journal in that account. Enforcement is off without a policy, so those watches decide and record. Root's policy was not read. | VERIFIED by the diagnostic. [Naming the HUD's findings](response-engine.md#network-findings-from-the-installed-hud) |
+| Installed revision on the owner's PC | Behind `main`. The user units run from the install checkout at `73155d7` (#1015), three commits before this source: #1018, #1016 and #1017. The HUD runs the managed release installed at 2026-12-02 18:41 UTC from that checkout, which was last updated at 16:25 UTC, so it is INFERRED to predate the Defense overview and the Local AI notice. The release record names a package digest, not a commit. The root units run from `/opt/megalodon`, whose commit the unprivileged diagnostic cannot read. | VERIFIED by the diagnostic and the install record; the HUD was not opened in this pass. |
+| Sensor coverage on the owner's PC | Unverified for container escapes, devices, the HUD, ransomware and web root: the diagnostic witnessed a start or a running process only. Four daily timers (program integrity, report, exposed secrets, known-vulnerable software) had no trigger in the current boot. The system container and eBPF checks' baselines are not visible without root. | VERIFIED by the diagnostic as gaps |
+| Tamper check on the owner's PC | Its timer runs end with exit status 1, the status the checks use for findings. | VERIFIED by the diagnostic; the findings were not read in this pass. [Tamper guide](tamper-detection.md) |
+| M06 lab and prevention | Synthetic only: mock intent, expiry and rollback receipts and a fixed packet corpus. No native lab run. | [#973](https://github.com/bartytime4life/MEGALODON/issues/973), [#974](https://github.com/bartytime4life/MEGALODON/issues/974), [#975](https://github.com/bartytime4life/MEGALODON/issues/975), [#976](https://github.com/bartytime4life/MEGALODON/issues/976) open |
+| Windows and macOS | Narrow synthetic CI lanes. No native parity. | [Platform gates](platform-baseline.md) |
+| Release | None published: GitHub's releases list was empty at readback. | [Release evidence](ubuntu-release-evidence.md) |
+| Wiki and Site | The last Wiki publication ran for #1000's source ([run](https://github.com/bartytime4life/MEGALODON/actions/runs/46783549443)). Pages changed in this pass are unpublished until they merge and the publisher runs. Site parity was not read. | [Site scope](../site/README.md) |
+| Owner lifecycle gate | Holding, as designed. VERIFIED: the active main ruleset requires the `test` and `owner-lifecycle-gate/exact-head` statuses and no approving review. This differs from the November 26 readback below, which found `test` alone. `exact-head-owner-authorization` runs end failed or cancelled while an open pull request has no owner authorization comment for its exact head; merged PR #1017's head shows the status passed. | [Lifecycle procedure](exact-head-owner-lifecycle.md) |
+| Detection accuracy and host-file restore | Unchanged: no representative labeled measurement, and `restore_eligible` stays false. | [Layered evaluation](layered-evaluation.md) · [backup evidence](host-backup-evidence.md) |
+
+### Local suite on the owner's PC
+
+VERIFIED at `3c218ec`, in a pristine detached copy of the source, on Ubuntu 26.04.1 with Python
+3.14.4. The [CONTRIBUTING command](../CONTRIBUTING.md#controlled-pytest-execution-in-ci) ran as an
+ordinary desktop user with a private `HOME`, pytest plugin autoload off and inherited and ambient
+capabilities dropped: **10,486 passed, 87 skipped and 768 subtests passed** in 349 seconds. None
+failed. The skips are the opt-in live PAM, sshd, nginx and journal checks (32), the private
+inspector rehearsal (11), cases that need root, eBPF or file capabilities, and single opt-in tool
+lanes such as TShark, ClamAV, YARA and Chrome.
+
+An earlier run in this pass moved pytest's temporary folder under the home folder with
+`--basetemp`. Ten tests failed there, and all ten pass at the default location. Two bind Unix
+sockets whose path became too long. Four expect a program in a temporary folder to be reported as
+one. Four hand real TShark a capture that AppArmor then refuses. The suite's result depends on
+pytest's temporary folder staying under `/tmp`.
+
+### Open tracking at readback
+
+Seven issues were open: [#445](https://github.com/bartytime4life/MEGALODON/issues/445), [#732](https://github.com/bartytime4life/MEGALODON/issues/732), [#750](https://github.com/bartytime4life/MEGALODON/issues/750), [#973](https://github.com/bartytime4life/MEGALODON/issues/973), [#974](https://github.com/bartytime4life/MEGALODON/issues/974),
+[#975](https://github.com/bartytime4life/MEGALODON/issues/975) and [#976](https://github.com/bartytime4life/MEGALODON/issues/976). Four pull requests were open and are not part of this source:
+[#1019](https://github.com/bartytime4life/MEGALODON/pull/1019) (a ruff rule), [#1020](https://github.com/bartytime4life/MEGALODON/pull/1020) (the live ancestry test), [#1021](https://github.com/bartytime4life/MEGALODON/pull/1021) (service health reading
+root's `-s -P` units, and the install message about eBPF tracers) and [#1022](https://github.com/bartytime4life/MEGALODON/pull/1022) (the Local AI
+wording). GitHub counted 938 merged pull requests and 56 closed issues.
+
+The [completeness estimate](completeness-vision.md) turns this table into a rough figure for how
+much of MEGALODON is built and how much is proven. It is a judgment, not a measurement.
+
 ## December 1 capability and evidence map
 
 Source readback, December 1, 2026 (America/Chicago):

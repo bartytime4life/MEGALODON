@@ -17,7 +17,9 @@ its freshness, capture state and recording mode. Sensor-summary observations
 can be current independently of packet capture; raw returned sensor context is
 not promoted into the retained Findings queue. Guidance reads existing local
 observations or navigates to an existing view, without adding an endpoint or
-starting capture, a sensor or model inference.
+starting capture, a sensor or model inference. Since
+[#1018](https://github.com/bartytime4life/MEGALODON/pull/1018), merged December 2, **Defense overview** precedes it:
+four cards that link to existing views. See the [HUD guide](hud-workflow.md).
 
 Routine reads preserve the Refresh control's native focus and stable label.
 While a read is pending, `aria-disabled` communicates the wait and the existing

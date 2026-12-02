@@ -9,7 +9,10 @@ Start at **Defense overview**. **Protect this PC** opens the existing inbound
 protection controls and shows the last verified policy state when available.
 **Monitor network** opens activity observed from this computer and its configured
 sensors. **Review findings** opens saved observations. **Local AI** opens the
-analysis panel. Model setup and testing are available in Setup.
+analysis panel. While the release has no approved model binding, the panel
+shows **General AI analysis is paused** and links to model setup. Choosing and
+testing an installed model stay in Setup. Each card opens a view and starts
+nothing.
 
 Under **Live network**, **Your next step** reads the current snapshot;
 the fixed **Review findings**, **Explore connections** and **Open reports**

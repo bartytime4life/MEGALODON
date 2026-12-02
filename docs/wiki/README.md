@@ -1,6 +1,6 @@
 # MEGALODON Documentation Wiki
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 ## A workspace you can inspect
 
@@ -29,8 +29,10 @@ useful for investigating connections, understanding recorded findings, reviewing
 host changes and preparing evidence-led reports. Optional local AI explains
 bounded context; it cannot turn its own proposal into permission.
 
-The current HUD starts with **Your next step** and three read-only routes:
-**Review findings**, **Explore connections** and **Open reports**. Sensor alert
+The current HUD opens on **Defense overview**, four cards for protecting this
+PC, monitoring the network, reviewing findings and Local AI. Under **Live
+network**, **Your next step** offers three read-only routes: **Review
+findings**, **Explore connections** and **Open reports**. Sensor alert
 context opens in the connection lens, separate from saved Findings. Setup's six
 categories keep capture, optional local AI, apps, storage and advanced launch
 controls discoverable. The app inventory is a closed optional disclosure;
@@ -79,7 +81,7 @@ visible. [Architecture and exact thresholds](technical-deep-dive.md).
 | --- | --- | --- |
 | Network investigation | Guided HUD, connection context, atlas, own-account program/socket context, finding inspector and managed history | Sensor context is separate from admitted Findings; geography and observations are bounded |
 | Host review | Lynis/AIDE, hardening, persistence and passive gateway review | Differences and suggestions need operator interpretation |
-| Local AI | Installed-model selection, listener posture admission, bounded advice | Canonical Qwen acceptance remains UNBOUND |
+| Local AI | Installed-model selection, listener posture admission, bounded advice | Canonical Qwen acceptance remains UNBOUND; the HUD says general AI analysis is paused |
 | Recovery evidence | Read-only readiness plus pinned backup/isolated-test receipts | No host restore, backup probing or malware causality |
 | Explicit defense | Separate protected Linux workflows and temporary containment | No automatic or permanent blocking; legacy CLI apply still refuses |
 | Reference Library | Manual IANA protocol, port and service lookup under Evidence | Context does not classify traffic or change stored records |
@@ -106,4 +108,5 @@ benchmarks keep their own revisions. This Wiki is generated from `docs/wiki/`
 after review and merge.
 
 [Local AI](integrations-and-qwen.md) · [Roadmap and limits](roadmap-and-limits.md) ·
+[Completeness estimate](https://github.com/bartytime4life/MEGALODON/blob/main/docs/completeness-vision.md) ·
 [Development](development-and-validation.md) · [Every document](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-map.md)

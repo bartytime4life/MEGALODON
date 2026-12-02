@@ -10,7 +10,8 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
-| Choose the next evidence task | [Guided HUD](dashboard-operations.md#read-the-interface-in-evidence-order) | [Findings](findings-review.md), connection context or [Reports](efficient-recording-reports.md) |
+| See what works, what does not and how complete it is | [December 2 status](current-state.md#december-2-status-and-evidence) | [Completeness estimate](completeness-vision.md) |
+| Choose the next evidence task | [Defense overview and guided HUD](hud-workflow.md) | [Findings](findings-review.md), connection context or [Reports](efficient-recording-reports.md) |
 | Manage background startup | [Installed service and login startup](local-pc-setup.md#optional-start-the-installed-hud-at-login) | [Collector scope and saved preferences](background-tools.md) |
 | Open MEGALODON on Linux | [Visual quick start](gui-quick-start.md) | [Install, update, troubleshoot](local-pc-setup.md) |
 | Prepare Suricata offline configuration | [Installing Suricata and configuration script](installing-suricata.md) | [Pinned alert-only producer boundary](../contracts/suricata-eve/v1/producer/README.md) |
@@ -25,7 +26,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Explore useful applications | [Practical walkthroughs](wiki/practical-applications.md) | [Technical deep dive](wiki/technical-deep-dive.md) |
 | Audit configuration or file changes | [Host security](host-security.md) | [Background tools](background-tools.md) |
 | Understand local AI | [Integrations and local AI](wiki/integrations-and-qwen.md) | [Model selection](local-model-selection.md) |
-| Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-1-capability-and-evidence-map) |
+| Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-2-status-and-evidence) |
 | Read the host security report and review a finding | [Host report and guided review](security-report.md) | [Watches and collection gaps](scheduling.md) |
 | Read telemetry history or recover a database | [Recording and reports](efficient-recording-reports.md) | [SQLite recovery contract](sqlite-recovery-contract.md) |
 | Evaluate the engineering | [Case studies](wiki/engineering-case-studies.md) | [Evidence index](wiki/evidence-index.md) |
@@ -63,9 +64,10 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#december-1-capability-and-evidence-map)
-maps each subsystem to its implementation, hosted checks and missing operational
-evidence. [The documentation catalog](documentation-map.md) indexes every
+[Current state and acceptance](current-state.md#december-2-status-and-evidence)
+records what changed, what works and what does not, and maps each subsystem to
+its implementation, hosted checks and missing operational evidence. The
+[completeness estimate](completeness-vision.md) is a judgment built on it. [The documentation catalog](documentation-map.md) indexes every
 tracked Markdown path, including contracts, proposals, templates and historical
 records. The [November 11 refresh](documentation-refresh-2026-11-11.md) and
 [October reconciliation](documentation-refresh-2026-10-22.md) keep their own

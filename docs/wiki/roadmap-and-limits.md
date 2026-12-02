@@ -1,6 +1,6 @@
 # Roadmap and Current Limits
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 ## Implemented source, separate acceptance
 
@@ -65,6 +65,33 @@ applies a kernel filter after startup. Native work still needs the evidence in
 has synthetic mock and traffic evidence plus staged image bytes. Producer
 qualification, isolation, predecessor dispositions and the owner decision
 remain prerequisites for a native passive or alert-only run.
+
+## December 2 status
+
+The [status page](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence) lists
+what merged after December 1 and separates what works from what does not.
+
+- **Works, with evidence.** The suite passes in hosted CI and on the owner's PC.
+  The fixtures-only drill passes there. Its scheduled watches and checks are
+  installed and running, with no restart in the sampled window.
+- **Does not work.** Offline TShark analysis fails against TShark 4.6.4 on
+  Ubuntu 26.04.1. [Details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#tshark-464-on-ubuntu-26041).
+- **Held by design.** Local AI analysis is off in this release; the HUD now
+  says so. Stage 0 acceptance is on hold.
+- **Not shown.** Sensor coverage on the owner's PC, the response engine's
+  network input there, native Zeek, a native lab run, other platforms and a
+  release.
+
+The [completeness estimate](https://github.com/bartytime4life/MEGALODON/blob/main/docs/completeness-vision.md) reads this as roughly
+two thirds built and under one third proven. It is a judgment, not a
+measurement.
+
+| Tracked acceptance record | Gate to satisfy |
+| --- | --- |
+| [#973](https://github.com/bartytime4life/MEGALODON/issues/973) · Open | Verify the finite operator-intent and mock response lifecycle. Synthetic. |
+| [#974](https://github.com/bartytime4life/MEGALODON/issues/974) · Open | Record predecessor dispositions and an exact isolated-VM lab plan. |
+| [#975](https://github.com/bartytime4life/MEGALODON/issues/975) · Open | Accept passive sensing and alert-only operation in the isolated VM lab. |
+| [#976](https://github.com/bartytime4life/MEGALODON/issues/976) · Open | Qualify operator-authorized bounded prevention and rollback in the VM lab. |
 
 ## A useful forward path
 

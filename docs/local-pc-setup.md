@@ -20,8 +20,9 @@ cannot operate this PC. OSSEC and Zabbix are retired from current support.
 The static catalog contains twelve entries including the core, Lynis and AIDE.
 See [current state](current-state.md) for the documentation basis and open gates.
 
-Once the HUD opens, begin with **Your next step**. Its status read and evidence
-links do not start tools. Saved Findings and Reports remain available when
+The HUD opens on **Defense overview**, whose four cards lead to PC protection,
+Live network, Findings and Local AI. Under **Live network**, begin with **Your
+next step**. Its status read and evidence links do not start tools. Saved Findings and Reports remain available when
 capture is stopped. Returned **Sensor observations** open connection context;
 they are separate from the saved Findings queue. See the
 [GUI quick start](gui-quick-start.md) for current navigation and Setup categories.

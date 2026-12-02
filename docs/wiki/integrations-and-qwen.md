@@ -1,6 +1,6 @@
 # Integrations and Local AI
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 > Historical November 11 source orientation: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). Older immutable links below retain their historical source snapshots. Source presence, runtime observations and native producer/model acceptance remain separate; see the [November 11 reading](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation).
 
@@ -33,7 +33,9 @@ response diagnostic can load/test that saved model after deliberate operator
 action; it takes no caller prompt, sends no telemetry and grants no operational
 readiness. Operational generation remains blocked by this release's UNBOUND
 fence for every model family. No model-generated executable path, shell command,
-destination or scan scope is accepted.
+destination or scan scope is accepted. While that fence holds, the HUD's Local
+AI panel shows **General AI analysis is paused** with a link to model setup,
+and **Ask** stays unavailable.
 
 AI is optional for reading facts, coverage and reports. **Setup → Local AI →
 Knowledge and automatic review** holds learning, explanation and reference-update

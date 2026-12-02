@@ -1,6 +1,6 @@
 # Builder Profile
 
-> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
+> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
 
 ## Andy — directing complex work with AI
 
@@ -10,7 +10,7 @@ The useful hiring question is **how the builder directs and evaluates complex wo
 
 The historical November 11 operator reading is merged source `418fa54474f3f77d0758e94aab5735a516d8c43b`,
 November 11, 2026 (America/Chicago). Older pinned examples below keep their
-historical scope; [current state](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation)
+historical scope; [current state](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence)
 separates implemented source, tests and remaining acceptance gates.
 
 ## Capabilities demonstrated by the project

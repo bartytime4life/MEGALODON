@@ -59,15 +59,22 @@ It contains documentation-only addresses.
 
 ## What works today
 
-**Source basis** — [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b), December 1, 2026 (America/Chicago).
+**Source basis** — [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), December 2, 2026 (America/Chicago).
 MEGALODON is a local Linux workspace for bounded network evidence,
-host observations, and separately approved defensive workflows. Recent
-work adds a read-only service-health diagnostic, Linux x86-64 Stage 0
-command confinement, and synthetic evidence for the M06 lab plan.
+host observations, and separately approved defensive workflows. Since
+December 1 the HUD opens on a **Defense overview**, Local AI says plainly
+that general analysis is paused, a system schedule install refuses when root's
+units would run code another account can change, and the self-test drill has a
+fixtures-only profile.
 
-Use the [capability and evidence map](docs/current-state.md#december-1-capability-and-evidence-map)
-to identify what the code implements, the checks that ran and the remaining
-installed-PC, producer, model and lab acceptance requirements.
+Use the [December 2 status](docs/current-state.md#december-2-status-and-evidence)
+to see what merged, which checks ran, and what works and does not. On the
+owner's PC the scheduled protection is installed and running. Offline TShark
+analysis fails there against TShark 4.6.4, Local AI analysis is off in this
+release by design, and the Zeek, Stage 0, lab and release gates are open.
+The [completeness estimate](docs/completeness-vision.md) puts the whole
+ambition at roughly two thirds built and under one third proven. That figure
+is a judgment, not a measurement.
 
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |
@@ -101,7 +108,7 @@ installed-PC, producer, model and lab acceptance requirements.
 | [Credential access watch](docs/credential-watch.md) | `megalodon credentials watch/check/allow` reports programs other than the expected readers opening SSH keys, browser password and cookie stores, cloud and developer tokens, keyrings, wallets and `/etc/shadow`, and info-stealer sweeps across several kinds | Root fanotify supplies process IDs for delivered events; optional exec tracing can identify short-lived readers. Coverage and attribution can be incomplete. Credential contents are excluded |
 | [Tamper detection](docs/tamper-detection.md) | `megalodon tamper baseline/check/accept` reports changes to MEGALODON's code, its scheduled units and its configuration, and stopped, disabled or overdue watches; `megalodon heartbeat send/monitor` posts signed, numbered heartbeats off the machine and reports silence, forgery and replay | A root intruder can change the local baseline; the off-machine record of silence and state changes is what stays |
 | [Host report and guided review](docs/security-report.md) | `megalodon report` reads retained checks, incidents and setup. `megalodon review` shows the supported next steps and can run a fixed choice after confirmation | Coverage can be incomplete or stale. Report generation and operator action have different authority |
-| [Scheduling](docs/scheduling.md) | `megalodon schedule plan/install/remove` runs each host check on a systemd timer and each live watch (listeners, devices, web root, credentials, egress, ransomware and, as root, process ancestry, the command log and container escapes) as an always-running service, with `--alert`, the eBPF traces where they load, and the response engine's pass and, as root, enforcement; nothing is written without `--yes` | Removes only its own units; without systemd, prints crontab lines |
+| [Scheduling](docs/scheduling.md) | `megalodon schedule plan/install/remove` runs each host check on a systemd timer and each live watch (listeners, devices, web root, credentials, egress, ransomware and, as root, process ancestry, the command log and container escapes) as an always-running service, with `--alert`, the eBPF traces where they load, and the response engine's pass and, as root, enforcement; nothing is written without `--yes`, and a system install refuses when root's units would run code another account can change | Removes only its own units; without systemd, prints crontab lines |
 | [Evidence collection](docs/evidence-collection.md) | `megalodon evidence collect` writes a bounded bundle of available process, socket, session and file evidence, with optional program copies. Verification checks bundle contents against the manifest and an independently retained digest when supplied | Host bundles can contain sensitive artifacts. Keep local by default and review any explicitly configured delivery |
 | [Response engine](docs/response-engine.md) | `megalodon respond run/watch/ingest/report` correlates network and host findings into incidents and records, under an owner-written policy, which guarded, reversible actions it would take (block an address, suspend a program, quarantine a file, lock an account) | The engine only records decisions; [enforcement](docs/enforcement.md) carries out those its own policy lists, and is off until you turn it on |
 | [Automated campaigns](docs/automated-campaigns.md) | The response engine raises `AUTOMATED_CAMPAIGN` when one address tries many different kinds of attack within minutes (scans, password guesses, decoys, sweeps, logins), at the pace and breadth of an attack tool or an AI agent; CRITICAL across two sensors or five kinds, with a playbook to collect evidence, block and notify | Measures pace and breadth, not who is typing; one address at a time; a scanner you run yourself counts unless allowlisted |
@@ -109,12 +116,12 @@ installed-PC, producer, model and lab acceptance requirements.
 | [Off-machine alerts](docs/off-machine-alerts.md) | Opt-in forwarding of saved findings to webhooks (JSON, Slack, Discord, ntfy phone push) and RFC 5424 syslog, with `megalodon alerts test` | Best effort: after saving, background-only, rate-limited, secrets in owner-private files; no receipts or lifecycle |
 | [Threat signals](docs/threat-detection.md) | Brute force, internal host sweep, port scans paced too slowly for the core rule, outbound exfiltration volume, C2-style beaconing, decoy port/address tripwires, opt-in DNS domain checks (generated names, tunnel-style subdomain churn, domain watchlist), opt-in TLS JA3/JA4/SNI fingerprinting, opt-in ARP and IPv6 neighbour spoofing, rogue DHCP/DHCPv6 server and rogue IPv6 router detection, opt-in DNS bypass detection (plain DNS, DNS over TLS or HTTPS that skips the local resolvers) and a local IP/CIDR/domain watchlist (with STIX import) beside the core rules | Bounded, uncalibrated review signals; block planning names the remote party and stays plan-only |
 | [Host tripwires](docs/host-tripwires.md) | Canary bait files that report reading, change or deletion; agent lures, notes to AI agents naming an account no one has and a page no page links to, so a login tried as it or a request for the page (`LURE_FOLLOWED`) shows an AI agent at work; plain lures, which state an account and a page of their own as facts, for agents that refuse instructions found in files (`LURE_USED`); auth-log review for brute force, password spraying, success-after-failures, sudo abuse and new privileged accounts; web access-log review for one address asking for many pages that are not there (`WEB_PATH_SCAN`) | Explicit operator commands; logs and file access times have documented blind spots |
-| Visual investigation | Guided HUD next step, direct evidence routes, optional app disclosure; Findings, Sensors, Setup, Reports, Evidence and Help | Sensor alert context is separate from saved Findings; source and time windows limit conclusions |
+| Visual investigation | **Defense overview** with four cards (protect this PC, monitor network, review findings, Local AI), then the guided next step, direct evidence routes and optional app disclosure; Findings, Sensors, Setup, Reports, Evidence and Help | Sensor alert context is separate from saved Findings; source and time windows limit conclusions |
 | History and reporting | Segmented evidence, indexed baseline comparisons, selection-bound visual reports and fixed schedules | Missing intervals remain missing; packet and flow units stay separate; resource averages round at the final display step |
-| Optional sources | TShark, closed Zeek logs, strict Suricata admission and separate background observations | Importer, installed tool and qualified producer are distinct |
+| Optional sources | TShark, closed Zeek logs, strict Suricata admission and separate background observations | Importer, installed tool and qualified producer are distinct. The offline TShark reader does not yet accept TShark 4.6.4's version line ([note](docs/offline-analysis.md#tshark-464-on-ubuntu-26041)) |
 | Host review | Lynis, AIDE, hardening posture, persistence, passive gateway review and own-account program/socket review | Scoped observations; root-only and unobserved activity can be missed |
 | File inspection | Explicit signed-in submission, bounded structural and identification clues, your own YARA rules matched in the sandbox, partial-coverage reports | Optional confined runtime; no launch, unpacking or malware/safety verdict |
-| Local AI preparation | Installed-model selection, explicit file verification, pinned staging and a separate fixed response diagnostic | Operational inference remains **UNBOUND**; maintenance or a diagnostic response does not accept a model |
+| Local AI preparation | Installed-model selection, explicit file verification, pinned staging and a separate fixed response diagnostic. The HUD's Local AI panel shows **General AI analysis is paused** and links to model setup | Operational inference remains **UNBOUND**; maintenance or a diagnostic response does not accept a model |
 | Recovery readiness | AIDE evidence gaps; backup/test receipt hashes checked against separate operator trust | **No host-file restore; `restore_eligible` remains false** |
 | Explicit Linux workflows | Protected configuration, bounded scans, temporary IP containment and [host input protection](docs/host-protection.md) | Host policy automatically drops unsolicited inbound traffic only during an explicitly authorized finite lease; core detector responses remain plans |
 | Security science | Offline worked examples for precision, recall, false alarms and Wilson uncertainty; defensive evidence lessons | Hypothetical counts only; no calibration or detector/action authority |
@@ -130,7 +137,9 @@ explain the newer controls.
 Read [the source-linked capability map](docs/current-state.md) for exact paths,
 check identities and open producer/model/platform gates.
 
-Start in **HUD → Your next step**. It recommends a read-only route from the
+The HUD opens on **Defense overview**. Its cards, **Protect this PC**,
+**Monitor network**, **Review findings** and **Local AI**, open existing views.
+Under **Live network**, **Your next step** recommends a read-only route from the
 current validated snapshot: refresh unavailable observations, review packet
 capture settings, inspect sensor summaries, or explore connection context.
 Saved Findings and Reports remain accessible when capture is stopped. **Refresh
@@ -1686,8 +1695,8 @@ staged design.
 
 ## Development status and remaining evidence
 
-The [current acceptance register](docs/current-state.md#december-1-capability-and-evidence-map)
-records open Zeek, Stage 0 and model-library work, plus the closed Qwen tracking
+The [current status](docs/current-state.md#december-2-status-and-evidence)
+records open Zeek, Stage 0, lab and model-library work, plus the closed Qwen tracking
 issue and the still-UNBOUND runtime. It also separates fixture, native and owner
 acceptance evidence.
 
