@@ -214,9 +214,12 @@ def build_parser() -> argparse.ArgumentParser:
                              help="settings file (default ~/.config/megalodon/settings.toml)")
 
     drill = sub.add_parser(
-        "drill", help="self-test every detection layer end to end in throwaway places (exit 1 if one failed)")
-    drill.add_argument("--alerts", action="store_true",
-                       help="also send one labeled test notice to each configured alert destination")
+        "drill", help="self-test selected detection layers in temporary folders (exit 1 if one failed)")
+    drill_profile = drill.add_mutually_exclusive_group()
+    drill_profile.add_argument("--alerts", action="store_true",
+                               help="also send one labeled test notice to each configured alert destination")
+    drill_profile.add_argument("--fixtures-only", action="store_true",
+                               help="run only the four synthetic fixture checks with no listener, worker or alerts")
     drill.add_argument("--config", type=Path,
                        help="settings file for --alerts (default ~/.config/megalodon/settings.toml)")
 
@@ -1834,7 +1837,7 @@ def _drill(args: argparse.Namespace) -> int:
         except (ValidationError, OSError) as exc:
             print(f"megalodon: {exc}", file=sys.stderr)
             return 2
-    report = drill.run(alert_settings=alert_settings)
+    report = drill.run(alert_settings=alert_settings, fixtures_only=args.fixtures_only)
     for check in report["checks"]:
         missing = f" (missing: {', '.join(check['missing'])})" if check["missing"] and check["status"] == "failed" else ""
         print(f"{check['status'].upper():8} {check['name']:12} {check['detail']}{missing}", file=sys.stderr)
