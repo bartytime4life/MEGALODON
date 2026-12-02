@@ -20,7 +20,7 @@ original source and test scope.
 | Detection and campaign review | Pattern reviews and campaign rules join bounded observed evidence. Campaign attribution distinguishes observed actors and shared infrastructure. Grouped signals support review. [Layered evaluation](layered-evaluation.md) · [campaign rules](automated-campaigns.md) | The 25-case replay reports reviews in 8 of 10 investigation-useful and 4 of 10 ordinary cases, with five indeterminate cases excluded from both denominators. Real-world attribution, false-alert workload and detection accuracy require independent labels and exposure measures. |
 | Sensor imports and companions | Bounded JSONL, TShark and Zeek readers, closed Suricata producer and consumer contracts, plus separately configured local collectors and optional tools. [Offline analysis](offline-analysis.md) · [integrations](integration-hub.md) · [background tools](background-tools.md) | Reader fixtures and declared producer profiles have scoped tests. Native Zeek identity, loaded scripts and writer settings, same-build outputs and provenance remain open. Suricata and TShark deployment evidence has its own lane. [Zeek #445](https://github.com/bartytime4life/MEGALODON/issues/445) |
 | Host checks and reports | Host posture, package and boot integrity, persistence, credentials, listeners, devices, containers, traces, log integrity, auth logs and local review produce scoped records. Native tests for selected logging mechanisms have dated receipts. [Host security](host-security.md) · [report](security-report.md) · [tripwires](host-tripwires.md) | Verify current installed coverage, privileges, journal rotation/vacuum, loss under load and desktop login-manager behavior. Missing sources or unreadable history limit a report's conclusions. |
-| Services and notifications | Read-only service-health tool, generated systemd units, optional alert destinations and explicit delivery workflows. [#967](https://github.com/bartytime4life/MEGALODON/pull/967), [#969](https://github.com/bartytime4life/MEGALODON/pull/969), [#970](https://github.com/bartytime4life/MEGALODON/pull/970) and [#998](https://github.com/bartytime4life/MEGALODON/pull/998) cover launcher and alert-error paths. [Scheduling](scheduling.md) | [#993](https://github.com/bartytime4life/MEGALODON/pull/993) supplies the diagnostic. Live manager counters, native timer clocks, service-account settings and delivery on the installed PC need readback. The diagnostic can omit ransomware alert egress because that watch loads settings implicitly. |
+| Services and notifications | Read-only service-health tool, generated systemd units, optional alert destinations and explicit delivery workflows. [#967](https://github.com/bartytime4life/MEGALODON/pull/967), [#969](https://github.com/bartytime4life/MEGALODON/pull/969), [#970](https://github.com/bartytime4life/MEGALODON/pull/970) and [#998](https://github.com/bartytime4life/MEGALODON/pull/998) cover launcher and alert-error paths. [Scheduling](scheduling.md) | [#993](https://github.com/bartytime4life/MEGALODON/pull/993) supplies the diagnostic. Live manager counters, native timer clocks, service-account settings and delivery on the installed PC need readback. The ransomware alert classification gap at this pin was resolved in the [follow-up](#december-1-follow-up-on-main). |
 | Effects and rollback | The network metadata planner records plans. Separate Linux host-input protection and operator controls use bounded approvals. Opt-in host enforcement uses its own policy and recovery ledger. [Host protection](host-protection.md) · [response](response-engine.md) · [recovery](enforcement-recovery-acceptance.md) | Isolated packet tests cover finite cases. Installed policy interaction, service identity, long-running fault recovery and native rollback need their own evidence. M06 prevention has a separate gate. |
 | Evidence and incident exchange | Explicit file review, evidence bundles and verification, fleet/timeline and separately configured shipping. Entity lookup matches the relevant action kind. [File inspection](file-inspection.md) · [collection](evidence-collection.md) · [shipping](evidence-shipping.md) · [#991](https://github.com/bartytime4life/MEGALODON/pull/991) | Verify custody, privacy, load and delivery failure handling before operational use. Host bundles may contain local artifacts that fall outside packet metadata. |
 | AI and model staging | Explicit fixed-catalog staging and verification, saved model selection, and a fixed no-telemetry response diagnostic. Canonical operational generation remains `UNBOUND` with owner decision `NOT_RECORDED`. [Binding](../config/model-bindings/qwen.unbound.json) · [runtime boundary](qwen-runtime-unbound.md) | Browserless cancellation checks cover request scoping. Live provider cancel/compute release, reviewed model provenance and loaded identity, signed evaluation and owner acceptance are outstanding. [Staging #732](https://github.com/bartytime4life/MEGALODON/issues/732) · [cancellation evidence](ai-control-plane.md#november-28-browserless-cancellation-simulation) |
@@ -68,6 +68,30 @@ projection, repository static audit, Python compilation and CLI help passed.
 The M06 fixture checker verified the retained bytes. The 25-case layered replay
 checked 841 evidence references with zero provenance errors or permutation
 differences. These runs establish the named checks on this tree.
+
+### December 1 follow-up on main
+
+**OBSERVED** at
+[`a9307feb9229449a330d7e3dea83878a9e017043`](https://github.com/bartytime4life/MEGALODON/commit/a9307feb9229449a330d7e3dea83878a9e017043),
+tree `c5a34b6bf24a350257d3c4d99ac5e1260ce05b88`.
+[PR #1001](https://github.com/bartytime4life/MEGALODON/pull/1001) adds
+implicit ransomware alert-transport classification to the diagnostic and
+distinguishes missing optional settings from settings it cannot read or parse.
+The classification comes from diagnostic inputs. Actual delivery and installed
+service-account readability still need workstation evidence.
+[PR #1002](https://github.com/bartytime4life/MEGALODON/pull/1002) replaced
+port-availability-dependent IPv4 exclusion in the rootkit regression with
+deterministic address-family assertions and kept a separate positive IPv6
+listener check.
+
+The merged tree matches PR #1001 head
+`1c03ae94042fe9bd18543be9ac32231e1875dc3a`. Its hosted [source
+suite](https://github.com/bartytime4life/MEGALODON/actions/runs/46786465737/job/143137593201)
+and [packaged suite](https://github.com/bartytime4life/MEGALODON/actions/runs/46786465737/job/143137593323)
+each logged 10,413 passed, 88 skipped and 747 subtests passed. The
+[Stage 0 evidence readback](offline-analysis.md#stage-0-evidence-readback)
+records the distinct scoped denial and package projection results on the merge
+commit.
 
 ## November 28 cancellation simulation
 
