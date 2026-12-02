@@ -108,6 +108,8 @@ def test_max_population_and_zero_rates_are_valid_but_zero_duplicate_is_not(capsy
 
 
 class Hostile:
+    __hash__ = object.__hash__  # identity hash only; never invokes __eq__ below
+
     def __eq__(self, other):
         raise AssertionError("untrusted equality executed")
 
