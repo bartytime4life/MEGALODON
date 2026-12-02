@@ -149,6 +149,18 @@ def _require_enabled(settings: AISettings) -> None:
     _require_binding()
 
 
+# Plain operator wording for the release hold, for places that would otherwise say only "unavailable" or point at
+# Setup, where nothing can lift it. Kept here, not in the hash-pinned fence module.
+RELEASE_HOLD_MESSAGE = ("Local AI is off in this release: no local model has been approved (model binding UNBOUND, "
+                        "OWNER_MODEL_BINDING_NOT_RECORDED). Settings and Setup cannot turn it on; see "
+                        "docs/qwen-runtime-unbound.md.")
+
+
+def release_hold_message() -> str | None:
+    """RELEASE_HOLD_MESSAGE while the fence holds, else None. A wording helper only: it lifts nothing."""
+    return RELEASE_HOLD_MESSAGE if local_model_runtime.binding_failure() is not None else None
+
+
 def _require_binding() -> None:
     failure = local_model_runtime.binding_failure()
     if failure is not None:
