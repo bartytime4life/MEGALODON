@@ -59,7 +59,7 @@ target-version = "py311"
 # original exception is strictly more useful for debugging and costs
 # nothing — see docs/dependency-policy.md.
 #
-# Only these two bugbear rules are selected, not the rest of "B": the
+# Only these three bugbear rules are selected, not the rest of "B": the
 # others surveyed (B023 function-uses-loop-variable, B008
 # function-call-in-default-argument) turned out to be 100% false positives
 # on this codebase's style on inspection, and the remainder are style
@@ -133,7 +133,23 @@ target-version = "py311"
 # precedence makes the parenthesization a structural no-op — and the
 # resulting diff was reviewed site by site to confirm each change really is
 # only the added parentheses and nothing else. See docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021"]
+#
+# B007 (unused-loop-control-variable, from flake8-bugbear): pyflakes' F841
+# only catches an unused plain assignment, not a name bound by a `for` loop's
+# target, so a loop variable that is never read in the body can hide a
+# missed field exactly the way RUF059's unused-unpacked-variable does for
+# plain destructuring — the same gap, for the `for`-loop binding form
+# instead of a bare assignment. Every one of the 16 sites was reviewed by
+# hand: all were genuinely unused (the common "repeat N times" idiom with
+# the loop index never read; a destructured tuple field kept for shape or
+# documentation but not needed by this particular loop body; `os.walk`'s
+# `dirs` entry, unused because nothing here prunes the walk) rather than a
+# bug in disguise, and the fix is the rule's own convention — rename the
+# unused binding with a leading underscore, matching this codebase's
+# existing convention at the one site (`package_ecosystems.py`'s sibling
+# `python` loop) that already did this before the rule was selected — a
+# pure rename with no runtime behavior change. See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules

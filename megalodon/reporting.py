@@ -293,7 +293,7 @@ class ReportService(RetainedEvidenceReader):
             return True
 
         total_rows = max(1, sum(maximum for _, maximum in sources))
-        for index, (entry, maximum) in enumerate(sources):
+        for _index, (entry, maximum) in enumerate(sources):
             try:
                 for records, scanned in self._pages(entry, maximum, start, end):
                     processed += scanned
@@ -435,7 +435,7 @@ class ReportService(RetainedEvidenceReader):
             except (OSError, ValueError, sqlite3.Error):
                 gaps.append('An evidence segment expired or could not be read during report generation.')
         grouped = {}
-        for (source, interface, sensor_name, identity, first_seen, basis), value in flows.items():
+        for (source, interface, sensor_name, _identity, _first_seen, basis), value in flows.items():
             scope=(source,interface,sensor_name,basis)
             if scope not in grouped and len(grouped)>=MAX_KEYS:
                 flow_overflow=True

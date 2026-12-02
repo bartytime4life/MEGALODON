@@ -123,7 +123,7 @@ def test_the_program_filters_syn_sent_and_every_jump_lands_on_an_instruction(ext
     assert insns[-1][0] == 0x95 and insns[-2][0] == 0xB7, 'ends by returning 0'
     exit_at = len(insns) - 2
     jumps = [(i, op, off, imm) for i, (op, _, off, imm) in enumerate(insns) if op in (0x15, 0x55)]
-    for i, op, off, imm in jumps:
+    for i, _op, off, _imm in jumps:
         assert 0 <= i + 1 + off <= exit_at, f'jump at {i} lands outside the program'
     # Leaving SYN_SENT is reported; else entering it; anything else skips straight to the return.
     (i1, _, off1, imm1), (_, op2, off2, imm2) = [(i, op, off, imm) for i, op, off, imm in jumps[:2]]

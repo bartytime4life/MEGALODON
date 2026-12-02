@@ -773,7 +773,7 @@ def test_concurrent_password_checks_share_one_slot_and_preserve_lockout(first_ro
                 assert _host_request(server, (host,))[0] == 401
                 concurrent = [pool.submit(request, route)
                               for route in ("basic", "form", "basic", "form")]
-                for route, result in zip(("basic", "form", "basic", "form"), concurrent, strict=True):
+                for _route, result in zip(("basic", "form", "basic", "form"), concurrent, strict=True):
                     status, body, headers = result.result(timeout=2)
                     # The form route skips the POST maintenance lock, so both
                     # routes reach the shared password slot and get 429.

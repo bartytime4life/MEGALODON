@@ -243,8 +243,8 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
 select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009",
-"RUF021"]` in `pyproject.toml`: pyflakes findings (unused
-imports/variables, redefinitions, shadowed imports) plus two
+"RUF021", "B007"]` in `pyproject.toml`: pyflakes findings (unused
+imports/variables, redefinitions, shadowed imports) plus three
 flake8-bugbear rules and five ruff-specific rules, not pycodestyle/style
 rules, since the existing source uses a deliberately dense,
 semicolon/inline-colon style that style rules would flag wholesale
@@ -362,6 +362,30 @@ showing the original exception alongside the new one is strictly more
 useful for debugging and costs nothing — the opposite judgment from the
 other 13, reached the same way, by reading what the code actually does
 rather than applying one rule to every site.
+
+B007 (`unused-loop-control-variable`, from flake8-bugbear) flags a `for`
+loop's target name that is never read in the loop body. Pyflakes' F841
+(unused local variable) only catches a plain assignment, not a name bound
+this way, so a loop variable that silently goes unused can hide a missed
+field — the same gap RUF059's unused-unpacked-variable closes for ordinary
+tuple destructuring, just for the `for`-loop binding form instead. Every
+one of the 16 sites (7 in `megalodon/`, 9 in `tests/`) was read by hand: all
+were genuinely unused rather than a bug in disguise — the common "repeat N
+times" idiom where the loop index is never read
+(`tests/test_model_lifecycle.py`, `tests/test_reporting.py`,
+`tests/test_threat_detector.py`); a destructured tuple field kept for shape
+or documentation but not needed by this particular loop body
+(`megalodon/reporting.py`'s `identity`/`first_seen`,
+`megalodon/rootkit_check.py`'s `group`, already filtered out of
+relevance by an earlier loop); and `os.walk`'s `dirs` entry in
+`megalodon/persistence_watch.py`, unused because nothing here prunes the
+walk by rewriting it in place. The fix is the rule's own convention —
+rename the unused binding with a leading underscore — which this codebase
+already used at one site before the rule was even selected
+(`megalodon/package_ecosystems.py`'s sibling `python`-project loop uses
+`_account`; the newly selected rule's one remaining unused `account` sits
+two loops above it, in the otherwise-identical `requirements` loop). A pure
+rename, no runtime behavior change.
 
 RUF012 (mutable-class-default, ruff-specific) flags a mutable literal
 (`{}`, `[]`, `set()`) assigned directly as a class-body attribute — the
