@@ -468,7 +468,7 @@ def _setuid(root, directories):
     found, walked = {}, 0
     for directory in directories:
         top = _expand(directory, root, '')
-        for folder, dirs, files in os.walk(top, followlinks=False):
+        for folder, _dirs, files in os.walk(top, followlinks=False):
             for name in files:
                 walked += 1
                 if walked > MAX_SETUID_WALK:

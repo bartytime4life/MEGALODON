@@ -361,7 +361,7 @@ def fleet_groups(*, data=DEFAULT_DATA):
     for event in every:
         groups.setdefault(find(node(event)), []).append(event)
     named = {}
-    for root, items in groups.items():
+    for _root, items in groups.items():
         first = min(items, key=lambda e: str(e.get('at') or ''))
         identifier = hashlib.sha256(f"{node(first)[0]}/{node(first)[1]}".encode()).hexdigest()[:12]
         nodes = {node(e) for e in items}

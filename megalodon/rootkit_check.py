@@ -126,7 +126,7 @@ def hidden_processes(*, proc='/proc', max_pid=None, exists=_exists, listed=_list
     # A process started after the first listing is in the second one; a hidden one is in neither.
     second = listed(proc)
     found = []
-    for pid, direct, group in candidates:
+    for pid, direct, _group in candidates:
         if pid in second or not (os.path.isdir(os.path.join(proc, str(pid))) or exists(pid)):
             continue
         how = 'opens directly in /proc' if direct else 'answers a signal probe but has no /proc entry'

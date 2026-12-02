@@ -28,7 +28,7 @@ def jumps_land_inside(insns):
     exit_at = len(insns) - 2
     assert insns[-1][0] == 0x95 and insns[-2][0] == 0xB7 and insns[-2][3] == 0, 'ends by returning 0'
     jumps = [(i, op, off) for i, (op, _, off, _imm) in enumerate(insns) if op in (0x15, 0x55, 0x5D, 0xB5)]
-    for i, op, off in jumps:
+    for i, _op, off in jumps:
         assert 0 < i + 1 + off <= exit_at, f'jump at {i} lands outside the program'
     return jumps, exit_at
 
