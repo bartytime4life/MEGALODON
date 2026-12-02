@@ -16,6 +16,12 @@ its guides. **OBSERVED** means source, GitHub state or a hosted result was read.
 means a named check was run in this pass. A passing check supports only the property and the
 environment it exercised.
 
+The TShark failure below is a result at this pinned baseline. The later
+[PR #1024 correction](offline-analysis.md#tshark-464-on-ubuntu-26041) accepts
+the version line at its own source revision; its real-tool observation and the
+remaining AppArmor read limit are recorded separately. This pointer does not
+change the baseline result or claim that the owner's installation was updated.
+
 ### Merged since the December 1 follow-up
 
 OBSERVED from the source and each pull request. GitHub shows no failed technical check at any of

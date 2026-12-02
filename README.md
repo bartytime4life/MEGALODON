@@ -69,9 +69,11 @@ fixtures-only profile.
 
 Use the [December 2 status](docs/current-state.md#december-2-status-and-evidence)
 to see what merged, which checks ran, and what works and does not. On the
-owner's PC the scheduled protection is installed and running. Offline TShark
-analysis fails there against TShark 4.6.4, Local AI analysis is off in this
-release by design, and the Zeek, Stage 0, lab and release gates are open.
+owner's PC the scheduled protection was installed and running at that readback.
+Offline TShark analysis failed there against TShark 4.6.4 at the pinned source;
+the [version-line correction and separate AppArmor limit](docs/offline-analysis.md#tshark-464-on-ubuntu-26041)
+have distinct evidence. Local AI analysis is off in this release by design,
+and the Zeek, Stage 0, lab and release gates are open.
 The [completeness estimate](docs/completeness-vision.md) puts the whole
 ambition at roughly two thirds built and under one third proven. That figure
 is a judgment, not a measurement.
@@ -118,7 +120,7 @@ is a judgment, not a measurement.
 | [Host tripwires](docs/host-tripwires.md) | Canary bait files that report reading, change or deletion; agent lures, notes to AI agents naming an account no one has and a page no page links to, so a login tried as it or a request for the page (`LURE_FOLLOWED`) shows an AI agent at work; plain lures, which state an account and a page of their own as facts, for agents that refuse instructions found in files (`LURE_USED`); auth-log review for brute force, password spraying, success-after-failures, sudo abuse and new privileged accounts; web access-log review for one address asking for many pages that are not there (`WEB_PATH_SCAN`) | Explicit operator commands; logs and file access times have documented blind spots |
 | Visual investigation | **Defense overview** with four cards (protect this PC, monitor network, review findings, Local AI), then the guided next step, direct evidence routes and optional app disclosure; Findings, Sensors, Setup, Reports, Evidence and Help | Sensor alert context is separate from saved Findings; source and time windows limit conclusions |
 | History and reporting | Segmented evidence, indexed baseline comparisons, selection-bound visual reports and fixed schedules | Missing intervals remain missing; packet and flow units stay separate; resource averages round at the final display step |
-| Optional sources | TShark, closed Zeek logs, strict Suricata admission and separate background observations | Importer, installed tool and qualified producer are distinct. The offline TShark reader does not yet accept TShark 4.6.4's version line ([note](docs/offline-analysis.md#tshark-464-on-ubuntu-26041)) |
+| Optional sources | TShark, closed Zeek logs, strict Suricata admission and separate background observations | Importer, installed tool and qualified producer are distinct. The [TShark note](docs/offline-analysis.md#tshark-464-on-ubuntu-26041) separates the baseline version-line failure, PR #1024's correction and the remaining AppArmor read limit |
 | Host review | Lynis, AIDE, hardening posture, persistence, passive gateway review and own-account program/socket review | Scoped observations; root-only and unobserved activity can be missed |
 | File inspection | Explicit signed-in submission, bounded structural and identification clues, your own YARA rules matched in the sandbox, partial-coverage reports | Optional confined runtime; no launch, unpacking or malware/safety verdict |
 | Local AI preparation | Installed-model selection, explicit file verification, pinned staging and a separate fixed response diagnostic. The HUD's Local AI panel shows **General AI analysis is paused** and links to model setup | Operational inference remains **UNBOUND**; maintenance or a diagnostic response does not accept a model |

@@ -7,6 +7,13 @@
 Source basis: [`main@3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368),
 December 2, 2026 (America/Chicago).
 
+The estimates retain that baseline. [PR #1024](https://github.com/bartytime4life/MEGALODON/pull/1024)
+subsequently addresses its TShark version-line failure; the
+[offline guide](offline-analysis.md#tshark-464-on-ubuntu-26041) distinguishes
+that parser correction from the remaining AppArmor restriction and native
+acceptance. This follow-up does not recalculate the percentages or turn the
+original failure into a passing result.
+
 ## The short answer
 
 | Measured against | Built | Proven |
@@ -78,8 +85,9 @@ still ahead, and each part has its own gate.
 
 **PROPOSED** order, cheapest evidence first. None of it is approved by this page.
 
-1. Make the offline TShark reader accept TShark 4.6.4's version line and document the AppArmor
-   limit, then run the opt-in real-tool lanes on the owner's PC.
+1. Review [PR #1024](https://github.com/bartytime4life/MEGALODON/pull/1024)'s correction for
+   TShark 4.6.4's version line, retain the separate AppArmor limit, then obtain
+   acceptance for the applicable opt-in real-tool lanes on the owner's PC.
 2. Update the owner's installation to current `main` and repeat the read-only diagnostic. Name the
    HUD's findings in the response policy so the shadow pass has no network gap, and read the tamper
    check's findings.

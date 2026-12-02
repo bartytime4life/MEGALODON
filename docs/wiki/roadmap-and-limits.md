@@ -74,8 +74,11 @@ what merged after December 1 and separates what works from what does not.
 - **Works, with evidence.** The suite passes in hosted CI and on the owner's PC.
   The fixtures-only drill passes there. Its scheduled watches and checks are
   installed and running, with no restart in the sampled window.
-- **Does not work.** Offline TShark analysis fails against TShark 4.6.4 on
-  Ubuntu 26.04.1. [Details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#tshark-464-on-ubuntu-26041).
+- **Failed at the pinned baseline.** Offline TShark analysis failed against
+  TShark 4.6.4 on Ubuntu 26.04.1. The
+  [details](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#tshark-464-on-ubuntu-26041)
+  distinguish PR #1024's version-line correction from the remaining AppArmor
+  read limit; they do not establish an installed upgrade or native acceptance.
 - **Held by design.** Local AI analysis is off in this release; the HUD now
   says so. Stage 0 acceptance is on hold.
 - **Not shown.** Sensor coverage on the owner's PC, the response engine's

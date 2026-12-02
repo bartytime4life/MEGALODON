@@ -1,8 +1,9 @@
 # Exact-head evidence and owner lifecycle gate
 
-Status: implemented advisory workflow and evidence contract. The owner status
-is not an enforced, exclusive-writer authorization boundary. No new required
-check or repository setting is enabled by this correction.
+Status at the December 2, 2026 readback: implemented workflow and evidence
+contract, with `owner-lifecycle-gate/exact-head` required by the active main
+ruleset alongside `test`. That required status is not an exclusive-writer
+authorization boundary. No repository setting is changed by this documentation.
 
 ## Evidence manifest
 
@@ -145,6 +146,23 @@ never fresh authorization; recheck live state and use a fresh trusted run.
 
 ### Free-plan protections and the next owner gate
 
+**Current readback, December 2, 2026 (America/Chicago).** Active
+[ruleset `22394782`](https://github.com/bartytime4life/MEGALODON/rules/22394782)
+requires both `test` and `owner-lifecycle-gate/exact-head`, with strict status
+checks and expected GitHub Actions integration `15368`. Its last-update time
+is `2026-12-02T12:48:04.810-06:00`; it has no bypass actors, and the API reports
+`current_user_can_bypass: never`. A pull request without a successful current
+owner status is therefore blocked by the observed ruleset even when its tests
+pass. An authorization posted through a GitHub App remains ineligible under
+the reader above. Updating a PR's head requires a new eligible authorization.
+
+Reproduce the readback with the read-only
+[ruleset API](https://api.github.com/repos/bartytime4life/MEGALODON/rulesets/22394782).
+This records enforcement of the required context; it does not establish an
+isolated publisher, remove the shared Actions identity limitation above, or
+make a green status alone proof of owner authorization. No setting was changed
+for this readback. The older observation below remains evidence of its own date.
+
 OBSERVED on 2026-10-18 at `main@b3b81e10b20d5e1a72fea62a0d0ef7d4dfd17659`:
 this is a public personal repository. Active ruleset `22394782` targets the
 default branch, requires strict `test` from GitHub Actions (integration 15368),
@@ -155,21 +173,22 @@ resolution are off. Ruleset `24377756` adds Copilot review plus deletion and
 non-fast-forward restrictions; it does not establish human owner authorization.
 The classic branch-protection API returned HTTP 403 (`Resource not accessible
 by integration`), so no classic-protection completeness claim is made. Neither
-observed ruleset requires the owner status.
+ruleset required the owner status at that October 18 readback.
 
 GitHub Free supports protected branches and branch rulesets for public
 repositories. Human review/CODEOWNERS requirements and expected-App status
 sources are possible governance choices here, not a reason to buy a plan.
-They have not been changed. Default token permissions or CODEOWNERS files
-alone do not prevent a different same-repository workflow from writing a status.
+This document changes none of those settings. Default token permissions or
+CODEOWNERS files alone do not prevent a different same-repository workflow
+from writing a status.
 
 PROPOSED, separately authorized: establish a dedicated status/check publisher
 identity whose credential and evaluator cannot be reached or replaced by PR
 workflows, then bind the required context to that App and retain the existing
 `test` requirement. A separately operated App is one design to evaluate; its
 credential isolation, free operating arrangement and acceptance are not
-established here. Do not make the current shared-identity advisory status a
-claimed tamper-proof requirement. No App, secret, paid setting, protection,
+established here. Requiring the current shared-identity status does not make
+it tamper-proof. No App, secret, paid setting, protection,
 merge, release or deployment is created by this change.
 
 Primary GitHub references:
@@ -198,11 +217,13 @@ retargeting, and rejected or unconfirmed publication. These tests cannot prove
 GitHub event dispatch, exclusive status identity, or installed-host behavior.
 
 The workflow never checks out or executes pull-request code. Its only write
-permission is `statuses: write`, used for that one advisory status. It does not merge,
+permission is `statuses: write`, used for that one status. It does not merge,
 modify the ruleset, create an independent-human approval floor, or authorize
 release, deployment, installation, model or sensor operation, firewall changes,
 or host control.
 
-The workflow remains advisory. Enforced owner authorization remains BLOCKED on
-an isolated publisher identity, a separate owner protection decision, and
-fresh hosted acceptance of the adopted trusted workflow.
+The observed ruleset now enforces the status requirement. Exclusive-writer
+owner authorization remains unestablished until an isolated publisher identity
+and its protections receive separate owner approval and fresh hosted acceptance.
+Keep that remaining trust boundary distinct from the required check that already
+blocks a merge.

@@ -277,7 +277,7 @@ protected analyst responsibility.
 
 VERIFIED on the owner's PC on December 2, 2026, at
 [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368):
-this adapter does not run there. Two separate causes were seen.
+this adapter did not run there. Two separate causes were seen at that pinned baseline.
 
 - **The version line.** TShark 4.6.4 prints `TShark (Wireshark) 4.6.4.`, with a
   full stop after the version. The adapter accepts a version followed by a space
@@ -292,10 +292,24 @@ this adapter does not run there. Two separate causes were seen.
   capture under the home folder, as in the example above, would be refused
   once the version line is accepted. The same capture under `/tmp` is read.
 
-Neither is fixed at this source, and no issue was filed at readback. The Zeek
-sources parse their logs in Python and start no TShark. Changing the AppArmor
-profile is a host security change for the operator to decide; this guide does
-not recommend one.
+Neither was fixed at that source, and no issue was filed at the original readback.
+
+**Version-line follow-up:** [PR #1024](https://github.com/bartytime4life/MEGALODON/pull/1024),
+at [`c6c2c36`](https://github.com/bartytime4life/MEGALODON/commit/c6c2c36d1af1a4cdcd17eb02765c4e9a137dcc68),
+accepts the three-part version followed by a full stop and whitespace, while
+rejecting fourth version components and malformed suffixes. Its positive and
+negative controls exercise the parser with fake processes. Its author also
+reports one successful header-only real-TShark run from a temporary folder;
+that observation is not a general compatibility or containment receipt.
+The PR changes no AppArmor rule, capture path, descriptor handling or analyzer
+arguments. Capture reads outside permitted folders remain a separate limit.
+Check whether the reviewed correction is present in the checkout and installed
+release before relying on it; this source note does not establish either merge
+or installation state and does not replace the baseline failure above.
+
+The Zeek sources parse their logs in Python and start no TShark. Changing the
+AppArmor profile is a host security change for the operator to decide; this
+guide does not recommend one.
 
 ### `zeek-conn-json-v1` / `zeek-conn-tsv-v1`: flows
 
