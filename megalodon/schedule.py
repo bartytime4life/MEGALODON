@@ -659,6 +659,12 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
         if name not in taken and (any(j.name == name for j in jobs)
                                   or Path(by_name[name].manifest).expanduser().exists()):
             after.append(f'run `{program} {name} accept` so the {name} check records these units')
+    # The watches started above load MEGALODON's own eBPF tracers as they start, after any eBPF baseline, which would
+    # then report them as new on every check: each is keyed by its instructions, so one accept holds across restarts.
+    tracers = [j.name for j in jobs if j.ebpf] if system and not ebpf_missing() else []     # each a watch
+    if tracers and (any(j.name == 'ebpf' for j in jobs) or Path(by_name['ebpf'].manifest).expanduser().exists()):
+        after.append(f'once {", ".join(tracers)} {"has" if len(tracers) == 1 else "have"} started, run `{program} ebpf '
+                     'accept` so the ebpf check records MEGALODON\'s own tracers')
     return dict(schema='megalodon-schedule-v1', action='install', scope='system' if system else 'user',
                 baselines_taken=taken, written=written, retired=retired, enabled=enabled, next=after,
                 ok=not failed, errors=[(r.stderr or '').strip()[:300] for r in failed])

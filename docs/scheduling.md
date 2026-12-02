@@ -55,6 +55,11 @@ only do that in a user namespace of its own, where root is not mapped, so every 
 and enabled, so that these checks do not report them as new, and starts the units only after that, so that no timer
 runs one of these checks before its baseline exists.
 
+As root, the always-running watches load MEGALODON's own eBPF tracers as they start, after the `ebpf` check's
+baseline, which would then report them on every check. Where that baseline exists, or the `ebpf` job is installed with
+them, `install` says to run `ebpf accept` once the watches have started. Each tracer is recorded by its instructions,
+so one accept holds across restarts until an update changes them.
+
 User units run `megalodon` where it is installed and on `PATH`. Otherwise, and always for root's units, they run the
 Python that ran `schedule`, as `python3 -m megalodon` (root's with `-s -P`, below). From a source checkout that is not
 installed, they name the checkout too (`/usr/bin/env PYTHONPATH=/path/to/MEGALODON /usr/bin/python3 -m megalodon …`):
