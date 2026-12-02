@@ -117,6 +117,77 @@ def test_host_response_risk_is_visible_with_disabled_enforcement():
     )
 
 
+def test_ransomware_watch_classifies_implicit_external_alerts():
+    args = list(next(job.command for job in schedule.JOBS if job.name == 'ransomware'))
+    configured = ('TOML parsed', 'configured', 'live blocking not selected', 'off in parsed policy')
+    for job_name in ('ransomware', 'renamed-watch'):
+        assert 'external alert transport configured' in health.plan_risk(
+            job_name, args, configured, True, 'system',
+        )
+    assert 'external alert transport configured' in health.plan_risk(
+        'devices', ['devices', 'watch', '--alert'], configured, True, 'system',
+    )
+    assert 'external alert transport configured' not in health.plan_risk(
+        'ransomware', ['ransomware', 'init'], configured, True, 'system',
+    )
+
+
+def test_ransomware_optional_settings_distinguish_absent_and_unreadable(tmp_path, monkeypatch):
+    context = health.Context('operator', health.UID, tmp_path)
+    watch = ['ransomware', 'watch', '--respond']
+    mode = health.alert_settings_mode('ransomware', watch)
+    absent = health.scope_config(context, watch, tmp_path, True, mode, False)
+    assert absent[:2] == ('optional alert settings absent', 'none configured')
+    assert not any('egress settings unresolved' in risk for risk in health.plan_risk(
+        'ransomware', watch, absent, True, 'user',
+    ))
+    other_account = health.Context('service', health.UID + 1, tmp_path)
+    assert health.scope_config(other_account, watch, tmp_path, True, mode, False)[1] == 'unknown'
+
+    explicit = [*watch, '--config', str(tmp_path / 'explicit-settings.toml')]
+    mode = health.alert_settings_mode('ransomware', explicit)
+    assert health.scope_config(context, explicit, tmp_path, True, mode, False)[:2] == ('missing', 'unknown')
+
+    monkeypatch.setattr(health, 'config', lambda _path: (None, 'permission unavailable'))
+    mode = health.alert_settings_mode('ransomware', watch)
+    refused = health.scope_config(context, watch, tmp_path, True, mode, False)
+    assert refused[:2] == ('permission unavailable', 'unknown')
+    assert 'egress settings unresolved' in health.plan_risk('ransomware', watch, refused, True, 'user')
+
+
+def test_service_report_shows_implicit_external_alerts(tmp_path, monkeypatch, capsys):
+    unit = 'megalodon-ransomware.service'
+    argv = ['/usr/bin/megalodon', 'ransomware', 'watch', '--respond']
+    context = health.Context('operator', 1000, tmp_path)
+    snapshots = {'user': ({unit: []}, {unit}, [unit], False, False, None)}
+    logs = {('user', unit): ([], 'no records')}
+    settings = b'[alerts]\nenabled = true\n[[alerts.destination]]\nname = "review"\nkind = "syslog"\nhost = "hidden.example.invalid"\n'
+
+    def fixture_read(path, *_args):
+        if path == tmp_path / '.config/megalodon/settings.toml':
+            return settings, 'readable'
+        return None, 'missing'
+
+    def unexpected_command(*_args, **_kwargs):
+        raise AssertionError('the diagnostic fixture launched a command')
+
+    monkeypatch.setattr(sys, 'argv', ['service_health', '--scope', 'user', '--sample-seconds', '0'])
+    monkeypatch.setattr(health, 'UID', context.uid)
+    monkeypatch.setattr(health, 'ACCOUNTS', {str(context.uid): context})
+    monkeypatch.setattr(health, 'read_regular', fixture_read)
+    monkeypatch.setattr(health, 'present', lambda _path: 'missing')
+    monkeypatch.setattr(health, 'package', lambda _path: 'fixture package')
+    monkeypatch.setattr(health, 'inspect_scopes', lambda *_args: (snapshots, {'user': {}}, {}, logs, {}))
+    monkeypatch.setattr(health, 'disk_unit', lambda *_args: ({('Service', 'ExecStart'): [' '.join(argv)]}, False, True))
+    monkeypatch.setattr(health, 'command', unexpected_command)
+
+    assert health.main() == 0
+    output = capsys.readouterr().out
+    assert 'Settings: TOML parsed' in output
+    assert 'external alert transport configured' in output
+    assert 'hidden.example.invalid' not in output
+
+
 def test_subprocess_output_and_time_are_bounded(monkeypatch):
     monkeypatch.setattr(health, 'MAX_COMMAND_BYTES', 1024)
     assert health.command([sys.executable, '-I', '-c', 'print(1234)']) == (0, '1234\n')

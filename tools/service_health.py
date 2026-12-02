@@ -622,7 +622,15 @@ def journal(scope, unit, hours):
         'bounded journal evidence' if rows else 'no classified records visible')
 
 
-def scope_config(context, args, cwd, desktop_supported, wants_alert, wants_policy):
+def alert_settings_mode(job, args):
+    if args[:2] == ['ransomware', 'watch']:
+        return 'optional' if option(args, '--config') is None else 'required'
+    if '--alert' in args or job == 'hud':
+        return 'required'
+    return None
+
+
+def scope_config(context, args, cwd, desktop_supported, alert_mode, wants_policy):
     if context is None:
         return ('run account or home unresolved', 'unknown', 'unknown', 'unknown')
     explicit = option(args, '--config')
@@ -634,6 +642,8 @@ def scope_config(context, args, cwd, desktop_supported, wants_alert, wants_polic
     if doc is not None and context.uid != UID:
         status += '; service-account access untested'
     egress, blocking = 'unknown', 'unknown'
+    if alert_mode == 'optional' and status == 'missing' and context.uid == UID:
+        status, egress = 'optional alert settings absent', 'none configured'
     if doc is not None:
         alert, egress = alert_preflight(doc, context, cwd, desktop_supported)
         status += '; ' + alert
@@ -659,7 +669,7 @@ def scope_config(context, args, cwd, desktop_supported, wants_alert, wants_polic
             policy = {True: 'enabled', False: 'off in parsed policy'}.get(value) if type(value) is bool else 'invalid'
         pending = present(context.home / '.local/state/megalodon/enforced.jsonl')
         policy += f'; recovery journal {pending}; outstanding recovery unknown'
-    if not wants_alert and explicit is None:
+    if alert_mode is None and explicit is None:
         status = 'default settings ' + status
     return status, egress, blocking, policy
 
@@ -748,9 +758,9 @@ def plan_risk(job, args, config_result, known, scope):
     risks = []
     if job in EGRESS or args[:2] in (['heartbeat', 'send'], ['timeline', 'push'], ['evidence', 'push']):
         risks.append('external transmission command')
-    if '--alert' in args or job == 'hud':
+    if alert_settings_mode(job, args):
         if egress == 'configured':
-            risks.append('external alert transport enabled')
+            risks.append('external alert transport configured')
         elif egress != 'none configured':
             risks.append('egress settings unresolved')
     if job == 'enforce' or '--respond' in args or args[:2] in (['enforce', 'run'], ['enforce', 'expire']):
@@ -1047,20 +1057,21 @@ def main():
             if custom_env or effective_uncertain:
                 print('    Environment or override review needed before attributing account settings and package.')
                 action['Resolve effective settings and interpreter selection'].add(f'{scope}/{name}')
-            wants_alert = '--alert' in args or job == 'hud'
+            alert_mode = alert_settings_mode(job, args)
             wants_policy = '--respond' in args or job == 'enforce' or args[:1] == ['enforce']
             key = (context, option(args, '--config'), cwd,
-                   desktop, wants_alert, wants_policy,
+                   desktop, alert_mode, wants_policy,
                    option(args, '--policy') if args[:1] == ['enforce'] else None)
             if key not in configs:
-                configs[key] = scope_config(context, args, cwd, desktop, wants_alert, wants_policy)
+                configs[key] = scope_config(context, args, cwd, desktop, alert_mode, wants_policy)
             assessment = configs[key]
-            if wants_alert or wants_policy:
+            if alert_mode or wants_policy:
                 print(f'    Settings: {assessment[0]}')
             status = assessment[0]
             alert_problem = any(word in status for word in ('missing', 'unavailable', 'invalid', 'unsupported',
-                                                               'refused', 'failed', 'unreadable', 'unresolved'))
-            if wants_alert and alert_problem:
+                                                               'refused', 'failed', 'unreadable', 'unresolved',
+                                                               'nonregular', 'oversized'))
+            if alert_mode and alert_problem:
                 action['Review service-account alert settings without copying credentials'].add(f'{scope}/{name}')
             if context and job in BASELINE:
                 baseline = present(context.home / '.config/megalodon' / BASELINE[job])
@@ -1068,7 +1079,7 @@ def main():
                 if baseline != 'present':
                     action['Verify baseline or policy for the actual run account'].add(f'{scope}/{name}')
             risks = plan_risk(job, args, assessment, known, scope)
-            if (effective_uncertain or custom_env) and (wants_alert or wants_policy):
+            if (effective_uncertain or custom_env) and (alert_mode or wants_policy):
                 risks.append('effective configuration unverified')
             if row and row.get('PrivateNetwork') == 'yes':
                 print('    Manager reports PrivateNetwork=yes; other egress paths remain unverified.')
@@ -1077,7 +1088,7 @@ def main():
                 if row.get('ActiveState') in ('active', 'activating') or name in links or state in ACTIVE_LINK:
                     action['Review active or configured Stage 0 conflicts before restoring coverage'].add(
                         f'{scope}/{name}')
-    print('\nScheduled external transport units in inventory: ' +
+    print('\nDedicated external transport jobs in inventory: ' +
           (', '.join(egress_units) if egress_units else 'none found by name in inspected scopes'))
     print('Runtime identities (disk or package declarations, not loaded-byte attestations)')
     for key, label in aliases.items():
