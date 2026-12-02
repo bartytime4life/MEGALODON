@@ -173,6 +173,38 @@ def test_http_support_action_refuses_before_body_or_auth_state(monkeypatch):
     assert sent == [({"state": "denied", "error_code": boundary.DENIAL}, {"status": 403})]
 
 
+@pytest.mark.parametrize("entry", ["do_GET", "do_POST", "_dispatch_POST"])
+@pytest.mark.parametrize("mode", ["stage0", "unavailable"])
+def test_dashboard_http_denies_before_request_access(monkeypatch, entry, mode):
+    if mode == "stage0":
+        boundary.select_stage0()
+    else:
+        monkeypatch.setattr(boundary, "_stage0_selected", None)
+    respond = Mock()
+
+    class UnreadableRequest:
+        _send_json = respond
+
+        def __getattr__(self, name):
+            pytest.fail(f"request state reached: {name}")
+
+    with no_effects(monkeypatch):
+        getattr(dashboard.DashboardHandler, entry)(UnreadableRequest())
+
+    respond.assert_called_once_with({"state": "denied", "error_code": boundary.DENIAL}, status=403)
+
+
+def test_installed_dashboard_health_retains_its_response(monkeypatch):
+    handler = object.__new__(dashboard.DashboardHandler)
+    handler.path = "/healthz"
+    handler._has_expected_host = Mock(return_value=True)
+    handler._send_json = Mock()
+    with no_effects(monkeypatch):
+        handler.do_GET()
+    handler._has_expected_host.assert_called_once_with()
+    handler._send_json.assert_called_once_with({"status": "ready", "package_sha256": dashboard.PACKAGE_DIGEST})
+
+
 def test_support_post_refuses_before_dispatch_preflight(monkeypatch, record_property):
     boundary.select_stage0()
     handler = object.__new__(dashboard.DashboardHandler)
