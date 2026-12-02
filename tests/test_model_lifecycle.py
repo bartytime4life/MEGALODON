@@ -49,7 +49,7 @@ def test_startup_load_lease_renewal_and_reconnect_without_changing_selection():
 def test_backoff_is_bounded_and_manual_retry_resets_it():
     worker,state=fixture_worker()
     state['fail']='MODEL_MISMATCH'
-    for i in range(8):
+    for _i in range(8):
         worker._step()
         delay=worker.snapshot()['retry_in_seconds']
         assert 1<=delay<=120

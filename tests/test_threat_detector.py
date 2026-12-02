@@ -192,7 +192,7 @@ def test_beaconing_detects_regular_connection_starts():
 
 def test_beaconing_rejects_jitter_retransmits_and_internal_peers():
     jittery = ThreatDetector()
-    for i, offset in enumerate([0, 30, 95, 120, 200, 230, 330, 345, 420, 500]):
+    for _i, offset in enumerate([0, 30, 95, 120, 200, 230, 330, 345, 420, 500]):
         assert jittery.analyze(syn(LAN_A, PUBLIC, 443, T0 + timedelta(seconds=offset))) == []
     retry = ThreatDetector()
     for i in range(9):
