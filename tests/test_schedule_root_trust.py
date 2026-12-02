@@ -440,7 +440,7 @@ def test_roots_own_site_packages_are_neither_loaded_nor_judged(tmp_path):
 
 @pytest.mark.parametrize("flags, environment, expected", [
     (("-S",), {}, "-S (the folders site adds cannot be read)"),
-    ((), {"PYTHONHOME": sys.prefix}, f"PYTHONHOME={sys.prefix}"),
+    ((), {"PYTHONHOME": sys.base_prefix}, f"PYTHONHOME={sys.base_prefix}"),
     ((), {"PYTHONPLATLIBDIR": "lib"}, "PYTHONPLATLIBDIR=lib"),
 ])
 def test_a_start_that_would_hide_what_the_unit_loads_is_not_trusted(tmp_path, flags, environment, expected):
@@ -454,3 +454,19 @@ def test_with_p_the_first_path_entry_is_judged_too(tmp_path):
     loose.chmod(0o777)
     report = startup_report(tmp_path, "-P", PYTHONPATH=f"{loose}:{REPO}")
     assert str(loose) in report
+
+
+def test_a_link_another_account_owns_is_not_trusted(tmp_path, mine):
+    """In a sticky folder that account may write, the sticky bit keeps root's entries, not the link's owner out."""
+    if ME != 0:
+        pytest.skip("only root can give a link to another account")
+    tmp_path.chmod(0o755)
+    shared = tmp_path / "bin"
+    shared.mkdir()
+    os.chown(shared, 0, 65534)
+    shared.chmod(0o1770)
+    link = shared / "python3"
+    link.symlink_to(sys.executable)
+    assert sc._foreign(link) is None, "root's own link is judged by where it leads"
+    os.lchown(link, 65534, 65534)
+    assert sc._foreign(link) == link
