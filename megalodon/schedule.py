@@ -274,7 +274,10 @@ def _foreign(path, missing_ok=False):
                 found.append(candidate)
                 return None
             if stat.S_ISLNK(info.st_mode):
-                # A link cannot be changed in place: the folder holding it is judged, then each place it leads.
+                # A link cannot be changed in place: the folder holding it is judged, then each place it leads. Its
+                # owner must be root's even so: in a sticky folder (/tmp), the owner of an entry may still replace it.
+                if info.st_uid not in TRUSTED:
+                    found.append(candidate)
                 hops[0] += 1
                 if hops[0] > LINKS_FOLLOWED:
                     found.append(candidate)

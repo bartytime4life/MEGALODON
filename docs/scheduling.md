@@ -85,11 +85,12 @@ installed only in root's own site-packages is named with `PYTHONPATH` instead. T
 - for an installed package, every file and folder of the `megalodon` package.
 
 A file or folder passes when it belongs to root and only root, or root's group, can write to it, and no POSIX ACL lets
-another account or group write to it. A link is followed hop by hop, and every folder it leads through is judged, as
-is the folder it ends in, also after a `.` or `..`; a linked folder is checked inside as well. A link that leads
-nowhere is judged by the folders that could add what it names. A sticky folder above, like `/tmp`, is allowed when
-root owns it, since others cannot replace root's entries there; its owner could. One that cannot be read does not
-pass. User units run as their user, so they are not checked.
+another account or group write to it. A link must be root's too, since in a sticky folder its owner could replace it;
+it is followed hop by hop, and every folder it leads through is judged, as is the folder it ends in, also after a `.`
+or `..`; a linked folder is checked inside as well. A link that leads nowhere is judged by the folders that could add
+what it names. A sticky folder above, like `/tmp`, is allowed when root owns it, since others cannot replace root's
+entries there; its owner could. One that cannot be read does not pass. User units run as their user, so they are not
+checked.
 
 To run root's units from a copy only root can change:
 
