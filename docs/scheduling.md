@@ -55,14 +55,62 @@ only do that in a user namespace of its own, where root is not mapped, so every 
 and enabled, so that these checks do not report them as new, and starts the units only after that, so that no timer
 runs one of these checks before its baseline exists.
 
-The units run `megalodon` where it is installed and on `PATH`. Otherwise they run the Python that ran `schedule`, as
-`python3 -m megalodon`. From a source checkout that is not installed, they name the checkout too
-(`/usr/bin/env PYTHONPATH=/path/to/MEGALODON /usr/bin/python3 -m megalodon …`): a timer starts in another folder, where
-the checkout could not be imported otherwise. They name it as well where `schedule` found it through a `PYTHONPATH`
-it was given (`sudo /usr/bin/env PYTHONPATH=… /usr/bin/python3 -m megalodon schedule …`), since neither systemd nor
-cron passes that variable on to a timer. Run `schedule` with the Python you want the timers to use, 3.11 or newer
-(`/usr/bin/python3 -m megalodon schedule plan` from the checkout), and keep the checkout where it is. The setup
-steps and the next command that `plan` prints use the same program.
+User units run `megalodon` where it is installed and on `PATH`. Otherwise, and always for root's units, they run the
+Python that ran `schedule`, as `python3 -m megalodon` (root's with `-s -P`, below). From a source checkout that is not
+installed, they name the checkout too (`/usr/bin/env PYTHONPATH=/path/to/MEGALODON /usr/bin/python3 -m megalodon …`):
+a timer starts in another folder, where the checkout could not be imported otherwise. They name it as well where
+`schedule` found it through a `PYTHONPATH` it was given (`sudo /usr/bin/env PYTHONPATH=… /usr/bin/python3 -m megalodon
+schedule …`), since neither systemd nor cron passes that variable on to a timer. Run `schedule` with the Python you
+want the timers to use, 3.11 or newer (`/usr/bin/python3 -m megalodon schedule plan` from the checkout), and keep the
+checkout where it is. The setup steps and the next command that `plan` prints use the same program.
+
+### Root's units run only code root alone can change
+
+A system unit runs its command as root, so whoever can change that code can run anything as root, and can also
+silence the watches. A checkout in a home folder is changeable by its user, and by anything that runs as that user.
+A file added next to the package, such as `sitecustomize.py`, would run as root at the next timer. So, for system
+units, `plan` lists under `untrusted` everything the units would run that an account other than root could change, and
+`install` refuses before it takes a baseline or writes a unit. Nothing is run to find this out. Root's units run the
+Python that ran `schedule`, as `python3 -s -P -m megalodon`, even where a `megalodon` script is on `PATH`: what that
+Python loads can be read here, but what a script's interpreter loads could only be learned by running it. `-s` leaves
+out root's own site-packages and `-P` the folder the unit starts in, so what is read is all it loads. A `megalodon`
+installed only in root's own site-packages is named with `PYTHONPATH` instead. These are checked:
+
+- `env` and the Python, every folder above each, and every folder a link on the way leads through. Any other
+  program, another Python, or other options, is not trusted;
+- everything that Python loads code from: the standard library, site-packages, folders their `.pth` files add, and
+  a virtual environment's `pyvenv.cfg`. A `schedule` started without `site` (`-S`), or with `PYTHONHOME` or
+  `PYTHONPLATLIBDIR` set, would hide some of it, so it is not trusted;
+- the `PYTHONPATH` folder, which is ahead of the standard library, and everything below it;
+- for an installed package, every file and folder of the `megalodon` package.
+
+A file or folder passes when it belongs to root and only root, or root's group, can write to it, and no POSIX ACL lets
+another account or group write to it. A link is followed hop by hop, and every folder it leads through is judged, as
+is the folder it ends in, also after a `.` or `..`; a linked folder is checked inside as well. A link that leads
+nowhere is judged by the folders that could add what it names. A sticky folder above, like `/tmp`, is allowed when
+root owns it, since others cannot replace root's entries there; its owner could. One that cannot be read does not
+pass. User units run as their user, so they are not checked.
+
+To run root's units from a copy only root can change:
+
+```bash
+sudo git clone https://github.com/bartytime4life/MEGALODON.git /opt/megalodon
+```
+
+```bash
+cd /opt/megalodon && sudo /usr/bin/python3 -m megalodon schedule install --system --yes
+```
+
+This rewrites MEGALODON's existing system units to run from `/opt/megalodon`, and restarts its always-running watches.
+Root's settings and baselines stay where they are. To update the copy later, pull it as root and run the same
+`install` again to restart the watches:
+
+```bash
+sudo git -C /opt/megalodon pull --ff-only
+```
+
+Units written before this check keep running as written until `install` is run again. `tools/service_health.py`
+reports any that point to a checkout owned by another account.
 
 ## The jobs
 
