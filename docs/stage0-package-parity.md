@@ -40,7 +40,9 @@ runs under the kernel filter the Stage 0 command installs on itself, and both
 lanes must report it `applied`
 ([kernel confinement](offline-analysis.md#kernel-confinement-of-the-stage-0-command)). Import-time setup, package
 building, temporary venv installation and evidence-output writes are outside
-the invocation guard.
+the invocation guard. The required `applied` result covers the Linux x86-64
+status process. Permitted reads and writes through already-open writable
+descriptors remain outside the scope of this comparison.
 
 The retained `megalodon-stage0-package-projection-parity-v1` receipt records the
 source commit/tree, wheel filename/size/SHA-256, package version and file-map

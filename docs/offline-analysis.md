@@ -669,13 +669,10 @@ caches, is outside it. It does not make descriptors already open read-only: a
 descriptor inherited for writing can still be written. It confines this one
 process, and a plain write to an inherited socket is a write like any other.
 Reading an inherited descriptor still consumes what it reads and moves the offset
-it shares. Reads are not confined at all: the filter cannot judge a path, so any
-file the account may read can be read, another process's memory through
-`/proc/<pid>/mem` included where the account may trace that process. Stage 0
-stops effects, not reading. Page-cache hints and futex wake-ups on a shared mapping are not
-refused; they change no data. It
-does not isolate the host from other processes, and it is not an acceptance of
-Stage 0.
+it shares. Path-based reads retain the calling account's existing access.
+The filter covers the listed operations in this process, including its
+threads. Host-wide isolation, startup effects, and full Stage 0 acceptance
+require separate evidence.
 
 `tests/test_stage0_confinement.py` tries every effect in a child process twice:
 unconfined, to show the probe sees it take effect, and confined, to show the

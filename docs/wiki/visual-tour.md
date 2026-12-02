@@ -1,6 +1,6 @@
 # Visual Tour
 
-> [Current capabilities, checks and remaining acceptance](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-26-source-and-acceptance-map) · November 26, 2026. Pinned examples below keep their original dates.
+> [Current capabilities, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-1-capability-and-evidence-map). December 1, 2026. Pinned examples below retain their original dates.
 
 ## A workspace you can inspect
 

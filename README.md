@@ -59,18 +59,15 @@ It contains documentation-only addresses.
 
 ## What works today
 
-**Source basis** — [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b), November 26, 2026 (America/Chicago).
-MEGALODON brings together a Linux loopback workspace, bounded network
-analysis and separate host checks, watches and response workflows. The recent
-merged work adds coverage-aware host reporting, confirmed guided review,
-bounded watch-history migration, reviewed log and journal verification, and
-scheduler wiring for optional Linux tracing.
+**Source basis** — [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b), December 1, 2026 (America/Chicago).
+MEGALODON is a local Linux workspace for bounded network evidence,
+host observations, and separately approved defensive workflows. Recent
+work adds a read-only service-health diagnostic, Linux x86-64 Stage 0
+command confinement, and synthetic evidence for the M06 lab plan.
 
-[Current capability and acceptance map](docs/current-state.md#november-26-source-and-acceptance-map) ties the claims to
-source, exact check runs and remaining evidence. Linux is the reference.
-Windows and macOS pass narrow synthetic workflow lanes at the identical
-PR #918 tree. Installed-PC operation, native producer and model acceptance,
-and representative detection accuracy have separate evidence requirements.
+Use the [capability and evidence map](docs/current-state.md#december-1-capability-and-evidence-map)
+to identify what the code implements, the checks that ran and the remaining
+installed-PC, producer, model and lab acceptance requirements.
 
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |
@@ -85,7 +82,7 @@ and representative detection accuracy have separate evidence requirements.
 | [Rootkit cross-checks](docs/rootkit-check.md) | `megalodon rootkit check` compares two views of processes, kernel modules, ports, folders and preloaded libraries and reports what one hides from the other | No baseline; a rootkit that hooks every view is not seen |
 | [Device watch](docs/device-watch.md) | `megalodon devices baseline/check/watch/accept` reports new USB keyboards (keystroke injection), network adapters (implants), storage, removable disks and Thunderbolt devices; `watch` hears each device as it is plugged in, and with `--respond` (the scheduled `devices` job) a new USB keyboard or network adapter can be cut off at once and let back with `enforce undo` | Cut off moments after, not before; never the only keyboard; identifiers are what a device claims |
 | [Web-root watch](docs/webroot-watch.md) | `megalodon webroot baseline/check/watch/accept` reports scripts dropped into upload folders, code hidden in images and other served files, new and changed scripts, and known web-shell shapes; `watch` judges each file as it is written and reports a script dropped and soon deleted | Shapes, not proof; `watch` needs Linux inotify |
-| [Egress watch](docs/egress-watch.md) | `megalodon egress learn/check/watch/allow` learns which programs connect out and reports a new program connecting out, a known one using a new port, and any program run from a temporary folder, a deleted file or memory that connects out; `watch` names each destination from DNS answers and TLS server names and reports watchlisted and generated-looking names; as root, containers' connections too, named and learned apart, and connections too short for a scan, heard as they close | Root sees every process and namespace, and reads names; a container's destination is blocked inside that container's own network namespace; connections shorter than a scan are heard as they close, as root, by destination, or with `watch --trace-connects` (eBPF) by their program; encrypted lookups and hellos hide names |
+| [Egress watch](docs/egress-watch.md) | `megalodon egress learn/check/watch/allow` learns which programs connect out and reports a new program connecting out, a known one using a new port, and any program run from a temporary folder, a deleted file or memory that connects out; `watch` names each destination from DNS answers and TLS server names and reports watchlisted and generated-looking names; as root, containers' connections too, named and learned apart, and connections too short for a scan, heard as they close | Process, namespace and name coverage depends on permissions and retained observations; a container's destination is blocked inside that container's own network namespace; connections shorter than a scan are heard as they close, as root, by destination, or with `watch --trace-connects` (eBPF) by their program; encrypted lookups and hellos hide names |
 | [eBPF watch](docs/ebpf-watch.md) | `megalodon ebpf baseline/check/accept` lists loaded eBPF programs through the kernel's bpf() interface and reports new, changed and hidden programs, programs held by dropped tools, new pins and unprivileged eBPF | Root; a rootkit hooking every view is not seen |
 | [Container watch](docs/container-watch.md) | `megalodon containers baseline/check/accept` reports processes that left their container, containers that become privileged or get the runtime socket, host folders, the host's process or network namespace or a dangerous capability, overwritten escape hooks, the runtime API on port 2375, open runtime sockets and new docker or lxd group members; `watch` (eBPF) reports each program started in the host's namespace from a container as it starts | Root; reads /proc, asks the Docker socket only for names; `check` can miss an escape over within a second, `watch` sees programs started |
 | [Hardening drift](docs/hardening-drift.md) | `megalodon hardening baseline/check/accept` reports hardening review checks that get weaker, file capabilities that lead to root (such as `cap_setuid` on a copy of Python), and folders or programs on root's search path that an ordinary account can write to | Reads settings and file attributes; walks local file systems for up to two minutes |
@@ -587,10 +584,10 @@ entry point, not a replacement platform contract.
 | --- | --- | --- |
 | Linux workstation or headless host | Core metadata workflows, optional capture, separate offline analysis, and optional operator-reviewed local containment | Current reference implementation. CI uses Ubuntu 24.04 / Python 3.11; L1 proposes Ubuntu 24.04 x86-64 / Python 3.12. Neither validates every installed tool or host; legacy firewall CLI apply remains unsupported |
 | Other Linux distributions or architectures | Evaluate the same bounded workflows where prerequisites and safety checks hold | Not certified by the Ubuntu CI lane. Validate Python, filesystem/privilege behavior, tool paths, and each selected integration; do not remove guards to make a recipe run |
-| Native Windows 11 x64 | W1: Python 3.13 synthetic sample/JSONL, SQLite, and loopback UI evaluation; separately operated companion tools | **Synthetic evaluation only.** The hosted synthetic-core lane passed at the PR #918 tree. Native capture, offline adapters, firewall, and installation acceptance are outside that lane |
+| Native Windows 11 x64 | W1: Python 3.13 synthetic sample/JSONL, SQLite, and loopback UI evaluation; separately operated companion tools | **Synthetic evaluation only.** The hosted synthetic-core lane passed at the PR #998 tree. Native capture, offline adapters, firewall, and installation acceptance are outside that lane |
 | A separately prepared Linux VM | Linux workflow inside the guest; W2 documents a Windows-host evaluation option | **PROPOSED configuration / guest validation required.** Not native host support, complete host-traffic visibility, or host-firewall authority; other host/guest pairings need their own evidence |
 | WSL2 | Development evaluation under the documented W2 limits | Not the hostile-capture isolation baseline or proof of Windows-host monitoring/enforcement |
-| macOS, BSD, and other native systems | Read the `other` catalog and identify future port/acceptance work | A hosted macOS M1 synthetic sample passed at the PR #918 tree. The catalog adds no general native support or network adapter acceptance for these platforms |
+| macOS, BSD, and other native systems | Read the `other` catalog and identify future port/acceptance work | A hosted macOS M1 synthetic sample passed at the PR #998 tree. The catalog adds no general native support or network adapter acceptance for these platforms |
 | Containers and unattended operation | Installed Linux HUD has a managed per-user service and optional login startup | See [local startup](docs/local-pc-setup.md#optional-start-the-installed-hud-at-login). Container deployment, system-wide unattended services, privilege, mounts, networking and isolation require separate review |
 
 The catalog distinguishes `implemented`, `optional`, `evaluation_only`,
@@ -1689,7 +1686,7 @@ staged design.
 
 ## Development status and remaining evidence
 
-The [current acceptance register](docs/current-state.md#november-26-source-and-acceptance-map)
+The [current acceptance register](docs/current-state.md#december-1-capability-and-evidence-map)
 records open Zeek, Stage 0 and model-library work, plus the closed Qwen tracking
 issue and the still-UNBOUND runtime. It also separates fixture, native and owner
 acceptance evidence.

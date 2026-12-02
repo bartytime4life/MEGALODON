@@ -1,6 +1,6 @@
 # Unified roadmap: repository reconciliation
 
-> **Latest orientation · November 26, 2026.** See the [source and acceptance map](current-state.md#november-26-source-and-acceptance-map), based on [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b). The sections below preserve dated proposal dispositions. Current Zeek selection, closed Qwen tracking, the UNBOUND release fence, and the partial Stage 0 boundary have separate acceptance gates.
+> **Latest orientation · December 1, 2026.** See the [capability and evidence map](current-state.md#december-1-capability-and-evidence-map) at [`main@857bb610`](https://github.com/bartytime4life/MEGALODON/commit/857bb610d0e470c39dad8a13e1634be90e93b32b). The dated sections below preserve prior dispositions. M06 planning, Zeek producer qualification, Stage 0 acceptance and model activation each have separate evidence requirements.
 
 > Historical snapshot: OSSEC and Zabbix references below describe the prior
 > twelve-tool catalog. The later ten-tool catalog excluded both;

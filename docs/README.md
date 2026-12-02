@@ -25,6 +25,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Explore useful applications | [Practical walkthroughs](wiki/practical-applications.md) | [Technical deep dive](wiki/technical-deep-dive.md) |
 | Audit configuration or file changes | [Host security](host-security.md) | [Background tools](background-tools.md) |
 | Understand local AI | [Integrations and local AI](wiki/integrations-and-qwen.md) | [Model selection](local-model-selection.md) |
+| Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-1-capability-and-evidence-map) |
 | Read the host security report and review a finding | [Host report and guided review](security-report.md) | [Watches and collection gaps](scheduling.md) |
 | Read telemetry history or recover a database | [Recording and reports](efficient-recording-reports.md) | [SQLite recovery contract](sqlite-recovery-contract.md) |
 | Evaluate the engineering | [Case studies](wiki/engineering-case-studies.md) | [Evidence index](wiki/evidence-index.md) |
@@ -62,7 +63,7 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#november-26-source-and-acceptance-map)
+[Current state and acceptance](current-state.md#december-1-capability-and-evidence-map)
 maps each subsystem to its implementation, hosted checks and missing operational
 evidence. [The documentation catalog](documentation-map.md) indexes every
 tracked Markdown path, including contracts, proposals, templates and historical
