@@ -261,3 +261,80 @@ def test_shadow_journal_does_not_join_across_invocations_streams_or_missing_line
     assert _shadow_journal(monkeypatch, _shadow_rows(lines[:-1])) == []
     monkeypatch.setattr(health, 'SHADOW_REPORT_LIMIT', 10)
     assert _shadow_journal(monkeypatch, _shadow_rows(lines)) == []
+
+
+def test_root_units_as_schedule_writes_them_are_known_commands():
+    """`schedule` gives root's units `python3 -s -P -m megalodon`: each is read as MEGALODON's own, with its
+    PYTHONPATH, not as a custom command."""
+    import shlex
+    launcher = ['/usr/bin/env', 'PYTHONPATH=/opt/megalodon', '/usr/bin/python3', *schedule.ROOT_FLAGS, '-m', 'megalodon']
+    for job in schedule.JOBS:
+        if not job.root_only and job.name not in {'containers', 'ebpf'}:
+            continue
+        service = next(text for name, text in schedule.units(job, launcher, True).items() if name.endswith('.service'))
+        start = next(line for line in service.splitlines() if line.startswith('ExecStart='))
+        exe, search, args, known = health.launcher(shlex.split(start.removeprefix('ExecStart=')))
+        assert (exe, search, known) == ('/usr/bin/python3', '/opt/megalodon', True), job.name
+        expected = health.expected_command(job.name)
+        assert expected and tuple(args[:len(expected)]) == expected, job.name
+
+
+def test_a_checkout_root_owns_is_read_by_another_account(tmp_path, monkeypatch):
+    """Git refuses a repository another account owns; root's own copy, as root's units now run from, is let through,
+    and only that one."""
+    import os
+    calls = []
+    monkeypatch.setattr(health, 'command', lambda argv, timeout=5: calls.append(argv) or (1, ''))
+    health.git(tmp_path, 'rev-parse', 'HEAD')
+    owned_by_root = os.lstat(tmp_path).st_uid == 0
+    assert any(arg.startswith('safe.directory=') for arg in calls[-1]) is (owned_by_root and os.getuid() != 0)
+    real = os.lstat
+    monkeypatch.setattr(health.os, 'lstat', lambda path, *a, **k: os.stat_result((0o40755, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+                        if str(path) == str(tmp_path) else real(path, *a, **k))
+    monkeypatch.setattr(health.os, 'getuid', lambda: 1000)
+    health.git(tmp_path, 'rev-parse', 'HEAD')
+    assert calls[-1][:5] == ['/usr/bin/git', '--no-optional-locks', '-c', f'safe.directory={tmp_path}', '-C']
+    monkeypatch.setattr(health.os, 'lstat', lambda path, *a, **k: os.stat_result((0o40755, 0, 0, 0, 1001, 0, 0, 0, 0, 0))
+                        if str(path) == str(tmp_path) else real(path, *a, **k))
+    health.git(tmp_path, 'rev-parse', 'HEAD')
+    assert not any(arg.startswith('safe.directory=') for arg in calls[-1]), "another account's is still refused"
+
+
+def test_a_checkout_root_owns_has_its_commit_named_live():
+    """As root's units on a desktop: a checkout root cloned, read by the desktop user."""
+    import os
+    from pathlib import Path
+    import shutil
+    import tempfile
+    if os.getuid() != 0 or not shutil.which('setpriv') or not os.path.exists('/usr/bin/git'):
+        import pytest
+        pytest.skip('needs root, setpriv and git to read root\'s checkout as another account')
+    tmp_path = Path(tempfile.mkdtemp(prefix='megalodon-root-checkout-'))     # one the other account may enter
+    try:
+        _read_roots_checkout_as_another_account(tmp_path)
+    finally:
+        shutil.rmtree(tmp_path)
+
+
+def _read_roots_checkout_as_another_account(tmp_path):
+    import shutil
+    import subprocess
+    tmp_path.chmod(0o755)
+    repo = tmp_path / 'megalodon'
+    (repo / 'megalodon').mkdir(parents=True)
+    (repo / 'megalodon' / '__init__.py').write_text('')
+    (repo / 'pyproject.toml').write_text('')
+    git = ['git', '-c', 'user.email=root@localhost', '-c', 'user.name=root', '-C', str(repo)]
+    for args in (['init', '-q'], ['add', '-A'], ['commit', '-qm', 'placeholder']):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    subprocess.run(['chmod', '-R', 'a+rX', str(tmp_path)], check=True)
+    tool = tmp_path / 'tool'
+    tool.mkdir()
+    shutil.copy(health.__file__, tool / 'service_health.py')
+    tool.chmod(0o755)
+    code = f"import sys; sys.path.insert(0, {str(tool)!r}); import service_health as h; from pathlib import Path; " \
+           f"print(h.checkout(Path({str(repo)!r})))"
+    result = subprocess.run(['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', sys.executable, '-I', '-c',
+                             code], capture_output=True, text=True, timeout=60, env={'HOME': '/tmp', 'PATH': '/usr/bin:/bin'})
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith('checkout ') and 'commit unknown' not in result.stdout, result.stdout

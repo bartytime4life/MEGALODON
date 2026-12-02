@@ -306,7 +306,8 @@ def launcher(argv):
     if not re.fullmatch(r'python(?:3(?:\.\d+)?)?', Path(exe).name):
         return exe, search, [], False
     ignores_pythonpath = False
-    while index < len(argv) and argv[index] in {'-I', '-E', '-B', '-u', '-s', '-S'}:
+    # -s -P: what `schedule` gives root's units, so that they load only what it checked.
+    while index < len(argv) and argv[index] in {'-I', '-E', '-B', '-u', '-s', '-S', '-P'}:
         ignores_pythonpath |= argv[index] in {'-I', '-E'}
         index += 1
     if argv[index:index + 2] != ['-m', 'megalodon']:
@@ -315,7 +316,14 @@ def launcher(argv):
 
 
 def git(root, *args):
-    return command(['/usr/bin/git', '--no-optional-locks', '-C', str(root), *args])
+    # Git refuses a repository another account owns, to keep that account's repository settings from running as
+    # this one. Root's own (root's units run from such a copy) is let through: root could run anything already.
+    try:
+        roots = os.lstat(root).st_uid == 0 and os.getuid() != 0
+    except OSError:
+        roots = False
+    trust = ['-c', f'safe.directory={root}'] if roots else []
+    return command(['/usr/bin/git', '--no-optional-locks', *trust, '-C', str(root), *args])
 
 
 def tracked_code_state(root, commit):
