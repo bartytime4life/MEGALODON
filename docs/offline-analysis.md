@@ -663,6 +663,11 @@ where the kernel refuses the filter it is `failed`. In both cases `scope` stays
 inside another process is fenced but never confined (`not_applied`), so the
 filter cannot reach a process that did not ask for Stage 0.
 
+Overlapping confinement calls share the first completed installation result.
+Status remains available and reports `not_applied` until the result is published.
+Each call receives a separate copy of the result, including the reported list
+of denied operation groups.
+
 The filter starts after trusted imports and the application fence's checks.
 Work done before it, such as interpreter start-up, imports and their bytecode
 caches, is outside it. It does not make descriptors already open read-only: a

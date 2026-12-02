@@ -3,12 +3,14 @@ process, once unconfined (to show the probe sees it happen) and once confined (t
 test process itself is never confined."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import json
 import os
 import re
 import subprocess
 import sys
+from threading import Event
 import warnings
 from pathlib import Path
 
@@ -467,6 +469,52 @@ def test_confine_only_after_stage0_is_selected(fresh):
         boundary.confine(apply=lambda: pytest.fail("applied outside Stage 0"))
     assert boundary.status()["os_confinement"] == {"mechanism": "seccomp", "state": "not_selected"}
     assert boundary.status()["scope"] == "application_entry_fences_not_os_containment"
+
+
+def test_concurrent_confine_calls_share_one_application(fresh):
+    boundary.select_stage0()
+    first_started, release, second_called, duplicate = (Event() for _ in range(4))
+    applied = {"mechanism": "seccomp", "state": "applied", "denies": ["network"]}
+
+    def install():
+        first_started.set()
+        assert release.wait(3), "bounded apply wait expired"
+        return applied
+
+    def install_again():
+        duplicate.set()
+        return {"mechanism": "seccomp", "state": "failed"}
+
+    def confine_again():
+        second_called.set()
+        return boundary.confine(apply=install_again)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(boundary.confine, apply=install)
+        try:
+            assert first_started.wait(2)
+            second = pool.submit(confine_again)
+            assert second_called.wait(2)
+            assert not duplicate.wait(0.2), "a second apply began during the first"
+            assert boundary.status()["os_confinement"] == {"mechanism": "seccomp", "state": "not_applied"}
+        finally:
+            release.set()
+        assert first.result(timeout=2) == second.result(timeout=2) == applied
+    assert not duplicate.is_set()
+    assert boundary.status()["os_confinement"] == applied
+
+
+def test_confinement_report_snapshots_isolate_nested_lists(fresh):
+    boundary.select_stage0()
+    expected = {"mechanism": "seccomp", "state": "applied", "denies": ["network"]}
+    applied = {**expected, "denies": list(expected["denies"])}
+    first = boundary.confine(apply=lambda: applied)
+    reuse = boundary.confine(apply=lambda: pytest.fail("filter applied twice"))
+    report = boundary.status()["os_confinement"]
+
+    for previous in (applied, first, reuse, report):
+        previous["denies"].append("synthetic mutation")
+        assert boundary.status()["os_confinement"] == expected
 
 
 def test_main_in_another_process_is_fenced_never_confined(fresh, capsys):
