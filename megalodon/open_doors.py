@@ -1,0 +1,529 @@
+"""Open doors: network services that let anyone in without a password.
+
+A listener is only as safe as the login in front of it. Some services run any
+code they are given, and are often started with no login at all: a notebook
+server with an empty token, a container engine's API on a TCP port, a program
+started for debugging, a database or a remote desktop with no password. A
+listener baseline records such a door as normal, once it is there.
+`megalodon doors check` asks each one, instead, whether it lets a stranger in:
+
+* ``OPEN_CODE_RUNNER`` (CRITICAL): a Jupyter server, a Docker Engine API, or a
+  Node.js or Chrome debugger that answers without a login, from beyond this
+  machine. Anyone who reaches it runs code as the account it runs as.
+* ``OPEN_DATA_STORE`` (HIGH): a Redis server that answers without a password.
+  Its own commands can write files where its account can.
+* ``OPEN_REMOTE_DESKTOP`` (HIGH): a VNC server that offers a session with no
+  password.
+* ``ROOT_CODE_RUNNER_LOCAL`` (HIGH): one of these code runners, run as root
+  and reachable only from this machine, that needs no login: any program of
+  any account here can use it to become root.
+* ``OPEN_MODEL_SERVER`` (MEDIUM): an Ollama server reachable from beyond this
+  machine with no login: anyone can use, add or delete its models.
+* ``REMOTE_CONTROL_UNVERIFIED`` (MEDIUM): libvirt's unencrypted remote-control
+  port, whose login this check cannot confirm from its settings.
+
+Each service is recognised by its program, how it was started and its port,
+then asked one harmless question over this machine's own connection: the list
+of notebook kernels, the engine's version, the debugger's version, a Redis
+PING, the start of a VNC handshake. Nothing is changed, logged into or run:
+a door that asks for a login is closed, and is not reported. Answers are not
+kept, only whether the door was open. Command lines are read to recognise a
+service, and are never stored or printed.
+
+`megalodon doors allow SERVICE:PORT` records a door you keep open on purpose;
+it is then listed under ``allowed``, not as a finding.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import http.client
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import socket
+import stat
+import tempfile
+
+SCHEMA = 'megalodon-doors-report-v1'
+ALLOW_SCHEMA = 'megalodon-doors-allowed-v1'
+DEFAULT_ALLOWED = '~/.config/megalodon/doors.json'
+MAX_PROCESSES = 65536
+MAX_FD_LINKS = 1_000_000
+MAX_ARGS = 64
+MAX_ARG_BYTES = 4096
+MAX_PROBES = 64
+MAX_ANSWER_BYTES = 64 * 1024
+MAX_ALLOWED = 256
+TIMEOUT = 3.0
+RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
+
+RULES = {
+    'OPEN_CODE_RUNNER': ('CRITICAL', ['T1190', 'T1059'],
+                         'A service reachable from the network runs code for anyone who reaches it, with no '
+                         'password: a door straight in.'),
+    'OPEN_DATA_STORE': ('HIGH', ['T1190'], 'A database reachable from the network answers without a password; its '
+                                           'own commands can read everything in it and write files.'),
+    'OPEN_REMOTE_DESKTOP': ('HIGH', ['T1021.005'], 'A remote desktop reachable from the network offers a session '
+                                                   'with no password.'),
+    'ROOT_CODE_RUNNER_LOCAL': ('HIGH', ['T1068'], 'A service running as root runs code for any program on this '
+                                                  'machine, with no password: any account can become root through '
+                                                  'it.'),
+    'OPEN_MODEL_SERVER': ('MEDIUM', ['T1190'], 'An AI model server reachable from the network answers without a '
+                                               'login: anyone can use, add or delete its models.'),
+    'REMOTE_CONTROL_UNVERIFIED': ('MEDIUM', ['T1021'], "A remote-control port is reachable from the network and "
+                                                       "its login could not be confirmed from its settings."),
+}
+
+# Each service: the rule when it is open from the network, the ports it uses by default, and the program names that
+# serve it. A debugger is recognised by how it was started, a notebook server by its command, the rest by name.
+SERVICES = {
+    'jupyter': dict(rule='OPEN_CODE_RUNNER', ports=range(8888, 8900), names=(), runner=True),
+    'docker': dict(rule='OPEN_CODE_RUNNER', ports=(2375,), names=('dockerd', 'podman'), runner=True),
+    'debugger': dict(rule='OPEN_CODE_RUNNER', ports=(9222, 9229), names=(), runner=True),
+    'redis': dict(rule='OPEN_DATA_STORE', ports=(6379,), names=('redis-server', 'valkey-server'), runner=False),
+    'vnc': dict(rule='OPEN_REMOTE_DESKTOP', ports=range(5900, 5911),
+                names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server'),
+                runner=False),
+    'ollama': dict(rule='OPEN_MODEL_SERVER', ports=(11434,), names=('ollama',), runner=False),
+    'libvirt': dict(rule='REMOTE_CONTROL_UNVERIFIED', ports=(16509,), names=('libvirtd', 'virtproxyd'),
+                    runner=False),
+}
+LIBVIRT_SETTINGS = ('etc/libvirt/libvirtd.conf', 'etc/libvirt/virtproxyd.conf')
+_DEBUG_FLAG = re.compile(r'^--(inspect(-brk|-wait)?|remote-debugging-(port|address|pipe))(=|$)')
+_BASE_URL = re.compile(r'^--(?:(?:ServerApp|NotebookApp)\.)?base[_-]url(?:=(.*))?$')
+
+
+class DoorsError(ValueError):
+    pass
+
+
+def _now():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+# ------------------------------------------------------------------ who listens where
+
+def _process(proc):
+    """The parts of one process needed to recognise its service: program, name, account and arguments."""
+    def read(name, limit):
+        with open(proc / name, 'rb') as stream:
+            return stream.read(limit)
+    try:
+        program = os.readlink(proc / 'exe').removesuffix(' (deleted)')
+    except OSError:
+        program = None
+    try:
+        name = read('comm', 256).decode('utf-8', 'replace').strip()
+    except OSError:
+        name = ''
+    try:
+        args = [a.decode('utf-8', 'replace')[:MAX_ARG_BYTES]
+                for a in read('cmdline', MAX_ARGS * MAX_ARG_BYTES).split(b'\0') if a][:MAX_ARGS]
+    except OSError:
+        args = []
+    try:
+        uid = os.stat(proc).st_uid
+    except OSError:
+        uid = None
+    return dict(pid=int(proc.name), program=program, name=name, args=args, uid=uid)
+
+
+def listeners(root='/'):
+    """This network namespace's TCP listeners: [{port, addresses, scope, processes}], and gaps.
+
+    `scope` is 'loopback' when only this machine can connect, else 'network'.
+    """
+    from .listener_watch import _listening
+    from .process_network import _loopback
+    found, gaps = _listening(root)
+    tcp = {inode: (address, port) for inode, (protocol, address, port) in found.items() if protocol == 'tcp'}
+    holders: dict[int, list[int]] = {}
+    unreadable = links = 0
+    proc = Path(root, 'proc')
+    try:
+        entries = [e for e in os.scandir(proc) if e.name.isdigit()][:MAX_PROCESSES]
+    except OSError:
+        return [], gaps + ['/proc could not be listed']
+    for entry in entries:
+        try:
+            descriptors = os.listdir(Path(entry.path, 'fd'))
+        except OSError:
+            unreadable += 1
+            continue
+        for fd in descriptors:
+            links += 1
+            if links > MAX_FD_LINKS:
+                break
+            try:
+                target = os.readlink(Path(entry.path, 'fd', fd))
+            except OSError:
+                continue
+            if target.startswith('socket:[') and target[8:-1].isdigit() and int(target[8:-1]) in tcp:
+                holders.setdefault(int(target[8:-1]), []).append(int(entry.name))
+    if unreadable and os.geteuid():
+        gaps.append(f'{unreadable} processes of other accounts are not visible; run as root to see every '
+                    "listener's program")
+    if links > MAX_FD_LINKS:
+        gaps.append('too many open files to map every listener to its program')
+    by_port: dict[int, dict] = {}
+    for inode, (address, port) in tcp.items():
+        item = by_port.setdefault(port, dict(port=port, addresses=set(), pids=set()))
+        item['addresses'].add(address)
+        item['pids'].update(holders.get(inode, ()))
+    out = []
+    for port, item in sorted(by_port.items()):
+        processes = []
+        for pid in sorted(item['pids'])[:8]:
+            processes.append(_process(proc / str(pid)))
+        addresses = sorted(item['addresses'], key=lambda a: (a.version, int(a)))
+        scope = 'loopback' if all(_loopback(a) for a in addresses) else 'network'
+        out.append(dict(port=port, addresses=addresses, scope=scope, processes=processes))
+    return out, gaps
+
+
+def _account(uid):
+    if uid is None:
+        return None
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
+def recognise(listener):
+    """[(service, basis)] this listener may be, most likely first. `basis` is 'name' (its program's name), 'started'
+    (how it was started: a notebook server's command, a debugger's flag) or 'port' (its port alone)."""
+    found = []
+    for process in listener['processes']:
+        base = os.path.basename(process['program'] or '')
+        args = process['args']
+        for service, info in SERVICES.items():
+            if base in info['names'] or process['name'] in info['names']:
+                found.append((service, 'name'))
+        if any(re.fullmatch(r'jupyter([-_][a-z]+)?', os.path.basename(a)) for a in args[:3]):
+            found.append(('jupyter', 'started'))
+        if any(_DEBUG_FLAG.match(a) for a in args):
+            found.append(('debugger', 'started'))
+    for service, info in SERVICES.items():
+        if listener['port'] in info['ports']:
+            found.append((service, 'port'))
+    order = dict(name=0, started=1, port=2)
+    out, seen = [], set()
+    for service, basis in sorted(found, key=lambda pair: order[pair[1]]):
+        if service not in seen:
+            seen.add(service)
+            out.append((service, basis))
+    return out
+
+
+def _base_url(listener):
+    """The path a Jupyter server is served under (its base_url), '/' when not given."""
+    for process in listener['processes']:
+        args = process['args']
+        for i, arg in enumerate(args):
+            match = _BASE_URL.match(arg)
+            if match:
+                value = match.group(1) if match.group(1) is not None else (args[i + 1] if i + 1 < len(args)
+                                                                           else '')
+                value = value.strip().strip('/')
+                return f'/{value}/' if value else '/'
+    return '/'
+
+
+def _target(listener):
+    """The address to ask on: this machine's own loopback when the listener takes every address, else its own."""
+    addresses = listener['addresses']
+    for address in addresses:
+        mapped = getattr(address, 'ipv4_mapped', None)
+        if address.is_loopback or (mapped and mapped.is_loopback):
+            return str(mapped or address)
+    for address in addresses:
+        if address.is_unspecified:
+            return '127.0.0.1' if address.version == 4 else '::1'
+    address = addresses[0]
+    mapped = getattr(address, 'ipv4_mapped', None)
+    return str(mapped or address)
+
+
+# ------------------------------------------------------------------ the questions
+
+def _get(host, port, path):
+    """(status, parsed JSON or None) of one GET, or None when nothing answered as HTTP."""
+    connection = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
+    try:
+        connection.request('GET', path, headers={'Host': f'{"[" + host + "]" if ":" in host else host}:{port}',
+                                                 'User-Agent': 'megalodon-doors', 'Accept': 'application/json',
+                                                 'Connection': 'close'})
+        response = connection.getresponse()
+        body = response.read(MAX_ANSWER_BYTES)
+    except (OSError, http.client.HTTPException, ValueError):
+        return None
+    finally:
+        connection.close()
+    try:
+        parsed = json.loads(body.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError):
+        parsed = None
+    return response.status, parsed
+
+
+def _exchange(host, port, send, receive):
+    """Connect, send `send` (or nothing), and return what `receive(stream)` reads; None when nothing answered."""
+    try:
+        with socket.create_connection((host, port), timeout=TIMEOUT) as connection:
+            if send:
+                connection.sendall(send)
+            return receive(connection)
+    except OSError:
+        return None
+
+
+def _read_exactly(connection, size):
+    data = b''
+    while len(data) < size:
+        chunk = connection.recv(size - len(data))
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
+def ask_jupyter(host, port, base='/'):
+    answer = _get(host, port, f'{base}api/kernels')
+    if answer is None:
+        return 'no_answer'
+    status, parsed = answer
+    if status == 200 and isinstance(parsed, list):
+        return 'open'
+    # A redirect to the login page, or a refusal, is a door that asks for a login. Not found is another path.
+    return 'closed' if status in (301, 302, 303, 307, 401, 403) else 'no_answer'
+
+
+def ask_docker(host, port, base='/'):
+    answer = _get(host, port, '/version')
+    if answer is None:
+        return 'no_answer'
+    status, parsed = answer
+    if status == 200 and isinstance(parsed, dict) and 'ApiVersion' in parsed:
+        return 'open'
+    return 'closed' if status in (400, 401, 403) else 'no_answer'
+
+
+def ask_debugger(host, port, base='/'):
+    answer = _get(host, port, '/json/version')
+    if answer is None:
+        return 'no_answer'
+    status, parsed = answer
+    if status == 200 and isinstance(parsed, dict) and ({'Browser', 'V8-Version', 'Protocol-Version'} & set(parsed)):
+        return 'open'
+    return 'closed' if status in (401, 403, 500) else 'no_answer'
+
+
+def ask_ollama(host, port, base='/'):
+    answer = _get(host, port, '/api/tags')
+    if answer is None:
+        return 'no_answer'
+    status, parsed = answer
+    if status == 200 and isinstance(parsed, dict) and 'models' in parsed:
+        return 'open'
+    return 'closed' if status in (401, 403) else 'no_answer'
+
+
+def ask_redis(host, port, base='/'):
+    def receive(connection):
+        line = b''
+        while not line.endswith(b'\n') and len(line) < 512:
+            chunk = connection.recv(512 - len(line))
+            if not chunk:
+                break
+            line += chunk
+        return line
+    line = _exchange(host, port, b'PING\r\n', receive)
+    if not line:
+        return 'no_answer'
+    if line.startswith(b'+PONG'):
+        return 'open'
+    if line.startswith((b'-NOAUTH', b'-DENIED', b'-ERR', b'-WRONGPASS')):
+        return 'closed'
+    return 'no_answer'
+
+
+def ask_vnc(host, port, base='/'):
+    """The RFB handshake up to the server's offer of security types; none is chosen, and nothing is sent after."""
+    def receive(connection):
+        banner = _read_exactly(connection, 12)
+        match = re.fullmatch(rb'RFB (\d{3})\.(\d{3})\n', banner)
+        if not match:
+            return 'no_answer'
+        major, minor = int(match.group(1)), int(match.group(2))
+        if (major, minor) < (3, 7):
+            connection.sendall(b'RFB 003.003\n')
+            offered = _read_exactly(connection, 4)
+            if len(offered) != 4:
+                return 'no_answer'
+            kind = int.from_bytes(offered, 'big')
+            return 'open' if kind == 1 else 'closed'
+        connection.sendall(b'RFB 003.008\n' if (major, minor) >= (3, 8) else b'RFB 003.007\n')
+        count = _read_exactly(connection, 1)
+        if len(count) != 1 or count[0] == 0:
+            return 'closed' if count else 'no_answer'
+        kinds = _read_exactly(connection, count[0])
+        return 'open' if 1 in kinds else 'closed'
+    return _exchange(host, port, None, receive) or 'no_answer'
+
+
+QUESTIONS = dict(jupyter=ask_jupyter, docker=ask_docker, debugger=ask_debugger, ollama=ask_ollama, redis=ask_redis,
+                 vnc=ask_vnc)
+
+
+def libvirt_login(root='/'):
+    """'none' when libvirt's settings take TCP connections with no login, 'set' when they ask for one, or None when
+    no settings file was found to say."""
+    found = False
+    for name in LIBVIRT_SETTINGS:
+        try:
+            text = Path(root, name).read_text('utf-8', 'replace')
+        except OSError:
+            continue
+        found = True
+        for line in text.splitlines():
+            match = re.match(r'\s*auth_tcp\s*=\s*"([^"]*)"', line)
+            if match:
+                return 'none' if match.group(1).strip() == 'none' else 'set'
+    return 'set' if found else None     # libvirt's own default for TCP is a SASL login
+
+
+# ------------------------------------------------------------------ allowed doors
+
+def _allowed_path(path=None):
+    return Path(path or DEFAULT_ALLOWED).expanduser()
+
+
+def allowed(path=None):
+    target = _allowed_path(path)
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        return set()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+        raise DoorsError(f'{target} is not a regular file of allowed doors')
+    if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+        raise DoorsError(f'{target} can be changed by another account: refusing to trust it')
+    try:
+        data = json.loads(target.read_text('utf-8'))
+    except (OSError, ValueError) as exc:
+        raise DoorsError(f'{target} could not be read: {exc}') from exc
+    if not isinstance(data, dict) or data.get('schema') != ALLOW_SCHEMA or not isinstance(data.get('allowed'), list):
+        raise DoorsError(f'{target} is not a list of allowed doors')
+    return {str(k) for k in data['allowed'][:MAX_ALLOWED] if isinstance(k, str)}
+
+
+def _key(service, port):
+    return f'{service}:{port}'
+
+
+def allow(key, path=None):
+    """Record SERVICE:PORT as a door kept open on purpose."""
+    service, _, port = str(key).partition(':')
+    if service not in SERVICES or not port.isdigit() or not 0 < int(port) < 65536:
+        raise DoorsError(f'{key!r} is not SERVICE:PORT; services: {", ".join(SERVICES)}')
+    keys = allowed(path) | {_key(service, int(port))}
+    if len(keys) > MAX_ALLOWED:
+        raise DoorsError(f'more than {MAX_ALLOWED} allowed doors')
+    target = _allowed_path(path)
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    handle, temporary = tempfile.mkstemp(prefix='.doors-', dir=target.parent)
+    try:
+        with os.fdopen(handle, 'w', encoding='utf-8') as stream:
+            json.dump(dict(schema=ALLOW_SCHEMA, allowed=sorted(keys)), stream, indent=2)
+            stream.write('\n')
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, target)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return dict(schema=ALLOW_SCHEMA, action='allow', allowed=sorted(keys), file=str(target))
+
+
+# ------------------------------------------------------------------ the check
+
+def _finding(rule, listener, service, account, program, note=''):
+    severity, techniques, summary = RULES[rule]
+    shown = [f'[{a}]:{listener["port"]}' if a.version == 6 else f'{a}:{listener["port"]}'
+             for a in listener['addresses']][:8]
+    who = f' as {account}' if account else ''
+    reach = 'from this machine only' if listener['scope'] == 'loopback' else 'from the network'
+    detail = (f'{service} on port {listener["port"]} ({", ".join(shown)}), run by {program or "an unseen program"}'
+              f'{who}, is reachable {reach}{note}')
+    return dict(rule_id=rule, severity=severity, techniques=techniques, summary=summary, detail=detail,
+                subject=f'listener:tcp:{listener["port"]}', service=service, port=listener['port'],
+                evidence=dict(program=program, account=account, addresses=shown, scope=listener['scope']))
+
+
+def check(root='/', *, allowed_file=None, questions=None, found=None):
+    """Ask every door this machine's listeners may be whether it lets a stranger in. Nothing is changed.
+
+    `questions` replaces the probes ({service: ask(host, port, base)}), and `found` the listeners, for tests.
+    """
+    questions = dict(QUESTIONS, **(questions or {}))
+    gaps = []
+    try:
+        permitted = allowed(allowed_file)
+    except DoorsError as exc:
+        permitted, gaps = set(), [str(exc)]
+    if found is None:
+        found, more = listeners(root)
+        gaps += more
+    findings, kept_open, closed, asked = [], [], [], 0
+    for index, listener in enumerate(found):
+        candidates = recognise(listener)
+        root_run = any(p['uid'] == 0 for p in listener['processes'])
+        if listener['scope'] == 'loopback':
+            # From this machine only, a door matters when it lets any account act as root: a code runner known by its
+            # program or how it was started (not guessed from its port), run as root.
+            candidates = [(s, b) for s, b in candidates if SERVICES[s]['runner'] and b != 'port' and root_run]
+        process = listener['processes'][0] if listener['processes'] else {}
+        program, account = process.get('program'), _account(process.get('uid'))
+        for service, _ in candidates:
+            key = _key(service, listener['port'])
+            if service == 'libvirt':
+                if listener['scope'] == 'loopback':
+                    continue
+                login = libvirt_login(root)
+                if login == 'set':
+                    closed.append(key)
+                    break
+                rule = 'OPEN_CODE_RUNNER' if login == 'none' else 'REMOTE_CONTROL_UNVERIFIED'
+                note = ('; its settings take connections with no login (auth_tcp = "none")' if login == 'none'
+                        else '; no libvirt settings file says whether it asks for a login')
+            else:
+                if asked >= MAX_PROBES:
+                    break
+                asked += 1
+                answer = questions[service](_target(listener), listener['port'], _base_url(listener))
+                if answer == 'no_answer':
+                    continue
+                if answer != 'open':
+                    closed.append(key)
+                    break
+                rule = 'ROOT_CODE_RUNNER_LOCAL' if listener['scope'] == 'loopback' else SERVICES[service]['rule']
+                note = ', and answered without a login'
+            item = _finding(rule, listener, service, account, program, note)
+            if key in permitted:
+                kept_open.append(dict(key=key, rule_id=item['rule_id'], detail=item['detail']))
+            else:
+                findings.append(item)
+            break
+        if asked >= MAX_PROBES and index < len(found) - 1:
+            gaps.append(f'only the first {MAX_PROBES} services were asked')
+            break
+    findings.sort(key=lambda f: (RANK.index(f['severity']), f['port']))
+    return dict(schema=SCHEMA, action='check', checked_at=_now(), findings=findings, allowed=kept_open,
+                closed=sorted(set(closed)), asked=asked, gaps=gaps,
+                note='Each open door: bind it to 127.0.0.1, give it a password or token, or stop it. '
+                     '`megalodon doors allow SERVICE:PORT` records one you keep open on purpose. Nothing was changed.')

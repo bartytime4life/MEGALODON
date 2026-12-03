@@ -118,6 +118,9 @@ CHECKS = {
                     accept=('secrets', 'accept')),
     'vulns': dict(title='Updates waiting', group='Weak spots',
                   why='Security updates not installed yet, and programs still running code an update replaced.'),
+    'doors': dict(title='Open doors: services with no password', group='Weak spots',
+                  why='Notebook servers, container APIs, debuggers, databases and remote desktops that let anyone '
+                      'in without a login.'),
 }
 GROUPS = ('Break-ins and backdoors', 'Tampering and integrity', 'Weak spots')
 STATUS_WORDS = dict(clean='clear', findings='to review', error='broken', never_run='not run', watching='watching')
@@ -174,7 +177,7 @@ def _meaning(check, rule):
 
 _MODULES = dict(devices='device_watch', webroot='webroot_watch', ebpf='ebpf_watch', containers='container_watch',
                 hardening='hardening_drift', packages='package_sources', secrets='exposed_secrets',
-                vulns='vuln_check', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
+                vulns='vuln_check', doors='open_doors', boot='boot_integrity', rootkit='rootkit_check', logins='login_watch',
                 egress='egress_watch', credentials='credential_watch', tamper='tamper', ancestry='process_ancestry')
 
 
@@ -254,11 +257,17 @@ def _choices(check, finding, rule, where):
     elif check == 'vulns':
         label, fix = VULN_FIXES.get(rule, VULN_FIXES['SECURITY_UPDATES_PENDING'])
         out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
+    elif check == 'doors':
+        label, fix = DOOR_FIXES.get(rule, DOOR_FIXES['OPEN_CODE_RUNNER'])
+        out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
+        door = f"{finding.get('service')}:{finding.get('port')}"
+        out.append(_choice('expected', 'You keep this door open on purpose: allow it', 'megalodon', 'doors', 'allow',
+                           door))
     elif info.get('accept'):
         out.append(_choice('expected', info.get('accept_label', 'It was you: record things as they are now'),
                            'megalodon', *info['accept'],
                            note='This records every current change of this check as expected, not only this one.'))
-    if serious and check not in ('vulns', 'hardening', 'secrets'):
+    if serious and check not in ('vulns', 'doors', 'hardening', 'secrets'):
         out.append(_choice('contain', 'See what the response engine would do', 'megalodon', 'enforce', 'run',
                            '--dry-run',
                            note='Containment (pausing a process, blocking an address) is carried out only for the '
@@ -276,6 +285,21 @@ VULN_FIXES = {
                         'sudo systemctl restart SERVICE   # or restart the program'),
     'KERNEL_FIX_NOT_RUNNING': ('Restart the machine when you can: the fixed kernel is installed', 'sudo reboot'),
     'PACKAGE_LISTS_STALE': ('Refresh the package lists, so new fixes are known', 'sudo apt update   # or: sudo dnf makecache'),
+}
+
+
+DOOR_FIXES = {
+    'OPEN_CODE_RUNNER': ('Close it now: stop the service, then start it again on 127.0.0.1 with a token or password',
+                         'sudo ss -tlnp | grep :PORT   # find it, then: sudo systemctl stop SERVICE (or snap stop)'),
+    'ROOT_CODE_RUNNER_LOCAL': ('Run it as your own account, or give it a token or password',
+                               'sudo systemctl stop SERVICE   # then start it again without root'),
+    'OPEN_DATA_STORE': ('Bind it to 127.0.0.1 and set a password (Redis: bind and requirepass)',
+                        'sudoedit /etc/redis/redis.conf   # bind 127.0.0.1 ::1; requirepass ...'),
+    'OPEN_REMOTE_DESKTOP': ('Set a password on the remote desktop, or stop it', 'vncpasswd   # then restart it'),
+    'OPEN_MODEL_SERVER': ('Bind it to 127.0.0.1 (Ollama: OLLAMA_HOST=127.0.0.1)',
+                          'sudo systemctl edit ollama   # Environment=OLLAMA_HOST=127.0.0.1'),
+    'REMOTE_CONTROL_UNVERIFIED': ('Turn off the unencrypted port, or set auth_tcp = "sasl"',
+                                  'sudo systemctl disable --now libvirtd-tcp.socket'),
 }
 
 

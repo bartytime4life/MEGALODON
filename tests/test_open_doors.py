@@ -1,0 +1,413 @@
+"""`megalodon doors check`: network services that let anyone in with no password (megalodon/open_doors.py)."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import http.server
+import ipaddress
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from megalodon import open_doors
+
+
+# ------------------------------------------------------------------ stand-in services on this machine's own ports
+
+@contextmanager
+def http_service(routes, host="127.0.0.1"):
+    """An HTTP server answering {path: (status, body)}; anything else is 404."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            status, body = routes.get(self.path, (404, {"message": "not here"}))
+            data = json.dumps(body).encode() if not isinstance(body, bytes) else body
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+    server = http.server.ThreadingHTTPServer((host, 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@contextmanager
+def raw_service(answer):
+    """A TCP server that runs `answer(connection)` for each connection."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(4)
+    stop = threading.Event()
+
+    def serve():
+        listener.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                connection, _ = listener.accept()
+            except OSError:
+                continue
+            with connection:
+                connection.settimeout(3)
+                try:
+                    answer(connection)
+                except OSError:
+                    pass
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        yield listener.getsockname()[1]
+    finally:
+        stop.set()
+        thread.join(2)
+        listener.close()
+
+
+def vnc(version, offered):
+    def answer(connection):
+        connection.sendall(version)
+        connection.recv(12)
+        if version < b"RFB 003.007\n":
+            connection.sendall(offered[0].to_bytes(4, "big"))
+        else:
+            connection.sendall(bytes([len(offered)]) + bytes(offered))
+    return answer
+
+
+def redis(reply):
+    def answer(connection):
+        connection.recv(64)
+        connection.sendall(reply)
+    return answer
+
+
+# ------------------------------------------------------------------ each question
+
+def test_a_jupyter_server_that_lists_its_kernels_without_a_token_is_open():
+    with http_service({"/api/kernels": (200, [])}) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "open"
+    with http_service({"/lab/api/kernels": (200, [{"id": "k"}])}) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port, "/lab/") == "open"
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "no_answer", "not found is not a login"
+
+
+def test_a_jupyter_server_that_asks_for_a_token_is_closed():
+    with http_service({"/api/kernels": (403, {"message": "Forbidden"})}) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "closed"
+    with http_service({"/api/kernels": (200, {"not": "a list"})}) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "no_answer", "a 200 that is not a kernel list is not one"
+
+
+def test_a_docker_api_that_gives_its_version_is_open():
+    with http_service({"/version": (200, {"ApiVersion": "1.47", "Version": "27.0"})}) as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "open"
+    with http_service({"/version": (200, {"Version": "1"})}) as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "no_answer"
+    with http_service({"/version": (400, b"Client sent an HTTP request to an HTTPS server.")}) as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "closed"
+
+
+def test_a_debugger_that_gives_its_version_is_open():
+    with http_service({"/json/version": (200, {"Browser": "node.js/v22", "Protocol-Version": "1.1"})}) as port:
+        assert open_doors.ask_debugger("127.0.0.1", port) == "open"
+    with http_service({"/json/version": (200, {"name": "something else"})}) as port:
+        assert open_doors.ask_debugger("127.0.0.1", port) == "no_answer"
+
+
+def test_a_model_server_that_lists_its_models_is_open():
+    with http_service({"/api/tags": (200, {"models": []})}) as port:
+        assert open_doors.ask_ollama("127.0.0.1", port) == "open"
+    with http_service({"/api/tags": (401, {"error": "unauthorized"})}) as port:
+        assert open_doors.ask_ollama("127.0.0.1", port) == "closed"
+
+
+def test_redis_that_answers_ping_is_open_and_one_that_asks_for_a_password_is_closed():
+    with raw_service(redis(b"+PONG\r\n")) as port:
+        assert open_doors.ask_redis("127.0.0.1", port) == "open"
+    with raw_service(redis(b"-NOAUTH Authentication required.\r\n")) as port:
+        assert open_doors.ask_redis("127.0.0.1", port) == "closed"
+    with raw_service(redis(b"SSH-2.0-OpenSSH\r\n")) as port:
+        assert open_doors.ask_redis("127.0.0.1", port) == "no_answer"
+
+
+@pytest.mark.parametrize("version", [b"RFB 003.008\n", b"RFB 003.007\n"])
+def test_vnc_that_offers_no_password_is_open(version):
+    with raw_service(vnc(version, [1, 2])) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "open"
+    with raw_service(vnc(version, [2])) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+def test_old_vnc_that_chooses_no_password_itself_is_open():
+    with raw_service(vnc(b"RFB 003.003\n", [1])) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "open"
+    with raw_service(vnc(b"RFB 003.003\n", [2])) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+def test_nothing_listening_is_no_answer():
+    with socket.socket() as spare:
+        spare.bind(("127.0.0.1", 0))
+        port = spare.getsockname()[1]
+    for ask in open_doors.QUESTIONS.values():
+        assert ask("127.0.0.1", port) == "no_answer"
+
+
+# ------------------------------------------------------------------ recognising a service
+
+def process(program="/usr/bin/python3", name="python3", args=(), uid=1000, pid=10):
+    return dict(pid=pid, program=program, name=name, args=list(args), uid=uid)
+
+
+def listener(port, *processes, scope="network", addresses=("0.0.0.0",)):
+    return dict(port=port, addresses=[ipaddress.ip_address(a) for a in addresses], scope=scope,
+                processes=list(processes))
+
+
+def test_a_notebook_server_is_known_by_its_command_whatever_its_port():
+    jupyter = process(args=["python3", "/snap/toolkit/51/bin/jupyter-lab", "--ip=0.0.0.0"])
+    assert open_doors.recognise(listener(4000, jupyter)) == [("jupyter", "started")]
+    module = process(args=["python3", "-m", "jupyter", "notebook"])
+    assert open_doors.recognise(listener(4000, module)) == [("jupyter", "started")]
+    other = process(args=["python3", "-m", "http.server"])
+    assert open_doors.recognise(listener(4000, other)) == []
+
+
+def test_a_debugger_is_known_by_its_flag_and_a_service_by_its_name_before_its_port():
+    node = process("/usr/bin/node", "node", ["node", "--inspect=0.0.0.0:4321", "app.js"])
+    assert open_doors.recognise(listener(4321, node)) == [("debugger", "started")]
+    redis_server = process("/usr/bin/redis-server", "redis-server", ["redis-server *:6380"])
+    assert open_doors.recognise(listener(6380, redis_server)) == [("redis", "name")]
+    assert open_doors.recognise(listener(5901)) == [("vnc", "port")], "with no visible program, by port alone"
+
+
+def test_the_notebook_path_comes_from_its_base_url():
+    lab = listener(8888, process(args=["jupyter-lab", "--NotebookApp.base_url=jupyter"]))
+    assert open_doors._base_url(lab) == "/jupyter/"
+    lab = listener(8888, process(args=["jupyter-lab", "--ServerApp.base_url", "/a/b/"]))
+    assert open_doors._base_url(lab) == "/a/b/"
+    assert open_doors._base_url(listener(8888, process(args=["jupyter-lab"]))) == "/"
+
+
+def test_the_question_is_asked_on_this_machines_own_address():
+    assert open_doors._target(listener(1, addresses=("0.0.0.0",))) == "127.0.0.1"
+    assert open_doors._target(listener(1, addresses=("::",))) == "::1"
+    assert open_doors._target(listener(1, addresses=("192.168.86.22",))) == "192.168.86.22"
+    assert open_doors._target(listener(1, addresses=("192.168.86.22", "127.0.0.1"))) == "127.0.0.1"
+
+
+# ------------------------------------------------------------------ the check's decisions, from given answers
+
+def answers(**given):
+    asked = []
+
+    def make(service):
+        def ask(host, port, base="/"):
+            asked.append((service, host, port, base))
+            return given.get(service, "no_answer")
+        return ask
+    return {service: make(service) for service in open_doors.QUESTIONS}, asked
+
+
+def test_an_open_notebook_server_run_as_root_for_the_network_is_critical(tmp_path):
+    root_jupyter = process(args=["python3", "/snap/t/51/bin/jupyter-lab", "--NotebookApp.base_url=jupyter"], uid=0)
+    questions, asked = answers(jupyter="open")
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(8888, root_jupyter)])
+    [finding] = result["findings"]
+    assert finding["rule_id"] == "OPEN_CODE_RUNNER" and finding["severity"] == "CRITICAL"
+    assert finding["service"] == "jupyter" and finding["port"] == 8888
+    assert "as root" in finding["detail"] and "from the network" in finding["detail"]
+    assert asked == [("jupyter", "127.0.0.1", 8888, "/jupyter/")]
+    assert "--NotebookApp" not in json.dumps(result), "command lines are never kept"
+
+
+def test_a_door_that_asks_for_a_login_is_closed_and_not_reported(tmp_path):
+    questions, _ = answers(jupyter="closed")
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(8888, process(args=["jupyter-lab"]))])
+    assert result["findings"] == [] and result["closed"] == ["jupyter:8888"]
+
+
+def test_a_port_guess_that_does_not_answer_tries_the_next_and_then_nothing(tmp_path):
+    questions, asked = answers()
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=[listener(8888)])
+    assert result["findings"] == [] and [a[0] for a in asked] == ["jupyter"]
+
+
+def test_from_this_machine_only_a_root_code_runner_is_a_way_to_root(tmp_path):
+    loopback = dict(scope="loopback", addresses=("127.0.0.1",))
+    questions, asked = answers(jupyter="open", docker="open", ollama="open")
+    found = [listener(8888, process(args=["jupyter-lab"], uid=0), **loopback),
+             listener(8889, process(args=["jupyter-lab"], uid=1000), **loopback),     # the user's own: no way up
+             listener(8890, process(uid=0), **loopback),                              # only its port says jupyter
+             listener(11434, process("/usr/bin/ollama", "ollama", uid=0), **loopback)]  # not a code runner
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=found)
+    [finding] = result["findings"]
+    assert finding["rule_id"] == "ROOT_CODE_RUNNER_LOCAL" and finding["port"] == 8888
+    assert "from this machine only" in finding["detail"]
+    assert [a[2] for a in asked] == [8888]
+
+
+def test_each_open_service_gets_its_own_rule(tmp_path):
+    questions, _ = answers(redis="open", vnc="open", ollama="open", docker="open", debugger="open")
+    found = [listener(6379), listener(5900), listener(11434), listener(2375),
+             listener(4321, process("/usr/bin/node", "node", ["node", "--inspect=0.0.0.0:4321"]))]
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=found)
+    rules = {f["service"]: (f["rule_id"], f["severity"]) for f in result["findings"]}
+    assert rules == dict(docker=("OPEN_CODE_RUNNER", "CRITICAL"), debugger=("OPEN_CODE_RUNNER", "CRITICAL"),
+                         redis=("OPEN_DATA_STORE", "HIGH"), vnc=("OPEN_REMOTE_DESKTOP", "HIGH"),
+                         ollama=("OPEN_MODEL_SERVER", "MEDIUM"))
+    assert [f["severity"] for f in result["findings"]] == ["CRITICAL", "CRITICAL", "HIGH", "HIGH", "MEDIUM"]
+
+
+@pytest.mark.parametrize("settings, rule", [
+    (None, "REMOTE_CONTROL_UNVERIFIED"),
+    ('listen_tcp = 1\nauth_tcp = "none"\n', "OPEN_CODE_RUNNER"),
+    ('auth_tcp = "sasl"\n', None),
+    ("# auth_tcp = \"none\"\nlisten_tcp = 1\n", None),           # commented out: libvirt's own default asks for login
+])
+def test_libvirt_is_judged_from_its_settings(tmp_path, settings, rule):
+    if settings is not None:
+        (tmp_path / "etc/libvirt").mkdir(parents=True)
+        (tmp_path / "etc/libvirt/libvirtd.conf").write_text(settings)
+    libvirtd = process("/usr/sbin/libvirtd", "libvirtd", uid=0)
+    questions, asked = answers()
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(16509, libvirtd)])
+    assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+    assert asked == [], "libvirt's binary protocol is never spoken"
+
+
+def test_an_allowed_door_is_listed_but_not_a_finding(tmp_path):
+    allowed = tmp_path / "doors.json"
+    record = open_doors.allow("ollama:11434", allowed)
+    assert record["allowed"] == ["ollama:11434"] and (allowed.stat().st_mode & 0o777) == 0o600
+    questions, _ = answers(ollama="open", redis="open")
+    result = open_doors.check(allowed_file=allowed, questions=questions, found=[listener(11434), listener(6379)])
+    assert [f["service"] for f in result["findings"]] == ["redis"]
+    assert [a["key"] for a in result["allowed"]] == ["ollama:11434"]
+
+
+def test_allow_refuses_what_is_not_a_door_and_a_file_others_can_change(tmp_path):
+    with pytest.raises(open_doors.DoorsError):
+        open_doors.allow("telnet:23", tmp_path / "doors.json")
+    with pytest.raises(open_doors.DoorsError):
+        open_doors.allow("ollama:99999", tmp_path / "doors.json")
+    shared = tmp_path / "shared.json"
+    shared.write_text(json.dumps(dict(schema=open_doors.ALLOW_SCHEMA, allowed=["redis:6379"])))
+    os.chmod(shared, 0o666)
+    questions, _ = answers(redis="open")
+    result = open_doors.check(allowed_file=shared, questions=questions, found=[listener(6379)])
+    assert [f["service"] for f in result["findings"]] == ["redis"], "an untrusted allow file allows nothing"
+    assert any("another account" in gap for gap in result["gaps"])
+
+
+def test_only_so_many_questions_are_asked(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_doors, "MAX_PROBES", 2)
+    questions, asked = answers()
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(6379), listener(6379), listener(6379), listener(6379)])
+    assert len(asked) == 2 and any("first 2" in gap for gap in result["gaps"])
+    # One listener that may be three services is asked no more than the limit either.
+    many = process("/usr/bin/redis-server", "redis-server", ["redis-server", "--inspect=1"])
+    questions, asked = answers()
+    open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=[listener(8888, many)])
+    assert [a[0] for a in asked] == ["redis", "debugger"]
+
+
+# ------------------------------------------------------------------ the machine's own listeners, live
+
+def test_this_machines_listeners_are_found_with_their_programs():
+    with socket.socket() as wide, socket.socket() as near:
+        wide.bind(("0.0.0.0", 0))
+        wide.listen(1)
+        near.bind(("127.0.0.1", 0))
+        near.listen(1)
+        found, _ = open_doors.listeners()
+        by_port = {item["port"]: item for item in found}
+        wide_port, near_port = wide.getsockname()[1], near.getsockname()[1]
+        assert by_port[wide_port]["scope"] == "network" and by_port[near_port]["scope"] == "loopback"
+        mine = [p for p in by_port[wide_port]["processes"] if p["pid"] == os.getpid()]
+        assert mine and mine[0]["program"] == os.path.realpath(sys.executable) and mine[0]["uid"] == os.geteuid()
+
+
+def test_an_open_notebook_server_listening_on_every_address_is_found_live(tmp_path):
+    """A stand-in notebook server, started as one is (a program named jupyter-lab), with no token, on 0.0.0.0."""
+    program = tmp_path / "bin" / "jupyter-lab"
+    program.parent.mkdir()
+    program.write_text(
+        "import http.server, json, sys\n"
+        "class H(http.server.BaseHTTPRequestHandler):\n"
+        "    def do_GET(self):\n"
+        "        body = json.dumps([] if self.path == '/nb/api/kernels' else {}).encode()\n"
+        "        self.send_response(200 if self.path == '/nb/api/kernels' else 404)\n"
+        "        self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)\n"
+        "    def log_message(self, *a): pass\n"
+        "s = http.server.HTTPServer(('0.0.0.0', 0), H)\n"
+        "print(s.server_address[1], flush=True)\n"
+        "s.serve_forever()\n")
+    server = subprocess.Popen([sys.executable, str(program), "--ServerApp.base_url=nb", "--ServerApp.token="],
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        port = int(server.stdout.readline())
+        deadline = time.monotonic() + 10
+        while True:
+            result = open_doors.check(allowed_file=tmp_path / "none.json")
+            mine = [f for f in result["findings"] if f["port"] == port]
+            if mine or time.monotonic() > deadline:
+                break
+            time.sleep(0.2)
+        [finding] = mine
+        assert finding["rule_id"] == "OPEN_CODE_RUNNER" and finding["service"] == "jupyter"
+        assert finding["evidence"]["program"] == os.path.realpath(sys.executable)
+        assert "--ServerApp" not in json.dumps(result) and str(program) not in json.dumps(result)
+    finally:
+        server.terminate()
+        server.wait(10)
+
+
+def run(argv):
+    from megalodon import cli
+    try:
+        cli.entry(argv)
+    except SystemExit as exit_:
+        return exit_.code
+    return None
+
+
+def test_the_command_prints_the_report_and_exits_1_on_findings(monkeypatch, capsys, tmp_path):
+    found = dict(findings=[dict(rule_id="OPEN_CODE_RUNNER", severity="CRITICAL", techniques=["T1190"],
+                                detail="jupyter on port 8888", service="jupyter", port=8888)])
+    monkeypatch.setattr(open_doors, "check", lambda *a, **k: dict(found, gaps=[]))
+    assert run(["doors", "check"]) == 1
+    assert json.loads(capsys.readouterr().out)["findings"][0]["rule_id"] == "OPEN_CODE_RUNNER"
+    monkeypatch.setattr(open_doors, "check", lambda *a, **k: dict(findings=[], gaps=[]))
+    assert run(["doors", "check"]) == 0
+    monkeypatch.setattr(open_doors, "DEFAULT_ALLOWED", str(tmp_path / "doors.json"))
+    assert run(["doors", "allow", "ollama:11434"]) == 0
+    assert json.loads((tmp_path / "doors.json").read_text())["allowed"] == ["ollama:11434"]
+    assert run(["doors", "allow", "nonsense"]) == 2
+
+
+def test_the_report_names_each_rule_and_offers_its_fix():
+    from megalodon import security_report
+    for rule in open_doors.RULES:
+        assert security_report._meaning("doors", rule) == open_doors.RULES[rule][2]
+        assert rule in security_report.DOOR_FIXES
+    finding = dict(rule_id="OPEN_DATA_STORE", severity="HIGH", service="redis", port=6379)
+    choices = security_report._choices("doors", finding, "OPEN_DATA_STORE", None)
+    assert "megalodon doors allow redis:6379" in [c["command"] for c in choices]
+    assert not any("enforce" in json.dumps(c) for c in choices), "an open door is fixed, not contained"

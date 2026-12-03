@@ -696,6 +696,20 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--config", type=Path,
                          help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    doors = sub.add_parser(
+        "doors", help="network services that let anyone in with no password: notebook servers, container APIs, "
+                      "debuggers, databases, remote desktops")
+    doors_sub = doors.add_subparsers(dest="doors_command", required=True)
+    command = doors_sub.add_parser("check", help="ask each recognised service, with one harmless request, whether it "
+                                                 "needs a login (exit 1 on findings)")
+    command.add_argument("--alert", action="store_true",
+                         help="also send findings to the [alerts] destinations in the settings file")
+    command.add_argument("--config", type=Path,
+                         help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
+    command = doors_sub.add_parser("allow", help="record a door you keep open on purpose, as SERVICE:PORT "
+                                                 "(for example ollama:11434)")
+    command.add_argument("door", help="SERVICE:PORT, as `doors check` names it")
+
     enforce = sub.add_parser(
         "enforce", help="carry out the response engine's decisions you allowed, with a way to undo each (off by "
                         "default)")
@@ -2932,6 +2946,41 @@ def _vulns(args: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def _doors(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from . import open_doors
+
+    if args.doors_command == "allow":
+        try:
+            result = open_doors.allow(args.door)
+        except (open_doors.DoorsError, OSError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    try:
+        result = open_doors.check()
+    except OSError as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    _keep(args, result)
+    findings = result["findings"]
+    if args.alert and findings:
+        from .alerts import HostNotice
+        dispatcher = _alert_dispatcher(args)
+        if dispatcher is _ALERTS_UNAVAILABLE:
+            return 2
+        if dispatcher is not None:
+            listed = "; ".join(f["detail"] for f in findings[:5])
+            dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
+                                          f"{len(findings)} open doors: {listed}",
+                                          tuple(sorted({t for f in findings for t in f["techniques"]})),
+                                          "A network service lets anyone in with no password.")])
+    return 1 if findings else 0
+
+
 def _enforce(args: argparse.Namespace) -> int:
     from . import enforcement
     from . import response_engine
@@ -4236,6 +4285,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _enforce(args)
     elif args.command == "vulns":
         code = _vulns(args)
+    elif args.command == "doors":
+        code = _doors(args)
     elif args.command == "heartbeat":
         code = _heartbeat(args)
     elif args.command == "drill":

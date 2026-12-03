@@ -1,0 +1,112 @@
+# Open doors: services that let anyone in with no password
+
+A listener is only as safe as the login in front of it. Some services run any
+code they are given, and they are often started with no login at all:
+* a Jupyter notebook server started with an empty token, for convenience;
+* a container engine's API opened on a TCP port;
+* a program started with its debugger on;
+* a database or remote desktop with no password.
+
+The [listener watch](listener-watch.md) reports a new listener once. After
+that, its baseline treats the door as normal. `megalodon doors check` asks each
+one, every hour, whether it still lets a stranger in.
+
+```bash
+sudo megalodon doors check
+```
+
+It exits 1 on findings and sends them to the
+[off-machine alerts](off-machine-alerts.md) with `--alert`. The
+[scheduler](scheduling.md) runs it hourly.
+
+## What it reports
+
+| Rule | Severity | What it means |
+|---|---|---|
+| `OPEN_CODE_RUNNER` | CRITICAL | A Jupyter server, a Docker Engine API, or a Node.js or Chrome debugger reachable from the network answers without a login. Anyone who reaches it runs code as the account it runs as, root for Docker. A libvirt TCP port whose settings say `auth_tcp = "none"` is reported the same way. |
+| `OPEN_DATA_STORE` | HIGH | A Redis or Valkey server reachable from the network answers without a password. Its own commands read everything in it and can write files where its account can. |
+| `OPEN_REMOTE_DESKTOP` | HIGH | A VNC server reachable from the network offers a session with no password. |
+| `ROOT_CODE_RUNNER_LOCAL` | HIGH | A notebook server, container API or debugger run as root and reachable only from this machine answers without a login. Any program of any account here can use it to become root. |
+| `OPEN_MODEL_SERVER` | MEDIUM | An Ollama server reachable from the network answers without a login. Anyone can use, add or delete its models. |
+| `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | libvirt's unencrypted remote-control port is reachable from the network, and no libvirt settings file says whether it asks for a login. |
+
+"Reachable from the network" means listening on any address other than
+loopback: every address (`0.0.0.0` or `::`), the home network, or a
+container bridge such as `172.17.0.1`. Containers can reach a bridge
+address, so a door there is a way out of a container.
+
+## How it asks
+
+Each listener in this machine's network namespace is recognised by:
+* its program's name (`dockerd`, `redis-server`, `ollama`, `Xvnc`,
+  `libvirtd` ...);
+* how it was started: a program named `jupyter-lab`, `jupyter-notebook` or
+  `jupyter-server` among its first arguments, or a debugger flag
+  (`--inspect`, `--remote-debugging-port`);
+* failing those, its port: 8888-8899, 2375, 9222, 9229, 6379, 5900-5910,
+  11434 or 16509.
+
+Then the check asks one harmless question over this machine's own
+connection. A listener on every address is asked on `127.0.0.1` or `::1`;
+one bound to a single address is asked there.
+
+| Service | The question | Open when |
+|---|---|---|
+| Jupyter | `GET <base_url>api/kernels` | it returns its list of kernels |
+| Docker Engine API | `GET /version` | it returns its API version |
+| Node.js or Chrome debugger | `GET /json/version` | it returns its debugger version |
+| Ollama | `GET /api/tags` | it returns its list of models |
+| Redis, Valkey | `PING` | it answers `+PONG` |
+| VNC | the start of the RFB handshake | it offers security type 1, no password; none is chosen and nothing more is sent |
+| libvirt | not asked: its settings (`/etc/libvirt/libvirtd.conf`, `virtproxyd.conf`) are read for `auth_tcp` | `auth_tcp = "none"` |
+
+A door that refuses, redirects to a login page or asks for a password is
+closed. It's listed under `closed`, not reported. A service that does not
+answer as expected, or answers "not found", is neither: the check tries the
+next candidate, if any. Nothing is changed, logged into or run. The answers
+are not kept; only whether the door was open.
+
+Command lines are read only to recognise a service and find a notebook
+server's `base_url`. They are never stored or printed.
+
+From this machine only, a door matters only when it lets an account act as
+another. So loopback listeners are asked only when the program runs as root
+and is a code runner recognised by name or by how it was started, never by
+port alone.
+
+## A door you keep open on purpose
+
+```bash
+megalodon doors allow ollama:11434
+```
+
+This records `SERVICE:PORT` in `~/.config/megalodon/doors.json` (mode 600).
+Later checks list it under `allowed`, not as a finding. The check refuses an
+allow file that another account could change, and says so in its gaps.
+
+## Closing a door
+
+The [security report](security-report.md) offers each finding's fix. The fix
+depends on the service:
+* **Bind it to `127.0.0.1`:** Ollama with `OLLAMA_HOST=127.0.0.1`, Redis with
+  `bind 127.0.0.1 ::1`.
+* **Give it a login:** a Jupyter token or password, Redis `requirepass`,
+  `vncpasswd`.
+* **Stop it:** for example `sudo snap stop --disable <snap>` or
+  `sudo systemctl disable --now <service>`.
+* **libvirt:** `sudo systemctl disable --now libvirtd-tcp.socket` turns off
+  the unencrypted port.
+
+## Limits
+
+* Only this machine's own network namespace is asked. Ports a container
+  publishes through `docker-proxy` are seen on the host. Listeners that exist
+  only inside a container's namespace are not asked.
+* Without root, other accounts' programs are hidden, so recognition falls
+  back to the port. A notebook server with a `base_url` is then not found at
+  its path; the gaps say so.
+* A service is asked only one question. One that answers it but guards other
+  actions, or that sits behind a proxy that adds a login, may be reported
+  closed or open accordingly.
+* Services outside the list above are not recognised. Their listeners are
+  still reported by the [listener watch](listener-watch.md).
