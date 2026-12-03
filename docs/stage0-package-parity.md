@@ -111,7 +111,9 @@ every testcase identity, pass/skip result and recorded property, including cases
 outside the collector's required subset. Failures, missing cases, differing skip
 reasons, changed properties or stale receipts prevent a success result.
 
-JUnit timing, timestamps and output locations may differ. Their raw input
+JUnit timing, timestamps and absolute output locations may differ. For pytest
+skip locations, only the two verified fixture-root prefixes are removed; the
+relative filename, line number and reason must still match exactly. Raw JUnit
 hashes remain distinct and retained; only the JUnit digest is omitted from the
 otherwise exact v3 receipt-field comparison. The paired
 `megalodon-stage0-fixture-parity-v1` receipt records the selection, counts,

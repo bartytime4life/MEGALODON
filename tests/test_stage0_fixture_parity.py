@@ -5,6 +5,7 @@ from copy import deepcopy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -85,7 +86,8 @@ class Stage0FixtureParityTests(unittest.TestCase):
         return subprocess.check_output(['git', '-c', 'core.hooksPath=/dev/null',
             '-c', 'commit.gpgsign=false', '-c', 'user.name=Fixture',
             '-c', 'user.email=fixture@example.invalid', '-C', str(self.checkout), *arguments],
-            stderr=subprocess.DEVNULL).decode().strip()
+            stderr=subprocess.DEVNULL,
+            env={key: value for key, value in os.environ.items() if not key.startswith('GIT_')}).decode().strip()
 
     def commit_inputs(self):
         self.git('add', '.')
@@ -144,6 +146,24 @@ class Stage0FixtureParityTests(unittest.TestCase):
                 junit.find('testsuite').remove(ordinary)
             self.write_lane(self.installed_output, junit)
             with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.compare()
+
+    def test_verified_fixture_root_difference_preserves_skip_file_line_and_reason(self):
+        source = deepcopy(self.junit)
+        source.find('.//skipped').text = str(self.checkout / parity.MODULES[0]) + ':7: synthetic unavailable case'
+        self.write_lane(self.source_output, source)
+        installed = deepcopy(source)
+        installed.find('.//skipped').text = str(self.bundle / parity.MODULES[0]) + ':7: synthetic unavailable case'
+        self.write_lane(self.installed_output, installed)
+        self.assertEqual(self.compare()['status'], 'scoped_source_installed_equivalence')
+        for suffix in (parity.MODULES[1] + ':7: synthetic unavailable case',
+                       parity.MODULES[0] + ':8: synthetic unavailable case',
+                       parity.MODULES[0] + ':7: another reason',
+                       '../outside.py:7: synthetic unavailable case'):
+            changed = deepcopy(installed)
+            changed.find('.//skipped').text = str(self.bundle) + '/' + suffix
+            self.write_lane(self.installed_output, changed)
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
                 self.compare()
 
     def test_failed_or_duplicate_nonrequired_cases_cannot_compare_as_success(self):

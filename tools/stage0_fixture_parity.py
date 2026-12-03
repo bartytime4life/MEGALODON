@@ -290,7 +290,7 @@ def run_installed(bundle, wheel, output):
     return receipt
 
 
-def outcomes(raw):
+def outcomes(raw, fixture_root=None):
     root = ElementTree.fromstring(raw.decode('utf-8'))
     result = {}
     for case in root.iter('testcase'):
@@ -298,10 +298,18 @@ def outcomes(raw):
         require(all(type(value) is str and value for value in identity) and identity not in result)
         require(case.find('failure') is None and case.find('error') is None)
         skipped = case.find('skipped')
+        skip_text = '' if skipped is None else skipped.text or ''
+        if fixture_root is not None:
+            prefix = str(fixture_root.resolve()) + '/'
+            if skip_text.startswith(prefix):
+                skip_text = skip_text[len(prefix):]
+                location = re.fullmatch(r'([^:\n]+):([1-9][0-9]*): (.*)', skip_text, re.DOTALL)
+                require(location is not None)
+                safe_relative(location[1])
         properties = sorted((p.get('name'), p.get('value')) for p in case.findall('./properties/property'))
         result[identity] = {'outcome': 'passed' if skipped is None else 'skipped',
                             'skip': None if skipped is None else {'attributes': dict(skipped.attrib),
-                                                                 'text': skipped.text or ''},
+                                                                 'text': skip_text},
                             'properties': properties}
     require(bool(result))
     return [dict(classname=identity[0], name=identity[1], **value)
@@ -350,7 +358,7 @@ def compare(checkout, bundle, wheel, source_output, installed_output):
         raw = package.read_bounded(directory / 'stage0-ci-receipt.json', ci.MAX_BYTES)
         require(same(ci._json(raw), receipt))
         hashes[name] = {'receipt': package.digest(raw), 'junit': package.digest(inputs['junit'])}
-        reports[name] = outcomes(inputs['junit'])
+        reports[name] = outcomes(inputs['junit'], checkout if name == 'source' else bundle)
         # JUnit timing, output paths and timestamps differ; the full case outcomes
         # and properties are compared separately, without discarding a case.
         receipt['input_sha256'].pop('junit')
@@ -370,6 +378,7 @@ def compare(checkout, bundle, wheel, source_output, installed_output):
             'comparison': {'fixture_inputs': 'exact_source_bytes',
                            'package_files': 'source_wheel_installed_equal',
                            'all_case_outcomes_and_properties': 'equal',
+                           'skip_locations': 'same_relative_file_line_and_reason',
                            'v3_receipt_fields_except_junit_digest': 'equal'},
             'input_sha256': {'manifest': package.digest(package.read_bounded(bundle / MANIFEST)),
                              'wheel': manifest['wheel_sha256'], **hashes,
