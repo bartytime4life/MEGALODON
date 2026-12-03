@@ -164,11 +164,13 @@ def _values(field: str, modifier: str | None, value: object) -> list[object]:
                 raise SigmaRefused('VALUE_UNSUPPORTED', f'protocol {_shown(item)} is not tcp or udp')
             result.append(item.lower())
         else:
-            value = item.lower().rstrip('.')
-            if not value:
+            value = item.lower()
+            if not value.rstrip('.'):
                 # An empty pattern would match every query name.
                 raise SigmaRefused('VALUE_UNSUPPORTED', f'value {_shown(item)} is empty once its trailing dots are removed')
-            result.append(value)
+            # A trailing dot is the DNS root only where the pattern reaches the end of the name. In a startswith or
+            # contains pattern it is a label boundary ('evil.' must not match 'evilnot.example'), so it stays.
+            result.append(value if modifier in ('startswith', 'contains') else value.rstrip('.'))
     return result
 
 

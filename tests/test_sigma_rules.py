@@ -210,6 +210,17 @@ def test_ipv4_mapped_addresses_match_in_both_forms():
     assert matches(every_ipv6, event('::ffff:198.51.100.9')) and not matches(every_ipv6, event('198.51.100.9'))
 
 
+def test_trailing_dots_keep_label_boundaries_in_prefix_and_substring_patterns():
+    prefix = compile_rule(rule_with("  sel:\n    query|startswith: 'Evil.'\n  condition: sel"))
+    assert prefix['selections']['sel'][0]['values'] == ['evil.']
+    assert matches(prefix, event(query='evil.example')) and not matches(prefix, event(query='evilnot.example'))
+    inner = compile_rule(rule_with("  sel:\n    query|contains: '.evil.'\n  condition: sel"))
+    assert matches(inner, event(query='a.evil.example')) and not matches(inner, event(query='a.evilnot.example'))
+    exact = compile_rule(rule_with("  sel:\n    query: 'evil.example.'\n  condition: sel"))
+    suffix = compile_rule(rule_with("  sel:\n    query|endswith: '.evil.example.'\n  condition: sel"))
+    assert matches(exact, event(query='evil.example')) and matches(suffix, event(query='a.evil.example.'))
+
+
 def test_cli_check_reports_a_malformed_category_without_aborting_the_batch(tmp_path, capsys):
     odd, good = tmp_path/'odd.yml', tmp_path/'good.yml'
     odd.write_bytes(rule_with('  sel:\n    query: a\n  condition: sel', '[dns]'))
