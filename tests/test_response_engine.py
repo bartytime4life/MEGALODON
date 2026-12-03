@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from dataclasses import replace
 import inspect
 import json
 import re
@@ -207,7 +208,8 @@ def test_each_finding_is_decided_once_and_rate_limits_hold(paths):
     assert re_.run(signals=process_signal(), now=NOW + timedelta(hours=25), **paths)["decisions"] == 1, \
         "the same finding a day later is decided again"
     edit_policy(paths, "max_actions_per_hour = 20", "max_actions_per_hour = 3")
-    signals = [s for i in range(3) for s in process_signal(exe=f"/tmp/t{i}", remotes=[f"203.0.114.{20 + i}:1"])]
+    signals = [replace(s, observed_at=re_._iso(NOW + timedelta(days=3))) for i in range(3)
+               for s in process_signal(exe=f"/tmp/t{i}", remotes=[f"203.0.114.{20 + i}:1"])]
     re_.run(signals=signals, now=NOW + timedelta(days=3), **paths)
     statuses = [a["status"] for d in ledger(paths)[-3:] for a in d["actions"]
                 if a["action"] in ("suspend_process", "block_address")]
@@ -236,7 +238,7 @@ def test_quarantine_never_touches_system_files(paths):
         # A rule no default playbook decides, so this one does.
         out.write('\n[[response.playbook]]\nname = "dropped-program"\nrules = ["PROGRAM_CHANGED"]\n'
                   'min_severity = "MEDIUM"\nactions = ["quarantine_file"]\n')
-    report = {"checked_at": "", "findings": [{"rule_id": "PROGRAM_CHANGED", "severity": "HIGH", "path": "/usr/bin/x"},
+    report = {"checked_at": re_._iso(NOW), "findings": [{"rule_id": "PROGRAM_CHANGED", "severity": "HIGH", "path": "/usr/bin/x"},
                                              {"rule_id": "PROGRAM_CHANGED", "severity": "HIGH", "path": "/tmp/x"}]}
     re_.run(signals=re_.path_signals(report, "binaries", "path"), now=NOW, **paths)
     assert [actions(d)[0] for d in ledger(paths)] == [("quarantine_file", "/usr/bin/x", "refused"),
@@ -273,6 +275,7 @@ def test_network_detections_are_read_once_from_the_audit_store(paths, tmp_path):
 
 def test_piped_findings_such_as_ransomware_are_decided(paths):
     line = json.dumps({"schema": "megalodon-ransomware-finding-v1", "rule_id": "RANSOMWARE_ENCRYPTION",
+                       "detected_at": re_._iso(NOW),
                        "severity": "CRITICAL", "message": "files encrypted", "evidence": {
                            "folder": "/home/u/Documents", "processes": [{"pid": 4242, "program": "/tmp/enc"}]}})
     result = re_.ingest([line, "not json", "{}"], now=NOW, **paths)
@@ -320,7 +323,8 @@ def test_cli(paths, monkeypatch, capsys):
         return exit_.value.code
     files = ["--policy", str(paths["policy_path"]), "--ledger", str(paths["ledger"]), "--state",
              str(paths["state_path"])]
-    monkeypatch.setattr(re_, "collect", lambda policy, state, now, root="/": (process_signal(), []))
+    monkeypatch.setattr(re_, "collect", lambda policy, state, now, root="/": (
+        [replace(s, observed_at=re_._iso(now)) for s in process_signal()], []))
     assert code("respond", "run", *files) == 0
     assert json.loads(capsys.readouterr().out)["would_apply"] == 4
     assert code("respond", "report", "--ledger", str(paths["ledger"])) == 0
@@ -520,14 +524,14 @@ def test_a_finding_that_links_two_incidents_corroborates_both(paths):
         {C2, other}
 
 
-def test_a_host_finding_still_present_keeps_its_incident_open(paths):
+def test_a_repeated_old_host_finding_keeps_context_but_cannot_renew_action_support(paths):
     host = process_signal(remotes=[f"{C2}:443"])
     re_.run(signals=host, now=NOW, **paths)
     later = NOW + timedelta(minutes=31)
     re_.run(signals=host + [network_signal("BEACONING", C2, row=9)], now=later, **paths)
     beacon = ledger(paths)[-1]
-    assert beacon["signal"]["rule_id"] == "BEACONING" and beacon["incident"]["corroborated"] is True
-    assert ("block_address", C2, "would_apply") in actions(beacon)
+    assert beacon["signal"]["rule_id"] == "BEACONING" and beacon["incident"]["corroborated"] is False
+    assert ("block_address", C2, "refused") in actions(beacon)
     assert len(ledger(paths)) == 2, "the repeated host finding is not decided again"
 
 
