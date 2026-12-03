@@ -27,7 +27,10 @@ import hashlib
 import ipaddress
 import statistics
 
+from .response_support import moment as observed_time
+
 RULE_ID = 'AUTOMATED_CAMPAIGN'
+EVENT_TIME_SCHEMA = 'aware-event-time-v1'
 LURE_RULE = 'LURE_FOLLOWED'       # a login tried as an agent lure's account: the evidence an AI agent is at work
 SOURCE = 'campaign'
 MAX_ADDRESSES = 512           # addresses followed at once; the least recently active is dropped first
@@ -120,13 +123,20 @@ def observe(state, signals, now, settings, make_signal, *, exclude=frozenset()):
     everyone behind it, and none of them may be blocked."""
     if not settings.enabled:
         return []
+    if state.get('campaign_time_basis') != EVENT_TIME_SCHEMA:
+        # Earlier accumulators substituted receipt time for missing/naive events. Those times cannot be proved.
+        # Start a new rolling measurement; immutable finding/decision history is not changed.
+        state['campaigns'], state['campaign_networks'] = {}, {}
+        state['campaign_time_basis'] = EVENT_TIME_SCHEMA
     book = state.setdefault('campaigns', {})
     touched, new = set(), {}
     ignored = [ipaddress.ip_network(network) for network in settings.ignore_addresses]
     for signal in signals:
         if signal.source == SOURCE or signal.rule_id == RULE_ID:
             continue
-        at = _time(signal.observed_at, now)
+        at = observed_time(signal.observed_at)
+        if at is None or at > now:
+            continue
         for address in _actors(signal):
             if address in exclude or not _followed(address) or _within(address, ignored):
                 continue

@@ -65,11 +65,11 @@ def child():
     process.wait()
 
 
-def memory_signal(process, start=None):
+def memory_signal(process, start=None, *, at=None):
     text = Path(f"/proc/{process.pid}/stat").read_text()
     started = int(text[text.rindex(")") + 2:].split()[19])
     exe = os.readlink(f"/proc/{process.pid}/exe")
-    report = dict(checked_at="2026-11-19T00:00:00Z", findings=[dict(
+    report = dict(checked_at=en._iso(at or en._now()), findings=[dict(
         rule_id="MEMORY_ELF_IN_ANONYMOUS", severity="CRITICAL", subject=f"memory:{process.pid}:{start}",
         detail="an ELF image in anonymous memory",
         evidence=dict(processes=[dict(pid=process.pid, start=started if start is None else start, program=exe)]))])
@@ -144,7 +144,7 @@ def test_a_file_is_quarantined_and_restored(p, tmp_path):
     os.chmod(shell, 0o640)
     digest = hashlib.sha256(shell.read_bytes()).hexdigest()
     enable(p, ["quarantine_file"], ["web-shell-file"])
-    report = dict(checked_at="2026-11-19T00:00:00Z", findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
                                                                     path=str(shell))])
     decide(p, re_.path_signals(report, "webroot", "path"))
     result = enforce(p)
@@ -175,7 +175,7 @@ class Commands:
 def test_an_address_block_expires_and_is_undone(p):
     commands = Commands(missing=["table"])
     enable(p, ["block_address"], ["dropped-tool-phoning-home"])
-    report = dict(checked_at="2026-11-19T00:00:00Z", findings=[dict(
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
         rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/x", address="93.184.216.250", port=443,
         protocol="tcp", detail="a dropped tool", evidence=dict(processes=[]))])
     decide(p, re_.egress_signals(report))
@@ -249,7 +249,7 @@ def test_a_folder_swapped_for_a_symlink_is_never_followed(p, tmp_path):
     (tmp_path / "uploads").mkdir()
     os.symlink(protected, tmp_path / "uploads/sub")
     enable(p, ["quarantine_file"], ["web-shell-file"])
-    report = dict(checked_at="2026-11-19T00:00:00Z", findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
                                                                     path=str(tmp_path / "uploads/sub/accounts"))])
     decide(p, re_.path_signals(report, "webroot", "path"))
     result = enforce(p)
@@ -263,7 +263,7 @@ def test_undo_never_restores_through_a_symlinked_folder(p, tmp_path):
     shell.parent.mkdir()
     shell.write_text("<?php echo 1; ?>")
     enable(p, ["quarantine_file"], ["web-shell-file"])
-    report = dict(checked_at="2026-11-19T00:00:00Z", findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
                                                                     path=str(shell))])
     decide(p, re_.path_signals(report, "webroot", "path"))
     record = enforce(p)["applied"][0]

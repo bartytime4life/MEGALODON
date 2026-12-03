@@ -111,7 +111,7 @@ def test_findings_become_shadow_decisions(paths, tmp_path):
     policy = tmp_path / "policy.toml"
     re_.write_default_policy(policy)
     re_.run(policy_path=policy, ledger=tmp_path / "ledger.jsonl", state_path=tmp_path / "state.json",
-            signals=signals, protected=set())
+            signals=signals, protected=set(), now=datetime(2026, 11, 28, 10, 2, tzinfo=timezone.utc))
     decision = json.loads((tmp_path / "ledger.jsonl").read_text().splitlines()[0])
     planned = {(a["action"], a["target"], a["status"]) for a in decision["actions"]}
     assert decision["playbook"] == "service-account-login"

@@ -39,8 +39,9 @@ import tempfile
 import tomllib
 
 from . import campaign as campaigns
+from . import response_support as support
 
-SCHEMA = 'megalodon-response-decision-v1'
+SCHEMA = 'megalodon-response-decision-v2'
 REPORT_SCHEMA = 'megalodon-response-run-v1'
 DEFAULT_POLICY = '~/.config/megalodon/response-policy.toml'
 DEFAULT_LEDGER = '~/.local/state/megalodon/response-shadow.jsonl'
@@ -145,6 +146,8 @@ DEFAULT_POLICY_TEXT = '''# MEGALODON response policy (shadow mode). Decisions ar
 [response]
 mode = "shadow"
 correlation_minutes = 30
+# Evidence older than this stays in history but cannot authorize a consequential action.
+max_observation_age_minutes = 10
 max_actions_per_hour = 20
 max_actions_per_target_per_day = 3
 max_block_minutes = 60
@@ -565,6 +568,7 @@ class Policy:
     sources: dict = field(default_factory=dict)
     campaign: campaigns.Settings = field(default_factory=campaigns.Settings)
     source_minutes: dict = field(default_factory=lambda: dict(SOURCE_MINUTES))
+    max_observation_age_minutes: int = 10
 
 
 def _strings(value, name, limit=256):
@@ -661,7 +665,7 @@ def _parse_policy(data, path):
     table = document['response']
     known = {'mode', 'correlation_minutes', 'max_actions_per_hour', 'max_actions_per_target_per_day',
              'max_block_minutes', 'never_touch_addresses', 'never_touch_programs', 'never_touch_accounts',
-             'quarantine_roots', 'sources', 'playbook', 'campaign', 'source_minutes'}
+             'quarantine_roots', 'sources', 'playbook', 'campaign', 'source_minutes', 'max_observation_age_minutes'}
     if set(table) - known:
         raise ResponseError('response has unsupported settings: ' + ', '.join(sorted(set(table) - known)))
     mode = table.get('mode', 'shadow')
@@ -709,7 +713,8 @@ def _parse_policy(data, path):
         never_touch_programs=frozenset(_strings(table.get('never_touch_programs', []), 'never_touch_programs')),
         never_touch_accounts=frozenset(_strings(table.get('never_touch_accounts', []), 'never_touch_accounts')),
         quarantine_roots=roots, sources=dict(sources), campaign=_campaign(table.get('campaign', {})),
-        source_minutes=_source_minutes(table.get('source_minutes', {})))
+        source_minutes=_source_minutes(table.get('source_minutes', {})),
+        max_observation_age_minutes=_integer(table, 'max_observation_age_minutes', 10, 1, 1440))
 
 
 def _source_minutes(table):
@@ -865,11 +870,13 @@ class Signal:
     # The address the finding says the activity came from, when it names more than one (a finding piped in names
     # both ends): what an automated campaign is counted against. Empty: its one address, if it names only one.
     actor: str = ''
+    collection_complete: bool = True
 
     def to_dict(self):
         return dict(key=self.key, source=self.source, rule_id=self.rule_id, severity=self.severity,
                     observed_at=self.observed_at, summary=self.summary[:300], category=self.category,
-                    entities={k: sorted(v)[:16] for k, v in self.entities.items() if v})
+                    entities={k: sorted(v)[:16] for k, v in self.entities.items() if v},
+                    collection_complete=self.collection_complete)
 
 
 def _entities(**values):
@@ -1050,7 +1057,8 @@ def process_signals(review, allowed=None, left_out=None):
                 f'process:{flag}:{exe}:{",".join(sorted(r for r in remotes if r))}', 'process_review', flag,
                 PROCESS_SEVERITY[flag], review.get('reviewed_at', ''),
                 f"{row.get('program', '?')} ({exe}) {flag.lower().replace('_', ' ')}",
-                _entities(process=[exe], process_id=ids, address=remotes)))
+                _entities(process=[exe], process_id=ids, address=remotes),
+                collection_complete=not bool(review.get('gaps'))))
     return signals
 
 
@@ -1107,7 +1115,8 @@ def egress_signals(report):
         signals.append(Signal(f"egress:{f['rule_id']}:{f.get('program')}:{where}:{f.get('address')}", 'egress',
                               f['rule_id'], _severity(f.get('severity')), report.get('checked_at', ''),
                               f.get('detail', ''), _entities(process=[program], process_id=ids,
-                                                             port=[where], name=named, **remote)))
+                                                             port=[where], name=named, **remote),
+                              collection_complete=not bool(report.get('gaps'))))
     return signals
 
 
@@ -1131,7 +1140,7 @@ def _auth_at(finding):
         when = datetime.fromisoformat(str(finding.get('observed_at')))
     except ValueError:
         return ''
-    return _iso(when if when.tzinfo else when.replace(tzinfo=timezone.utc))
+    return _iso(when) if when.tzinfo and when.utcoffset() is not None else ''
 
 
 def _lure_summary(address, user, lure, at, *, page=None, plain=False):
@@ -1206,7 +1215,8 @@ def _log_signals(report, cursor, source, cooldown_seconds, describe):
         if at == latest:
             keys.add(key)
         summary, entities = describe(rule, f, evidence, at)
-        signals.append(Signal(key, source, rule[:64], _severity(f.get('severity')), at, summary, entities))
+        signals.append(Signal(key, source, rule[:64], _severity(f.get('severity')), at, summary, entities,
+                              collection_complete=not bool(report.get('gaps'))))
     # Every key at the cursor's second: one dropped would be decided again once the daily dedupe forgets it.
     # Of those last decided, only what a repeat could still fall within the cooldown of; the most recent first.
     horizon = _iso(moment(latest) - cooldown) if latest else ''
@@ -1268,7 +1278,8 @@ def login_signals(report):
     for f in report.get('findings', []):
         signals.append(Signal(f"logins:{f['rule_id']}:{f.get('user')}:{f.get('src_ip')}:{f.get('when')}", 'logins',
                               f['rule_id'], _severity(f.get('severity')), f.get('when', ''), f.get('detail', ''),
-                              _entities(account=[f.get('user')], address=[f.get('src_ip')])))
+                              _entities(account=[f.get('user')], address=[f.get('src_ip')]),
+                              collection_complete=not bool(report.get('gaps'))))
     return signals
 
 
@@ -1410,7 +1421,7 @@ def ingest_signals(lines, now):
                if type(p.get('pid')) is int and type(p.get('start')) is int
                and isinstance(p.get('program'), str) and p['program'].startswith('/')]
         folder = evidence.get('folder')
-        detected = item.get('detected_at') if isinstance(item.get('detected_at'), str) else _iso(now)
+        detected = item.get('detected_at') if isinstance(item.get('detected_at'), str) else ''
         digest = hashlib.sha256(line.encode()).hexdigest()[:16]
         addresses = [item.get('src_ip'), item.get('dst_ip')]
         # A finding from another network namespace (a container): its addresses link incidents, as for egress, and
@@ -1827,7 +1838,7 @@ def _campaign_signal(key, severity, observed_at, summary, addresses):
     return Signal(key, campaigns.SOURCE, campaigns.RULE_ID, severity, observed_at, summary, _entities(address=addresses))
 
 
-def decide(policy, state, signals, now, *, guards=None, observations=None):
+def decide(policy, state, signals, now, *, guards=None, observations=None, incomplete_sources=()):
     """Shadow decisions for the signals not decided in the last day.
 
     With an `observations` list, every new signal is added to it with its incident, and so is every merge, so the
@@ -1843,6 +1854,8 @@ def decide(policy, state, signals, now, *, guards=None, observations=None):
     # their incident through the address and is decided like any other finding.
     current += campaigns.observe(state, [s for s in current if s.key not in seen], now, policy.campaign,
                                  _campaign_signal, exclude=guards.protected)
+    max_age = timedelta(minutes=policy.max_observation_age_minutes)
+    target_support = support.remember(state, current, now, max_age, policy.digest, blocked=incomplete_sources)
     # Every current observation keeps its incident alive; only new ones are decided.
     merges = []
     assigned = correlate(state, current, now, policy.correlation_minutes, merges, exclude=guards.protected)
@@ -1862,7 +1875,7 @@ def decide(policy, state, signals, now, *, guards=None, observations=None):
                          and (not p.categories or signal.category in p.categories)), None)
         if playbook is None:
             continue
-        corroborated = len(set(incident['sources']) - DERIVED_SOURCES) >= 2
+        corroborated = False
         plans = []
         for action in playbook.actions:
             targets = _targets(action, signal, incident)
@@ -1878,8 +1891,15 @@ def decide(policy, state, signals, now, *, guards=None, observations=None):
                 elif action == 'suspend_process' and playbook.suspend_minutes:
                     plan['minutes'] = playbook.suspend_minutes     # resumed by enforcement when the time is up
                 reason = None
-                if playbook.require_corroboration and not corroborated and action not in ('collect_evidence', 'notify'):
-                    reason = 'needs a second, independent source in the same incident'
+                if action not in ('collect_evidence', 'notify'):
+                    proof = support.proof(target_support, action, target)
+                    unsupported = support.refusal(proof, action, target, now, max_age)
+                    corroborated = corroborated or unsupported is None
+                    reason = support.freshness(signal.observed_at, now, max_age)
+                    if playbook.require_corroboration:
+                        plan['support'] = proof
+                        reason = reason or ('the triggering collection is incomplete'
+                                            if signal.collection_complete is not True else unsupported)
                 reason = reason or (guards.check(action, target) if target else None)
                 if reason:
                     plan.update(status='refused', guard=reason)
@@ -1963,6 +1983,7 @@ def _summary(decisions, signals, gaps, policy, extra=None):
 def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT_STATE, now=None, root='/',
         signals=None, protected=None):
     """One shadow pass over every source (or the given signals)."""
+    fixed_time = now is not None
     now = now or _now()
     policy = load_policy(policy_path)
     gaps, collected = [], {}
@@ -1970,6 +1991,14 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
         # Collecting can take a while, so it is done outside the lock; it only moves the network cursor.
         collected = _read_state(state_path)
         signals, gaps = collect(policy, collected, now, root=root)
+        if not fixed_time:
+            now = _now()              # collector event times may be later than the pass's starting time
+    incomplete_sources = {g.partition(':')[0] for g in gaps}
+    if 'process_allow' in incomplete_sources:
+        incomplete_sources.add('process_review')
+    for signal in signals:
+        if signal.source in incomplete_sources:
+            signal.collection_complete = False
     # A live watch (the ransomware watch) and the timer can decide at the same moment: one at a time, each on the
     # state the last one wrote, so neither loses the other's incidents, seen findings or rate counts.
     with _StateLock(state_path):
@@ -1980,7 +2009,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                 state[cursor] = collected[cursor]
         observed = []
         decisions = decide(policy, state, signals, now,
-                           guards=Guards(policy, state, now, root=root, protected=protected), observations=observed)
+                           guards=Guards(policy, state, now, root=root, protected=protected), observations=observed,
+                           incomplete_sources=incomplete_sources)
         _append_ledger(ledger, decisions)
         _append_ledger(observations_path(ledger), observed)
         _atomic_write(Path(state_path).expanduser(), json.dumps(state, sort_keys=True).encode())

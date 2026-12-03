@@ -194,8 +194,8 @@ its findings were read from the segment it was made from.
    policy without that table uses these defaults.
 2. **Correlate.** Findings that share an address, program, file, port,
    persistence location or account within `correlation_minutes` form one
-   incident. An incident with findings from two different sources is
-   *corroborated*. One address trying many different kinds of attack within
+   incident. Incident membership and its source labels are investigation
+   context; they do not authorize an action. One address trying many different kinds of attack within
    minutes is also raised as an [automated campaign](automated-campaigns.md)
    (`AUTOMATED_CAMPAIGN`), a finding of its own that joins the incident; it is
    made from the others, so it never corroborates them.
@@ -220,11 +220,58 @@ its findings were read from the segment it was made from.
 4. **Plan and guard.** Each of the playbook's actions is planned against the
    finding's concrete targets, then checked by the guards. A plan is
    recorded as `would_apply`, or as `refused` with the guard's reason.
+   Consequential actions also require a recent, explicitly timezone-aware
+   observation time. JSON findings piped into `ingest` must supply it in
+   `detected_at`; missing times stay unknown and never become receipt times.
+   A playbook with `require_corroboration` needs the
+   [target-specific support](#fresh-target-specific-support) described below.
 5. **Record.** Each decision is one ledger line with the finding, the
    incident, the playbook, each planned action and the policy's SHA-256.
    `carried_out` is always `false`.
 
 The same finding is decided at most once a day.
+
+## Fresh target-specific support
+
+`max_observation_age_minutes` in `[response]` limits the age of a finding
+that can authorize an address block, process suspension, quarantine, account
+lock, device block or persistence change. Its default is 10 minutes; the range
+is 1 to 1440. Policies without the setting use the default. Missing, malformed,
+timezone-naive and future times refuse those actions. Evidence collection and
+notification can still be planned for an old finding. Reading a backlog or
+repeating an old finding does not renew its event time.
+
+For `require_corroboration`, each action also needs a fresh observation from
+the built-in network adapter and one from a built-in host adapter, both naming
+that exact target directly. A peer, common program, transitive incident merge,
+source-label count or another target's support is insufficient. Two host
+checks are one collection family. Imported findings, campaigns, unknown
+sources and incomplete collections cannot supply this support. A reported
+source gap invalidates that source's retained support. Namespace-qualified
+addresses and process instances remain separate identities.
+
+The state retains at most 2048 target identities, each with one latest witness
+per family. Expired support is removed and a policy-digest change starts a new
+support index. Earlier incident history remains readable but never becomes
+proof merely because it lists several sources. Hitting the cap can lose
+support and cause refusal; it cannot create support.
+
+New decisions use `megalodon-response-decision-v2`. Each corroboration-required
+action records its target and supporting observation keys, sources, event times,
+receipt times and completeness. Receipt time means acceptance by this response
+pass, not the time an activity occurred. The decision's incident `corroborated`
+flag says that at least one concrete action target had qualified support; it is
+never the authorization check for another target. Built-in collection families
+describe separate code paths, not authenticated producers or statistical
+independence.
+
+[Enforcement](enforcement.md#when-a-decision-is-carried-out) validates this proof
+again and applies the tighter of its decision-age limit and the response
+observation-age limit. Old v1 decisions remain readable, but cannot satisfy a
+corroboration-required action. This does not enable enforcement or change an
+owner policy. In particular, a network finding read from a sealed managed
+segment may be too old for containment while remaining useful evidence; the
+segment reader's latency is unchanged.
 
 Passes take turns. Collecting runs on its own, so a long collection never holds
 up a live watch. Correlating, deciding and recording run one pass at a time:

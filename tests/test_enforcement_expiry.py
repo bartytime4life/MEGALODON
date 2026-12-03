@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -157,12 +158,12 @@ def test_a_process_paused_twice_stays_paused_until_both_end(p, child):
     en.init(p["enforce"], response_policy=p["policy"], replace=True)
     enable(p, ["suspend_process"], ["code-loaded-into-memory", "dropped-tool-phoning-home"])
     start = en._now().replace(microsecond=0)
-    decide(p, memory_signal(child), now=start)
+    decide(p, memory_signal(child, at=start), now=start)
     first = enforce(p, now=start)["applied"][0]
     assert wait_for(child.pid, "T") == "T"
     text = Path(f"/proc/{child.pid}/stat").read_text()
     started, exe = int(text[text.rindex(")") + 2:].split()[19]), os.readlink(f"/proc/{child.pid}/exe")
-    outbound = re_.egress_signals(dict(checked_at="2026-11-20T00:05:00Z", findings=[dict(
+    outbound = re_.egress_signals(dict(checked_at=en._iso(start + timedelta(minutes=5)), findings=[dict(
         rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program=exe, protocol="tcp", port=443,
         address="198.51.100.4", evidence=dict(processes=[dict(pid=child.pid, start=started, program=exe)]))]))
     decide(p, outbound, now=start + timedelta(minutes=5))
@@ -228,7 +229,9 @@ def test_a_pause_ends_even_when_it_cannot_be_announced(p, child, sent, monkeypat
 
 
 def paused_again(p, child):
-    decide(p, memory_signal(child, start=None), now=en._now() + timedelta(days=2))
-    result = enforce(p, now=en._now() + timedelta(days=2))
+    later = en._now() + timedelta(days=2)
+    current = [replace(s, observed_at=en._iso(later)) for s in memory_signal(child, start=None)]
+    decide(p, current, now=later)
+    result = enforce(p, now=later)
     assert wait_for(child.pid, "T") == "T"
     return result["applied"][0]

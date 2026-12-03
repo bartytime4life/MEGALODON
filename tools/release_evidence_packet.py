@@ -24,6 +24,8 @@ MAX_ARTIFACT_BYTES = 67_108_864
 MAX_PACKET_FILE_BYTES = 262_144
 PACKAGE_NAME = "megalodon-defense"
 DISTRIBUTION_NAME = "megalodon_defense"
+DISTRIBUTION_LICENSE = "Apache-2.0 AND MPL-2.0 AND CC0-1.0"
+LEGACY_LICENSE = "Apache-2.0"
 REPOSITORY = "bartytime4life/MEGALODON"
 REPOSITORY_URL = "https://github.com/bartytime4life/MEGALODON"
 BUILDER_URI = REPOSITORY_URL + "/.github/workflows/ci.yml"
@@ -235,6 +237,7 @@ def _match_candidate_artifacts(manifest: dict, artifacts: list[dict]) -> None:
 
 def _cyclonedx(
     *, version: str, generated_at: str, manifest: dict, artifacts: list[dict],
+    license_expression: str = DISTRIBUTION_LICENSE,
 ) -> dict:
     root_ref = f"pkg:pypi/{PACKAGE_NAME}@{version}"
     seed = "|".join([
@@ -266,7 +269,8 @@ def _cyclonedx(
                 "name": PACKAGE_NAME,
                 "version": version,
                 "purl": root_ref,
-                "licenses": [{"license": {"id": "Apache-2.0"}}],
+                "licenses": ([{"license": {"id": LEGACY_LICENSE}}] if license_expression == LEGACY_LICENSE
+                             else [{"expression": license_expression}]),
                 "externalReferences": [{
                     "type": "vcs",
                     "url": REPOSITORY_URL + "/tree/" + manifest["source"]["observed_commit"],
@@ -395,6 +399,7 @@ def _packet_manifest(
     *, version: str, generated_at: str, manifest: dict, artifacts: list[dict],
     candidate_bytes: bytes, candidate_manifest_sha256: str, sbom_bytes: bytes,
     provenance_bytes: bytes, subjects_bytes: bytes | None = None,
+    license_expression: str = DISTRIBUTION_LICENSE,
 ) -> dict:
     packet = {
         "schema_version": LEGACY_SCHEMA,
@@ -407,7 +412,7 @@ def _packet_manifest(
         "package": {
             "name": PACKAGE_NAME,
             "version": version,
-            "license_expression": "Apache-2.0",
+            "license_expression": license_expression,
             "runtime_dependencies": [],
         },
         "candidate_evidence": {
@@ -435,7 +440,7 @@ def _packet_manifest(
         "limitations": [
             "Digest and shape binding is not a signature, identity authentication, or SLSA build-level claim.",
             "The SBOM covers the core package, its declared empty runtime dependency set, and the two built subjects; optional, build, test, OS, and browser components are excluded.",
-            "The Apache-2.0 expression is the packet contract; independent artifact notice and license review remains required.",
+            f"The {license_expression} expression is the packet contract; independent artifact notice and license review remains required.",
             "No artifact was built, installed, tagged, published, uploaded, or deployed by this generator.",
         ],
         "generated_at": generated_at,
@@ -476,7 +481,7 @@ def _validate_packet_header(packet: dict) -> tuple[str, str]:
     _exact_keys(packet["package"], {"name", "version", "license_expression", "runtime_dependencies"})
     if (
         packet["package"]["name"] != PACKAGE_NAME
-        or packet["package"]["license_expression"] != "Apache-2.0"
+        or packet["package"]["license_expression"] not in (LEGACY_LICENSE, DISTRIBUTION_LICENSE)
         or packet["package"]["runtime_dependencies"] != []
     ):
         _fail("PACKET_INVALID")
@@ -570,6 +575,7 @@ def verify_packet_directory(
     sbom = _cyclonedx(
         version=version, generated_at=generated_at,
         manifest=candidate_manifest, artifacts=artifacts,
+        license_expression=packet["package"]["license_expression"],
     )
     if values["megalodon.cdx.json"] != sbom:
         _fail("SBOM_MISMATCH")
@@ -600,6 +606,7 @@ def verify_packet_directory(
         sbom_bytes=raws["megalodon.cdx.json"],
         provenance_bytes=raws["provenance.intoto.json"],
         subjects_bytes=raws.get("subjects.json"),
+        license_expression=packet["package"]["license_expression"],
     )
     if packet != expected_packet:
         _fail("BINDING_MISMATCH")

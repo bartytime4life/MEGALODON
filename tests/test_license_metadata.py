@@ -11,6 +11,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 APACHE_2_0_SHA256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+DISTRIBUTION_LICENSE = "Apache-2.0 AND MPL-2.0 AND CC0-1.0"
+LICENSE_FILES = ["LICENSE", "megalodon/reference/psl-v1/LICENSE-MPL-2.0.txt",
+                 "megalodon/reference/psl-v1/NOTICE.txt", "LICENSES/CC0-1.0.txt"]
 
 
 def _bytes(path: str) -> bytes:
@@ -28,13 +31,20 @@ def test_license_file_matches_the_approved_apache_2_0_text() -> None:
     assert b"Copyright [yyyy] [name of copyright owner]" in document
 
 
+def test_bundled_data_license_texts_match_their_reviewed_sources() -> None:
+    assert hashlib.sha256(_bytes('megalodon/reference/psl-v1/LICENSE-MPL-2.0.txt')).hexdigest() == \
+        '3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04'
+    assert hashlib.sha256(_bytes('LICENSES/CC0-1.0.txt')).hexdigest() == \
+        'a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499'
+
+
 def test_pyproject_declares_pep_639_license_metadata() -> None:
     data = tomllib.loads(_text("pyproject.toml"))
     project = data["project"]
     build_system = data["build-system"]
 
-    assert project["license"] == "Apache-2.0"
-    assert project["license-files"] == ["LICENSE"]
+    assert project["license"] == DISTRIBUTION_LICENSE
+    assert project["license-files"] == LICENSE_FILES
     assert build_system["requires"] == ["setuptools>=77"]
     assert (ROOT / "LICENSE").is_file()
 
@@ -91,12 +101,21 @@ def test_built_distributions_carry_license_metadata() -> None:
         license_name = next(name for name in archive.namelist() if name.endswith(".dist-info/licenses/LICENSE"))
         metadata = archive.read(metadata_name).decode("utf-8")
         wheel_license = archive.read(license_name)
-    assert "License-Expression: Apache-2.0\n" in metadata
+    assert f"License-Expression: {DISTRIBUTION_LICENSE}\n" in metadata
     assert "License-File: LICENSE\n" in metadata
     assert wheel_license == _bytes("LICENSE")
+    with zipfile.ZipFile(wheel) as archive:
+        for path in LICENSE_FILES:
+            assert f"License-File: {path}\n" in metadata
+            name = next(n for n in archive.namelist() if n.endswith(".dist-info/licenses/" + path))
+            assert archive.read(name) == _bytes(path)
 
     with tarfile.open(sdist, "r:gz") as archive:
         license_member = next(member for member in archive.getmembers() if member.name.endswith("/LICENSE"))
         extracted = archive.extractfile(license_member)
         assert extracted is not None
         assert extracted.read() == _bytes("LICENSE")
+        for path in LICENSE_FILES:
+            name = next(n for n in archive.getnames() if n.endswith("/" + path))
+            with archive.extractfile(name) as stream:
+                assert stream.read() == _bytes(path)
