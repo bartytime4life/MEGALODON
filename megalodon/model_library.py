@@ -239,8 +239,10 @@ def _admit_schema(connection):
     expected = {**original, "local_models": _LOCAL_SQL}
     with connection:
         connection.execute("BEGIN IMMEDIATE")
+        # Only SQLite's literal reserved prefix is internal. LIKE would treat
+        # the underscore as a wildcard and hide user-created schema objects.
         records = connection.execute(
-            "SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
+            "SELECT type,name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'").fetchall()
         objects = {name: sql for kind, name, sql in records if kind == 'table'}
         if len(objects) != len(records):
             raise LibraryError("UNAVAILABLE")
