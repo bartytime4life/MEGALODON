@@ -461,12 +461,22 @@ megalodon watchlist import-stix --bundle intel.json --digest sha256:<hex> --outp
 ```
 
 The bundle is read by the existing bounded, digest-pinned STIX reader. Only
-whole-pattern IP equality comparisons are converted, for example
-`[ipv4-addr:value = '203.0.113.5' OR ipv4-addr:value = '198.51.100.0/24']`.
-Domain, file, URL, compound `AND`/`FOLLOWEDBY` and every other pattern is
-counted as *skipped* and never evaluated. Revoked and expired indicators are
-skipped. The output is written atomically with mode 0600 and is never
-overwritten without `--replace`.
+whole-pattern equality comparisons on IP/CIDR and domain-name values are
+converted, alone or joined by `OR`, for example
+`[ipv4-addr:value = '203.0.113.5' OR ipv4-addr:value = '198.51.100.0/24']` or
+`[domain-name:value = 'evil.example']`. A converted domain indicator matches
+the name and every subdomain, like any other domain watchlist entry, and needs
+at least two labels. File, URL, compound `AND`/`FOLLOWEDBY` and every other
+pattern is counted as *skipped* and never evaluated. Revoked and expired
+indicators are skipped, and values the watchlist would refuse (a broad network,
+a mismatched address family, a bare TLD) are counted as *invalid*. The output
+is written atomically with mode 0600 and is never overwritten without
+`--replace`.
+
+The JSON receipt's `pattern_handling` field reads
+`ip_equality_only_never_execute`. The value predates domain-name conversion and
+is kept unchanged so that scripts reading the receipt keep working; it now
+covers IP/CIDR and domain-name equality. No pattern is ever executed.
 
 ## Trying it
 
