@@ -205,6 +205,13 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTEST_PLUGINS= PYTEST_ADDOPTS= \
 This drops capabilities for the test process and its children; it does not
 change the desktop session or weaken the application's privilege checks.
 
+Run the suite as an ordinary user, as the hosted runners do. Several features
+refuse root by design, and their tests fail when the suite runs as root, as it
+does in some containers. These are the address-investigation and address-map
+HTTP routes, the private model library, and the SQLite lock-preservation
+acceptance tests. Such failures come from the root account, not the change
+under test.
+
 Leave pytest's temporary folder at its default under `/tmp`. On December 2,
 2026, a run with `--basetemp` under the home folder failed ten tests that pass
 at the default: Unix socket paths grow too long, cases that expect a program
