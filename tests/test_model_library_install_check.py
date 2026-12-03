@@ -38,6 +38,24 @@ def test_pins_match_the_expected_package_source():
                for name, value in check.EXPECTED.items())
 
 
+def test_both_receipt_paths_report_the_documented_source_checkpoint(package, tmp_path, monkeypatch, capsys):
+    import re
+    assert re.fullmatch(r"[0-9a-f]{40}", check.BASELINE)
+    assert check.BASELINE in (ROOT / "docs/model-library.md").read_text(encoding="utf-8")
+    # observe() path, end to end through the CLI.
+    assert check.main(["--package-dir", str(package)]) == 0
+    observed = json.loads(capsys.readouterr().out)
+    assert observed["state"] == "SOURCE_FILES_MATCH"
+    assert observed["expected_source_commit"] == check.BASELINE
+    # CheckError path: no managed installation below an empty XDG data home.
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "empty"))
+    assert check.main([]) == 1
+    refused = json.loads(capsys.readouterr().out)
+    assert refused["state"] == "UNAVAILABLE"
+    assert refused["error_code"] == "INSTALLATION_UNAVAILABLE"
+    assert refused["expected_source_commit"] == check.BASELINE
+
+
 def test_source_check_has_no_write_network_process_or_installed_import(package, monkeypatch):
     def forbidden(*_a, **_kw): pytest.fail("source check caused an unexpected effect")
     original_open = os.open
