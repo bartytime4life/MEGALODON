@@ -205,7 +205,32 @@ target-version = "py311"
 # call machinery, confirmed empirically (`warnings.catch_warnings`, under
 # both values, before deciding, not by inspection alone). See
 # docs/dependency-policy.md.
-select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007", "B017", "PLW1641", "B028"]
+#
+# PLW2901 (redefined-loop-name, from pylint): reassigning a `for` loop's own
+# target name inside the loop body discards the original value for the rest
+# of that iteration — usually harmless (the common "strip/parse the raw
+# line, then use the parsed form for the rest of the loop" idiom), but it
+# silently removes access to the un-transformed value if a later edit to
+# the loop body ever needs it again, and it reads as though the loop
+# variable itself changes meaning head to tail. All 39 sites (23 in
+# megalodon/tools, 16 in tests) were reviewed by hand; ruff offers no
+# autofix for this rule at all, so every site's shape was read rather than
+# patterned. Two needed real care, not just a rename: `retained_history.py`
+# reassigns its loop's `maximum` inside a `try` and relies on Python's
+# partial-evaluation of an assignment statement — if the fresh query raises
+# before the assignment completes, `maximum` falls back to the loop's
+# original per-entry value — to recover an estimate on failure; the fix
+# gives the estimate its own name and assigns `maximum` from it before the
+# `try`, preserving the exact same fallback by construction, confirmed with
+# a side-by-side reproduction of both control-flow shapes. `response_engine
+# .py`'s `_entities` only transforms the loop value on one of two branches,
+# leaving it alone on the other; the fix carries the untouched case forward
+# explicitly instead of relying on the loop variable already holding it,
+# confirmed the same way. Every other site is the plain "transform and
+# shadow" idiom, fixed by renaming the loop's own target (typically to
+# `raw_<name>`) and reading from that name wherever the pre-transform value
+# was used. See docs/dependency-policy.md.
+select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021", "B007", "B017", "PLW1641", "B028", "PLW2901"]
 
 [tool.ruff.lint.per-file-ignores]
 # Exactly the test files that import a pytest fixture across modules

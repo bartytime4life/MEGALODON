@@ -51,20 +51,21 @@ class RetainedEvidenceReader:
                             truncated=True, gaps=['The requested segment expired; restart this interval.'], source_segments=[])
             sources=sources[index:];after=int(position)
         records=[];scanned=0;visited=[];next_cursor=None;response_bytes=0
-        for index,(entry,maximum) in enumerate(sources[:32]):
+        for index,(entry,estimated_maximum) in enumerate(sources[:32]):
             visited.append(entry['id'])
             if index:after=0
             self.read_cursor=after
+            maximum=estimated_maximum
             try:
                 with self.evidence.lock, self.evidence._db(entry) as db:
                     table='events' if entry['kind']=='core' else 'records'
                     maximum=db.execute(f'SELECT MAX(id) FROM {table}').fetchone()[0] or 0
                 pages=self._pages(entry,maximum,first,last,after=after,page_size=128)
                 page,count=next(pages,([],0));pages.close()
-                for row in page:
-                    data=row['data']
+                for raw_row in page:
+                    data=raw_row['data']
                     # Do not expose unbounded original metadata or detector JSON.
-                    if row['category']=='packets':
+                    if raw_row['category']=='packets':
                         if len(data.get('findings',[]))>32:
                             gaps.append('Additional linked findings are available in Reports; this chart caps each event at 32.')
                         findings=[{k:f.get(k) for k in ('id','rule_id','severity')} for f in data.get('findings',[])[:32]]
@@ -72,13 +73,13 @@ class RetainedEvidenceReader:
                         data['packet_count']=1
                         data['kind']='packet_v1'
                         data['findings']=findings
-                    elif row['category']=='packet_rollups' and data.get('kind')=='finding_v1':
+                    elif raw_row['category']=='packet_rollups' and data.get('kind')=='finding_v1':
                         finding=data.get('detection',{})
                         data=dict(kind='finding_v1',severity=finding.get('severity'),rule_id=finding.get('rule_id'),
                                   original_reference=data.get('original_reference'))
-                    elif row['category']=='packet_rollups' and data.get('kind')=='partial_interval':
+                    elif raw_row['category']=='packet_rollups' and data.get('kind')=='partial_interval':
                         gaps.append('A compact conversation crossed the requested interval boundary; its packet and byte totals cannot be assigned to this range.')
-                    row=dict(row,data=data)
+                    row=dict(raw_row,data=data)
                     size=len(json.dumps(row).encode())
                     if size>8192:
                         gaps.append('An oversized source record was withheld from this bounded chart page.');continue
@@ -171,15 +172,15 @@ class RetainedEvidenceReader:
                     qualified = qualified_event_ids(db,last,rows[-1]['id'])
                     # No per-event query loop: findings and their verified action
                     # relationships are selected once for this fixed event page.
-                    for item in db.execute('SELECT * FROM detections WHERE event_id>? AND event_id<=? ORDER BY id', (last, rows[-1]['id'])):
-                        item = dict(item)
+                    for raw_item in db.execute('SELECT * FROM detections WHERE event_id>? AND event_id<=? ORDER BY id', (last, rows[-1]['id'])):
+                        item = dict(raw_item)
                         linked.setdefault(item['event_id'], []).append(item)
                     actions = [dict(r) for r in db.execute('SELECT a.*, d.event_id FROM actions a JOIN detection_actions l ON l.action_id=a.id JOIN detections d ON d.id=l.detection_id WHERE d.event_id>? AND d.event_id<=?', (last, rows[-1]['id']))]
                 else:
                     actions = []
             output = []
-            for row in rows:
-                row = dict(row)
+            for raw_row in rows:
+                row = dict(raw_row)
                 stamp = row['observed_at'] if entry['kind'] != 'receipt' else row['timestamp']
                 if entry['kind'] == 'core':
                     if row['id'] not in qualified:continue

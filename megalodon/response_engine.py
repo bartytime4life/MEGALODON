@@ -875,12 +875,13 @@ class Signal:
 def _entities(**values):
     out = {kind: set() for kind in ENTITY_KINDS}
     for kind, items in values.items():
-        for item in items:
-            if not item:
+        for raw_item in items:
+            if not raw_item:
                 continue
+            item = raw_item
             if kind in ('address', 'peer'):
                 try:
-                    parsed = ipaddress.ip_address(str(item))
+                    parsed = ipaddress.ip_address(str(raw_item))
                 except ValueError:
                     continue
                 if parsed.is_unspecified:
@@ -1384,10 +1385,10 @@ def secret_signals(report):
 def ingest_signals(lines, now):
     """Findings piped in as JSON lines, such as `megalodon ransomware watch` output."""
     signals, refused = [], 0
-    for number, line in enumerate(lines):
+    for number, raw_line in enumerate(lines):
         if number >= MAX_INGEST_LINES:
             break
-        line = line.strip()
+        line = raw_line.strip()
         if not line:
             continue
         try:

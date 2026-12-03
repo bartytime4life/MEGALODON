@@ -198,8 +198,8 @@ def _record(value: object, subject: str, window: dict, sources: dict, used: set)
     if "findings" in row:
         _require(kind == "packets", "UNSUPPORTED_FINDING")
         findings = []
-        for finding in _list(row["findings"], 3):
-            finding = _object(finding, {"id", "rule"})
+        for raw_finding in _list(row["findings"], 3):
+            finding = _object(raw_finding, {"id", "rule"})
             number = _integer(finding["id"], 1, MAX_COUNT)
             findings.append({"ref": f'{ref.split(":")[0]}:finding:{number}', "rule": _enum(finding["rule"], RULES)})
         result["findings"] = findings

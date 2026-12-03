@@ -210,8 +210,8 @@ def _projects(root, homes, gaps):
 def _requirement_options(read, path, gaps):
     """{setting: ([values], path)} from the pip options in one requirements file."""
     found = {}
-    for line in (read(path) or b'').decode('utf-8', 'replace').splitlines():
-        line = line.split(' #', 1)[0].strip()
+    for raw_line in (read(path) or b'').decode('utf-8', 'replace').splitlines():
+        line = raw_line.split(' #', 1)[0].strip()
         if not line.startswith('-'):
             continue
         parts = line.split(None, 1)
@@ -500,8 +500,8 @@ def _npm_settings(read, paths):
     found = {}
     for path in paths:
         raw = read(path)
-        for line in (raw or b'').decode('utf-8', 'replace').splitlines():
-            line = line.strip()
+        for raw_line in (raw or b'').decode('utf-8', 'replace').splitlines():
+            line = raw_line.strip()
             if not line or line.startswith((';', '#')) or '=' not in line:
                 continue
             name, value = (part.strip() for part in line.split('=', 1))

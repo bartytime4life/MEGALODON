@@ -376,8 +376,8 @@ def _false(value):
 
 def _one_line_sources(text, path):
     sources = []
-    for number, line in enumerate(text.splitlines(), 1):
-        line = line.split('#', 1)[0].strip()
+    for number, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.split('#', 1)[0].strip()
         match = re.match(r'(deb|deb-src)\s+(?:\[([^\]]*)\]\s+)?(\S+)\s+(\S+)\s*(.*)$', line)
         if not match:
             continue
@@ -596,8 +596,8 @@ def snapshot(*, root='/', runner=None):
         raw = _read(root, path, gaps)
         if raw is None:
             continue
-        for name, value in apt_options(raw.decode('utf-8', 'replace')):
-            name = name.rstrip(':')
+        for raw_name, value in apt_options(raw.decode('utf-8', 'replace')):
+            name = raw_name.rstrip(':')
             if (name in APT_HOOKS or any(name.startswith(h + '::') for h in APT_HOOKS)):
                 # Hooks are lists: every item runs. An empty value only clears or opens a list; it runs nothing.
                 if value.strip():
@@ -712,8 +712,8 @@ def snapshot(*, root='/', runner=None):
     for folder in DNF_ACTION_FOLDERS:
         for path in _listing(root, folder, gaps, ('.action', '.actions')):
             raw = _read(root, path, gaps)
-            for line in (raw or b'').decode('utf-8', 'replace').splitlines():
-                line = line.strip()
+            for raw_line in (raw or b'').decode('utf-8', 'replace').splitlines():
+                line = raw_line.strip()
                 if line and not line.startswith('#'):
                     hooks[_hook_id(path, 'action', line)] = dict(file=path, option='action', command=line[:4096])
 

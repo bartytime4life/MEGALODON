@@ -243,12 +243,12 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
 select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009",
-"RUF021", "B007", "B017", "PLW1641", "B028"]` in `pyproject.toml`: pyflakes
-findings (unused imports/variables, redefinitions, shadowed imports) plus
-five flake8-bugbear rules, five ruff-specific rules, and one pylint rule,
-not pycodestyle/style rules, since the existing source uses a deliberately
-dense, semicolon/inline-colon style that style rules would flag wholesale
-without indicating a defect.
+"RUF021", "B007", "B017", "PLW1641", "B028", "PLW2901"]` in
+`pyproject.toml`: pyflakes findings (unused imports/variables,
+redefinitions, shadowed imports) plus five flake8-bugbear rules, five
+ruff-specific rules, and two pylint rules, not pycodestyle/style rules,
+since the existing source uses a deliberately dense, semicolon/inline-colon
+style that style rules would flag wholesale without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -462,6 +462,51 @@ a function called by another function matched the reasoning exactly
 (`stacklevel=1`: the inner call site; `stacklevel=2`: the outer caller) —
 and the pytest warnings summary for the fixed test shows the warning still
 attributed to its own line, not pytest's runner.
+
+PLW2901 (`redefined-loop-name`, from pylint) flags a `for` loop that
+reassigns its own target name inside the loop body. The common idiom this
+catches — `for line in lines: line = line.strip()`, then using the
+stripped form for the rest of the loop — is usually harmless, but it
+silently discards the pre-transform value for the rest of that iteration;
+a later edit to the loop body that needs the original value back would
+not get it, and would not be told why. Ruff offers no autofix for this
+rule at all, so all 39 sites (23 in `megalodon/`/`tools/`, 16 in `tests/`)
+were read individually rather than pattern-matched. Most are the plain
+idiom above, fixed by renaming the loop's own target (typically to
+`raw_<name>`) and reading the pre-transform value from that name wherever
+it was still needed, with the transformed value kept under the original
+name for the rest of the body. Two sites needed closer attention, because
+the rule's blanket "just rename it" shape would have silently changed
+behavior:
+
+`megalodon/retained_history.py`'s pagination loop unpacks `(entry,
+maximum)` from its source list and reassigns `maximum` to a freshly
+queried value inside a `try`. That reassignment sits deliberately where
+it does: if the fresh query raises before the assignment completes,
+Python's assignment statement never rebinds `maximum` — nothing changed,
+not even a conditional check here — so the `except` block's `maximum or 0`
+still reads the loop's own original per-entry estimate, recovering a
+usable fallback from a failed query for free. Renaming the loop's target
+alone would have broken that fallback (the `except` block would read an
+undefined name instead). The fix instead gives the estimate its own name
+(`estimated_maximum`) and assigns `maximum = estimated_maximum` as the
+first line of the loop body, before the `try` — the exact same fallback,
+now reached by an explicit assignment instead of an implicit "the
+reassignment didn't happen" — confirmed by running both control-flow
+shapes side by side against the same inputs (a successful case and one
+that raises) and diffing their outputs.
+
+`megalodon/response_engine.py`'s `_entities` helper loops over raw entity
+values and only rewrites `item` on one of two branches (normalizing an
+address), leaving it untouched on the other (any other entity kind). A
+bare rename of the loop target would have left the untouched branch
+reading a now-undefined name. The fix carries the original value forward
+explicitly (`item = raw_item`) before the conditional, so the untouched
+branch keeps exactly the value it always used, and the address branch
+still overwrites `item` the same way it did before — confirmed the same
+way, by running the original and refactored versions against a mixed
+input (valid and invalid addresses, plus non-address entity kinds) and
+diffing the results.
 
 RUF012 (mutable-class-default, ruff-specific) flags a mutable literal
 (`{}`, `[]`, `set()`) assigned directly as a class-body attribute — the

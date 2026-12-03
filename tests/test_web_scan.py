@@ -283,17 +283,18 @@ def test_when_the_report_is_full_of_lure_findings_a_later_one_is_counted_and_not
 def only_web(text, **sources):
     """The default policy with every source off but the web log, and `sources` set as given (None removes one)."""
     out, inside = [], False
-    for row in text.splitlines():
-        if row.startswith("["):
-            inside = row == "[response.sources]"
-        name = row.split(" = ")[0]
-        if inside and " = " in row and not row.startswith("#"):
+    for raw_row in text.splitlines():
+        if raw_row.startswith("["):
+            inside = raw_row == "[response.sources]"
+        name = raw_row.split(" = ")[0]
+        row = raw_row
+        if inside and " = " in raw_row and not raw_row.startswith("#"):
             if name in sources:
                 if sources[name] is None:
                     continue
                 row = f"{name} = {json.dumps(sources[name])}"
             elif name not in ("web_log", "web_scan"):
-                row = f"{name} = false" if row.endswith((" = true", " = false")) else f'{name} = ""'
+                row = f"{name} = false" if raw_row.endswith((" = true", " = false")) else f'{name} = ""'
         out.append(row)
     return "\n".join(out) + "\n"
 
