@@ -792,7 +792,7 @@ class EvidenceStorage:
         # Row counts and highest row ids per table: the command line can still
         # write to an enrolled legacy path, and every such write adds rows.
         with self._db(entry) as db:
-            tables=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            tables=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name")]
             counts=[[name,*db.execute('SELECT COUNT(*),MAX(rowid) FROM "%s"'%name.replace('"','""')).fetchone()] for name in tables]
         return hashlib.sha256(json.dumps(counts,separators=(',',':')).encode()).hexdigest()
 

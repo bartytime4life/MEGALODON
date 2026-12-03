@@ -149,8 +149,8 @@ def test_the_owners_own_scanners_are_never_a_campaign(paths):
     sweep = [re_.Signal(f"network:{n}", "network", ("PORT_SCAN", "HOST_SWEEP", "BRUTE_FORCE")[n % 3], "MEDIUM",
                         (NOW + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ"), "placeholder",
                         re_._entities(address=[ATTACKER], peer=[ATTACKER, f"192.168.1.{n}"])) for n in range(10)]
-    assert campaign.observe({}, sweep, NOW, policy.campaign, re_._campaign_signal) == []
-    assert len(campaign.observe({}, sweep, NOW, campaign.Settings(), re_._campaign_signal)) == 1
+    assert campaign.observe({}, sweep, NOW + timedelta(seconds=10), policy.campaign, re_._campaign_signal) == []
+    assert len(campaign.observe({}, sweep, NOW + timedelta(seconds=10), campaign.Settings(), re_._campaign_signal)) == 1
     Path(paths["policy_path"]).write_text(text.replace("ignore_addresses = []", 'ignore_addresses = ["scanner"]'))
     with pytest.raises(re_.ResponseError, match="ignore_addresses contains an invalid address"):
         re_.load_policy(paths["policy_path"])

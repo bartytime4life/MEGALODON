@@ -43,7 +43,7 @@ class Machine:
 
 
 def found(change, category, location, severity="MEDIUM"):
-    report = dict(checked_at="2026-11-20T00:00:00Z", findings=[dict(
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
         change=change, category=category, location=location, severity=severity, technique="T1053.003")])
     return re_.persistence_signals(report)
 

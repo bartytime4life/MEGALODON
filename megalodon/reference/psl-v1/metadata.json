@@ -1,0 +1,10 @@
+{
+  "source": "https://publicsuffix.org/list/public_suffix_list.dat",
+  "version": "2026-12-02_10-00-59_UTC",
+  "commit": "bbe3e322e3f50c1dac7c7c9cff740fe2a319467f",
+  "sha256": "37a3594101a4be044f222a47643b451ec6453cc511264fd58f145e1a9746657d",
+  "bytes": 348264,
+  "icann_rules": 6953,
+  "private_rules": 3583,
+  "license": "MPL-2.0"
+}

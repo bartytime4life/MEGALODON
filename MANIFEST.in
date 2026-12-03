@@ -1,5 +1,7 @@
 include .gitignore
+include .gitattributes
 include LICENSE
+recursive-include LICENSES *.txt
 include Start-MEGALODON.sh
 include .github/dependabot.yml
 include .github/scripts/sync-wiki.sh
@@ -19,8 +21,10 @@ recursive-include docs/benchmarks *.json
 recursive-include docs/audit *.json
 recursive-include examples *
 recursive-include megalodon/assets *.svg
+recursive-include megalodon/reference/psl-v1 *.dat *.json *.txt
 recursive-include megalodon/assets/address-map *.mjs *.css *.gz *.json *.txt
 recursive-include tests *.py *.cjs *.json *.tsv
+include tests/fixtures/public_suffix_test_psl.txt
 recursive-include tools *.py
 include scripts/install-local.sh
 include scripts/hud-autostart.sh

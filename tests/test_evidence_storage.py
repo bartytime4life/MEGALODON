@@ -4,6 +4,7 @@ from threading import RLock
 from types import SimpleNamespace
 from unittest.mock import Mock
 import os
+import sqlite3
 
 import pytest
 
@@ -254,6 +255,81 @@ def test_legacy_current_evidence_relationship_survives_enrollment(manager):
     assert result['data']['findings'][0]['message']=='synthetic finding'
     assert manager.settings.db_path.exists()
     assert len(result['id'].split(':')[0])==32
+
+
+@pytest.mark.parametrize('name', ['sqliteXnew_evidence', 'sqlite1new_evidence', 'SQLiteXnew_evidence', 'ordinary_extra'])
+@pytest.mark.parametrize('rows', [0, 1])
+def test_legacy_inventory_detects_new_user_tables(monkeypatch, name, rows):
+    # Exercise real SQLite inventory without filesystem or free-space stand-ins
+    # affecting its semantics. Native retention is covered separately below.
+    db = sqlite3.connect(':memory:')
+    try:
+        db.execute('CREATE TABLE events(id INTEGER PRIMARY KEY, value TEXT)')
+        db.execute("INSERT INTO events VALUES(1, 'enrolled evidence')")
+
+        @contextmanager
+        def connection(entry):
+            yield db
+
+        reader = object.__new__(EvidenceStorage)
+        monkeypatch.setattr(reader, '_db', connection)
+        entry = {'content_sha256': reader._legacy_content({})}
+        assert reader._legacy_unchanged(entry)
+        db.execute(f'CREATE TABLE "{name}"(id INTEGER PRIMARY KEY, value TEXT)')
+        if rows:
+            db.execute(f'INSERT INTO "{name}" VALUES(1, ?)', ('unreviewed evidence',))
+        before = tuple(db.iterdump())
+        assert not reader._legacy_unchanged(entry)
+        assert tuple(db.iterdump()) == before
+    finally:
+        db.close()
+
+
+def test_legacy_inventory_ignores_sqlite_internal_statistics(monkeypatch):
+    db = sqlite3.connect(':memory:')
+    try:
+        db.execute('CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT)')
+        db.execute("INSERT INTO events(value) VALUES('enrolled evidence')")
+
+        @contextmanager
+        def connection(entry):
+            yield db
+
+        reader = object.__new__(EvidenceStorage)
+        monkeypatch.setattr(reader, '_db', connection)
+        entry = {'content_sha256': reader._legacy_content({})}
+        db.execute('ANALYZE')
+        names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert {'sqlite_sequence', 'sqlite_stat1'} <= names
+        before = tuple(db.iterdump())
+        assert reader._legacy_unchanged(entry)
+        assert tuple(db.iterdump()) == before
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize('name', ['sqliteXnew_evidence', 'SQLiteXnew_evidence'])
+def test_legacy_database_with_new_user_table_is_retained_for_review(manager, name):
+    from megalodon.storage import Store
+    old = datetime.fromtimestamp(manager.clock()-10*86400, timezone.utc)
+    with Store(manager.settings.db_path) as db:
+        run = db.start_ingestion_run('jsonl')
+        db.record_event_bundle(PacketEvent(old, '10.0.0.2', '1.1.1.1', 'TCP'), [], [], run_id=run)
+        db.finish_ingestion_run(run, 'source_exhausted')
+    enable(manager)
+    legacy = next(e for e in manager._catalog['entries'] if e.get('legacy'))
+    with manager._db(legacy, write=True) as db:
+        db.execute(f'CREATE TABLE "{name}"(value TEXT)')
+        db.execute(f'INSERT INTO "{name}" VALUES(?)', ('unreviewed evidence',))
+        db.commit()
+    manager.test_clock[0] += 5*86400
+    manager._ensure_space()
+    assert manager.settings.db_path.exists()
+    assert legacy['state'] == 'needs_review'
+    assert manager.snapshot()['evicted_records'] == 0
+    with manager._db(legacy) as db:
+        assert db.execute('SELECT COUNT(*) FROM events').fetchone()[0] == 1
+        assert db.execute(f'SELECT value FROM "{name}"').fetchone()[0] == 'unreviewed evidence'
 
 
 @pytest.mark.parametrize('late_write',['event','action','event-older-catalog'])

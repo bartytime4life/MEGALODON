@@ -1,6 +1,7 @@
 """Process ancestry: services that start shells or attack tools, over synthetic /proc trees and live."""
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import os
 import shutil
@@ -160,7 +161,7 @@ def test_watch_findings_become_targeted_shadow_decisions(root, tmp_path):
     signals, refused = re_.ingest_signals([line], re_._now())
     assert refused == 0
     result = re_.run(policy_path=policy, ledger=tmp_path / "ledger.jsonl", state_path=tmp_path / "state.json",
-                     signals=signals, protected=set())
+                     signals=signals, protected=set(), now=datetime.fromisoformat(NOW.replace('Z', '+00:00')))
     decision = json.loads((tmp_path / "ledger.jsonl").read_text().splitlines()[0])
     assert result["decisions"] == 1 and decision["playbook"] == "web-shell-or-exploited-service"
     planned = {(a["action"], a["target"], a["status"]) for a in decision["actions"]}

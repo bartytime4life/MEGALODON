@@ -5,6 +5,10 @@ contract, with `owner-lifecycle-gate/exact-head` required by the active main
 ruleset alongside `test`. That required status is not an exclusive-writer
 authorization boundary. No repository setting is changed by this documentation.
 
+**December 3 follow-up:** GitHub blocked the PR event before the evaluator could
+start. See [startup failures and recovery](#startup-failures-and-recovery) for
+the observed policy diagnostic and the distinction from an authorization HOLD.
+
 ## Evidence manifest
 
 `megalodon.exact-head-evidence/v1` binds an observation to a full commit and
@@ -43,11 +47,70 @@ the existing repeated pull-state comparison. These runtime checks are defense
 in depth, not proof of provenance against someone who can replace the script.
 The event selection establishes which repository code GitHub executes.
 
-This change takes effect only after reviewed code reaches `main`. CI on this
-PR tests candidate code; it does not activate or demonstrate the new trusted
-event selection. Re-running a historical run uses its historical workflow and
-does not establish adoption of this repair. A fresh event after adoption needs
+Workflow changes take effect only after reviewed code reaches `main`. Candidate
+CI tests code; it does not activate or demonstrate trusted event delivery.
+Re-running a historical run uses its historical workflow and
+does not establish adoption of a later change. A fresh event after adoption needs
 its workflow ref/SHA, evaluated PR head, run result and published status checked.
+
+### Startup failures and recovery
+
+OBSERVED on December 3, 2026 (UTC):
+[run `47062843362`](https://github.com/bartytime4life/MEGALODON/actions/runs/47062843362)
+for [PR #1035](https://github.com/bartytime4life/MEGALODON/pull/1035), head
+`8e57750ba696506b0bd1fe19278490df3216db1f`, ended `startup_failure` with
+**zero jobs**. Its annotation says:
+
+> GitHub restricts `pull_request_target` on public repositories by default.
+> To allow the event trigger, configure an Actions policy.
+
+The [jobs API](https://api.github.com/repos/bartytime4life/MEGALODON/actions/runs/47062843362/jobs)
+returned `total_count: 0`. The head's
+[combined commit-status API](https://api.github.com/repos/bartytime4life/MEGALODON/commits/8e57750ba696506b0bd1fe19278490df3216db1f/status)
+returned an empty `statuses` list at readback. Technical check runs are a
+different API and had passed. No owner decision or status-publication attempt
+can be inferred from this startup failure.
+
+| Observation | Meaning | Next evidence needed |
+| --- | --- | --- |
+| `startup_failure`, zero jobs, policy annotation | GitHub blocked dispatch before the evaluator ran. | Review the named event policy and its workflow scope. |
+| Evaluator ran and logged `OWNER_LIFECYCLE_HOLD` | The reader evaluated available state and refused authorization. | Read the specific reason; draft, missing owner record and incomplete reads are different cases. |
+| Evaluator ran but could not publish its status | The job failed; an older status may remain. | Confirm fresh evaluation and successful publication on the current head. |
+| Technical CI passed | The selected code checks passed. | Owner lifecycle evidence is still separate. |
+| Owner status is green | A status writer reported success. | Verify trusted run/ref, evaluated head, eligible unrevoked owner record and shared-head state. |
+
+GitHub's [event-policy guidance](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+documents default blocking of this event for affected public repositories,
+with enforcement from December 2, 2026. The run annotation establishes the
+block observed here; the repository's complete Actions policy configuration
+was not read. The December 2 status observation above and the dated current-state
+table retain their original scope.
+
+**PROPOSED recovery, requiring a separate owner/admin decision:** inspect
+Settings → Actions → Policies and Policy insights, then review an applicable
+event policy scoped to **`.github/workflows/owner-lifecycle-gate.yml`** in this
+repository. If this trusted evaluator is retained, its policy must permit
+`pull_request_target` and preserve the existing `issue_comment` reevaluation
+path. Review applicable actor restrictions as well: permission to trigger an
+evaluation is distinct from permission to authorize a PR. GitHub documents
+[workflow targeting and policy evaluation](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
+No policy was added, disabled or broadened for this readback.
+
+Preserve the default-branch evaluator, its limited token permissions and its
+no-checkout boundary. Replacing this authorization trigger with `pull_request`
+would let candidate workflow code replace the evaluator. A repository-wide
+event exception, a fabricated success status, removal of the required status,
+or an agent-posted owner authorization is not this recovery plan.
+
+After an authorized policy change, retain the policy readback and a fresh
+trusted run's workflow ref/SHA, evaluated PR head, result and published status.
+An unchanged draft must still HOLD; restored dispatch does not authorize Ready,
+merge, publication or operation. A rerun alone cannot establish that the
+blocking policy changed. The existing `issue_comment` path was not exercised
+in this diagnostic and is not claimed as a verified workaround. Exclusive
+status-writer identity and independent acceptance remain separate limitations.
+
+### Authorization records
 
 The `owner-lifecycle-gate` workflow looks only for an issue comment authored by
 the repository owner with `author_association=OWNER` and the exact current PR
