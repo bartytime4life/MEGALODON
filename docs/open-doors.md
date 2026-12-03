@@ -65,8 +65,10 @@ connection, from where the network would reach it:
 * A listener bound to one address is asked there. An IPv6 link-local
   address (`fe80::…`) is reached only through its interface, which
   `/proc/net/tcp6` doesn't give, so it is asked through each interface that
-  has that address (`fe80::1%2`), until one answers. If no interface has it
-  any more, it is not asked, and the gaps say so.
+  has that address (`fe80::1%2`). Each interface can hold its own service
+  on the port, so every one is asked, and the door is open if any of them
+  is. If no interface has the address any more, it is not asked, and the
+  gaps say so.
 
 | Service | The question | Open when |
 |---|---|---|

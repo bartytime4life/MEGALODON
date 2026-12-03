@@ -642,10 +642,24 @@ def test_a_door_on_a_link_local_address_is_asked_in_the_zone_of_its_interface(tm
     monkeypatch.setattr(open_doors, "link_local_interfaces", lambda: zones)
     result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=jupyter),
                               found=[listener(8888, lab, addresses=("fe80::1",))])
-    assert asked == ["fe80::1%2", "fe80::1%3"], "each interface that has the address is asked until one answers"
+    assert asked == ["fe80::1%2", "fe80::1%3"], "each interface that has the address is asked"
     [finding] = result["findings"]
     assert finding["port"] == 8888 and finding["evidence"]["addresses"] == ["[fe80::1]:8888"]
     assert result["gaps"] == []
+    # Each interface can hold its own service on the port: a guarded one in one zone doesn't hide an open one.
+    for in_2, in_3, outcome in (("closed", "open", "open"), ("open", "closed", "open"), ("closed", "no_answer", "closed"),
+                                ("no_answer", "closed", "closed"), ("no_answer", "no_answer", None)):
+        asked.clear()
+        given = {"fe80::1%2": in_2, "fe80::1%3": in_3}
+
+        def zoned(host, port, base):
+            asked.append(host)
+            return given[host]
+        result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=zoned),
+                                  found=[listener(8888, lab, addresses=("fe80::1",))])
+        assert asked == ["fe80::1%2", "fe80::1%3"], (in_2, in_3)
+        assert [f["port"] for f in result["findings"]] == ([8888] if outcome == "open" else []), (in_2, in_3)
+        assert ("jupyter:8888" in result["closed"]) == (outcome == "closed"), (in_2, in_3)
     monkeypatch.setattr(open_doors, "link_local_interfaces", lambda: {})
     asked.clear()
     result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=jupyter),

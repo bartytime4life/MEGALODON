@@ -354,13 +354,15 @@ def _targets(listener, local=None, zones=None):
 
 
 def _ask(question, targets, port, base):
-    """The first answer of `question` at `targets` other than 'no_answer': a link-local door is in one zone of them."""
-    answer = 'no_answer'
-    for target in targets:
-        answer = question(target, port, base)
-        if answer != 'no_answer':
-            break
-    return answer
+    """`question`'s answer at `targets`: 'open' when any of them is.
+
+    A link-local address can be on several interfaces, each with its own service on the port, and /proc/net/tcp6
+    doesn't say which: a guarded one in one zone must not hide an open one in another, so every zone is asked.
+    """
+    answers = [question(target, port, base) for target in targets]
+    if 'open' in answers:
+        return 'open'
+    return next((answer for answer in answers if answer != 'no_answer'), 'no_answer')
 
 
 # ------------------------------------------------------------------ the questions
