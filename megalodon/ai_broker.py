@@ -230,6 +230,7 @@ class ReceiptStore:
         return occupied
 
     def append(self, receipt_id: str, payload: dict[str, object]) -> dict[str, object]:
+        require_effects_allowed()
         state = payload.get("state")
         if (type(state) is not str or state not in STATES
                 or {"receipt_id", "timestamp", "previous_hash", "event_hash"} & payload.keys()):

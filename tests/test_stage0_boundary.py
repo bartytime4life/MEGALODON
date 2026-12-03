@@ -1,8 +1,11 @@
 """Scoped application fences, never native containment or model acceptance."""
 
 from hashlib import sha256
+from datetime import datetime, timezone
 import json
 import os
+import sqlite3
+from threading import RLock
 from unittest.mock import Mock
 import pytest
 
@@ -10,6 +13,7 @@ from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboa
 from megalodon import evidence_storage, storage
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
+from megalodon.models import PacketEvent
 from megalodon.offline import tshark, zeek
 from megalodon.offline import suricata_eve
 from megalodon.offline.__main__ import main as offline_main
@@ -192,6 +196,106 @@ def test_writable_storage_admission_prevents_late_stage0_selection(monkeypatch, 
                 preflight.assert_called_once()
                 assert_denied(boundary.select_stage0)
                 assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_retained_storage_writer_entries_refuse_before_preflight(monkeypatch):
+    writer = object.__new__(storage.Store)
+    ledger = object.__new__(ai_broker.ReceiptStore)
+    entries = [
+        (writer.start_ingestion_run, (None,), {}),
+        (writer.finish_ingestion_run, (None, None), {}),
+        (writer.mark_ingestion_run_reconciliation_required, (None,), {'expected_started_at': None}),
+        (writer.record_event_bundle, (None, None, None), {}),
+        (writer.record_event_bundles, (None,), {}),
+        (writer.record_event, (None,), {}),
+        (writer.record_detection, (None, None), {}),
+        (writer.record_action, (None,), {}),
+        (writer.preview_purge, (None,), {}),
+        (writer.purge_before, (None,), {}),
+        (ledger.append, (None, None), {}),
+    ]
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                for entry, args, kwargs in entries:
+                    # These retained objects have no locks, paths or connection.
+                    # Invalid arguments must not replace the fixed denial.
+                    assert_denied(lambda call=entry, a=args, k=kwargs: call(*a, **k))
+
+
+def test_retained_store_write_refuses_after_late_selection(monkeypatch):
+    connection = sqlite3.connect(':memory:')
+    connection.row_factory = sqlite3.Row
+    writer = object.__new__(storage.Store)
+    writer.connection = connection
+    writer._lock = RLock()
+    writer._write_poisoned = False
+    # Exercise production writes against real SQLite, substituting only the
+    # filesystem identity and capacity preflight absent from this memory fixture.
+    identity = Mock()
+    capacity = Mock()
+    monkeypatch.setattr(writer, '_assert_path_identity', identity)
+    monkeypatch.setattr(writer, '_ensure_capacity', capacity)
+    event = PacketEvent(datetime(2026, 1, 1, tzinfo=timezone.utc),
+                        '192.0.2.1', '198.51.100.2', 'TCP')
+    try:
+        for statement in storage.SCHEMA_V1_STATEMENTS:
+            connection.execute(statement)
+        connection.commit()
+        boundary.require_effects_allowed()  # The constructor's prior admission.
+        assert writer.record_event(event) == 1
+        before = writer.summary()
+        assert before['events'] == 1
+        changes = connection.total_changes
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+        identity.reset_mock()
+        capacity.reset_mock()
+        queries = []
+        connection.set_trace_callback(queries.append)
+        with no_effects(monkeypatch):
+            assert_denied(lambda: writer.record_event(event))
+        assert queries == []
+        identity.assert_not_called()
+        capacity.assert_not_called()
+        assert connection.total_changes == changes
+        assert writer.summary() == before
+    finally:
+        connection.close()
+
+
+def test_retained_receipt_append_refuses_after_late_selection(monkeypatch):
+    connection = sqlite3.connect(':memory:')
+    ledger = object.__new__(ai_broker.ReceiptStore)
+    ledger.connection = connection
+    occupancy = Mock(return_value=0)
+    monkeypatch.setattr(ledger, '_occupied_bytes', occupancy)
+    try:
+        connection.execute('''CREATE TABLE ai_receipt_events (
+            sequence INTEGER PRIMARY KEY, receipt_id TEXT NOT NULL,
+            timestamp TEXT NOT NULL, payload_json TEXT NOT NULL,
+            previous_hash TEXT NOT NULL, event_hash TEXT NOT NULL)''')
+        boundary.require_effects_allowed()  # The constructor's prior admission.
+        ledger.append('synthetic-receipt', {'state': 'not_attempted'})
+        before = ledger.verify_chain()
+        assert before['sequence'] == 1
+        changes = connection.total_changes
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+        occupancy.reset_mock()
+        queries = []
+        connection.set_trace_callback(queries.append)
+        with no_effects(monkeypatch):
+            assert_denied(lambda: ledger.append('synthetic-receipt', {'state': 'observed'}))
+        assert queries == []
+        occupancy.assert_not_called()
+        assert connection.total_changes == changes
+        assert ledger.verify_chain() == before
+    finally:
+        connection.close()
 
 
 @pytest.mark.parametrize("action", list(support_config.ACTION_FIELDS) + [

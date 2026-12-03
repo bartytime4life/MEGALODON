@@ -226,9 +226,12 @@ class Stage0CIReceiptTests(unittest.TestCase):
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.build(junit_raw=ElementTree.tostring(root))
 
-    def test_storage_constructor_proofs_cannot_be_missing_or_skipped(self):
+    def test_storage_boundary_proofs_cannot_be_missing_or_skipped(self):
         for name in ('test_writable_storage_constructors_refuse_before_preflight',
-                     'test_writable_storage_admission_prevents_late_stage0_selection'):
+                     'test_writable_storage_admission_prevents_late_stage0_selection',
+                     'test_retained_storage_writer_entries_refuse_before_preflight',
+                     'test_retained_store_write_refuses_after_late_selection',
+                     'test_retained_receipt_append_refuses_after_late_selection'):
             for outcome in ('missing', 'skipped'):
                 root = ElementTree.fromstring(self.junit)
                 suite = root.find('testsuite')

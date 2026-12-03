@@ -787,11 +787,25 @@ access or SQLite initialization. Selected, unavailable and missing mode state
 all refuse with the same fixed denial. `Store(create=False)` is still a writer
 for an existing database; it is not a read-only alternative. In ordinary mode,
 storage admission is recorded even if later preflight fails, so a subsequent
-Stage 0 selection cannot certify that earlier entry. The CI receipt requires
-both constructor-refusal and late-selection regression results. It does not
-aggregate new tripwire counts or claim full storage-method, inherited-connection
-or source/package fixture parity. No schema, retention policy or kernel-filter
-change is introduced by these constructor fences.
+Stage 0 selection cannot certify that earlier entry.
+
+Retained `Store` handles also recheck admission at the start of ingestion-run,
+event/detection/action, batch and retention-preview/purge entries; retained
+`ReceiptStore` handles recheck before appending. These checks precede argument
+handling, locks, filesystem preflight and SQL. If a late Stage 0 selection is
+refused and leaves the boundary unavailable, subsequent calls through those
+entries cannot keep writing. The writer-side retention preview is fenced too:
+it begins a database transaction even though it does not delete evidence.
+
+The CI receipt requires the constructor and retained-writer regression results.
+Real in-memory SQLite controls show ordinary writes succeeding before a refused
+late selection, then zero SQL attempts or row changes from denied writes, with
+existing summary/chain reads preserved. Filesystem preflight is substituted in
+those memory fixtures; native database admission and inherited file descriptors
+need separate proof. The checks do not revoke work already in flight, fence direct
+SQLite calls or all managed `EvidenceStorage` methods, aggregate new tripwire
+counts, or establish source/package fixture parity. No schema, retention policy
+or kernel-filter change is introduced by these application fences.
 
 Pure TShark-field, Zeek-flow and Suricata-alert normalizers remain usable in
 memory. Completed-file readers are not promoted to native producer acceptance.

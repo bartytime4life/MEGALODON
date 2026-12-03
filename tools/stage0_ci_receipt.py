@@ -23,6 +23,9 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
 REQUIRED_CASES = {
     ('tests.test_stage0_boundary', 'test_writable_storage_constructors_refuse_before_preflight'),
     ('tests.test_stage0_boundary', 'test_writable_storage_admission_prevents_late_stage0_selection'),
+    ('tests.test_stage0_boundary', 'test_retained_storage_writer_entries_refuse_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_retained_store_write_refuses_after_late_selection'),
+    ('tests.test_stage0_boundary', 'test_retained_receipt_append_refuses_after_late_selection'),
     ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_admission_wins_and_late_selection_refuses'),
     ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_selection_wins_and_entry_refuses'),
     ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_status_fields_share_one_observation'),
