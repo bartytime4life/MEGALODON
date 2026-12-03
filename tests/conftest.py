@@ -46,6 +46,33 @@ def _reference_umask():
         os.umask(previous)
 
 
+@pytest.fixture(autouse=True)
+def _home_of_its_own(tmp_path_factory):
+    """Every test gets an empty home of its own, so nothing reads this machine's `~/.config/megalodon`.
+
+    The response policy `respond init` writes names each check's baseline under `~`, and the engine runs those that
+    exist. On a desktop with MEGALODON's own baselines, the tests ran the real tamper, persistence and process-allow
+    checks against the machine, and failed on what they found. The home is made inside the real one, which keeps
+    owner-only ancestry for the tests that need it (`/tmp` is world-writable); where that cannot be written, below
+    pytest's temporary folder. Not through `monkeypatch`, for the reason given in `_results_kept_aside`."""
+    before = os.environ.get('HOME')
+    try:
+        holder = TemporaryDirectory(prefix='megalodon-test-home-', dir=before or Path.home())
+    except OSError:
+        holder = None
+    home = holder.name if holder else str(tmp_path_factory.mktemp('home'))
+    os.environ['HOME'] = home
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop('HOME', None)
+        else:
+            os.environ['HOME'] = before
+        if holder:
+            holder.cleanup()
+
+
 @pytest.fixture
 def private_tmp_path():
     # pytest's usual tmp_path lives below /tmp, which is world-writable.
