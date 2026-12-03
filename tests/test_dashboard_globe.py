@@ -41,8 +41,8 @@ def test_globe_history_is_in_hud_disclosures_and_uses_validated_projection():
     disclosures = [attrs for tag, attrs in owners.globe if tag == 'details']
     assert [attrs['id'] for attrs in disclosures] == ['operations-history', 'live-globe-history']
     assert all('open' not in attrs for attrs in disclosures)
-    projection = DASHBOARD_JS.split('function validatedTraffic(value)', 1)[1].split('function unavailableTrafficResponse', 1)[0]
-    assert 'const source = validateTraffic(value)' in projection
+    projection = DASHBOARD_JS.split('function summarizeTraffic(source)', 1)[1].split('function boundedAdvisoryText', 1)[0]
+    assert 'const trafficSnapshot = acceptRoomResult(trafficResult)' in DASHBOARD_JS
     assert 'src_ip: event.src_ip' in projection
     assert 'id: event.id' in projection
     assert 'renderGlobe(traffic);' not in DASHBOARD_JS
