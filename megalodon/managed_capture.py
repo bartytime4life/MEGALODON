@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import os
+import re
 import selectors
 import signal
 import subprocess
@@ -16,6 +17,7 @@ import time
 
 from .capture import _jsonl_event
 from .config import BlockingSettings
+from .offline.dissection import popen_runner, restricted_protocols
 from .offline.tshark import (LAN_FIELDS, TLS_FIELDS, fields as tshark_fields, lan_subset, parse_fields,
                               probe_fields)
 from .storage import Store, StorageCapacityError
@@ -41,6 +43,22 @@ def _permission_denied(raw):
     ))
 
 
+# dumpcap's closing summary, printed even with -q: packets the interface
+# received, then the total it, libpcap or the driver dropped.
+_DROP_SUMMARY = re.compile(rb"Packets received/dropped on interface '[^'\r\n]{1,64}': ([0-9]{1,12})/([0-9]{1,12}) ")
+
+
+def drop_summary(raw):
+    """(received, dropped) from dumpcap's closing line, or None when it printed none.
+
+    Only the two counters are read; the rest of the helper's output stays unpublished.
+    """
+    found = _DROP_SUMMARY.findall(bytes(raw))
+    if len(found) != 1:
+        return None
+    return int(found[0][0]), int(found[0][1])
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
 
@@ -52,7 +70,7 @@ def now():
 SNAPLEN, ENRICHED_SNAPLEN = 256, 65535
 
 
-def capture_commands(interface, dns_names=False, tls=(), lan=()):
+def capture_commands(interface, dns_names=False, tls=(), lan=(), protocols=()):
     snaplen = ENRICHED_SNAPLEN if dns_names or tls or lan else SNAPLEN
     capture = ['/usr/bin/dumpcap', '-i', interface, '-p', '-s', str(snaplen), '-q',
                '-a', f'duration:{MAX_SECONDS}', '-c', str(MAX_PACKETS), '-P', '-w', '-']
@@ -61,6 +79,9 @@ def capture_commands(interface, dns_names=False, tls=(), lan=()):
               '-E', 'occurrence=a', '-E', 'aggregator=,']
     for field in tshark_fields(dns_names, tls, lan):
         decode.extend(['-e', field])
+    if protocols:
+        # Only a restriction restricted_protocols has proved on this TShark.
+        decode.extend(['--only-protocols', ','.join(protocols)])
     return capture, decode
 
 
@@ -74,6 +95,7 @@ class ManagedCapture:
         self._thread = None
         self._state = dict(state='idle', interface='', received=0, accepted=0, skipped=0,
                            timestamp_rejected=0,started_at=None, finished_at=None,
+                           interface_received=None, dropped=None, dissection=None,
                            failure_reason=None, message='No HUD capture started.')
 
     def snapshot(self):
@@ -88,7 +110,9 @@ class ManagedCapture:
                 raise ConfigBusy('A HUD capture is already running.')
             self._stop.clear()
             self._state.update(state='starting', interface=interface, received=0, accepted=0, skipped=0,timestamp_rejected=0,
-                               started_at=now(), finished_at=None, failure_reason=None, message='Opening the selected interface…')
+                               started_at=now(), finished_at=None, failure_reason=None,
+                               interface_received=None, dropped=None, dissection=None,
+                               message='Opening the selected interface…')
             self._thread = Thread(target=self._run, args=(interface,), daemon=True, name='megalodon-managed-capture')
             self._thread.start()
 
@@ -146,7 +170,14 @@ class ManagedCapture:
             lan = (lan_subset(probe_fields(LAN_FIELDS, self.popen, env))
                    if getattr(threat, 'lan_integrity', False) else ())
             self.lan_fields = lan
-            cap_argv, decode_argv = capture_commands(interface, dns_names, tls, lan)
+            # Untrusted traffic reaches only the dissectors these fields need, and
+            # only when this TShark decodes a built-in capture identically that way.
+            protocols = restricted_protocols(tshark_fields(dns_names, tls, lan),
+                                             popen_runner(self.popen, env, '/usr/bin/tshark'))
+            self.protocols = protocols
+            with self._lock:
+                self._state['dissection'] = 'restricted' if protocols else 'full'
+            cap_argv, decode_argv = capture_commands(interface, dns_names, tls, lan, protocols)
             try:
                 cap = self.popen(cap_argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, env=env, start_new_session=True)
@@ -167,7 +198,9 @@ class ManagedCapture:
                 selector.register(cap.stderr, selectors.EVENT_READ)
                 decoder_open = True
                 with self._lock:
-                    self._state.update(state='running', message='Capture active; waiting for usable packet metadata. Drops are unknown.')
+                    self._state.update(state='running', message='Capture active; waiting for usable packet metadata. '
+                        + ('TShark is limited to the protocols these fields need. ' if protocols else 'TShark runs with its full protocol set. ')
+                        + 'Drop counts arrive when the session ends.')
                 while decoder_open and not self._stop.is_set():
                     service.flush_due()
                     if time.monotonic() > deadline:
@@ -216,7 +249,7 @@ class ManagedCapture:
                             if self.connections is not None:
                                 self.connections.observe(event)
                             with self._lock:
-                                self._state['message'] = 'Observed metadata feeds the live view; ordinary records save in batches within two seconds. Findings save promptly. Capture drops are unknown.'
+                                self._state['message'] = 'Observed metadata feeds the live view; ordinary records save in batches within two seconds. Findings save promptly. Drop counts arrive when the session ends.'
                         if len(buffer) > 1024:
                             raise ValueError('metadata row bound')
             if self._stop.is_set():
@@ -270,6 +303,10 @@ class ManagedCapture:
                 helper_denied = helper_denied or (
                     helper_failed and _permission_denied(helper_error)
                 )
+                counts = drop_summary(helper_error)
+                if counts is not None:
+                    with self._lock:
+                        self._state.update(interface_received=counts[0], dropped=counts[1])
             if helper_denied:
                 with self._lock:
                     self._state.update(state='failed', failure_reason='permission_required', message=PERMISSION_MESSAGE)
@@ -289,7 +326,11 @@ class ManagedCapture:
                     store.close()
             with self._lock:
                 if self._state['state'] != 'failed':
-                    self._state.update(state='stopped', message='HUD capture stopped. Stored metadata remains in the charts; start another session when needed.')
+                    dropped = self._state['dropped']
+                    drops = ('The capture tool reported no drop count for this session.' if dropped is None else
+                             'The capture tool reported no dropped packets.' if dropped == 0 else
+                             f"The capture tool reported {dropped} of {self._state['interface_received']} packets dropped; this session's view is incomplete.")
+                    self._state.update(state='stopped', message='HUD capture stopped. ' + drops + ' Stored metadata remains in the charts; start another session when needed.')
                 self._state['finished_at'] = now()
 
     def _run_flows(self,interface):
