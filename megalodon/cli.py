@@ -1783,6 +1783,7 @@ def _yara(args: argparse.Namespace) -> int:
 
 def _feeds(args: argparse.Namespace) -> int:
     from . import threat_feeds
+    from .config import load_settings
     from .validation import ValidationError
 
     path = args.config or Path.home() / ".config/megalodon/settings.toml"
@@ -1809,6 +1810,7 @@ def _alert_dispatcher(args: argparse.Namespace):
     _ALERTS_UNAVAILABLE: every command treats that as an error (exit 2), so a scheduled run that cannot alert is not
     taken for a healthy one."""
     from .alerts import AlertConfigError, dispatcher_for
+    from .config import load_settings
     from .validation import ValidationError
     try:
         return dispatcher_for(load_settings(args.config or Path.home() / ".config/megalodon/settings.toml").alerts)
@@ -1856,6 +1858,7 @@ def _drill(args: argparse.Namespace) -> int:
 
     alert_settings = None
     if args.alerts:
+        from .config import load_settings
         try:
             alert_settings = load_settings(args.config or Path.home() / ".config/megalodon/settings.toml").alerts
         except (ValidationError, OSError) as exc:
@@ -2252,6 +2255,7 @@ def _egress(args: argparse.Namespace) -> int:
                     names = None
             listed = args.watchlist
             if listed is None:
+                from .config import load_settings
                 try:
                     configured = load_settings(args.config or Path.home() / ".config/megalodon/settings.toml")
                     listed = Path(configured.threat.watchlist_path).expanduser() \
@@ -3392,6 +3396,7 @@ def _ransomware(args: argparse.Namespace) -> int:
 
 def _alerts(args: argparse.Namespace) -> int:
     from .alerts import test_destinations
+    from .config import load_settings
     from .validation import ValidationError
 
     path = args.config or Path.home() / ".config/megalodon/settings.toml"

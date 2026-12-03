@@ -212,7 +212,7 @@ def test_non_linux_never_reads_path_or_probes(monkeypatch, platform):
 
 
 def test_cli_emits_only_receipt_and_does_not_load_configuration(monkeypatch, capsys, tmp_path):
-    from megalodon import cli
+    from megalodon import cli, service, storage
 
     monkeypatch.setenv("PATH", str(tmp_path))
 
@@ -220,8 +220,8 @@ def test_cli_emits_only_receipt_and_does_not_load_configuration(monkeypatch, cap
         raise AssertionError("readiness CLI must not load configuration, mutate stores or run tools")
 
     monkeypatch.setattr(cli, "_load", denied)
-    monkeypatch.setattr(cli, "Store", denied)
-    monkeypatch.setattr(cli, "MegalodonService", denied)
+    monkeypatch.setattr(storage, "Store", denied)
+    monkeypatch.setattr(service, "MegalodonService", denied)
     monkeypatch.setattr(cli, "NftablesFirewall", denied)
     monkeypatch.setattr(subprocess, "Popen", denied)
     monkeypatch.setattr(socket, "socket", denied)
