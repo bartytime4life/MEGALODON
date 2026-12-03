@@ -47,6 +47,8 @@ import socket
 import ssl
 import stat
 import tempfile
+import threading
+import time
 
 SCHEMA = 'megalodon-doors-report-v1'
 ALLOW_SCHEMA = 'megalodon-doors-allowed-v1'
@@ -59,6 +61,8 @@ MAX_PROBES = 64
 MAX_ANSWER_BYTES = 64 * 1024
 MAX_ALLOWED = 256
 TIMEOUT = 3.0
+DEADLINE = 2 * TIMEOUT      # wall-clock seconds for one request, however its answer trickles in
+CHECK_BUDGET = 300.0        # wall-clock seconds for all the questions of one check
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 
 RULES = {
@@ -353,14 +357,47 @@ def _get(host, port, path, tls=False):
     return refused_in_1_2
 
 
+class _Deadline:
+    """Ends one request after DEADLINE seconds of wall-clock time.
+
+    The socket timeout bounds each read, not the answer: a service that sends a byte every second never trips it, and
+    could hold the check forever. When the deadline passes, the socket is shut down, which wakes a blocked read (plain
+    or TLS, in the handshake or after), and `passed` says the answer doesn't count.
+    """
+
+    def __init__(self, socket_of):
+        self.socket_of, self.passed = socket_of, False
+        self.timer = threading.Timer(DEADLINE, self._stop)
+        self.timer.daemon = True
+
+    def _stop(self):
+        self.passed = True
+        held = self.socket_of()
+        if held is not None:
+            try:
+                socket.socket.shutdown(held, socket.SHUT_RDWR)   # the descriptor itself, also under TLS
+            except (OSError, TypeError, ValueError):
+                pass
+
+    def __enter__(self):
+        self.timer.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.timer.cancel()
+        return False
+
+
 def _get_once(connection, host, port, path, tls):
+    deadline = _Deadline(lambda: connection.sock)
     try:
-        connection.request('GET', path, headers={'Host': f'{"[" + host + "]" if ":" in host else host}:{port}',
-                                                 'User-Agent': 'megalodon-doors', 'Accept': 'application/json',
-                                                 'Connection': 'close'})
-        response = connection.getresponse()
-        body = response.read(MAX_ANSWER_BYTES)
+        with deadline:
+            _ask_http(connection, host, port, path)
+            response = connection.getresponse()
+            body = response.read(MAX_ANSWER_BYTES)
     except ssl.SSLError as exc:
+        if deadline.passed:
+            return None
         reason = str(getattr(exc, 'reason', '') or '')
         if tls and ('PROTOCOL_VERSION' in reason or 'UNSUPPORTED_PROTOCOL' in reason):
             return 'protocol refused'
@@ -372,6 +409,8 @@ def _get_once(connection, host, port, path, tls):
         return None
     finally:
         connection.close()
+    if deadline.passed:
+        return None
     try:
         parsed = json.loads(body.decode('utf-8'))
     except (UnicodeDecodeError, ValueError, RecursionError):
@@ -380,13 +419,21 @@ def _get_once(connection, host, port, path, tls):
     return response.status, parsed
 
 
+def _ask_http(connection, host, port, path):
+    connection.request('GET', path, headers={'Host': f'{"[" + host + "]" if ":" in host else host}:{port}',
+                                             'User-Agent': 'megalodon-doors', 'Accept': 'application/json',
+                                             'Connection': 'close'})
+
+
 def _exchange(host, port, send, receive):
     """Connect, send `send` (or nothing), and return what `receive(stream)` reads; None when nothing answered."""
     try:
         with socket.create_connection((host, port), timeout=TIMEOUT) as connection:
-            if send:
-                connection.sendall(send)
-            return receive(connection)
+            with _Deadline(lambda: connection) as deadline:
+                if send:
+                    connection.sendall(send)
+                answer = receive(connection)
+            return None if deadline.passed else answer
     except OSError:
         return None
 
@@ -650,7 +697,13 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
     findings, kept_open, closed, asked = [], [], [], 0
     unasked_from_network = set()
     made = {}
+    started = time.monotonic()
     for index, listener in enumerate(found):
+        if time.monotonic() - started > CHECK_BUDGET:
+            left = sorted({str(rest['port']) for rest in found[index:]}, key=int)
+            gaps.append(f'the questions took over {CHECK_BUDGET:.0f} seconds, so ports {", ".join(left)} were not '
+                        'asked')
+            break
         candidates = recognise(listener)
         root_run = any(p['uid'] == 0 for p in listener['processes'])
         if listener['scope'] == 'loopback':

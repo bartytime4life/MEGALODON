@@ -302,6 +302,84 @@ def test_deeply_nested_json_is_no_answer_and_does_not_end_the_check():
             assert ask("127.0.0.1", port) == "no_answer", ask.__name__
 
 
+def trickling(first, then=b"x", every=0.2, for_at_most=15.0):
+    """A service that sends `first`, then one byte of `then` every `every` seconds: never quiet long enough for a
+    socket timeout, and never done. It gives up after `for_at_most` seconds, so a probe without a deadline still ends."""
+    def answer(connection):
+        connection.recv(4096)
+        connection.sendall(first)
+        stop = time.monotonic() + for_at_most
+        while time.monotonic() < stop:
+            time.sleep(every)
+            connection.sendall(then)
+    return answer
+
+
+@pytest.mark.parametrize("name, ask, first", [
+    # Codex's case: a whole kernel list, then trailers that never end.
+    ("chunked trailers", open_doors.ask_jupyter,
+     b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]\r\n0\r\nX: "),
+    ("headers", open_doors.ask_docker, b"HTTP/1.1 200 OK\r\nX: "),
+    ("a reply line", open_doors.ask_redis, b"+PONG"),             # a whole PONG, on a line that never ends
+    ("a VNC banner", open_doors.ask_vnc, b"RFB"),
+])
+def test_an_answer_that_trickles_in_is_cut_off_at_the_deadline(monkeypatch, name, ask, first):
+    monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
+    with raw_service(trickling(first)) as port:
+        began = time.monotonic()
+        assert ask("127.0.0.1", port) == "no_answer", name
+        assert time.monotonic() - began < 6, f"{name}: the question ended at its deadline"
+
+
+def test_a_tls_handshake_that_trickles_in_is_cut_off_at_the_deadline(monkeypatch):
+    monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
+    # The start of a TLS record that promises 16 KiB, sent a byte at a time.
+    with raw_service(trickling(b"\x16\x03\x03\x40\x00")) as port:
+        began = time.monotonic()
+        assert open_doors._get("127.0.0.1", port, "/version", tls=True) is None
+        assert time.monotonic() - began < 6
+
+
+def test_a_tls_error_after_the_deadline_is_not_read_as_a_refusal(monkeypatch):
+    """Cut off mid-handshake, the error that follows says nothing about a login."""
+    monkeypatch.setattr(open_doors, "DEADLINE", 0.5)
+    ours, theirs = socket.socketpair()
+
+    class CutOff:
+        sock = ours
+
+        def request(self, *args, **kwargs):
+            ours.recv(1)                           # held until the deadline shuts the socket down
+            error = ssl.SSLError(1, "SSLV3_ALERT_HANDSHAKE_FAILURE")
+            error.reason = "SSLV3_ALERT_HANDSHAKE_FAILURE"
+            raise error
+
+        def close(self):
+            pass
+    try:
+        assert open_doors._get_once(CutOff(), "127.0.0.1", 1, "/", True) is None
+    finally:
+        ours.close()
+        theirs.close()
+
+
+def test_the_check_stops_asking_when_its_time_is_up_and_says_which_ports_were_left(tmp_path, monkeypatch):
+    found = [listener(port, process(args=["jupyter-lab"], pid=port)) for port in (8888, 8889, 8890)]
+    monkeypatch.setattr(open_doors, "CHECK_BUDGET", -1)
+    questions, asked = answers(jupyter="open")
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=found)
+    assert asked == [] and result["findings"] == []
+    assert any("8888, 8889, 8890 were not asked" in gap for gap in result["gaps"])
+
+    def slow(host, port, base):
+        time.sleep(0.3)
+        return "open"
+    monkeypatch.setattr(open_doors, "CHECK_BUDGET", 0.2)
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=slow), found=found)
+    assert [f["port"] for f in result["findings"]] == [8888]
+    assert any("8889, 8890 were not asked" in gap for gap in result["gaps"])
+
+
 def test_nothing_listening_is_no_answer():
     with socket.socket() as spare:
         spare.bind(("127.0.0.1", 0))

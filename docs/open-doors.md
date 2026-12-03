@@ -80,10 +80,16 @@ answer as expected, or answers "not found", is neither: the check tries the
 next candidate, if any. Nothing is changed, logged into or run. The answers
 are not kept; only whether the door was open.
 
-Every answer is treated as untrusted: at most 64 KiB is read, and an answer
-that can't be read, such as JSON nested too deep to parse, is no answer. A
-question that fails in any other way is listed in the gaps, and the other
-doors are still asked.
+Every answer is treated as untrusted:
+* at most 64 KiB is read;
+* each request has 6 seconds of wall-clock time, however its answer trickles
+  in; an answer still arriving then is cut off and counts as no answer;
+* an answer that can't be read, such as JSON nested too deep to parse, is no
+  answer;
+* a question that fails in any other way is listed in the gaps, and the other
+  doors are still asked;
+* the questions of one check stop after 5 minutes, and the gaps name the
+  ports left unasked.
 
 Command lines are read only to recognise a service and find a notebook
 server's `base_url`. They are never stored or printed.
