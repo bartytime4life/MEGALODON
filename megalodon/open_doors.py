@@ -133,10 +133,12 @@ def _process(proc):
 
 
 def _endpoint(address):
-    """Which door a listening address is: 'loopback', 'any' (every address), or the address itself."""
+    """Which door a listening address is: 'any' (every address), or the address itself.
+
+    Each loopback address is its own door too: a guarded server on 127.0.0.1 and an open one on 127.0.0.2 share a
+    port but not a door.
+    """
     mapped = getattr(address, 'ipv4_mapped', None) or address
-    if mapped.is_loopback:
-        return 'loopback'
     if mapped.is_unspecified:
         return 'any'
     return str(mapped)
@@ -146,8 +148,8 @@ def group_doors(sockets, holders):
     """[(port, endpoint, addresses, pids)]: listening sockets ({inode: (address, port)}) grouped into doors.
 
     One port may hold separate doors: a guarded server on loopback and an open one on the network address, or a
-    guarded IPv4 server on 0.0.0.0 and an open IPv6-only one on [::]. So each endpoint ('loopback', 'any', or one
-    address) of each address family is its own door, with only the processes (`holders`: {inode: [pid]}) that hold
+    guarded IPv4 server on 0.0.0.0 and an open IPv6-only one on [::]. So each endpoint ('any', or one address,
+    loopback included) of each address family is its own door, with only the processes (`holders`: {inode: [pid]}) that hold
     its sockets.
     """
     doors: dict[tuple, dict] = {}
@@ -384,8 +386,20 @@ def _read_exactly(connection, size):
     return data
 
 
+def _get_plain_or_tls(host, port, path):
+    """_get over plain HTTP, and again over TLS when the port didn't take plain HTTP: no answer, or a 400 (what a
+    TLS server such as Docker's answers to plain HTTP). TLS alone is not a login: only a server that demands a client
+    certificate is closed ('certificate required')."""
+    answer = _get(host, port, path)
+    if answer is None or answer[0] == 400:
+        return _get(host, port, path, tls=True)
+    return answer
+
+
 def ask_jupyter(host, port, base='/'):
-    answer = _get(host, port, f'{base}api/kernels')
+    answer = _get_plain_or_tls(host, port, f'{base}api/kernels')
+    if answer == 'certificate required':
+        return 'closed'
     if answer is None:
         return 'no_answer'
     status, parsed = answer
@@ -396,14 +410,12 @@ def ask_jupyter(host, port, base='/'):
 
 
 def ask_docker(host, port, base='/'):
-    answer = _get(host, port, '/version')
-    if answer is not None and answer[0] == 400:
-        # Plain HTTP sent to a TLS port. TLS alone is not a login (`--tls` without `--tlsverify`): ask again over TLS
-        # with no client certificate. Only a daemon that demands one is closed.
-        answer = _get(host, port, '/version', tls=True)
-        if answer == 'certificate required':
-            return 'closed'
-    if answer is None or answer == 'certificate required':
+    # A daemon on TLS answers plain HTTP with 400. TLS alone is not a login (`--tls` without `--tlsverify`): only a
+    # daemon that demands a client certificate is closed.
+    answer = _get_plain_or_tls(host, port, '/version')
+    if answer == 'certificate required':
+        return 'closed'
+    if answer is None:
         return 'no_answer'
     status, parsed = answer
     if status == 200 and isinstance(parsed, dict) and 'ApiVersion' in parsed:
@@ -582,9 +594,10 @@ def allow(key, path=None):
 # ------------------------------------------------------------------ the check
 
 def _subject(listener):
-    """listener:tcp:PORT, or listener:tcp:ADDRESS:PORT for a door on one network address (a port may have several)."""
+    """listener:tcp:PORT, or listener:tcp:ADDRESS:PORT for a door on one address other than every address and the
+    usual loopback (127.0.0.1, ::1): a port may have several."""
     endpoints = {_endpoint(a) for a in listener['addresses']}
-    if len(endpoints) == 1 and not endpoints & {'any', 'loopback'}:
+    if len(endpoints) == 1 and not endpoints & {'any', '127.0.0.1', '::1'}:
         [address] = endpoints
         return f'listener:tcp:[{address}]:{listener["port"]}' if ':' in address else \
             f'listener:tcp:{address}:{listener["port"]}'

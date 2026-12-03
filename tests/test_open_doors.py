@@ -121,9 +121,10 @@ def test_a_docker_api_that_gives_its_version_is_open():
         assert open_doors.ask_docker("127.0.0.1", port) == "no_answer", "a 400 from a server that is not TLS is no login"
 
 
-def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False):
-    """A stand-in Docker daemon on TLS, answering plain HTTP with 400 as Go's server does. With `client_certificate`
-    it demands one (`--tlsverify`); without, anyone gets in (`--tls`). Its key is made now and thrown away."""
+def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False, body=None, plain_400=True):
+    """A stand-in Docker daemon on TLS, answering plain HTTP with 400 as Go's server does (or, without `plain_400`,
+    hanging up on it as a notebook server on TLS does). With `client_certificate` it demands one (`--tlsverify`);
+    without, anyone gets in (`--tls`). It answers `body` (the engine's version). Its key is made now and thrown away."""
     if not shutil.which("openssl"):
         pytest.skip("openssl is not installed to make a stand-in certificate")
     key, cert = tmp_path / "stand-in.key", tmp_path / "stand-in.pem"
@@ -141,6 +142,8 @@ def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False):
     def answer(connection):
         if connection.recv(1, socket.MSG_PEEK) != b"\x16":
             connection.recv(4096)
+            if not plain_400:
+                return
             connection.sendall(b"HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n"
                                b"Client sent an HTTP request to an HTTPS server.\n")
             return
@@ -151,9 +154,9 @@ def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False):
                 if not chunk:
                     return
                 request += chunk
-            body = json.dumps({"ApiVersion": "1.47", "Version": "27.0"}).encode()
+            data = json.dumps({"ApiVersion": "1.47", "Version": "27.0"} if body is None else body).encode()
             tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
-                        b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+                        b"Content-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data)
     return raw_service(answer)
 
 
@@ -165,6 +168,16 @@ def test_a_docker_api_on_tls_without_client_certificates_is_open(tmp_path):
 def test_a_docker_api_that_demands_a_client_certificate_is_closed(tmp_path):
     with go_like_tls_docker(tmp_path, client_certificate=True) as port:
         assert [open_doors.ask_docker("127.0.0.1", port) for _ in range(20)] == ["closed"] * 20
+
+
+def test_a_notebook_server_on_tls_without_a_login_is_open(tmp_path):
+    """TLS alone keeps nobody out: asked over TLS with no client certificate, it lists its kernels."""
+    with go_like_tls_docker(tmp_path, client_certificate=False, body=[], plain_400=False) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "open"
+    with go_like_tls_docker(tmp_path, client_certificate=True, body=[], plain_400=False) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "closed", "a demanded client certificate is a login"
+    with http_service({"/api/kernels": (400, b"Bad Request")}) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "no_answer", "a 400 from a server that is not TLS"
 
 
 def test_tls_is_asked_on_1_2_first_where_a_certificate_demand_is_part_of_the_handshake(tmp_path, monkeypatch):
@@ -443,15 +456,16 @@ def test_libvirt_is_judged_by_the_transport_of_its_port(tmp_path, port, settings
 def test_each_address_family_of_a_port_is_its_own_door():
     ip = ipaddress.ip_address
     sockets = {1: (ip("0.0.0.0"), 8888), 2: (ip("::"), 8888), 3: (ip("127.0.0.1"), 8888), 4: (ip("::1"), 8888),
-               5: (ip("::ffff:127.0.0.1"), 8888), 6: (ip("192.168.86.22"), 8888)}
-    holders = {1: [100], 2: [200], 3: [300], 4: [400], 5: [300]}
+               5: (ip("::ffff:127.0.0.1"), 8888), 6: (ip("192.168.86.22"), 8888), 7: (ip("127.0.0.2"), 8888)}
+    holders = {1: [100], 2: [200], 3: [300], 4: [400], 5: [300], 7: [500]}
     doors = {(endpoint, tuple(map(str, addresses)), tuple(pids))
              for _, endpoint, addresses, pids in open_doors.group_doors(sockets, holders)}
     assert doors == {
         ("any", ("0.0.0.0",), (100,)),                                 # an IPv4 server on every address
         ("any", ("::",), (200,)),                                      # a separate IPv6-only one
-        ("loopback", ("127.0.0.1", str(ip("::ffff:127.0.0.1"))), (300,)),  # IPv4 loopback, also as mapped
-        ("loopback", ("::1",), (400,)),
+        ("127.0.0.1", ("127.0.0.1", str(ip("::ffff:127.0.0.1"))), (300,)),  # IPv4 loopback, also as mapped
+        ("::1", ("::1",), (400,)),
+        ("127.0.0.2", ("127.0.0.2",), (500,)),                         # another loopback address: another door
         ("192.168.86.22", ("192.168.86.22",), ()),
     }
 
@@ -487,11 +501,30 @@ def test_one_program_open_on_both_families_is_one_finding(tmp_path, monkeypatch)
     assert kept["findings"] == [] and len(kept["allowed"]) == 1 and "[::]:8888" in kept["allowed"][0]["detail"]
 
 
+def test_a_guarded_server_on_127_0_0_1_does_not_hide_an_open_one_on_127_0_0_2(tmp_path):
+    asked = []
+
+    def jupyter(host, port, base):
+        asked.append(host)
+        return "open" if host == "127.0.0.2" else "closed"
+    found = [listener(8888, process(args=["jupyter-lab"], uid=0, pid=100), scope="loopback", addresses=("127.0.0.1",)),
+             listener(8888, process(args=["jupyter-lab"], uid=0, pid=200), scope="loopback", addresses=("127.0.0.2",))]
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=jupyter), found=found)
+    assert asked == ["127.0.0.1", "127.0.0.2"], "each loopback address is asked on its own"
+    [finding] = result["findings"]
+    assert finding["rule_id"] == "ROOT_CODE_RUNNER_LOCAL" and finding["subject"] == "listener:tcp:127.0.0.2:8888"
+    assert "jupyter:8888" in result["closed"]
+
+
 def test_a_port_is_one_door_per_endpoint():
     ip = ipaddress.ip_address
     assert [open_doors._endpoint(ip(a)) for a in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "0.0.0.0", "::",
                                                      "192.168.86.22", "::ffff:192.168.86.22", "fd00::5")] == \
-        ["loopback", "loopback", "loopback", "any", "any", "192.168.86.22", "192.168.86.22", "fd00::5"]
+        ["127.0.0.1", "::1", "127.0.0.1", "any", "any", "192.168.86.22", "192.168.86.22", "fd00::5"]
+    assert open_doors._subject(listener(8888, scope="loopback", addresses=("127.0.0.1",))) == "listener:tcp:8888"
+    assert open_doors._subject(listener(8888, scope="loopback", addresses=("::1",))) == "listener:tcp:8888"
+    assert open_doors._subject(listener(8888, scope="loopback", addresses=("127.0.0.2",))) == \
+        "listener:tcp:127.0.0.2:8888"
     assert open_doors._subject(listener(8888, addresses=("0.0.0.0", "::"))) == "listener:tcp:8888"
     assert open_doors._subject(listener(8888, addresses=("192.168.86.22",))) == "listener:tcp:192.168.86.22:8888"
     assert open_doors._subject(listener(8888, addresses=("fd00::5",))) == "listener:tcp:[fd00::5]:8888"
@@ -596,11 +629,8 @@ def _network_address():
     return None if ipaddress.ip_address(address).is_loopback or address == "0.0.0.0" else address
 
 
-def test_a_guarded_loopback_server_does_not_hide_an_open_one_on_the_network_address(tmp_path):
-    """Two stand-in notebook servers on one port: a guarded one on loopback, an open one on the network address."""
-    network = _network_address()
-    if network is None:
-        pytest.skip("this machine has no network address")
+def _notebook_stand_in(tmp_path):
+    """A stand-in notebook server program, named as one is: `jupyter-lab HOST PORT STATUS` (STATUS 200 is open)."""
     program = tmp_path / "bin" / "jupyter-lab"
     program.parent.mkdir()
     program.write_text(
@@ -615,6 +645,47 @@ def test_a_guarded_loopback_server_does_not_hide_an_open_one_on_the_network_addr
         "s = http.server.HTTPServer((host, port), H)\n"
         "print(s.server_address[1], flush=True)\n"
         "s.serve_forever()\n")
+    return program
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="a loopback door is reported only when run as root")
+def test_a_guarded_server_on_127_0_0_1_does_not_hide_an_open_one_on_127_0_0_2_live(tmp_path):
+    program = _notebook_stand_in(tmp_path)
+    servers = []
+    try:
+        servers.append(subprocess.Popen([sys.executable, str(program), "127.0.0.1", "0", "403"],
+                                        stdout=subprocess.PIPE, text=True))
+        port = int(servers[0].stdout.readline())
+        try:
+            servers.append(subprocess.Popen([sys.executable, str(program), "127.0.0.2", str(port), "200"],
+                                            stdout=subprocess.PIPE, text=True))
+            assert int(servers[1].stdout.readline()) == port
+        except ValueError:
+            pytest.skip("127.0.0.2 could not be listened on")
+        deadline = time.monotonic() + 10
+        while True:
+            result = open_doors.check(allowed_file=tmp_path / "none.json")
+            mine = [f for f in result["findings"] if f["port"] == port]
+            if mine or time.monotonic() > deadline:
+                break
+            time.sleep(0.2)
+        [finding] = mine
+        assert finding["rule_id"] == "ROOT_CODE_RUNNER_LOCAL"
+        assert finding["evidence"]["addresses"] == [f"127.0.0.2:{port}"]
+        assert finding["subject"] == f"listener:tcp:127.0.0.2:{port}"
+        assert f"jupyter:{port}" in result["closed"], "the guarded one on 127.0.0.1 was asked too"
+    finally:
+        for server in servers:
+            server.terminate()
+            server.wait(10)
+
+
+def test_a_guarded_loopback_server_does_not_hide_an_open_one_on_the_network_address(tmp_path):
+    """Two stand-in notebook servers on one port: a guarded one on loopback, an open one on the network address."""
+    network = _network_address()
+    if network is None:
+        pytest.skip("this machine has no network address")
+    program = _notebook_stand_in(tmp_path)
     servers = []
     try:
         servers.append(subprocess.Popen([sys.executable, str(program), "127.0.0.1", "0", "403"],
