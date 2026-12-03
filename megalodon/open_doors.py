@@ -20,12 +20,12 @@ listener baseline records such a door as normal, once it is there.
 * ``OPEN_MODEL_SERVER`` (MEDIUM): an Ollama server reachable from beyond this
   machine with no login: anyone can use, add or delete its models.
 * ``REMOTE_CONTROL_UNVERIFIED`` (MEDIUM): a libvirt remote-control port whose
-  login this check cannot confirm from its settings.
+  login this check cannot confirm: it did not say, and neither do its settings.
 
 Each service is recognised by its program, how it was started and its port,
 then asked one harmless question over this machine's own connection: the list
 of notebook kernels, the engine's version, the debugger's version, a Redis
-PING, the start of a VNC handshake. Nothing is changed, logged into or run:
+PING, the start of a VNC handshake, libvirt's list of the logins it takes. Nothing is changed, logged into or run:
 a door that asks for a login is closed, and is not reported. Answers are not
 kept, only whether the door was open. Command lines are read to recognise a
 service, and are never stored or printed.
@@ -46,6 +46,7 @@ import re
 import socket
 import ssl
 import stat
+import struct
 import tempfile
 import threading
 import time
@@ -79,7 +80,7 @@ RULES = {
     'OPEN_MODEL_SERVER': ('MEDIUM', ['T1190'], 'An AI model server reachable from the network answers without a '
                                                'login: anyone can use, add or delete its models.'),
     'REMOTE_CONTROL_UNVERIFIED': ('MEDIUM', ['T1021'], "A remote-control port is reachable from the network and "
-                                                       "its login could not be confirmed from its settings."),
+                                                       "its login could not be confirmed: it did not say, and neither do its settings."),
 }
 
 # Each service: the rule when it is open from the network, the ports it uses by default, and the program names that
@@ -97,6 +98,10 @@ SERVICES = {
                     runner=False),
 }
 LIBVIRT_SETTINGS = dict(libvirtd='etc/libvirt/libvirtd.conf', virtproxyd='etc/libvirt/virtproxyd.conf')
+# libvirt's remote protocol (src/remote/remote_protocol.x): its program number, version, and the call that lists the
+# logins a port takes (REMOTE_PROC_AUTH_LIST), which libvirt answers before any login.
+LIBVIRT_PROGRAM, LIBVIRT_VERSION, LIBVIRT_AUTH_LIST = 0x20008086, 1, 66
+_SNAP = re.compile(r'/snap/([a-z0-9][a-z0-9_-]{0,63})/')
 _DEBUG_FLAG = re.compile(r'^--(inspect(-brk|-wait)?|remote-debugging-(port|address|pipe))(=|$)')
 _BASE_URL = re.compile(r'^--(?:(?:ServerApp|NotebookApp)\.)?base[_-]url(?:=(.*))?$')
 
@@ -611,8 +616,41 @@ def ask_vnc(host, port, base='/'):
     return _exchange(host, port, None, receive) or 'no_answer'
 
 
+def ask_libvirt(host, port, base='/'):
+    """libvirt's own question before any login: the logins its port takes (REMOTE_PROC_AUTH_LIST). It answers with
+    one, none or SASL. No connection to a hypervisor is opened, and no login is tried."""
+    call = struct.pack('>7I', 28, LIBVIRT_PROGRAM, LIBVIRT_VERSION, LIBVIRT_AUTH_LIST, 0, 1, 0)
+
+    def receive(connection):
+        head = _read_exactly(connection, 28)
+        if len(head) != 28:
+            return 'no_answer'
+        size, program, version, procedure, kind, serial, status = struct.unpack('>7I', head)
+        # A reply (kind 1) to this call (serial 1) that succeeded (status 0), with a list of at most 20 logins.
+        if (program, version, procedure, kind, serial, status) != (LIBVIRT_PROGRAM, LIBVIRT_VERSION,
+                                                                   LIBVIRT_AUTH_LIST, 1, 1, 0) \
+                or not 32 <= size <= 112:
+            return 'no_answer'
+        body = _read_exactly(connection, size - 28)
+        count = int.from_bytes(body[:4], 'big') if len(body) == size - 28 else 0
+        if not count or len(body) != 4 + 4 * count:
+            return 'no_answer'
+        logins = set(struct.unpack(f'>{count}I', body[4:]))
+        if 0 in logins:                 # REMOTE_AUTH_NONE
+            return 'open'
+        return 'closed' if logins <= {1, 2} else 'no_answer'    # SASL or polkit; a login this check doesn't know
+    return _exchange(host, port, call, receive) or 'no_answer'
+
+
 QUESTIONS = dict(jupyter=ask_jupyter, docker=ask_docker, debugger=ask_debugger, ollama=ask_ollama, redis=ask_redis,
-                 vnc=ask_vnc)
+                 vnc=ask_vnc, libvirt=ask_libvirt)
+
+
+def _libvirt_tls_port(root, daemon, holder):
+    """The port the listening daemon's settings give TLS (16514 unless `tls_port` moves it)."""
+    name = _libvirt_settings_file(daemon, holder)[0] if daemon in LIBVIRT_SETTINGS else None
+    values = (None if name is None else _libvirt_settings(root, name)) or {}
+    return values.get('tls_port', '16514')
 
 
 def _libvirt_settings(root, name):
@@ -629,15 +667,47 @@ def _libvirt_settings(root, name):
     return values
 
 
-def _libvirt_port_login(values, port):
+def _libvirt_settings_file(daemon, holder=None):
+    """Where a libvirt daemon reads its settings, relative to the root, and whether libvirt's built-in defaults are
+    known; (None, known) for a file this check can't place.
+
+    A file given to it (`-f FILE`, `--config FILE`) comes first. A daemon from a snap reads its snap's own folder
+    (/var/snap/NAME/common/etc), and its libvirt is the snap's own build: built without SASL, as some are, its TCP
+    port takes no login by default, so the default isn't known. Otherwise the system's file, and the default is a SASL
+    login, as every distribution builds it.
+    """
+    program = (holder or {}).get('program') or ''
+    snap = _SNAP.match(program)
+    known = snap is None
+    given = None
+    args = (holder or {}).get('args') or []
+    for index, arg in enumerate(args[1:], 1):
+        if arg == '--':
+            break
+        if arg in ('-f', '--config'):
+            given = args[index + 1] if index + 1 < len(args) else ''
+        elif arg.startswith('--config='):
+            given = arg.partition('=')[2]
+        elif arg.startswith('-f') and not arg.startswith('--'):
+            given = arg[2:]
+        if given is not None:
+            return (given.lstrip('/'), known) if given.startswith('/') else (None, known)
+    if snap:
+        return f'var/snap/{snap.group(1)}/common/etc/libvirt/{daemon}.conf', known
+    return LIBVIRT_SETTINGS[daemon], known
+
+
+def _libvirt_port_login(values, port, known=True):
     """'none', 'set' or None for one daemon's settings and the port it listens on.
 
-    The TCP port (`tcp_port`, 16509) is judged by `auth_tcp`, whose default is a SASL login. The TLS port (`tls_port`,
-    16514) checks a client certificate unless `tls_no_verify_certificate = 1`; only then does `auth_tls`, whose
-    default is none, decide. Another port can't be placed, so it can't be judged.
+    The TCP port (`tcp_port`, 16509) is judged by `auth_tcp`, whose default is a SASL login where libvirt is built
+    with SASL (`known`). The TLS port (`tls_port`, 16514) checks a client certificate unless
+    `tls_no_verify_certificate = 1`; only then does `auth_tls`, whose default is none, decide. Another port can't be
+    placed, so it can't be judged.
     """
     if str(port) == values.get('tcp_port', '16509'):
-        return 'none' if values.get('auth_tcp', 'sasl') == 'none' else 'set'
+        login = values.get('auth_tcp', 'sasl' if known else None)
+        return None if login is None else 'none' if login == 'none' else 'set'
     if str(port) == values.get('tls_port', '16514'):
         if values.get('tls_no_verify_certificate', '0') == '0':
             return 'set'
@@ -645,16 +715,18 @@ def _libvirt_port_login(values, port):
     return None
 
 
-def libvirt_login(root='/', daemon=None, port=16509):
+def libvirt_login(root='/', daemon=None, port=16509, holder=None):
     """'none' when the listening libvirt daemon's settings take connections on `port` with no login, 'set' when they
     ask for one, or None when they can't say.
 
-    `daemon` is the program holding the port ('libvirtd' or 'virtproxyd'); only its own settings file counts. When it
-    is not known (a socket systemd holds, or a program of another account), both files must agree.
+    `daemon` is the program holding the port ('libvirtd' or 'virtproxyd'), and `holder` its process; only its own
+    settings file counts (_libvirt_settings_file). When it is not known (a socket systemd holds, or a program of
+    another account), both of the system's files must agree.
     """
     if daemon in LIBVIRT_SETTINGS:
-        values = _libvirt_settings(root, LIBVIRT_SETTINGS[daemon])
-        return None if values is None else _libvirt_port_login(values, port)
+        name, known = _libvirt_settings_file(daemon, holder)
+        values = None if name is None else _libvirt_settings(root, name)
+        return None if values is None else _libvirt_port_login(values, port, known)
     said = {_libvirt_port_login(values, port) for values in (_libvirt_settings(root, name)
                                                             for name in LIBVIRT_SETTINGS.values())
             if values is not None}
@@ -761,6 +833,26 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
     unasked_from_network = set()
     made = {}
     started = time.monotonic()
+
+    def ask(listener, service):
+        """The door's answer as `service` ('open', 'closed' or 'no_answer'), or None when it was not asked."""
+        nonlocal asked
+        targets = _targets(listener, local, zones)
+        if not targets:
+            gap = (f'port {listener["port"]} listens on {_target(listener)}, a link-local address no interface here '
+                   'has now, so it was not asked')
+            if gap not in gaps:
+                gaps.append(gap)
+            return None
+        asked += 1
+        if ipaddress.ip_address(targets[0]).is_loopback and listener['scope'] == 'network':
+            unasked_from_network.add(listener['port'])
+        try:
+            return _ask(questions[service], targets, listener['port'], _base_url(listener))
+        except Exception as exc:  # noqa: BLE001 - one service's answer must not end the check for the rest
+            gaps.append(f'port {listener["port"]} could not be asked as {service}: {type(exc).__name__}')
+            return None
+
     for index, listener in enumerate(found):
         if time.monotonic() - started > CHECK_BUDGET:
             left = sorted({str(rest['port']) for rest in found[index:]}, key=int)
@@ -780,33 +872,32 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
             if service == 'libvirt':
                 if listener['scope'] == 'loopback':
                     continue
-                daemons = {os.path.basename(p['program'] or '') for p in listener['processes']} & set(LIBVIRT_SETTINGS)
-                login = libvirt_login(root, daemons.pop() if len(daemons) == 1 else None, listener['port'])
-                if login == 'set':
+                holders = [p for p in listener['processes'] if os.path.basename(p['program'] or '') in LIBVIRT_SETTINGS]
+                daemons = {os.path.basename(p['program']) for p in holders}
+                daemon = daemons.pop() if len(daemons) == 1 else None
+                holder = holders[0] if daemon else None
+                answer = None
+                # Its TLS port is not asked: the question, in plain text, would only break a TLS handshake there.
+                if asked < MAX_PROBES and str(listener['port']) != _libvirt_tls_port(root, daemon, holder):
+                    answer = ask(listener, service)
+                if answer == 'open':
+                    rule, note = 'OPEN_CODE_RUNNER', ', and answered without a login'
+                elif answer == 'closed':
                     closed.append(key)
                     break
-                rule = 'OPEN_CODE_RUNNER' if login == 'none' else 'REMOTE_CONTROL_UNVERIFIED'
-                note = ('; its settings take connections with no login' if login == 'none'
-                        else "; its settings don't say whether it asks for a login")
+                else:
+                    login = libvirt_login(root, daemon, listener['port'], holder)
+                    if login == 'set':
+                        closed.append(key)
+                        break
+                    rule = 'OPEN_CODE_RUNNER' if login == 'none' else 'REMOTE_CONTROL_UNVERIFIED'
+                    note = ('; its settings take connections with no login' if login == 'none'
+                            else "; it did not say whether it asks for a login, and neither do its settings")
             else:
                 if asked >= MAX_PROBES:
                     break
-                targets = _targets(listener, local, zones)
-                if not targets:
-                    gap = (f'port {listener["port"]} listens on {_target(listener)}, a link-local address no interface '
-                           'here has now, so it was not asked')
-                    if gap not in gaps:
-                        gaps.append(gap)
-                    continue
-                asked += 1
-                if ipaddress.ip_address(targets[0]).is_loopback and listener['scope'] == 'network':
-                    unasked_from_network.add(listener['port'])
-                try:
-                    answer = _ask(questions[service], targets, listener['port'], _base_url(listener))
-                except Exception as exc:  # noqa: BLE001 - one service's answer must not end the check for the rest
-                    gaps.append(f'port {listener["port"]} could not be asked as {service}: {type(exc).__name__}')
-                    continue
-                if answer == 'no_answer':
+                answer = ask(listener, service)
+                if answer in (None, 'no_answer'):
                     continue
                 if answer != 'open':
                     closed.append(key)
