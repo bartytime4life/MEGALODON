@@ -167,10 +167,13 @@ slice. Later slices can deepen it.
     ATT&CK technique, a D3FEND countermeasure and a fixture corpus. Extend
     `tools/replay_security_patterns.py` so CI fails when a rule's precision or
     recall changes on the corpus.
-13. **Sigma subset importer (offline).** Translate a small, closed subset of
-    Sigma network and DNS rules into review-only pattern checks. Unsupported
-    fields fail closed with a clear reason. Imported rules never get
-    containment authority.
+13. **Sigma subset importer (offline).** *First slice delivered:*
+    `megalodon/sigma_rules.py` and `megalodon sigma check`/`match` translate
+    DNS `query` and network-connection destination rules into review-only
+    checks over saved packet events, refusing every other field, modifier and
+    condition with a named reason. See `docs/sigma-rules.md`. Next slices:
+    showing matches in the HUD, and (after an owner decision on detection
+    authority) running imported rules over live traffic as review items.
 14. **Response playbooks.** Write plan-only runbooks per detection (what to
     check, what evidence to keep, which approved action applies), shown in the
     HUD next to each finding. Playbooks can link only to existing approved

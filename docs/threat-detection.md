@@ -468,6 +468,10 @@ counted as *skipped* and never evaluated. Revoked and expired indicators are
 skipped. The output is written atomically with mode 0600 and is never
 overwritten without `--replace`.
 
+Sigma DNS and network-connection rules can be checked against saved packet
+events with `megalodon sigma`. They are review-only and never become
+detectors; see [Sigma rules](sigma-rules.md) for the supported subset.
+
 ## Trying it
 
 ```bash
