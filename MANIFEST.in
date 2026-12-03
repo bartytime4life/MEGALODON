@@ -9,6 +9,7 @@ include constraints/ci.txt
 include constraints/build-linux-cp312.txt
 include constraints/installer-linux-cp312.txt
 include constraints/test-linux-cp312.txt
+include constraints/test-linux-cp314.txt
 include constraints/test-linux-cp311.txt
 include constraints/browser-linux-cp311.txt
 include SECURITY_REVIEW.md
@@ -26,6 +27,7 @@ recursive-include megalodon/assets/address-map *.mjs *.css *.gz *.json *.txt
 recursive-include tests *.py *.cjs *.json *.tsv
 include tests/fixtures/public_suffix_test_psl.txt
 recursive-include tools *.py
+include tools/run_python_compatibility.sh
 include scripts/install-local.sh
 include scripts/hud-autostart.sh
 include scripts/manage-companion.sh

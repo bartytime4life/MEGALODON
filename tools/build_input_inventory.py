@@ -101,6 +101,31 @@ PROFILE_SPECS = (
         ),
     },
     {
+        "id": "test-linux-cp314",
+        "path": "constraints/test-linux-cp314.txt",
+        "role": "core Python compatibility job",
+        "platform": "linux-glibc-x86_64",
+        "python": "3.14",
+        "includes": (),
+        "packages": frozenset(
+            {
+                "attrs",
+                "iniconfig",
+                "jsonschema",
+                "jsonschema-specifications",
+                "packaging",
+                "pluggy",
+                "pygments",
+                "pytest",
+                "pyyaml",
+                "referencing",
+                "rpds-py",
+                "setuptools",
+                "typing-extensions",
+            }
+        ),
+    },
+    {
         "id": "browser-linux-cp311",
         "path": "constraints/browser-linux-cp311.txt",
         "role": "browser acceptance additions",
