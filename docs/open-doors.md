@@ -23,12 +23,12 @@ It exits 1 on findings and sends them to the
 
 | Rule | Severity | What it means |
 |---|---|---|
-| `OPEN_CODE_RUNNER` | CRITICAL | A Jupyter server, a Docker Engine API, or a Node.js or Chrome debugger reachable from the network answers without a login. Anyone who reaches it runs code as the account it runs as, root for Docker. A libvirt port whose settings take connections with no login is reported the same way. |
+| `OPEN_CODE_RUNNER` | CRITICAL | A Jupyter server, a Docker Engine API, or a Node.js or Chrome debugger reachable from the network answers without a login. Anyone who reaches it runs code as the account it runs as, root for Docker. A libvirt port that says it takes no login, or whose settings say so, is reported the same way: libvirt runs virtual machines as root. |
 | `OPEN_DATA_STORE` | HIGH | A Redis or Valkey server reachable from the network answers without a password. Its own commands read everything in it and can write files where its account can. |
 | `OPEN_REMOTE_DESKTOP` | HIGH | A VNC server reachable from the network offers a session with no password. |
 | `ROOT_CODE_RUNNER_LOCAL` | HIGH | A notebook server, container API or debugger run as root and reachable only from this machine answers without a login. Any program of any account here can use it to become root. |
 | `OPEN_MODEL_SERVER` | MEDIUM | An Ollama server reachable from the network answers without a login. Anyone can use, add or delete its models. |
-| `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | A libvirt remote-control port is reachable from the network, and its settings don't say whether it asks for a login. |
+| `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | A libvirt remote-control port is reachable from the network, and neither it nor its settings say whether it asks for a login. |
 
 "Reachable from the network" means listening on any address other than
 loopback: every address (`0.0.0.0` or `::`), the home network, or a
@@ -78,7 +78,7 @@ connection, from where the network would reach it:
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Redis, Valkey | `PING` | it answers `+PONG` |
 | VNC | the start of the RFB handshake | it offers security type 1, no password; none is chosen and nothing more is sent |
-| libvirt | not asked: the listening daemon's own settings (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`) are read. When the daemon isn't seen, such as a socket systemd holds, both files must agree. The port is placed by `tcp_port` (16509) or `tls_port` (16514); a port that is neither can't be judged. | on the TCP port, `auth_tcp = "none"` (the default is a SASL login). On the TLS port, `tls_no_verify_certificate = 1` and `auth_tls = "none"`: by default a client certificate is checked, which is a login. |
+| libvirt | libvirt's own question before any login, `REMOTE_PROC_AUTH_LIST`: which login the port takes. It opens no connection to a hypervisor and tries no login. Its TLS port (16514, or `tls_port`) is not asked, because the question in plain text would only break a TLS handshake there. When the port isn't asked or doesn't answer, the listening daemon's own settings are read: the file it was given (`-f`, `--config`); for a daemon from a snap, the snap's own (`/var/snap/NAME/common/etc/libvirt/libvirtd.conf`); otherwise the system's (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`). When the daemon isn't seen, such as a socket systemd holds, both of the system's files must agree. The port is placed by `tcp_port` (16509) or `tls_port` (16514); a port that is neither can't be judged. | it answers that it takes no login (`none`). From the settings, on the TCP port, `auth_tcp = "none"`. With no `auth_tcp`, libvirt's default is a SASL login where it is built with SASL, as distributions build it; a snap builds its own libvirt, sometimes without SASL, where the default is no login, so its default can't be judged. On the TLS port, `tls_no_verify_certificate = 1` and `auth_tls = "none"`: by default a client certificate is checked, which is a login. |
 
 A door that refuses, redirects to a login page or asks for a password is
 closed. It's listed under `closed`, not reported. A service that does not
@@ -128,6 +128,9 @@ depends on the service:
 * **libvirt:** set `auth_tcp = "sasl"`, keep TLS client certificates
   checked, or turn the port off with
   `sudo systemctl disable --now libvirtd-tcp.socket` (or `libvirtd-tls.socket`).
+  A libvirt built without SASL, such as some snaps', can't take a SASL login:
+  set `listen_tcp = 0` in its settings, or stop it
+  (`sudo snap stop --disable NAME`).
 
 ## Limits
 
