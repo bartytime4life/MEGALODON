@@ -115,6 +115,17 @@ compromise. Review a migration to trusted configuration before activation.
 Reinstalling the same package may recreate its ownership policy; do not apply
 recursive ownership changes or weaken the helper's checks to make it pass.
 
+Failed staging normally removes its own incomplete generation. Before a new
+stage would exceed the 16-generation limit, the helper reclaims the oldest
+unused generations to leave a slot. Active and rollback generations remain
+protected; a pending recovery marker prevents reclamation. Older staged
+candidates may expire under this limit and need a fresh stage before activation.
+Interrupted attempts are reclaimed by the same bounded process. Ambiguous
+state, unsafe ownership, links, special files or mount boundaries stop cleanup
+and preserve the affected paths for review. This cleanup operates only inside
+the helper's fixed generation directory, during an explicitly requested stage;
+it does not clean evidence history or run from status reads.
+
 The protected action bodies are closed: `desktop_notifications` requires a
 boolean `enabled`; `suricata_rules_stage` requires `interface` and `home_net`;
 `suricata_rules_activate` requires the reviewed 32-character hexadecimal

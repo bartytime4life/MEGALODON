@@ -75,7 +75,7 @@ def validate_scope(interface, home_net):
 # all native effects, and never invoke its main entry point or pkexec.
 ROOT_PROGRAM = r'''
 import base64, fcntl, grp, hashlib, ipaddress, json, os, re, resource
-import selectors, signal, socket, stat, subprocess, sys, time, uuid
+import selectors, shutil, signal, socket, stat, subprocess, sys, time, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -627,17 +627,139 @@ def receipt(action, status, manifest=None, runtime="not_checked", rollback="none
         home_net=manifest.get("home_net"), rule_count=manifest.get("rule_count",0),
         native_test_passed=bool(manifest), runtime_state=runtime, rollback=rollback, error=error)
 
+def protected_generations():
+    """Refuse uncertain recovery state before deciding which generations are unused."""
+    if os.path.lexists(ROOT/"pending.json"):
+        raise Fault("PENDING_RECOVERY")
+    if os.path.lexists(ROOT/"state.json"):
+        read(ROOT/"state.json",65536)
+    current=state()
+    protected=set()
+    if current["active"] is not None:
+        protected.add(token(current["active"]))
+    previous=current["rollback"]
+    if previous is not None:
+        if (type(previous) is not dict or
+                set(previous)!={"generation","dropin","was_active","dependencies","service"} or
+                type(previous["was_active"]) is not bool or
+                type(previous["dependencies"]) is not dict or type(previous["service"]) is not dict):
+            raise Fault("STALE_GENERATION")
+        old=previous["generation"]
+        raw=previous["dropin"]
+        if old is None:
+            if raw is not None:
+                raise Fault("STALE_GENERATION")
+        else:
+            protected.add(token(old))
+            if type(raw) is not str or len(raw)>32768:
+                raise Fault("STALE_GENERATION")
+            try:
+                decoded=base64.b64decode(raw,validate=True)
+            except ValueError:
+                raise Fault("STALE_GENERATION") from None
+            supported_unit(DROP,decoded)
+            if (str(GENS/old)+"/overlay.yaml").encode() not in decoded:
+                raise Fault("STALE_GENERATION")
+    if os.path.lexists(DROP):
+        raw=read(DROP,16384)
+        supported_unit(DROP,raw)
+        active_token=current["active"]
+        if active_token is None or (str(GENS/active_token)+"/overlay.yaml").encode() not in raw:
+            raise Fault("STALE_GENERATION")
+    elif current["active"] is not None:
+        raise Fault("STALE_GENERATION")
+    for generation in protected:
+        safe(GENS/generation,True)
+    return protected
+
+def generation_tree(generation):
+    """Preflight a small, trusted tree; never follow links or delete special files."""
+    directory=GENS/token(generation)
+    device=safe(GENS,True).st_dev
+    if safe(directory,True).st_dev!=device or os.path.ismount(directory):
+        raise Fault("UNSAFE_PATH")
+    pending=[directory]
+    count=total=0
+    while pending:
+        if time.monotonic()>=DEADLINE:
+            raise Fault("TIMEOUT")
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                count+=1
+                if count>512:
+                    raise Fault("LIMIT")
+                info=entry.stat(follow_symlinks=False)
+                is_directory=stat.S_ISDIR(info.st_mode)
+                if info.st_dev!=device or (is_directory and os.path.ismount(entry.path)):
+                    raise Fault("UNSAFE_PATH")
+                safe(Path(entry.path),is_directory)
+                total+=info.st_size
+                if total>TREE_LIMIT or info.st_size>FILE_LIMIT:
+                    raise Fault("LIMIT")
+                if is_directory:
+                    pending.append(Path(entry.path))
+
+def discard_generation(generation):
+    generation=token(generation)
+    if generation in protected_generations():
+        raise Fault("STALE_GENERATION")
+    generation_tree(generation)
+    if not shutil.rmtree.avoids_symlink_attacks:
+        raise Fault("UNSAFE_PATH")
+    safe(GENS,True)
+    before=safe(GENS/generation,True)
+    parent=os.open(GENS,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        observed=os.stat(generation,dir_fd=parent,follow_symlinks=False)
+        if (observed.st_dev,observed.st_ino)!=(before.st_dev,before.st_ino):
+            raise Fault("UNSAFE_PATH")
+        shutil.rmtree(generation,dir_fd=parent)
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+
+def prune_generations():
+    protected=protected_generations()
+    safe(GENS,True)
+    unused=[]
+    count=0
+    with os.scandir(GENS) as entries:
+        for entry in entries:
+            count+=1
+            if count>64:
+                raise Fault("LIMIT")
+            generation=token(entry.name)
+            info=safe(Path(entry.path),True)
+            if generation not in protected:
+                unused.append((info.st_mtime_ns,generation))
+    remove=max(0,count-15)
+    if remove>len(unused):
+        raise Fault("LIMIT")
+    oldest=sorted(unused)[:remove]
+    # Validate all selected trees before the first deletion.
+    for _,generation in oldest:
+        generation_tree(generation)
+    for _,generation in oldest:
+        discard_generation(generation)
+
 def stage(interface, home_net):
     scope(interface, home_net)
-    if (ROOT/"pending.json").exists():
+    if os.path.lexists(ROOT/"pending.json"):
         raise Fault("PENDING_RECOVERY")
     config, dependencies, existing = source_inputs()
     service = service_identity()
-    if len(list(GENS.iterdir())) >= 16:
-        raise Fault("LIMIT")
+    prune_generations()
     generation = uuid.uuid4().hex
     directory = GENS/generation
     mkdir(directory)
+    try:
+        return stage_generation(generation,interface,home_net,config,dependencies,existing,service)
+    except BaseException:
+        discard_generation(generation)
+        raise
+
+def stage_generation(generation,interface,home_net,config,dependencies,existing,service):
+    directory=GENS/generation
     for name in ("data", "output", "empty", "test"):
         mkdir(directory/name)
     write(directory/"empty.conf", b"")
