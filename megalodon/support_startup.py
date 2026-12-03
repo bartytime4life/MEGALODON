@@ -106,7 +106,7 @@ class SupportApps:
         systemctl = _trusted_system_executable("systemctl")
         pkexec = _trusted_system_executable("pkexec")
         pending = []
-        for identifier, name, unit in SERVICES:
+        for identifier, name, _unit in SERVICES:
             active = [candidate for candidate in SERVICE_UNITS[identifier] if self._active(candidate+'.service')]
             unit = service_unit(identifier)
             if len(active)>1:

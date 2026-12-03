@@ -169,15 +169,17 @@ class ZeekProfileAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(OfflineError, '^ZEEK_PROFILE_FIELDS$'):
             self.read(changed, admission)
         lines = []
-        for line in data.splitlines(keepends=True):
-            if line.startswith((b'#fields\t', b'#types\t')):
-                prefix, *cells = line.rstrip(b'\n').split(b'\t')
+        for raw_line in data.splitlines(keepends=True):
+            if raw_line.startswith((b'#fields\t', b'#types\t')):
+                prefix, *cells = raw_line.rstrip(b'\n').split(b'\t')
                 cells[0], cells[1] = cells[1], cells[0]
                 line = b'\t'.join([prefix, *cells]) + b'\n'
-            elif not line.startswith(b'#'):
-                cells = line.rstrip(b'\n').split(b'\t')
+            elif not raw_line.startswith(b'#'):
+                cells = raw_line.rstrip(b'\n').split(b'\t')
                 cells[0], cells[1] = cells[1], cells[0]
                 line = b'\t'.join(cells) + b'\n'
+            else:
+                line = raw_line
             lines.append(line)
         with self.assertRaisesRegex(OfflineError, '^ZEEK_PROFILE_FIELDS$'):
             self.read(b''.join(lines), admission)

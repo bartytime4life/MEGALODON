@@ -29,7 +29,8 @@ def score_interval(successes, total):
     def accepted(q):
         return (p-q)**2 * total <= z2*q*(1-q)
     bounds = []
-    for lo, hi, lower in [(0., p, True), (p, 1., False)]:
+    for lo0, hi0, lower in [(0., p, True), (p, 1., False)]:
+        lo, hi = lo0, hi0
         for _ in range(100):
             mid = (lo+hi)/2
             if accepted(mid) == lower:

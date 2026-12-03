@@ -244,10 +244,10 @@ def test_respond_run_lists_what_it_left_out(tmp_path, program, monkeypatch):
     text = policy_path.read_text(encoding="utf-8")
     start, end = text.index("[response.sources]"), text.index("[response.source_minutes]")
     lines = []
-    for line in text[start:end].splitlines():          # only the sources, not the intervals named after them
-        name = line.split(" = ")[0]
-        if name.endswith(("_manifest", "_file", "audit_db", "auth_log", "web_log")) and name != "process_allow_file":
-            line = f'{name} = ""'
+    for raw_line in text[start:end].splitlines():          # only the sources, not the intervals named after them
+        name = raw_line.split(" = ")[0]
+        line = f'{name} = ""' if name.endswith(("_manifest", "_file", "audit_db", "auth_log", "web_log")) \
+            and name != "process_allow_file" else raw_line
         lines.append("rootkit_check = false" if name == "rootkit_check" else line)
     text = text[:start] + "\n".join(lines) + "\n" + text[end:]
     policy_path.write_text(text, encoding="utf-8")

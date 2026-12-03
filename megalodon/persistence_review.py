@@ -116,8 +116,8 @@ def _command(line):
 
 def _fingerprints(data):
     keys = []
-    for line in data.decode('utf-8', 'replace').splitlines():
-        line = line.strip()
+    for raw_line in data.decode('utf-8', 'replace').splitlines():
+        line = raw_line.strip()
         if not line or line.startswith('#'):
             continue
         match = _KEY.search(line)

@@ -218,8 +218,8 @@ def _shell_paths(read):
             if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
                 value = value[1:-1]
             parts = []
-            for part in value.split(':'):
-                part = re.sub(r'^~(?=/|$)', '/root', part.replace('${HOME}', '/root').replace('$HOME', '/root'))
+            for raw_part in value.split(':'):
+                part = re.sub(r'^~(?=/|$)', '/root', raw_part.replace('${HOME}', '/root').replace('$HOME', '/root'))
                 if '$' in part or '`' in part:
                     continue            # $PATH is the path already read; any other variable is unknown
                 parts.append(part)
@@ -292,8 +292,8 @@ def _service_paths(root, read):
         user, path, where, in_unit = None, None, None, True
         for file in files:
             section = None
-            for line in read(file).splitlines():
-                line = line.strip()
+            for raw_line in read(file).splitlines():
+                line = raw_line.strip()
                 if line.startswith('['):
                     section = line
                     continue
