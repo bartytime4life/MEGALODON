@@ -203,7 +203,7 @@ def test_a_changed_alert_destination_file_is_reported_without_its_contents(world
     config = Path(world["config_dir"])
     (config / "alerts").mkdir()
     hook = config / "alerts/ntfy.url"
-    hook.write_text("https://ntfy.example/alerts-7f2c\n")
+    hook.write_text("https://ntfy.example/alerts-quokka\n")      # not hex: no digest in the output can hold it
     (config / "settings.toml").write_text('[alerts]\nenabled = true\n[[alerts.destination]]\nname = "phone"\n'
                                           f'kind = "webhook"\nurl_file = "{hook}"\n')
     manifest = tmp_path / "tamper.json"
@@ -212,7 +212,7 @@ def test_a_changed_alert_destination_file_is_reported_without_its_contents(world
     hook.write_text("https://attacker.example/sink\n")            # alerts redirected; settings.toml untouched
     report = tp.check(manifest, runner=fake_systemctl({}), uptime=100.0, **world)
     assert rules(report) == [("ALERTS_CONFIG_CHANGED", f"config:secret:{hook}")]
-    assert "attacker" not in json.dumps(report) and "7f2c" not in manifest.read_text(), "hashes only"
+    assert "attacker" not in json.dumps(report) and "quokka" not in manifest.read_text(), "hashes only"
     hook.unlink()
     assert "removed" in tp.check(manifest, runner=fake_systemctl({}), uptime=100.0, **world)["findings"][0]["detail"]
 
@@ -254,7 +254,7 @@ def test_check_prints_each_finding_by_rule_and_file_but_never_its_detail(world, 
     config = Path(world["config_dir"])
     (config / "alerts").mkdir()
     hook = config / "alerts/ntfy.url"
-    hook.write_text("https://ntfy.example/alerts-7f2c\n")
+    hook.write_text("https://ntfy.example/alerts-quokka\n")      # not hex: no digest in the output can hold it
     (config / "settings.toml").write_text('[alerts]\nenabled = true\n[[alerts.destination]]\nname = "phone"\n'
                                           f'kind = "webhook"\nurl_file = "{hook}"\n')
     manifest = tmp_path / "tamper.json"
@@ -272,7 +272,7 @@ def test_check_prints_each_finding_by_rule_and_file_but_never_its_detail(world, 
     assert [(f["rule_id"], f["severity"], f["subject"]) for f in printed["findings"]] == [
         ("SENSOR_CODE_CHANGED", "CRITICAL", "code:cli.py"), ("ALERTS_CONFIG_CHANGED", "HIGH", f"config:secret:{hook}")]
     assert all(f["summary"] == tp.RULES[f["rule_id"]][1] and "detail" not in f for f in printed["findings"])
-    assert "attacker" not in out and "7f2c" not in out and str(world["package"]) not in out, "no details, no contents"
+    assert "attacker" not in out and "quokka" not in out and str(world["package"]) not in out, "no details, no contents"
     assert printed["gaps"] == report["gaps"] and printed["checked_at"] == report["checked_at"]
     assert printed["units_count"] == len(report["units"]) >= 1, "a check's units are a map of their states"
     monkeypatch.setattr(tp, "check", lambda manifest: dict(report, findings=[], gaps=[]))
