@@ -27,7 +27,7 @@ from threading import Event, RLock, Thread
 import time
 from uuid import uuid4
 
-from .execution_boundary import require_effects_allowed
+from .execution_boundary import Stage0Denied, require_effects_allowed
 from .local_install import _owned_directory, _regular_owned_file, _atomic_write, _validate_directory_chain
 from .storage import Store, StorageCapacityError, StorageSchemaError
 
@@ -483,6 +483,7 @@ class EvidenceStorage:
 
     @contextmanager
     def working_reservation(self,amount):
+        require_effects_allowed()
         if type(amount) is not int or not 0<amount<=WORK_RESERVE:raise ValueError('Invalid working reservation.')
         with self.lock:
             self._ensure_space(WORK_RESERVE+amount)
@@ -658,6 +659,7 @@ class EvidenceStorage:
             self._catalog['growth_samples']=samples[-1441:]
 
     def append_records(self,category,records,*,checkpoint=None,dependencies=None):
+        require_effects_allowed()
         if self._lease_fd is None:raise ValueError('Evidence owner lease is closed.')
         if not self.enabled:return 0
         if category not in CATEGORIES or category=='packets' or type(records) is not list or len(records)>256:
@@ -859,6 +861,7 @@ class EvidenceStorage:
         return sorted((e['path'],e['dev'],e['ino'],e['records'],e['first_at'],e['last_at'],e.get('compaction_state'),size) for e,size in impact)
 
     def preview(self,policy):
+        require_effects_allowed()
         parsed=policy_value(policy)
         with self.lock:
             legacy=self._legacy_inventory()
@@ -884,6 +887,7 @@ class EvidenceStorage:
             return preview
 
     def apply(self,preview_id):
+        require_effects_allowed()
         with self.lock:
             preview=self.validate_preview(preview_id)
             legacy=self._legacy_inventory()
@@ -912,6 +916,7 @@ class EvidenceStorage:
             return self.snapshot()
 
     def checkpoint(self,key,value=None):
+        if value is not None:require_effects_allowed()
         if not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}',key):raise ValueError('Invalid checkpoint key.')
         with self.lock:
             if value is not None:
@@ -1064,6 +1069,7 @@ class EvidenceStorage:
                         truncated=bool(next_cursor or gaps),next_cursor=next_cursor,gaps=gaps)
 
     def save_case(self,ids):
+        require_effects_allowed()
         if not self.enabled or type(ids) is not list or not 1<=len(ids)<=50 or any(type(v) is not str or not re.fullmatch(r'[a-f0-9]{32}:[1-9][0-9]{0,18}',v) or int(v[33:])>=2**63-1 for v in ids):
             raise ValueError('Select up to 50 retained evidence records.')
         with self.lock:
@@ -1087,6 +1093,7 @@ class EvidenceStorage:
             return dict(schema='megalodon-case-v1',saved=saved,message='Case evidence uses the same age and space limits; its original observation time is preserved.')
 
     def start(self):
+        require_effects_allowed()
         if self._thread:return
         self._thread=Thread(target=self._run,daemon=True,name='megalodon-evidence-maintenance');self._thread.start()
         self._compaction_thread=Thread(target=self._run_compaction,daemon=True,name='megalodon-evidence-compaction')
@@ -1094,6 +1101,7 @@ class EvidenceStorage:
 
     def compact_step(self):
         """Prepare one bounded batch; no original segment is removed here."""
+        require_effects_allowed()
         from .packet_compaction import step
         with self.lock:
             if not self.enabled:return False
@@ -1146,17 +1154,25 @@ class EvidenceStorage:
             return True
 
     def _run_compaction(self):
-        while not self._stop.is_set():
+        while True:
+            try:require_effects_allowed()
+            except Stage0Denied:return
+            if self._stop.is_set():return
             try:
                 worked=self.compact_step()
                 self._stop.wait(.05 if worked else 5)
+            except Stage0Denied:return
             except (OSError,ValueError,sqlite3.Error) as exc:
                 with self.lock:self._error='Compact history paused: '+str(exc)[:150]
                 self._stop.wait(30)
 
     def _run(self):
-        while not self._stop.wait(30):
+        while True:
+            try:require_effects_allowed()
+            except Stage0Denied:return
+            if self._stop.wait(30):return
             try:
+                require_effects_allowed()
                 with self.lock:
                     if self.enabled:
                         for key,entry in list(self._generic.items()):
@@ -1170,6 +1186,7 @@ class EvidenceStorage:
                             if sample.get('status') in {'ready','partial'} and sample.get('observed_at'):
                                 self.append_records('resources',[dict(observed_at=sample['observed_at'],source='local host counters',
                                     data={k:sample[k] for k in ('system','suite','apps','network','sockets','coverage')})])
+            except Stage0Denied:return
             except (OSError,ValueError,sqlite3.Error) as exc:
                 self._error=str(exc)[:200]
 
@@ -1195,6 +1212,7 @@ class EvidenceStorage:
                     os.close(self._lease_fd);self._lease_fd=None
 
     def packet_writer(self):
+        require_effects_allowed()
         writer=SegmentedPacketWriter(self)
         with self.lock:self._writers.add(writer)
         return writer
@@ -1203,9 +1221,11 @@ class EvidenceStorage:
 class SegmentedPacketWriter:
     """Keep core event/finding/action atomicity and detector state across rotation."""
     def __init__(self,manager):
+        require_effects_allowed()
         self.manager=manager;self.store=None;self.entry=None;self.run_id=None;self.source='jsonl';self.active=False
 
     def start_ingestion_run(self,source):
+        require_effects_allowed()
         self.source=source;self.active=True
         with self.manager.lock:self._open()
         return 1  # session handle; each segment has its own immutable run receipt
@@ -1218,6 +1238,7 @@ class SegmentedPacketWriter:
         self.run_id=self.store.start_ingestion_run(self.source)
 
     def rotate(self):
+        require_effects_allowed()
         if self.store is None:return
         # This unit's receipt covers its own share of the session; the session's
         # final outcome is recorded by finish_ingestion_run, in a fresh unit if needed.
@@ -1226,9 +1247,11 @@ class SegmentedPacketWriter:
         self.manager._seal(self.entry)
 
     def record_event_bundle(self,event,detections,actions,*,run_id=None):
+        require_effects_allowed()
         return self.record_event_bundles([(event,detections,actions)],run_id=run_id)[0]
 
     def record_event_bundles(self,bundles,*,run_id=None):
+        require_effects_allowed()
         with self.manager.lock:
             try:
                 if self.store and self.entry['records'] and (self.manager.clock()-epoch(self.entry['created_at'])>=3600 or self.manager._size(self.entry)>=self.manager.segment_bytes):self.rotate()
@@ -1255,6 +1278,7 @@ class SegmentedPacketWriter:
                 raise
 
     def finish_ingestion_run(self,run_id,reason,*,failure_code=None):
+        require_effects_allowed()
         with self.manager.lock:
             # Rotation can leave no open unit; the session outcome still gets
             # its own receipt in a fresh segment instead of being dropped.

@@ -231,7 +231,13 @@ class Stage0CIReceiptTests(unittest.TestCase):
                      'test_writable_storage_admission_prevents_late_stage0_selection',
                      'test_retained_storage_writer_entries_refuse_before_preflight',
                      'test_retained_store_write_refuses_after_late_selection',
-                     'test_retained_receipt_append_refuses_after_late_selection'):
+                     'test_retained_receipt_append_refuses_after_late_selection',
+                     'test_managed_storage_entries_refuse_before_preflight',
+                     'test_managed_checkpoint_write_denies_and_read_remains_available',
+                     'test_managed_storage_start_refuses_after_late_selection',
+                     'test_managed_storage_workers_return_before_denied_state_access',
+                     'test_managed_storage_maintenance_rechecks_after_wait',
+                     'test_managed_storage_compaction_stops_on_denial'):
             for outcome in ('missing', 'skipped'):
                 root = ElementTree.fromstring(self.junit)
                 suite = root.find('testsuite')

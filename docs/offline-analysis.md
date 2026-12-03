@@ -781,31 +781,41 @@ companion launch/collection, and the TShark process boundary have additional
 guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
 is served, so its online source/license buttons are not exposed in this lane.
 
-The writable `Store`, `ReceiptStore` and managed `EvidenceStorage` constructors
-also use that admission guard before argument checks, paths, locks, catalog
-access or SQLite initialization. Selected, unavailable and missing mode state
-all refuse with the same fixed denial. `Store(create=False)` is still a writer
-for an existing database; it is not a read-only alternative. In ordinary mode,
-storage admission is recorded even if later preflight fails, so a subsequent
-Stage 0 selection cannot certify that earlier entry.
+Storage uses the same admission guard at these boundaries:
 
-Retained `Store` handles also recheck admission at the start of ingestion-run,
-event/detection/action, batch and retention-preview/purge entries; retained
-`ReceiptStore` handles recheck before appending. These checks precede argument
-handling, locks, filesystem preflight and SQL. If a late Stage 0 selection is
-refused and leaves the boundary unavailable, subsequent calls through those
-entries cannot keep writing. The writer-side retention preview is fenced too:
-it begins a database transaction even though it does not delete evidence.
+| Entry | Refusal or stop point | Preserved behavior |
+|---|---|---|
+| Writable `Store` constructor and writer/retention entries | Before arguments, paths, locks or SQL | Ordinary writes and existing summary reads |
+| `ReceiptStore` constructor and append | Before preflight or receipt processing | Existing receipt-chain verification |
+| Managed `EvidenceStorage` and segmented packet writers | Before construction or the guarded operation's arguments/state | Checkpoint reads and ordinary managed operation |
+| Maintenance and compaction workers | Before the next cycle; maintenance rechecks after its wait | Normal stop signals and bounded work in admitted mode |
 
-The CI receipt requires the constructor and retained-writer regression results.
-Real in-memory SQLite controls show ordinary writes succeeding before a refused
-late selection, then zero SQL attempts or row changes from denied writes, with
-existing summary/chain reads preserved. Filesystem preflight is substituted in
-those memory fixtures; native database admission and inherited file descriptors
-need separate proof. The checks do not revoke work already in flight, fence direct
-SQLite calls or all managed `EvidenceStorage` methods, aggregate new tripwire
-counts, or establish source/package fixture parity. No schema, retention policy
-or kernel-filter change is introduced by these application fences.
+Selected, unavailable and missing mode state refuse public guarded entries with
+`STAGE0_OFFLINE_EFFECT_DENIED`. Admission is recorded even if later preflight
+fails, so a subsequent Stage 0 selection cannot certify that earlier entry.
+`Store(create=False)` remains a writer. Its retention preview is fenced because
+it starts a transaction, even though the preview does not delete evidence.
+
+Managed operations include entering a working reservation, appending records,
+preparing/applying policy, writing a checkpoint, saving a case, starting workers,
+compacting a batch and acquiring a packet writer. Segmented writers guard their
+constructor and ingestion start, rotation, single/batch recording and finish.
+`checkpoint(key)` still reads a copy; `checkpoint(key, value)` checks admission
+before changing the catalog or calling its save path. Cached worker state and
+queued calls cannot bypass denial. Worker dispatch returns quietly on a denied
+cycle instead of continuing maintenance or treating denial as a retryable fault.
+
+The CI receipt requires constructor, retained-writer and managed-worker proofs.
+Real in-memory SQLite controls show normal writes before a refused late
+selection, then no SQL attempts or row changes from denied writes. Catalog and
+inert-thread controls preserve reads while proving no save or thread-start
+callback is reached after denial. Filesystem preflight is substituted in the
+memory fixtures; they do not prove native database admission. These checks do
+not interrupt already-running work, cover arbitrary direct SQLite/private-method
+access or certify close-time persistence on pre-existing handles. Inherited file
+descriptors, aggregate tripwire counts and complete source/package fixture parity
+still require separate evidence. No schema, retention policy or kernel-filter
+change is introduced by these application fences.
 
 Pure TShark-field, Zeek-flow and Suricata-alert normalizers remain usable in
 memory. Completed-file readers are not promoted to native producer acceptance.

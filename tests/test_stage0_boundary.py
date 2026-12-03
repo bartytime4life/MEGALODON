@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from datetime import datetime, timezone
+from copy import deepcopy
 import json
 import os
 import sqlite3
@@ -296,6 +297,126 @@ def test_retained_receipt_append_refuses_after_late_selection(monkeypatch):
         assert ledger.verify_chain() == before
     finally:
         connection.close()
+
+
+def test_managed_storage_entries_refuse_before_preflight(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    writer = object.__new__(evidence_storage.SegmentedPacketWriter)
+    entries = [
+        lambda: manager.working_reservation(None).__enter__(),
+        lambda: manager.append_records(None, None),
+        lambda: manager.preview(None),
+        lambda: manager.apply(None),
+        lambda: manager.checkpoint(None, {}),
+        lambda: manager.save_case(None),
+        manager.start, manager.compact_step, manager.packet_writer,
+        lambda: evidence_storage.SegmentedPacketWriter(None),
+        lambda: writer.start_ingestion_run(None),
+        writer.rotate,
+        lambda: writer.record_event_bundle(None, None, None),
+        lambda: writer.record_event_bundles(None),
+        lambda: writer.finish_ingestion_run(None, None),
+    ]
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                for entry in entries:
+                    assert_denied(entry)
+
+
+def test_managed_checkpoint_write_denies_and_read_remains_available(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    manager.lock = RLock()
+    manager._catalog = {'checkpoint_generation': 0, 'checkpoints': {}}
+    save = Mock()
+    monkeypatch.setattr(manager, '_save', save)
+    boundary.require_effects_allowed()  # The constructor's prior admission.
+    assert manager.checkpoint('cursor', {'offset': 1}) == {'offset': 1, 'generation': 1}
+    save.assert_called_once_with()
+    before = deepcopy(manager._catalog)
+    assert_denied(boundary.select_stage0)
+    assert boundary.status()['mode'] == 'unavailable'
+    save.reset_mock()
+    with no_effects(monkeypatch):
+        assert_denied(lambda: manager.checkpoint('cursor', {'offset': 2}))
+        value = manager.checkpoint('cursor')
+    save.assert_not_called()
+    assert value == before['checkpoints']['cursor']
+    value['offset'] = 99
+    assert manager._catalog == before
+
+
+def test_managed_storage_start_refuses_after_late_selection(monkeypatch):
+    control = object.__new__(evidence_storage.EvidenceStorage)
+    queued = object.__new__(evidence_storage.EvidenceStorage)
+    for manager in (control, queued):
+        manager._thread = None
+        manager._compaction_thread = None
+    threads = []
+    def inert_thread(**_kwargs):
+        thread = Mock()
+        threads.append(thread)
+        return thread
+    factory = Mock(side_effect=inert_thread)
+    monkeypatch.setattr(evidence_storage, 'Thread', factory)
+    boundary.require_effects_allowed()
+    control.start()
+    assert factory.call_count == 2
+    for thread in threads:
+        thread.start.assert_called_once_with()
+    assert_denied(boundary.select_stage0)
+    factory.reset_mock()
+    with no_effects(monkeypatch):
+        assert_denied(queued.start)
+        assert_denied(control.start)  # Cached worker state cannot hide denial.
+    factory.assert_not_called()
+    assert queued._thread is queued._compaction_thread is None
+
+
+def test_managed_storage_workers_return_before_denied_state_access(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert manager._run() is None
+                assert manager._run_compaction() is None
+
+
+def test_managed_storage_maintenance_rechecks_after_wait(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    manager._stop = Mock()
+    def denied_while_waiting(_timeout):
+        assert_denied(boundary.select_stage0)
+        return False
+    manager._stop.wait.side_effect = denied_while_waiting
+    boundary.require_effects_allowed()
+    with no_effects(monkeypatch):
+        assert manager._run() is None
+    manager._stop.wait.assert_called_once_with(30)
+    assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_managed_storage_compaction_stops_on_denial(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    manager._stop = Mock()
+    manager._stop.is_set.return_value = False
+    def denied_before_compaction():
+        assert_denied(boundary.select_stage0)
+        raise boundary.Stage0Denied()
+    compact = Mock(side_effect=denied_before_compaction)
+    monkeypatch.setattr(manager, 'compact_step', compact)
+    boundary.require_effects_allowed()
+    with no_effects(monkeypatch):
+        assert manager._run_compaction() is None
+    compact.assert_called_once_with()
+    manager._stop.wait.assert_not_called()
+    assert boundary.status()['mode'] == 'unavailable'
 
 
 @pytest.mark.parametrize("action", list(support_config.ACTION_FIELDS) + [
