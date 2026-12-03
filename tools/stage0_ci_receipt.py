@@ -21,6 +21,15 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_direct_support_construction_refuses_before_locks_or_tokens'),
+    ('tests.test_stage0_boundary', 'test_direct_support_entries_refuse_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_direct_support_preflight_failure_marks_admission'),
+    ('tests.test_stage0_boundary', 'test_direct_support_dispatch_preserves_defaults_and_cached_refusal'),
+    ('tests.test_stage0_boundary', 'test_direct_support_rechecks_after_preflight'),
+    ('tests.test_stage0_boundary', 'test_support_start_worker_refuses_before_state_or_completion'),
+    ('tests.test_stage0_boundary', 'test_support_start_worker_rechecks_between_phases'),
+    ('tests.test_stage0_boundary', 'test_support_start_worker_preserves_ordinary_completion'),
+    ('tests.test_stage0_boundary', 'test_support_terminal_rechecks_before_transport_fallback_or_post'),
     ('tests.test_stage0_boundary', 'test_support_sensor_start_refuses_before_preflight'),
     ('tests.test_stage0_boundary', 'test_support_sensor_start_marks_admission_before_validation'),
     ('tests.test_stage0_boundary', 'test_support_sensor_start_preserves_admitted_dispatch_and_cached_denial'),

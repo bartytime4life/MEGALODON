@@ -771,6 +771,20 @@ that same guard; a status query alone cannot authorize either workflow. Exact
 `stage0-status` remains a read-only status path.
 
 The same process guard refuses HUD serving and support-manager construction.
+Direct support-app launcher and startup construction check before locks or
+tokens are created. Desktop catalog/launch, startup/service commands and the
+terminal startup helper check admission before retained state or host preflight.
+They recheck after executable/installer lookup and before transport, service
+fallback or a subsequent POST. A busy or cached startup cannot bypass denial.
+Queued startup workers return before state access when denied; they recheck
+between collection, configuration and service phases, and before completion
+state or callbacks. Stage 0 denial is not converted into an ordinary startup
+failure or finished job. Cached startup snapshots remain readable copies.
+Synthetic controls preserve ordinary launch, cooldown, busy and completion
+behavior and cover selected, unavailable and missing mode. Both receipt lanes
+require these proofs. Already-admitted connection cleanup remains separate;
+these fences do not undo earlier work or provide race-free cancellation.
+
 Direct `SupportSensors.start()` checks admission before cached-worker checks,
 interface validation, private-directory creation or thread construction. Queued
 Zeek and Suricata summary workers check before their initial preflight and each
