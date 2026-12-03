@@ -49,6 +49,14 @@ fetched or installed:
 | `FIX_NOT_RUNNING` | MEDIUM | Another program still runs code an update replaced |
 | `PACKAGE_LISTS_STALE` | MEDIUM | The package lists are a week or more old, so newer fixes are not known here |
 
+A browser or desktop app runs as dozens of processes of one program. Those
+that need the same restart, for the same replaced files and the same
+listening addresses, are one finding. Its subject is `program:PATH`, its
+`processes` field gives how many there are, and its evidence lists their
+process IDs (up to 64). A program that needs a restart in only one process
+keeps its own `process:PID` finding. A process that listens beyond this
+machine is never merged with its program's other processes.
+
 The report also gives the number of updates, the number of security
 updates, the age of the lists in days, and the running and newest kernels.
 
