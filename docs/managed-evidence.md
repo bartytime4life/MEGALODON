@@ -75,6 +75,16 @@ start services or constitute native acceptance.
 
 Before apply, legacy databases stay at their original paths and are readable by the previous release. Preview is read-only. Apply first drains the HUD capture/flow workers, serializes local mutation requests, checks receipt/integrity readiness, and enrolls the original files without rewriting their event relationships. Future writes use new segments. Validation failure preserves the prior policy and original files. The command line (`megalodon run`, firewall action records and `megalodon ai`) still writes to the original paths; before cleanup removes an enrolled file it compares the file's per-table row counts with those recorded at enrollment, and a file that gained rows is kept and marked for review instead of being deleted.
 
+That comparison includes each user table's name, row count and highest `rowid`.
+Only SQLite's literal reserved `sqlite_` prefix is excluded. A new table such
+as `sqliteXnew_evidence`, including an empty one, changes the inventory and
+keeps the database in `needs_review`; its name cannot hide it from retention.
+SQLite's internal sequence and statistics tables remain excluded. This is an
+append-oriented inventory check, not a hash of every stored value: an in-place
+edit that preserves table names, counts and highest row IDs is outside its
+coverage. Catalogs predating the inventory still use their documented main-table
+row-count fallback; this correction adds no catalog migration or wider admission.
+
 Keep the previous installed application release until the update is accepted. Code rollback before policy-driven expiry preserves the original database; an older application cannot display newer segmented history. Export required evidence before reducing limits. Once an approved cleanup removes expired files, code rollback cannot recreate them. Protected uncertain data can temporarily prevent a cap from being met and pause collection; its warning is intentional.
 
 ## Server data and coverage
