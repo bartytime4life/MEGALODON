@@ -21,6 +21,12 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_support_sensor_start_refuses_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_support_sensor_start_marks_admission_before_validation'),
+    ('tests.test_stage0_boundary', 'test_support_sensor_start_preserves_admitted_dispatch_and_cached_denial'),
+    ('tests.test_stage0_boundary', 'test_support_sensor_workers_refuse_before_state_or_preflight'),
+    ('tests.test_stage0_boundary', 'test_support_sensor_zeek_rechecks_after_capture_before_decoder'),
+    ('tests.test_stage0_boundary', 'test_support_sensor_workers_recheck_after_wait'),
     ('tests.test_stage0_boundary', 'test_support_snapshot_refuses_before_host_or_worker_preflight'),
     ('tests.test_stage0_boundary', 'test_support_snapshot_admission_survives_preflight_failure'),
     ('tests.test_stage0_boundary', 'test_support_snapshot_preserves_projection_and_refuses_queued_reviews'),

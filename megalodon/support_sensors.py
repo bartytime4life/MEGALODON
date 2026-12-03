@@ -13,6 +13,7 @@ import tempfile
 from uuid import uuid4
 from threading import Event, Lock, Thread
 
+from . import execution_boundary
 from .companion_automation import _run_fixed
 from .flow_ingestion import MAX_EPOCH
 from .managed_capture import now
@@ -125,6 +126,7 @@ class SupportSensors:
             self._data[key].update(value)
 
     def start(self,interface):
+        execution_boundary.require_effects_allowed()
         if any(t.is_alive() for t in self._threads):
             return
         from .support_config import valid_interface
@@ -138,13 +140,18 @@ class SupportSensors:
             thread.start()
 
     def _zeek(self,interface):
+        try:
+            execution_boundary.require_effects_allowed()
+        except execution_boundary.Stage0Denied:
+            return
         binary = zeek_binary(self.home)
         if not binary:
             self._publish('zeek',state='needs_setup',message='Zeek is unavailable in the selected directory, PATH or known install locations.')
             return
         while not self._stop.is_set():
-            self._publish('zeek',state='collecting',message='Sampling up to 10 seconds / 2,000 frames; flow counts stay separate from packet totals.')
             try:
+                execution_boundary.require_effects_allowed()
+                self._publish('zeek',state='collecting',message='Sampling up to 10 seconds / 2,000 frames; flow counts stay separate from packet totals.')
                 sample_started=now();sample_id=uuid4().hex
                 raw,code = _run_fixed(['/usr/bin/dumpcap','-i',interface,'-p','-s','256','-q','-P','-w','-',
                                        '-a','duration:10','-c','2000'],2*1024*1024,15,self._stop)
@@ -152,6 +159,9 @@ class SupportSensors:
                     break
                 if code or len(raw)<24:
                     raise ValueError('Capture unavailable')
+                # The capture wait may outlive admission. Recheck before
+                # reserving storage, creating a workspace or launching Zeek.
+                execution_boundary.require_effects_allowed()
                 reservation=self.evidence.working_reservation(4*1024**2) if self.evidence is not None and self.evidence.enabled else nullcontext()
                 with reservation, tempfile.TemporaryDirectory(prefix='zeek-',dir=self.root) as directory:
                     env = {'PATH':'/usr/bin:/bin','HOME':directory,'LC_ALL':'C'}
@@ -189,6 +199,8 @@ class SupportSensors:
                         with self._lock:
                             self._decoder = None
                 self._publish('zeek',state='connected',message='Latest bounded Zeek sample; 256-byte snapshots and sampling gaps limit protocol coverage. No raw capture saved.',updated_at=now(),metrics=result)
+            except execution_boundary.Stage0Denied:
+                return
             except (OSError,ValueError,sqlite3.Error,subprocess.SubprocessError):
                 self._publish('zeek',state='error',message='Zeek sampling stopped: check sample output, capture access, executable and private workspace. Retry background tools.',updated_at=None,metrics=[])
                 return
@@ -196,7 +208,13 @@ class SupportSensors:
                 break
 
     def _suricata(self):
-        while not self._stop.is_set():
+        while True:
+            try:
+                execution_boundary.require_effects_allowed()
+            except execution_boundary.Stage0Denied:
+                return
+            if self._stop.is_set():
+                return
             try:
                 stamp,metrics = read_eve()
                 self._publish('suricata',state='connected' if stamp else 'stopped',updated_at=stamp,metrics=metrics if stamp else [],

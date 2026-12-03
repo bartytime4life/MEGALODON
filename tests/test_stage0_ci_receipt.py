@@ -401,6 +401,24 @@ class Stage0CIReceiptTests(unittest.TestCase):
                 with self.subTest(name=name, outcome=outcome), self.assertRaises(ValueError):
                     self.build(junit_raw=ElementTree.tostring(root))
 
+    def test_support_sensor_proofs_cannot_be_missing_or_skipped(self):
+        for name in ('test_support_sensor_start_refuses_before_preflight',
+                     'test_support_sensor_start_marks_admission_before_validation',
+                     'test_support_sensor_start_preserves_admitted_dispatch_and_cached_denial',
+                     'test_support_sensor_workers_refuse_before_state_or_preflight',
+                     'test_support_sensor_zeek_rechecks_after_capture_before_decoder',
+                     'test_support_sensor_workers_recheck_after_wait'):
+            for outcome in ('missing', 'skipped'):
+                root = ElementTree.fromstring(self.junit)
+                suite = root.find('testsuite')
+                case = next(c for c in suite.findall('testcase') if c.get('name') == name)
+                if outcome == 'missing':
+                    suite.remove(case)
+                else:
+                    ElementTree.SubElement(case, 'skipped')
+                with self.subTest(case=name, outcome=outcome), self.assertRaises(ValueError):
+                    self.build(junit_raw=ElementTree.tostring(root))
+
     def test_support_snapshot_proofs_cannot_be_missing_or_skipped(self):
         for name in ('test_support_snapshot_refuses_before_host_or_worker_preflight',
                      'test_support_snapshot_admission_survives_preflight_failure',
