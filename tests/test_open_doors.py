@@ -291,15 +291,37 @@ def test_old_vnc_that_chooses_no_password_itself_is_open():
         assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
 
 
-def test_deeply_nested_json_is_no_answer_and_does_not_end_the_check():
-    """A service's answer is untrusted: nesting deep enough to exhaust the parser, within the size read, is no answer."""
+HTTP_QUESTIONS = (open_doors.ask_jupyter, open_doors.ask_docker, open_doors.ask_debugger, open_doors.ask_ollama)
+HTTP_PATHS = ("/api/kernels", "/version", "/json/version", "/api/tags")
+
+
+def test_an_answer_the_parser_gives_up_on_is_no_answer(monkeypatch):
+    """However deep a parser can go (Python 3.14 parses far deeper than 3.11), one that gives up mid-answer must not
+    end the check: the answer is no answer."""
+    def gives_up(*args, **kwargs):
+        raise RecursionError("maximum recursion depth exceeded")
+    with http_service({path: (200, []) for path in HTTP_PATHS}) as port:
+        monkeypatch.setattr(open_doors.json, "loads", gives_up)
+        for ask in HTTP_QUESTIONS:
+            assert ask("127.0.0.1", port) == "no_answer", ask.__name__
+
+
+def test_deeply_nested_json_never_ends_the_check():
+    """Live, on this interpreter: nesting within the size read either parses or is no answer; it never escapes."""
     depth = 30000
     assert 2 * depth < open_doors.MAX_ANSWER_BYTES
     nested = b"[" * depth + b"]" * depth
-    routes = {path: (200, nested) for path in ("/api/kernels", "/version", "/json/version", "/api/tags")}
-    with http_service(routes) as port:
-        for ask in (open_doors.ask_jupyter, open_doors.ask_docker, open_doors.ask_debugger, open_doors.ask_ollama):
-            assert ask("127.0.0.1", port) == "no_answer", ask.__name__
+    try:
+        json.loads(nested)
+        parses = True
+    except RecursionError:
+        parses = False
+    with http_service({path: (200, nested) for path in HTTP_PATHS}) as port:
+        for ask in HTTP_QUESTIONS:
+            answer = ask("127.0.0.1", port)
+            assert answer in ("open", "closed", "no_answer"), ask.__name__
+            if not parses:
+                assert answer == "no_answer", ask.__name__
 
 
 def trickling(first, then=b"x", every=0.2, for_at_most=15.0):
