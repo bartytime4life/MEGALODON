@@ -8,15 +8,20 @@ original scope.
 
 ## December 3 owner-gate delivery follow-up
 
-The [owner lifecycle diagnostic](exact-head-owner-lifecycle.md#startup-failures-and-recovery)
-now distinguishes a refused authorization from a workflow that never starts.
-[Run `47062843362`](https://github.com/bartytime4life/MEGALODON/actions/runs/47062843362)
-ended `startup_failure` with zero jobs: GitHub's annotation identifies the
-default public-repository policy blocking `pull_request_target`. The evaluator
-produced no authorization verdict. The December 2 row below is historical;
-it does not classify this later startup failure as an intentional reader HOLD.
-Policy recovery requires a separate owner/admin decision. Technical checks,
-owner authorization and operational acceptance remain separate.
+At the December 3 readback, the public-repository default blocked
+`pull_request_target` before the owner evaluator could start. The active
+`main` rules also lacked the required `test` and
+`owner-lifecycle-gate/exact-head` checks recorded at the December 2 snapshot
+below. The ruleset history records their removal at 5:30 p.m. CT on December 2.
+For #1041, the [PR-event run](https://github.com/bartytime4life/MEGALODON/actions/runs/47158563398)
+had zero jobs, and the [comment-event run](https://github.com/bartytime4life/MEGALODON/actions/runs/47158796712)
+evaluated the same head and posted HOLD for a missing owner record.
+
+The [recovery procedure](exact-head-owner-lifecycle.md#startup-failures-and-recovery)
+proposes restoring both required checks before applying a one-workflow event
+policy. Configuration changes and deliberate hosted canaries require separate
+owner approval. Lifecycle approval, technical checks and operational
+acceptance remain separate.
 
 ## December 2 status and evidence
 

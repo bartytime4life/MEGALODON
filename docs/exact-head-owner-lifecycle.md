@@ -1,13 +1,9 @@
 # Exact-head evidence and owner lifecycle gate
 
-Status at the December 2, 2026 readback: implemented workflow and evidence
-contract, with `owner-lifecycle-gate/exact-head` required by the active main
-ruleset alongside `test`. That required status is not an exclusive-writer
-authorization boundary. No repository setting is changed by this documentation.
-
-**December 3 follow-up:** GitHub blocked the PR event before the evaluator could
-start. See [startup failures and recovery](#startup-failures-and-recovery) for
-the observed policy diagnostic and the distinction from an authorization HOLD.
+**December 3, 2026 readback.** GitHub blocked the PR event before the
+evaluator could start, and neither previously required check appeared in
+the active rules. The [recovery procedure](#startup-failures-and-recovery)
+calls for restoring both checks before allowing the workflow's events.
 
 ## Evidence manifest
 
@@ -79,36 +75,138 @@ can be inferred from this startup failure.
 | Technical CI passed | The selected code checks passed. | Owner lifecycle evidence is still separate. |
 | Owner status is green | A status writer reported success. | Verify trusted run/ref, evaluated head, eligible unrevoked owner record and shared-head state. |
 
-GitHub's [event-policy guidance](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
-documents default blocking of this event for affected public repositories,
-with enforcement from December 2, 2026. The run annotation establishes the
-block observed here; the repository's complete Actions policy configuration
-was not read. The December 2 status observation above and the dated current-state
-table retain their original scope.
+GitHub's [enforcement notice](https://blog.github.com/changelog/2026-12-02-github-actions-will-block-pull-request-target-by-default-in-affected-public-repo/)
+dates the public-repository default block to December 2. The repository's
+[Actions policies API](https://api.github.com/repos/bartytime4life/MEGALODON/actions/policies)
+returned zero custom policies on December 3. Policy insights and the run
+annotation identify which policy prevented dispatch.
 
-**PROPOSED recovery, requiring a separate owner/admin decision:** inspect
-Settings → Actions → Policies and Policy insights, then review an applicable
-event policy scoped to **`.github/workflows/owner-lifecycle-gate.yml`** in this
-repository. If this trusted evaluator is retained, its policy must permit
-`pull_request_target` and preserve the existing `issue_comment` reevaluation
-path. Review applicable actor restrictions as well: permission to trigger an
-evaluation is distinct from permission to authorize a PR. GitHub documents
-[workflow targeting and policy evaluation](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
-No policy was added, disabled or broadened for this readback.
+The two trigger paths can have different outcomes on the same head. For
+[PR #1041](https://github.com/bartytime4life/MEGALODON/pull/1041), the
+[PR-event run](https://github.com/bartytime4life/MEGALODON/actions/runs/47158563398)
+had zero jobs. The later
+[comment-event run](https://github.com/bartytime4life/MEGALODON/actions/runs/47158796712)
+logged `OWNER_LIFECYCLE_HOLD` for a missing exact-head owner record and
+published `failure` on `9072f8e8ce4c3745a13ca7588772630cb6629e93`.
+This verifies comment-triggered reevaluation. The blocked PR event still needs
+recovery. The same zero-job startup signature was verified for
+[#1042](https://github.com/bartytime4life/MEGALODON/actions/runs/47159334185)
+and [#1043](https://github.com/bartytime4life/MEGALODON/actions/runs/47160050820).
 
-Preserve the default-branch evaluator, its limited token permissions and its
-no-checkout boundary. Replacing this authorization trigger with `pull_request`
-would let candidate workflow code replace the evaluator. A repository-wide
-event exception, a fabricated success status, removal of the required status,
-or an agent-posted owner authorization is not this recovery plan.
+**Restore merge requirements first.** The effective rules on `main` returned
+no required-status rule on December 3. In ruleset `22394782`,
+[version `60740423`](https://api.github.com/repos/bartytime4life/MEGALODON/rulesets/22394782/history/60740423)
+required both `test` and `owner-lifecycle-gate/exact-head` from GitHub Actions
+integration `15368`, with strict up-to-date enforcement.
+[Version `60783439`](https://api.github.com/repos/bartytime4life/MEGALODON/rulesets/22394782/history/60783439)
+removed that rule on December 2 at 5:30 p.m. CT. The earliest observed
+zero-job failure preceded the ruleset edit.
 
-After an authorized policy change, retain the policy readback and a fresh
-trusted run's workflow ref/SHA, evaluated PR head, result and published status.
-An unchanged draft must still HOLD; restored dispatch does not authorize Ready,
-merge, publication or operation. A rerun alone cannot establish that the
-blocking policy changed. The existing `issue_comment` path was not exercised
-in this diagnostic and is not claimed as a verified workaround. Exclusive
-status-writer identity and independent acceptance remain separate limitations.
+#### Owner/admin recovery sequence
+
+1. In **Settings → Actions → Policy insights**, record the blocking policy,
+   event and workflow path. Capture the read-only settings below before any
+   change. Review drift if new policies or rules are present.
+2. With explicit owner approval, open **Settings → Rules → Rulesets →
+   Protect main Branch** (ID `22394782`). Restore **Require status checks to
+   pass** and **Require branches to be up to date before merging**. Select
+   exactly `test` and `owner-lifecycle-gate/exact-head` from GitHub Actions
+   (integration `15368`). The historical rule enforced checks on creation
+   (`do_not_enforce_on_create: false`). Keep the ruleset active with its
+   default-branch target, other rules and empty bypass list. Read back the
+   effective checks before proceeding. If a check is absent, keep lifecycle
+   activity on hold.
+3. With explicit owner approval, use **Settings → Actions → Policies** to
+   create an active event policy with the body below. Target the literal
+   path `.github/workflows/owner-lifecycle-gate.yml` and allow only
+   `pull_request_target` and `issue_comment`. Keep existing actor eligibility
+   so PR activity and comment edits or deletions can cause reevaluation.
+   The evaluator independently verifies owner authorization. Record the new
+   policy ID and read back the exact scope. If a matching restriction still
+   blocks the run, review it at its owning scope. GitHub applies overlapping
+   protections together.
+4. Verify one fresh eligible PR event and one neutral comment event on a
+   fixed draft head, using an explicitly approved canary or naturally
+   occurring events. Let one run finish before the next event. Both jobs
+   should publish exact-head `failure` with a draft HOLD. Compare the run's
+   event and workflow path, trusted ref, evaluated PR SHA and the published
+   status's run URL. Record the execution revision when GitHub exposes it.
+   The run's REST `head_sha` alone cannot prove the evaluator revision.
+   A historical rerun reuses its original event ref and SHA.
+5. Stop acceptance and hold lifecycle activity if either event is still
+   blocked, the exception matches another workflow, a negative control
+   posts `success`, or the required checks change unexpectedly. With
+   rollback approval, delete only the new policy by its recorded
+   ID. Keep the restored checks active and verify the default PR-event
+   restriction and effective rules. Treat queued or running canary runs and
+   previously published statuses as separate state. Policy deletion cannot
+   cancel a job or revoke an existing verdict.
+
+Proposed body for the GitHub
+[repository Actions policy endpoint](https://docs.github.com/en/rest/actions/policies?apiVersion=2026-03-10#create-a-repository-actions-policy).
+
+```json
+{
+  "name": "MEGALODON owner lifecycle gate events",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": {
+      "include": [".github/workflows/owner-lifecycle-gate.yml"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "restrict_action_events",
+      "parameters": {"allowed_events": ["pull_request_target", "issue_comment"]}
+    }
+  ]
+}
+```
+
+#### Read-only verification
+
+Run with an authenticated GitHub CLI session that can read repository
+administration and Actions data. Substitute the actual fresh canary run and
+verified current PR head for the historical examples during acceptance.
+
+```bash
+repo=bartytime4life/MEGALODON
+run=47158563398
+pr=1041
+gh_get() {
+  gh api --method GET --header 'X-GitHub-Api-Version: 2026-03-10' "$@"
+}
+
+gh_get "repos/$repo/actions/policies"
+gh_get "repos/$repo/actions/permissions"
+gh_get "repos/$repo/actions/permissions/workflow"
+gh_get "repos/$repo/rules/branches/main"
+gh_get "repos/$repo/rulesets/22394782"
+gh_get "repos/$repo/rulesets/22394782/history/60740423"
+gh_get "repos/$repo/rulesets/22394782/history/60783439"
+main_sha=$(gh_get "repos/$repo/branches/main" --jq .commit.sha)
+gh_get "repos/$repo/contents/.github/workflows/owner-lifecycle-gate.yml?ref=$main_sha" \
+  --jq '{path,sha,html_url}'
+gh_get "repos/$repo/actions/runs/$run" \
+  --jq '{id,event,path,conclusion,head_sha,run_attempt,html_url}'
+gh_get "repos/$repo/actions/runs/$run/jobs" \
+  --jq '{total_count,jobs:[.jobs[] | {id,name,conclusion}]}'
+pr_head=$(gh_get "repos/$repo/pulls/$pr" --jq .head.sha)
+gh_get --paginate "repos/$repo/commits/$pr_head/statuses?per_page=100" \
+  --jq '.[] | select(.context == "owner-lifecycle-gate/exact-head") |
+        {state,description,target_url,created_at}'
+test "$pr_head" = "$(gh_get "repos/$repo/pulls/$pr" --jq .head.sha)"
+```
+
+Use the existing synthetic gate tests for wrong author, wrong scope, stale
+head, revoked record, app-posted authorization, shared head, unsupported
+execution ref, incomplete API state and failed publication. Keep the
+default-branch evaluator, job permissions and no-checkout behavior in place.
+Candidate code remains outside the privileged execution path. A green status
+still requires verification of the trusted run and the human owner's record.
+Recovery grants no release, deployment, installation, model, sensor,
+firewall or host-control authority. Stage 0 stays offline.
 
 ### Authorization records
 
@@ -209,22 +307,18 @@ never fresh authorization; recheck live state and use a fresh trusted run.
 
 ### Free-plan protections and the next owner gate
 
-**Current readback, December 2, 2026 (America/Chicago).** Active
+**Historical readback, December 2, 2026 at 12:48 p.m. CT.** At that time the active
 [ruleset `22394782`](https://github.com/bartytime4life/MEGALODON/rules/22394782)
-requires both `test` and `owner-lifecycle-gate/exact-head`, with strict status
-checks and expected GitHub Actions integration `15368`. Its last-update time
-is `2026-12-02T12:48:04.810-06:00`; it has no bypass actors, and the API reports
-`current_user_can_bypass: never`. A pull request without a successful current
-owner status is therefore blocked by the observed ruleset even when its tests
-pass. An authorization posted through a GitHub App remains ineligible under
-the reader above. Updating a PR's head requires a new eligible authorization.
+required both `test` and `owner-lifecycle-gate/exact-head`, with strict status
+checks and expected GitHub Actions integration `15368`. It had no bypass
+actors and the API reported `current_user_can_bypass: never`. A pull request
+without a successful current owner status was blocked by that ruleset.
+An authorization posted through a GitHub App remains ineligible under the
+reader above. Updating a PR's head requires a new eligible authorization.
 
-Reproduce the readback with the read-only
-[ruleset API](https://api.github.com/repos/bartytime4life/MEGALODON/rulesets/22394782).
-This records enforcement of the required context; it does not establish an
-isolated publisher, remove the shared Actions identity limitation above, or
-make a green status alone proof of owner authorization. No setting was changed
-for this readback. The older observation below remains evidence of its own date.
+The [ruleset history](#startup-failures-and-recovery) records the later
+removal and the proposed restoration. The shared Actions identity limitation
+applies to the historical rule and the proposed restoration.
 
 OBSERVED on 2026-10-18 at `main@b3b81e10b20d5e1a72fea62a0d0ef7d4dfd17659`:
 this is a public personal repository. Active ruleset `22394782` targets the
@@ -285,8 +379,6 @@ modify the ruleset, create an independent-human approval floor, or authorize
 release, deployment, installation, model or sensor operation, firewall changes,
 or host control.
 
-The observed ruleset now enforces the status requirement. Exclusive-writer
-owner authorization remains unestablished until an isolated publisher identity
-and its protections receive separate owner approval and fresh hosted acceptance.
-Keep that remaining trust boundary distinct from the required check that already
-blocks a merge.
+The December 3 readback found the required status rule absent. Restoring the
+rule and verifying an exclusive publisher each require separate owner approval
+and hosted acceptance.
