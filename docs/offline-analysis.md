@@ -771,6 +771,19 @@ that same guard; a status query alone cannot authorize either workflow. Exact
 `stage0-status` remains a read-only status path.
 
 The same process guard refuses HUD serving and support-manager construction.
+Direct `SupportSensors.start()` checks admission before cached-worker checks,
+interface validation, private-directory creation or thread construction. Queued
+Zeek and Suricata summary workers check before their initial preflight and each
+new cycle. The Zeek worker rechecks after bounded capture returns, before storage
+reservation, temporary workspace creation or decoder launch. Denied worker
+dispatch returns without converting the refusal into an ordinary sensor error.
+Synthetic controls cover selected, unavailable and missing mode, a retained
+manager, cached workers, preflight failure, and denial after capture or a cycle
+wait. CI requires these proofs in both source and installed-package receipts.
+In-memory construction, cached summary reads and pure summary parsers remain
+available. Previously admitted capture/decoder cleanup and `stop()` remain
+separate; these checks neither cancel earlier work nor qualify a native sensor.
+
 Direct calls to the dashboard GET and POST handlers and the internal POST
 dispatcher refuse before path, header, host, authentication or lock access.
 The support-config handler and manager also guard their own entries before

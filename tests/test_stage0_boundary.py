@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from copy import deepcopy
 import json
 import os
+from pathlib import Path
 import sqlite3
 from threading import RLock
 from unittest.mock import Mock
@@ -15,6 +16,7 @@ from megalodon import evidence_storage, storage
 from megalodon.config import Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
+from megalodon import support_sensors
 from megalodon.models import PacketEvent
 from megalodon.offline import tshark, zeek
 from megalodon.offline import suricata_eve
@@ -36,6 +38,150 @@ def isolated_mode(monkeypatch):
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def test_support_sensor_start_refuses_before_preflight(monkeypatch, subtests):
+    retained = object.__new__(support_sensors.SupportSensors)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert_denied(lambda: retained.start(None))
+
+
+def test_support_sensor_start_marks_admission_before_validation(monkeypatch):
+    retained = object.__new__(support_sensors.SupportSensors)
+    retained._threads = []
+    validation = Mock(side_effect=ValueError('synthetic invalid interface'))
+    monkeypatch.setattr(support_config, 'valid_interface', validation)
+    with no_effects(monkeypatch):
+        with pytest.raises(ValueError, match=r'^synthetic invalid interface$'):
+            retained.start('fixture0')
+        assert_denied(boundary.select_stage0)
+        assert_denied(lambda: retained.start('fixture0'))
+    validation.assert_called_once_with('fixture0')
+
+
+def test_support_sensor_start_preserves_admitted_dispatch_and_cached_denial(monkeypatch, tmp_path):
+    from megalodon import local_install
+    sampler = support_sensors.SupportSensors(tmp_path)
+    worker = Mock()
+    worker.is_alive.return_value = True
+    factory = Mock(return_value=worker)
+    directory, validation = Mock(), Mock()
+    monkeypatch.setattr(support_sensors, 'Thread', factory)
+    monkeypatch.setattr(local_install, '_owned_directory', directory)
+    monkeypatch.setattr(support_config, 'valid_interface', validation)
+    with no_effects(monkeypatch):
+        sampler.start('fixture0')
+        sampler.start('fixture0')
+        assert_denied(boundary.select_stage0)
+        # A cached running worker must not bypass refusal.
+        assert_denied(lambda: sampler.start('fixture0'))
+    validation.assert_called_once_with('fixture0')
+    directory.assert_called_once_with(sampler.root, private=True)
+    assert factory.call_count == worker.start.call_count == 2
+    queued = [call.kwargs for call in factory.call_args_list]
+    assert [call['target'] for call in queued] == [sampler._zeek, sampler._suricata]
+    assert [call['name'] for call in queued] == ['megalodon-zeek-sampler', 'megalodon-suricata-summary']
+    assert all(call['daemon'] is True for call in queued)
+    assert queued[0]['args'] == ('fixture0',)
+
+
+def test_support_sensor_workers_refuse_before_state_or_preflight(monkeypatch, subtests):
+    retained = object.__new__(support_sensors.SupportSensors)
+    binary, reader = Mock(), Mock()
+    monkeypatch.setattr(support_sensors, 'zeek_binary', binary)
+    monkeypatch.setattr(support_sensors, 'read_eve', reader)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert retained._zeek(None) is None
+                assert retained._suricata() is None
+    binary.assert_not_called()
+    reader.assert_not_called()
+
+
+def test_support_sensor_zeek_rechecks_after_capture_before_decoder(monkeypatch, tmp_path):
+    sampler = support_sensors.SupportSensors(tmp_path)
+    snapshots = []
+    binary = Mock(return_value='/synthetic/zeek')
+    monkeypatch.setattr(support_sensors, 'zeek_binary', binary)
+
+    def capture(*args):
+        # The real capture boundary also marks admission. The stand-in uses
+        # fabricated bytes and makes late selection fail after capture returns.
+        boundary.require_effects_allowed()
+        assert_denied(boundary.select_stage0)
+        snapshots.append(sampler.snapshot())
+        return b'synthetic-pcap-header-24-bytes', 0
+
+    capture_call = Mock(side_effect=capture)
+    monkeypatch.setattr(support_sensors, '_run_fixed', capture_call)
+    with no_effects(monkeypatch):
+        assert sampler._zeek('fixture0') is None
+    assert sampler.snapshot() == snapshots[0]
+    assert sampler._decoder is None and not sampler.root.exists()
+    binary.assert_called_once_with(tmp_path)
+    assert capture_call.call_count == 1
+
+
+def test_support_sensor_workers_recheck_after_wait(monkeypatch, tmp_path, subtests):
+    for kind in ('zeek', 'suricata'):
+        with subtests.test(worker=kind), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            sampler = support_sensors.SupportSensors(tmp_path / kind)
+            sampler.root.mkdir(parents=True)
+            captures = Mock(side_effect=[(b'synthetic-pcap-header-24-bytes', 0),
+                                        AssertionError('capture repeated after denial')])
+            reader = Mock(side_effect=[('2026-01-01T00:00:00Z', []),
+                                      AssertionError('EVE read repeated after denial')])
+            patch.setattr(support_sensors, '_run_fixed', captures)
+            patch.setattr(support_sensors, 'read_eve', reader)
+            patch.setattr(support_sensors, 'zeek_binary', Mock(return_value='/synthetic/zeek'))
+
+            class Process:
+                returncode = 0
+
+                def __init__(self, argv, **kwargs):
+                    self.directory = Path(kwargs['cwd'])
+
+                def communicate(self, **kwargs):
+                    (self.directory / 'conn.log').write_bytes(b'{"ts":1,"proto":"tcp"}\n')
+
+                def poll(self):
+                    return 0
+
+                def wait(self):
+                    return 0
+
+            process = Mock(side_effect=Process)
+            patch.setattr(support_sensors.subprocess, 'Popen', process)
+            snapshots = []
+
+            def wait(seconds):
+                boundary.require_effects_allowed()
+                assert_denied(boundary.select_stage0)
+                snapshots.append(sampler.snapshot())
+                return False
+
+            pause = Mock(side_effect=wait)
+            patch.setattr(sampler._stop, 'wait', pause)
+            if kind == 'zeek':
+                sampler._zeek('fixture0')
+            else:
+                sampler._suricata()
+            assert sampler.snapshot() == snapshots[0]
+            assert sampler._decoder is None and list(sampler.root.iterdir()) == []
+            pause.assert_called_once_with(50 if kind == 'zeek' else 5)
+            assert captures.call_count == process.call_count == (1 if kind == 'zeek' else 0)
+            assert reader.call_count == (1 if kind == 'suricata' else 0)
 
 
 def test_support_snapshot_refuses_before_host_or_worker_preflight(monkeypatch):
