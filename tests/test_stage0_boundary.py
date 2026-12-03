@@ -118,7 +118,7 @@ def test_retained_collector_configuration_denial_preserves_settings_and_callback
         assert persisted == [original]
         admitted = collector.config
         assert admitted.osquery_enabled is True
-        with pytest.raises(ValueError, match="^synthetic persistence failure$"):
+        with pytest.raises(ValueError, match=r"^synthetic persistence failure$"):
             collector.configure({"osquery_enabled": False}, before_apply=failed_persistence)
         assert collector.config is admitted
         assert_denied(boundary.select_stage0)
