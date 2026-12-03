@@ -232,12 +232,16 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`b9822509a68866dd23e93f27991bfe5d30318a67` declared by
+`5f48ecd37223ef4ac1d3969d0326e121b82e2218` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
-`local_model_runtime.py`. This guide records the checker's existing baseline;
-it does not refresh its pins to the latest repository head.
+`local_model_runtime.py`. This checkpoint includes the direct model-inventory
+admission check in `support_config.py`; the other five file hashes are unchanged.
+The previous checkpoint `b9822509a68866dd23e93f27991bfe5d30318a67` remains
+historical. The checker does not accept that earlier support-configuration file
+as containing this fix. These are fixed source pins, not a moving comparison
+with the latest repository head.
 
 The checkpoint identifies those bytes, not the complete installation revision,
 deployment or operational acceptance. The comparison does not inspect
