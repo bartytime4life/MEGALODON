@@ -33,6 +33,7 @@ import time
 SCHEMA = 'megalodon-vulns-report-v1'
 STALE_DAYS = 7
 MAX_PROCESSES = 65536
+MAX_LISTED = 64            # processes named in one finding's evidence
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SYSTEM_DIRS = ('/usr/', '/lib/', '/lib64/', '/lib32/', '/bin/', '/sbin/')
 _APT = re.compile(r'^Inst (\S+) (?:\[(\S+)\] )?\((\S+) (.+?)(?: \[([^\]]*)\])?\)(?: \[[^\]]*\])?\s*$')
@@ -278,6 +279,7 @@ def check(root='/', *, run=_run, release=None):
     exposed = listeners(root)
     if unreadable and os.geteuid():
         gaps.append(f'{unreadable} processes could not be read; run as root to see every service')
+    restart = {}
     for pid, info in sorted(procs.items()):
         packages = {owner.get(p) or owner.get(_usr_merged(p)) for p in info['files'] | {info['program']}} - {None}
         vulnerable = sorted({key for package in packages for key in _fixes(package, security)})
@@ -290,12 +292,21 @@ def check(root='/', *, run=_run, release=None):
                                      packages=vulnerable, listening=where, evidence=evidence))
         if info['stale']:
             rule = 'FIX_NOT_RUNNING_EXPOSED' if where else 'FIX_NOT_RUNNING'
-            stale = sorted(info['stale'])
-            findings.append(_finding(rule, f'process:{pid}',
-                                     f"{info['program']} (pid {pid})" + (f" listens on {', '.join(where[:4])} and"
-                                                                         if where else '')
-                                     + f" still runs replaced code: {', '.join(stale[:4])}; restart it",
-                                     files=stale, evidence=evidence))
+            restart.setdefault((rule, info['program'], tuple(sorted(info['stale'])), tuple(where or ())),
+                               []).append(pid)
+    # A browser or desktop app runs as dozens of processes of one program: one finding for them all, with every pid.
+    for (rule, program, stale, where), pids in restart.items():
+        listens = f" listens on {', '.join(where[:4])} and" if where else ''
+        replaced = f"still runs replaced code: {', '.join(stale[:4])}; restart it"
+        named = [dict(pid=pid, program=program) for pid in pids[:MAX_LISTED]]
+        if len(pids) == 1:
+            findings.append(_finding(rule, f'process:{pids[0]}', f"{program} (pid {pids[0]}){listens} {replaced}",
+                                     files=list(stale), evidence=dict(processes=named)))
+            continue
+        shown = ', '.join(str(pid) for pid in pids[:8]) + (f' and {len(pids) - 8} more' if len(pids) > 8 else '')
+        findings.append(_finding(rule, f'program:{program}',
+                                 f"{program} ({len(pids)} processes: pids {shown}){listens} {replaced}",
+                                 files=list(stale), processes=len(pids), evidence=dict(processes=named)))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
     return dict(schema=SCHEMA, action='check', checked_at=_now().strftime('%Y-%m-%dT%H:%M:%SZ'), manager=manager,
                 lists_age_days=round(age, 1) if age is not None else None, updates=len(updates),

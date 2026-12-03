@@ -33,7 +33,7 @@ INTERVAL = {
     'respond': 300, 'enforce': 60, 'heartbeat': 300, 'timeline-push': 300,
     'evidence-push': 300, 'logins': 300, 'tamper': 900, 'persistence': 900,
     'logwatch': 900, 'ebpf': 900, 'containers': 900, 'hardening': 3600,
-    'packages': 3600, 'boot': 3600, 'rootkit': 3600, 'binaries': 86400,
+    'packages': 3600, 'boot': 3600, 'rootkit': 3600, 'doors': 3600, 'binaries': 86400,
     'secrets': 86400, 'vulns': 86400, 'report': 86400,
 }
 BASELINE = {
