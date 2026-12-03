@@ -201,6 +201,191 @@ def test_staging_failure_never_touches_active_service(helper, failure, code):
     assert not any(argv[1] in {'restart', 'stop'} for argv, _ in helper.native.calls)
 
 
+def test_repeated_failed_updates_do_not_exhaust_generation_limit(helper):
+    helper.native.update_code = 1
+    for _ in range(20):
+        with pytest.raises(helper.ns['Fault'], match='UPDATE_FAILED'):
+            helper.stage()
+    assert not list(helper.ns['GENS'].iterdir())
+    helper.native.update_code = 0
+    assert helper.stage()['state'] == 'staged'
+
+
+@pytest.mark.parametrize('failure', ['test', 'conflict'])
+def test_failed_candidate_is_removed_after_later_validation(helper, failure):
+    if failure == 'test':
+        helper.native.test_code = 1
+    else:
+        helper.native.candidate = CUSTOM
+    with pytest.raises(helper.ns['Fault']):
+        helper.stage()
+    assert not list(helper.ns['GENS'].iterdir())
+    assert helper.custom.read_bytes() == CUSTOM
+
+
+def test_quota_reclaims_oldest_unused_generation_and_keeps_both_recovery_targets(helper):
+    ns = helper.ns
+    first = helper.stage()['generation']
+    ns['activate'](first)
+    second = helper.stage()['generation']
+    ns['activate'](second)
+    unused = [helper.stage()['generation'] for _ in range(14)]
+    for index, generation in enumerate([first, second, *unused], start=1):
+        os.utime(ns['GENS'] / generation, ns=(index, index))
+    state_before = (ns['ROOT'] / 'state.json').read_bytes()
+    drop_before = ns['DROP'].read_bytes()
+    protected = {generation: (ns['GENS'] / generation / 'manifest.json').read_bytes()
+                 for generation in (first, second)}
+    native_before = len(helper.native.calls)
+    fresh = helper.stage()['generation']
+    assert len(list(ns['GENS'].iterdir())) == 16
+    assert not (ns['GENS'] / unused[0]).exists()
+    assert (ns['GENS'] / fresh / 'manifest.json').is_file()
+    assert (ns['ROOT'] / 'state.json').read_bytes() == state_before
+    assert ns['DROP'].read_bytes() == drop_before
+    assert all((ns['GENS'] / generation / 'manifest.json').read_bytes() == content
+               for generation, content in protected.items())
+    assert not any(argv[1] in {'restart', 'stop'} for argv, _ in helper.native.calls[native_before:])
+    with pytest.raises(ns['Fault']):
+        ns['activate'](unused[0])
+    assert ns['DROP'].read_bytes() == drop_before
+    assert ns['rollback']()['generation'] == first
+    assert ns['check']()['generation'] == first
+
+
+def orphan_generations(helper, count=16):
+    result = []
+    for number in range(1, count + 1):
+        directory = helper.ns['GENS'] / f'{number:032x}'
+        directory.mkdir(mode=0o700)
+        (directory / 'partial').write_bytes(b'incomplete stage')
+        os.utime(directory, ns=(number, number))
+        result.append(directory)
+    return result
+
+
+def test_next_stage_recovers_capacity_after_an_interrupted_staging_process(helper):
+    orphaned = orphan_generations(helper)
+    fresh = helper.stage()['generation']
+    assert not orphaned[0].exists()
+    assert all(directory.exists() for directory in orphaned[1:])
+    assert (helper.ns['GENS'] / fresh / 'manifest.json').is_file()
+    assert len(list(helper.ns['GENS'].iterdir())) == 16
+
+
+@pytest.mark.parametrize('kind', ['json', 'broken_link'])
+def test_any_pending_recovery_marker_refuses_before_reclamation(helper, kind):
+    orphaned = orphan_generations(helper)
+    pending = helper.ns['ROOT'] / 'pending.json'
+    if kind == 'json':
+        pending.write_text('{}')
+    else:
+        pending.symlink_to(helper.path / 'missing')
+    with pytest.raises(helper.ns['Fault'], match='PENDING_RECOVERY'):
+        helper.stage()
+    assert all(directory.exists() for directory in orphaned)
+    assert not helper.native.calls
+
+
+@pytest.mark.parametrize('damage', ['rollback_shape', 'missing_active', 'broken_state_link', 'untracked_override'])
+def test_uncertain_protected_state_cannot_authorize_deletion(helper, damage):
+    ns = helper.ns
+    orphaned = orphan_generations(helper)
+    state_file = ns['ROOT'] / 'state.json'
+    value = {'active': None, 'rollback': None}
+    if damage == 'rollback_shape':
+        value['rollback'] = {'generation': orphaned[0].name}
+    elif damage == 'missing_active':
+        value['active'] = 'f' * 32
+    elif damage == 'untracked_override':
+        ns['DROP'].write_bytes(ns['dropin'](orphaned[0].name, 'test0'))
+    if damage == 'broken_state_link':
+        state_file.symlink_to(helper.path / 'missing')
+    else:
+        state_file.write_text(json.dumps(value))
+    with pytest.raises(ns['Fault']):
+        helper.stage()
+    assert all(directory.exists() for directory in orphaned)
+    assert not any(argv[0] == str(ns['UPDATER']) for argv, _ in helper.native.calls)
+
+
+@pytest.mark.parametrize('damage', ['child_link', 'directory_link', 'hardlink', 'writable', 'fifo', 'unknown_name'])
+def test_reclamation_refuses_unsafe_trees_without_touching_other_paths(helper, damage):
+    ns = helper.ns
+    orphaned = orphan_generations(helper)
+    outside = helper.path / 'preserve-outside'
+    outside.write_bytes(b'keep these bytes')
+    if damage == 'child_link':
+        (orphaned[0] / 'escape').symlink_to(outside)
+    elif damage == 'directory_link':
+        (orphaned[0] / 'escape').symlink_to(outside.parent, target_is_directory=True)
+    elif damage == 'hardlink':
+        os.link(outside, orphaned[0] / 'escape')
+    elif damage == 'writable':
+        orphaned[0].chmod(0o777)
+    elif damage == 'fifo':
+        os.mkfifo(orphaned[0] / 'escape')
+    else:
+        (ns['GENS'] / 'not-a-generation').mkdir()
+    os.utime(orphaned[0], ns=(1, 1))
+    before = {path.name for path in ns['GENS'].iterdir()}
+    with pytest.raises(ns['Fault']):
+        helper.stage()
+    assert {path.name for path in ns['GENS'].iterdir()} == before
+    assert outside.read_bytes() == b'keep these bytes'
+    assert all((directory / 'partial').read_bytes() == b'incomplete stage' for directory in orphaned)
+    assert not any(argv[0] == str(ns['UPDATER']) for argv, _ in helper.native.calls)
+
+
+def test_excess_generation_inventory_refuses_before_deleting_anything(helper):
+    orphaned = orphan_generations(helper, 65)
+    with pytest.raises(helper.ns['Fault'], match='LIMIT'):
+        helper.stage()
+    assert all(directory.exists() for directory in orphaned)
+
+
+def test_all_selected_orphans_are_checked_before_the_first_is_removed(helper):
+    orphaned = orphan_generations(helper, 17)
+    outside = helper.path / 'preserve-outside'
+    outside.write_bytes(b'keep')
+    (orphaned[1] / 'escape').symlink_to(outside)
+    os.utime(orphaned[1], ns=(2, 2))
+    with pytest.raises(helper.ns['Fault'], match='UNSAFE_PATH'):
+        helper.stage()
+    assert all(directory.exists() for directory in orphaned)
+    assert outside.read_bytes() == b'keep'
+
+
+def test_failed_stage_with_unsafe_output_preserves_it_for_review(helper):
+    ns = helper.ns
+    outside = helper.path / 'preserve-outside'
+    outside.write_bytes(b'keep')
+    original = ns['run']
+
+    def fail_with_link(argv, *args, **kwargs):
+        result = original(argv, *args, **kwargs)
+        if argv[0] == str(ns['UPDATER']):
+            output = Path(argv[argv.index('-o') + 1])
+            (output / 'escape').symlink_to(outside)
+            return b'', 1
+        return result
+
+    ns['run'] = fail_with_link
+    with pytest.raises(ns['Fault'], match='UNSAFE_PATH'):
+        helper.stage()
+    assert len(list(ns['GENS'].iterdir())) == 1
+    assert outside.read_bytes() == b'keep'
+    assert not ns['DROP'].exists()
+
+
+def test_reclamation_refuses_a_mounted_directory(helper, monkeypatch):
+    orphaned = orphan_generations(helper)
+    monkeypatch.setattr(helper.ns['os'].path, 'ismount', lambda path: Path(path) == orphaned[0])
+    with pytest.raises(helper.ns['Fault'], match='UNSAFE_PATH'):
+        helper.stage()
+    assert all(directory.exists() for directory in orphaned)
+
+
 @pytest.mark.parametrize('target', ['engine', 'base', 'custom', 'rules', 'overlay', 'manifest', 'service'])
 def test_activation_rejects_generation_or_dependency_tampering(helper, target):
     ns = helper.ns
