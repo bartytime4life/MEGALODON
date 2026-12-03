@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://megalodon.local/contracts/local-model-execution-spec/v1/schema.json",
+  "title": "Preparation-only manual endpoint explanation execution specification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "purpose",
+    "evidence_class",
+    "repository",
+    "workflow",
+    "source",
+    "model",
+    "provider",
+    "host",
+    "request",
+    "corpus",
+    "effect_boundary_sha256",
+    "limits"
+  ],
+  "properties": {
+    "schema": {
+      "const": "megalodon-local-model-execution-spec-v1"
+    },
+    "purpose": {
+      "const": "PREPARATION_ONLY"
+    },
+    "evidence_class": {
+      "enum": [
+        "synthetic_fixture",
+        "operator_prepared"
+      ]
+    },
+    "repository": {
+      "const": "bartytime4life/MEGALODON"
+    },
+    "workflow": {
+      "const": "manual-endpoint-explanation-v1"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit_sha",
+        "tree_sha",
+        "distribution_sha256"
+      ],
+      "properties": {
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}(?![\\s\\S])"
+        },
+        "tree_sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}(?![\\s\\S])"
+        },
+        "distribution_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "manifest_sha256",
+        "model_weight_sha256",
+        "component_closure_sha256",
+        "provenance_sha256"
+      ],
+      "properties": {
+        "tag": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^(?!.*\\.\\.)(?!.*:[Ll][Aa][Tt][Ee][Ss][Tt]$)[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}:[A-Za-z0-9][A-Za-z0-9._-]*(?![\\s\\S])"
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "model_weight_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "component_closure_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "provenance_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "endpoint",
+        "version",
+        "executable_sha256",
+        "runtime_closure_sha256"
+      ],
+      "properties": {
+        "name": {
+          "const": "ollama"
+        },
+        "endpoint": {
+          "const": "http://127.0.0.1:11434"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?(?![\\s\\S])"
+        },
+        "executable_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "runtime_closure_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        }
+      }
+    },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_id",
+        "profile_sha256",
+        "backend",
+        "compute_mode"
+      ],
+      "properties": {
+        "profile_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}(?![\\s\\S])"
+        },
+        "profile_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "backend": {
+          "enum": [
+            "cpu",
+            "cuda"
+          ]
+        },
+        "compute_mode": {
+          "enum": [
+            "cpu",
+            "auto"
+          ]
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_prompt_bytes",
+        "context_tokens",
+        "output_tokens",
+        "batch_tokens",
+        "timeout_seconds",
+        "raw",
+        "stream",
+        "think",
+        "keep_alive",
+        "temperature",
+        "builder_sha256",
+        "format_schema_sha256",
+        "template_sha256",
+        "effective_config_sha256"
+      ],
+      "properties": {
+        "max_prompt_bytes": {
+          "type": "integer",
+          "const": 4096
+        },
+        "context_tokens": {
+          "type": "integer",
+          "const": 4096
+        },
+        "output_tokens": {
+          "type": "integer",
+          "const": 256
+        },
+        "batch_tokens": {
+          "type": "integer",
+          "const": 64
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "const": 60
+        },
+        "raw": {
+          "type": "boolean",
+          "const": false
+        },
+        "stream": {
+          "type": "boolean",
+          "const": false
+        },
+        "think": {
+          "type": "boolean",
+          "const": false
+        },
+        "keep_alive": {
+          "type": "integer",
+          "const": 0
+        },
+        "temperature": {
+          "type": "integer",
+          "const": 0
+        },
+        "builder_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "format_schema_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "template_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "effective_config_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        }
+      }
+    },
+    "corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fixtures_sha256",
+        "total_cases"
+      ],
+      "properties": {
+        "fixtures_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "total_cases": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 4096
+        }
+      }
+    },
+    "effect_boundary_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_seconds",
+        "max_generation_attempts",
+        "generation_concurrency",
+        "inference_queue",
+        "host_memory_mib",
+        "gpu_headroom_mib"
+      ],
+      "properties": {
+        "session_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1200
+        },
+        "max_generation_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "generation_concurrency": {
+          "type": "integer",
+          "const": 1
+        },
+        "inference_queue": {
+          "type": "integer",
+          "const": 0
+        },
+        "host_memory_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768
+        },
+        "gpu_headroom_mib": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "host": {
+            "properties": {
+              "backend": {
+                "const": "cpu"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "host": {
+            "properties": {
+              "compute_mode": {
+                "const": "cpu"
+              }
+            }
+          },
+          "limits": {
+            "properties": {
+              "gpu_headroom_mib": {
+                "const": 0
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "host": {
+            "properties": {
+              "compute_mode": {
+                "const": "auto"
+              }
+            }
+          },
+          "limits": {
+            "properties": {
+              "gpu_headroom_mib": {
+                "minimum": 2048
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

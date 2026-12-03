@@ -1,5 +1,11 @@
 # Current state and evidence boundaries
 
+The [offline Local AI acceptance workbench](local-model-acceptance-workbench.md)
+is a separate preparation path for supplied evidence files. It preserves
+UNBOUND / HOLD and adds no native observation, model execution or acceptance.
+The dated source snapshots, counts and operational results below retain their
+original scope.
+
 ## December 2 status and evidence
 
 Source readback, December 2, 2026 (America/Chicago):

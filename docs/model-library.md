@@ -231,17 +231,18 @@ This detects observed replacement during the check, not changes made afterward
 or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
-nonregular files, and compares SHA-256 with the package source at
-checkpoint `202172bfc3a5076fbb03fcafb1528412ecb36da8` (router and capture-placement
-guidance). This local source checkpoint identifies bytes; it does not imply
-merge, deployment, or operational acceptance. The preceding checkpoint was
-`e13facc23cde3866e0bef31d7605e26efb176d8c` (Google Wifi network-defense setup and
-desktop finding hints), following `41aac8cdcd25837857f6651e8d046cb70b21e8f5`
-(Setup status failure propagation). This refresh changes only the dashboard
-support-configuration hash. This six-file
-comparison does not inspect `execution_boundary.py`, the complete dashboard,
-or prove Stage 0 enforcement.
-It checks file/directory
+nonregular files, and compares SHA-256 with the fixed source checkpoint
+`b9822509a68866dd23e93f27991bfe5d30318a67` declared by
+[`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
+The six files are `model_library.py`, `dashboard_model_library.py`,
+`support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
+`local_model_runtime.py`. This guide records the checker's existing baseline;
+it does not refresh its pins to the latest repository head.
+
+The checkpoint identifies those bytes, not the complete installation revision,
+deployment or operational acceptance. The comparison does not inspect
+`execution_boundary.py`, the complete dashboard, provider/runner binaries or
+model weights, and does not prove Stage 0 enforcement. It checks file/directory
 identity for observed replacement. Output contains fixed filenames, hashes and
 states; personal paths and source contents are omitted. A later legitimate
 version can differ from this historical pin and requires review; there is no
@@ -254,6 +255,11 @@ time, not a full installation check, running-process fingerprint, loaded-byte
 attestation or acceptance. A blocked native filesystem call can still delay
 completion. A cloud-workspace result does not establish the owner's installed
 PC state.
+
+Use the [offline acceptance workbench](local-model-acceptance-workbench.md) to
+inventory separately supplied candidate evidence and remaining gates. An
+installation source match and an artifact check remain distinct observations;
+neither becomes an accepted binding or lifts the runtime hold.
 
 The dedicated `tests/browser_model_library.py` rehearsal uses the real rendered
 HUD with synthetic responses and intercepted library POSTs. It covers keyboard
