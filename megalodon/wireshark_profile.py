@@ -50,8 +50,8 @@ def files() -> dict[str, bytes]:
     colours = ['# Managed MEGALODON colouring rules']
     saved = []
     buttons = ['# Managed MEGALODON filter buttons']
-    for (label, expression, comment), (foreground, background) in zip(VIEWS, _COLOURS, strict=True):
-        label, expression, comment = _plain(label), _plain(expression), _plain(comment)
+    for (raw_label, raw_expression, raw_comment), (foreground, background) in zip(VIEWS, _COLOURS, strict=True):
+        label, expression, comment = _plain(raw_label), _plain(raw_expression), _plain(raw_comment)
         colours.append(f'@{label}@{expression}@{foreground}{background}')
         saved.append(f'"{label}" {expression}')
         buttons.append(f'"TRUE","{label.removeprefix("MEGALODON ")}","{expression}","{comment}"')
