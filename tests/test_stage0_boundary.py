@@ -57,7 +57,7 @@ def test_support_sensor_start_marks_admission_before_validation(monkeypatch):
     validation = Mock(side_effect=ValueError('synthetic invalid interface'))
     monkeypatch.setattr(support_config, 'valid_interface', validation)
     with no_effects(monkeypatch):
-        with pytest.raises(ValueError, match='^synthetic invalid interface$'):
+        with pytest.raises(ValueError, match=r'^synthetic invalid interface$'):
             retained.start('fixture0')
         assert_denied(boundary.select_stage0)
         assert_denied(lambda: retained.start('fixture0'))
