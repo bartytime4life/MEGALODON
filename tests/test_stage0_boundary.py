@@ -6,7 +6,8 @@ import os
 from unittest.mock import Mock
 import pytest
 
-from megalodon import ai_provider, cli, companion_automation, dashboard
+from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
+from megalodon import evidence_storage, storage
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
 from megalodon.offline import tshark, zeek
@@ -148,6 +149,49 @@ def test_construction_refuses_before_locks_settings_paths_or_threads(monkeypatch
                 monkeypatch.setattr(module, name, forbidden)
     with no_effects(monkeypatch):
         assert_denied(constructor)
+
+
+@pytest.fixture
+def writable_stores():
+    # Capture actual constructors before no_effects replaces the broker's
+    # public ReceiptStore name with its separate effect tripwire.
+    return [
+        (storage.Store, storage, '_absolute_database_path', {}),
+        (ai_broker.ReceiptStore, ai_broker, '_absolute_database_path', {}),
+        (evidence_storage.EvidenceStorage, evidence_storage, 'RLock',
+         {'home': '/not-accessed-stage0-fixture'}),
+    ]
+
+
+def test_writable_storage_constructors_refuse_before_preflight(monkeypatch, writable_stores):
+    for mode in ('selected', 'unavailable', 'missing'):
+        for constructor, module, name, kwargs in writable_stores:
+            preflight = Mock(side_effect=RuntimeError('synthetic storage preflight reached'))
+            with monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                patch.setattr(module, name, preflight)
+                with no_effects(patch):
+                    assert_denied(lambda cls=constructor, options=kwargs: cls(None, **options))
+                preflight.assert_not_called()
+
+
+def test_writable_storage_admission_prevents_late_stage0_selection(monkeypatch, writable_stores):
+    for constructor, module, name, kwargs in writable_stores:
+        preflight = Mock(side_effect=RuntimeError('synthetic storage preflight reached'))
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            patch.setattr(module, name, preflight)
+            with no_effects(patch):
+                # Installed mode still reaches preflight. Admission is recorded
+                # even when that preflight fails; later selection cannot certify it.
+                with pytest.raises(RuntimeError, match='synthetic storage preflight reached'):
+                    constructor(None, **kwargs)
+                preflight.assert_called_once()
+                assert_denied(boundary.select_stage0)
+                assert boundary.status()['mode'] == 'unavailable'
 
 
 @pytest.mark.parametrize("action", list(support_config.ACTION_FIELDS) + [

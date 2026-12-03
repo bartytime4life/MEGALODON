@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from uuid import uuid4
 
 from .config import AISettings, BlockingSettings
+from .execution_boundary import require_effects_allowed
 from .firewall import FirewallError, NftablesFirewall
 from .hub import integration_plan
 from .storage import (
@@ -157,6 +158,7 @@ class ReceiptStore:
     """
 
     def __init__(self, path: str | Path):
+        require_effects_allowed()
         self.path = _resolve_top_level_system_alias(_absolute_database_path(path, "AI_RECEIPT"))
         self._directory = _open_private_directory(self.path.parent, create=True, prefix="AI_RECEIPT")
         self._descriptor = None

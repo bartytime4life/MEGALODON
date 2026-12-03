@@ -781,6 +781,18 @@ companion launch/collection, and the TShark process boundary have additional
 guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
 is served, so its online source/license buttons are not exposed in this lane.
 
+The writable `Store`, `ReceiptStore` and managed `EvidenceStorage` constructors
+also use that admission guard before argument checks, paths, locks, catalog
+access or SQLite initialization. Selected, unavailable and missing mode state
+all refuse with the same fixed denial. `Store(create=False)` is still a writer
+for an existing database; it is not a read-only alternative. In ordinary mode,
+storage admission is recorded even if later preflight fails, so a subsequent
+Stage 0 selection cannot certify that earlier entry. The CI receipt requires
+both constructor-refusal and late-selection regression results. It does not
+aggregate new tripwire counts or claim full storage-method, inherited-connection
+or source/package fixture parity. No schema, retention policy or kernel-filter
+change is introduced by these constructor fences.
+
 Pure TShark-field, Zeek-flow and Suricata-alert normalizers remain usable in
 memory. Completed-file readers are not promoted to native producer acceptance.
 The separate `megalodon.offline` report-publishing CLI refuses after the latch:

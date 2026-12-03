@@ -226,6 +226,23 @@ class Stage0CIReceiptTests(unittest.TestCase):
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.build(junit_raw=ElementTree.tostring(root))
 
+    def test_storage_constructor_proofs_cannot_be_missing_or_skipped(self):
+        for name in ('test_writable_storage_constructors_refuse_before_preflight',
+                     'test_writable_storage_admission_prevents_late_stage0_selection'):
+            for outcome in ('missing', 'skipped'):
+                root = ElementTree.fromstring(self.junit)
+                suite = root.find('testsuite')
+                case = next((c for c in suite.findall('testcase') if
+                             c.get('classname') == 'tests.test_stage0_boundary' and
+                             c.get('name') == name), None)
+                if case is not None:
+                    if outcome == 'missing':
+                        suite.remove(case)
+                    else:
+                        ElementTree.SubElement(case, 'skipped')
+                with self.subTest(name=name, outcome=outcome), self.assertRaises(ValueError):
+                    self.build(junit_raw=ElementTree.tostring(root))
+
     def test_duplicate_json_oversize_and_xml_entities_refuse(self):
         for raw in (b'{"status":"validated","status":"validated"}', b'NaN', b'[' * 5000):
             with self.subTest(raw=raw[:30]), self.assertRaises((ValueError, RecursionError)):

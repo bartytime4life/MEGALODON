@@ -17,6 +17,7 @@ from threading import RLock
 from time import monotonic, sleep
 from typing import Any, ClassVar
 
+from .execution_boundary import require_effects_allowed
 from .models import ActionRecord, DetectionResult, PacketEvent
 from .rule_catalog import ALL_RULE_IDS
 from .validation import (
@@ -1616,6 +1617,7 @@ class Store:
         create: bool = True,
         max_database_bytes: int = DEFAULT_MAX_DATABASE_BYTES,
     ):
+        require_effects_allowed()
         if (
             isinstance(max_database_bytes, bool)
             or not isinstance(max_database_bytes, int)

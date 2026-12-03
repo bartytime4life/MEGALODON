@@ -27,6 +27,7 @@ from threading import Event, RLock, Thread
 import time
 from uuid import uuid4
 
+from .execution_boundary import require_effects_allowed
 from .local_install import _owned_directory, _regular_owned_file, _atomic_write, _validate_directory_chain
 from .storage import Store, StorageCapacityError, StorageSchemaError
 
@@ -73,6 +74,7 @@ def policy_value(value):
 class EvidenceStorage:
     def __init__(self, settings, *, home=None, clock=time.time, monotonic=time.monotonic, segment_bytes=SEGMENT_BYTES,
                  finding_observer=None):
+        require_effects_allowed()
         if finding_observer is not None and not callable(finding_observer):
             raise ValueError('A finding observer must be a trusted local callback.')
         if fcntl is None:raise ValueError('Managed evidence requires the local Linux HUD.')
