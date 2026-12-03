@@ -88,8 +88,8 @@ belongs to the installed wheel.
 | Evidence | What it establishes | What stays separate |
 |---|---|---|
 | Projection receipt | Complete package-file equality and fresh status/help behavior | Fixture-suite execution |
-| Source and installed v4 receipts | Required passing cases, reader/support-route probes, the measured 300-invocation support-action matrix and UNBOUND projections | Cross-lane comparison |
-| Paired fixture v2 receipt | Equal case identities, outcomes, properties and v4 fields for the selected suite | Complete entry coverage, aggregate counters and owner acceptance |
+| Source and installed v5 receipts | Required passing cases, reader/support-route/matrix probes, named boundary guard counts and UNBOUND projections | Cross-lane comparison |
+| Paired fixture v3 receipt | Equal case identities, outcomes, properties and v5 fields, including scoped boundary totals | Complete entry coverage, whole-program counters and owner acceptance |
 
 The fixture interpreter is a fresh venv without pip or system packages. Its
 existing thirteen locked test/backend dependencies come from the workflow's
@@ -105,7 +105,7 @@ The manifest binds the complete copied fixture inputs to the clean source
 commit/tree. Missing, changed, extra or symlinked inputs refuse. Source package
 files must match Git's tracked inventory as well as the wheel; ignored code
 cannot inherit the source identity. The original checkout and fixture inputs
-are rechecked before comparison. Both lanes retain their JUnit and v4 receipts.
+are rechecked before comparison. Both lanes retain their JUnit and v5 receipts.
 The comparator rebuilds each receipt from its recorded inputs before comparing
 every testcase identity, pass/skip result and recorded property, including cases
 outside the collector's required subset. Failures, missing cases, differing skip
@@ -115,16 +115,44 @@ JUnit timing, timestamps and absolute output locations may differ. For pytest
 skip locations, only the two verified fixture-root prefixes are removed; the
 relative filename, line number and reason must still match exactly. Raw JUnit
 hashes remain distinct and retained; only the JUnit digest is omitted from the
-otherwise exact v4 receipt-field comparison. The paired
-`megalodon-stage0-fixture-parity-v2` receipt records the selection, counts,
+otherwise exact v5 receipt-field comparison. The paired
+`megalodon-stage0-fixture-parity-v3` receipt records the selection, counts,
 package and fixture bindings, both input hashes and the comparison result.
 It does not rewrite either single-lane receipt's `source_package_parity` field.
 The support-action probe requires both manager entries in three denial states,
 all 45 named actions and five adversarial inputs. Each lane must retain its
 unique passing measurement case, complete inventory, six integer count rows and
 positive sentinel control. Missing or nonzero evidence refuses even when both
-lanes omit the same observation. Historical v1 paired receipts remain bound to
-their earlier source and v3 inputs; the current comparator requires v4 inputs.
+lanes omit the same observation. Historical v1/v2 paired receipts remain bound to their earlier source and
+v3/v4 inputs; the current comparator requires v5 inputs.
+
+
+The v5 `boundary_tripwire_probe` aggregates measured Python guard scopes from
+43 named boundary cases. Each case records the 54 attributes actually patched
+by the shared guard, its number of guarded scopes and every attempted guarded
+call. The collector requires the complete Linux guard inventory and integer
+zero counts. The two deliberate `os.write` sentinel attempts are counted
+separately as controls; they cannot be relabelled as ordinary zero-effect work.
+A scope can contain multiple application calls, so scope counts are not an
+entry-point invocation count. The probe's case list states exactly which tests
+contributed; other tests do not inherit these measurements.
+
+```mermaid
+flowchart LR
+    S[Source tests and guard measurements] --> V[Validate each v5 receipt]
+    W[Installed-wheel tests and guard measurements] --> V
+    V --> C[Compare all case outcomes and properties]
+    C --> R[v3 paired fixture receipt]
+```
+
+Missing measurements in either lane, including an omission shared by both,
+refuse before comparison. Different scope counts also refuse even when both
+lanes report zero attempts. The paired receipt carries the same scoped totals,
+not a sum of the two runs. Whole-program `tripwire_counts` stays `null`.
+Imports, fixture setup, unguarded phases, previously captured aliases and native
+code remain outside this Python guard. The write controls exercise one sentinel;
+they do not independently validate every interceptor. The guarded attributes
+include read-mode file opens, so these counts do not classify writes separately.
 
 This is equivalence for the named synthetic suite, not every product test or
 every Stage 0 entry. Its existing kernel and loopback test controls run only in

@@ -61,7 +61,7 @@ class Stage0FixtureParityTests(unittest.TestCase):
         fixture = receipt_fixtures.Stage0CIReceiptTests('test_valid_receipt_is_deterministic_and_grants_no_authority')
         fixture.setUp()
         self.binding, self.readiness, self.boundary = fixture.binding, fixture.readiness, fixture.boundary
-        self.junit, *_ = fixture.matrix_junit()
+        self.junit = fixture.tripwire_junit()
         suite = self.junit.find('testsuite')
         case = ElementTree.SubElement(suite, 'testcase', classname='tests.test_extra', name='ordinary_case')
         props = ElementTree.SubElement(case, 'properties')
@@ -122,10 +122,10 @@ class Stage0FixtureParityTests(unittest.TestCase):
 
     def test_equivalent_receipts_allow_timing_changes_but_retain_both_hashes(self):
         result = self.compare()
-        self.assertEqual(result['schema'], 'megalodon-stage0-fixture-parity-v2')
+        self.assertEqual(result['schema'], 'megalodon-stage0-fixture-parity-v3')
         self.assertEqual(result['status'], 'scoped_source_installed_equivalence')
         self.assertEqual(result['selection']['testcases']['passed'], len(parity.ci.REQUIRED_CASES) + 4)
-        self.assertEqual(result['comparison']['v4_receipt_fields_except_junit_digest'], 'equal')
+        self.assertEqual(result['comparison']['v5_receipt_fields_except_junit_digest'], 'equal')
         self.assertEqual(result['selection']['testcases']['skipped'], 1)
         self.assertNotEqual(result['input_sha256']['source']['junit'], result['input_sha256']['installed']['junit'])
         self.assertEqual(result['individual_receipt_source_package_parity'], 'NOT_RUN')
@@ -133,6 +133,27 @@ class Stage0FixtureParityTests(unittest.TestCase):
         self.assertTrue(all(value is False for value in result['authority'].values()))
         self.assertTrue(all(value == 'NOT_RUN' for value in result['native_lanes'].values()))
         self.assertNotIn(str(self.root), json.dumps(result))
+
+    def test_each_lane_requires_boundary_measurements_even_when_both_omit_them(self):
+        root = deepcopy(self.junit)
+        prop_name = parity.ci.BOUNDARY_TRIPWIRE_PROPERTY
+        case = root.find(f".//testcase[@name='{parity.ci.READER_CASE[1]}']")
+        properties = case.find('properties')
+        properties.remove(properties.find(f"property[@name='{prop_name}']"))
+        for lane in (self.source_output, self.installed_output):
+            (lane / parity.INPUT_NAMES['junit']).write_bytes(ElementTree.tostring(root))
+        with self.assertRaises(ValueError):
+            self.compare()
+
+    def test_different_guard_scope_counts_refuse_even_when_both_lanes_are_zero(self):
+        changed = deepcopy(self.junit)
+        prop = changed.find(f".//property[@name='{parity.ci.BOUNDARY_TRIPWIRE_PROPERTY}']")
+        value = json.loads(prop.get('value'))
+        value['guard_scopes'] += 1
+        prop.set('value', json.dumps(value))
+        self.write_lane(self.installed_output, changed)
+        with self.assertRaises(ValueError):
+            self.compare()
 
     def test_each_lane_requires_the_measured_support_matrix(self):
         for lane in (self.source_output, self.installed_output):

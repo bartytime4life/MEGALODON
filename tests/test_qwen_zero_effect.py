@@ -9,6 +9,7 @@ from __future__ import annotations
 import builtins
 from collections import OrderedDict
 from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import replace
 import io
@@ -43,20 +44,37 @@ def isolated_observations(monkeypatch):
     monkeypatch.setattr(ai_provider, "_observations", OrderedDict())
 
 
+_scope_observer = ContextVar('no_effects_scope_observer', default=None)
+
+
 @contextmanager
-def no_effects(monkeypatch):
+def observe_no_effects():
+    """Record only guard scopes in the current test context, never ambient I/O."""
+    scopes = []
+    token = _scope_observer.set(scopes)
+    try:
+        yield scopes
+    finally:
+        _scope_observer.reset(token)
+
+
+@contextmanager
+def no_effects(monkeypatch, *, control=False):
     """Fail on attempts, including attempts a caller catches and suppresses.
 
     Scoped to the invocation, excluding imports, fixture reads and pytest's
     own output/cache. File opens are forbidden even in read mode; disabled
     status must now skip the posture reader too.
-    Process/service/firewall effects cannot escape the process-start guards.
+    Captured aliases and native code remain outside these Python guards.
     """
     attempts = []
+    observation = {'control': control, 'calls': {}}
+    observer = _scope_observer.get()
 
-    def forbidden(name):
+    def forbidden(name, symbol):
         def fail(*_args, **_kwargs):
             attempts.append(name)
+            observation['calls'][symbol] += 1
             raise AssertionError("forbidden effect: " + name)
         return fail
 
@@ -79,9 +97,15 @@ def no_effects(monkeypatch):
                              "_acquire_process_invocation_lock")),
         ]
         for owner, names in surfaces:
+            prefix = (owner.__module__ + '.' + owner.__qualname__
+                      if isinstance(owner, type) else owner.__name__)
             for name in names:
                 if hasattr(owner, name):
-                    guard.setattr(owner, name, forbidden(name))
+                    symbol = prefix + '.' + name
+                    observation['calls'][symbol] = 0
+                    guard.setattr(owner, name, forbidden(name, symbol))
+        if observer is not None:
+            observer.append(observation)
         yield attempts
     assert attempts == []
 
@@ -379,3 +403,47 @@ def test_disabled_inventory_requires_explicit_refresh_and_stays_cached(monkeypat
     assert first["options"] == [row]
     assert first["updated_at"] is not None
     assert monitor._thread is None
+
+
+def test_guard_observer_retains_swallowed_attempts_and_separates_controls(monkeypatch):
+    with observe_no_effects() as scopes:
+        with no_effects(monkeypatch):
+            pass
+        with pytest.raises(AssertionError, match=r'^forbidden effect: write$'):
+            with no_effects(monkeypatch, control=True):
+                os.write(-1, b'')
+        with pytest.raises(AssertionError):
+            with no_effects(monkeypatch):
+                try:
+                    os.write(-1, b'')
+                except AssertionError:
+                    pass
+    assert [scope['control'] for scope in scopes] == [False, True, False]
+    assert [scope['calls']['os.write'] for scope in scopes] == [0, 1, 1]
+    assert all(set(scope['calls']) == set(scopes[0]['calls']) for scope in scopes)
+
+
+def test_guard_observer_restores_context_after_nested_failure(monkeypatch):
+    with observe_no_effects() as outer:
+        with no_effects(monkeypatch):
+            pass
+        with pytest.raises(ValueError, match=r'^synthetic failure$'):
+            with observe_no_effects() as inner:
+                with no_effects(monkeypatch):
+                    raise ValueError('synthetic failure')
+        with no_effects(monkeypatch):
+            pass
+    with no_effects(monkeypatch):
+        pass
+    assert len(outer) == 2
+    assert len(inner) == 1
+    assert all(count == 0 for scope in [*outer, *inner] for count in scope['calls'].values())
+
+
+def test_guard_observer_does_not_invent_an_uninstalled_interceptor(monkeypatch):
+    monkeypatch.delattr(socket, 'create_connection')
+    with observe_no_effects() as scopes:
+        with no_effects(monkeypatch):
+            pass
+    assert 'socket.create_connection' not in scopes[0]['calls']
+    assert 'socket.socket' in scopes[0]['calls']

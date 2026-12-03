@@ -238,7 +238,7 @@ def validated_receipt(directory, source):
               for name, filename in INPUT_NAMES.items()}
     receipt = ci.build_receipt(source['commit'], source['tree'],
                               *(inputs[name] for name in INPUT_NAMES),
-                              require_support_matrix_probe=True)
+                              require_boundary_tripwires=True)
     return receipt, inputs
 
 
@@ -372,14 +372,14 @@ def compare(checkout, bundle, wheel, source_output, installed_output):
     validate_origin(after, manifest, dependencies, files, after=True)
     require(same(before['environment'], after['environment']))
     receipt = receipts['source']
-    return {'schema': 'megalodon-stage0-fixture-parity-v2', 'evidence_level': 'synthetic',
+    return {'schema': 'megalodon-stage0-fixture-parity-v3', 'evidence_level': 'synthetic',
             'status': 'scoped_source_installed_equivalence', 'source': source,
             'selection': {'modules': list(MODULES), 'testcases': receipt['junit_testcases']},
             'comparison': {'fixture_inputs': 'exact_source_bytes',
                            'package_files': 'source_wheel_installed_equal',
                            'all_case_outcomes_and_properties': 'equal',
                            'skip_locations': 'same_relative_file_line_and_reason',
-                           'v4_receipt_fields_except_junit_digest': 'equal'},
+                           'v5_receipt_fields_except_junit_digest': 'equal'},
             'input_sha256': {'manifest': package.digest(package.read_bounded(bundle / MANIFEST)),
                              'wheel': manifest['wheel_sha256'], **hashes,
                              'installed_origin_before': package.digest(package.read_bounded(
@@ -391,6 +391,7 @@ def compare(checkout, bundle, wheel, source_output, installed_output):
             'outcomes_sha256': package.digest(package.canonical(reports['source'])),
             'individual_receipt_source_package_parity': receipt['source_package_parity'],
             'tripwire_counts': None, 'tripwire_measurement': 'not_aggregated',
+            'boundary_tripwire_probe': receipt['boundary_tripwire_probe'],
             'native_lanes': receipt['native_lanes'], 'independent_review': 'NOT_RECORDED',
             'owner_acceptance': 'NOT_RECORDED', 'authority': receipt['authority']}
 

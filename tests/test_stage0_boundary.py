@@ -22,7 +22,7 @@ from megalodon.offline import tshark, zeek
 from megalodon.offline import suricata_eve
 from megalodon.offline.__main__ import main as offline_main
 from test_offline import conn, field_row
-from test_qwen_zero_effect import no_effects
+from test_qwen_zero_effect import no_effects, observe_no_effects
 from test_stage0_ci_receipt import receipt as ci_receipt
 from test_storage_schema import _create_v1
 from test_suricata_raw_eve import _minimal
@@ -33,6 +33,32 @@ def isolated_mode(monkeypatch):
     # Test-only restoration; production has no reset or mode-lifting API.
     monkeypatch.setattr(boundary, "_stage0_selected", False)
     monkeypatch.setattr(boundary, "_effects_entered", False)
+
+
+@pytest.fixture(autouse=True)
+def retain_boundary_tripwires(request, record_property):
+    identity = ('tests.test_stage0_boundary', request.node.name)
+    if identity not in ci_receipt.BOUNDARY_TRIPWIRE_CASES:
+        yield
+        return
+    with observe_no_effects() as scopes:
+        yield
+    ordinary = [scope for scope in scopes if not scope['control']]
+    controls = [scope for scope in scopes if scope['control']]
+    # Skipped/failed setup must stay skipped/failed, without a teardown error.
+    # A zero-scope property cannot qualify the required Linux receipt.
+    symbols = set(ordinary[0]['calls']) if ordinary else set()
+    assert all(set(scope['calls']) == symbols for scope in scopes)
+    record_property(ci_receipt.BOUNDARY_TRIPWIRE_PROPERTY, json.dumps({
+        'scope': ci_receipt.BOUNDARY_SCOPE,
+        'guard_scopes': len(ordinary),
+        'guarded_call_attempts': {symbol: sum(scope['calls'][symbol] for scope in ordinary)
+                                 for symbol in sorted(symbols)},
+        'control_scopes': len(controls),
+        'control_call_attempts': {symbol: sum(scope['calls'][symbol] for scope in controls)
+                                 for symbol in sorted(symbols)
+                                 if any(scope['calls'][symbol] for scope in controls)},
+    }, sort_keys=True, separators=(',', ':')))
 
 
 def assert_denied(call):
@@ -1250,7 +1276,7 @@ def test_support_action_matrix_measures_denials_and_guarded_calls(monkeypatch, r
     assert list(adversarial) == list(ci_receipt.SUPPORT_ADVERSARIAL_INPUTS)
     # An invalid descriptor makes the positive sentinel control inert even if a guard is absent.
     with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
-        with no_effects(monkeypatch) as control:
+        with no_effects(monkeypatch, control=True) as control:
             os.write(-1, b"")
     assert control == ["write"]
     manager = object.__new__(support_config.SupportConfiguration)
@@ -1417,7 +1443,7 @@ def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch, record_p
     boundary.select_stage0()
     # An invalid descriptor keeps this control inert even if the guard is absent.
     with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
-        with no_effects(monkeypatch) as control:
+        with no_effects(monkeypatch, control=True) as control:
             os.write(-1, b"")
     assert control == ["write"]
 
