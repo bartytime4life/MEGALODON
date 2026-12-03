@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import signal
 import sqlite3
+import stat
 import sys
 import time
 
@@ -153,6 +154,20 @@ def build_parser() -> argparse.ArgumentParser:
     watch_import.add_argument("--digest", required=True, help="sha256:<hex> of the bundle bytes")
     watch_import.add_argument("--output", type=Path, required=True)
     watch_import.add_argument("--replace", action="store_true", help="overwrite an existing output")
+
+    sigma = sub.add_parser(
+        "sigma", help="check Sigma DNS and network-connection rules, and match them against saved packet events"
+    )
+    sigma_sub = sigma.add_subparsers(dest="sigma_command", required=True)
+    sigma_check = sigma_sub.add_parser(
+        "check", help="report which rules fit the supported subset, and why the others do not")
+    sigma_check.add_argument("rules", type=Path, nargs="+", help="Sigma rule files (.yml), one rule each")
+    sigma_match = sigma_sub.add_parser(
+        "match", help="list saved packet events a rule matches; review only, no finding or action")
+    sigma_match.add_argument("--rule", type=Path, required=True, help="one Sigma rule file")
+    sigma_match.add_argument(
+        "--events", required=True,
+        help="packet-event JSONL, e.g. from python -m megalodon.offline.events, or - for standard input")
 
     canary = sub.add_parser(
         "canary", help="plant and check bait files that reveal reading, change or deletion"
@@ -3463,6 +3478,52 @@ def _detectors() -> int:
     return 0
 
 
+def _sigma(args: argparse.Namespace) -> int:
+    from .sigma_rules import SigmaRefused, compile_rule, read_rule, scan
+
+    def compiled(path: Path) -> dict:
+        try:
+            return compile_rule(read_rule(path))
+        except OSError as exc:
+            raise SigmaRefused("SOURCE_UNSUPPORTED", f"the rule file could not be read ({exc.strerror or 'error'})") from None
+
+    if args.sigma_command == "check":
+        if len(args.rules) > 64:
+            print("megalodon: check at most 64 rules at a time", file=sys.stderr)
+            return 2
+        results = []
+        for path in args.rules:
+            try:
+                rule = compiled(path)
+                results.append({"path": str(path), "status": "supported", "title": rule["title"],
+                                "category": rule["category"], "rule": rule})
+            except SigmaRefused as exc:
+                results.append({"path": str(path), "status": "refused", "code": exc.code, "reason": exc.reason})
+        print(json.dumps({"schema": "megalodon-sigma-check-v1", "rules": results,
+                          "supported": sum(r["status"] == "supported" for r in results),
+                          "refused": sum(r["status"] == "refused" for r in results),
+                          "action_authority": "none"}, indent=2, sort_keys=True))
+        return 0 if all(r["status"] == "supported" for r in results) else 1
+    try:
+        rule = compiled(args.rule)
+        if args.events == "-":
+            result = scan(rule, iter_jsonl(sys.stdin))
+        else:
+            fd = os.open(args.events, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+            with os.fdopen(fd, "r", encoding="utf-8", errors="strict") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise CaptureError("the events file must be a regular file")
+                result = scan(rule, iter_jsonl(stream))
+    except SigmaRefused as exc:
+        print(f"megalodon: Sigma rule refused ({exc.code}): {exc.reason}", file=sys.stderr)
+        return 2
+    except (CaptureError, OSError, ValueError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def _watchlist(args: argparse.Namespace) -> int:
     from .offline.common import OfflineError
     from .threat_context import ThreatContextError, read_completed_bundle
@@ -4310,6 +4371,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _detectors()
     elif args.command == "watchlist":
         code = _watchlist(args)
+    elif args.command == "sigma":
+        code = _sigma(args)
     elif args.command in {"dashboard", "hud"}:
         code = _dashboard(args)
     elif args.command == "database-migrate":

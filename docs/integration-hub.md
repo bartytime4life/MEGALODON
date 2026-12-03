@@ -88,6 +88,7 @@ them to the executable companion-tool catalog:
 | Lane | Contract state | Boundary |
 | --- | --- | --- |
 | Offline threat context | Bounded reader delivered by merged PR #269 | One completed owner-private, checksum-bound, size/object/depth/time-bounded STIX 2.1 file returns immutable context and a no-authority receipt; no TAXII, persistence, pattern execution, model input, attribution, detection, or action authority |
+| Sigma rules (offline subset) | Translator and saved-event matcher implemented | `megalodon sigma check` and `match` accept only DNS `query` and network-connection `DestinationIp`/`DestinationPort`/`Protocol` rules with a closed set of modifiers and `and`/`or`/`not` conditions; every other construct is refused with a named reason. Matches are review-only, with no finding, alert, containment or response authority. [Sigma rules](sigma-rules.md) |
 | SIEM projection | Pure mappings and bounded local writer implemented | `to_ecs_record`, `to_ocsf_record` and `write_export` in `megalodon/siem_export.py`; new local file only under fixed ECS 9.5.0 and OCSF 1.9.0 profiles; no `event.original`, payload, credential, collector, or network delivery |
 | SOAR handoff | Contract only | Inert local record with no destination, endpoint, credential, retry, scheduler, automation, or host action |
 
