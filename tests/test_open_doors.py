@@ -917,6 +917,22 @@ SNAP_LIBVIRTD = "/snap/openstack-hypervisor/104/usr/sbin/libvirtd"
     ("/usr/sbin/libvirtd", ["libvirtd", "--", "-f", "/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),
     ("/usr/sbin/libvirtd", ["-f", "/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),  # the program's own name
     ("/home/u/snap/x/usr/sbin/libvirtd", [], ("etc/libvirt/libvirtd.conf", True)),   # not the snaps folder
+    # As libvirtd's getopt_long reads them: the last file given wins, and other options' values are not files.
+    ("/usr/sbin/libvirtd", ["libvirtd", "-f", "/srv/a.conf", "--config=/srv/b.conf"], ("srv/b.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--config", "/srv/a.conf", "-f/srv/b.conf"], ("srv/b.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "-f", "/srv/a.conf", "-f", "l.conf"], (None, True)),   # last: relative
+    ("/usr/sbin/libvirtd", ["libvirtd", "-lf", "/srv/l.conf"], ("srv/l.conf", True)),          # joined short options
+    ("/usr/sbin/libvirtd", ["libvirtd", "-vdf/srv/l.conf"], ("srv/l.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "-p", "-f/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),  # a PID file
+    ("/usr/sbin/libvirtd", ["libvirtd", "-pf", "/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),   # PID file "f"
+    ("/usr/sbin/libvirtd", ["libvirtd", "--pid-file", "--config=/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "-t", "30", "-f", "/srv/l.conf"], ("srv/l.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--timeout=30", "--config", "/srv/l.conf"], ("srv/l.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--conf=/srv/l.conf"], ("srv/l.conf", True)),          # abbreviated
+    ("/usr/sbin/libvirtd", ["libvirtd", "--c", "/srv/l.conf"], ("srv/l.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--v", "/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),  # ambiguous
+    ("/usr/sbin/libvirtd", ["libvirtd", "--configs=/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "extra", "-f", "/srv/l.conf"], ("srv/l.conf", True)),  # not an option, passed
 ])
 def test_a_libvirt_daemon_reads_the_settings_it_was_given_or_its_snaps_own(program, args, expected):
     holder = process(program, "libvirtd", args, uid=0)

@@ -17,7 +17,7 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 
-from megalodon import cli
+from megalodon import cli, service as service_module, storage
 from megalodon.capture import CaptureError
 from megalodon.models import PacketEvent
 from megalodon.storage import IngestionRunError, RECONCILIATION_REQUIRED, Store
@@ -102,8 +102,8 @@ class SourceOwnershipTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with (
             patch.object(cli, "_load", return_value=self.settings),
-            patch.object(cli, "Store", return_value=store),
-            patch.object(cli, "MegalodonService", return_value=service),
+            patch.object(storage, "Store", return_value=store),
+            patch.object(service_module, "MegalodonService", return_value=service),
             patch.object(cli, "_events_for", return_value=source),
             redirect_stdout(out), redirect_stderr(err),
         ):
@@ -1234,7 +1234,7 @@ class SourceOwnershipTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with (
             patch.object(cli, "_load", return_value=self.settings),
-            patch.object(cli, "Store", side_effect=KeyboardInterrupt()),
+            patch.object(storage, "Store", side_effect=KeyboardInterrupt()),
             patch.object(cli, "_events_for", side_effect=AssertionError("source opened")),
             redirect_stdout(out), redirect_stderr(err),
         ):

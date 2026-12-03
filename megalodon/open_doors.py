@@ -102,6 +102,9 @@ LIBVIRT_SETTINGS = dict(libvirtd='etc/libvirt/libvirtd.conf', virtproxyd='etc/li
 # logins a port takes (REMOTE_PROC_AUTH_LIST), which libvirt answers before any login.
 LIBVIRT_PROGRAM, LIBVIRT_VERSION, LIBVIRT_AUTH_LIST = 0x20008086, 1, 66
 _SNAP = re.compile(r'/snap/([a-z0-9][a-z0-9_-]{0,63})/')
+# libvirtd's and virtproxyd's long options, and whether each takes a value (src/remote/remote_daemon.c).
+_LIBVIRT_OPTIONS = {'verbose': False, 'daemon': False, 'listen': False, 'config': True, 'timeout': True,
+                    'pid-file': True, 'version': False, 'help': False}
 _DEBUG_FLAG = re.compile(r'^--(inspect(-brk|-wait)?|remote-debugging-(port|address|pipe))(=|$)')
 _BASE_URL = re.compile(r'^--(?:(?:ServerApp|NotebookApp)\.)?base[_-]url(?:=(.*))?$')
 
@@ -667,31 +670,55 @@ def _libvirt_settings(root, name):
     return values
 
 
+def _libvirt_given_settings(args):
+    """The settings file a libvirt daemon was given, read as its own getopt_long reads its options (optstring
+    "ldf:p:t:vVh"): the last -f/--config wins; the values of -p/--pid-file and -t/--timeout are skipped; short options
+    may be joined (-lf FILE) and long ones abbreviated (--conf=FILE); arguments that aren't options are passed over;
+    `--` ends them. None when it was given none.
+    """
+    given, index = None, 1
+    while index < len(args):
+        arg = args[index]
+        index += 1
+        if arg == '--':
+            break
+        if arg.startswith('--'):
+            name, has_value, value = arg[2:].partition('=')
+            options = [o for o in _LIBVIRT_OPTIONS if o == name] or [o for o in _LIBVIRT_OPTIONS if name and
+                                                                     o.startswith(name)]
+            if len(options) != 1:
+                continue
+            if _LIBVIRT_OPTIONS[options[0]] and not has_value:
+                value, index = (args[index] if index < len(args) else ''), index + 1
+            if options[0] == 'config':
+                given = value
+        elif arg.startswith('-') and len(arg) > 1:
+            for position, letter in enumerate(arg[1:], 2):
+                if letter in 'fpt':
+                    value = arg[position:]
+                    if not value:
+                        value, index = (args[index] if index < len(args) else ''), index + 1
+                    if letter == 'f':
+                        given = value
+                    break
+    return given
+
+
 def _libvirt_settings_file(daemon, holder=None):
     """Where a libvirt daemon reads its settings, relative to the root, and whether libvirt's built-in defaults are
     known; (None, known) for a file this check can't place.
 
-    A file given to it (`-f FILE`, `--config FILE`) comes first. A daemon from a snap reads its snap's own folder
-    (/var/snap/NAME/common/etc), and its libvirt is the snap's own build: built without SASL, as some are, its TCP
-    port takes no login by default, so the default isn't known. Otherwise the system's file, and the default is a SASL
-    login, as every distribution builds it.
+    A file given to it (its last `-f FILE` or `--config FILE`) comes first. A daemon from a snap reads its snap's own
+    folder (/var/snap/NAME/common/etc), and its libvirt is the snap's own build: built without SASL, as some are, its
+    TCP port takes no login by default, so the default isn't known. Otherwise the system's file, and the default is a
+    SASL login, as every distribution builds it.
     """
     program = (holder or {}).get('program') or ''
     snap = _SNAP.match(program)
     known = snap is None
-    given = None
-    args = (holder or {}).get('args') or []
-    for index, arg in enumerate(args[1:], 1):
-        if arg == '--':
-            break
-        if arg in ('-f', '--config'):
-            given = args[index + 1] if index + 1 < len(args) else ''
-        elif arg.startswith('--config='):
-            given = arg.partition('=')[2]
-        elif arg.startswith('-f') and not arg.startswith('--'):
-            given = arg[2:]
-        if given is not None:
-            return (given.lstrip('/'), known) if given.startswith('/') else (None, known)
+    given = _libvirt_given_settings((holder or {}).get('args') or [])
+    if given is not None:
+        return (given.lstrip('/'), known) if given.startswith('/') else (None, known)
     if snap:
         return f'var/snap/{snap.group(1)}/common/etc/libvirt/{daemon}.conf', known
     return LIBVIRT_SETTINGS[daemon], known

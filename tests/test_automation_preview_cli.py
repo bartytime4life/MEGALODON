@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from megalodon import cli
+from megalodon import cli, storage
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +18,7 @@ def no_effects(monkeypatch):
 
     monkeypatch.setattr(socket, "socket", denied)
     monkeypatch.setattr(subprocess, "Popen", denied)
-    monkeypatch.setattr(cli, "Store", denied)
+    monkeypatch.setattr(storage, "Store", denied)
     monkeypatch.setattr(cli, "_load", denied)
 
 

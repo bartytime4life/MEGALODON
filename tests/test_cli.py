@@ -43,6 +43,38 @@ class CliTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 0)
         self.assertEqual(output.getvalue(), f"megalodon {__version__}\n")
 
+    def test_static_cli_starts_without_importing_runtime_modules(self):
+        script = """
+import sys
+from megalodon.cli import main
+
+try:
+    main(sys.argv[1:])
+except SystemExit as result:
+    assert result.code == 0, result.code
+else:
+    raise AssertionError("CLI did not exit")
+
+runtime = {
+    "megalodon.config", "megalodon.dashboard_traffic", "megalodon.detector",
+    "megalodon.reference", "megalodon.service", "megalodon.storage",
+}
+assert not (loaded := runtime.intersection(sys.modules)), sorted(loaded)
+"""
+        for arguments in (
+            ["--version"],
+            ["--help"],
+            ["stage0-status"],
+            ["--stage0-offline", "stage0-status"],
+        ):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    [sys.executable, "-c", script, *arguments],
+                    cwd=Path(__file__).resolve().parents[1],
+                    capture_output=True, text=True, timeout=10, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_default_run_works_outside_the_source_checkout(self):
         with tempfile.TemporaryDirectory() as directory, chdir(directory):
             output = io.StringIO()
@@ -169,7 +201,7 @@ class CliTests(unittest.TestCase):
 
         patches = (
             patch("megalodon.cli._load", side_effect=forbidden),
-            patch("megalodon.cli.Store", side_effect=forbidden),
+            patch("megalodon.storage.Store", side_effect=forbidden),
             patch("megalodon.cli._events_for", side_effect=forbidden),
             patch("socket.socket", side_effect=forbidden),
             patch("socket.create_connection", side_effect=forbidden),
@@ -205,7 +237,7 @@ class CliTests(unittest.TestCase):
         patches = (
             patch("megalodon.cli._run_deadline_supported", return_value=False),
             patch("megalodon.cli._load", side_effect=forbidden),
-            patch("megalodon.cli.Store", side_effect=forbidden),
+            patch("megalodon.storage.Store", side_effect=forbidden),
             patch("megalodon.cli._events_for", side_effect=forbidden),
             patch("socket.socket", side_effect=forbidden),
             patch("socket.create_connection", side_effect=forbidden),
@@ -247,7 +279,7 @@ class CliTests(unittest.TestCase):
         patches = (
             patch.object(signal, "pthread_sigmask", return_value={signal.SIGALRM}),
             patch("megalodon.cli._load", side_effect=forbidden),
-            patch("megalodon.cli.Store", side_effect=forbidden),
+            patch("megalodon.storage.Store", side_effect=forbidden),
             patch("megalodon.cli._events_for", side_effect=forbidden),
             patch("socket.socket", side_effect=forbidden),
             patch("socket.create_connection", side_effect=forbidden),
@@ -290,7 +322,7 @@ class CliTests(unittest.TestCase):
             patch.object(signal, "sigpending", return_value={signal.SIGALRM}),
             patch("megalodon.cli._require_single_threaded_run_deadline"),
             patch("megalodon.cli._load", side_effect=forbidden),
-            patch("megalodon.cli.Store", side_effect=forbidden),
+            patch("megalodon.storage.Store", side_effect=forbidden),
             patch("megalodon.cli._events_for", side_effect=forbidden),
             patch("socket.socket", side_effect=forbidden),
             patch("socket.create_connection", side_effect=forbidden),
@@ -335,7 +367,7 @@ class CliTests(unittest.TestCase):
                 ),
             ),
             patch("megalodon.cli._load", side_effect=forbidden),
-            patch("megalodon.cli.Store", side_effect=forbidden),
+            patch("megalodon.storage.Store", side_effect=forbidden),
             patch("megalodon.cli._events_for", side_effect=forbidden),
             patch("socket.socket", side_effect=forbidden),
             patch("socket.create_connection", side_effect=forbidden),
@@ -368,7 +400,7 @@ class CliTests(unittest.TestCase):
         patches = (
             patch("megalodon.cli._require_run_deadline_support", side_effect=forbidden),
             patch("megalodon.cli._load", side_effect=forbidden),
-            patch("megalodon.cli.Store", side_effect=forbidden),
+            patch("megalodon.storage.Store", side_effect=forbidden),
             patch("megalodon.cli._events_for", side_effect=forbidden),
             patch("socket.socket", side_effect=forbidden),
             patch("socket.create_connection", side_effect=forbidden),
@@ -490,7 +522,7 @@ class CliTests(unittest.TestCase):
             output = io.StringIO()
             error = io.StringIO()
             with (
-                patch("megalodon.cli.Store", side_effect=AssertionError("store opened")),
+                patch("megalodon.storage.Store", side_effect=AssertionError("store opened")),
                 patch("megalodon.cli._events_for", side_effect=AssertionError("source opened")),
                 redirect_stdout(output),
                 redirect_stderr(error),
@@ -627,7 +659,7 @@ class CliTests(unittest.TestCase):
                 with self.subTest(argv=argv):
                     output, error = io.StringIO(), io.StringIO()
                     with (
-                        patch("megalodon.cli.Store", side_effect=AssertionError("store opened")),
+                        patch("megalodon.storage.Store", side_effect=AssertionError("store opened")),
                         patch("megalodon.cli._events_for", side_effect=AssertionError("source opened")),
                         redirect_stdout(output),
                         redirect_stderr(error),

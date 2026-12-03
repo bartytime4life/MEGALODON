@@ -19,22 +19,9 @@ import time
 
 from . import __version__, execution_boundary
 from .capabilities import catalog
-from .posture import local_posture
 from .capture import CaptureError, iter_jsonl, iter_sample, iter_scapy
-from .config import load_settings
 from .firewall import FirewallError, LIVE_APPLY_UNSUPPORTED, NftablesFirewall
 from .models import ActionRecord
-from .service import MegalodonService
-from .dashboard_traffic import TrafficDashboardStore as DashboardStore
-from .storage import (
-    StorageSchemaError,
-    IngestionRunError,
-    migrate_database,
-    RECONCILIATION_REQUIRED,
-    Store,
-    StorageCapacityError,
-    DEFAULT_MAX_DATABASE_BYTES,
-)
 from .validation import parse_timestamp, safe_text, ValidationError
 
 
@@ -1156,6 +1143,8 @@ def _readiness(args: argparse.Namespace) -> int:
 
 
 def _posture(args: argparse.Namespace) -> int:
+    from .posture import local_posture
+
     print(json.dumps(local_posture(args.platform), sort_keys=True))
     return 0
 
@@ -1187,6 +1176,8 @@ def _automation_preview(args: argparse.Namespace) -> int:
 
 
 def _load(config: str | None):
+    from .config import load_settings
+
     try:
         settings = load_settings(config)
     except OSError as exc:
@@ -1347,12 +1338,16 @@ def _require_run_deadline_support(max_seconds: int | None) -> None:
 
 
 def _storage_limit(settings) -> int:
+    from .storage import DEFAULT_MAX_DATABASE_BYTES
+
     storage = getattr(settings, "storage", None)
     return getattr(storage, "max_database_bytes", DEFAULT_MAX_DATABASE_BYTES)
 
 
 def _storage_failure_message(exc: BaseException) -> str:
     """Return a fixed, path-free diagnostic for a storage or I/O failure."""
+    from .storage import StorageCapacityError
+
     code = str(exc)
     if isinstance(exc, StorageCapacityError) and _STORAGE_CAPACITY_CODE.fullmatch(code):
         return f"megalodon: {code}"
@@ -3313,7 +3308,7 @@ def _ransomware(args: argparse.Namespace) -> int:
     import tempfile
 
     from . import ransomware_watch as watch
-    from .alerts import HostNotice, dispatcher_for
+    from .alerts import HostNotice
     from .validation import ValidationError
 
     if args.ransomware_command == "selftest":
@@ -3344,7 +3339,10 @@ def _ransomware(args: argparse.Namespace) -> int:
         saved = dict(folders=[str(item) for item in args.dir], min_files=10, window_seconds=60) if args.dir \
             else watch.load_folders(folders_file)
         if args.config or path.exists():
-            dispatcher = dispatcher_for(load_settings(path).alerts)
+            # No --alert flag here: alerts follow the settings file, read like every other command's.
+            dispatcher = _alert_dispatcher(args)
+            if dispatcher is _ALERTS_UNAVAILABLE:
+                return 2
         detector = watch.RansomwareDetector(min_files=args.min_files or saved["min_files"],
                                             window_seconds=args.window or saved["window_seconds"])
         roots = saved["folders"]
@@ -3576,6 +3574,9 @@ def _watchlist(args: argparse.Namespace) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
+    from .service import MegalodonService
+    from .storage import IngestionRunError, RECONCILIATION_REQUIRED, Store
+
     try:
         # Refuse an explicit unbounded source before configuration, store, or
         # source acquisition. A configuration-selected source is checked again
@@ -3789,9 +3790,11 @@ def _dashboard(args: argparse.Namespace) -> int:
 def _dashboard_reader(path: Path, *, allow_missing: bool = False):
     """First launch may lack a store; an unsafe or invalid store still refuses."""
     from .dashboard import UnconfiguredDashboardReader
+    from .dashboard_traffic import TrafficDashboardStore
+    from .storage import StorageSchemaError
 
     try:
-        store = DashboardStore(path)
+        store = TrafficDashboardStore(path)
     except StorageSchemaError as exc:
         if not allow_missing or str(exc) not in {
             "DASHBOARD_STORE:NO_DIRECTORY", "DASHBOARD_STORE:NO_DATABASE",
@@ -3905,6 +3908,8 @@ def _ai(args: argparse.Namespace) -> int:
 
 
 def _database_migrate(args: argparse.Namespace) -> int:
+    from .storage import migrate_database
+
     try:
         settings = _load(args.config)
         print(json.dumps(migrate_database(settings.db_path), sort_keys=True))
@@ -3948,6 +3953,8 @@ def _database_restore(args: argparse.Namespace) -> int:
 
 
 def _database_reconciliation_status(args: argparse.Namespace) -> int:
+    from .storage import Store
+
     try:
         settings = _load(args.config)
         with Store(
@@ -3967,6 +3974,8 @@ def _database_reconciliation_status(args: argparse.Namespace) -> int:
 
 
 def _database_reconcile(args: argparse.Namespace) -> int:
+    from .storage import Store
+
     try:
         settings = _load(args.config)
         started_at = parse_timestamp(args.started_at)
@@ -3989,6 +3998,8 @@ def _database_reconcile(args: argparse.Namespace) -> int:
 
 
 def _record_firewall_action(settings, mode: str, operation) -> None:
+    from .storage import Store
+
     action = "firewall_install" if mode == "install" else "block"
     details = operation.to_dict()
     try:
