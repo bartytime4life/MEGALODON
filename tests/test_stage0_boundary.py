@@ -20,6 +20,7 @@ from megalodon.offline import suricata_eve
 from megalodon.offline.__main__ import main as offline_main
 from test_offline import conn, field_row
 from test_qwen_zero_effect import no_effects
+from test_stage0_ci_receipt import receipt as ci_receipt
 from test_storage_schema import _create_v1
 from test_suricata_raw_eve import _minimal
 
@@ -719,6 +720,42 @@ def test_entire_support_action_matrix_refuses_without_object_state(monkeypatch, 
     manager = object.__new__(support_config.SupportConfiguration)
     with no_effects(monkeypatch):
         assert_denied(lambda: getattr(manager, entry)({"action": action}))
+
+
+def test_support_action_matrix_measures_denials_and_guarded_calls(monkeypatch, record_property):
+    actions = sorted(support_config.ACTION_FIELDS)
+    assert actions == list(ci_receipt.SUPPORT_ACTIONS)
+    adversarial = {"null": None, "uppercase": "MODEL_STAGE_DOWNLOAD",
+                   "percent_encoded": "model%5fstage%5fdownload", "unknown": "unknown",
+                   "trailing_newline": "model_test\n"}
+    assert list(adversarial) == list(ci_receipt.SUPPORT_ADVERSARIAL_INPUTS)
+    # An invalid descriptor makes the positive sentinel control inert even if a guard is absent.
+    with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
+        with no_effects(monkeypatch) as control:
+            os.write(-1, b"")
+    assert control == ["write"]
+    manager = object.__new__(support_config.SupportConfiguration)
+    entries = {}
+    for entry in ("start", "_work"):
+        modes = entries[entry] = {}
+        for state in ("selected", "unavailable", "missing"):
+            invocations = denials = 0
+            with monkeypatch.context() as mode:
+                mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+                if state == "missing":
+                    mode.delattr(boundary, "_stage0_selected")
+                with no_effects(mode) as attempts:
+                    for action in [*actions, *adversarial.values()]:
+                        invocations += 1
+                        assert_denied(lambda action=action, entry=entry: getattr(manager, entry)({"action": action}))
+                        denials += 1
+            modes[state] = {"invocations": invocations, "denials": denials,
+                            "guarded_call_attempts": len(attempts)}
+    record_property(ci_receipt.SUPPORT_MATRIX_PROPERTY, json.dumps({
+        "scope": "support_manager_action_entries", "actions": actions,
+        "adversarial_inputs": list(adversarial), "denial_code": boundary.DENIAL,
+        "entries": entries, "control_guarded_call_attempts": len(control),
+    }, sort_keys=True, separators=(",", ":")))
 
 
 def test_http_support_action_refuses_before_body_or_auth_state(monkeypatch):

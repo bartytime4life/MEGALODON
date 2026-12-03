@@ -61,7 +61,7 @@ class Stage0FixtureParityTests(unittest.TestCase):
         fixture = receipt_fixtures.Stage0CIReceiptTests('test_valid_receipt_is_deterministic_and_grants_no_authority')
         fixture.setUp()
         self.binding, self.readiness, self.boundary = fixture.binding, fixture.readiness, fixture.boundary
-        self.junit, *_ = fixture.support_junit()
+        self.junit, *_ = fixture.matrix_junit()
         suite = self.junit.find('testsuite')
         case = ElementTree.SubElement(suite, 'testcase', classname='tests.test_extra', name='ordinary_case')
         props = ElementTree.SubElement(case, 'properties')
@@ -122,8 +122,10 @@ class Stage0FixtureParityTests(unittest.TestCase):
 
     def test_equivalent_receipts_allow_timing_changes_but_retain_both_hashes(self):
         result = self.compare()
+        self.assertEqual(result['schema'], 'megalodon-stage0-fixture-parity-v2')
         self.assertEqual(result['status'], 'scoped_source_installed_equivalence')
-        self.assertEqual(result['selection']['testcases']['passed'], len(parity.ci.REQUIRED_CASES) + 3)
+        self.assertEqual(result['selection']['testcases']['passed'], len(parity.ci.REQUIRED_CASES) + 4)
+        self.assertEqual(result['comparison']['v4_receipt_fields_except_junit_digest'], 'equal')
         self.assertEqual(result['selection']['testcases']['skipped'], 1)
         self.assertNotEqual(result['input_sha256']['source']['junit'], result['input_sha256']['installed']['junit'])
         self.assertEqual(result['individual_receipt_source_package_parity'], 'NOT_RUN')
@@ -131,6 +133,25 @@ class Stage0FixtureParityTests(unittest.TestCase):
         self.assertTrue(all(value is False for value in result['authority'].values()))
         self.assertTrue(all(value == 'NOT_RUN' for value in result['native_lanes'].values()))
         self.assertNotIn(str(self.root), json.dumps(result))
+
+    def test_each_lane_requires_the_measured_support_matrix(self):
+        for lane in (self.source_output, self.installed_output):
+            for fault in ('missing', 'skipped', 'nonzero'):
+                junit = deepcopy(self.junit)
+                case = junit.find(f".//testcase[@name='{parity.ci.SUPPORT_MATRIX_CASE[1]}']")
+                if fault == 'missing':
+                    junit.find('testsuite').remove(case)
+                elif fault == 'skipped':
+                    ElementTree.SubElement(case, 'skipped')
+                else:
+                    prop = case.find('./properties/property')
+                    value = json.loads(prop.get('value'))
+                    value['entries']['start']['selected']['guarded_call_attempts'] = 1
+                    prop.set('value', json.dumps(value))
+                (lane / parity.INPUT_NAMES['junit']).write_bytes(ElementTree.tostring(junit))
+                with self.subTest(lane=lane.name, fault=fault), self.assertRaises(ValueError):
+                    self.compare()
+                self.write_lane(lane, self.junit)
 
     def test_nonrequired_identity_property_and_skip_reason_mismatches_refuse(self):
         for fault in ('identity', 'property', 'skip_reason', 'missing'):

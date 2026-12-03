@@ -119,6 +119,129 @@ class Stage0CIReceiptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
 
+    def matrix_junit(self):
+        root, *_ = self.support_junit()
+        cls, name = receipt.SUPPORT_MATRIX_CASE
+        case = ElementTree.SubElement(root.find('testsuite'), 'testcase', classname=cls, name=name)
+        properties = ElementTree.SubElement(case, 'properties')
+        probe = {
+            'scope': 'support_manager_action_entries', 'actions': list(receipt.SUPPORT_ACTIONS),
+            'adversarial_inputs': list(receipt.SUPPORT_ADVERSARIAL_INPUTS),
+            'denial_code': receipt.STAGE0_DENIAL, 'control_guarded_call_attempts': 1,
+            'entries': {entry: {mode: {'invocations': 50, 'denials': 50, 'guarded_call_attempts': 0}
+                               for mode in ('selected', 'unavailable', 'missing')}
+                        for entry in ('start', '_work')},
+        }
+        prop = ElementTree.SubElement(properties, 'property', name=receipt.SUPPORT_MATRIX_PROPERTY,
+                                     value=encode(probe).decode())
+        return root, case, prop, probe
+
+    def test_v4_requires_measured_matrix_and_keeps_global_holds(self):
+        root, _, _, probe = self.matrix_junit()
+        value = self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v4')
+        self.assertEqual(value['support_action_matrix_probe'], probe)
+        self.assertEqual(len(probe['actions']), 45)
+        self.assertEqual(sum(row['denials'] for modes in probe['entries'].values()
+                             for row in modes.values()), 300)
+        self.assertEqual(len(value['required_cases']), len(receipt.REQUIRED_CASES) + 1)
+        self.assertIn('reader_fixture_probe', value)
+        self.assertIn('support_route_probe', value)
+        self.assertIsNone(value['tripwire_counts'])
+        self.assertEqual(value['source_package_parity'], 'NOT_RUN')
+        self.assertTrue(all(v is False for v in value['authority'].values()))
+        self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
+        for identity in (receipt.READER_CASE, receipt.SUPPORT_ROUTE_CASE):
+            missing = deepcopy(root)
+            suite = missing.find('testsuite')
+            suite.remove(suite.find(f"testcase[@name='{identity[1]}']"))
+            with self.subTest(missing=identity), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(missing), require_support_matrix_probe=True)
+
+    def test_matrix_evidence_cannot_be_missing_skipped_or_ambiguous(self):
+        for fault in ('missing_case', 'skipped', 'wrong_class', 'no_property',
+                      'duplicate_case', 'duplicate_property', 'wrong_property'):
+            root, case, prop, _ = self.matrix_junit()
+            if fault == 'missing_case':
+                root.find('testsuite').remove(case)
+            elif fault == 'skipped':
+                ElementTree.SubElement(case, 'skipped')
+            elif fault == 'wrong_class':
+                case.set('classname', 'other.test_stage0_boundary')
+            elif fault == 'no_property':
+                case.find('properties').remove(prop)
+            elif fault == 'duplicate_case':
+                root.find('testsuite').append(deepcopy(case))
+            elif fault == 'duplicate_property':
+                case.find('properties').append(deepcopy(prop))
+            else:
+                prop.set('name', 'unrelated_probe')
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, '^' + receipt.DENIAL + '$'):
+                self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+
+    def test_matrix_inventory_and_control_cannot_be_partial_or_relabelled(self):
+        for field, bad in (
+            ('actions', list(receipt.SUPPORT_ACTIONS[:-1])),
+            ('actions', [*receipt.SUPPORT_ACTIONS, receipt.SUPPORT_ACTIONS[0]]),
+            ('actions', list(reversed(receipt.SUPPORT_ACTIONS))),
+            ('adversarial_inputs', list(receipt.SUPPORT_ADVERSARIAL_INPUTS[:-1])),
+            ('adversarial_inputs', ['unmeasured']), ('scope', 'complete_application'),
+            ('denial_code', 'unclassified'), ('control_guarded_call_attempts', 0),
+            ('control_guarded_call_attempts', True), ('control_guarded_call_attempts', 1.0),
+            ('entries', {}), ('entries', []), ('extra', True),
+        ):
+            root, _, prop, probe = self.matrix_junit()
+            probe[field] = bad
+            prop.set('value', encode(probe).decode())
+            with self.subTest(field=field, bad=bad), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+
+    def test_each_matrix_mode_requires_all_denials_and_integer_zero_attempts(self):
+        for entry in ('start', '_work'):
+            for mode in ('selected', 'unavailable', 'missing'):
+                for fault in ('missing', 'non_object', 'extra', 'invocations', 'denials',
+                              'guarded_call_attempts', 'boolean_zero', 'float_zero'):
+                    root, _, prop, probe = self.matrix_junit()
+                    rows = probe['entries'][entry]
+                    if fault == 'missing':
+                        del rows[mode]
+                    elif fault == 'non_object':
+                        rows[mode] = None
+                    elif fault == 'boolean_zero':
+                        rows[mode]['guarded_call_attempts'] = False
+                    elif fault == 'float_zero':
+                        rows[mode]['guarded_call_attempts'] = 0.0
+                    else:
+                        rows[mode][fault] = 1
+                    prop.set('value', encode(probe).decode())
+                    with self.subTest(entry=entry, mode=mode, fault=fault), self.assertRaises(ValueError):
+                        self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+
+    def test_matrix_cli_retains_finite_denial_and_historical_modes(self):
+        root, _, prop, probe = self.matrix_junit()
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ['--commit', 'a' * 40, '--tree', 'b' * 40, '--require-support-matrix-probe']
+            for key, raw in zip(('binding', 'readiness', 'boundary', 'junit'),
+                                (encode(self.binding), encode(self.readiness), encode(self.boundary),
+                                 ElementTree.tostring(root)), strict=True):
+                path = Path(directory) / key
+                path.write_bytes(raw)
+                argv += ['--' + key, str(path)]
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(receipt.main(argv), 0)
+            self.assertEqual(json.loads(out.getvalue())['schema'], 'megalodon-stage0-ci-receipt-v4')
+            probe['entries']['_work']['missing']['guarded_call_attempts'] = 1
+            prop.set('value', encode(probe).decode())
+            (Path(directory) / 'junit').write_bytes(ElementTree.tostring(root))
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(receipt.main(argv), 2)
+            self.assertEqual(out.getvalue(), '')
+            self.assertEqual(err.getvalue(), receipt.DENIAL + '\n')
+        old, *_ = self.support_junit()
+        value = self.build(junit_raw=ElementTree.tostring(old), require_support_route_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v3')
+        self.assertNotIn('support_action_matrix_probe', value)
+
     def test_support_route_probe_refuses_incorrect_denials_or_counts(self):
         for field, value in (
             ('path', '/api/other'), ('http_status', 401), ('http_status', 403.0),

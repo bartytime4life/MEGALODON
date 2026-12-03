@@ -238,7 +238,7 @@ def validated_receipt(directory, source):
               for name, filename in INPUT_NAMES.items()}
     receipt = ci.build_receipt(source['commit'], source['tree'],
                               *(inputs[name] for name in INPUT_NAMES),
-                              require_support_route_probe=True)
+                              require_support_matrix_probe=True)
     return receipt, inputs
 
 
@@ -372,14 +372,14 @@ def compare(checkout, bundle, wheel, source_output, installed_output):
     validate_origin(after, manifest, dependencies, files, after=True)
     require(same(before['environment'], after['environment']))
     receipt = receipts['source']
-    return {'schema': 'megalodon-stage0-fixture-parity-v1', 'evidence_level': 'synthetic',
+    return {'schema': 'megalodon-stage0-fixture-parity-v2', 'evidence_level': 'synthetic',
             'status': 'scoped_source_installed_equivalence', 'source': source,
             'selection': {'modules': list(MODULES), 'testcases': receipt['junit_testcases']},
             'comparison': {'fixture_inputs': 'exact_source_bytes',
                            'package_files': 'source_wheel_installed_equal',
                            'all_case_outcomes_and_properties': 'equal',
                            'skip_locations': 'same_relative_file_line_and_reason',
-                           'v3_receipt_fields_except_junit_digest': 'equal'},
+                           'v4_receipt_fields_except_junit_digest': 'equal'},
             'input_sha256': {'manifest': package.digest(package.read_bounded(bundle / MANIFEST)),
                              'wheel': manifest['wheel_sha256'], **hashes,
                              'installed_origin_before': package.digest(package.read_bounded(

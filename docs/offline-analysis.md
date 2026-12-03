@@ -914,7 +914,7 @@ single-lane records.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
-The workflow requires the v3 receipt's `reader_fixture_probe`, introduced in v2. The named
+The workflow requires the v4 receipt's `reader_fixture_probe`, introduced in v2. The named
 Stage 0 test runs one synthetic input through each in-memory TShark, Zeek and
 Suricata normalizer. It hashes each exact test input as canonical JSON, including
 the source context and ordinal passed to the Suricata normalizer. These are
@@ -932,7 +932,26 @@ double. Separate tests call the dashboard GET and POST entry methods and the
 internal POST dispatcher without accessible request state, in both Stage 0
 and unavailable mode. The action matrix exercises manager and worker denials.
 The workflow logs the same bounded JSON it retains as the receipt. The
-collector still supports the v1 and v2 invocation modes for historical reports.
+collector still supports the v1, v2 and v3 invocation modes for historical reports.
+
+The v4 `support_action_matrix_probe` adds measured evidence for both
+`SupportConfiguration.start` and its queued `_work` entry. The test checks the
+release-defined inventory against all 45 `ACTION_FIELDS` names and adds five
+explicit adversarial inputs: null, uppercase, percent-encoded, unknown and
+trailing-newline action values. Each entry is exercised in selected, unavailable
+and missing-mode state, for 300 invocations. The manager has no paths, settings,
+locks or worker state; every invocation must return the fixed denial before
+using them. Each of the six entry/mode rows records 50 observed denials and zero
+guarded calls, with a separate inert positive control proving the write sentinel
+was reached once. Missing, skipped, duplicate, partial or nonzero probe evidence
+cannot produce a v4 receipt. The matrix testcase is required in addition to the
+existing 37 cases, reader probe and support-route probe.
+
+These are scoped Python-call observations. They do not establish complete entry
+coverage, duplicated HTTP-field handling, restart behavior or global zero-effect
+counts. `tripwire_counts` remains `null`; native lanes, authority flags and owner
+acceptance are unchanged. Source and installed lanes compare the same v4 fields
+and raw testcase properties before emitting the v2 paired fixture receipt.
 
 The measured counts apply during the named normalizer calls. Fixture creation,
 serialization and trusted imports precede the probe. Full reader suites,
