@@ -52,13 +52,18 @@ Each listener in this machine's network namespace is recognised by:
   11434 or 16509.
 
 Then the check asks one harmless question over this machine's own
-connection. A listener on every address is asked on `127.0.0.1` or `::1`;
-one bound to a single address is asked there.
+connection, from where the network would reach it:
+* A listener on every address is asked on one of this machine's own network
+  addresses, read from its routing table. That matters for a service that
+  trusts loopback: Redis in protected mode answers `PING` on loopback, but
+  refuses everyone else. Without a network address, the check asks on
+  `127.0.0.1` or `::1`, and its gaps say so.
+* A listener bound to one address is asked there.
 
 | Service | The question | Open when |
 |---|---|---|
 | Jupyter | `GET <base_url>api/kernels` | it returns its list of kernels |
-| Docker Engine API | `GET /version` | it returns its API version |
+| Docker Engine API | `GET /version`. A daemon on TLS answers plain HTTP with 400, so it is asked again over TLS, with no client certificate. | it returns its API version. TLS alone is not a login (`--tls`); a daemon that demands a client certificate (`--tlsverify`) is closed. |
 | Node.js or Chrome debugger | `GET /json/version` | it returns its debugger version |
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Redis, Valkey | `PING` | it answers `+PONG` |
@@ -110,9 +115,10 @@ depends on the service:
 * Without root, other accounts' programs are hidden, so recognition falls
   back to the port. A notebook server with a `base_url` is then not found at
   its path; the gaps say so.
-* A port with a listener on every address and a separate one on loopback can't
-  be asked apart: asking on loopback reaches the loopback one. The gaps say
-  so.
+* On a machine with no network address, a listener on every address is
+  asked on loopback. A service that trusts loopback may then be reported
+  open, and a separate loopback listener on the same port answers in its
+  place. The gaps say so.
 * A service is asked only one question. One that answers it but guards other
   actions, or that sits behind a proxy that adds a login, may be reported
   closed or open accordingly.

@@ -37,12 +37,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import http.client
+import ipaddress
 import json
 import os
 from pathlib import Path
 import pwd
 import re
 import socket
+import ssl
 import stat
 import tempfile
 
@@ -193,9 +195,6 @@ def listeners(root='/'):
         addresses = sorted(item['addresses'], key=lambda a: (a.version, int(a)))
         scope = 'loopback' if all(_loopback(a) for a in addresses) else 'network'
         out.append(dict(port=port, endpoint=endpoint, addresses=addresses, scope=scope, processes=processes))
-        if endpoint == 'any' and (port, 'loopback') in doors:
-            gaps.append(f'port {port} also has a separate loopback listener, so the one on every address could not '
-                        'be asked apart from it')
     return out, gaps
 
 
@@ -248,8 +247,48 @@ def _base_url(listener):
     return '/'
 
 
-def _target(listener):
-    """The address to ask on: this machine's own loopback when the listener takes every address, else its own."""
+def local_addresses():
+    """This network namespace's own addresses other than loopback: {4: [...], 6: [...]}, as strings.
+
+    A listener on every address is asked on one of these, as the network reaches it. Asked on loopback, a service
+    that trusts loopback (Redis in protected mode) would answer what it refuses to the network.
+    """
+    found = {4: [], 6: []}
+    try:
+        lines = Path('/proc/net/fib_trie').read_text('ascii', 'replace').splitlines()
+    except OSError:
+        lines = []
+    leaf = None
+    for line in lines:
+        text = line.strip()
+        if text.startswith('|-- '):
+            leaf = text[4:].strip()
+        elif text.startswith('/32 host LOCAL') and leaf:
+            try:
+                address = ipaddress.ip_address(leaf)
+            except ValueError:
+                continue
+            if not address.is_loopback and leaf not in found[4]:
+                found[4].append(leaf)
+    try:
+        lines = Path('/proc/net/if_inet6').read_text('ascii', 'replace').splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        fields = line.split()
+        if len(fields) >= 4 and len(fields[0]) == 32 and fields[3] == '00':      # global scope only
+            try:
+                address = ipaddress.ip_address(bytes.fromhex(fields[0]))
+            except ValueError:
+                continue
+            if not address.is_loopback and str(address) not in found[6]:
+                found[6].append(str(address))
+    return found
+
+
+def _target(listener, local=None):
+    """The address to ask on: a listener on every address is asked on one of this machine's own network addresses
+    (`local`, from local_addresses()), or on loopback when there is none; any other on its own address."""
     addresses = listener['addresses']
     for address in addresses:
         mapped = getattr(address, 'ipv4_mapped', None)
@@ -257,7 +296,8 @@ def _target(listener):
             return str(mapped or address)
     for address in addresses:
         if address.is_unspecified:
-            return '127.0.0.1' if address.version == 4 else '::1'
+            own = (local or {}).get(address.version)
+            return own[0] if own else ('127.0.0.1' if address.version == 4 else '::1')
     address = addresses[0]
     mapped = getattr(address, 'ipv4_mapped', None)
     return str(mapped or address)
@@ -265,15 +305,28 @@ def _target(listener):
 
 # ------------------------------------------------------------------ the questions
 
-def _get(host, port, path):
-    """(status, parsed JSON or None) of one GET, or None when nothing answered as HTTP."""
-    connection = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
+def _get(host, port, path, tls=False):
+    """(status, parsed JSON or None) of one GET, or None when nothing answered as HTTP.
+
+    With `tls`, over TLS with no client certificate and no check of the server's: only whether it lets a stranger in
+    is asked. A server that refuses the handshake for want of a client certificate answers 'certificate required'.
+    """
+    if tls:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        connection = http.client.HTTPSConnection(host, port, timeout=TIMEOUT, context=context)
+    else:
+        connection = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
     try:
         connection.request('GET', path, headers={'Host': f'{"[" + host + "]" if ":" in host else host}:{port}',
                                                  'User-Agent': 'megalodon-doors', 'Accept': 'application/json',
                                                  'Connection': 'close'})
         response = connection.getresponse()
         body = response.read(MAX_ANSWER_BYTES)
+    except ssl.SSLError as exc:
+        reason = str(getattr(exc, 'reason', '') or '')
+        return 'certificate required' if tls and ('CERTIFICATE' in reason or 'HANDSHAKE' in reason) else None
     except (OSError, http.client.HTTPException, ValueError):
         return None
     finally:
@@ -319,12 +372,18 @@ def ask_jupyter(host, port, base='/'):
 
 def ask_docker(host, port, base='/'):
     answer = _get(host, port, '/version')
-    if answer is None:
+    if answer is not None and answer[0] == 400:
+        # Plain HTTP sent to a TLS port. TLS alone is not a login (`--tls` without `--tlsverify`): ask again over TLS
+        # with no client certificate. Only a daemon that demands one is closed.
+        answer = _get(host, port, '/version', tls=True)
+        if answer == 'certificate required':
+            return 'closed'
+    if answer is None or answer == 'certificate required':
         return 'no_answer'
     status, parsed = answer
     if status == 200 and isinstance(parsed, dict) and 'ApiVersion' in parsed:
         return 'open'
-    return 'closed' if status in (400, 401, 403) else 'no_answer'
+    return 'closed' if status in (401, 403) else 'no_answer'
 
 
 def ask_debugger(host, port, base='/'):
@@ -514,7 +573,9 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
     if found is None:
         found, more = listeners(root)
         gaps += more
+    local = local_addresses()
     findings, kept_open, closed, asked = [], [], [], 0
+    unasked_from_network = set()
     for index, listener in enumerate(found):
         candidates = recognise(listener)
         root_run = any(p['uid'] == 0 for p in listener['processes'])
@@ -541,7 +602,10 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
                 if asked >= MAX_PROBES:
                     break
                 asked += 1
-                answer = questions[service](_target(listener), listener['port'], _base_url(listener))
+                target = _target(listener, local)
+                if ipaddress.ip_address(target).is_loopback and listener['scope'] == 'network':
+                    unasked_from_network.add(listener['port'])
+                answer = questions[service](target, listener['port'], _base_url(listener))
                 if answer == 'no_answer':
                     continue
                 if answer != 'open':
@@ -558,6 +622,11 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
         if asked >= MAX_PROBES and index < len(found) - 1:
             gaps.append(f'only the first {MAX_PROBES} services were asked')
             break
+    if unasked_from_network:
+        gaps.append('this machine has no network address to ask from, so ports ' +
+                    ', '.join(map(str, sorted(unasked_from_network))) + ' were asked on loopback; a service that '
+                    'trusts loopback, such as Redis in protected mode, may be reported open, and a separate loopback '
+                    'listener on the same port answers in its place')
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['port']))
     return dict(schema=SCHEMA, action='check', checked_at=_now(), findings=findings, allowed=kept_open,
                 closed=sorted(set(closed)), asked=asked, gaps=gaps,

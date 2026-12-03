@@ -6,7 +6,9 @@ import http.server
 import ipaddress
 import json
 import os
+import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -45,10 +47,10 @@ def http_service(routes, host="127.0.0.1"):
 
 
 @contextmanager
-def raw_service(answer):
+def raw_service(answer, host="127.0.0.1", port=0):
     """A TCP server that runs `answer(connection)` for each connection."""
     listener = socket.socket()
-    listener.bind(("127.0.0.1", 0))
+    listener.bind((host, port))
     listener.listen(4)
     stop = threading.Event()
 
@@ -115,7 +117,51 @@ def test_a_docker_api_that_gives_its_version_is_open():
         assert open_doors.ask_docker("127.0.0.1", port) == "open"
     with http_service({"/version": (200, {"Version": "1"})}) as port:
         assert open_doors.ask_docker("127.0.0.1", port) == "no_answer"
-    with http_service({"/version": (400, b"Client sent an HTTP request to an HTTPS server.")}) as port:
+    with http_service({"/version": (400, b"Bad Request")}) as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "no_answer", "a 400 from a server that is not TLS is no login"
+
+
+def go_like_tls_docker(tmp_path, client_certificate):
+    """A stand-in Docker daemon on TLS, answering plain HTTP with 400 as Go's server does. With `client_certificate`
+    it demands one (`--tlsverify`); without, anyone gets in (`--tls`). Its key is made now and thrown away."""
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is not installed to make a stand-in certificate")
+    key, cert = tmp_path / "stand-in.key", tmp_path / "stand-in.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=stand-in"],
+                   check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    if client_certificate:
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.load_verify_locations(cert)
+
+    def answer(connection):
+        if connection.recv(1, socket.MSG_PEEK) != b"\x16":
+            connection.recv(4096)
+            connection.sendall(b"HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n"
+                               b"Client sent an HTTP request to an HTTPS server.\n")
+            return
+        with context.wrap_socket(connection, server_side=True) as tls:
+            request = b""
+            while b"\r\n\r\n" not in request:
+                chunk = tls.recv(4096)
+                if not chunk:
+                    return
+                request += chunk
+            body = json.dumps({"ApiVersion": "1.47", "Version": "27.0"}).encode()
+            tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                        b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+    return raw_service(answer)
+
+
+def test_a_docker_api_on_tls_without_client_certificates_is_open(tmp_path):
+    with go_like_tls_docker(tmp_path, client_certificate=False) as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "open", "TLS alone is not a login"
+
+
+def test_a_docker_api_that_demands_a_client_certificate_is_closed(tmp_path):
+    with go_like_tls_docker(tmp_path, client_certificate=True) as port:
         assert open_doors.ask_docker("127.0.0.1", port) == "closed"
 
 
@@ -221,7 +267,8 @@ def answers(**given):
     return {service: make(service) for service in open_doors.QUESTIONS}, asked
 
 
-def test_an_open_notebook_server_run_as_root_for_the_network_is_critical(tmp_path):
+def test_an_open_notebook_server_run_as_root_for_the_network_is_critical(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_doors, "local_addresses", lambda: {4: [], 6: []})
     root_jupyter = process(args=["python3", "/snap/t/51/bin/jupyter-lab", "--NotebookApp.base_url=jupyter"], uid=0)
     questions, asked = answers(jupyter="open")
     result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions,
@@ -259,6 +306,7 @@ def test_from_this_machine_only_a_root_code_runner_is_a_way_to_root(tmp_path):
     assert finding["rule_id"] == "ROOT_CODE_RUNNER_LOCAL" and finding["port"] == 8888
     assert "from this machine only" in finding["detail"]
     assert [a[2] for a in asked] == [8888]
+    assert not any("asked on loopback" in gap for gap in result["gaps"]), "loopback is where a loopback door is"
 
 
 def test_each_open_service_gets_its_own_rule(tmp_path):
@@ -309,6 +357,47 @@ def test_libvirt_is_judged_from_the_settings_of_the_daemon_that_listens(tmp_path
     assert open_doors.libvirt_login(str(tmp_path), "libvirtd") == "none"
     assert open_doors.libvirt_login(str(tmp_path), "virtproxyd") == "set"
     assert open_doors.libvirt_login(str(tmp_path)) is None
+
+
+def test_a_door_on_every_address_is_asked_as_the_network_reaches_it(tmp_path, monkeypatch):
+    lan = {4: ["192.168.86.22"], 6: ["2001:db8::22"]}
+    assert open_doors._target(listener(1, addresses=("0.0.0.0",)), lan) == "192.168.86.22"
+    assert open_doors._target(listener(1, addresses=("::",)), lan) == "2001:db8::22"
+    assert open_doors._target(listener(1, addresses=("::",)), {4: ["192.168.86.22"], 6: []}) == "::1"
+    assert open_doors._target(listener(1, addresses=("127.0.0.1",)), lan) == "127.0.0.1"
+    assert open_doors._target(listener(1, addresses=("10.0.0.5",)), lan) == "10.0.0.5"
+    redis_server = process("/usr/bin/redis-server", "redis-server", uid=999)
+    monkeypatch.setattr(open_doors, "local_addresses", lambda: {4: [], 6: []})
+    questions, asked = answers(redis="open")
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(6379, redis_server)])
+    assert asked == [("redis", "127.0.0.1", 6379, "/")]
+    assert any("asked on loopback" in gap and "6379" in gap for gap in result["gaps"]), "the fallback is said"
+
+
+def test_this_machines_own_addresses_are_read_from_its_routing_table():
+    own = open_doors.local_addresses()
+    assert set(own) == {4, 6}
+    for version, addresses in own.items():
+        for address in addresses:
+            parsed = ipaddress.ip_address(address)
+            assert parsed.version == version and not parsed.is_loopback
+    network = _network_address()
+    if network is not None:
+        assert network in own[4]
+
+
+def test_redis_in_protected_mode_answers_loopback_but_is_not_open_to_the_network(tmp_path):
+    """Protected mode answers PING from loopback and refuses everyone else; the network's answer is what counts."""
+    network = _network_address()
+    if network is None:
+        pytest.skip("this machine has no network address")
+    denied = b"-DENIED Redis is running in protected mode\r\n"
+    with raw_service(redis(b"+PONG\r\n")) as port, raw_service(redis(denied), network, port):
+        redis_server = process("/usr/bin/redis-server", "redis-server", uid=999)
+        result = open_doors.check(allowed_file=tmp_path / "none.json", found=[listener(port, redis_server)])
+        assert result["findings"] == [] and result["closed"] == [f"redis:{port}"]
+        assert not any("asked on loopback" in gap for gap in result["gaps"])
 
 
 def test_a_port_is_one_door_per_endpoint():
