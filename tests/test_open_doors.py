@@ -320,6 +320,9 @@ def trickling(first, then=b"x", every=0.2, for_at_most=15.0):
     ("chunked trailers", open_doors.ask_jupyter,
      b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]\r\n0\r\nX: "),
     ("headers", open_doors.ask_docker, b"HTTP/1.1 200 OK\r\nX: "),
+    # A connection-closing answer hands the socket from the connection to the response; the deadline must follow it.
+    ("a body after Connection: close", open_doors.ask_jupyter, b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n["),
+    ("an HTTP/1.0 body", open_doors.ask_docker, b"HTTP/1.0 200 OK\r\n\r\n{"),
     ("a reply line", open_doors.ask_redis, b"+PONG"),             # a whole PONG, on a line that never ends
     ("a VNC banner", open_doors.ask_vnc, b"RFB"),
 ])
@@ -335,6 +338,27 @@ def test_a_tls_handshake_that_trickles_in_is_cut_off_at_the_deadline(monkeypatch
     monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
     # The start of a TLS record that promises 16 KiB, sent a byte at a time.
     with raw_service(trickling(b"\x16\x03\x03\x40\x00")) as port:
+        began = time.monotonic()
+        assert open_doors._get("127.0.0.1", port, "/version", tls=True) is None
+        assert time.monotonic() - began < 6
+
+
+def test_a_tls_body_after_connection_close_that_trickles_in_is_cut_off_at_the_deadline(tmp_path, monkeypatch):
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is not installed to make a stand-in certificate")
+    monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
+    key, cert = tmp_path / "stand-in.key", tmp_path / "stand-in.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=stand-in"],
+                   check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    trickle = trickling(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{")
+
+    def answer(connection):
+        with context.wrap_socket(connection, server_side=True) as tls:
+            trickle(tls)
+    with raw_service(answer) as port:
         began = time.monotonic()
         assert open_doors._get("127.0.0.1", port, "/version", tls=True) is None
         assert time.monotonic() - began < 6

@@ -366,13 +366,18 @@ class _Deadline:
     """
 
     def __init__(self, socket_of):
-        self.socket_of, self.passed = socket_of, False
+        self.socket_of, self.passed, self.held = socket_of, False, None
         self.timer = threading.Timer(DEADLINE, self._stop)
         self.timer.daemon = True
 
+    def hold(self, sock):
+        """Keep `sock` to shut down: an answer that closes its connection takes the socket from the connection, and
+        the body is read through the response, out of the connection's sight."""
+        self.held = sock
+
     def _stop(self):
         self.passed = True
-        held = self.socket_of()
+        held = self.socket_of() or self.held
         if held is not None:
             try:
                 socket.socket.shutdown(held, socket.SHUT_RDWR)   # the descriptor itself, also under TLS
@@ -393,6 +398,7 @@ def _get_once(connection, host, port, path, tls):
     try:
         with deadline:
             _ask_http(connection, host, port, path)
+            deadline.hold(connection.sock)
             response = connection.getresponse()
             body = response.read(MAX_ANSWER_BYTES)
     except ssl.SSLError as exc:
