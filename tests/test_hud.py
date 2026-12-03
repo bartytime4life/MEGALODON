@@ -8,7 +8,7 @@ from threading import Thread
 
 import pytest
 
-from megalodon import cli, dashboard, readiness, runtime_status
+from megalodon import cli, dashboard, dashboard_traffic, readiness, runtime_status
 from megalodon.config import Settings
 from megalodon.storage import DashboardStore, StorageSchemaError, Store
 
@@ -72,7 +72,7 @@ def test_hud_existing_store_uses_read_only_reader(tmp_path):
 def test_first_launch_does_not_suppress_store_refusals(monkeypatch, reason):
     def refuse(_):
         raise StorageSchemaError("DASHBOARD_STORE:" + reason)
-    monkeypatch.setattr(cli, "DashboardStore", refuse)
+    monkeypatch.setattr(dashboard_traffic, "TrafficDashboardStore", refuse)
     with pytest.raises(StorageSchemaError, match=reason):
         with cli._dashboard_reader(Path("unused"), allow_missing=True):
             pytest.fail("Unsafe source accepted")

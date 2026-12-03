@@ -190,6 +190,30 @@ def test_cli(host, tmp_path, capsys, monkeypatch):
     assert code("egress", "check", "--manifest", str(tmp_path / "none.json")) == 2
 
 
+def test_cli_watch_uses_the_configured_watchlist_before_dispatch(tmp_path, monkeypatch):
+    from megalodon import cli
+
+    watchlist = tmp_path / "selected.watchlist"
+    watchlist.write_text("203.0.113.9 # selected-input\n", encoding="utf-8")
+    settings = tmp_path / "selected.toml"
+    settings.write_text(f'[threat_detection]\nwatchlist_path = "{watchlist.as_posix()}"\n', encoding="utf-8")
+    received = []
+
+    class Watcher:
+        def __init__(self, manifest, emit, **kwargs):
+            received.append(kwargs["watchlist"].match("203.0.113.9"))
+
+        def run(self, stop):
+            received.append("dispatched")
+
+    monkeypatch.setattr(ew, "Watcher", Watcher)
+    with pytest.raises(SystemExit) as result:
+        cli.main(["egress", "watch", "--no-names", "--config", str(settings),
+                  "--manifest", str(tmp_path / "unused.json")])
+    assert result.value.code == 0
+    assert received == [("203.0.113.9", "selected-input"), "dispatched"]
+
+
 def test_review_gaps_scripts_by_working_folder_inbound_and_the_ingest_pipe(host, tmp_path):
     manifest = tmp_path / "egress.json"
     # A script started by a relative name is identified by its working folder.
