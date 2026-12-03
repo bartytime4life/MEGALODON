@@ -39,7 +39,7 @@ def inputs():
     root = ElementTree.Element('testsuites')
     suite = ElementTree.SubElement(root, 'testsuite')
     for cls, name in sorted(receipt.REQUIRED_CASES):
-        ElementTree.SubElement(suite, 'testcase', classname='tests.synthetic.' + cls, name=name)
+        ElementTree.SubElement(suite, 'testcase', classname=cls, name=name)
     return binding, readiness, boundary, ElementTree.tostring(root)
 
 
@@ -209,6 +209,21 @@ class Stage0CIReceiptTests(unittest.TestCase):
             else:
                 ElementTree.SubElement(case, outcome)
             with self.subTest(outcome=outcome), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root))
+
+    def test_required_cases_reject_wrong_module_and_duplicate_results(self):
+        for fault in ('wrong_module', 'duplicate_pass', 'pass_and_skip'):
+            root = ElementTree.fromstring(self.junit)
+            suite = root.find('testsuite')
+            case = suite.find('testcase')
+            if fault == 'wrong_module':
+                case.set('classname', 'unrelated.' + case.get('classname').rsplit('.', 1)[-1])
+            else:
+                duplicate = deepcopy(case)
+                if fault == 'pass_and_skip':
+                    ElementTree.SubElement(duplicate, 'skipped')
+                suite.append(duplicate)
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.build(junit_raw=ElementTree.tostring(root))
 
     def test_duplicate_json_oversize_and_xml_entities_refuse(self):

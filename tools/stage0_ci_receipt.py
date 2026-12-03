@@ -21,19 +21,19 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
-    ('Stage0SerializationTests', 'test_admission_wins_and_late_selection_refuses'),
-    ('Stage0SerializationTests', 'test_selection_wins_and_entry_refuses'),
-    ('Stage0SerializationTests', 'test_status_fields_share_one_observation'),
-    ('Stage0SerializationTests', 'test_cli_rechecks_admission_after_stale_query'),
-    ('Stage0InstallerTests', 'test_selected_public_apis_deny_before_preflight'),
-    ('Stage0InstallerTests', 'test_cli_denies_before_parser_dispatch_or_password_prompt'),
-    ('Stage0HUDMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
-    ('Stage0HUDMaintenanceTests', 'test_cli_denies_before_parser_arguments_or_settings'),
-    ('Stage0HostMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
-    ('Stage0HostMaintenanceTests', 'test_cli_denies_before_parser_or_arguments'),
-    ('TSharkStage0EntryTests', 'test_selected_replay_refuses_before_any_preflight'),
-    ('test_stage0_confinement', 'test_confined_the_kernel_refuses_every_effect_and_reads_still_work'),
-    ('test_stage0_confinement', 'test_the_command_confines_itself_and_says_so'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_admission_wins_and_late_selection_refuses'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_selection_wins_and_entry_refuses'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_status_fields_share_one_observation'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_cli_rechecks_admission_after_stale_query'),
+    ('tests.test_stage0_installer.Stage0InstallerTests', 'test_selected_public_apis_deny_before_preflight'),
+    ('tests.test_stage0_installer.Stage0InstallerTests', 'test_cli_denies_before_parser_dispatch_or_password_prompt'),
+    ('tests.test_stage0_hud_maintenance.Stage0HUDMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
+    ('tests.test_stage0_hud_maintenance.Stage0HUDMaintenanceTests', 'test_cli_denies_before_parser_arguments_or_settings'),
+    ('tests.test_stage0_host_maintenance.Stage0HostMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
+    ('tests.test_stage0_host_maintenance.Stage0HostMaintenanceTests', 'test_cli_denies_before_parser_or_arguments'),
+    ('tests.test_tshark_stage0_entry.TSharkStage0EntryTests', 'test_selected_replay_refuses_before_any_preflight'),
+    ('tests.test_stage0_confinement', 'test_confined_the_kernel_refuses_every_effect_and_reads_still_work'),
+    ('tests.test_stage0_confinement', 'test_the_command_confines_itself_and_says_so'),
 }
 READER_CASE = ('tests.test_stage0_boundary', 'test_pure_packet_and_flow_normalizers_remain_available')
 READER_PROPERTY = 'stage0_reader_fixture_probe'
@@ -149,13 +149,19 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
     _require(0 < len(cases) <= 20000)
     counts = {'passed': 0, 'failed': 0, 'errors': 0, 'skipped': 0}
     passed = set()
+    identities = set()
     for case in cases:
+        identity = (case.get('classname', ''), case.get('name'))
+        if identity in REQUIRED_CASES:
+            # A retry or conflicting duplicate cannot substitute for one result.
+            _require(identity not in identities)
+            identities.add(identity)
         outcome = ('errors' if case.find('error') is not None else
                    'failed' if case.find('failure') is not None else
                    'skipped' if case.find('skipped') is not None else 'passed')
         counts[outcome] += 1
         if outcome == 'passed':
-            passed.add((case.get('classname', '').rsplit('.', 1)[-1], case.get('name')))
+            passed.add(identity)
     _require(counts['failed'] == counts['errors'] == 0)
     _require(REQUIRED_CASES <= passed)
 

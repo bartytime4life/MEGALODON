@@ -833,7 +833,9 @@ regressions and retains their JUnit report with the in-memory status projection.
 of the binding/readiness/status/JUnit inputs, observed test-case totals and thirteen
 required passing regression cases, two of them the kernel-confinement tests. It
 requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
-reported failures cannot produce a success receipt. This is a CI evidence
+reported failures cannot produce a success receipt. Each required case must have
+its exact JUnit module/class identity and exactly one passing result; a matching
+class name from another module, duplicate pass, or pass/skip pair refuses. This is a CI evidence
 summary, not an independent attestation of its inputs. It does not infer zero
 tripwire counts from green tests: aggregate counters remain `null`, package
 parity and native lanes remain `NOT_RUN`, and every authority flag is false.
