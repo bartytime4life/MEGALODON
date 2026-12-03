@@ -227,7 +227,10 @@ class Stage0CIReceiptTests(unittest.TestCase):
                 self.build(junit_raw=ElementTree.tostring(root))
 
     def test_storage_boundary_proofs_cannot_be_missing_or_skipped(self):
-        for name in ('test_writable_storage_constructors_refuse_before_preflight',
+        for name in ('test_database_migration_refuses_before_preflight',
+                     'test_database_migration_admission_prevents_late_stage0_selection',
+                     'test_database_migration_denial_preserves_legacy_bytes_and_backup_absence',
+                     'test_writable_storage_constructors_refuse_before_preflight',
                      'test_writable_storage_admission_prevents_late_stage0_selection',
                      'test_retained_storage_writer_entries_refuse_before_preflight',
                      'test_retained_store_write_refuses_after_late_selection',

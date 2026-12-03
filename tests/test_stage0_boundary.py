@@ -20,6 +20,7 @@ from megalodon.offline import suricata_eve
 from megalodon.offline.__main__ import main as offline_main
 from test_offline import conn, field_row
 from test_qwen_zero_effect import no_effects
+from test_storage_schema import _create_v1
 from test_suricata_raw_eve import _minimal
 
 
@@ -197,6 +198,64 @@ def test_writable_storage_admission_prevents_late_stage0_selection(monkeypatch, 
                 preflight.assert_called_once()
                 assert_denied(boundary.select_stage0)
                 assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_database_migration_refuses_before_preflight(monkeypatch):
+    for mode in ('selected', 'unavailable', 'missing'):
+        preflight = Mock(side_effect=RuntimeError('synthetic migration preflight reached'))
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            patch.setattr(storage, '_absolute_database_path', preflight)
+            with no_effects(patch):
+                assert_denied(lambda: storage.migrate_database(None))
+            preflight.assert_not_called()
+
+
+def test_database_migration_admission_prevents_late_stage0_selection(monkeypatch):
+    preflight = Mock(side_effect=RuntimeError('synthetic migration preflight reached'))
+    monkeypatch.setattr(storage, '_absolute_database_path', preflight)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match='synthetic migration preflight reached'):
+            storage.migrate_database(None)
+        preflight.assert_called_once()
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_database_migration_denial_preserves_legacy_bytes_and_backup_absence(monkeypatch, tmp_path):
+    # This is a disposable real SQLite fixture, never an owner database.
+    # No filesystem identity, migration or SQLite behavior is substituted.
+    path = tmp_path / 'synthetic.db'
+    backup = path.with_name(path.name + storage.MIGRATION_BACKUP_SUFFIX)
+    _create_v1(path)
+    before = path.read_bytes()
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            assert_denied(lambda: storage.migrate_database(path))
+            assert path.read_bytes() == before
+            assert not backup.exists()
+            assert list(tmp_path.iterdir()) == [path]
+
+    # Ordinary admission still performs the real migration and preserves rows
+    # in the source and its legacy backup. It cannot later be certified Stage 0.
+    assert storage.migrate_database(path) == {
+        'status': 'migrated', 'from_version': 1,
+        'to_version': storage.SCHEMA_VERSION, 'backup': 'created',
+    }
+    for database, version in ((path, storage.SCHEMA_VERSION), (backup, 1)):
+        connection = sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True)
+        try:
+            assert connection.execute('PRAGMA user_version').fetchone()[0] == version
+            assert connection.execute('SELECT reason FROM actions').fetchall() == [('legacy',)]
+        finally:
+            connection.close()
+    assert_denied(boundary.select_stage0)
+    assert boundary.status()['mode'] == 'unavailable'
 
 
 def test_retained_storage_writer_entries_refuse_before_preflight(monkeypatch):

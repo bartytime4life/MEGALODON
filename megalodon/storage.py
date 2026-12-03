@@ -1382,6 +1382,7 @@ def _schema_contract(version: int):
 def migrate_database(path: str | Path) -> dict[str, object]:
     """Explicitly migrate an exact v1/v2 database after a verified backup."""
 
+    require_effects_allowed()
     source_path = _absolute_database_path(path, "STORAGE_MIGRATION")
     if source_path.is_symlink():
         raise StorageSchemaError("STORAGE_MIGRATION:SYMLINK_REFUSED")

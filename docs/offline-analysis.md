@@ -785,6 +785,7 @@ Storage uses the same admission guard at these boundaries:
 
 | Entry | Refusal or stop point | Preserved behavior |
 |---|---|---|
+| Explicit `migrate_database()` | Before path preflight, writable open, backup or schema changes | Ordinary migration and legacy backup preservation |
 | Writable `Store` constructor and writer/retention entries | Before arguments, paths, locks or SQL | Ordinary writes and existing summary reads |
 | `ReceiptStore` constructor and append | Before preflight or receipt processing | Existing receipt-chain verification |
 | Managed `EvidenceStorage` and segmented packet writers | Before construction or the guarded operation's arguments/state | Checkpoint reads and ordinary managed operation |
@@ -795,6 +796,9 @@ Selected, unavailable and missing mode state refuse public guarded entries with
 fails, so a subsequent Stage 0 selection cannot certify that earlier entry.
 `Store(create=False)` remains a writer. Its retention preview is fenced because
 it starts a transaction, even though the preview does not delete evidence.
+Direct `migrate_database()` calls check admission too. Even an already-current
+database needs that check: the migration entry opens its source for writing
+before it can determine that no schema change is needed.
 
 Managed operations include entering a working reservation, appending records,
 preparing/applying policy, writing a checkpoint, saving a case, starting workers,
@@ -805,7 +809,11 @@ before changing the catalog or calling its save path. Cached worker state and
 queued calls cannot bypass denial. Worker dispatch returns quietly on a denied
 cycle instead of continuing maintenance or treating denial as a retryable fault.
 
-The CI receipt requires constructor, retained-writer and managed-worker proofs.
+The CI receipt requires migration, constructor, retained-writer and managed-worker proofs.
+The migration control uses a disposable real SQLite database: denied calls leave
+its legacy bytes unchanged and create no backup; ordinary admission still migrates
+the schema and preserves the original rows in both source and backup. It does not
+substitute filesystem or SQLite behavior and does not touch owner data.
 Real in-memory SQLite controls show normal writes before a refused late
 selection, then no SQL attempts or row changes from denied writes. Catalog and
 inert-thread controls preserve reads while proving no save or thread-start
