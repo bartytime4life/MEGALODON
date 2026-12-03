@@ -64,6 +64,10 @@ fi
 "$python" -I -m pip --version
 "$python" -I -m pip install --no-index --find-links "$wheelhouse" --require-hashes \
   --only-binary=:all: --no-cache-dir "${locks[@]}"
+# The backend was hash-verified above; pip rejects build constraints when
+# isolation is disabled. Clear only this command's isolated-build setting.
+env -u PIP_BUILD_CONSTRAINT "$python" -I -m pip install -c constraints/ci.txt --no-index --no-cache-dir \
+  --no-build-isolation -e '.[test]'
 "$python" -I -m pip check
 "$python" -I -X "pycache_prefix=$work/compile-cache" -m compileall -q megalodon tests
 "$python" -I -B -m pytest -ra --basetemp "$work/pytest-temp" \
