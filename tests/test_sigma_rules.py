@@ -103,6 +103,8 @@ def rule_with(detection, category='dns', extra=''):
     (rule_with('  sel:\n    query: null\n  condition: sel'), 'VALUE_UNSUPPORTED', 'non-empty'),
     (rule_with("  sel:\n    query|contains: '..'\n  condition: sel"), 'VALUE_UNSUPPORTED', 'empty once'),
     (rule_with('  sel:\n    DestinationPort: 70000\n  condition: sel', 'network_connection'), 'VALUE_UNSUPPORTED', '70000'),
+    (rule_with("  sel:\n    DestinationPort: '\u00b2'\n  condition: sel", 'network_connection'), 'VALUE_UNSUPPORTED', '0 to 65535'),
+    (rule_with("  sel:\n    DestinationPort: '\u0663'\n  condition: sel", 'network_connection'), 'VALUE_UNSUPPORTED', '0 to 65535'),
     (rule_with('  sel:\n    DestinationIp|cidr: 10.0.0.1/8\n  condition: sel', 'network_connection'), 'VALUE_UNSUPPORTED', 'network'),
     (rule_with('  sel:\n    Protocol: icmp\n  condition: sel', 'network_connection'), 'VALUE_UNSUPPORTED', 'icmp'),
     (rule_with('  sel:\n    - query: a\n    - query: b\n  condition: sel'), 'SELECTION_UNSUPPORTED', 'list'),

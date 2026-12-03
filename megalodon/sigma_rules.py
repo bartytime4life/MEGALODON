@@ -43,6 +43,7 @@ TOP_LEVEL = {'title', 'id', 'related', 'name', 'taxonomy', 'status', 'descriptio
              'level', 'tags', 'scope'}
 _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,63}')
 _TOKEN = re.compile(r'\s*(\(|\)|[^\s()]+)')
+_PORT = re.compile(r'[0-9]{1,5}')
 
 
 class SigmaRefused(Exception):
@@ -148,7 +149,7 @@ def _values(field: str, modifier: str | None, value: object) -> list[object]:
                                f'value {_shown(item)} uses a wildcard or escape; use |contains, |startswith or '
                                '|endswith instead')
         if field == 'DestinationPort':
-            if not item.isdigit() or not 0 <= int(item) <= 65535:
+            if not _PORT.fullmatch(item) or not 0 <= int(item) <= 65535:
                 raise SigmaRefused('VALUE_UNSUPPORTED', f'port {_shown(item)} is not a number from 0 to 65535')
             result.append(int(item))
         elif field == 'DestinationIp':
