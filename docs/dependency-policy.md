@@ -55,6 +55,15 @@ Build isolation remains enabled for editable installation and the primary
 sdist/wheel build. The pre-existing offline installation of the resulting sdist
 continues to use its already provisioned environment.
 
+The separate Python 3.14 compatibility helper installs its test and build tools
+from the hash-verified profile before preparing the project. Its offline editable
+install deliberately uses that provisioned backend with `--no-build-isolation`.
+For that command only, `env -u PIP_BUILD_CONSTRAINT` removes the isolated-build
+setting that pip rejects in combination with `--no-build-isolation`. Ordinary
+constraints, `--no-index`, the pinned image, and the disconnected test container
+remain in force. An installation failure stops the helper before pytest; a runtime
+probe alone does not establish compatibility-test success.
+
 The workflow regression checks protect both variables, workflow scope, absolute
 paths, absence of narrower overrides, and all three jobs' prerequisite checks.
 Their mutation controls detect missing/relative/mis-scoped policy and an omitted
