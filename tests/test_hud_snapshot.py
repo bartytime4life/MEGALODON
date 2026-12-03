@@ -97,21 +97,100 @@ def test_snapshot_http_route_preserves_readonly_scope_and_refuses_queries(tmp_pa
 
 
 def test_local_summary_one_click_download_failure_and_overlap():
+    from megalodon.dashboard_assets import DASHBOARD_JS
     from megalodon.dashboard_snapshot import SNAPSHOT_LOCAL_JS, SNAPSHOT_VALIDATOR_JS
-    node=shutil.which('node')
-    if not node:pytest.skip('Node needed for browser behavior')
-    script=r'''
-const vm=require('node:vm'),assert=require('node:assert/strict');let input='';process.stdin.on('data',v=>input+=v);process.stdin.on('end',async()=>{
- const nodes=new Map(), clicks=[], revokes=[];let requests=0,release;
- const element=()=>({textContent:'',hidden:false,disabled:false,addEventListener(){},click(){clicks.push(this);}});
- const context={Date,TextEncoder,Blob,URL:{createObjectURL:()=> 'blob:local',revokeObjectURL:url=>revokes.push(url)},setTimeout:fn=>fn(),
- byId:id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);},document:{createElement:element},
- requestBoundedJSON:async(path,limit)=>{assert.equal(path,'/api/hud-snapshot');assert.equal(limit,16384);requests++;return new Promise(resolve=>release=resolve);}};
- vm.createContext(context);vm.runInContext(input,context);const run=s=>vm.runInContext(s,context);
- const value={schema:'megalodon-hud-snapshot-v1',generated_at:'2026-09-20T12:00:00Z',start:'2026-09-20T11:00:00Z',end:'2026-09-20T12:00:00Z',events:1,findings:0,reported_bytes:'100',lanes:[1,0,0],timeline:[1,0,0,0,0,0,0,0,0,0,0,0],protocols:[1,0,0,0,0,0,0,0],sources:[1,0],severities:[0,0,0,0],detectors:[0,0,0],limited:false,quality:'unknown'};
- const pending=run('downloadHudExport()');await run('downloadHudExport()');assert.equal(requests,1);assert.equal(nodes.get('hud-export-download').disabled,true);release(value);await pending;
- assert.equal(clicks[0].download,'megalodon-hud-summary.json');assert.deepEqual(revokes,['blob:local']);assert.equal(nodes.get('hud-export-download').disabled,false);
- context.requestBoundedJSON=async()=>{throw Error('PRIVATE error');};await run('downloadHudExport()');assert.match(nodes.get('hud-export-status').textContent,/unavailable/);assert.doesNotMatch(nodes.get('hud-export-status').textContent,/PRIVATE/);assert.equal(clicks.length,1);assert.equal(nodes.has('hud-export-preview'),false);
-}).catch(error=>{console.error(error);process.exitCode=1;});
-'''.replace("process.stdin.on('end',async()=>{", "process.stdin.on('end',()=>{(async()=>{").replace("}).catch(error=>{console.error(error);process.exitCode=1;});", "})().catch(error=>{console.error(error);process.exitCode=1;});});")
-    subprocess.run([node,'-e',script],input=SNAPSHOT_VALIDATOR_JS+SNAPSHOT_LOCAL_JS,text=True,check=True,timeout=10)
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node needed for browser behavior")
+    script = r'''
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+
+async function test() {
+  const nodes = new Map(), clicks = [], revokes = [];
+  let requests = 0, release;
+  const element = () => ({
+    textContent: '', hidden: false, disabled: false, addEventListener() {},
+    click() { clicks.push(this); }
+  });
+  function response(bytes, length = bytes.length) {
+    let done = false;
+    return {ok: true, headers: {get: () => String(length)}, body: {getReader: () => ({
+      async read() {
+        if (done) return {done: true};
+        done = true;
+        return {done: false, value: bytes};
+      },
+      async cancel() {}
+    })}};
+  }
+  const context = vm.createContext({
+    Date, TextEncoder, TextDecoder, Uint8Array, AbortController, Blob,
+    URL: {createObjectURL: () => 'blob:local', revokeObjectURL: url => revokes.push(url)},
+    setTimeout: fn => fn(), window: {setTimeout: () => 0, clearTimeout() {}},
+    byId(id) {
+      if (!nodes.has(id)) nodes.set(id, element());
+      return nodes.get(id);
+    },
+    document: {createElement: element},
+    async fetch(path, options) {
+      assert.equal(path, '/api/hud-snapshot');
+      assert.equal(options.mode, 'same-origin');
+      requests++;
+      return new Promise(resolve => { release = resolve; });
+    }
+  });
+  vm.runInContext(readFileSync(0, 'utf8'), context);
+  const download = () => vm.runInContext('downloadHudExport()', context);
+  const button = nodes.get('hud-export-download');
+  const status = context.byId('hud-export-status');
+  const text = JSON.stringify({
+    schema: 'megalodon-hud-snapshot-v1', generated_at: '2026-09-20T12:00:00Z',
+    start: '2026-09-20T11:00:00Z', end: '2026-09-20T12:00:00Z',
+    events: 1, findings: 0, reported_bytes: '100', lanes: [1, 0, 0],
+    timeline: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    protocols: [1, 0, 0, 0, 0, 0, 0, 0], sources: [1, 0], severities: [0, 0, 0, 0],
+    detectors: [0, 0, 0], limited: false, quality: 'unknown'
+  });
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(text);
+  const pending = download();
+  await download();
+  assert.equal(requests, 1);
+  assert.equal(button.disabled, true);
+  release(response(bytes));
+  await pending;
+  assert.equal(clicks[0].download, 'megalodon-hud-summary.json');
+  assert.deepEqual(revokes, ['blob:local']);
+  assert.equal(button.disabled, false);
+
+  const duplicate = encoder.encode('{"events":999,' + text.slice(1));
+  for (const invalid of [
+    response(duplicate),
+    response(new Uint8Array(16385), bytes.length),
+    response(bytes, bytes.length + 1),
+    response(Uint8Array.of(0xff))
+  ]) {
+    context.fetch = async () => invalid;
+    await download();
+    assert.match(status.textContent, /unavailable/);
+    assert.equal(clicks.length, 1);
+    assert.equal(button.disabled, false);
+  }
+
+  context.fetch = async () => { throw Error('PRIVATE error'); };
+  await download();
+  assert.match(status.textContent, /unavailable/);
+  assert.doesNotMatch(status.textContent, /PRIVATE/);
+  assert.equal(clicks.length, 1);
+  assert.equal(nodes.has('hud-export-preview'), false);
+}
+test().catch(error => { console.error(error); process.exitCode = 1; });
+'''
+    start = DASHBOARD_JS.index("async function requestBoundedJSON(")
+    bounded = DASHBOARD_JS[start:DASHBOARD_JS.index("\nasync function requestJSON(", start)]
+    subprocess.run(
+        [node, "-e", script], input=bounded + SNAPSHOT_VALIDATOR_JS + SNAPSHOT_LOCAL_JS,
+        text=True, check=True, timeout=10,
+    )
