@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import socket
+import struct
 import ssl
 import subprocess
 import sys
@@ -291,6 +292,48 @@ def test_old_vnc_that_chooses_no_password_itself_is_open():
         assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
 
 
+def libvirt(logins, status=0, serial=None, kind=1, size=None, program=0x20008086, extra=b""):
+    """libvirt's reply to the call that lists a port's logins (REMOTE_PROC_AUTH_LIST), given only to that call."""
+    def answer(connection):
+        call = connection.recv(64)
+        fields = struct.unpack(">7I", call) if len(call) == 28 else ()
+        if fields[:5] != (28, 0x20008086, 1, 66, 0) or fields[6] != 0:
+            return                                          # not that call: libvirt drops the connection
+        body = struct.pack(f">{1 + len(logins)}I", len(logins), *logins) + extra
+        connection.sendall(struct.pack(">7I", size or 28 + len(body), program, 1, 66, kind,
+                                       fields[5] if serial is None else serial, status) + body)
+    return answer
+
+
+@pytest.mark.parametrize("reply, expected", [
+    (libvirt([0]), "open"),                                  # REMOTE_AUTH_NONE
+    (libvirt([1]), "closed"),                                # SASL
+    (libvirt([2]), "closed"),                                # polkit
+    (libvirt([1, 0]), "open"),
+    (libvirt([7]), "no_answer"),                             # a login this check doesn't know
+    (libvirt([]), "no_answer"),
+    (libvirt([0], status=1), "no_answer"),                   # an error, not a list
+    (libvirt([0], serial=9), "no_answer"),                   # a reply to another call
+    (libvirt([0], kind=0), "no_answer"),
+    (libvirt([0], program=0x6B656570), "no_answer"),         # another program's message
+    (libvirt([0], size=40), "no_answer"),                    # says more than it sends
+    (libvirt([0], size=33), "no_answer"),
+    (libvirt([0], extra=b"\0\0\0\0"), "no_answer"),               # more than its list
+    (libvirt([0], size=1 << 20), "no_answer"),
+    (libvirt([0] * 21), "no_answer"),                        # longer than libvirt's list can be
+])
+def test_libvirt_says_which_login_its_port_takes(reply, expected):
+    with raw_service(reply) as port:
+        assert open_doors.ask_libvirt("127.0.0.1", port) == expected
+
+
+def test_libvirt_that_does_not_speak_its_protocol_is_no_answer():
+    with raw_service(redis(b"+PONG\r\n")) as port:
+        assert open_doors.ask_libvirt("127.0.0.1", port) == "no_answer"
+    with raw_service(lambda connection: None) as port:
+        assert open_doors.ask_libvirt("127.0.0.1", port) == "no_answer"
+
+
 HTTP_QUESTIONS = (open_doors.ask_jupyter, open_doors.ask_docker, open_doors.ask_debugger, open_doors.ask_ollama)
 HTTP_PATHS = ("/api/kernels", "/version", "/json/version", "/api/tags")
 
@@ -559,7 +602,7 @@ def test_libvirt_is_judged_from_its_settings(tmp_path, settings, rule):
     result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=questions,
                               found=[listener(16509, libvirtd)])
     assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
-    assert asked == [], "libvirt's binary protocol is never spoken"
+    assert [a[0] for a in asked] == ["libvirt"], "asked first; with no answer, its settings judge"
 
 
 @pytest.mark.parametrize("holder, rule", [
@@ -753,19 +796,21 @@ def test_an_open_door_on_a_link_local_address_is_found_live(tmp_path):
 def test_redis_in_protected_mode_answers_loopback_but_is_not_open_to_the_network(tmp_path):
     """Protected mode answers PING from loopback and refuses everyone else; the network's answer is what counts.
 
-    The stand-in is one listener on every address that answers by who asks, as Redis does. The check asks on any one
-    of this machine's own addresses (the first in its routing table, which a Docker bridge can be), so a stand-in that
-    refuses on the default route's address alone is not asked at all on a machine with more than one.
+    Two explicit listeners share a port and answer by who asks, as Redis does. Bind the network listener to the first
+    local IPv4 address, which is the address the check selects for a wildcard listener. It can be a Docker bridge
+    rather than the default route's address. Keep the loopback control without listening on every interface.
     """
-    if _network_address() is None:
+    network_host = next(iter(open_doors.local_addresses()[4]), None)
+    if network_host is None:
         pytest.skip("this machine has no network address")
 
     def protected_mode(connection):
         connection.recv(64)
         from_loopback = ipaddress.ip_address(connection.getpeername()[0]).is_loopback
         connection.sendall(b"+PONG\r\n" if from_loopback else b"-DENIED Redis is running in protected mode\r\n")
-    with raw_service(protected_mode, "0.0.0.0") as port:
+    with raw_service(protected_mode) as port, raw_service(protected_mode, network_host, port):
         assert open_doors.ask_redis("127.0.0.1", port) == "open", "asked on loopback, it would be reported open"
+        assert open_doors.ask_redis(network_host, port) == "closed", "the network path must answer with refusal"
         redis_server = process("/usr/bin/redis-server", "redis-server", uid=999)
         result = open_doors.check(allowed_file=tmp_path / "none.json", found=[listener(port, redis_server)])
         assert result["findings"] == [] and result["closed"] == [f"redis:{port}"]
@@ -808,6 +853,107 @@ def test_a_libvirt_tls_socket_held_by_systemd_is_judged_from_both_settings_files
                                   found=[listener(16514, *holders)])
         assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
         assert ("libvirt:16514" in result["closed"]) == (rule is None)
+
+
+@pytest.mark.parametrize("said, settings, rule, note", [
+    ("open", 'auth_tcp = "sasl"\n', "OPEN_CODE_RUNNER", "answered without a login"),   # its answer, not its file
+    ("closed", 'auth_tcp = "none"\n', None, None),
+    ("no_answer", 'auth_tcp = "none"\n', "OPEN_CODE_RUNNER", "its settings take connections with no login"),
+    ("no_answer", "", "REMOTE_CONTROL_UNVERIFIED", None),
+])
+def test_libvirt_is_asked_which_login_it_takes_before_its_settings_are_read(tmp_path, said, settings, rule, note):
+    (tmp_path / "var/snap/hv/common/etc/libvirt").mkdir(parents=True)
+    (tmp_path / "var/snap/hv/common/etc/libvirt/libvirtd.conf").write_text(settings)
+    libvirtd = process("/snap/hv/104/usr/sbin/libvirtd", "libvirtd", uid=0)
+    questions, asked = answers(libvirt=said)
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(16509, libvirtd)])
+    assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+    assert (result["closed"] == ["libvirt:16509"]) == (rule is None)
+    assert [(a[0], a[2]) for a in asked] == [("libvirt", 16509)] and result["asked"] == 1
+    if note:
+        assert result["findings"][0]["detail"].endswith(note)
+
+
+@pytest.mark.parametrize("port, settings, asked_ports", [
+    (16514, "", []),                                         # its TLS port: plain words would only break TLS there
+    (16600, 'tls_port = "16600"\n', []),                     # its TLS port, moved
+    (16514, 'tls_port = "16600"\n', [16514]),                # no longer its TLS port
+])
+def test_libvirt_is_not_asked_on_its_tls_port(tmp_path, port, settings, asked_ports):
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text(settings)
+    questions, asked = answers(libvirt="open")
+    open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=questions,
+                     found=[listener(port, process("/usr/sbin/libvirtd", "libvirtd", uid=0))])
+    assert [a[2] for a in asked] == asked_ports
+
+
+def test_libvirt_is_judged_from_its_settings_when_the_questions_are_spent(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_doors, "MAX_PROBES", 0)
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "none"\n')
+    questions, asked = answers(libvirt="closed")
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(16509, process("/usr/sbin/libvirtd", "libvirtd", uid=0))])
+    assert asked == [] and [f["rule_id"] for f in result["findings"]] == ["OPEN_CODE_RUNNER"]
+
+
+SNAP_LIBVIRTD = "/snap/openstack-hypervisor/104/usr/sbin/libvirtd"
+
+
+@pytest.mark.parametrize("program, args, expected", [
+    ("/usr/sbin/libvirtd", [], ("etc/libvirt/libvirtd.conf", True)),
+    (SNAP_LIBVIRTD, [SNAP_LIBVIRTD, "--pid", "/var/snap/openstack-hypervisor/104/libvirt.pid", "--listen"],
+     ("var/snap/openstack-hypervisor/common/etc/libvirt/libvirtd.conf", False)),
+    ("/snap/hv_2/9/usr/sbin/libvirtd", [], ("var/snap/hv_2/common/etc/libvirt/libvirtd.conf", False)),  # instance
+    ("/usr/sbin/libvirtd", ["libvirtd", "-f", "/srv/l.conf"], ("srv/l.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "-f/srv/l.conf"], ("srv/l.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--config", "/srv/l.conf", "--listen"], ("srv/l.conf", True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--config=/srv/l.conf"], ("srv/l.conf", True)),
+    (SNAP_LIBVIRTD, [SNAP_LIBVIRTD, "--config=/srv/l.conf"], ("srv/l.conf", False)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--config", "l.conf"], (None, True)),         # relative: not placed
+    ("/usr/sbin/libvirtd", ["libvirtd", "-f"], (None, True)),
+    ("/usr/sbin/libvirtd", ["libvirtd", "--", "-f", "/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),
+    ("/usr/sbin/libvirtd", ["-f", "/srv/l.conf"], ("etc/libvirt/libvirtd.conf", True)),  # the program's own name
+    ("/home/u/snap/x/usr/sbin/libvirtd", [], ("etc/libvirt/libvirtd.conf", True)),   # not the snaps folder
+])
+def test_a_libvirt_daemon_reads_the_settings_it_was_given_or_its_snaps_own(program, args, expected):
+    holder = process(program, "libvirtd", args, uid=0)
+    assert open_doors._libvirt_settings_file("libvirtd", holder) == expected
+
+
+@pytest.mark.parametrize("settings, rule", [
+    # A snap builds its own libvirt, some without SASL: then no auth_tcp means no login, so it can't be assumed.
+    ('listen_tls = 0\nlisten_tcp = 1\ntcp_port = "16509"\n', "REMOTE_CONTROL_UNVERIFIED"),
+    ('listen_tcp = 1\nauth_tcp = "none"\n', "OPEN_CODE_RUNNER"),
+    ('listen_tcp = 1\nauth_tcp = "sasl"\n', None),
+    (None, "REMOTE_CONTROL_UNVERIFIED"),
+])
+def test_a_snaps_libvirt_is_judged_from_its_snaps_settings(tmp_path, settings, rule):
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    # The system's file is not the snap's: its login must not hide the snap's.
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "sasl"\n')
+    if settings is not None:
+        (tmp_path / "var/snap/openstack-hypervisor/common/etc/libvirt").mkdir(parents=True)
+        (tmp_path / "var/snap/openstack-hypervisor/common/etc/libvirt/libvirtd.conf").write_text(settings)
+    holder = process(SNAP_LIBVIRTD, "libvirtd", [SNAP_LIBVIRTD, "--listen"], uid=0)
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=answers()[0],
+                              found=[listener(16509, holder)])
+    assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+    assert (result["closed"] == ["libvirt:16509"]) == (rule is None)
+
+
+def test_libvirt_given_a_settings_file_is_judged_from_it(tmp_path):
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "sasl"\n')
+    (tmp_path / "srv").mkdir()
+    (tmp_path / "srv/l.conf").write_text('auth_tcp = "none"\n')
+    holder = process("/usr/sbin/libvirtd", "libvirtd", ["libvirtd", "-f", "/srv/l.conf"], uid=0)
+    assert open_doors.libvirt_login(str(tmp_path), "libvirtd", 16509, holder) == "none"
+    assert open_doors.libvirt_login(str(tmp_path), "libvirtd", 16509) == "set", "the system's file, with no holder"
+    relative = process("/usr/sbin/libvirtd", "libvirtd", ["libvirtd", "-f", "srv/l.conf"], uid=0)
+    assert open_doors.libvirt_login(str(tmp_path), "libvirtd", 16509, relative) is None
 
 
 def test_a_docker_api_on_its_tls_port_with_its_owner_hidden_is_asked(tmp_path):

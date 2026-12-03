@@ -299,7 +299,8 @@ DOOR_FIXES = {
     'OPEN_MODEL_SERVER': ('Bind it to 127.0.0.1 (Ollama: OLLAMA_HOST=127.0.0.1)',
                           'sudo systemctl edit ollama   # Environment=OLLAMA_HOST=127.0.0.1'),
     'REMOTE_CONTROL_UNVERIFIED': ('Give the port a login: auth_tcp = "sasl" for TCP; for TLS, keep client certificates '
-                                  'checked (tls_no_verify_certificate = 0). Or turn the port off',
+                                  'checked (tls_no_verify_certificate = 0). Or turn the port off: listen_tcp = 0 '
+                                  '(a libvirt built without SASL, as some snaps are), or stop it',
                                   'sudo systemctl disable --now libvirtd-tcp.socket   # or libvirtd-tls.socket'),
 }
 
