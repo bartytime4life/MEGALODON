@@ -179,8 +179,8 @@ def verify_bundle(bundle):
 
 def dependency_lock(bundle):
     result = {}
-    for line in (bundle / 'constraints/test-linux-cp311.txt').read_text().splitlines():
-        line = line.strip()
+    for raw_line in (bundle / 'constraints/test-linux-cp311.txt').read_text().splitlines():
+        line = raw_line.strip()
         if not line or line.startswith('#'):
             continue
         match = re.fullmatch(r'([A-Za-z0-9_.-]+)==([^\s]+) --hash=sha256:[a-f0-9]{64}', line)
