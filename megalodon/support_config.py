@@ -433,6 +433,10 @@ class SupportConfiguration:
             return dict(schema=schema, state='unavailable', action_authority='none')
 
     def _refresh(self, name, compute, schema, generation):
+        try:
+            execution_boundary.require_effects_allowed()
+        except execution_boundary.Stage0Denied:
+            return
         value = None
         try:
             value = self._computed(compute, schema)
@@ -463,6 +467,7 @@ class SupportConfiguration:
             return dict(self._scanner_check)
 
     def snapshot(self, include_token=False):
+        execution_boundary.require_effects_allowed()
         backups = backup_evidence.snapshot(self.home)
         hardening = self._hardening_snapshot()
         persistence = self._persistence_snapshot()

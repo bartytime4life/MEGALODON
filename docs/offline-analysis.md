@@ -792,6 +792,17 @@ and in-memory callback controls prove these entry checks without contacting a
 model service or applying host settings. They do not cancel an already-admitted
 request or establish live model or collector acceptance.
 
+`SupportConfiguration.snapshot()` observes host state and can schedule background
+reviews, so it checks admission before accessing the retained manager. Its queued
+review worker checks admission again before reading state or calling the review
+callback, and returns quietly on denial. Denial leaves cached reviews untouched;
+it does not reclassify a cached success as a new observation. Ordinary snapshots
+still produce their projection and schedule pending reviews. Admitted review
+workers retain generation checks and mark ordinary observation failures as
+unavailable. The separate `scanner_check_status()` only copies held state and
+remains readable. Inert callbacks and thread objects cover these boundaries;
+already-admitted work and cleanup remain separate from this entry check.
+
 Storage uses the same admission guard at these boundaries:
 
 | Entry | Refusal or stop point | Preserved behavior |
@@ -888,7 +899,7 @@ regressions and retains their JUnit report with the in-memory status projection.
 of the binding/readiness/status/JUnit inputs, observed test-case totals and the
 required passing regression cases listed in its `required_cases` field. The set
 is defined in `tools/stage0_ci_receipt.py` and includes the kernel-confinement
-and storage, direct model-inventory and retained collector-configuration proofs. It
+and storage, direct model-inventory, retained configuration and support-review proofs. It
 requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
 reported failures cannot produce a success receipt. Each required case must have
 its exact JUnit module/class identity and exactly one passing result; a matching

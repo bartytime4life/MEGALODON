@@ -21,6 +21,11 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_support_snapshot_refuses_before_host_or_worker_preflight'),
+    ('tests.test_stage0_boundary', 'test_support_snapshot_admission_survives_preflight_failure'),
+    ('tests.test_stage0_boundary', 'test_support_snapshot_preserves_projection_and_refuses_queued_reviews'),
+    ('tests.test_stage0_boundary', 'test_queued_support_review_refuses_before_state_or_compute'),
+    ('tests.test_stage0_boundary', 'test_admitted_support_review_preserves_generation_and_failure_behavior'),
     ('tests.test_stage0_boundary', 'test_direct_model_inventory_refuses_before_connection_or_retry'),
     ('tests.test_stage0_boundary', 'test_direct_model_inventory_admission_prevents_late_selection'),
     ('tests.test_stage0_boundary', 'test_model_inventory_retry_rechecks_admission_after_wait'),

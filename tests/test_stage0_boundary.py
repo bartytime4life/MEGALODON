@@ -36,6 +36,137 @@ def assert_denied(call):
         call()
 
 
+def test_support_snapshot_refuses_before_host_or_worker_preflight(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    review = Mock(side_effect=RuntimeError("host review reached"))
+    thread = Mock(side_effect=RuntimeError("review thread constructed"))
+    monkeypatch.setattr(support_config.backup_evidence, "snapshot", review)
+    monkeypatch.setattr(support_config, "Thread", thread)
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(manager.snapshot)
+    review.assert_not_called()
+    thread.assert_not_called()
+
+
+def test_support_snapshot_admission_survives_preflight_failure(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    manager.home = object()
+    review = Mock(side_effect=RuntimeError("synthetic review failure"))
+    monkeypatch.setattr(support_config.backup_evidence, "snapshot", review)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match=r"^synthetic review failure$"):
+            manager.snapshot()
+        assert_denied(boundary.select_stage0)
+        assert_denied(manager.snapshot)
+    review.assert_called_once_with(manager.home)
+
+
+def test_support_snapshot_preserves_projection_and_refuses_queued_reviews(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    manager.home, manager._lock = object(), RLock()
+    manager._review_locks = {name: RLock() for name in ("persistence", "process", "tripwires")}
+    manager._reviews, manager._refreshing, manager._generations = {}, {}, {}
+    manager._hardening_snapshot = Mock(return_value={"state": "synthetic"})
+    manager._gateway_snapshot = Mock(return_value={"state": "synthetic"})
+    manager._review_persistence = Mock(return_value={"state": "synthetic"})
+    process, tripwires = Mock(), Mock()
+    monkeypatch.setattr(support_config.process_network, "review", process)
+    monkeypatch.setattr(support_config.host_tripwires, "review", tripwires)
+    backup = Mock(return_value={"state": "synthetic"})
+    monkeypatch.setattr(support_config.backup_evidence, "snapshot", backup)
+    monkeypatch.setattr(support_config, "load_directories", Mock(return_value={}))
+    monkeypatch.setattr(support_config, "interfaces", Mock(return_value=[]))
+    monkeypatch.setattr(support_config.recovery_readiness, "review", Mock(return_value={"state": "synthetic"}))
+    for name in ("capture", "background", "model_telemetry", "model_library", "startup_policy",
+                 "notifications", "suricata_rules", "host_security", "model_lifecycle", "model_test"):
+        component = Mock()
+        component.snapshot.return_value = {"state": "synthetic"}
+        setattr(manager, name, component)
+    manager._settings, manager._job = {"interface": "fixture0"}, {"state": "idle"}
+    manager._configured, manager._tools = {"nmap"}, {}
+    manager._geography_enabled = manager._model_keep_ready = False
+    manager._model_selection_state, manager.token = "unbound", "synthetic-token"
+    manager._scanner_check = {"state": "unavailable"}
+    thread = Mock()
+    factory = Mock(return_value=thread)
+    monkeypatch.setattr(support_config, "Thread", factory)
+    with no_effects(monkeypatch):
+        result = manager.snapshot(include_token=True)
+        assert result["schema"] == support_config.SCHEMA
+        assert result["settings"] == {"interface": "fixture0"}
+        assert result["configured_collectors"] == ["nmap"]
+        assert result["token"] == "synthetic-token"
+        assert result["backup_evidence"] == {"state": "synthetic"}
+        assert result["model"]["selection_state"] == "unbound"
+        for name in ("persistence", "process_network", "host_tripwires"):
+            assert result[name]["state"] == "pending"
+        assert factory.call_count == thread.start.call_count == 3
+        queued = [call.kwargs for call in factory.call_args_list]
+        assert {call["name"] for call in queued} == {
+            "megalodon-persistence-review", "megalodon-process-review", "megalodon-tripwires-review"}
+        cached = deepcopy((manager._reviews, manager._refreshing))
+        assert_denied(boundary.select_stage0)
+        assert_denied(manager.snapshot)
+        for call in queued:
+            assert call["target"](*call["args"]) is None
+        assert (manager._reviews, manager._refreshing) == cached
+        # This separate API only copies already-held state and stays readable.
+        scanner = manager.scanner_check_status()
+        scanner["state"] = "changed copy"
+        assert manager.scanner_check_status() == {"state": "unavailable"}
+    backup.assert_called_once_with(manager.home)
+    assert factory.call_count == thread.start.call_count == 3
+    manager._review_persistence.assert_not_called()
+    process.assert_not_called()
+    tripwires.assert_not_called()
+
+
+def test_queued_support_review_refuses_before_state_or_compute(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    compute = Mock(side_effect=RuntimeError("queued host review reached"))
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert manager._refresh(None, compute, None, None) is None
+    compute.assert_not_called()
+
+
+def test_admitted_support_review_preserves_generation_and_failure_behavior(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    manager._review_locks = {"review": RLock()}
+    manager._reviews, manager._refreshing, manager._generations = {}, {"review": True}, {"review": 7}
+    monkeypatch.setattr(support_config.time, "monotonic", lambda: 42.)
+    ready = Mock(return_value={"state": "ready", "source": "synthetic"})
+    stale = Mock(return_value={"state": "stale", "source": "synthetic"})
+    failed = Mock(side_effect=OSError("synthetic observation failure"))
+    with no_effects(monkeypatch):
+        manager._refresh("review", ready, "synthetic-review-v1", 7)
+        first = deepcopy(manager._reviews)
+        assert first == {"review": ({"state": "ready", "source": "synthetic"}, 42.)}
+        assert manager._refreshing == {"review": False}
+        manager._refreshing["review"] = True
+        manager._refresh("review", stale, "synthetic-review-v1", 6)
+        assert manager._reviews == first and manager._refreshing == {"review": False}
+        manager._refresh("review", failed, "synthetic-review-v1", 7)
+        assert manager._reviews["review"] == ({"schema": "synthetic-review-v1",
+                                               "state": "unavailable", "action_authority": "none"}, 42.)
+        assert_denied(boundary.select_stage0)
+        before = deepcopy((manager._reviews, manager._refreshing))
+        assert manager._refresh(None, ready, None, None) is None
+        assert (manager._reviews, manager._refreshing) == before
+    ready.assert_called_once_with()
+    stale.assert_called_once_with()
+    failed.assert_called_once_with()
+
+
 def test_direct_model_inventory_refuses_before_connection_or_retry(monkeypatch):
     factory = Mock(side_effect=RuntimeError("inventory connection reached"))
     sleep = Mock(side_effect=RuntimeError("inventory retry reached"))
