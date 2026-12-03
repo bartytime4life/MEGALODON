@@ -87,6 +87,15 @@ def test_a_watch_that_cannot_alert_stops_before_it_starts(argv, unusable_setting
     assert expected in err and "Traceback" not in err
 
 
+def test_ransomware_watch_that_cannot_alert_stops_before_it_starts(unusable_settings, tmp_path, capsys):
+    """`ransomware watch` has no --alert flag: it alerts whenever a settings file is given or present."""
+    settings, expected = unusable_settings
+    (tmp_path / "watched").mkdir()
+    assert code(["ransomware", "watch", "--dir", str(tmp_path / "watched"), "--config", str(settings)]) == 2
+    err = capsys.readouterr().err
+    assert expected in err and "Traceback" not in err
+
+
 def test_a_settings_file_that_does_not_parse_is_a_settings_error(broken_settings):
     with pytest.raises(ValidationError, match="not valid TOML"):
         load_settings(broken_settings)

@@ -3298,7 +3298,7 @@ def _ransomware(args: argparse.Namespace) -> int:
     import tempfile
 
     from . import ransomware_watch as watch
-    from .alerts import HostNotice, dispatcher_for
+    from .alerts import HostNotice
     from .validation import ValidationError
 
     if args.ransomware_command == "selftest":
@@ -3329,7 +3329,10 @@ def _ransomware(args: argparse.Namespace) -> int:
         saved = dict(folders=[str(item) for item in args.dir], min_files=10, window_seconds=60) if args.dir \
             else watch.load_folders(folders_file)
         if args.config or path.exists():
-            dispatcher = dispatcher_for(load_settings(path).alerts)
+            # No --alert flag here: alerts follow the settings file, read like every other command's.
+            dispatcher = _alert_dispatcher(args)
+            if dispatcher is _ALERTS_UNAVAILABLE:
+                return 2
         detector = watch.RansomwareDetector(min_files=args.min_files or saved["min_files"],
                                             window_seconds=args.window or saved["window_seconds"])
         roots = saved["folders"]
