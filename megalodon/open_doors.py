@@ -142,12 +142,31 @@ def _endpoint(address):
     return str(mapped)
 
 
+def group_doors(sockets, holders):
+    """[(port, endpoint, addresses, pids)]: listening sockets ({inode: (address, port)}) grouped into doors.
+
+    One port may hold separate doors: a guarded server on loopback and an open one on the network address, or a
+    guarded IPv4 server on 0.0.0.0 and an open IPv6-only one on [::]. So each endpoint ('loopback', 'any', or one
+    address) of each address family is its own door, with only the processes (`holders`: {inode: [pid]}) that hold
+    its sockets.
+    """
+    doors: dict[tuple, dict] = {}
+    for inode, (address, port) in sockets.items():
+        endpoint = _endpoint(address)
+        family = (getattr(address, 'ipv4_mapped', None) or address).version
+        item = doors.setdefault((port, endpoint, family), dict(addresses=set(), pids=set()))
+        item['addresses'].add(address)
+        item['pids'].update(holders.get(inode, ()))
+    ordered = sorted(doors.items(), key=lambda pair: (pair[0][0], pair[0][2], str(pair[0][1])))
+    return [(port, endpoint, sorted(item['addresses'], key=lambda a: (a.version, int(a))), sorted(item['pids']))
+            for (port, endpoint, _family), item in ordered]
+
+
 def listeners(root='/'):
     """This network namespace's TCP listeners: [{port, endpoint, addresses, scope, processes}], and gaps.
 
-    One port may hold separate doors: a guarded server on loopback and an open one on the network address. Each
-    endpoint ('loopback', 'any', or one address) is its own listener, with only the processes that hold its sockets.
-    `scope` is 'loopback' when only this machine can connect, else 'network'.
+    Each door of a port (group_doors) is its own listener. `scope` is 'loopback' when only this machine can connect,
+    else 'network'.
     """
     from .listener_watch import _listening
     from .process_network import _loopback
@@ -181,18 +200,9 @@ def listeners(root='/'):
                     "listener's program")
     if links > MAX_FD_LINKS:
         gaps.append('too many open files to map every listener to its program')
-    doors: dict[tuple, dict] = {}
-    for inode, (address, port) in tcp.items():
-        endpoint = _endpoint(address)
-        item = doors.setdefault((port, endpoint), dict(port=port, endpoint=endpoint, addresses=set(), pids=set()))
-        item['addresses'].add(address)
-        item['pids'].update(holders.get(inode, ()))
     out = []
-    for (port, endpoint), item in sorted(doors.items(), key=lambda pair: (pair[0][0], str(pair[0][1]))):
-        processes = []
-        for pid in sorted(item['pids'])[:8]:
-            processes.append(_process(proc / str(pid)))
-        addresses = sorted(item['addresses'], key=lambda a: (a.version, int(a)))
+    for port, endpoint, addresses, pids in group_doors(tcp, holders):
+        processes = [_process(proc / str(pid)) for pid in pids[:8]]
         scope = 'loopback' if all(_loopback(a) for a in addresses) else 'network'
         out.append(dict(port=port, endpoint=endpoint, addresses=addresses, scope=scope, processes=processes))
     return out, gaps
@@ -310,14 +320,27 @@ def _get(host, port, path, tls=False):
 
     With `tls`, over TLS with no client certificate and no check of the server's: only whether it lets a stranger in
     is asked. A server that refuses the handshake for want of a client certificate answers 'certificate required'.
+
+    TLS 1.2 is tried first. There, a server's demand for a client certificate is part of the handshake, so its refusal
+    always arrives as one. In TLS 1.3 it comes after the handshake, and on a busy machine it can arrive as a reset
+    connection instead, which says nothing. TLS 1.3 is used only for a server that refuses 1.2.
     """
-    if tls:
+    if not tls:
+        return _get_once(http.client.HTTPConnection(host, port, timeout=TIMEOUT), host, port, path, False)
+    for newest in (ssl.TLSVersion.TLSv1_2, None):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        connection = http.client.HTTPSConnection(host, port, timeout=TIMEOUT, context=context)
-    else:
-        connection = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
+        if newest is not None:
+            context.maximum_version = newest
+        answer = _get_once(http.client.HTTPSConnection(host, port, timeout=TIMEOUT, context=context), host, port,
+                           path, True)
+        if answer != 'protocol refused':
+            return answer
+    return None
+
+
+def _get_once(connection, host, port, path, tls):
     try:
         connection.request('GET', path, headers={'Host': f'{"[" + host + "]" if ":" in host else host}:{port}',
                                                  'User-Agent': 'megalodon-doors', 'Accept': 'application/json',
@@ -326,6 +349,8 @@ def _get(host, port, path, tls=False):
         body = response.read(MAX_ANSWER_BYTES)
     except ssl.SSLError as exc:
         reason = str(getattr(exc, 'reason', '') or '')
+        if tls and ('PROTOCOL_VERSION' in reason or 'UNSUPPORTED_PROTOCOL' in reason):
+            return 'protocol refused'
         return 'certificate required' if tls and ('CERTIFICATE' in reason or 'HANDSHAKE' in reason) else None
     except (OSError, http.client.HTTPException, ValueError):
         return None
@@ -596,6 +621,7 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
     local = local_addresses()
     findings, kept_open, closed, asked = [], [], [], 0
     unasked_from_network = set()
+    made = {}
     for index, listener in enumerate(found):
         candidates = recognise(listener)
         root_run = any(p['uid'] == 0 for p in listener['processes'])
@@ -634,10 +660,25 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
                 rule = 'ROOT_CODE_RUNNER_LOCAL' if listener['scope'] == 'loopback' else SERVICES[service]['rule']
                 note = ', and answered without a login'
             item = _finding(rule, listener, service, account, program, note)
+            same = (item['subject'], rule, service)
+            if same in made:
+                # The same door on both address families (a program on 0.0.0.0 and [::]): one finding, both addresses.
+                place, earlier = made[same]
+                both = dict(earlier, addresses=earlier['addresses'] + [a for a in listener['addresses']
+                                                                       if a not in earlier['addresses']])
+                item = _finding(rule, both, service, account, program, note)
+                if key in permitted:
+                    kept_open[place] = dict(key=key, rule_id=item['rule_id'], detail=item['detail'])
+                else:
+                    findings[place] = item
+                made[same] = place, both
+                break
             if key in permitted:
                 kept_open.append(dict(key=key, rule_id=item['rule_id'], detail=item['detail']))
+                made[same] = len(kept_open) - 1, listener
             else:
                 findings.append(item)
+                made[same] = len(findings) - 1, listener
             break
         if asked >= MAX_PROBES and index < len(found) - 1:
             gaps.append(f'only the first {MAX_PROBES} services were asked')

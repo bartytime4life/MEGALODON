@@ -38,8 +38,10 @@ address, so a door there is a way out of a container.
 ## How it asks
 
 One port can hold separate doors, for example a guarded server on loopback and an open one on the network
-address. So each endpoint of a port is its own listener: every address, loopback, or one particular address.
-Each endpoint keeps only the programs that hold its sockets, and is asked on its own address. A finding for a
+address, or a guarded IPv4 server on `0.0.0.0` and an open IPv6-only one on `[::]`. So each endpoint of a port,
+in each address family, is its own listener: every address, loopback, or one particular address. Each keeps only
+the programs that hold its sockets, and is asked on its own address. One program open on both `0.0.0.0` and
+`[::]` is still one finding, with both addresses. A finding for a
 door on one particular address is named `listener:tcp:ADDRESS:PORT`; otherwise it is `listener:tcp:PORT`.
 
 Each listener in this machine's network namespace is recognised by:
@@ -63,7 +65,7 @@ connection, from where the network would reach it:
 | Service | The question | Open when |
 |---|---|---|
 | Jupyter | `GET <base_url>api/kernels` | it returns its list of kernels |
-| Docker Engine API | `GET /version`. A daemon on TLS answers plain HTTP with 400, so it is asked again over TLS, with no client certificate. | it returns its API version. TLS alone is not a login (`--tls`); a daemon that demands a client certificate (`--tlsverify`) is closed. |
+| Docker Engine API | `GET /version`. A daemon on TLS answers plain HTTP with 400, so it is asked again over TLS, with no client certificate. TLS 1.2 is tried first: there a demand for a client certificate is part of the handshake, so it can't be lost on a busy machine. | it returns its API version. TLS alone is not a login (`--tls`); a daemon that demands a client certificate (`--tlsverify`) is closed. |
 | Node.js or Chrome debugger | `GET /json/version` | it returns its debugger version |
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Redis, Valkey | `PING` | it answers `+PONG` |

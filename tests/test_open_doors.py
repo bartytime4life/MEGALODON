@@ -121,7 +121,7 @@ def test_a_docker_api_that_gives_its_version_is_open():
         assert open_doors.ask_docker("127.0.0.1", port) == "no_answer", "a 400 from a server that is not TLS is no login"
 
 
-def go_like_tls_docker(tmp_path, client_certificate):
+def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False):
     """A stand-in Docker daemon on TLS, answering plain HTTP with 400 as Go's server does. With `client_certificate`
     it demands one (`--tlsverify`); without, anyone gets in (`--tls`). Its key is made now and thrown away."""
     if not shutil.which("openssl"):
@@ -132,6 +132,8 @@ def go_like_tls_docker(tmp_path, client_certificate):
                    check=True, capture_output=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
+    if only_tls13:
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
     if client_certificate:
         context.verify_mode = ssl.CERT_REQUIRED
         context.load_verify_locations(cert)
@@ -162,7 +164,26 @@ def test_a_docker_api_on_tls_without_client_certificates_is_open(tmp_path):
 
 def test_a_docker_api_that_demands_a_client_certificate_is_closed(tmp_path):
     with go_like_tls_docker(tmp_path, client_certificate=True) as port:
+        assert [open_doors.ask_docker("127.0.0.1", port) for _ in range(20)] == ["closed"] * 20
+
+
+def test_tls_is_asked_on_1_2_first_where_a_certificate_demand_is_part_of_the_handshake(tmp_path, monkeypatch):
+    """In TLS 1.3 the demand comes after the handshake, and a busy machine can turn the refusal into a reset."""
+    newest = []
+    real = open_doors._get_once
+
+    def recording(connection, *args):
+        if isinstance(connection, open_doors.http.client.HTTPSConnection):
+            newest.append(connection._context.maximum_version)
+        return real(connection, *args)
+    monkeypatch.setattr(open_doors, "_get_once", recording)
+    with go_like_tls_docker(tmp_path, client_certificate=True) as port:
         assert open_doors.ask_docker("127.0.0.1", port) == "closed"
+    assert newest == [ssl.TLSVersion.TLSv1_2]
+    newest.clear()
+    with go_like_tls_docker(tmp_path, client_certificate=False, only_tls13=True) as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "open", "a server that refuses 1.2 is asked on 1.3"
+    assert newest == [ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.MAXIMUM_SUPPORTED]
 
 
 def test_a_debugger_that_gives_its_version_is_open():
@@ -417,6 +438,53 @@ def test_libvirt_is_judged_by_the_transport_of_its_port(tmp_path, port, settings
                               found=[listener(port, libvirtd)])
     assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
     assert (f"libvirt:{port}" in result["closed"]) == (rule is None)
+
+
+def test_each_address_family_of_a_port_is_its_own_door():
+    ip = ipaddress.ip_address
+    sockets = {1: (ip("0.0.0.0"), 8888), 2: (ip("::"), 8888), 3: (ip("127.0.0.1"), 8888), 4: (ip("::1"), 8888),
+               5: (ip("::ffff:127.0.0.1"), 8888), 6: (ip("192.168.86.22"), 8888)}
+    holders = {1: [100], 2: [200], 3: [300], 4: [400], 5: [300]}
+    doors = {(endpoint, tuple(map(str, addresses)), tuple(pids))
+             for _, endpoint, addresses, pids in open_doors.group_doors(sockets, holders)}
+    assert doors == {
+        ("any", ("0.0.0.0",), (100,)),                                 # an IPv4 server on every address
+        ("any", ("::",), (200,)),                                      # a separate IPv6-only one
+        ("loopback", ("127.0.0.1", str(ip("::ffff:127.0.0.1"))), (300,)),  # IPv4 loopback, also as mapped
+        ("loopback", ("::1",), (400,)),
+        ("192.168.86.22", ("192.168.86.22",), ()),
+    }
+
+
+def test_a_guarded_ipv4_server_does_not_hide_an_open_ipv6_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_doors, "local_addresses", lambda: {4: ["192.168.86.22"], 6: ["2001:db8::22"]})
+    asked = []
+
+    def jupyter(host, port, base):
+        asked.append(host)
+        return "open" if ":" in host else "closed"
+    found = [listener(8888, process(args=["jupyter-lab"], pid=100), addresses=("0.0.0.0",)),
+             listener(8888, process(args=["jupyter-lab"], pid=200), addresses=("::",))]
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=jupyter), found=found)
+    assert asked == ["192.168.86.22", "2001:db8::22"], "each family is asked on its own address"
+    [finding] = result["findings"]
+    assert finding["evidence"]["addresses"] == ["[::]:8888"] and "jupyter:8888" in result["closed"]
+
+
+def test_one_program_open_on_both_families_is_one_finding(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_doors, "local_addresses", lambda: {4: ["192.168.86.22"], 6: ["2001:db8::22"]})
+    lab = process(args=["jupyter-lab"], pid=100)
+    questions, asked = answers(jupyter="open")
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions,
+                              found=[listener(8888, lab, addresses=("0.0.0.0",)), listener(8888, lab, addresses=("::",))])
+    assert len(asked) == 2
+    [finding] = result["findings"]
+    assert finding["evidence"]["addresses"] == ["0.0.0.0:8888", "[::]:8888"] and "[::]:8888" in finding["detail"]
+    allow = tmp_path / "doors.json"
+    open_doors.allow("jupyter:8888", allow)
+    kept = open_doors.check(allowed_file=allow, questions=answers(jupyter="open")[0],
+                            found=[listener(8888, lab, addresses=("0.0.0.0",)), listener(8888, lab, addresses=("::",))])
+    assert kept["findings"] == [] and len(kept["allowed"]) == 1 and "[::]:8888" in kept["allowed"][0]["detail"]
 
 
 def test_a_port_is_one_door_per_endpoint():
