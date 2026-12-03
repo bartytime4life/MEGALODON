@@ -94,6 +94,8 @@ def rule_with(detection, category='dns', extra=''):
 
 @pytest.mark.parametrize('raw, code, fragment', [
     (rule_with('  sel:\n    Image: a\n  condition: sel', 'process_creation'), 'LOGSOURCE_UNSUPPORTED', 'process_creation'),
+    (rule_with('  sel:\n    query: a\n  condition: sel', '[dns]'), 'LOGSOURCE_UNSUPPORTED', 'category'),
+    (rule_with('  sel:\n    query: a\n  condition: sel', '{dns: 1}'), 'LOGSOURCE_UNSUPPORTED', 'category'),
     (rule_with('  sel:\n    Image: a\n  condition: sel'), 'FIELD_UNSUPPORTED', 'Image'),
     (rule_with('  sel:\n    query|re: a\n  condition: sel'), 'MODIFIER_UNSUPPORTED', 're'),
     (rule_with('  sel:\n    query|contains|all: [a, b]\n  condition: sel'), 'MODIFIER_UNSUPPORTED', 'contains|all'),
@@ -192,3 +194,25 @@ def test_cli_refuses_symlinked_or_unsupported_inputs(tmp_path, capsys):
     assert run(['sigma', 'match', '--rule', str(good), '--events', str(tmp_path)]) == 2
     assert run(['sigma', 'match', '--rule', str(link), '--events', '-']) == 2
     assert 'SOURCE_UNSUPPORTED' in capsys.readouterr().err
+
+
+def test_ipv4_mapped_addresses_match_in_both_forms():
+    exact = compile_rule(rule_with("  sel:\n    DestinationIp: '::ffff:198.51.100.7'\n  condition: sel", 'network_connection'))
+    assert exact['selections']['sel'][0]['values'] == ['198.51.100.7']
+    assert matches(exact, event('::ffff:198.51.100.7')) and matches(exact, event('198.51.100.7'))
+    mapped_range = compile_rule(rule_with("  sel:\n    DestinationIp|cidr: '::ffff:198.51.100.0/120'\n  condition: sel",
+                                          'network_connection'))
+    assert mapped_range['selections']['sel'][0]['values'] == ['198.51.100.0/24']
+    assert matches(mapped_range, event('::ffff:198.51.100.9')) and matches(mapped_range, event('198.51.100.9'))
+    every_ipv6 = compile_rule(rule_with("  sel:\n    DestinationIp|cidr: '::/0'\n  condition: sel", 'network_connection'))
+    assert matches(every_ipv6, event('::ffff:198.51.100.9')) and not matches(every_ipv6, event('198.51.100.9'))
+
+
+def test_cli_check_reports_a_malformed_category_without_aborting_the_batch(tmp_path, capsys):
+    odd, good = tmp_path/'odd.yml', tmp_path/'good.yml'
+    odd.write_bytes(rule_with('  sel:\n    query: a\n  condition: sel', '[dns]'))
+    good.write_bytes(DNS_RULE)
+    assert run(['sigma', 'check', str(odd), str(good)]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert [r['status'] for r in report['rules']] == ['refused', 'supported']
+    assert report['rules'][0]['code'] == 'LOGSOURCE_UNSUPPORTED'

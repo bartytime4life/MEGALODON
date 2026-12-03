@@ -119,6 +119,15 @@ def _text(rule: dict[str, Any], key: str, limit: int, *, required: bool = False)
     return value.strip()
 
 
+def _ipv4_form(value):
+    """An IPv4-mapped IPv6 address, or mapped network of prefix 96 or more, as IPv4; anything else unchanged."""
+    if isinstance(value, ipaddress.IPv6Address):
+        return value.ipv4_mapped or value
+    if isinstance(value, ipaddress.IPv6Network) and value.prefixlen >= 96 and value.network_address.ipv4_mapped:
+        return ipaddress.IPv4Network((value.network_address.ipv4_mapped, value.prefixlen - 96))
+    return value
+
+
 def _values(field: str, modifier: str | None, value: object) -> list[object]:
     values = value if type(value) is list else [value]
     if not values or len(values) > MAX_VALUES:
@@ -144,8 +153,8 @@ def _values(field: str, modifier: str | None, value: object) -> list[object]:
             result.append(int(item))
         elif field == 'DestinationIp':
             try:
-                result.append(str(ipaddress.ip_network(item, strict=True)) if modifier == 'cidr'
-                              else str(ipaddress.ip_address(item)))
+                result.append(str(_ipv4_form(ipaddress.ip_network(item, strict=True))) if modifier == 'cidr'
+                              else str(_ipv4_form(ipaddress.ip_address(item))))
             except ValueError:
                 raise SigmaRefused('VALUE_UNSUPPORTED',
                                    f'{_shown(item)} is not an IP address' + (' network' if modifier else '')) from None
@@ -280,7 +289,7 @@ def compile_rule(raw: bytes) -> dict[str, Any]:
     if type(logsource) is not dict or not set(logsource) <= {'category', 'product', 'service', 'definition'}:
         raise SigmaRefused('LOGSOURCE_UNSUPPORTED', 'logsource must name a category')
     category = logsource.get('category')
-    if category not in FIELDS:
+    if type(category) is not str or category not in FIELDS:
         raise SigmaRefused('LOGSOURCE_UNSUPPORTED',
                            f'category {_shown(category)} is not supported (supported: {", ".join(FIELDS)})')
     detection = rule.get('detection')
@@ -311,11 +320,12 @@ def _part_matches(part: dict[str, Any], event: PacketEvent) -> bool:
             address = ipaddress.ip_address(observed)
         except ValueError:
             return False
-        mapped = getattr(address, 'ipv4_mapped', None)
-        address = mapped or address
+        # Rule operands are stored in IPv4 form when mapped; compare the event both as observed and in that
+        # form, so a mapped peer matches its IPv4 value and an IPv6 range such as ::/0 still contains it.
+        candidates = {address, _ipv4_form(address)}
         if modifier == 'cidr':
-            return any(address in ipaddress.ip_network(value) for value in values)
-        return any(address == ipaddress.ip_address(value) for value in values)
+            return any(candidate in ipaddress.ip_network(value) for value in values for candidate in candidates)
+        return any(candidate == ipaddress.ip_address(value) for value in values for candidate in candidates)
     if part['field'] == 'DestinationPort':
         return observed in values
     observed = str(observed).lower().rstrip('.')

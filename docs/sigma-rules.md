@@ -33,7 +33,7 @@ query name and DNS rules match nothing.
 | Category (`logsource.category`) | Sigma field | Matched against | Modifiers |
 | --- | --- | --- | --- |
 | `dns` | `query` | DNS query name, case-insensitive, trailing dot ignored | none (equals), `contains`, `startswith`, `endswith` |
-| `network_connection` | `DestinationIp` | Destination address; an IPv4-mapped IPv6 peer is its IPv4 address | none (equals), `cidr` |
+| `network_connection` | `DestinationIp` | Destination address. An IPv4-mapped IPv6 address or mapped range (prefix 96 or longer) in a rule is read as IPv4, and a peer is compared both as observed and in IPv4 form, so `::/0` still contains a mapped peer | none (equals), `cidr` |
 | `network_connection` | `DestinationPort` | Destination port | none |
 | `network_connection` | `Protocol` | `tcp` or `udp`, case-insensitive | none |
 
