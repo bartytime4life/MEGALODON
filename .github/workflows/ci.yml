@@ -498,7 +498,7 @@ jobs:
             cd "${sdist_roots[0]}"
             "$RUNNER_TEMP/sdist-venv/bin/python" -I tools/build_input_inventory.py --check
           )
-          "$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip install --no-index --no-deps --no-build-isolation --no-cache-dir "${sdists[0]}"
+          env -u PIP_BUILD_CONSTRAINT "$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip install --no-index --no-deps --no-build-isolation --no-cache-dir "${sdists[0]}"
           "$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip check
           (
             cd "${sdist_roots[0]}"
