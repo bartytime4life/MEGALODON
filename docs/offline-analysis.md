@@ -808,8 +808,8 @@ Storage uses the same admission guard at these boundaries:
 | Entry | Refusal or stop point | Preserved behavior |
 |---|---|---|
 | Explicit `migrate_database()` | Before path preflight, writable open, backup or schema changes | Ordinary migration and legacy backup preservation |
-| Writable `Store` constructor and writer/retention entries | Before arguments, paths, locks or SQL | Ordinary writes and existing summary reads |
-| `ReceiptStore` constructor and append | Before preflight or receipt processing | Existing receipt-chain verification |
+| Writable `Store` constructor, writer/retention entries and close | Before arguments, paths, locks or SQL | Ordinary writes/close and existing summary reads |
+| `ReceiptStore` constructor, append and close | Before preflight or receipt processing | Ordinary close and existing receipt-chain verification |
 | Managed `EvidenceStorage` and segmented packet writers | Before construction or the guarded operation's arguments/state | Checkpoint reads and ordinary managed operation |
 | Maintenance and compaction workers | Before the next cycle; maintenance rechecks after its wait | Normal stop signals and bounded work in admitted mode |
 
@@ -825,13 +825,28 @@ before it can determine that no schema change is needed.
 Managed operations include entering a working reservation, appending records,
 preparing/applying policy, writing a checkpoint, saving a case, starting workers,
 compacting a batch and acquiring a packet writer. Segmented writers guard their
-constructor and ingestion start, rotation, single/batch recording and finish.
+constructor and ingestion start, rotation, single/batch recording, finish and close.
 `checkpoint(key)` still reads a copy; `checkpoint(key, value)` checks admission
 before changing the catalog or calling its save path. Cached worker state and
 queued calls cannot bypass denial. Worker dispatch returns quietly on a denied
 cycle instead of continuing maintenance or treating denial as a retryable fault.
 
-The CI receipt requires migration, constructor, retained-writer and managed-worker proofs.
+Closing writable storage is effectful too: SQLite may checkpoint or remove WAL
+files, and managed shutdown seals segments and saves catalog state. `Store`,
+`ReceiptStore`, `EvidenceStorage` and `SegmentedPacketWriter` therefore check
+admission before close accesses locks, stop signals, connections or metadata.
+This also applies to a retained or already-closed object. Ordinary close remains
+idempotent; the read-only `DashboardStore.close()` keeps its cleanup behavior.
+Denial preserves the held resources and bytes rather than claiming finalization.
+It does not undo earlier admitted effects or certify process-exit cleanup as
+zero-effect operation. Select Stage 0 in a fresh process before any admission.
+
+The CI receipt requires migration, constructor, retained-writer, close and managed-worker proofs.
+Close controls use disposable SQLite and managed-catalog fixtures. A refused
+late selection leaves mode unavailable; subsequent close must refuse without
+changing database/WAL/catalog bytes, lease state or stop signals. Normal close
+still releases the connection and records the appropriate segment state. No
+owner database, model or native analyzer is used by these controls.
 The migration control uses a disposable real SQLite database: denied calls leave
 its legacy bytes unchanged and create no backup; ordinary admission still migrates
 the schema and preserves the original rows in both source and backup. It does not

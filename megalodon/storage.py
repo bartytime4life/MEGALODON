@@ -1931,6 +1931,8 @@ class Store:
             raise StorageSchemaError("STORAGE_SCHEMA:MIGRATION_FAILED") from exc
 
     def close(self) -> None:
+        # Closing a writable SQLite connection can checkpoint or remove WALs.
+        require_effects_allowed()
         with self._lock:
             if self._closed:
                 return
