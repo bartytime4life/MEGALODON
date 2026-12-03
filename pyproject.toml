@@ -8,8 +8,10 @@ dynamic = ["version"]
 description = "A local-first, observe-only-by-default Linux network defense MVP"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+# Apache-licensed project source plus separately licensed reference data; no source relicensing.
+license = "Apache-2.0 AND MPL-2.0 AND CC0-1.0"
+license-files = ["LICENSE", "megalodon/reference/psl-v1/LICENSE-MPL-2.0.txt",
+                 "megalodon/reference/psl-v1/NOTICE.txt", "LICENSES/CC0-1.0.txt"]
 dependencies = []
 
 [project.optional-dependencies]
@@ -296,6 +298,9 @@ version = {attr = "megalodon.__version__"}
 [tool.setuptools.package-data]
 "megalodon.assets" = ["*.svg", "file-inspection-runtime.json", "yara-runtime.json", "address-map/*.mjs", "address-map/*.css", "address-map/*.gz", "address-map/*.json", "address-map/*.txt"]
 "megalodon.reference" = [
+  "psl-v1/*.dat",
+  "psl-v1/*.json",
+  "psl-v1/*.txt",
   "iana-v1/*.json",
   "iana-v1/*.jsonl",
   "corpus-v1/*.json",

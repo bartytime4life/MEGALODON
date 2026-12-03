@@ -127,7 +127,7 @@ def test_generator_emits_canonical_bound_packet_and_privacy_minimized_receipt(tm
     assert sbom["bomFormat"] == "CycloneDX"
     assert sbom["specVersion"] == "1.7"
     assert sbom["metadata"]["component"]["purl"] == "pkg:pypi/megalodon-defense@0.1.0"
-    assert sbom["metadata"]["component"]["licenses"] == [{"license": {"id": "Apache-2.0"}}]
+    assert sbom["metadata"]["component"]["licenses"] == [{"expression": tool.DISTRIBUTION_LICENSE}]
     assert [row["name"] for row in sbom["components"]] == [wheel.name, sdist.name]
 
     provenance = json.loads((output / "provenance.intoto.json").read_text())
@@ -437,9 +437,19 @@ def test_canonical_sbom_profile_matches_current_package_metadata():
     namespace = {}
     exec((ROOT / "megalodon/__init__.py").read_text(), namespace)
     assert project["name"] == tool.PACKAGE_NAME
-    assert project["license"] == "Apache-2.0"
+    assert project["license"] == tool.DISTRIBUTION_LICENSE
     assert project["dependencies"] == []
     assert namespace["__version__"] == VERSION
+
+
+def test_unrecognized_license_profiles_are_refused(tmp_path):
+    output, *_ = generate(tmp_path)
+    packet = json.loads((output / 'packet.json').read_text())
+    for value in ('MIT', 'Apache-2.0 OR MPL-2.0', None, [], {}):
+        changed = deepcopy(packet)
+        changed['package']['license_expression'] = value
+        with pytest.raises(tool.PacketError, match='PACKET_INVALID'):
+            tool._validate_packet_header(changed)
 
 
 @pytest.mark.parametrize("value", ["\u0662\u0660\u0660\u0660-01-01T00:00:00Z", "2026-09-2\u0661T00:00:00Z"],
