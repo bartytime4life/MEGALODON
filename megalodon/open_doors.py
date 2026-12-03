@@ -93,7 +93,7 @@ SERVICES = {
                 names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server'),
                 runner=False),
     'ollama': dict(rule='OPEN_MODEL_SERVER', ports=(11434,), names=('ollama',), runner=False),
-    'libvirt': dict(rule='REMOTE_CONTROL_UNVERIFIED', ports=(16509,), names=('libvirtd', 'virtproxyd'),
+    'libvirt': dict(rule='REMOTE_CONTROL_UNVERIFIED', ports=(16509, 16514), names=('libvirtd', 'virtproxyd'),
                     runner=False),
 }
 LIBVIRT_SETTINGS = dict(libvirtd='etc/libvirt/libvirtd.conf', virtproxyd='etc/libvirt/virtproxyd.conf')

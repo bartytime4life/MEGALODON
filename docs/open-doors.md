@@ -53,7 +53,7 @@ Each listener in this machine's network namespace is recognised by:
   `jupyter-server` among its first arguments, or a debugger flag
   (`--inspect`, `--remote-debugging-port`);
 * failing those, its port: 8888-8899, 2375, 9222, 9229, 6379, 5900-5910,
-  11434 or 16509.
+  11434, 16509 or 16514.
 
 Then the check asks one harmless question over this machine's own
 connection, from where the network would reach it:

@@ -782,6 +782,25 @@ def test_libvirt_is_judged_by_the_transport_of_its_port(tmp_path, port, settings
     assert (f"libvirt:{port}" in result["closed"]) == (rule is None)
 
 
+@pytest.mark.parametrize("settings, rule", [
+    ('tls_no_verify_certificate = 1\nauth_tls = "none"\n', "OPEN_CODE_RUNNER"),   # no certificate check, no login
+    ('', None),                                                                   # a client certificate is checked
+])
+def test_a_libvirt_tls_socket_held_by_systemd_is_judged_from_both_settings_files(tmp_path, settings, rule):
+    """Before the daemon starts, systemd holds its TLS socket: only the port says it is libvirt's."""
+    systemd = process("/usr/lib/systemd/systemd", "systemd", uid=0, pid=1)
+    assert open_doors.recognise(listener(16514, systemd)) == [("libvirt", "port")]
+    assert open_doors.recognise(listener(16514)) == [("libvirt", "port")], "an owner hidden from an unprivileged scan"
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    for name in ("libvirtd.conf", "virtproxyd.conf"):
+        (tmp_path / "etc/libvirt" / name).write_text(settings)
+    for holders in ((systemd,), ()):
+        result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=answers()[0],
+                                  found=[listener(16514, *holders)])
+        assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+        assert ("libvirt:16514" in result["closed"]) == (rule is None)
+
+
 def test_each_address_family_of_a_port_is_its_own_door():
     ip = ipaddress.ip_address
     sockets = {1: (ip("0.0.0.0"), 8888), 2: (ip("::"), 8888), 3: (ip("127.0.0.1"), 8888), 4: (ip("::1"), 8888),
