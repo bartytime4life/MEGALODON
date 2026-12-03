@@ -146,6 +146,14 @@ def test_the_egress_watch_names_destinations_and_reports_watchlisted_and_generat
     assert {a["action"] for a in decision["actions"]} >= {"suspend_process", "block_address"}
 
 
+def _loopback_ports(packet):
+    """(protocol, source port, destination port) of an IPv4 packet from 127.0.0.1 to 127.0.0.1, else None."""
+    if len(packet) < 20 or packet[0] >> 4 != 4 or packet[12:20] != socket.inet_aton("127.0.0.1") * 2:
+        return None
+    header = (packet[0] & 0x0F) * 4
+    return (packet[9],) + struct.unpack_from("!HH", packet, header) if len(packet) >= header + 4 else None
+
+
 def _capture():
     try:
         names, listener, error = cn.start()
@@ -160,6 +168,10 @@ def test_live_capture_reads_only_dns_answers_and_client_hellos():
     if started is None:
         pytest.skip("raw packet capture is not available here")
     names, listener = started
+    # The capture sees every packet its filter passes on the machine, other programs' too, so keep what it passed
+    # and judge only the packets of this test's own sockets. (Run's loop looks `handle` up on each packet.)
+    passed, handle = [], listener.handle
+    listener.handle = lambda packet: (passed.append(bytes(packet)), handle(packet))
     try:
         time.sleep(0.2)
         server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -186,7 +198,12 @@ def test_live_capture_reads_only_dns_answers_and_client_hellos():
         assert names.lookup("93.184.216.34") == ["updates.example.org"]
         assert names.lookup(*mine) == ["api.example.net"]
         assert names.lookup("127.0.0.1", listening.getsockname()[1], plain.getsockname()[1]) == [], "not its name"
-        # The kernel filter passed only the answer and the handshake (each seen twice on loopback).
-        assert listener.stats["packets"] == listener.stats["dns"] + listener.stats["sni"]
+        # Of this test's packets (the answer and the stray datagram to `client`; the handshakes, request and
+        # ClientHello on `listening`'s connections), the kernel filter passed only the answer and the ClientHello.
+        udp_port, tcp_port = client.getsockname()[1], listening.getsockname()[1]
+        ours = [p for p in list(passed) if (flow := _loopback_ports(p))
+                and ((flow[0] == 17 and flow[2] == udp_port) or (flow[0] == 6 and tcp_port in flow[1:]))]
+        kinds = [(cn.parse_packet(p) or ("neither DNS nor a ClientHello",))[0] for p in ours]
+        assert sorted(set(kinds)) == ["dns", "sni"], kinds
     finally:
         listener.stop.set()
