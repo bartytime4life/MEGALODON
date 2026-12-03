@@ -114,6 +114,33 @@ since a container the API listed and one named from its record are keyed
 differently. Run `containers baseline` again, or `containers accept`, once you have
 checked them.
 
+### Two Docker daemons and one AppArmor profile
+
+Where the kernel runs AppArmor, each Docker daemon loads a profile named
+`docker-default` for its containers. That profile lets only the daemon's own
+AppArmor label (`unconfined` for Docker from a package, `snap.docker.dockerd`
+for Docker from a snap) stop the containers. A daemon finds the profile
+already loaded and keeps it, so two daemons under different labels share
+whichever loaded first, at boot the one that started first. The other daemon's
+`docker stop` is refused (`permission denied`; the kernel log shows
+`apparmor="DENIED" operation="signal"`), and so is its restart or shutdown of
+those containers.
+
+`check` reports this on every run, accepted or not, as `DOCKER_PROFILE_CLASH`,
+when root runs two or more `dockerd` processes on the host (in no
+container's control group) whose labels differ. A daemon is a process named
+`dockerd` that runs a program named `dockerd`. Its label is read as Docker
+reads its own, up to the first space, so the mode (` (enforce)`) is not part
+of it. A rootless daemon runs as its account and loads no profile, so it is
+not counted. Where a daemon's label cannot be read, the check says so as a
+gap.
+
+The fix is to keep one Docker: move your containers to the one you keep, then
+stop and disable the other (`sudo snap stop --disable docker`, or
+`sudo systemctl disable --now docker.service docker.socket`). Until then, root can
+still stop such a container's process directly (`sudo kill PID`): a root
+shell runs unconfined, which the profile does not refuse.
+
 ## Escapes as they start: `containers watch`
 
 ```bash
@@ -185,6 +212,7 @@ since it was gone within a second; `watch` reported it.
 | `CONTAINER_HOST_NETWORK` | MEDIUM | A container shares the host's network namespace |
 | `CONTAINER_UNCONFINED` | MEDIUM | A container runs with seccomp off, or with AppArmor off where the kernel runs AppArmor. A baseline from before AppArmor was read reports each container already running without it, once |
 | `CONTAINER_UNLISTED` | MEDIUM | A Docker container runs with the host's root, but the Docker API answering its socket does not list it, so `docker ps` does not show it. A baseline from before this was read reports each such container once |
+| `DOCKER_PROFILE_CLASH` | MEDIUM | Two Docker daemons run under different AppArmor labels and share the one profile named `docker-default`, so one of them cannot stop its own containers. Reported on every check, even after `accept`. See [two Docker daemons](#two-docker-daemons-and-one-apparmor-profile) |
 
 Container findings are reported when a container gains a risk the baseline
 did not record for it. That applies to a new container, or a known one
@@ -220,6 +248,9 @@ reported.
   check. Run them on the host instead.
 * **Without the Docker socket,** containers are named by ID. A container
   recreated with a new ID is compared as a new container.
+* **Two Docker daemons are seen only while both run.** A socket-activated
+  daemon that has not started yet is not counted. The clash is reported once
+  it starts.
 * **Local accounts and groups only.** Members are read from `/etc/group` and
   `/etc/passwd`. Accounts and groups from a directory service (LDAP, SSSD)
   are not read.

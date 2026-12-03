@@ -17,7 +17,10 @@ container exposures, and reports what gets riskier:
 * the kernel hooks container escapes overwrite (core_pattern, modprobe,
   uevent_helper and cgroup release_agent);
 * the runtime API on unencrypted TCP port 2375, runtime sockets anyone can
-  write to, and new members of root-equivalent groups such as docker and lxd.
+  write to, and new members of root-equivalent groups such as docker and lxd;
+* two Docker daemons under different AppArmor confinement (one from a snap,
+  one from a package), which share one profile named docker-default: one of
+  them cannot stop its own containers.
 
 Everything is read from /proc, /sys and /etc; when the Docker socket can be
 read, container names and images are asked of it with read-only GET requests.
@@ -92,6 +95,9 @@ HOST_SOCKETS = ('/run/docker.sock', '/var/run/docker.sock', '/run/containerd/con
                 '/run/podman/podman.sock', '/run/crio/crio.sock')
 ROOT_GROUPS = ('docker', 'lxd', 'incus-admin', 'microk8s')
 API_PORT = 2375
+# Docker loads this AppArmor profile for its containers, letting only its own daemon's label signal them, and keeps
+# one already loaded: two daemons under different labels share whichever loaded first.
+DOCKER_PROFILE = 'docker-default'
 
 RULES = {
     'CONTAINER_ESCAPE': ('CRITICAL', ['T1611'], 'A process in a container\'s control group runs in the host\'s '
@@ -119,6 +125,9 @@ RULES = {
     'CONTAINER_UNLISTED': ('MEDIUM', ['T1564', 'T1610'],
                            'A container runs with the host\'s root that the Docker API answering its socket does not '
                            'list: docker ps does not show it.'),
+    'DOCKER_PROFILE_CLASH': ('MEDIUM', [], 'Two Docker daemons run under different AppArmor confinement and share '
+                                          f'the profile named {DOCKER_PROFILE}: one of them cannot stop its own '
+                                          'containers.'),
 }
 RISK_RULES = (('privileged', 'CONTAINER_PRIVILEGED'), ('socket:', 'CONTAINER_RUNTIME_SOCKET'),
               ('mount:', 'CONTAINER_HOST_PATH_MOUNTED'), ('cap:', 'CONTAINER_DANGEROUS_CAPABILITY'),
@@ -357,14 +366,37 @@ def apparmor_enabled(root='/'):
     return (_text(Path(root, 'sys/module/apparmor/parameters/enabled'), 16) or '').strip() == 'Y'
 
 
-def apparmor_off(proc_dir):
-    """True when a process runs without an AppArmor profile, or one only complaining (it logs, blocks nothing).
-    AppArmor's own view where several security modules are stacked; the shared one otherwise."""
+def _apparmor_text(proc_dir):
+    """A process's security label: AppArmor's own view where several security modules are stacked; the shared one
+    otherwise. '' when it cannot be read."""
     label = _text(Path(proc_dir, 'attr/apparmor/current'), 4096)
     if label is None:
         label = _text(Path(proc_dir, 'attr/current'), 4096)
-    label = (label or '').strip().rstrip('\x00').strip()
+    return (label or '').strip().rstrip('\x00').strip()
+
+
+def apparmor_off(proc_dir):
+    """True when a process runs without an AppArmor profile, or one only complaining (it logs, blocks nothing)."""
+    label = _apparmor_text(proc_dir)
     return label == 'unconfined' or label.endswith('(complain)')
+
+
+def apparmor_label(proc_dir):
+    """A process's AppArmor label as Docker reads its own to write docker-default: up to the first space, which
+    drops the mode (' (enforce)'). None when it cannot be read."""
+    return _apparmor_text(proc_dir).split(' ', 1)[0] or None
+
+
+def _docker_daemon(here):
+    """A Docker daemon run by root: dict(pid, start, program, profile), or None. A rootless daemon runs as its
+    account, in its own user namespace, and loads no profile."""
+    if (_text(here / 'comm', 256) or '').strip() != 'dockerd':
+        return None
+    exe = (_link(here / 'exe') or '').removesuffix(' (deleted)')
+    uid = (_status(_text(here / 'status', 64 * 1024)).get('Uid') or '').split()
+    if os.path.basename(exe) != 'dockerd' or uid[:1] != ['0']:
+        return None
+    return dict(pid=int(here.name), start=_start(here), program=exe, profile=apparmor_label(here))
 
 
 def hooks(root='/'):
@@ -476,7 +508,7 @@ def snapshot(*, root='/', api=None, settle=None):
     names = _found(listing)
     armored = apparmor_enabled(root)
     listed, installs = set(names), {}     # named by a runtime's API; named from a record, by its install
-    containers, escaped, hidden = {}, [], 0
+    containers, escaped, hidden, daemons = {}, [], 0, []
     try:
         pids = sorted((int(p.name) for p in proc.iterdir() if p.name.isdigit()))[:MAX_PROCESSES]
     except OSError:
@@ -486,6 +518,9 @@ def snapshot(*, root='/', api=None, settle=None):
         here = proc / str(pid)
         owner = container_of(_text(here / 'cgroup', 64 * 1024))
         if owner is None:
+            daemon = _docker_daemon(here) if armored else None
+            if daemon:
+                daemons.append(daemon)
             continue
         runtime, ident = owner
         mnt = _link(here / 'ns/mnt')
@@ -559,9 +594,13 @@ def snapshot(*, root='/', api=None, settle=None):
             entry['risks'] = {r for r in entry['risks']
                               if not r.startswith('cap:') and r not in ('seccomp_off', 'apparmor_off')}
         entry['risks'] = sorted(entry['risks'])
+    if len(daemons) > 1 and any(d['profile'] is None for d in daemons):
+        gaps.append(f'{len(daemons)} Docker daemons run, and the AppArmor confinement of some cannot be read, so '
+                    f'whether they share {DOCKER_PROFILE} cannot be told' + _why())
     members, primary = _group_members(root)
     return dict(containers=containers, escaped=escaped, hooks=hooks(root), api_listeners=_api_listeners(root),
-                open_sockets=_open_sockets(root), groups=members, primary_groups=primary, gaps=gaps)
+                open_sockets=_open_sockets(root), groups=members, primary_groups=primary, docker_daemons=daemons,
+                gaps=gaps)
 
 
 def _keyed(containers, listed, installs):
@@ -638,7 +677,8 @@ def _label(key, entry):
 
 
 def _always(state, root):
-    """What is reported on every run, accepted or not: escapes, the open API and open sockets."""
+    """What is reported on every run, accepted or not: escapes, the open API and open sockets, and Docker daemons
+    that share one AppArmor profile."""
     findings = []
     for item in state['escaped']:
         findings.append(_finding('CONTAINER_ESCAPE', f"process:{item['pid']}",
@@ -652,6 +692,18 @@ def _always(state, root):
     for path in state['open_sockets']:
         findings.append(_finding('RUNTIME_SOCKET_WORLD_WRITABLE', f'file:{path}', f'{path} can be written by everyone',
                                  path=path))
+    daemons = state.get('docker_daemons') or []
+    profiles = {d['profile'] for d in daemons}
+    if None not in profiles and len(profiles) > 1:
+        shown = '; '.join(f"{d['program']} (pid {d['pid']}, {d['profile']})" for d in daemons[:5])
+        findings.append(_finding(
+            'DOCKER_PROFILE_CLASH', f'apparmor:{DOCKER_PROFILE}',
+            f'{len(daemons)} Docker daemons run under different AppArmor confinement: {shown}. Each loads a profile '
+            f'named {DOCKER_PROFILE} for its containers that lets only itself stop them, and keeps one already '
+            'loaded: whichever daemon loaded it first (at boot, the one that started first) is the only one that can '
+            'stop containers, so the other cannot stop its own',
+            profiles={str(d['pid']): d['profile'] for d in daemons[:5]},
+            evidence=dict(processes=[dict(pid=d['pid'], start=d['start'], program=d['program']) for d in daemons[:5]])))
     return findings
 
 
