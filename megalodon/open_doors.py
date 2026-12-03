@@ -90,7 +90,7 @@ SERVICES = {
     'libvirt': dict(rule='REMOTE_CONTROL_UNVERIFIED', ports=(16509,), names=('libvirtd', 'virtproxyd'),
                     runner=False),
 }
-LIBVIRT_SETTINGS = ('etc/libvirt/libvirtd.conf', 'etc/libvirt/virtproxyd.conf')
+LIBVIRT_SETTINGS = dict(libvirtd='etc/libvirt/libvirtd.conf', virtproxyd='etc/libvirt/virtproxyd.conf')
 _DEBUG_FLAG = re.compile(r'^--(inspect(-brk|-wait)?|remote-debugging-(port|address|pipe))(=|$)')
 _BASE_URL = re.compile(r'^--(?:(?:ServerApp|NotebookApp)\.)?base[_-]url(?:=(.*))?$')
 
@@ -130,9 +130,21 @@ def _process(proc):
     return dict(pid=int(proc.name), program=program, name=name, args=args, uid=uid)
 
 
-def listeners(root='/'):
-    """This network namespace's TCP listeners: [{port, addresses, scope, processes}], and gaps.
+def _endpoint(address):
+    """Which door a listening address is: 'loopback', 'any' (every address), or the address itself."""
+    mapped = getattr(address, 'ipv4_mapped', None) or address
+    if mapped.is_loopback:
+        return 'loopback'
+    if mapped.is_unspecified:
+        return 'any'
+    return str(mapped)
 
+
+def listeners(root='/'):
+    """This network namespace's TCP listeners: [{port, endpoint, addresses, scope, processes}], and gaps.
+
+    One port may hold separate doors: a guarded server on loopback and an open one on the network address. Each
+    endpoint ('loopback', 'any', or one address) is its own listener, with only the processes that hold its sockets.
     `scope` is 'loopback' when only this machine can connect, else 'network'.
     """
     from .listener_watch import _listening
@@ -167,19 +179,23 @@ def listeners(root='/'):
                     "listener's program")
     if links > MAX_FD_LINKS:
         gaps.append('too many open files to map every listener to its program')
-    by_port: dict[int, dict] = {}
+    doors: dict[tuple, dict] = {}
     for inode, (address, port) in tcp.items():
-        item = by_port.setdefault(port, dict(port=port, addresses=set(), pids=set()))
+        endpoint = _endpoint(address)
+        item = doors.setdefault((port, endpoint), dict(port=port, endpoint=endpoint, addresses=set(), pids=set()))
         item['addresses'].add(address)
         item['pids'].update(holders.get(inode, ()))
     out = []
-    for port, item in sorted(by_port.items()):
+    for (port, endpoint), item in sorted(doors.items(), key=lambda pair: (pair[0][0], str(pair[0][1]))):
         processes = []
         for pid in sorted(item['pids'])[:8]:
             processes.append(_process(proc / str(pid)))
         addresses = sorted(item['addresses'], key=lambda a: (a.version, int(a)))
         scope = 'loopback' if all(_loopback(a) for a in addresses) else 'network'
-        out.append(dict(port=port, addresses=addresses, scope=scope, processes=processes))
+        out.append(dict(port=port, endpoint=endpoint, addresses=addresses, scope=scope, processes=processes))
+        if endpoint == 'any' and (port, 'loopback') in doors:
+            gaps.append(f'port {port} also has a separate loopback listener, so the one on every address could not '
+                        'be asked apart from it')
     return out, gaps
 
 
@@ -378,21 +394,30 @@ QUESTIONS = dict(jupyter=ask_jupyter, docker=ask_docker, debugger=ask_debugger, 
                  vnc=ask_vnc)
 
 
-def libvirt_login(root='/'):
-    """'none' when libvirt's settings take TCP connections with no login, 'set' when they ask for one, or None when
-    no settings file was found to say."""
-    found = False
-    for name in LIBVIRT_SETTINGS:
-        try:
-            text = Path(root, name).read_text('utf-8', 'replace')
-        except OSError:
-            continue
-        found = True
-        for line in text.splitlines():
-            match = re.match(r'\s*auth_tcp\s*=\s*"([^"]*)"', line)
-            if match:
-                return 'none' if match.group(1).strip() == 'none' else 'set'
-    return 'set' if found else None     # libvirt's own default for TCP is a SASL login
+def _libvirt_setting(root, name):
+    """'none', 'set', or None (no such file) for one daemon's settings file."""
+    try:
+        text = Path(root, name).read_text('utf-8', 'replace')
+    except OSError:
+        return None
+    for line in text.splitlines():
+        match = re.match(r'\s*auth_tcp\s*=\s*"([^"]*)"', line)
+        if match:
+            return 'none' if match.group(1).strip() == 'none' else 'set'
+    return 'set'                        # libvirt's own default for TCP is a SASL login
+
+
+def libvirt_login(root='/', daemon=None):
+    """'none' when the listening libvirt daemon's settings take TCP connections with no login, 'set' when they ask
+    for one, or None when they can't say.
+
+    `daemon` is the program holding the port ('libvirtd' or 'virtproxyd'); only its own settings file counts. When it
+    is not known (a socket systemd holds, or a program of another account), both files must agree.
+    """
+    if daemon in LIBVIRT_SETTINGS:
+        return _libvirt_setting(root, LIBVIRT_SETTINGS[daemon])
+    said = {_libvirt_setting(root, name) for name in LIBVIRT_SETTINGS.values()} - {None}
+    return said.pop() if len(said) == 1 else None
 
 
 # ------------------------------------------------------------------ allowed doors
@@ -452,6 +477,16 @@ def allow(key, path=None):
 
 # ------------------------------------------------------------------ the check
 
+def _subject(listener):
+    """listener:tcp:PORT, or listener:tcp:ADDRESS:PORT for a door on one network address (a port may have several)."""
+    endpoints = {_endpoint(a) for a in listener['addresses']}
+    if len(endpoints) == 1 and not endpoints & {'any', 'loopback'}:
+        [address] = endpoints
+        return f'listener:tcp:[{address}]:{listener["port"]}' if ':' in address else \
+            f'listener:tcp:{address}:{listener["port"]}'
+    return f'listener:tcp:{listener["port"]}'
+
+
 def _finding(rule, listener, service, account, program, note=''):
     severity, techniques, summary = RULES[rule]
     shown = [f'[{a}]:{listener["port"]}' if a.version == 6 else f'{a}:{listener["port"]}'
@@ -461,7 +496,7 @@ def _finding(rule, listener, service, account, program, note=''):
     detail = (f'{service} on port {listener["port"]} ({", ".join(shown)}), run by {program or "an unseen program"}'
               f'{who}, is reachable {reach}{note}')
     return dict(rule_id=rule, severity=severity, techniques=techniques, summary=summary, detail=detail,
-                subject=f'listener:tcp:{listener["port"]}', service=service, port=listener['port'],
+                subject=_subject(listener), service=service, port=listener['port'],
                 evidence=dict(program=program, account=account, addresses=shown, scope=listener['scope']))
 
 
@@ -494,13 +529,14 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
             if service == 'libvirt':
                 if listener['scope'] == 'loopback':
                     continue
-                login = libvirt_login(root)
+                daemons = {os.path.basename(p['program'] or '') for p in listener['processes']} & set(LIBVIRT_SETTINGS)
+                login = libvirt_login(root, daemons.pop() if len(daemons) == 1 else None)
                 if login == 'set':
                     closed.append(key)
                     break
                 rule = 'OPEN_CODE_RUNNER' if login == 'none' else 'REMOTE_CONTROL_UNVERIFIED'
                 note = ('; its settings take connections with no login (auth_tcp = "none")' if login == 'none'
-                        else '; no libvirt settings file says whether it asks for a login')
+                        else "; its settings don't say whether it asks for a login")
             else:
                 if asked >= MAX_PROBES:
                     break

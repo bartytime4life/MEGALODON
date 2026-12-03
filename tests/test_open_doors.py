@@ -291,6 +291,36 @@ def test_libvirt_is_judged_from_its_settings(tmp_path, settings, rule):
     assert asked == [], "libvirt's binary protocol is never spoken"
 
 
+@pytest.mark.parametrize("holder, rule", [
+    (process("/usr/sbin/virtproxyd", "virtproxyd", uid=0), "OPEN_CODE_RUNNER"),   # its own file says none
+    (process("/usr/sbin/libvirtd", "libvirtd", uid=0), None),                     # its own file asks for a login
+    (process("/usr/lib/systemd/systemd", "systemd", uid=0), "REMOTE_CONTROL_UNVERIFIED"),   # unknown: files differ
+])
+def test_libvirt_is_judged_from_the_settings_of_the_daemon_that_listens(tmp_path, holder, rule):
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "sasl"\n')
+    (tmp_path / "etc/libvirt/virtproxyd.conf").write_text('auth_tcp = "none"\n')
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=answers()[0],
+                              found=[listener(16509, holder)])
+    assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+    # The other way round, libvirtd's own "none" is not hidden by virtproxyd's login.
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "none"\n')
+    (tmp_path / "etc/libvirt/virtproxyd.conf").write_text('auth_tcp = "sasl"\n')
+    assert open_doors.libvirt_login(str(tmp_path), "libvirtd") == "none"
+    assert open_doors.libvirt_login(str(tmp_path), "virtproxyd") == "set"
+    assert open_doors.libvirt_login(str(tmp_path)) is None
+
+
+def test_a_port_is_one_door_per_endpoint():
+    ip = ipaddress.ip_address
+    assert [open_doors._endpoint(ip(a)) for a in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "0.0.0.0", "::",
+                                                     "192.168.86.22", "::ffff:192.168.86.22", "fd00::5")] == \
+        ["loopback", "loopback", "loopback", "any", "any", "192.168.86.22", "192.168.86.22", "fd00::5"]
+    assert open_doors._subject(listener(8888, addresses=("0.0.0.0", "::"))) == "listener:tcp:8888"
+    assert open_doors._subject(listener(8888, addresses=("192.168.86.22",))) == "listener:tcp:192.168.86.22:8888"
+    assert open_doors._subject(listener(8888, addresses=("fd00::5",))) == "listener:tcp:[fd00::5]:8888"
+
+
 def test_an_allowed_door_is_listed_but_not_a_finding(tmp_path):
     allowed = tmp_path / "doors.json"
     record = open_doors.allow("ollama:11434", allowed)
@@ -377,6 +407,65 @@ def test_an_open_notebook_server_listening_on_every_address_is_found_live(tmp_pa
     finally:
         server.terminate()
         server.wait(10)
+
+
+def _network_address():
+    """This machine's own address toward the network (no packet is sent), or None."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))
+            address = probe.getsockname()[0]
+        except OSError:
+            return None
+    return None if ipaddress.ip_address(address).is_loopback or address == "0.0.0.0" else address
+
+
+def test_a_guarded_loopback_server_does_not_hide_an_open_one_on_the_network_address(tmp_path):
+    """Two stand-in notebook servers on one port: a guarded one on loopback, an open one on the network address."""
+    network = _network_address()
+    if network is None:
+        pytest.skip("this machine has no network address")
+    program = tmp_path / "bin" / "jupyter-lab"
+    program.parent.mkdir()
+    program.write_text(
+        "import http.server, json, sys\n"
+        "host, port, status = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])\n"
+        "class H(http.server.BaseHTTPRequestHandler):\n"
+        "    def do_GET(self):\n"
+        "        body = json.dumps([] if status == 200 else {'message': 'Forbidden'}).encode()\n"
+        "        self.send_response(status if self.path == '/api/kernels' else 404)\n"
+        "        self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)\n"
+        "    def log_message(self, *a): pass\n"
+        "s = http.server.HTTPServer((host, port), H)\n"
+        "print(s.server_address[1], flush=True)\n"
+        "s.serve_forever()\n")
+    servers = []
+    try:
+        servers.append(subprocess.Popen([sys.executable, str(program), "127.0.0.1", "0", "403"],
+                                        stdout=subprocess.PIPE, text=True))
+        port = int(servers[0].stdout.readline())
+        try:
+            servers.append(subprocess.Popen([sys.executable, str(program), network, str(port), "200"],
+                                            stdout=subprocess.PIPE, text=True))
+            assert int(servers[1].stdout.readline()) == port
+        except ValueError:
+            pytest.skip("the network address could not be listened on")
+        deadline = time.monotonic() + 10
+        while True:
+            result = open_doors.check(allowed_file=tmp_path / "none.json")
+            mine = [f for f in result["findings"] if f["port"] == port]
+            if mine or time.monotonic() > deadline:
+                break
+            time.sleep(0.2)
+        [finding] = mine
+        assert finding["rule_id"] == "OPEN_CODE_RUNNER" and finding["evidence"]["addresses"] == [f"{network}:{port}"]
+        assert finding["subject"] == f"listener:tcp:{network}:{port}"
+        if os.geteuid() == 0:
+            assert f"jupyter:{port}" in result["closed"], "the root-run loopback one was asked too, and is guarded"
+    finally:
+        for server in servers:
+            server.terminate()
+            server.wait(10)
 
 
 def run(argv):

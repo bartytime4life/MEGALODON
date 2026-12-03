@@ -28,7 +28,7 @@ It exits 1 on findings and sends them to the
 | `OPEN_REMOTE_DESKTOP` | HIGH | A VNC server reachable from the network offers a session with no password. |
 | `ROOT_CODE_RUNNER_LOCAL` | HIGH | A notebook server, container API or debugger run as root and reachable only from this machine answers without a login. Any program of any account here can use it to become root. |
 | `OPEN_MODEL_SERVER` | MEDIUM | An Ollama server reachable from the network answers without a login. Anyone can use, add or delete its models. |
-| `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | libvirt's unencrypted remote-control port is reachable from the network, and no libvirt settings file says whether it asks for a login. |
+| `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | libvirt's unencrypted remote-control port is reachable from the network, and its settings don't say whether it asks for a login. |
 
 "Reachable from the network" means listening on any address other than
 loopback: every address (`0.0.0.0` or `::`), the home network, or a
@@ -36,6 +36,11 @@ container bridge such as `172.17.0.1`. Containers can reach a bridge
 address, so a door there is a way out of a container.
 
 ## How it asks
+
+One port can hold separate doors, for example a guarded server on loopback and an open one on the network
+address. So each endpoint of a port is its own listener: every address, loopback, or one particular address.
+Each endpoint keeps only the programs that hold its sockets, and is asked on its own address. A finding for a
+door on one particular address is named `listener:tcp:ADDRESS:PORT`; otherwise it is `listener:tcp:PORT`.
 
 Each listener in this machine's network namespace is recognised by:
 * its program's name (`dockerd`, `redis-server`, `ollama`, `Xvnc`,
@@ -58,7 +63,7 @@ one bound to a single address is asked there.
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Redis, Valkey | `PING` | it answers `+PONG` |
 | VNC | the start of the RFB handshake | it offers security type 1, no password; none is chosen and nothing more is sent |
-| libvirt | not asked: its settings (`/etc/libvirt/libvirtd.conf`, `virtproxyd.conf`) are read for `auth_tcp` | `auth_tcp = "none"` |
+| libvirt | not asked: the listening daemon's own settings (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`) are read for `auth_tcp`; when the daemon isn't seen, such as a socket systemd holds, both files must agree | `auth_tcp = "none"` |
 
 A door that refuses, redirects to a login page or asks for a password is
 closed. It's listed under `closed`, not reported. A service that does not
@@ -105,6 +110,9 @@ depends on the service:
 * Without root, other accounts' programs are hidden, so recognition falls
   back to the port. A notebook server with a `base_url` is then not found at
   its path; the gaps say so.
+* A port with a listener on every address and a separate one on loopback can't
+  be asked apart: asking on loopback reaches the loopback one. The gaps say
+  so.
 * A service is asked only one question. One that answers it but guards other
   actions, or that sits behind a proxy that adds a login, may be reported
   closed or open accordingly.
