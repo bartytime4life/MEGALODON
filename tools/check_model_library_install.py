@@ -10,13 +10,13 @@ from pathlib import Path
 import re
 import stat
 
-BASELINE = "5f48ecd37223ef4ac1d3969d0326e121b82e2218"
+BASELINE = "723dd9685c439d772bfda9a9e78081b39ddc62ec"
 SCHEMA = "megalodon-model-library-install-observation-v1"
 MAX_FILE_BYTES = 1024 * 1024
 EXPECTED = {
     "model_library.py": "45c3611b2f67c33c02d9cd4b0bad051df1a984a38fa3092fe08da0dac7d09f31",
     "dashboard_model_library.py": "4d3e8d97b523c8054ecf8b33727d00c846bc30055cb67f61dff53de72cfbb2d5",
-    "support_config.py": "98c463f39bb7b65aabb69b1e28c239e724a137955047c9e30d5d60430758662e",
+    "support_config.py": "428d615c32991aa54d5f10b3d528ff9492aa0e8dac975c453efd61159ef0bdb7",
     "dashboard_support_config.py": "3e243d78193b8c9f04ff32aac95ed1349c4fc83546e7359f121230deab4175b7",
     "model_artifact.py": "99f4df4ae3f83ecb235159eff8334f01cd7aa302975d9db27e1ee7f30be49fc3",
     "local_model_runtime.py": "9e0bc58b0f2937cdbb19702b66f2684e3012ba8e931a449d19c67e7b12c67405",
