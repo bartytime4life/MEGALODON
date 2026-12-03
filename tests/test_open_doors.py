@@ -237,6 +237,17 @@ def test_old_vnc_that_chooses_no_password_itself_is_open():
         assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
 
 
+def test_deeply_nested_json_is_no_answer_and_does_not_end_the_check():
+    """A service's answer is untrusted: nesting deep enough to exhaust the parser, within the size read, is no answer."""
+    depth = 30000
+    assert 2 * depth < open_doors.MAX_ANSWER_BYTES
+    nested = b"[" * depth + b"]" * depth
+    routes = {path: (200, nested) for path in ("/api/kernels", "/version", "/json/version", "/api/tags")}
+    with http_service(routes) as port:
+        for ask in (open_doors.ask_jupyter, open_doors.ask_docker, open_doors.ask_debugger, open_doors.ask_ollama):
+            assert ask("127.0.0.1", port) == "no_answer", ask.__name__
+
+
 def test_nothing_listening_is_no_answer():
     with socket.socket() as spare:
         spare.bind(("127.0.0.1", 0))
@@ -514,6 +525,17 @@ def test_a_guarded_server_on_127_0_0_1_does_not_hide_an_open_one_on_127_0_0_2(tm
     [finding] = result["findings"]
     assert finding["rule_id"] == "ROOT_CODE_RUNNER_LOCAL" and finding["subject"] == "listener:tcp:127.0.0.2:8888"
     assert "jupyter:8888" in result["closed"]
+
+
+def test_a_question_that_fails_is_a_gap_and_the_rest_are_still_asked(tmp_path):
+    def jupyter(host, port, base):
+        if port == 8888:
+            raise RuntimeError("a service answered something unforeseen")
+        return "open"
+    found = [listener(8888, process(args=["jupyter-lab"], pid=100)), listener(8889, process(args=["jupyter-lab"], pid=200))]
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=jupyter), found=found)
+    assert [f["port"] for f in result["findings"]] == [8889]
+    assert any("8888" in gap and "jupyter" in gap and "RuntimeError" in gap for gap in result["gaps"])
 
 
 def test_a_port_is_one_door_per_endpoint():

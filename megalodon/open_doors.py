@@ -360,7 +360,8 @@ def _get_once(connection, host, port, path, tls):
         connection.close()
     try:
         parsed = json.loads(body.decode('utf-8'))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        # The answer is the service's, not ours: deeply nested JSON must not end the check.
         parsed = None
     return response.status, parsed
 
@@ -664,7 +665,11 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
                 target = _target(listener, local)
                 if ipaddress.ip_address(target).is_loopback and listener['scope'] == 'network':
                     unasked_from_network.add(listener['port'])
-                answer = questions[service](target, listener['port'], _base_url(listener))
+                try:
+                    answer = questions[service](target, listener['port'], _base_url(listener))
+                except Exception as exc:  # noqa: BLE001 - one service's answer must not end the check for the rest
+                    gaps.append(f'port {listener["port"]} could not be asked as {service}: {type(exc).__name__}')
+                    continue
                 if answer == 'no_answer':
                     continue
                 if answer != 'open':
