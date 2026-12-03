@@ -20,7 +20,7 @@ INSTALL = (
     '-r constraints/test-linux-cp312.txt -r constraints/build-linux-cp312.txt'
 )
 CHECK = '"$RUNNER_TEMP/sdist-venv/bin/python" -I tools/check_sdist_environment.py'
-PROJECT = ('"$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip install '
+PROJECT = ('env -u PIP_BUILD_CONSTRAINT "$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip install '
            '--no-index --no-deps --no-build-isolation --no-cache-dir "${sdists[0]}"')
 
 

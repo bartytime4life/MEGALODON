@@ -100,7 +100,9 @@ The primary sdist/wheel build retains isolation. For that command only,
 wheels. Existing ordinary/build constraints remain in force. A new backend
 requirement absent from the wheelhouse fails rather than falling back to an
 index. The already provisioned source-distribution install keeps its existing
-`--no-index --no-deps --no-build-isolation` behavior. No package archive, new
+`--no-index --no-deps --no-build-isolation` behavior and clears
+`PIP_BUILD_CONSTRAINT` for that command only, because pip 25.3 and later reject
+build constraints without build isolation. No package archive, new
 installer, or third-party source is committed or published.
 
 This separates acquisition from the index-free resolver/build phase; it is

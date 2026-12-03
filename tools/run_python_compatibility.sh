@@ -64,8 +64,9 @@ fi
 "$python" -I -m pip --version
 "$python" -I -m pip install --no-index --find-links "$wheelhouse" --require-hashes \
   --only-binary=:all: --no-cache-dir "${locks[@]}"
-"$python" -I -m pip install -c constraints/ci.txt --no-index --no-cache-dir \
-  --no-build-isolation -e '.[test]'
+# pip rejects build constraints without build isolation; -c still pins this install.
+env -u PIP_BUILD_CONSTRAINT "$python" -I -m pip install -c constraints/ci.txt --no-index \
+  --no-cache-dir --no-build-isolation -e '.[test]'
 "$python" -I -m pip check
 "$python" -I -X "pycache_prefix=$work/compile-cache" -m compileall -q megalodon tests
 "$python" -I -B -m pytest -ra --basetemp "$work/pytest-temp" \

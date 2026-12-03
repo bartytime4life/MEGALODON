@@ -23,7 +23,7 @@ SDIST_CHECK = (
     '          )\n'
 )
 SDIST_INSTALL = (
-    '          "$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip install --no-index '
+    '          env -u PIP_BUILD_CONSTRAINT "$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip install --no-index '
     '--no-deps --no-build-isolation --no-cache-dir "${sdists[0]}"\n'
 )
 
