@@ -578,11 +578,20 @@ class SupportConfiguration:
         self._paths()
         directory = self.home / '.config/wireshark/profiles/MEGALODON'
         _owned_directory(directory, private=True)
-        preferences = b'# Managed MEGALODON capture profile\ncapture.prom_mode: FALSE\nnameres.network_name: FALSE\n'
+        from . import wireshark_profile
+        managed = wireshark_profile.files()
+        preferences = managed.pop('preferences')
         path = directory / 'preferences'
-        if os.path.lexists(path) and _regular_owned_file(path, maximum=4096) != preferences:
+        # The pinned capture preferences are exact: ours, or the two lines earlier releases wrote.
+        if os.path.lexists(path) and _regular_owned_file(path, maximum=4096) not in (
+                preferences, wireshark_profile.LEGACY_PREFERENCES):
             raise ValueError('The MEGALODON Wireshark profile was edited; preserve it and review it before launch.')
         _atomic_write(path, preferences, 0o600)
+        for name, content in managed.items():
+            # Colours, saved filters and buttons are conveniences: written once, and an
+            # owner's later changes to them (Wireshark saves its own edits here) are kept.
+            if not os.path.lexists(directory / name):
+                _atomic_write(directory / name, content, 0o600)
         self._execute(['systemd-run','--user','--collect','--unit='+unit,'--property=Type=exec','--',
                        '/usr/bin/wireshark','-C','MEGALODON','-i',interface,'-k','-n','-p','-s','256',
                        '-a','duration:900','-c','50000'])

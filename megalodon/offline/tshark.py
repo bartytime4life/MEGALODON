@@ -16,6 +16,7 @@ from ..models import PacketEvent
 from ..validation import ValidationError, parse_dns_name, parse_ip, parse_ja3, parse_ja4, parse_mac
 from .common import (Batch, Limits, OfflineError, ip, open_input,
                      require_unprivileged_linux, timestamp, uint, version)
+from .dissection import restricted_protocols
 
 EXECUTABLE = '/usr/bin/tshark'
 ADAPTER = 'tshark-fields-v1'
@@ -168,22 +169,50 @@ MAGIC = {b'\xd4\xc3\xb2\xa1', b'\xa1\xb2\xc3\xd4', b'\x4d\x3c\xb2\xa1',
 FLAG_NAMES = ('FIN', 'SYN', 'RST', 'PSH', 'ACK', 'URG', 'ECE', 'CWR')
 
 
-def fixed_argv(fd: int, limits: Limits) -> tuple[str, ...]:
+def fixed_argv(fd: int, limits: Limits, extra: tuple[str, ...] = (),
+               protocols: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """The one replay command. ``extra`` holds opted-in fields from this module's
+    own tuples; ``protocols`` a restriction ``restricted_protocols`` has proved."""
     uint(fd, 2**31 - 1)
+    if not set(extra) <= set(DNS_NAME_FIELDS + TLS_FIELDS + LAN_FIELDS):
+        raise OfflineError('INVALID_FIELD_SELECTION')
     args = [EXECUTABLE, '-n', '-l', '-r', f'/proc/self/fd/{fd}',
             '-c', str(limits.records + 1), '-T', 'fields',
             '-E', 'header=n', '-E', 'separator=/t', '-E', 'quote=n',
             '-E', 'occurrence=a', '-E', 'aggregator=,']
-    for field in FIELDS:
+    for field in FIELDS + tuple(extra):
         args.extend(('-e', field))
+    if protocols:
+        args.extend(('--only-protocols', ','.join(protocols)))
     return tuple(args)
 
 
 def _bounded_process(argv: tuple[str, ...], *, env: dict[str, str], cwd: str,
-                     limits: Limits, pass_fds: tuple[int, ...] = ()) -> bytes:
-    """Drain both pipes while enforcing caps; discard stderr, kill/reap on every exit."""
+                     limits: Limits, pass_fds: tuple[int, ...] = (),
+                     stdin_bytes: bytes | None = None) -> bytes:
+    """Drain both pipes while enforcing caps; discard stderr, kill/reap on every exit.
+
+    ``stdin_bytes`` (a built-in probe capture, never operator input) is handed over
+    as an unnamed temporary file, so nothing has to be written while output drains.
+    """
     from ..execution_boundary import require_effects_allowed
     require_effects_allowed()
+    if stdin_bytes is None:
+        return _bounded_run(argv, env=env, cwd=cwd, limits=limits, pass_fds=pass_fds,
+                            stdin=subprocess.DEVNULL)
+    try:
+        with tempfile.TemporaryFile(dir=cwd) as source:
+            source.write(stdin_bytes)
+            source.flush()
+            source.seek(0)
+            return _bounded_run(argv, env=env, cwd=cwd, limits=limits, pass_fds=pass_fds,
+                                stdin=source)
+    except OSError:
+        raise OfflineError('ANALYZER_IO_ERROR') from None
+
+
+def _bounded_run(argv: tuple[str, ...], *, env: dict[str, str], cwd: str, limits: Limits,
+                 pass_fds: tuple[int, ...], stdin) -> bytes:
     output = bytearray()
     stderr_size = 0
     process = None
@@ -191,7 +220,7 @@ def _bounded_process(argv: tuple[str, ...], *, env: dict[str, str], cwd: str,
     deadline = time.monotonic() + limits.timeout_seconds
     try:
         try:
-            process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            process = subprocess.Popen(argv, stdin=stdin, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, shell=False, env=env, cwd=cwd,
                                        close_fds=True, pass_fds=pass_fds, start_new_session=True)
             with selectors.DefaultSelector() as selector:
@@ -332,7 +361,35 @@ def parse_fields(row: str, *, dns_names: bool = False,
                        nd_type=nd_type, nd_mac=nd_mac, nd_target=nd_target, ra_router_lifetime=ra_lifetime)
 
 
-def replay(root: str, relative: str, limits: Limits = Limits()) -> Batch:
+def _runner(env: dict[str, str], cwd: str):
+    """Probe commands through the same bounded launcher; a failed probe is just None."""
+    def run(arguments: tuple[str, ...], stdin: bytes | None, cap: int) -> bytes | None:
+        try:
+            return _bounded_process((EXECUTABLE, *arguments), env=env, cwd=cwd, stdin_bytes=stdin,
+                                    limits=Limits(stdout_bytes=cap, stderr_bytes=32 * 1024, timeout_seconds=10))
+        except OfflineError:
+            return None
+    return run
+
+
+def _accepted(candidates: tuple[str, ...], run) -> tuple[str, ...]:
+    """probe_fields for the offline launcher: the optional fields this TShark accepts."""
+    def accepted(names: tuple[str, ...]) -> bool:
+        arguments = ['-n', '-r', '-', '-T', 'fields']
+        for name in names:
+            arguments.extend(('-e', name))
+        return run(tuple(arguments), EMPTY_PCAP, 4096) is not None
+    if accepted(tuple(candidates)):
+        return tuple(candidates)
+    return tuple(name for name in candidates if accepted((name,)))
+
+
+def replay(root: str, relative: str, limits: Limits = Limits(), *, dns_names: bool = False,
+           tls_fingerprints: bool = False, lan_integrity: bool = False,
+           details: dict | None = None) -> Batch:
+    """Replay one saved capture. The three opt-ins read the same extra fields as the
+    live capture and are off by default; ``details``, when given, receives which
+    fields and which dissection mode this run actually used."""
     from ..execution_boundary import require_effects_allowed
     require_effects_allowed()
     require_unprivileged_linux()
@@ -365,7 +422,18 @@ def replay(root: str, relative: str, limits: Limits = Limits()) -> Batch:
         if not match:
             raise OfflineError('UNRECOGNIZED_ANALYZER_VERSION')
         tool_version = version(match.group(1).decode('ascii'))
-        raw = _bounded_process(fixed_argv(fd, limits), env=env, cwd=home,
+        run = _runner(env, home)
+        tls = _accepted(TLS_FIELDS, run) if tls_fingerprints else ()
+        if 'tls.handshake.type' not in tls or len(tls) < 2:
+            tls = ()
+        lan = lan_subset(_accepted(LAN_FIELDS, run)) if lan_integrity else ()
+        extra = fields(bool(dns_names), tls, lan)[len(FIELDS):]
+        protocols = restricted_protocols(FIELDS + extra, run)
+        if details is not None:
+            details.update(dns_names=bool(dns_names), tls_fields=tls, lan_fields=lan,
+                           dissection='restricted' if protocols else 'full',
+                           protocols=protocols)
+        raw = _bounded_process(fixed_argv(fd, limits, extra, protocols), env=env, cwd=home,
                                limits=limits, pass_fds=(fd,))
         if raw and not raw.endswith(b'\n'):
             raise OfflineError('TRUNCATED_ANALYZER_OUTPUT')
@@ -377,7 +445,7 @@ def replay(root: str, relative: str, limits: Limits = Limits()) -> Batch:
             if len(row) > min(1024, limits.line_bytes):
                 raise OfflineError('FIELD_LINE_LIMIT')
             try:
-                event = parse_fields(row.decode('ascii'))
+                event = parse_fields(row.decode('ascii'), dns_names=bool(dns_names), tls=tls, lan=lan)
             except UnicodeDecodeError:
                 raise OfflineError('INVALID_ENCODING') from None
             if event is not None:

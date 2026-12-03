@@ -256,6 +256,14 @@ frame.time_epoch ip.src ip.dst ipv6.src ipv6.dst ip.proto ipv6.nxt
  tcp.srcport tcp.dstport udp.srcport udp.dstport tcp.flags frame.len
 ```
 
+When the installed TShark decodes a built-in synthetic capture identically
+with and without it, the command also ends with `--only-protocols` and the
+protocols those fields come from, so a saved capture from an unknown source
+reaches a small fixed set of dissectors. The check costs three short TShark
+runs (the protocol table, then the synthetic capture twice) and falls back to
+unrestricted dissection on any difference; see
+[`dissection.py`](../megalodon/offline/dissection.py).
+
 Parsing requires exactly thirteen scalar fields. Addresses, ports, timestamps,
 protocol numbers, eight supported TCP flag bits, and frame lengths are bounded
 and typed before construction of `PacketEvent`. Multi-valued/tunneled addresses,
@@ -272,6 +280,32 @@ requests names or payload strings merely to derive their lengths. Raw PCAPs,
 raw analyzer stderr, packet bytes, and capture/payload hashes are not copied,
 persisted, or printed by MEGALODON. Raw capture custody remains a separate,
 protected analyst responsibility.
+
+### Saved captures as packet events
+
+The reports above stay header-only. A separate command turns a saved capture
+into the same validated packet events the HUD capture produces, one JSON
+object per line on standard output, for the existing JSONL reader:
+
+```bash
+python -m megalodon.offline.events --input-root /absolute/captures --input sample.pcap \
+    --dns-names --tls-fingerprints --lan-integrity > events.jsonl
+megalodon run --source jsonl --input events.jsonl --max-events 10000
+```
+
+Each flag reads the same extra fields as the matching live
+`[threat_detection]` opt-in, probed against the installed TShark first, and
+none is read without its flag. The detectors that use them still follow the
+settings file given to `megalodon run`. The command shares this adapter's
+input checks, limits (10,000 records), isolated analyst environment and
+dissector restriction; it prints nothing unless the whole capture parsed, and
+writes a one-line JSON summary to standard error.
+
+Unlike the reports, this output is not redacted: it holds real addresses and
+any names you opted into. Keep it as privately as the capture. Rows keep the
+capture's order, and the JSONL reader rejects a timestamp earlier than one it
+has already accepted. No run of this command against real TShark is recorded
+here yet; the tests use a stand-in analyzer.
 
 ### TShark 4.6.4 on Ubuntu 26.04.1
 

@@ -38,7 +38,13 @@ current connection-summary observation. Opening the view never starts either.
    no promiscuous mode, a 256-byte capture snapshot, and the same session bounds.
    **Close managed Wireshark** closes only the window created by this control.
    Wireshark maintains its own packet buffer; save any capture you want to keep
-   before closing.
+   before closing. The profile also carries fixed colouring rules, saved
+   filters, filter buttons and columns named after MEGALODON's detectors (ARP
+   replies, DHCP servers, router and neighbour advertisements, connection
+   attempts, resets, DNS queries, DNS on port 853, TLS ClientHellos), all on
+   header fields that survive the 256-byte snapshot. They are written once:
+   later changes you save from Wireshark to those three files are kept. The
+   pinned `preferences` file stays exact, and an edited one still stops launch.
 
 The HUD path streams dumpcap output through an anonymous pipe to TShark and
 uses a fixed set of metadata fields. Raw capture files are not retained by the
@@ -46,8 +52,25 @@ HUD. Accepted rows pass through the existing strict TShark field parser, JSONL
 validator, ingestion receipts and detection/storage service. The existing
 traffic projection labels them as JSONL metadata; its conservative source and
 coverage limitations still apply. Non-IP, ambiguous and malformed rows are
-skipped and counted. Capture drops remain unknown. Running with zero accepted
+skipped and counted. Running with zero accepted
 rows means waiting for usable metadata, not a successful data connection.
+
+Drop counts come from dumpcap's own closing summary, so they are known only
+when a session ends: the capture state then carries `interface_received` and
+`dropped`, and the closing message says how many packets were dropped. The
+count is whatever libpcap, dumpcap and the driver reported; a driver that
+reports nothing reads as zero, and a session whose summary never arrived
+reads as "no drop count". While a session runs, drops are still unknown.
+
+Before each session TShark is asked to decode one built-in synthetic capture
+twice: once normally and once limited (`--only-protocols`, Wireshark 4.2 or
+later) to the protocols MEGALODON's fields come from. When both decodes print
+identical rows, the session runs limited, so live traffic reaches about twenty
+dissectors instead of every one TShark ships; the capture state then shows
+`dissection: restricted`. Any difference, an older TShark or a missing
+protocol leaves dissection as before (`dissection: full`). Link layers outside
+the list (anything other than Ethernet, Linux cooked, null/loopback, raw IP,
+VLAN, LLC and PPPoE) are not dissected in a limited session.
 No capture starts on page load or merely by opening the configuration panel.
 
 If the HUD began without a database, its read-only reader can now open the

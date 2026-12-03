@@ -373,6 +373,13 @@ by default in some countries, and Chrome upgrades to it when the system
 resolver supports it. Expect these findings until secure DNS is configured,
 or list the resolvers you accept.
 
+## Saved captures
+
+The opt-in fields above can also be read from a saved `.pcap`/`.pcapng`:
+`python -m megalodon.offline.events` prints packet events for
+`megalodon run --source jsonl`. See
+[offline analysis](offline-analysis.md#saved-captures-as-packet-events).
+
 ## Atomicity and bounds
 
 The layer uses the same staged `prepare → commit / rollback` protocol as the core
