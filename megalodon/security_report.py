@@ -263,6 +263,10 @@ def _choices(check, finding, rule, where):
         door = f"{finding.get('service')}:{finding.get('port')}"
         out.append(_choice('expected', 'You keep this door open on purpose: allow it', 'megalodon', 'doors', 'allow',
                            door))
+    elif check == 'containers' and rule in CONTAINER_FIXES:
+        # Reported on every check, whatever is accepted: only the fix clears it.
+        label, fix = CONTAINER_FIXES[rule]
+        out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
     elif info.get('accept'):
         out.append(_choice('expected', info.get('accept_label', 'It was you: record things as they are now'),
                            'megalodon', *info['accept'],
@@ -302,6 +306,14 @@ DOOR_FIXES = {
                                   'checked (tls_no_verify_certificate = 0). Or turn the port off: listen_tcp = 0 '
                                   '(a libvirt built without SASL, as some snaps are), or stop it',
                                   'sudo systemctl disable --now libvirtd-tcp.socket   # or libvirtd-tls.socket'),
+}
+
+
+CONTAINER_FIXES = {
+    'DOCKER_PROFILE_CLASH': ('Keep one Docker: move your containers to the one you keep, then stop and disable the '
+                             'other, so one daemon loads docker-default at boot',
+                             'sudo snap stop --disable docker   # or: sudo systemctl disable --now docker.service '
+                             'docker.socket'),
 }
 
 
