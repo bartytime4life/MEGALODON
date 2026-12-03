@@ -1,4 +1,4 @@
-"""Operator-supplied local IP/CIDR indicator watchlist. No fetch, no feed, no verdict.
+"""Operator-supplied local IP/CIDR and domain indicator watchlist. No fetch, no feed, no verdict.
 
 Format (UTF-8 text, one indicator per line)::
 
@@ -17,9 +17,10 @@ Domain indicators need at least two labels (a bare ``com`` is refused) and
 match the name itself and every subdomain; they apply to DNS query names,
 which are read only when ``[threat_detection] dns_names`` is enabled.
 
-``stix_indicators`` converts only whole-pattern IP equality comparisons from a
-digest-pinned STIX 2.1 bundle (read by :mod:`megalodon.threat_context`); every
-other pattern is counted as skipped and is never evaluated.
+``stix_indicators`` converts only whole-pattern IP/CIDR and domain-name
+equality comparisons (alone or joined by ``OR``) from a digest-pinned STIX 2.1
+bundle (read by :mod:`megalodon.threat_context`); every other pattern is
+counted as skipped and is never evaluated.
 """
 
 from __future__ import annotations
@@ -265,7 +266,7 @@ def load_watchlist(path: str | os.PathLike[str], *, severity: str = "HIGH") -> W
 def stix_indicators(
     objects: Iterable[object], *, now: datetime | None = None,
 ) -> tuple[list[tuple[ipaddress._BaseNetwork, str]], dict[str, int]]:
-    """Convert inert STIX indicator objects; nothing outside IP equality is evaluated."""
+    """Convert inert STIX indicator objects; nothing outside IP/domain equality is evaluated."""
     now = now or datetime.now(timezone.utc)
     entries: list[tuple[ipaddress._BaseNetwork, str]] = []
     counts = {"converted": 0, "skipped_pattern": 0, "skipped_revoked": 0,

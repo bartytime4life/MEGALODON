@@ -138,7 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the core specification and threat-signal detector registries",
     )
     watchlist = sub.add_parser(
-        "watchlist", help="check, query or import a local IP/CIDR indicator watchlist"
+        "watchlist", help="check, query or import a local IP/CIDR and domain indicator watchlist"
     )
     watch_sub = watchlist.add_subparsers(dest="watchlist_command", required=True)
     watch_check = watch_sub.add_parser("check", help="validate a watchlist file and summarize it")
@@ -148,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     watch_match.add_argument("--address", required=True)
     watch_import = watch_sub.add_parser(
         "import-stix",
-        help="convert IP equality indicators from a digest-pinned STIX 2.1 bundle",
+        help="convert IP/CIDR and domain-name equality indicators from a digest-pinned STIX 2.1 bundle",
     )
     watch_import.add_argument("--bundle", type=Path, required=True)
     watch_import.add_argument("--digest", required=True, help="sha256:<hex> of the bundle bytes")
@@ -3565,6 +3565,8 @@ def _watchlist(args: argparse.Namespace) -> int:
                 "artifact_digest": receipt["artifact_digest"],
                 "indicators_written": len({str(network) for network, _ in entries}),
                 **counts,
+                # Legacy name, kept for receipt consumers: it also covers
+                # domain-name equality (see docs/threat-detection.md).
                 "pattern_handling": "ip_equality_only_never_execute",
                 "network_access_performed": False,
             }
