@@ -302,6 +302,30 @@ def local_addresses():
     return found
 
 
+def link_local_interfaces(path='/proc/net/if_inet6'):
+    """{IPv6 link-local address: [index of each interface that has it]}, as strings.
+
+    A link-local address is reached only through its interface, and /proc/net/tcp6 gives a listener's address without
+    it: the interface's index is the zone to ask in (fe80::1%2).
+    """
+    found = {}
+    try:
+        lines = Path(path).read_text('ascii', 'replace').splitlines()
+    except OSError:
+        return found
+    for line in lines:
+        fields = line.split()
+        if len(fields) >= 2 and len(fields[0]) == 32:
+            try:
+                address, index = ipaddress.ip_address(bytes.fromhex(fields[0])), int(fields[1], 16)
+            except ValueError:
+                continue
+            zones = found.setdefault(str(address), []) if address.is_link_local else None
+            if zones is not None and str(index) not in zones:
+                zones.append(str(index))
+    return found
+
+
 def _target(listener, local=None):
     """The address to ask on: a listener on every address is asked on one of this machine's own network addresses
     (`local`, from local_addresses()), or on loopback when there is none; any other on its own address."""
@@ -319,6 +343,26 @@ def _target(listener, local=None):
     return str(mapped or address)
 
 
+def _targets(listener, local=None, zones=None):
+    """Where to ask: [_target()], or for a door on an IPv6 link-local address, that address in the zone of each
+    interface that has it (`zones`, from link_local_interfaces()); none when no interface has it now."""
+    target = _target(listener, local)
+    address = ipaddress.ip_address(target)
+    if address.version == 6 and address.is_link_local:
+        return [f'{target}%{index}' for index in (zones or {}).get(target, [])]
+    return [target]
+
+
+def _ask(question, targets, port, base):
+    """The first answer of `question` at `targets` other than 'no_answer': a link-local door is in one zone of them."""
+    answer = 'no_answer'
+    for target in targets:
+        answer = question(target, port, base)
+        if answer != 'no_answer':
+            break
+    return answer
+
+
 # ------------------------------------------------------------------ the questions
 
 def _get(host, port, path, tls=False):
@@ -334,7 +378,7 @@ def _get(host, port, path, tls=False):
     match, and TLS 1.3 tells the two apart. If TLS 1.3 then says nothing, or isn't spoken, the 1.2 refusal stands.
     """
     if not tls:
-        return _get_once(http.client.HTTPConnection(host, port, timeout=TIMEOUT), host, port, path, False)
+        return _get_once(_connection(http.client.HTTPConnection, host, port), host, port, path, False)
     refused_in_1_2 = None
     for newest in (ssl.TLSVersion.TLSv1_2, None):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -342,8 +386,8 @@ def _get(host, port, path, tls=False):
         context.verify_mode = ssl.CERT_NONE
         if newest is not None:
             context.maximum_version = newest
-        answer = _get_once(http.client.HTTPSConnection(host, port, timeout=TIMEOUT, context=context), host, port,
-                           path, True)
+        answer = _get_once(_connection(http.client.HTTPSConnection, host, port, context=context), host, port, path,
+                           True)
         if answer == 'handshake failed':
             if newest is None:
                 return 'certificate required'
@@ -393,6 +437,16 @@ class _Deadline:
         return False
 
 
+def _connection(kind, host, port, **options):
+    """An http.client connection to `host`. An IPv6 zone (fe80::1%2) is used to connect, and kept out of the name the
+    connection gives the server: the TLS server name, as for any other address."""
+    name, _, zone = host.partition('%')
+    connection = kind(name, port, timeout=TIMEOUT, **options)
+    if zone:
+        connection._create_connection = lambda _address, *rest: socket.create_connection((host, port), *rest)
+    return connection
+
+
 def _get_once(connection, host, port, path, tls):
     deadline = _Deadline(lambda: connection.sock)
     try:
@@ -426,6 +480,7 @@ def _get_once(connection, host, port, path, tls):
 
 
 def _ask_http(connection, host, port, path):
+    host = host.partition('%')[0]           # a zone names this machine's interface: it is no part of the server's name
     connection.request('GET', path, headers={'Host': f'{"[" + host + "]" if ":" in host else host}:{port}',
                                              'User-Agent': 'megalodon-doors', 'Accept': 'application/json',
                                              'Connection': 'close'})
@@ -699,7 +754,7 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
     if found is None:
         found, more = listeners(root)
         gaps += more
-    local = local_addresses()
+    local, zones = local_addresses(), link_local_interfaces()
     findings, kept_open, closed, asked = [], [], [], 0
     unasked_from_network = set()
     made = {}
@@ -734,12 +789,18 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
             else:
                 if asked >= MAX_PROBES:
                     break
+                targets = _targets(listener, local, zones)
+                if not targets:
+                    gap = (f'port {listener["port"]} listens on {_target(listener)}, a link-local address no interface '
+                           'here has now, so it was not asked')
+                    if gap not in gaps:
+                        gaps.append(gap)
+                    continue
                 asked += 1
-                target = _target(listener, local)
-                if ipaddress.ip_address(target).is_loopback and listener['scope'] == 'network':
+                if ipaddress.ip_address(targets[0]).is_loopback and listener['scope'] == 'network':
                     unasked_from_network.add(listener['port'])
                 try:
-                    answer = questions[service](target, listener['port'], _base_url(listener))
+                    answer = _ask(questions[service], targets, listener['port'], _base_url(listener))
                 except Exception as exc:  # noqa: BLE001 - one service's answer must not end the check for the rest
                     gaps.append(f'port {listener["port"]} could not be asked as {service}: {type(exc).__name__}')
                     continue

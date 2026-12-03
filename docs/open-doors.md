@@ -62,7 +62,11 @@ connection, from where the network would reach it:
   trusts loopback: Redis in protected mode answers `PING` on loopback, but
   refuses everyone else. Without a network address, the check asks on
   `127.0.0.1` or `::1`, and its gaps say so.
-* A listener bound to one address is asked there.
+* A listener bound to one address is asked there. An IPv6 link-local
+  address (`fe80::…`) is reached only through its interface, which
+  `/proc/net/tcp6` doesn't give, so it is asked through each interface that
+  has that address (`fe80::1%2`), until one answers. If no interface has it
+  any more, it is not asked, and the gaps say so.
 
 | Service | The question | Open when |
 |---|---|---|

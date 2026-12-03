@@ -610,6 +610,132 @@ def test_this_machines_own_addresses_are_read_from_its_routing_table():
         assert network in own[4]
 
 
+def test_link_local_addresses_are_read_with_each_interface_that_has_them(tmp_path):
+    table = tmp_path / "if_inet6"
+    table.write_text(
+        "fe800000000000000000000000000001 02 40 20 80     eth0\n"
+        "fe800000000000000000000000000001 03 40 20 80     eth1\n"
+        "fe800000000000000000000000000001 02 40 20 80     eth0\n"
+        "fe80000000000000021122fffe334455 0a 40 20 80     eth2\n"
+        "20010db8000000000000000000000022 02 40 00 00     eth0\n"
+        "00000000000000000000000000000001 01 80 10 80       lo\n"
+        "20010db8000000000000000000000023 02 40 20 80     eth0\n"
+        "zz800000000000000000000000000001 02 40 20 80     eth0\n"
+        "fe800000000000000000000000000002 zz 40 20 80     eth0\n")
+    assert open_doors.link_local_interfaces(table) == {"fe80::1": ["2", "3"], "fe80::211:22ff:fe33:4455": ["10"]}
+    assert open_doors.link_local_interfaces(tmp_path / "absent") == {}
+
+
+def test_a_door_on_a_link_local_address_is_asked_in_the_zone_of_its_interface(tmp_path, monkeypatch):
+    """/proc/net/tcp6 has no interface, and a link-local address is reached only through one: each that has it."""
+    zones = {"fe80::1": ["2", "3"]}
+    assert open_doors._targets(listener(1, addresses=("fe80::1",)), zones=zones) == ["fe80::1%2", "fe80::1%3"]
+    assert open_doors._targets(listener(1, addresses=("fe80::9",)), zones=zones) == []
+    assert open_doors._targets(listener(1, addresses=("2001:db8::22",)), zones=zones) == ["2001:db8::22"]
+    assert open_doors._targets(listener(1, addresses=("169.254.1.1",)), zones=zones) == ["169.254.1.1"]
+    lab = process(args=["jupyter-lab"])
+    asked = []
+
+    def jupyter(host, port, base):
+        asked.append(host)
+        return "open" if host == "fe80::1%3" else "no_answer"
+    monkeypatch.setattr(open_doors, "link_local_interfaces", lambda: zones)
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=jupyter),
+                              found=[listener(8888, lab, addresses=("fe80::1",))])
+    assert asked == ["fe80::1%2", "fe80::1%3"], "each interface that has the address is asked until one answers"
+    [finding] = result["findings"]
+    assert finding["port"] == 8888 and finding["evidence"]["addresses"] == ["[fe80::1]:8888"]
+    assert result["gaps"] == []
+    monkeypatch.setattr(open_doors, "link_local_interfaces", lambda: {})
+    asked.clear()
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=dict(jupyter=jupyter),
+                              found=[listener(8888, lab, addresses=("fe80::1",))])
+    assert asked == [] and result["findings"] == []
+    assert [gap for gap in result["gaps"] if "8888" in gap and "fe80::1" in gap and "not asked" in gap]
+
+
+def test_a_zone_is_used_to_connect_and_kept_out_of_the_name_given_to_the_server(tmp_path, monkeypatch):
+    """The connection goes to fe80::1%2; the Host header and the TLS server name are the address alone."""
+    requests, connected, names = [], [], []
+    real_connect, real_get_once = socket.create_connection, open_doors._get_once
+
+    def connect(address, *rest, **options):
+        connected.append(address)
+        return real_connect(("127.0.0.1", address[1]), *rest, **options)
+
+    def get_once(connection, *args):
+        names.append((type(connection).__name__, connection.host))
+        return real_get_once(connection, *args)
+    monkeypatch.setattr(socket, "create_connection", connect)
+    monkeypatch.setattr(open_doors, "_get_once", get_once)
+
+    def docker(connection):
+        request = b""
+        while b"\r\n\r\n" not in request:
+            request += connection.recv(4096)
+        requests.append(request)
+        body = json.dumps({"ApiVersion": "1.47", "Version": "27.0"}).encode()
+        connection.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + str(len(body)).encode()
+                           + b"\r\n\r\n" + body)
+    with raw_service(docker) as port:
+        assert open_doors.ask_docker("fe80::1%2", port) == "open"
+    assert connected == [("fe80::1%2", port)] and names == [("HTTPConnection", "fe80::1")]
+    assert f"Host: [fe80::1]:{port}\r\n".encode() in requests[0]
+    connected.clear()
+    names.clear()
+    with go_like_tls_docker(tmp_path, client_certificate=False) as port:
+        assert open_doors.ask_docker("fe80::1%2", port) == "open"
+    assert connected == [("fe80::1%2", port)] * 2
+    assert names == [("HTTPConnection", "fe80::1"), ("HTTPSConnection", "fe80::1")]
+    connected.clear()
+    with raw_service(redis(b"+PONG\r\n")) as port:
+        assert open_doors.ask_redis("fe80::1%2", port) == "open"
+    assert connected == [("fe80::1%2", port)]
+
+
+def test_an_open_door_on_a_link_local_address_is_found_live(tmp_path):
+    """A stand-in notebook server bound to this machine's own link-local address, which needs its interface."""
+    zones = open_doors.link_local_interfaces()
+    if not zones or not socket.has_ipv6:
+        pytest.skip("this machine has no IPv6 link-local address")
+    address, [index, *_] = next(iter(zones.items()))
+    server = socket.socket(socket.AF_INET6)
+    try:
+        server.bind((address, 0, 0, int(index)))
+    except OSError as exc:
+        server.close()
+        pytest.skip(f"cannot listen on {address}%{index}: {exc}")
+    server.listen(4)
+    server.settimeout(0.2)
+    stop = threading.Event()
+
+    def serve():
+        while not stop.is_set():
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                continue
+            with connection:
+                connection.settimeout(3)
+                try:
+                    connection.recv(4096)
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\n[]")
+                except OSError:
+                    pass
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        port = server.getsockname()[1]
+        lab = process(args=["jupyter-lab"])
+        result = open_doors.check(allowed_file=tmp_path / "none.json", found=[listener(port, lab, addresses=(address,))])
+        [finding] = result["findings"]
+        assert finding["port"] == port and finding["rule_id"] == "OPEN_CODE_RUNNER" and result["gaps"] == []
+    finally:
+        stop.set()
+        thread.join(2)
+        server.close()
+
+
 def test_redis_in_protected_mode_answers_loopback_but_is_not_open_to_the_network(tmp_path):
     """Protected mode answers PING from loopback and refuses everyone else; the network's answer is what counts."""
     network = _network_address()
