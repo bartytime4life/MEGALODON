@@ -796,19 +796,21 @@ def test_an_open_door_on_a_link_local_address_is_found_live(tmp_path):
 def test_redis_in_protected_mode_answers_loopback_but_is_not_open_to_the_network(tmp_path):
     """Protected mode answers PING from loopback and refuses everyone else; the network's answer is what counts.
 
-    The stand-in is one listener on every address that answers by who asks, as Redis does. The check asks on any one
-    of this machine's own addresses (the first in its routing table, which a Docker bridge can be), so a stand-in that
-    refuses on the default route's address alone is not asked at all on a machine with more than one.
+    Two explicit listeners share a port and answer by who asks, as Redis does. Bind the network listener to the first
+    local IPv4 address, which is the address the check selects for a wildcard listener. It can be a Docker bridge
+    rather than the default route's address. Keep the loopback control without listening on every interface.
     """
-    if _network_address() is None:
+    network_host = next(iter(open_doors.local_addresses()[4]), None)
+    if network_host is None:
         pytest.skip("this machine has no network address")
 
     def protected_mode(connection):
         connection.recv(64)
         from_loopback = ipaddress.ip_address(connection.getpeername()[0]).is_loopback
         connection.sendall(b"+PONG\r\n" if from_loopback else b"-DENIED Redis is running in protected mode\r\n")
-    with raw_service(protected_mode, "0.0.0.0") as port:
+    with raw_service(protected_mode) as port, raw_service(protected_mode, network_host, port):
         assert open_doors.ask_redis("127.0.0.1", port) == "open", "asked on loopback, it would be reported open"
+        assert open_doors.ask_redis(network_host, port) == "closed", "the network path must answer with refusal"
         redis_server = process("/usr/bin/redis-server", "redis-server", uid=999)
         result = open_doors.check(allowed_file=tmp_path / "none.json", found=[listener(port, redis_server)])
         assert result["findings"] == [] and result["closed"] == [f"redis:{port}"]
