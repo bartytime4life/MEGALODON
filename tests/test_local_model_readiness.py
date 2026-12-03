@@ -14,6 +14,7 @@ import sys
 from jsonschema import Draft202012Validator
 import pytest
 
+from megalodon import local_model_readiness
 from megalodon.local_model_readiness import (
     LocalModelReadinessError,
     assess_readiness,
@@ -447,11 +448,7 @@ def test_contract_schema_accepts_unbound_fixture():
 
 
 def test_assessor_has_no_network_process_or_host_control_dependencies():
-    source = (
-        Path(__file__).parents[1]
-        / "megalodon"
-        / "local_model_readiness.py"
-    ).read_text(encoding="utf-8")
+    source = Path(local_model_readiness.__file__).read_text(encoding="utf-8")
     for forbidden in (
         "import socket",
         "import subprocess",

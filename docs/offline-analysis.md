@@ -866,15 +866,21 @@ does not assert a fixture test pass or measured zero counters.
 entries. The exact-head Qwen workflow includes the serialization and installer
 regressions and retains their JUnit report with the in-memory status projection.
 `stage0-ci-receipt.json` records the workflow-supplied commit/tree, SHA-256 hashes
-of the binding/readiness/status/JUnit inputs, observed test-case totals and thirteen
-required passing regression cases, two of them the kernel-confinement tests. It
+of the binding/readiness/status/JUnit inputs, observed test-case totals and the
+required passing regression cases listed in its `required_cases` field. The set
+is defined in `tools/stage0_ci_receipt.py` and includes the kernel-confinement
+and storage-admission proofs. It
 requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
 reported failures cannot produce a success receipt. Each required case must have
 its exact JUnit module/class identity and exactly one passing result; a matching
 class name from another module, duplicate pass, or pass/skip pair refuses. This is a CI evidence
 summary, not an independent attestation of its inputs. It does not infer zero
-tripwire counts from green tests: aggregate counters remain `null`, package
-parity and native lanes remain `NOT_RUN`, and every authority flag is false.
+tripwire counts from green tests: aggregate counters remain `null`, the
+single-lane `source_package_parity` field and native lanes remain `NOT_RUN`,
+and every authority flag is false. The workflow's separate
+[paired fixture receipt](stage0-package-parity.md#fixture-suite-comparison)
+compares the selected source and installed suites without rewriting these
+single-lane records.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
@@ -900,8 +906,9 @@ collector still supports the v1 and v2 invocation modes for historical reports.
 
 The measured counts apply during the named normalizer calls. Fixture creation,
 serialization and trusted imports precede the probe. Full reader suites,
-completed-file I/O, native producers, installed-wheel fixture parity and
-complete Stage 0 tripwire counts require separate evidence.
+completed-file I/O, native producers and complete Stage 0 tripwire counts
+require separate evidence. The paired fixture receipt covers only the named
+suite's source/installed equivalence; it does not expand those test inputs.
 
 ### Stage 0 evidence readback
 
