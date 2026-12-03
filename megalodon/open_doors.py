@@ -86,7 +86,7 @@ RULES = {
 # serve it. A debugger is recognised by how it was started, a notebook server by its command, the rest by name.
 SERVICES = {
     'jupyter': dict(rule='OPEN_CODE_RUNNER', ports=range(8888, 8900), names=(), runner=True),
-    'docker': dict(rule='OPEN_CODE_RUNNER', ports=(2375,), names=('dockerd', 'podman'), runner=True),
+    'docker': dict(rule='OPEN_CODE_RUNNER', ports=(2375, 2376), names=('dockerd', 'podman'), runner=True),
     'debugger': dict(rule='OPEN_CODE_RUNNER', ports=(9222, 9229), names=(), runner=True),
     'redis': dict(rule='OPEN_DATA_STORE', ports=(6379,), names=('redis-server', 'valkey-server'), runner=False),
     'vnc': dict(rule='OPEN_REMOTE_DESKTOP', ports=range(5900, 5911),

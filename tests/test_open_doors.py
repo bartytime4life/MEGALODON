@@ -801,6 +801,17 @@ def test_a_libvirt_tls_socket_held_by_systemd_is_judged_from_both_settings_files
         assert ("libvirt:16514" in result["closed"]) == (rule is None)
 
 
+def test_a_docker_api_on_its_tls_port_with_its_owner_hidden_is_asked(tmp_path):
+    """2376 is the Docker API's TLS port: with no owner seen, only the port says what it is, and TLS alone is no login."""
+    assert open_doors.recognise(listener(2376)) == [("docker", "port")]
+    assert open_doors.recognise(listener(2375)) == [("docker", "port")]
+    questions, asked = answers(docker="open")
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=[listener(2376)])
+    assert [a[0] for a in asked] == ["docker"] and [a[2] for a in asked] == [2376]
+    [finding] = result["findings"]
+    assert finding["rule_id"] == "OPEN_CODE_RUNNER" and finding["service"] == "docker" and finding["port"] == 2376
+
+
 def test_each_address_family_of_a_port_is_its_own_door():
     ip = ipaddress.ip_address
     sockets = {1: (ip("0.0.0.0"), 8888), 2: (ip("::"), 8888), 3: (ip("127.0.0.1"), 8888), 4: (ip("::1"), 8888),
