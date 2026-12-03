@@ -39,7 +39,7 @@ from datetime import datetime, timezone
 import ipaddress
 from typing import Any, ClassVar
 
-from . import domain_signals, public_resolvers
+from . import domain_signals, public_resolvers, public_suffix
 from .models import DetectionResult, PacketEvent
 from .rule_catalog import BY_ID, THREAT_RULE_IDS
 
@@ -107,24 +107,9 @@ def is_public(address: str) -> bool:
     return parsed.is_global and not parsed.is_multicast
 
 
-# Approximate registrable domains without a fetched public-suffix list: the
-# last two labels, or three under these common two-label public suffixes.
-_TWO_LABEL_SUFFIXES = frozenset({
-    "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk", "com.au", "net.au", "org.au",
-    "edu.au", "gov.au", "co.nz", "org.nz", "co.jp", "ne.jp", "or.jp", "ac.jp", "com.br",
-    "net.br", "org.br", "com.cn", "net.cn", "org.cn", "com.mx", "co.in", "net.in", "org.in",
-    "co.za", "com.tr", "com.tw", "com.hk", "co.kr", "com.sg", "com.ar", "co.id", "com.my",
-    "com.ph", "com.vn", "co.il", "com.ua", "com.pl", "com.ru",
-})
-
-
-def registrable_domain(name: str) -> str:
-    labels = name.split(".")
-    if len(labels) <= 2:
-        return name
-    if ".".join(labels[-2:]) in _TWO_LABEL_SUFFIXES:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
+def registrable_domain(name: str) -> str | None:
+    """A PSL registrant boundary, or None for a bare public suffix. Never a trust verdict."""
+    return public_suffix.registrable_domain(name)
 
 
 def _churn_exempt(name: str) -> bool:
@@ -428,6 +413,8 @@ class ThreatDetector:
         fast_scan: tuple[int, int] = (5, 20),
     ) -> None:
         self.settings = settings or ThreatDetectionSettings()
+        if self.settings.enabled and (self.settings.dns_names or self.settings.tls_fingerprints):
+            public_suffix.load()         # refuse a selected name-review path with unqualified packaged data
         self.allowlist = allowlist
         self.watchlist = watchlist
         # The core PORT_SCAN rule's (window seconds, distinct ports): what it reports, SLOW_SCAN leaves to it.
@@ -835,6 +822,8 @@ class ThreatDetector:
         if review is None or review["level"] != "review":
             return None
         parent = registrable_domain(review["name"])
+        if parent is None:
+            return None
         key = ("DGA_DOMAIN", (src, parent))
         touched.append(key)
         if not self._can_emit(key, now, journal):
@@ -848,6 +837,7 @@ class ThreatDetector:
             {
                 "signals": len(signals), "threshold": 2, "domain": review["name"],
                 "registrable_domain": parent, "signal_ids": signals, "name_source": via,
+                **public_suffix.provenance(),
             },
         )
 
@@ -1087,7 +1077,7 @@ class ThreatDetector:
     def _dns_churn(self, event, src, dst, now, journal, touched):
         name = event.dns_query_name
         parent = registrable_domain(name)
-        if name == parent or _churn_exempt(name):
+        if parent is None or name == parent or _churn_exempt(name):
             return None
         settings = self.settings
         key = (src, parent)
@@ -1121,6 +1111,7 @@ class ThreatDetector:
                 "window_seconds": settings.dns_churn_window_seconds,
                 "registrable_domain": parent,
                 "longest_subdomain_chars": longest,
+                **public_suffix.provenance(),
             },
         )
 

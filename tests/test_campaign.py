@@ -117,10 +117,10 @@ def test_a_finding_naming_several_addresses_and_no_actor_is_not_counted():
     both = [re_.Signal(f"process:{n}", "process_review", ("PIPED_TO_SHELL", "STDIO_ON_NETWORK", "SHELL_HOLDS_SOCKET")[n % 3],
                        "HIGH", at(n), "a program", re_._entities(process=[f"/tmp/tool-{n}"], address=[ATTACKER, HOSTS[n]]))
             for n in range(10)]
-    assert campaign.observe({}, both, NOW, campaign.Settings(), re_._campaign_signal) == []
+    assert campaign.observe({}, both, NOW + timedelta(seconds=10), campaign.Settings(), re_._campaign_signal) == []
     one = [re_.Signal(s.key, s.source, s.rule_id, s.severity, s.observed_at, s.summary,
                       re_._entities(process=list(s.entities["process"]), address=[ATTACKER])) for s in both]
-    assert len(campaign.observe({}, one, NOW, campaign.Settings(), re_._campaign_signal)) == 1
+    assert len(campaign.observe({}, one, NOW + timedelta(seconds=10), campaign.Settings(), re_._campaign_signal)) == 1
 
 
 def test_a_piped_finding_from_a_container_namespace_names_no_actor():
@@ -339,7 +339,7 @@ def test_raised_once_per_cooldown_unless_it_becomes_critical(paths):
     assert [d["signal"]["severity"] for d in campaigns(paths)] == ["HIGH"]
     run(paths, [login(1, 760)], now=NOW + timedelta(minutes=14))                # now two sensors: raised again
     assert [d["signal"]["severity"] for d in campaigns(paths)] == ["HIGH", "CRITICAL"]
-    run(paths, sweep(count=8, start=3000), now=NOW + timedelta(minutes=50))     # after the cooldown, a new one
+    run(paths, sweep(count=8, start=3000), now=NOW + timedelta(minutes=51))     # after the cooldown and last event
     assert [d["signal"]["severity"] for d in campaigns(paths)] == ["HIGH", "CRITICAL", "HIGH"]
 
 
@@ -389,7 +389,7 @@ def test_what_it_keeps_is_bounded(monkeypatch):
     state = {}
     for n in range(5):
         address = f"203.0.114.{n + 20}"
-        campaign.observe(state, [attempt(n, "PORT_SCAN", HOSTS[0], n, address=address)], NOW, campaign.Settings(),
+        campaign.observe(state, [attempt(n, "PORT_SCAN", HOSTS[0], n, address=address)], NOW + timedelta(seconds=n), campaign.Settings(),
                          re_._campaign_signal)
     assert sorted(state["campaigns"]) == ["203.0.114.22", "203.0.114.23", "203.0.114.24"]
     campaign.observe(state, [attempt(9, "PORT_SCAN", HOSTS[0], 25 * 3600, address="203.0.114.99")],
@@ -400,9 +400,9 @@ def test_what_it_keeps_is_bounded(monkeypatch):
 def test_the_summary_fits_what_the_ledger_keeps():
     kinds = tuple(f"RULE_{n:02d}_WITH_A_LONG_NAME" for n in range(12))
     signals = [attempt(n, kinds[n], HOSTS[n], n) for n in range(12)]
-    [raised] = campaign.observe({}, signals, NOW, campaign.Settings(), re_._campaign_signal)
+    [raised] = campaign.observe({}, signals, NOW + timedelta(seconds=12), campaign.Settings(), re_._campaign_signal)
     assert len(raised.summary) <= 300 and raised.summary.count("RULE_") >= 3 and ", ..." in raised.summary
     widest = "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"
-    [raised] = campaign.observe({}, [attempt(n, kinds[n], HOSTS[n], n, address=widest) for n in range(12)], NOW,
+    [raised] = campaign.observe({}, [attempt(n, kinds[n], HOSTS[n], n, address=widest) for n in range(12)], NOW + timedelta(seconds=12),
                                 campaign.Settings(), re_._campaign_signal)
     assert len(raised.summary) <= 300

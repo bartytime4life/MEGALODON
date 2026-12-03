@@ -101,7 +101,8 @@ def decide(p, *, at=NOW, key="first", minutes=0):
             f'name = "code-loaded-into-memory"\nsuspend_minutes = {minutes}\n'))
         en.init(p["enforce"], response_policy=p["policy"], replace=True)
     record = dict(decided_at=en._iso(at), policy_sha256=response.load_policy(p["policy"]).digest,
-                  playbook="code-loaded-into-memory", signal=dict(key=key, rule_id="MEMORY_ELF_IN_ANONYMOUS"),
+                  playbook="code-loaded-into-memory", signal=dict(key=key, rule_id="MEMORY_ELF_IN_ANONYMOUS",
+                                                                   observed_at=en._iso(at)),
                   actions=[dict(action="suspend_process", target=TARGET, status="would_apply", minutes=minutes)])
     with p["ledger"].open("a") as stream:
         stream.write(json.dumps(record) + "\n")

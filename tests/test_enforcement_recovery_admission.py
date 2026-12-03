@@ -85,7 +85,8 @@ def seed_pause(case, *, until=T0 + timedelta(minutes=5)):
 def seed_decision(case, *, decided_at=T0):
     decision = dict(
         decided_at=en._iso(decided_at), policy_sha256=re_.load_policy(case.response).digest,
-        playbook="code-loaded-into-memory", signal=dict(key="synthetic", rule_id="MEMORY_ELF_IN_ANONYMOUS"),
+        playbook="code-loaded-into-memory", signal=dict(key="synthetic", rule_id="MEMORY_ELF_IN_ANONYMOUS",
+                                                        observed_at=en._iso(decided_at)),
         actions=[dict(action="suspend_process", target=NEW_TARGET, status="would_apply", minutes=5)],
     )
     case.ledger.write_text(json.dumps(decision) + "\n")

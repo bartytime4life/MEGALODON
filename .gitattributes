@@ -1,0 +1,5 @@
+# Preserve upstream reference bytes and their pinned digests across checkouts.
+megalodon/reference/psl-v1/public_suffix_list.dat -text
+megalodon/reference/psl-v1/LICENSE-MPL-2.0.txt -text
+tests/fixtures/public_suffix_test_psl.txt -text
+LICENSES/CC0-1.0.txt -text

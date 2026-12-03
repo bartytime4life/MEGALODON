@@ -57,6 +57,13 @@ target: the same attempt made from many addresses counts once. The campaign is a
 It names the addresses that took part, never the network, so the `automated-campaign` playbook would block those
 addresses (up to eight), not their neighbours. An address that is a campaign on its own is raised as well, by itself.
 
+Unknown, malformed, timezone-naive and future event times are not accumulated;
+reading a finding cannot supply its missing event time. On the first pass of
+this event-time admission version, earlier address/network accumulators start
+fresh because their inferred timestamps cannot be reconstructed. This resets
+only the rolling measurement cache, not saved findings, decisions or incident
+history. Subsequent passes retain their qualified accumulation normally.
+
 ## What you see
 
 The campaign is a finding of its own, about the attacker's address. It joins the incident of the findings it was
@@ -119,7 +126,8 @@ Within those bounds, each rule/target's observation times are thinned separately
 address. A middle observation is removed only when surrounding observations from that same timeline cover every
 window it could contribute to. Each timeline keeps at most 16 times, the latest. Retention preserves sensor coverage
 when the row and timeline caps do not bind; hitting a cap can discard older coverage, which is not reconstructed
-or treated as complete. Existing saved rows remain readable without a migration, but source observations already
+or treated as complete. Existing saved row shapes remain readable, but an accumulator without the event-time
+admission marker starts fresh as described above; source observations already
 discarded by an older version cannot be recovered. An address with nothing new for a day is forgotten.
 
 ## Limits

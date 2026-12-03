@@ -55,6 +55,25 @@ candidate still requires exact-artifact license-file checks, a dependency and
 asset inventory, required-notice review, and the separate evidence gates tracked
 by issue #260.
 
+## December 3, 2026 — separate suffix-list asset review
+
+The unmodified Public Suffix List snapshot and its original notices are now
+packaged separately under MPL-2.0 in `megalodon/reference/psl-v1/`, with the
+complete Mozilla license text, source URL, version, upstream commit and digest.
+[Domain-boundary documentation](public-suffix-boundaries.md) records the profile
+and update process. Its source form remains available in the wheel and source
+archive. The upstream conformance test packet retains its CC0 dedication.
+MEGALODON-authored parser and integration code remain Apache-2.0; the core source
+license selection and empty runtime dependency list are unchanged. Distribution
+metadata uses `Apache-2.0 AND MPL-2.0 AND CC0-1.0` to describe the source and
+separately licensed data together, and lists the Apache and Mozilla texts, PSL
+notice and CC0 text as license files. CC0 also describes the existing IANA data.
+This follows [PyPA's guidance for packages containing differently licensed
+material](https://packaging.python.org/en/latest/guides/licensing-examples-and-user-scenarios/#my-package-includes-other-code-under-different-licenses);
+it does not relicense project-authored source. Package tests verify the complete
+metadata and the exact retained texts and notices in both artifacts. This
+bounded asset review does not supply release or installed-runtime acceptance.
+
 ## Acceptance boundary
 
 A green pull request proves only that the candidate source and package metadata

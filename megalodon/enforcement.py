@@ -873,6 +873,26 @@ def _in_order(plans):
     return sorted(plans, key=lambda plan: plan.get('action') not in CONTAIN_FIRST)
 
 
+def _support_refusal(decision, plan, rules, now, max_age):
+    if plan['action'] in ('collect_evidence', 'notify'):
+        return None
+    playbook = next((p for p in rules.playbooks if p.name == decision.get('playbook')), None)
+    if playbook is None:
+        return 'the playbook is absent from the pinned response policy'
+    if not playbook.require_corroboration:
+        return None
+    if decision.get('schema') != engine.SCHEMA or decision['signal'].get('collection_complete') is not True:
+        return 'corroboration requires target-specific support from a complete v2 decision'
+    kind, target = engine.support.identity(plan['action'], plan.get('target'))
+    entities = decision['signal'].get('entities')
+    values = entities.get(kind) if isinstance(entities, dict) else None
+    if not isinstance(values, list) or target is None \
+            or not any(engine.support.canonical(kind, value) == target for value in values):
+        return 'the action target is not named directly by the triggering finding'
+    return engine.support.refusal(plan.get('support'), plan['action'], plan.get('target'), now,
+                                 min(max_age, timedelta(minutes=rules.max_observation_age_minutes)))
+
+
 def _run(*, policy, response_policy, ledger, journal, state_path, now, executor, dry_run, protected, rules=None):
     if rules is None:
         rules = engine.load_policy(response_policy)
@@ -912,6 +932,14 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
                 reason = 'decided under a response policy other than the pinned one'
             elif now - _parse(decision['decided_at']) > policy['max_age']:
                 reason = 'the decision is too old to act on'
+            elif _parse(decision['decided_at']) > now:
+                reason = 'the decision is in the future'
+            elif plan['action'] not in ('collect_evidence', 'notify') and (why := engine.support.freshness(
+                    decision['signal'].get('observed_at'), now,
+                    min(policy['max_age'], timedelta(minutes=rules.max_observation_age_minutes)))):
+                reason = why
+            elif why := _support_refusal(decision, plan, rules, now, policy['max_age']):
+                reason = why
             elif plan['action'] == 'disable_persistence' and decision['signal'].get('rule_id') != 'PERSISTENCE_ADDED':
                 reason = NOT_ADDED
             elif plan.get('target') is not None and (why := guards.check(plan['action'], plan['target'])):

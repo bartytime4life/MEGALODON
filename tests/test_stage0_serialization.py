@@ -11,9 +11,10 @@ import unittest
 from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from megalodon import execution_boundary
 
 def fresh_boundary():
-    path = ROOT / 'megalodon/execution_boundary.py'
+    path = Path(execution_boundary.__file__)
     spec = importlib.util.spec_from_file_location('isolated_boundary_under_test', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

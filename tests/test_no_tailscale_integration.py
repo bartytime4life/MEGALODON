@@ -1,5 +1,6 @@
 """Removal guards; provider names here are negative controls, not integration."""
 from pathlib import Path
+import hashlib
 import re
 import subprocess
 
@@ -7,12 +8,30 @@ import pytest
 
 from megalodon import local_setup, readiness, tool_setup
 from megalodon.network_topology import parse_inventory
+from megalodon import public_suffix
 
 ROOT = Path(__file__).resolve().parents[1]
 IDENTIFIERS = re.compile(
     rb'tailscale|tailscaled|tailscale0|tailnet|magicdns|(?<![a-z0-9_-])ts\.net(?![a-z0-9_-])|tailscale_|ts_authkey',
     re.IGNORECASE,
 )
+
+
+def assert_no_hook(path, relative):
+    raw = path.read_bytes()
+    if relative == 'megalodon/reference/psl-v1/public_suffix_list.dat':
+        # Unmodified boundary data contains provider names. This exemption never covers code or edited data.
+        assert hashlib.sha256(raw).hexdigest() == public_suffix.SHA256
+    else:
+        assert not IDENTIFIERS.search(raw), f'Provider reference: {relative}'
+
+
+def test_an_unverified_data_file_cannot_bypass_the_removal_guard(tmp_path):
+    original = ROOT / 'megalodon/reference/psl-v1/public_suffix_list.dat'
+    changed = tmp_path / 'public_suffix_list.dat'
+    changed.write_bytes(original.read_bytes() + b'\ntailscale install --authkey=not-a-real-key\n')
+    with pytest.raises(AssertionError):
+        assert_no_hook(changed, 'megalodon/reference/psl-v1/public_suffix_list.dat')
 
 
 def test_provider_domain_boundary_preserves_real_detection_without_suffix_collisions():
@@ -39,7 +58,7 @@ def test_active_distribution_has_no_tailscale_hooks(relative):
         name = str(path.relative_to(ROOT))
         assert not IDENTIFIERS.search(name.encode()), f'Provider filename: {name}'
         # Only report the path: never echo matching configuration/credential bytes.
-        assert not IDENTIFIERS.search(path.read_bytes()), f'Provider reference: {name}'
+        assert_no_hook(path, name)
 
 
 @pytest.mark.parametrize('action', ['plan', 'install', 'configure', 'verify', 'uninstall'])

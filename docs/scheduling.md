@@ -143,6 +143,7 @@ reports any that point to a checkout owned by another account.
 | report | daily at 07:47 | `report --format html --output ~/.local/state/megalodon/report.html`: the [security report](security-report.md), one page of every check's latest result, the incidents and how the protection is set up, with your choices for each finding. It runs no check itself |
 | rootkit | hourly | `rootkit check --skip-ports --alert` |
 | vulns | daily at 06:41 | `vulns check --alert` ([known-vulnerable software](known-vulnerable-software.md)) |
+| doors | hourly | `doors check --alert` ([open doors](open-doors.md)) |
 | binaries | daily at 03:17 | `binaries check --alert` |
 | ancestry | always running (root) | `ancestry watch --alert --respond --trace-execs`: each service starting a shell or tool is decided at once, and the process paused if the enforcement policy allows; a command gone before it is read is judged from the exec trace ([process ancestry](process-ancestry.md)) |
 | commands | always running (root) | `commands record --trace-execs`, after `megalodon commands init --key-file ...`; a program gone at once keeps its arguments ([command log](command-log.md)) |

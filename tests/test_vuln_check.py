@@ -144,3 +144,39 @@ def test_another_architectures_fix_and_replaced_data_files_are_not_reported(host
                                         "/usr/lib/i386-linux-gnu/libssl.so.3\n")
     exposed = vc.check(str(host), run=runner(foreign), release="6.1.0-10-amd64")["findings"][0]
     assert (exposed["rule_id"], exposed["packages"]) == ("VULNERABLE_EXPOSED_SERVICE", ["libssl3:i386"])
+
+
+def test_the_processes_of_one_program_needing_the_same_restart_are_one_finding(host):
+    """A browser runs as dozens of processes: one finding names them all, so the list stays readable."""
+    asound = "/usr/lib/x86_64-linux-gnu/libasound.so.2 (deleted)"
+    for pid in range(400, 412):                                     # twelve processes of one browser
+        proc(host, pid, "/opt/browser/browser", [])
+        maps(host, pid, "/opt/browser/browser", asound)
+    proc(host, 420, "/opt/browser/browser", [])                     # the same program, another library
+    maps(host, 420, "/opt/browser/browser", "/usr/lib/x86_64-linux-gnu/libcrypto.so.3 (deleted)")
+    report = vc.check(str(host), run=runner(""), release="6.1.0-10-amd64")
+    assert rules(report) == [("MEDIUM", "FIX_NOT_RUNNING", "process:302"),
+                             ("MEDIUM", "FIX_NOT_RUNNING", "process:420"),
+                             ("MEDIUM", "FIX_NOT_RUNNING", "program:/opt/browser/browser")]
+    grouped = report["findings"][2]
+    assert grouped["processes"] == 12 and grouped["files"] == ["/usr/lib/x86_64-linux-gnu/libasound.so.2"]
+    assert [p["pid"] for p in grouped["evidence"]["processes"]] == list(range(400, 412))
+    assert grouped["detail"] == ("/opt/browser/browser (12 processes: pids 400, 401, 402, 403, 404, 405, 406, 407 "
+                                 "and 4 more) still runs replaced code: /usr/lib/x86_64-linux-gnu/libasound.so.2; "
+                                 "restart it")
+    single = report["findings"][1]
+    assert "processes" not in single and single["detail"].startswith("/opt/browser/browser (pid 420) still runs")
+
+
+def test_an_exposed_process_is_never_merged_with_its_programs_others(host, monkeypatch):
+    monkeypatch.setattr(vc, "MAX_LISTED", 2)
+    maps(host, 300, "/usr/sbin/nginx", "/usr/lib/x86_64-linux-gnu/libz.so.1 (deleted)")    # listens on 0.0.0.0:443
+    for pid in (310, 311, 312):                                                           # its workers do not
+        proc(host, pid, "/usr/sbin/nginx", [])
+        maps(host, pid, "/usr/sbin/nginx", "/usr/lib/x86_64-linux-gnu/libz.so.1 (deleted)")
+    report = vc.check(str(host), run=runner(""), release="6.1.0-10-amd64")
+    found = {(f["rule_id"], f["subject"]) for f in report["findings"]}
+    assert ("FIX_NOT_RUNNING_EXPOSED", "process:300") in found
+    assert ("FIX_NOT_RUNNING", "program:/usr/sbin/nginx") in found
+    workers = next(f for f in report["findings"] if f["subject"] == "program:/usr/sbin/nginx")
+    assert workers["processes"] == 3 and len(workers["evidence"]["processes"]) == 2, "evidence is bounded"
