@@ -2,11 +2,13 @@
 import json
 from html.parser import HTMLParser
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 
 import pytest
 
+from megalodon import dashboard_ai_assets, dashboard_operations
 from megalodon.dashboard_assets import DASHBOARD_JS, INDEX_HTML
 from megalodon.dashboard_operations import OPERATIONS_JS
 from test_dashboard_operations_ui import operations_fixture
@@ -162,3 +164,16 @@ def test_guided_overview_states_retry_and_read_only_behavior():
                             input=json.dumps(dict(code=OPERATIONS_JS, fixture=operations_fixture())),
                             text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize('held, expected', [
+    (True, 'General analysis paused'),
+    (False, 'Model check needed'),
+])
+def test_initial_overview_ai_label_matches_binding_before_scripts(monkeypatch, held, expected):
+    monkeypatch.setattr(dashboard_ai_assets, 'GENERAL_AI_HELD', held)
+    # Evaluate a private copy so the imported module keeps its build-time value.
+    overview = runpy.run_path(str(Path(dashboard_operations.__file__)),
+                              run_name='megalodon._overview_probe')['DEFENSE_OVERVIEW_HTML']
+    assert f'<span id="defense-entry-ai">{expected}</span>' in overview
+    assert '__AI_OVERVIEW_STATE__' not in overview
