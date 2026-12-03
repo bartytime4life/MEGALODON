@@ -16,7 +16,7 @@ from megalodon import evidence_storage, storage
 from megalodon.config import Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
-from megalodon import support_sensors
+from megalodon import support_apps, support_sensors, support_startup
 from megalodon.models import PacketEvent
 from megalodon.offline import tshark, zeek
 from megalodon.offline import suricata_eve
@@ -38,6 +38,255 @@ def isolated_mode(monkeypatch):
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def test_direct_support_construction_refuses_before_locks_or_tokens(monkeypatch, subtests):
+    lock = Mock(side_effect=AssertionError('support lock constructed'))
+    token = Mock(side_effect=AssertionError('support token created'))
+    monkeypatch.setattr(support_apps, 'Lock', lock)
+    monkeypatch.setattr(support_startup, 'Lock', lock)
+    monkeypatch.setattr(support_startup.secrets, 'token_urlsafe', token)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert_denied(support_apps.SupportAppLauncher)
+                assert_denied(support_startup.SupportApps)
+    lock.assert_not_called()
+    token.assert_not_called()
+
+
+def test_direct_support_entries_refuse_before_retained_state(monkeypatch, subtests):
+    launcher = object.__new__(support_apps.SupportAppLauncher)
+    startup = object.__new__(support_startup.SupportApps)
+    entries = {'catalog': launcher.catalog, 'launch': lambda: launcher.launch(None),
+               'start': startup.start, 'command': lambda: startup._command(None),
+               'active': lambda: startup._active(None), 'services': startup._services,
+               'terminal': lambda: support_startup.main([])}
+    for mode in ('selected', 'unavailable', 'missing'):
+        for name, action in entries.items():
+            with subtests.test(mode=mode, entry=name), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    assert_denied(action)
+
+
+def test_direct_support_preflight_failure_marks_admission(monkeypatch, subtests):
+    for kind in ('desktop', 'startup'):
+        with subtests.test(entry=kind), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            failure = Mock(side_effect=ValueError('synthetic preflight failure'))
+            if kind == 'desktop':
+                target = object.__new__(support_apps.SupportAppLauncher)
+                patch.setattr(support_apps, '_desktop_reason', failure)
+                action = lambda: target.launch('wireshark')
+            else:
+                target = object.__new__(support_startup.SupportApps)
+                target._lock, target._job, target._last_start = RLock(), {'state': 'idle'}, -float('inf')
+                target.installer = Mock()
+                target.installer.status = failure
+                action = target.start
+            with no_effects(patch):
+                with pytest.raises(ValueError, match=r'^synthetic preflight failure$'):
+                    action()
+                assert_denied(boundary.select_stage0)
+                assert_denied(action)
+            failure.assert_called_once()
+
+
+def test_direct_support_dispatch_preserves_defaults_and_cached_refusal(monkeypatch):
+    lookup = Mock(side_effect=lambda name: '/synthetic/' + name)
+    runner, worker = Mock(), Mock()
+    factory = Mock(return_value=worker)
+    launcher = support_apps.SupportAppLauncher(which=lookup, runner=runner)
+    startup = support_startup.SupportApps()
+    monkeypatch.setattr(support_apps, '_desktop_reason', lambda: None)
+    monkeypatch.setattr(support_startup, 'Thread', factory)
+    with no_effects(monkeypatch):
+        assert all(row['available'] for row in launcher.catalog()['apps'])
+        assert launcher.launch('wireshark') == {
+            'app': 'wireshark', 'state': 'launch_requested', 'window_verified': False}
+        with pytest.raises(support_apps.SupportAppBusy):
+            launcher.launch('wireshark')
+        assert startup.start()['state'] == 'running'
+        with pytest.raises(support_startup.SupportBusy):
+            startup.start()
+        before = startup.snapshot(include_token=True)
+        assert_denied(boundary.select_stage0)
+        assert_denied(launcher.catalog)
+        assert_denied(lambda: launcher.launch('wireshark'))
+        assert_denied(startup.start)
+        assert startup.snapshot(include_token=True) == before
+        copy = startup.snapshot()
+        copy['items'].append({'state': 'changed copy'})
+        assert startup.snapshot()['items'] == []
+    runner.assert_called_once_with(
+        ['/synthetic/wireshark'], stdin=support_apps.subprocess.DEVNULL,
+        stdout=support_apps.subprocess.DEVNULL, stderr=support_apps.subprocess.DEVNULL,
+        close_fds=True, start_new_session=True)
+    factory.assert_called_once_with(target=startup._work, name='megalodon-support-start', daemon=True)
+    worker.start.assert_called_once_with()
+
+
+def test_direct_support_rechecks_after_preflight(monkeypatch, subtests):
+    for kind in ('launch', 'catalog', 'startup'):
+        with subtests.test(entry=kind), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            runner, worker = Mock(), Mock()
+            factory = Mock(return_value=worker)
+            patch.setattr(support_apps, '_desktop_reason', lambda: None)
+            patch.setattr(support_startup, 'Thread', factory)
+
+            def preflight(*args):
+                assert_denied(boundary.select_stage0)
+                return {'state': 'idle'} if kind == 'startup' else '/synthetic/wireshark'
+
+            probe = Mock(side_effect=preflight)
+            if kind == 'startup':
+                target = support_startup.SupportApps(installer=Mock(status=probe))
+                before = target.snapshot()
+                action = target.start
+            else:
+                target = support_apps.SupportAppLauncher(which=probe, runner=runner)
+                action = (lambda: target.launch('wireshark')) if kind == 'launch' else target.catalog
+            with no_effects(patch):
+                assert_denied(action)
+            probe.assert_called_once()
+            runner.assert_not_called()
+            factory.assert_not_called()
+            if kind == 'startup':
+                assert target.snapshot() == before
+            else:
+                assert target._last_launch == {}
+
+
+def test_support_start_worker_refuses_before_state_or_completion(monkeypatch, subtests):
+    retained = object.__new__(support_startup.SupportApps)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert retained._work() is None
+
+
+def test_support_start_worker_rechecks_between_phases(monkeypatch, subtests):
+    for phase in ('collection', 'configuration', 'services'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            completion = Mock()
+            startup = support_startup.SupportApps(on_finish=completion)
+            startup.companions = Mock()
+            startup.companions.request_collection.return_value = {}
+            startup.configuration = Mock()
+            startup.configuration.start_background_tools.return_value = {'state': 'running'}
+            services = Mock()
+            patch.setattr(startup, '_services', services)
+            snapshots = []
+
+            def revoked():
+                assert_denied(boundary.select_stage0)
+                snapshots.append(startup.snapshot())
+                return {'state': 'running'} if phase == 'configuration' else {}
+
+            selected = {'collection': startup.companions.request_collection,
+                        'configuration': startup.configuration.start_background_tools,
+                        'services': services}[phase]
+            selected.side_effect = revoked
+            with no_effects(patch):
+                assert startup._work() is None
+            selected.assert_called_once()
+            assert startup.snapshot() == snapshots[0]
+            completion.assert_not_called()
+            startup.configuration.background.snapshot.assert_not_called()
+            startup.configuration.sensors.snapshot.assert_not_called()
+            if phase != 'services':
+                services.assert_not_called()
+            if phase == 'collection':
+                startup.configuration.start_background_tools.assert_not_called()
+
+
+def test_support_start_worker_preserves_ordinary_completion(monkeypatch, subtests):
+    for outcome in ('normal', 'busy', 'failure'):
+        with subtests.test(outcome=outcome), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            completion = Mock()
+            startup = support_startup.SupportApps(on_finish=completion)
+            services = Mock()
+            patch.setattr(startup, '_services', services)
+            if outcome == 'busy':
+                startup.configuration = Mock()
+                startup.configuration.start_background_tools.side_effect = support_config.ConfigBusy
+            elif outcome == 'failure':
+                startup.companions = Mock()
+                startup.companions.request_collection.side_effect = ValueError('synthetic collection failure')
+            with no_effects(patch):
+                assert startup._work() is None
+            state = startup.snapshot()
+            assert state['state'] == 'finished' and state['finished_at'] is not None
+            completion.assert_called_once_with()
+            assert services.call_count == (1 if outcome == 'normal' else 0)
+            if outcome == 'failure':
+                assert state['items'][-1]['id'] == 'launcher'
+                assert state['items'][-1]['state'] == 'failed'
+
+
+def test_support_terminal_rechecks_before_transport_fallback_or_post(monkeypatch, capsys, subtests):
+    from megalodon import config
+
+    for phase in ('configuration', 'fallback', 'post'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            patch.setattr(support_startup.sys, 'platform', 'linux')
+            patch.setattr(support_startup.os, 'getuid', lambda: 1000, raising=False)
+            patch.setattr(support_startup.os, 'geteuid', lambda: 1000, raising=False)
+            patch.setattr(Path, 'home', lambda: Path('/synthetic'))
+            patch.setattr(Path, 'exists', lambda _: False)
+            settings = Settings()
+
+            def load(_):
+                if phase == 'configuration':
+                    assert_denied(boundary.select_stage0)
+                return settings
+
+            patch.setattr(config, 'load_settings', load)
+            connection = Mock()
+            transport = Mock(return_value=connection)
+            patch.setattr(support_startup, 'HTTPConnection', transport)
+            lookup = Mock(side_effect=AssertionError('fallback executable lookup reached'))
+            patch.setattr(support_startup.shutil, 'which', lookup)
+
+            def request(*args, **kwargs):
+                if phase == 'fallback':
+                    assert_denied(boundary.select_stage0)
+                    raise OSError('synthetic disconnected HUD')
+
+            def read(_):
+                assert_denied(boundary.select_stage0)
+                return json.dumps({'schema': support_startup.SCHEMA, 'items': [], 'token': 'synthetic'}).encode()
+
+            connection.request.side_effect = request
+            response = connection.getresponse.return_value
+            response.status, response.read.side_effect = 200, read
+            # Re-entered helpers must respect denial after an earlier admission.
+            boundary.require_effects_allowed()
+            with no_effects(patch):
+                assert support_startup.main([]) == 2
+            assert boundary.DENIAL in capsys.readouterr().err
+            assert transport.call_count == (0 if phase == 'configuration' else 1)
+            assert connection.request.call_count == (0 if phase == 'configuration' else 1)
+            assert connection.close.call_count == (0 if phase == 'configuration' else 1)
+            lookup.assert_not_called()
 
 
 def test_support_sensor_start_refuses_before_preflight(monkeypatch, subtests):

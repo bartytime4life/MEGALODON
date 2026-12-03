@@ -401,6 +401,27 @@ class Stage0CIReceiptTests(unittest.TestCase):
                 with self.subTest(name=name, outcome=outcome), self.assertRaises(ValueError):
                     self.build(junit_raw=ElementTree.tostring(root))
 
+    def test_direct_support_proofs_cannot_be_missing_or_skipped(self):
+        for name in ('test_direct_support_construction_refuses_before_locks_or_tokens',
+                     'test_direct_support_entries_refuse_before_retained_state',
+                     'test_direct_support_preflight_failure_marks_admission',
+                     'test_direct_support_dispatch_preserves_defaults_and_cached_refusal',
+                     'test_direct_support_rechecks_after_preflight',
+                     'test_support_start_worker_refuses_before_state_or_completion',
+                     'test_support_start_worker_rechecks_between_phases',
+                     'test_support_start_worker_preserves_ordinary_completion',
+                     'test_support_terminal_rechecks_before_transport_fallback_or_post'):
+            for outcome in ('missing', 'skipped'):
+                root = ElementTree.fromstring(self.junit)
+                suite = root.find('testsuite')
+                case = next(c for c in suite.findall('testcase') if c.get('name') == name)
+                if outcome == 'missing':
+                    suite.remove(case)
+                else:
+                    ElementTree.SubElement(case, 'skipped')
+                with self.subTest(case=name, outcome=outcome), self.assertRaises(ValueError):
+                    self.build(junit_raw=ElementTree.tostring(root))
+
     def test_support_sensor_proofs_cannot_be_missing_or_skipped(self):
         for name in ('test_support_sensor_start_refuses_before_preflight',
                      'test_support_sensor_start_marks_admission_before_validation',

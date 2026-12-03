@@ -20,6 +20,7 @@ import sys
 from threading import Lock, Thread
 import time
 
+from . import execution_boundary
 from .tool_installer import service_unit, SERVICE_UNITS
 
 SCHEMA = "megalodon-support-startup-v1"
@@ -53,6 +54,7 @@ class SupportBusy(Exception):
 class SupportApps:
     def __init__(self, companions=None, *, installer=None, on_finish=None,
                  run=subprocess.run, which=shutil.which):
+        execution_boundary.require_effects_allowed()
         self.companions, self.installer, self.on_finish = companions, installer, on_finish
         self.configuration = None
         self.run, self.which = run, which
@@ -71,13 +73,17 @@ class SupportApps:
             return value
 
     def start(self):
+        execution_boundary.require_effects_allowed()
         with self._lock:
-            if (self._job["state"] == "running" or time.monotonic() - self._last_start < 5
-                    or (self.installer and self.installer.status()["state"] == "running")):
+            busy = (self._job["state"] == "running" or time.monotonic() - self._last_start < 5
+                    or (self.installer and self.installer.status()["state"] == "running"))
+            execution_boundary.require_effects_allowed()
+            if busy:
                 raise SupportBusy
             self._last_start = time.monotonic()
             self._job.update(state="running", started_at=_now(), finished_at=None, items=[])
             self._thread = Thread(target=self._work, name="megalodon-support-start", daemon=True)
+            execution_boundary.require_effects_allowed()
             self._thread.start()
         return self.snapshot()
 
@@ -91,6 +97,7 @@ class SupportApps:
                 self._job["items"][existing] = value
 
     def _command(self, argv, *, timeout=5, env=None):
+        execution_boundary.require_effects_allowed()
         try:
             return self.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, timeout=timeout, check=False,
@@ -99,14 +106,18 @@ class SupportApps:
             return False
 
     def _active(self, unit, *, user=False):
+        execution_boundary.require_effects_allowed()
         systemctl = self.which("systemctl")
+        execution_boundary.require_effects_allowed()
         return bool(systemctl and self._command([systemctl, *(["--user"] if user else []), "is-active", "--quiet", unit]))
 
     def _services(self):
+        execution_boundary.require_effects_allowed()
         systemctl = _trusted_system_executable("systemctl")
         pkexec = _trusted_system_executable("pkexec")
         pending = []
         for identifier, name, _unit in SERVICES:
+            execution_boundary.require_effects_allowed()
             active = [candidate for candidate in SERVICE_UNITS[identifier] if self._active(candidate+'.service')]
             unit = service_unit(identifier)
             if len(active)>1:
@@ -132,8 +143,13 @@ class SupportApps:
 
     def _work(self):
         try:
+            execution_boundary.require_effects_allowed()
+        except execution_boundary.Stage0Denied:
+            return
+        try:
             self._item("core", "MEGALODON / Python / SQLite", "running", "The local HUD and resource monitor are running.")
             states = self.companions.request_collection() if self.companions else {}
+            execution_boundary.require_effects_allowed()
             for identifier, name in (("nmap", "Nmap inventory"), ("clamav", "ClamAV file scan"), ("osquery", "osquery package inventory")):
                 state = states.get(identifier, "needs_setup")
                 message = {"queued": "Queued with the existing collector. Results will update the HUD automatically.",
@@ -145,14 +161,18 @@ class SupportApps:
                 from .support_config import ConfigBusy
                 try:
                     capture = self.configuration.start_background_tools()
+                    execution_boundary.require_effects_allowed()
                     self._item("tshark", "Wireshark / TShark", "running" if capture["state"]=="running" else "queued",
                                "Background packet metadata collection is enabled. No desktop window is opened.")
                 except ConfigBusy:
                     self._item('tshark','Wireshark / TShark','needs_setup','A configuration action is still running. Retry background tools after it finishes.')
                     return
+                except execution_boundary.Stage0Denied:
+                    raise
                 except (ValueError, RuntimeError):
                     self._item("tshark", "Wireshark / TShark", "needs_setup", "Choose an interface and configure capture access in Configure apps.")
             self._services()
+            execution_boundary.require_effects_allowed()
             enabled = bool(self.configuration and self.configuration.background.snapshot()["enabled"])
             zeek_state = self.configuration.sensors.snapshot()["zeek"]["state"] if enabled else "stopped"
             state = ("failed" if zeek_state == "error" else "needs_setup" if zeek_state == "needs_setup" or not enabled else "queued")
@@ -166,17 +186,25 @@ class SupportApps:
             self._item("nftables", "nftables", "not_needed", "Command-line tool; no app to open. Firewall rules are not changed by startup.")
             self._item("lynis", "Lynis", "not_needed", "Runs when you request a host audit in Setup; no permanent service is needed.")
             self._item("aide", "AIDE", "not_needed", "Runs when you request a file-integrity check in Setup; no permanent service is needed.")
+        except execution_boundary.Stage0Denied:
+            return
         except Exception:
             # No subprocess error strings, paths or environment values escape.
             self._item("launcher", "Support startup", "failed", "Startup stopped unexpectedly; completed items remain shown. Retry after checking the local session.")
         finally:
-            with self._lock:
-                self._job.update(state="finished", finished_at=_now())
-            if self.on_finish:
-                self.on_finish()
+            try:
+                execution_boundary.require_effects_allowed()
+            except execution_boundary.Stage0Denied:
+                pass
+            else:
+                with self._lock:
+                    self._job.update(state="finished", finished_at=_now())
+                if self.on_finish:
+                    self.on_finish()
 
 
 def main(argv=None):
+    execution_boundary.require_effects_allowed()
     parser = argparse.ArgumentParser(description="Start background support tools and configured collectors inside the local MEGALODON HUD")
     parser.add_argument("--check", action="store_true", help="show current startup status without starting anything")
     parser.add_argument("--config", type=Path, help="local HUD settings (default: the installed app's settings)")
@@ -196,6 +224,7 @@ def main(argv=None):
         origin = f"http://{host}:{port}"
 
         def request(method="GET", token=None):
+            execution_boundary.require_effects_allowed()
             connection = HTTPConnection(host, port, timeout=5)
             headers = {"X-Megalodon-Check": "1"}
             body = None
@@ -226,9 +255,11 @@ def main(argv=None):
         except OSError:
             if args.check:
                 raise
+            execution_boundary.require_effects_allowed()
             systemctl = shutil.which("systemctl")
             if not systemctl:
                 raise ValueError("Open MEGALODON, then run this command again.") from None
+            execution_boundary.require_effects_allowed()
             subprocess.run([systemctl, "--user", "start", "megalodon-hud.service"], check=True, timeout=15)
             for attempt in range(20):
                 try:
