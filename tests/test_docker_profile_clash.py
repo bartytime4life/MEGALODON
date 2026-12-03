@@ -91,6 +91,15 @@ def test_a_label_that_cannot_be_read_is_a_gap_not_a_clash(root, tmp_path):  # no
     assert found == [] and len(gaps) == 1 and "2 Docker daemons run" in gaps[0] and "docker-default" in gaps[0]
 
 
+def test_an_unreadable_label_does_not_hide_two_that_differ(root, tmp_path):  # noqa: F811
+    both(root)
+    daemon(root, 1400, "/opt/docker/bin/dockerd", None)
+    found, gaps = clashes(root, tmp_path)
+    assert len(found) == 1 and len(gaps) == 1 and "3 Docker daemons run" in gaps[0]
+    assert "/opt/docker/bin/dockerd (pid 1400, label not readable)" in found[0]["detail"]
+    assert found[0]["profiles"] == {"1200": "unconfined", "1300": "snap.docker.dockerd", "1400": None}
+
+
 def test_an_upgraded_daemon_still_running_its_old_program_counts(root, tmp_path):  # noqa: F811
     apparmor(root)
     daemon(root, 1200, PACKAGE + " (deleted)", "unconfined\n")

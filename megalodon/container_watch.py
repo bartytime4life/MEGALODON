@@ -693,9 +693,10 @@ def _always(state, root):
         findings.append(_finding('RUNTIME_SOCKET_WORLD_WRITABLE', f'file:{path}', f'{path} can be written by everyone',
                                  path=path))
     daemons = state.get('docker_daemons') or []
-    profiles = {d['profile'] for d in daemons}
-    if None not in profiles and len(profiles) > 1:
-        shown = '; '.join(f"{d['program']} (pid {d['pid']}, {d['profile']})" for d in daemons[:5])
+    # Two labels that differ are a clash whatever the others are; one that cannot be read is a gap of its own.
+    if len({d['profile'] for d in daemons} - {None}) > 1:
+        shown = '; '.join(f"{d['program']} (pid {d['pid']}, {d['profile'] or 'label not readable'})"
+                          for d in daemons[:5])
         findings.append(_finding(
             'DOCKER_PROFILE_CLASH', f'apparmor:{DOCKER_PROFILE}',
             f'{len(daemons)} Docker daemons run under different AppArmor confinement: {shown}. Each loads a profile '
