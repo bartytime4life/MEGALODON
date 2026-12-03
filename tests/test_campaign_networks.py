@@ -2,6 +2,7 @@
 provider's block stays below the thresholds at each address, and is judged as one campaign by its network."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 
@@ -56,6 +57,45 @@ def test_no_address_alone_is_raised_and_one_that_is_still_is():
 def test_the_same_attempt_from_many_addresses_is_one_attempt():
     many = [attempt(n, "PORT_SCAN", HOSTS[0], n * 5, f"{NET}.{n + 10}") for n in range(20)]
     assert observe(many) == [], "one rule against one target, however many addresses made it"
+
+
+def test_second_sensor_observation_preserves_network_coverage_and_distinct_counts():
+    addresses = [f"{NET}.{n}" for n in (11, 12, 13)]
+    signals = rotating(addresses, count=8)
+    duplicate = replace(signals[0], key="auth:duplicate", source="auth", observed_at=at(30))
+    [raised] = observe(signals + [duplicate])
+    assert raised.severity == "CRITICAL"
+    assert raised.entities["address"] == set(addresses)
+    assert "3 addresses, 8 different attacks of 3 kinds" in raised.summary
+    assert "seen by auth, network" in raised.summary
+    assert observe(signals[:7] + [duplicate]) == [], "a duplicate cannot supply the eighth attempt"
+
+
+def test_network_retention_keeps_a_middle_sensor_observation_across_passes():
+    addresses = [f"{NET}.{n}" for n in (11, 12, 13)]
+    state = {}
+    signals = rotating(addresses, count=7)
+    duplicate = replace(signals[0], key="auth:middle", source="auth", observed_at=at(10))
+    again = replace(signals[0], key="network:again", observed_at=at(20))
+    assert observe(signals + [duplicate, again], state) == []
+    state = json.loads(json.dumps(state))
+    [raised] = observe([attempt(90, KINDS[1], HOSTS[7], 60, addresses[2])], state,
+                       now=NOW + timedelta(minutes=6))
+    assert raised.severity == "CRITICAL"
+    assert "3 addresses, 8 different attacks" in raised.summary
+    assert "seen by auth, network" in raised.summary
+
+
+def test_sensor_labels_do_not_displace_other_actor_witnesses_under_capacity_pressure(monkeypatch):
+    monkeypatch.setattr(campaign, "MAX_ATTEMPTS", 8)
+    a, b, c = (f"{NET}.{n}" for n in (11, 12, 13))
+    records = [[at(n), KINDS[0], "network", "target", address] for n, address in enumerate((a, b, c))]
+    records += [[at(4), KINDS[1], "network", "other-target", a]]
+    records += [[at(100 + n), KINDS[0], f"sensor-{n}", "target", a] for n in range(50)]
+    kept = campaign._kept(sorted(records), campaign.Settings())
+    assert len(kept) <= campaign.MAX_ATTEMPTS
+    assert {row[4] for row in kept} == {a, b, c}
+    assert len({(row[1], row[3]) for row in kept}) == 2
 
 
 @pytest.mark.parametrize("addresses,raised", [((11, 12), False), ((11, 12, 13), True)])
