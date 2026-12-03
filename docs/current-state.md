@@ -670,3 +670,27 @@ post-merge publisher owns native publication; a draft does not update it live.
 [Current polish scope](documentation-polish-2026-10-22.md) and
 [earlier October 22 reconciliation](documentation-refresh-2026-10-22.md)
 record separate passes, not interchangeable test receipts.
+
+
+## Open-issue resolution sequence — December 2, 2026
+
+Review baseline: `062d29e57b9943ca7fb464cf05646cf6bda640f0`. The seven open
+issues were read with their current bodies and comments. Implementation, fixture
+checks, native evidence and owner decisions remain separate. No issue is closed
+by this map or by a passing test suite.
+
+| Issue | Work already present | Next evidence needed to resolve it |
+| --- | --- | --- |
+| [#750](https://github.com/bartytime4life/MEGALODON/issues/750) | One-way admission fence, Linux x86-64 seccomp confinement, measured reader/route probes and scoped source/wheel projections. The receipt checker now requires each regression's full JUnit identity and refuses duplicate results. | Complete entry/descendant and inherited-descriptor coverage, full source/package evidence equivalence, independent review and owner disposition. The November 30 issue comment predates #997 and the later receipt work. |
+| [#973](https://github.com/bartytime4life/MEGALODON/issues/973) | Finite synthetic intent/expiry/withdrawal/restart/ownership scenarios, with false authority flags. | Retain source and extracted-package results for the exact candidate, independent review and the separate owner disposition. Mock timing is not native timing. |
+| [#445](https://github.com/bartytime4life/MEGALODON/issues/445) | Declared Zeek 8.0.10 profile, synthetic JSON/TSV parity and whole-file refusal tests. | Resolve the retained legacy-signature policy hold and archive-to-binary provenance; obtain authenticated same-build native JSON/TSV plus independent/owner dispositions. Do not substitute synthetic output or change the selected version silently. |
+| [#732](https://github.com/bartytime4life/MEGALODON/issues/732) | Protected explicit staging, private SQLite library, interruption handling and synthetic browser coverage. | One reviewed pinned model and a separately approved finite real download/cancel/restart/low-disk acceptance run. Staging stays separate from Ollama import, model loading and activation. Never fill the owner's disk to test low-space refusal. |
+| [#974](https://github.com/bartytime4life/MEGALODON/issues/974) | Proposed isolated-VM topology, fixed synthetic corpus, retained image bytes and publisher inventory. | Predecessor dispositions, complete sensor/firmware provenance, enforceable budgets and isolation/cleanup plan, then a new exact-plan owner decision. Existing image staging is not permission to boot guests. |
+| [#975](https://github.com/bartytime4life/MEGALODON/issues/975) | Fixed source packet ledgers and deliberate loss/truncation views. | After #974, finite authorized passive and alert-only native runs with independent traffic/loss/availability accounting, isolation and cleanup receipts. Fixture pass counts are not efficacy. |
+| [#976](https://github.com/bartytime4life/MEGALODON/issues/976) | Reviewed mock invariants are preparation only. | After the predecessor gates, a separate exact-target/action/duration owner decision and native authenticated-intent, expiry, rollback and foreign-state preservation evidence. No host firewall operation follows from this development work. |
+
+The actionable development sequence is to repair evidence validation, retain
+scoped source/package regression results, and then review the concrete native
+plans. An absent or skipped native result remains unavailable. The installed
+application, owner settings, evidence catalog, model store and service are
+outside these fixture checks.
