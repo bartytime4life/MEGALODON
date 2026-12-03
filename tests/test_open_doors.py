@@ -400,6 +400,25 @@ def test_redis_in_protected_mode_answers_loopback_but_is_not_open_to_the_network
         assert not any("asked on loopback" in gap for gap in result["gaps"])
 
 
+@pytest.mark.parametrize("port, settings, rule", [
+    # TLS checks a client certificate by default: a login, whatever auth_tcp says for the TCP port.
+    (16514, 'listen_tcp = 0\nlisten_tls = 1\nauth_tcp = "none"\n', None),
+    (16514, 'tls_no_verify_certificate = 1\n', "OPEN_CODE_RUNNER"),           # no certificate check, auth_tls none
+    (16514, 'tls_no_verify_certificate = 1\nauth_tls = "sasl"\n', None),
+    (16600, 'tcp_port = "16600"\nauth_tcp = "none"\n', "OPEN_CODE_RUNNER"),  # its TCP port, moved
+    (16600, 'auth_tcp = "none"\n', "REMOTE_CONTROL_UNVERIFIED"),              # a port its settings don't place
+    (16509, 'tcp_port = "16600"\nauth_tcp = "none"\n', "REMOTE_CONTROL_UNVERIFIED"),
+])
+def test_libvirt_is_judged_by_the_transport_of_its_port(tmp_path, port, settings, rule):
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text(settings)
+    libvirtd = process("/usr/sbin/libvirtd", "libvirtd", uid=0)
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=answers()[0],
+                              found=[listener(port, libvirtd)])
+    assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+    assert (f"libvirt:{port}" in result["closed"]) == (rule is None)
+
+
 def test_a_port_is_one_door_per_endpoint():
     ip = ipaddress.ip_address
     assert [open_doors._endpoint(ip(a)) for a in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "0.0.0.0", "::",

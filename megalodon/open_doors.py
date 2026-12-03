@@ -19,8 +19,8 @@ listener baseline records such a door as normal, once it is there.
   any account here can use it to become root.
 * ``OPEN_MODEL_SERVER`` (MEDIUM): an Ollama server reachable from beyond this
   machine with no login: anyone can use, add or delete its models.
-* ``REMOTE_CONTROL_UNVERIFIED`` (MEDIUM): libvirt's unencrypted remote-control
-  port, whose login this check cannot confirm from its settings.
+* ``REMOTE_CONTROL_UNVERIFIED`` (MEDIUM): a libvirt remote-control port whose
+  login this check cannot confirm from its settings.
 
 Each service is recognised by its program, how it was started and its port,
 then asked one harmless question over this machine's own connection: the list
@@ -453,29 +453,49 @@ QUESTIONS = dict(jupyter=ask_jupyter, docker=ask_docker, debugger=ask_debugger, 
                  vnc=ask_vnc)
 
 
-def _libvirt_setting(root, name):
-    """'none', 'set', or None (no such file) for one daemon's settings file."""
+def _libvirt_settings(root, name):
+    """The settings a libvirt daemon's file sets ({name: value}, comments skipped), or None when there is none."""
     try:
         text = Path(root, name).read_text('utf-8', 'replace')
     except OSError:
         return None
+    values = {}
     for line in text.splitlines():
-        match = re.match(r'\s*auth_tcp\s*=\s*"([^"]*)"', line)
+        match = re.match(r'\s*([a-z_]+)\s*=\s*(?:"([^"]*)"|(-?\d+))', line)
         if match:
-            return 'none' if match.group(1).strip() == 'none' else 'set'
-    return 'set'                        # libvirt's own default for TCP is a SASL login
+            values[match.group(1)] = (match.group(2) if match.group(2) is not None else match.group(3)).strip()
+    return values
 
 
-def libvirt_login(root='/', daemon=None):
-    """'none' when the listening libvirt daemon's settings take TCP connections with no login, 'set' when they ask
-    for one, or None when they can't say.
+def _libvirt_port_login(values, port):
+    """'none', 'set' or None for one daemon's settings and the port it listens on.
+
+    The TCP port (`tcp_port`, 16509) is judged by `auth_tcp`, whose default is a SASL login. The TLS port (`tls_port`,
+    16514) checks a client certificate unless `tls_no_verify_certificate = 1`; only then does `auth_tls`, whose
+    default is none, decide. Another port can't be placed, so it can't be judged.
+    """
+    if str(port) == values.get('tcp_port', '16509'):
+        return 'none' if values.get('auth_tcp', 'sasl') == 'none' else 'set'
+    if str(port) == values.get('tls_port', '16514'):
+        if values.get('tls_no_verify_certificate', '0') == '0':
+            return 'set'
+        return 'none' if values.get('auth_tls', 'none') == 'none' else 'set'
+    return None
+
+
+def libvirt_login(root='/', daemon=None, port=16509):
+    """'none' when the listening libvirt daemon's settings take connections on `port` with no login, 'set' when they
+    ask for one, or None when they can't say.
 
     `daemon` is the program holding the port ('libvirtd' or 'virtproxyd'); only its own settings file counts. When it
     is not known (a socket systemd holds, or a program of another account), both files must agree.
     """
     if daemon in LIBVIRT_SETTINGS:
-        return _libvirt_setting(root, LIBVIRT_SETTINGS[daemon])
-    said = {_libvirt_setting(root, name) for name in LIBVIRT_SETTINGS.values()} - {None}
+        values = _libvirt_settings(root, LIBVIRT_SETTINGS[daemon])
+        return None if values is None else _libvirt_port_login(values, port)
+    said = {_libvirt_port_login(values, port) for values in (_libvirt_settings(root, name)
+                                                            for name in LIBVIRT_SETTINGS.values())
+            if values is not None}
     return said.pop() if len(said) == 1 else None
 
 
@@ -591,12 +611,12 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
                 if listener['scope'] == 'loopback':
                     continue
                 daemons = {os.path.basename(p['program'] or '') for p in listener['processes']} & set(LIBVIRT_SETTINGS)
-                login = libvirt_login(root, daemons.pop() if len(daemons) == 1 else None)
+                login = libvirt_login(root, daemons.pop() if len(daemons) == 1 else None, listener['port'])
                 if login == 'set':
                     closed.append(key)
                     break
                 rule = 'OPEN_CODE_RUNNER' if login == 'none' else 'REMOTE_CONTROL_UNVERIFIED'
-                note = ('; its settings take connections with no login (auth_tcp = "none")' if login == 'none'
+                note = ('; its settings take connections with no login' if login == 'none'
                         else "; its settings don't say whether it asks for a login")
             else:
                 if asked >= MAX_PROBES:

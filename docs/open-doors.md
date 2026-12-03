@@ -23,12 +23,12 @@ It exits 1 on findings and sends them to the
 
 | Rule | Severity | What it means |
 |---|---|---|
-| `OPEN_CODE_RUNNER` | CRITICAL | A Jupyter server, a Docker Engine API, or a Node.js or Chrome debugger reachable from the network answers without a login. Anyone who reaches it runs code as the account it runs as, root for Docker. A libvirt TCP port whose settings say `auth_tcp = "none"` is reported the same way. |
+| `OPEN_CODE_RUNNER` | CRITICAL | A Jupyter server, a Docker Engine API, or a Node.js or Chrome debugger reachable from the network answers without a login. Anyone who reaches it runs code as the account it runs as, root for Docker. A libvirt port whose settings take connections with no login is reported the same way. |
 | `OPEN_DATA_STORE` | HIGH | A Redis or Valkey server reachable from the network answers without a password. Its own commands read everything in it and can write files where its account can. |
 | `OPEN_REMOTE_DESKTOP` | HIGH | A VNC server reachable from the network offers a session with no password. |
 | `ROOT_CODE_RUNNER_LOCAL` | HIGH | A notebook server, container API or debugger run as root and reachable only from this machine answers without a login. Any program of any account here can use it to become root. |
 | `OPEN_MODEL_SERVER` | MEDIUM | An Ollama server reachable from the network answers without a login. Anyone can use, add or delete its models. |
-| `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | libvirt's unencrypted remote-control port is reachable from the network, and its settings don't say whether it asks for a login. |
+| `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | A libvirt remote-control port is reachable from the network, and its settings don't say whether it asks for a login. |
 
 "Reachable from the network" means listening on any address other than
 loopback: every address (`0.0.0.0` or `::`), the home network, or a
@@ -68,7 +68,7 @@ connection, from where the network would reach it:
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Redis, Valkey | `PING` | it answers `+PONG` |
 | VNC | the start of the RFB handshake | it offers security type 1, no password; none is chosen and nothing more is sent |
-| libvirt | not asked: the listening daemon's own settings (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`) are read for `auth_tcp`; when the daemon isn't seen, such as a socket systemd holds, both files must agree | `auth_tcp = "none"` |
+| libvirt | not asked: the listening daemon's own settings (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`) are read. When the daemon isn't seen, such as a socket systemd holds, both files must agree. The port is placed by `tcp_port` (16509) or `tls_port` (16514); a port that is neither can't be judged. | on the TCP port, `auth_tcp = "none"` (the default is a SASL login). On the TLS port, `tls_no_verify_certificate = 1` and `auth_tls = "none"`: by default a client certificate is checked, which is a login. |
 
 A door that refuses, redirects to a login page or asks for a password is
 closed. It's listed under `closed`, not reported. A service that does not
@@ -104,8 +104,9 @@ depends on the service:
   `vncpasswd`.
 * **Stop it:** for example `sudo snap stop --disable <snap>` or
   `sudo systemctl disable --now <service>`.
-* **libvirt:** `sudo systemctl disable --now libvirtd-tcp.socket` turns off
-  the unencrypted port.
+* **libvirt:** set `auth_tcp = "sasl"`, keep TLS client certificates
+  checked, or turn the port off with
+  `sudo systemctl disable --now libvirtd-tcp.socket` (or `libvirtd-tls.socket`).
 
 ## Limits
 

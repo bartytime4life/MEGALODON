@@ -298,8 +298,9 @@ DOOR_FIXES = {
     'OPEN_REMOTE_DESKTOP': ('Set a password on the remote desktop, or stop it', 'vncpasswd   # then restart it'),
     'OPEN_MODEL_SERVER': ('Bind it to 127.0.0.1 (Ollama: OLLAMA_HOST=127.0.0.1)',
                           'sudo systemctl edit ollama   # Environment=OLLAMA_HOST=127.0.0.1'),
-    'REMOTE_CONTROL_UNVERIFIED': ('Turn off the unencrypted port, or set auth_tcp = "sasl"',
-                                  'sudo systemctl disable --now libvirtd-tcp.socket'),
+    'REMOTE_CONTROL_UNVERIFIED': ('Give the port a login: auth_tcp = "sasl" for TCP; for TLS, keep client certificates '
+                                  'checked (tls_no_verify_certificate = 0). Or turn the port off',
+                                  'sudo systemctl disable --now libvirtd-tcp.socket   # or libvirtd-tls.socket'),
 }
 
 
