@@ -757,14 +757,15 @@ def test_redis_in_protected_mode_answers_loopback_but_is_not_open_to_the_network
     of this machine's own addresses (the first in its routing table, which a Docker bridge can be), so a stand-in that
     refuses on the default route's address alone is not asked at all on a machine with more than one.
     """
-    if _network_address() is None:
+    network_host = _network_address()
+    if network_host is None:
         pytest.skip("this machine has no network address")
 
     def protected_mode(connection):
         connection.recv(64)
         from_loopback = ipaddress.ip_address(connection.getpeername()[0]).is_loopback
         connection.sendall(b"+PONG\r\n" if from_loopback else b"-DENIED Redis is running in protected mode\r\n")
-    with raw_service(protected_mode, "0.0.0.0") as port:
+    with raw_service(protected_mode, network_host) as port:
         assert open_doors.ask_redis("127.0.0.1", port) == "open", "asked on loopback, it would be reported open"
         redis_server = process("/usr/bin/redis-server", "redis-server", uid=999)
         result = open_doors.check(allowed_file=tmp_path / "none.json", found=[listener(port, redis_server)])
