@@ -96,12 +96,12 @@ def test_drill_api_refuses_stage0_before_temporary_storage(monkeypatch):
 
 
 def test_cli_fixtures_only_exits_zero_and_rejects_alerts_before_settings(monkeypatch, capsys):
-    from megalodon import cli
+    from megalodon import cli, config
 
     def refused(*_args, **_kwargs):
         pytest.fail("fixture profile accessed alert settings")
 
-    monkeypatch.setattr(cli, "load_settings", refused)
+    monkeypatch.setattr(config, "load_settings", refused)
     with pytest.raises(SystemExit) as result:
         cli.main(["drill", "--fixtures-only"])
     assert result.value.code == 0
@@ -143,3 +143,23 @@ def test_cli_exit_codes(monkeypatch, capsys):
     monkeypatch.setattr(drill, "_canary", lambda work: ([], "nothing reported"))
     assert code("drill") == 1
     assert "FAILED   canary" in capsys.readouterr().err
+
+
+def test_cli_alerts_uses_the_selected_settings_without_running_the_drill(tmp_path, monkeypatch, capsys):
+    from megalodon import cli
+
+    settings = tmp_path / "selected.toml"
+    settings.write_text('[alerts]\nenabled = true\n[[alerts.destination]]\n'
+                        'name = "fixture"\nkind = "syslog"\nhost = "127.0.0.1"\n', encoding="utf-8")
+    received = []
+
+    def run(*, alert_settings, fixtures_only):
+        received.append((alert_settings.enabled, alert_settings.destinations[0].name, fixtures_only))
+        return {"checks": [], "failed": 0}
+
+    monkeypatch.setattr(drill, "run", run)
+    with pytest.raises(SystemExit) as result:
+        cli.main(["drill", "--alerts", "--config", str(settings)])
+    assert result.value.code == 0
+    assert received == [(True, "fixture", False)]
+    assert json.loads(capsys.readouterr().out)["failed"] == 0
