@@ -1370,6 +1370,9 @@ async function loadAdvisoryReceipt() {
   }
 }
 async function requestBoundedJSON(path, maxBytes, options = {}) {
+  return JSON.parse(await requestBoundedText(path, maxBytes, options));
+}
+async function requestBoundedText(path, maxBytes, options = {}) {
   const {acceptErrorStatus = null, ...fetchOptions} = options;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 5000);
@@ -1403,7 +1406,7 @@ async function requestBoundedJSON(path, maxBytes, options = {}) {
     if (declared !== null && received !== Number(declared)) throw new Error('bounded response was partial');
     const bytes = new Uint8Array(received); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+    return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
   } finally {
     if (reader !== null) {
       try { await reader.cancel(); } catch (_) {}

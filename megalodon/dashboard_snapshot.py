@@ -117,7 +117,8 @@ async function downloadHudExport() {
   byId('hud-export-status').textContent='Preparing the newest address-free summary…';
   let url;
   try {
-    const summary=validateHudSnapshot(JSON.stringify(await requestBoundedJSON('/api/hud-snapshot',16384)));
+    // Preserve duplicate keys for the snapshot validator to reject.
+    const summary=validateHudSnapshot(await requestBoundedText('/api/hud-snapshot',16384));
     url=URL.createObjectURL(new Blob([JSON.stringify(summary,null,2)+'\n'],{type:'application/json'}));
     const anchor=document.createElement('a');anchor.href=url;anchor.download='megalodon-hud-summary.json';anchor.click();
     byId('hud-export-status').textContent=`Summary downloaded: ${summary.events} records and ${summary.findings} findings from ${summary.start} to ${summary.end}. No upload was performed.`;
