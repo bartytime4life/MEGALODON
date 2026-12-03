@@ -12,6 +12,7 @@ import pytest
 
 from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
 from megalodon import evidence_storage, storage
+from megalodon.config import Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
 from megalodon.models import PacketEvent
@@ -616,6 +617,129 @@ def test_managed_storage_entries_refuse_before_preflight(monkeypatch):
             with no_effects(patch):
                 for entry in entries:
                     assert_denied(entry)
+
+
+def test_storage_close_refuses_before_preflight(monkeypatch, subtests):
+    for constructor in (storage.Store, ai_broker.ReceiptStore,
+                        evidence_storage.EvidenceStorage, evidence_storage.SegmentedPacketWriter):
+        retained = object.__new__(constructor)
+        for mode in ('selected', 'unavailable', 'missing'):
+            with subtests.test(store=constructor.__name__, mode=mode), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    assert_denied(retained.close)
+
+
+def _storage_file_bytes(root):
+    return {path.relative_to(root).as_posix(): path.read_bytes()
+            for path in root.rglob('*') if path.is_file()}
+
+
+def test_retained_sqlite_close_denial_preserves_bytes(monkeypatch, private_tmp_path, subtests):
+    if os.name != 'posix':
+        pytest.skip('Descriptor-anchored writable SQLite fixtures require POSIX')
+    for kind, constructor in (('events', storage.Store), ('receipts', ai_broker.ReceiptStore)):
+        with subtests.test(store=kind):
+            root = private_tmp_path / kind
+            root.mkdir(mode=0o700)
+            retained = constructor(root / 'synthetic.db')
+            connection = retained.connection
+            try:
+                if kind == 'events':
+                    event = PacketEvent(datetime(2026, 1, 1, tzinfo=timezone.utc),
+                                        '192.0.2.1', '198.51.100.2', 'TCP')
+                    retained.record_event(event)
+                    table = 'events'
+                else:
+                    retained.append('synthetic-receipt', {'state': 'not_attempted'})
+                    table = 'ai_receipt_events'
+                assert connection.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] == 1
+                before = _storage_file_bytes(root)
+                changes = connection.total_changes
+                with monkeypatch.context() as denied:
+                    # Only the test restores mode for resource cleanup below.
+                    denied.setattr(boundary, '_stage0_selected', False)
+                    assert_denied(boundary.select_stage0)
+                    assert boundary.status()['mode'] == 'unavailable'
+                    with no_effects(denied):
+                        assert_denied(retained.close)
+                    assert _storage_file_bytes(root) == before
+                    assert retained.connection is connection
+                    assert connection.total_changes == changes
+                # Ordinary close still checkpoints/releases the real SQLite
+                # connection; repeated close is safe in admitted mode.
+                retained.close()
+                retained.close()
+                with pytest.raises(sqlite3.ProgrammingError):
+                    connection.execute('SELECT 1')
+                assert _storage_file_bytes(root) != before
+                with monkeypatch.context() as denied:
+                    denied.setattr(boundary, '_stage0_selected', False)
+                    assert_denied(boundary.select_stage0)
+                    with no_effects(denied):
+                        assert_denied(retained.close)
+            finally:
+                retained.close()
+
+
+def test_managed_close_denial_preserves_catalog_and_segments(monkeypatch, private_tmp_path, subtests):
+    if evidence_storage.fcntl is None:
+        pytest.skip('Managed evidence uses a local POSIX owner lease')
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()
+    for kind in ('manager', 'packet_writer'):
+        with subtests.test(entry=kind):
+            root = private_tmp_path / kind
+            root.mkdir(mode=0o700)
+            manager = evidence_storage.EvidenceStorage(
+                Settings(db_path=root / 'legacy.db'), home=root,
+                clock=lambda: now, monotonic=lambda: now)
+            try:
+                preview = manager.preview(dict(profile='home', retention_days=14,
+                                               cap_bytes=evidence_storage.GIB))
+                manager.apply(preview['preview_id'])
+                if kind == 'manager':
+                    manager.append_records('network', [dict(observed_at=evidence_storage.utc(now),
+                        source='synthetic', data={'bytes': 1})])
+                    close = manager.close
+                else:
+                    writer = manager.packet_writer()
+                    run = writer.start_ingestion_run('jsonl')
+                    event = PacketEvent(datetime.fromtimestamp(now, timezone.utc),
+                                        '192.0.2.1', '198.51.100.2', 'TCP')
+                    writer.record_event_bundle(event, [], [], run_id=run)
+                    close = writer.close
+                before = _storage_file_bytes(manager.root)
+                catalog = deepcopy(manager._catalog)
+                lease = manager._lease_fd
+                writers = set(manager._writers)
+                with monkeypatch.context() as denied:
+                    denied.setattr(boundary, '_stage0_selected', False)
+                    assert_denied(boundary.select_stage0)
+                    assert boundary.status()['mode'] == 'unavailable'
+                    with no_effects(denied):
+                        assert_denied(close)
+                    assert _storage_file_bytes(manager.root) == before
+                    assert manager._catalog == catalog
+                    assert manager._lease_fd == lease
+                    assert manager._writers == writers
+                    assert not manager._stop.is_set()
+                # Real finalization remains available in admitted mode: a
+                # generic segment closes, an unfinished packet run needs review.
+                close()
+                close()
+                expected = 'closed' if kind == 'manager' else 'needs_review'
+                saved = json.loads(manager.catalog_path.read_text())
+                assert [entry['state'] for entry in saved['entries']] == [expected]
+                assert _storage_file_bytes(manager.root) != before
+                with monkeypatch.context() as denied:
+                    denied.setattr(boundary, '_stage0_selected', False)
+                    assert_denied(boundary.select_stage0)
+                    with no_effects(denied):
+                        assert_denied(close)
+            finally:
+                manager.close()
 
 
 def test_managed_checkpoint_write_denies_and_read_remains_available(monkeypatch):

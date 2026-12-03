@@ -194,6 +194,7 @@ class ReceiptStore:
             raise
 
     def close(self) -> None:
+        require_effects_allowed()
         if self.connection is not None:
             self.connection.close()
             self.connection = None

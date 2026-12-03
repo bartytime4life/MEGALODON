@@ -1191,6 +1191,7 @@ class EvidenceStorage:
                 self._error=str(exc)[:200]
 
     def close(self):
+        require_effects_allowed()
         self._stop.set()
         if self._thread:self._thread.join(3)
         if self._compaction_thread:
@@ -1289,6 +1290,7 @@ class SegmentedPacketWriter:
                 self.store.close();self.store=None;self.manager._seal(self.entry)
 
     def close(self):
+        require_effects_allowed()
         with self.manager.lock:
             if self.store:
                 self.store.close();self.store=None
