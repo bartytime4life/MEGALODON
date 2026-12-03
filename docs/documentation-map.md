@@ -1,6 +1,9 @@
 # Complete documentation catalog
 
-**239 Markdown documents accounted for.** Inventory basis [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), which tracks 238, plus the completeness estimate added in the December 2 pass.
+**241 Markdown documents accounted for.** Inventory basis
+[`main@4127fdbe`](https://github.com/bartytime4life/MEGALODON/commit/4127fdbea1d88288c207803456e034d354f28b7b),
+which tracks 239, plus the workbench guide and execution-specification contract
+in this candidate.
 Each tracked Markdown path appears once in the tables, including maintained
 guides, Wiki sources, versioned contracts, proposals, templates and dated
 records. JSON receipts and benchmarks sit alongside the owning guides.
@@ -11,6 +14,8 @@ validation scope. Historical counts below keep their dates.
 
 | Document | Repository path |
 | --- | --- |
+| [Offline Local AI acceptance workbench](local-model-acceptance-workbench.md) | `docs/local-model-acceptance-workbench.md` |
+| [Local model pre-run execution specification v1](../contracts/local-model-execution-spec/v1/README.md) | `contracts/local-model-execution-spec/v1/README.md` |
 | [Estimated completeness and vision — December 2, 2026](completeness-vision.md) | `docs/completeness-vision.md` |
 | [M06 lab gateway and bounded response](lab-gateway-response.md) | `docs/lab-gateway-response.md` |
 | [M06 finite response experiment](../contracts/lab-response/v1/README.md) | `contracts/lab-response/v1/README.md` |

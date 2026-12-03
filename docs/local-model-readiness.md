@@ -13,6 +13,13 @@ left reviewers to compare digests and aliases manually.
 the existing validators, then emits one deterministic packet showing whether
 the records describe the same local Ollama/Qwen candidate.
 
+For preparation while the active record remains UNBOUND, use the
+[acceptance workbench](local-model-acceptance-workbench.md). It validates
+explicitly supplied observations separately and retains their unbound status;
+it does not weaken this assessor's `EVIDENCE_WITH_UNBOUND_BINDING` refusal or
+manufacture a BOUND approval to combine them. A consistent hypothetical
+candidate still cannot lift the active release fence.
+
 ## Cross-record invariants
 
 For a bound candidate the assessor checks:

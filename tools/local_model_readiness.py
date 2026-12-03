@@ -22,6 +22,7 @@ from megalodon.model_evaluation import (
     parse_receipt_bytes,
     validate_evaluation_receipt,
 )
+from megalodon.model_evidence_io import EvidenceInputError, read_evidence_bytes
 from megalodon.model_profile import (
     ModelProfileError,
     parse_profile_bytes,
@@ -59,12 +60,9 @@ class ReadinessInputError(ValueError):
 
 def _read(path: Path, code: str, *, maximum: int = 128 * 1024) -> bytes:
     try:
-        data = path.read_bytes()
-    except OSError:
+        return read_evidence_bytes(path, maximum=maximum)
+    except EvidenceInputError:
         raise ReadinessInputError(code) from None
-    if not 1 <= len(data) <= maximum:
-        raise ReadinessInputError(code)
-    return data
 
 
 def _binding(path: Path) -> dict:
