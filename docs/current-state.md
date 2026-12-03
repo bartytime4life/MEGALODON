@@ -6,6 +6,18 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 3 owner-gate delivery follow-up
+
+The [owner lifecycle diagnostic](exact-head-owner-lifecycle.md#startup-failures-and-recovery)
+now distinguishes a refused authorization from a workflow that never starts.
+[Run `47062843362`](https://github.com/bartytime4life/MEGALODON/actions/runs/47062843362)
+ended `startup_failure` with zero jobs: GitHub's annotation identifies the
+default public-repository policy blocking `pull_request_target`. The evaluator
+produced no authorization verdict. The December 2 row below is historical;
+it does not classify this later startup failure as an intentional reader HOLD.
+Policy recovery requires a separate owner/admin decision. Technical checks,
+owner authorization and operational acceptance remain separate.
+
 ## December 2 status and evidence
 
 Source readback, December 2, 2026 (America/Chicago):
