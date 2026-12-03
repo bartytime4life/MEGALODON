@@ -374,6 +374,11 @@ ROOM_CSS += COVERAGE_CSS + FINDING_EVIDENCE_CSS + CASE_CSS
 
 ROOM_JS = r"""
 const roomState = {snapshot:null, failed:false, connected:null, busy:false, range:'recorded', custom:null, selection:null, history:null};
+let roomActivityEvents = null;
+const roomEventFields = [
+  'id', 'observed_at', 'src_ip', 'dst_ip', 'protocol', 'src_port', 'dst_port',
+  'tcp_flags', 'byte_count', 'run_id', 'source', 'run_status', 'termination_reason'
+];
 const roomProtocols = ['TCP','UDP','ICMP','ICMPV6','DNS','HTTP','TLS','OTHER'];
 const roomCatalog = Object.freeze(__RULE_CATALOG__);
 const roomRules = roomCatalog.rules;
@@ -406,7 +411,7 @@ function validateTraffic(value) {
     || ![value.reason,value.unit,value.vantage,...value.limitations,...Object.values(value.build)].every(x=>typeof x==='string' && x.length<=256 && !/[\x00-\x1f\x7f]/.test(x))) throw new Error('Invalid traffic envelope');
   const ids = new Set();
   value.events.forEach(e=>{
-    if(!referenceExactKeys(e,['id','observed_at','src_ip','dst_ip','protocol','src_port','dst_port','tcp_flags','byte_count','run_id','source','run_status','termination_reason'])
+    if(!referenceExactKeys(e,roomEventFields)
       || !roomId(e.id) || ids.has(e.id) || !roomId(e.run_id) || !roomStamp(e.observed_at)
       || ![e.src_ip,e.dst_ip].every(ip=>typeof ip==='string' && ip.length<=45 && /^[0-9a-f:.]+$/i.test(ip))
       || !roomProtocols.includes(e.protocol) || !['jsonl','scapy'].includes(e.source)
@@ -504,8 +509,56 @@ function roomDirectionUnknown(parent) {
   ['Inbound','Outbound','Internal'].forEach(label=>{const node=textNode('div','','room-direction-node');node.append(textNode('strong',label),textNode('span','—'));graphic.append(node);});
   parent.append(graphic,textNode('p','Unavailable — no qualified local-subnet or sensor-vantage contract. Private addresses alone do not establish direction.','room-empty'));
 }
+function renderRoomActivity(events) {
+  const previous = roomActivityEvents;
+  const unchanged = previous?.length === events.length && events.every((event, index) => {
+    const prior = previous[index];
+    return roomEventFields.every(field => field === 'tcp_flags'
+      ? event.tcp_flags.length === prior.tcp_flags.length && event.tcp_flags.every((flag, i) => flag === prior.tcp_flags[i])
+      : event[field] === prior[field]);
+  });
+  if (unchanged) {
+    roomActivityEvents = events;
+    return;
+  }
+
+  const activity = textNode('table');
+  activity.append(textNode('caption', `${events.length} qualified events in this page`));
+  const head = textNode('thead');
+  const labels = textNode('tr');
+  for (const label of ['Observed (UTC)', 'Source → destination', 'Protocol / flags', 'Reported bytes', 'Source / run / state', 'Event ID']) {
+    const cell = textNode('th', label);
+    cell.scope = 'col';
+    labels.append(cell);
+  }
+  head.append(labels);
+  activity.append(head);
+  const body = textNode('tbody');
+  const ordered = [...events].sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at) || Number(b.id) - Number(a.id));
+  for (const event of ordered) {
+    const row = textNode('tr');
+    const values = [
+      event.observed_at,
+      roomEndpoint(event.src_ip, event.src_port) + ' → ' + roomEndpoint(event.dst_ip, event.dst_port),
+      event.protocol + ' / ' + (event.tcp_flags.join(', ') || '—'),
+      event.byte_count,
+      event.source + ' / ' + event.run_id + ' / ' + event.run_status,
+      event.id
+    ];
+    for (const value of values) row.append(textNode('td', value));
+    body.append(row);
+  }
+  activity.append(body);
+  byId('room-activity-table').replaceChildren(activity);
+  roomActivityEvents = events;
+}
 function renderRoom() {
-  if(roomState.history && roomState.managedHistory){clearRoomCase("Managed history uses separate references; address case view is unavailable in this mode.");renderManagedHistory();return;}
+  if (roomState.history && roomState.managedHistory) {
+    roomActivityEvents = null;
+    clearRoomCase("Managed history uses separate references; address case view is unavailable in this mode.");
+    renderManagedHistory();
+    return;
+  }
   let selected;
   try {selected=roomSelection(roomState.snapshot,roomState.history?'custom':roomState.range,roomState.history||roomState.custom);} catch(error) {byId('room-notice').textContent=error.message;return;}
   roomState.selection=selected;
@@ -529,13 +582,7 @@ function renderRoom() {
   byId('hud-source-count').textContent=has?String(new Set(selected.events.map(event=>event.source)).size):'—';
   byId('room-range-description').textContent=roomMeta(selected);
   renderRoomControls();
-  const activity=textNode('table');activity.append(textNode('caption',`${selected.events.length} qualified events in this page`));
-  const activityHead=textNode('tr');['Observed (UTC)','Source → destination','Protocol / flags','Reported bytes','Source / run / state','Event ID'].forEach(label=>{const th=textNode('th',label);th.scope='col';activityHead.append(th);});
-  const activityHeader=textNode('thead');activityHeader.append(activityHead);activity.append(activityHeader);
-  const activityBody=textNode('tbody');
-  [...selected.events].sort((a,b)=>Date.parse(b.observed_at)-Date.parse(a.observed_at)||Number(b.id)-Number(a.id)).forEach(e=>{
-    const row=textNode('tr');[e.observed_at,roomEndpoint(e.src_ip,e.src_port)+' → '+roomEndpoint(e.dst_ip,e.dst_port),e.protocol+' / '+(e.tcp_flags.join(', ')||'—'),e.byte_count,e.source+' / '+e.run_id+' / '+e.run_status,e.id].forEach(value=>row.append(textNode('td',value)));activityBody.append(row);
-  });activity.append(activityBody);byId('room-activity-table').replaceChildren(activity);
+  renderRoomActivity(selected.events);
   const grid=byId('room-traffic-grid');grid.replaceChildren();
   let panel=roomVisual(grid,'Traffic volume over time',selected,has?`${selected.events.length} returned records`:'No returned data',has?'data':'unavailable');roomTimeline(panel,selected,selected.events,'observed_at');
   if(has) panel.append(textNode('p',`${selected.events.reduce((sum,e)=>sum+BigInt(e.byte_count),0n)} reported bytes in this returned set. No packets-per-second or link-speed claim.`,'room-meta'));
@@ -571,14 +618,23 @@ function requestRoomSnapshot(path='/api/traffic') {
   roomRequests.set(path,pending);pending.then(()=>roomRequests.delete(path),()=>roomRequests.delete(path));return pending;
 }
 function acceptRoomResult(result) {
-  if(roomState.history||roomState.busy)return;
-  try {
-    const value=result.status==='fulfilled'?result.value:result.reason?.status===503?result.reason.payload:null;
-    const snapshot=validateTraffic(value);
-    if(result.status!=='fulfilled' && snapshot.status!=='unavailable')throw new Error('Unavailable');
-    roomState.snapshot=snapshot;roomState.failed=false;roomState.connected=true;
-  } catch(_) {roomState.failed=true;roomState.connected=false;}
-  renderRoom();
+  let snapshot = null;
+  const unavailable = result.status === 'rejected' && result.reason?.status === 503;
+  if (result.status === 'fulfilled' || unavailable) {
+    try {
+      const candidate = validateTraffic(unavailable ? result.reason.payload : result.value);
+      if (!unavailable || candidate.status === 'unavailable') snapshot = candidate;
+    } catch (_) {
+      // The last accepted room snapshot stays visible after an invalid result.
+    }
+  }
+  if (!roomState.history && !roomState.busy) {
+    if (snapshot) roomState.snapshot = snapshot;
+    roomState.failed = snapshot === null;
+    roomState.connected = snapshot !== null;
+    renderRoom();
+  }
+  return snapshot;
 }
 function renderRoomControls() {
   const history=roomState.history,busy=roomState.busy;

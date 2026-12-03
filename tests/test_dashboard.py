@@ -1044,21 +1044,34 @@ process.stdin.on('end', async () => {
     const withoutBootstrap = code.replace(/\nbootstrap\(\);\s*$/, '\n');
     if (withoutBootstrap === code) throw new Error('dashboard bootstrap marker was not found');
     code = withoutBootstrap;
-    const nodes = new Map(), textWrites = new Map();
+    const nodes = new Map(), textWrites = new Map(), replacements = new Map();
+    const timers = new Map(), visibilityListeners = [];
+    let timerID = 0;
     function fakeNode(id = '') {
       let text = '';
       return {id, value: id === 'filter-severity' ? 'ALL' : '',
         get textContent() { return text; },
         set textContent(value) { text = value; textWrites.set(id, (textWrites.get(id) || 0) + 1); },
         className: '', disabled: false, hidden: false, dateTime: '', colSpan: 0,
-        append() {}, replaceChildren() {}, setAttribute() {}, removeAttribute() {}, addEventListener() {}};
+        append() {},
+        replaceChildren() { replacements.set(id, (replacements.get(id) || 0) + 1); },
+        setAttribute() {}, removeAttribute() {}, addEventListener() {}};
     }
     const document = {hidden: false,
       getElementById(id) { if (!nodes.has(id)) nodes.set(id, fakeNode(id)); return nodes.get(id); },
-      createElement(tag) { return fakeNode(tag); }, createElementNS(ns,tag) { return fakeNode(tag); }, addEventListener() {}};
+      createElement(tag) { return fakeNode(tag); }, createElementNS(ns,tag) { return fakeNode(tag); },
+      addEventListener(name, listener) { if (name === 'visibilitychange') visibilityListeners.push(listener); }};
     class FakeAbortController { constructor() { this.signal = {}; } abort() {} }
     let failRequests = false, noQualifiedTraffic = false, eventTime = '2026-09-10T00:00:00Z', eventRule = 'TEST_RULE';
-    const response = value => {let sent=false; const bytes=new TextEncoder().encode(JSON.stringify(value)); return {ok:true,json:async()=>value,body:{getReader:()=>({read:async()=>sent?{done:true}:{done:false,value:(sent=true,bytes)},cancel:async()=>{}})}};};
+    let trafficBytes = '64', missingStore = false;
+    function response(value, status = 200) {
+      let sent = false;
+      const bytes = new TextEncoder().encode(JSON.stringify(value));
+      return {ok: status === 200, status, json: async () => value, body: {getReader: () => ({
+        read: async () => sent ? {done: true} : {done: false, value: (sent = true, bytes)},
+        cancel: async () => {}
+      })}};
+    }
     const trafficSnapshot = stamp => ({
       schema: 'dashboard-traffic-v1', status: 'available',
       reason: 'Bounded stored metadata; source authenticity and coverage remain unverified.',
@@ -1067,13 +1080,16 @@ process.stdin.on('end', async () => {
       window: {start: stamp, end: stamp}, limits: {events: 500, findings: 200, bytes: 262144},
       truncated: false, excluded_event_candidates: 0,
       events: [{id: '1', observed_at: stamp, src_ip: '192.0.2.10', dst_ip: '198.51.100.10',
-        protocol: 'TCP', src_port: 12345, dst_port: 443, tcp_flags: ['SYN'], byte_count: '64',
+        protocol: 'TCP', src_port: 12345, dst_port: 443, tcp_flags: ['SYN'], byte_count: trafficBytes,
         run_id: '1', source: 'jsonl', run_status: 'completed', termination_reason: 'source_exhausted'}],
       findings: [], limitations: Array.from({length: 7}, (_, index) => `Bounded limitation ${index + 1}.`),
       build: {package_version: 'test', base_commit: '0'.repeat(40), projection_sha256: '0'.repeat(64), commit: 'test'}
     });
     function fetch(path) {
       if (failRequests) return Promise.reject(new Error('synthetic refresh failure'));
+      if (missingStore && (path === '/api/summary' || path.startsWith('/api/events?'))) {
+        return Promise.resolve(response({error: 'telemetry unavailable'}, 503));
+      }
       if (path === '/api/summary') {
         return Promise.resolve(response({events: 3, detections: 1, high_or_critical: 1, actions: 2}));
       }
@@ -1085,14 +1101,22 @@ process.stdin.on('end', async () => {
         const traffic = trafficSnapshot(eventTime);
         if (noQualifiedTraffic) Object.assign(traffic, {status: 'unavailable', events: [],
           findings: [], window: {start: null, end: null}, excluded_event_candidates: 3});
-        return Promise.resolve(response(traffic));
+        return Promise.resolve(response(traffic, missingStore ? 503 : 200));
       }
       return Promise.reject(new Error(`unexpected path: ${path}`));
     }
     const context = {document, fetch, AbortController: FakeAbortController, AbortSignal, TextEncoder, TextDecoder, Uint8Array,
       Intl, Date, Number, String, Math, Set,
-      Promise, Error, Array, window: {setTimeout() { return 1; }, clearTimeout() {}}};
+      Promise, Error, Array, window: {
+        setTimeout(callback, delay) { timers.set(++timerID, {callback, delay}); return timerID; },
+        clearTimeout(id) { timers.delete(id); }
+      }};
     vm.createContext(context); vm.runInContext(code, context);
+    vm.runInContext(`
+      let trafficChecks = 0;
+      const originalValidateTraffic = validateTraffic;
+      validateTraffic = value => { trafficChecks++; return originalValidateTraffic(value); };
+    `, context);
     vm.runInContext("applyConfig({schema: 'dashboard-config-v1', read_only: true, event_limit: 25, refresh_seconds: 7})", context);
     if (nodes.get('scope-status').textContent !== 'Newest 25 detections maximum') throw new Error('bounded scope is unclear');
 
@@ -1108,9 +1132,62 @@ process.stdin.on('end', async () => {
     if (!current.includes('does not measure capture or ingestion health')) throw new Error(`health overclaim: ${current}`);
     if (nodes.get('connection').textContent !== 'Dashboard API · reachable') throw new Error('API state is unclear');
     if (nodes.get('trust-strip').className !== 'trust-strip current') throw new Error('current state class is missing');
+    const steadyViews = ['events', 'timeline', 'filter-rule', 'live-metrics', 'room-activity-table'];
+    const firstRender = steadyViews.map(id => replacements.get(id));
+    if (firstRender.some(count => !count)) throw new Error('initial refresh did not render every view');
+    if (vm.runInContext('trafficChecks', context) !== 1) throw new Error('first refresh repeated traffic validation');
     const currentStatusWrites = textWrites.get('snapshot-status');
     await vm.runInContext('refresh(false)', context);
     if (textWrites.get('snapshot-status') !== currentStatusWrites) throw new Error('routine refresh rewrote the live status region');
+    if (steadyViews.some((id, index) => replacements.get(id) !== firstRender[index])) {
+      throw new Error('routine refresh rebuilt an unchanged view');
+    }
+    if (vm.runInContext('trafficChecks', context) !== 2) throw new Error('second refresh repeated traffic validation');
+    trafficBytes = '65';
+    await vm.runInContext('refresh(false)', context);
+    if (replacements.get('room-activity-table') !== firstRender[4] + 1) throw new Error('changed activity row was not rendered');
+    if (replacements.get('events') !== firstRender[0]) throw new Error('traffic-only update rebuilt detections');
+
+    const heldSnapshot = vm.runInContext('roomState.snapshot', context);
+    vm.runInContext('roomState.history = {}', context);
+    trafficBytes = '66';
+    await vm.runInContext('refresh(false)', context);
+    if (nodes.get('traffic-bytes').textContent !== '66 B'
+        || vm.runInContext('roomState.snapshot', context) !== heldSnapshot
+        || replacements.get('room-activity-table') !== firstRender[4] + 1) {
+      throw new Error('live polling interfered with the held history page');
+    }
+    vm.runInContext('roomState.history = null', context);
+    trafficBytes = '64';
+
+    await vm.runInContext('refresh(false)', context);
+    const activityBeforeHistory = replacements.get('room-activity-table');
+    vm.runInContext(`
+      roomState.history = {start: 0, end: 1000, previous: [], next: null};
+      roomState.managedHistory = {records: [], gaps: [], source_segments: [], candidate_count: 0, next_cursor: null};
+      renderRoom();
+      roomState.history = roomState.managedHistory = null;
+    `, context);
+    await vm.runInContext('refresh(false)', context);
+    if (replacements.get('room-activity-table') !== activityBeforeHistory + 2) {
+      throw new Error('returning from a retained page did not restore the live activity table');
+    }
+
+    const pollTimers = () => [...timers.values()].filter(timer => timer.delay === 7000);
+    const mainVisibilityListener = visibilityListeners.find(listener => listener.toString().includes('scheduleNext'));
+    if (!mainVisibilityListener) throw new Error('main visibility listener was not registered');
+    vm.runInContext('scheduleNext()', context);
+    if (pollTimers().length !== 1) throw new Error('visible HUD did not schedule a poll');
+    document.hidden = true;
+    mainVisibilityListener();
+    if (pollTimers().length) throw new Error('hidden HUD retained a background poll timer');
+    const checksBeforeShow = vm.runInContext('trafficChecks', context);
+    document.hidden = false;
+    mainVisibilityListener();
+    await new Promise(resolve => setImmediate(resolve));
+    if (vm.runInContext('trafficChecks', context) !== checksBeforeShow + 1 || pollTimers().length !== 1) {
+      throw new Error('foregrounding did not restore one immediate refresh and one poll timer');
+    }
     noQualifiedTraffic = true;
     await vm.runInContext('refresh(false)', context);
     if (nodes.get('traffic-bytes').textContent !== '—' || nodes.get('traffic-events').textContent !== '—') throw new Error('unqualified traffic became zero measurements');
@@ -1188,6 +1265,20 @@ process.stdin.on('end', async () => {
     await vm.runInContext('refresh(false)', context);
     const emptyFailure = nodes.get('snapshot-status').textContent;
     if (!emptyFailure.includes('No successful dashboard data fetch is available')) throw new Error(`no-success state is unclear: ${emptyFailure}`);
+
+    vm.runInContext("setupState.sourceStatus = 'not_configured'", context);
+    failRequests = false;
+    missingStore = true;
+    noQualifiedTraffic = true;
+    await vm.runInContext('refresh(false)', context);
+    if (nodes.get('trust-strip').className !== 'trust-strip unconfigured') {
+      throw new Error('validated missing-store responses lost the unconfigured state');
+    }
+    noQualifiedTraffic = false;
+    await vm.runInContext('refresh(false)', context);
+    if (nodes.get('trust-strip').className !== 'trust-strip stale' || vm.runInContext('roomState.connected', context)) {
+      throw new Error('a 503 claiming available traffic was accepted');
+    }
     process.stdout.write('truthful-trust-states\n');
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 });

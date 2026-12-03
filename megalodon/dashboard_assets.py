@@ -971,8 +971,7 @@ function validatedEvents(value) {
   if (!valid) throw new Error('invalid events response');
   return value;
 }
-function validatedTraffic(value) {
-  const source = validateTraffic(value);
+function summarizeTraffic(source) {
   const events = source.events.map(event => Object.freeze({
     id: event.id,
     observed_at: event.observed_at,
@@ -1002,10 +1001,6 @@ function validatedTraffic(value) {
     protocols: Object.freeze(protocols),
     events: Object.freeze(events)
   });
-}
-function unavailableTrafficResponse(value) {
-  try { return validateTraffic(value).status === 'unavailable'; }
-  catch (_) { return false; }
 }
 function boundedAdvisoryText(value) {
   return typeof value === 'string' && [...value].length >= 1 && [...value].length <= 1200
@@ -2047,9 +2042,10 @@ function setSnapshotStatus(mode) {
 function scheduleNext() {
   if (state.timer !== null) window.clearTimeout(state.timer);
   state.timer = null;
-  if (state.paused) return;
+  if (state.paused || document.hidden) return;
   state.timer = window.setTimeout(async () => {
-    if (!document.hidden) await refresh(false);
+    state.timer = null;
+    if (!state.paused && !document.hidden) await refresh(false);
     scheduleNext();
   }, state.config.refresh_seconds * 1000);
 }
@@ -2064,13 +2060,12 @@ async function refresh(announce = true) {
     const [summaryResult, eventsResult, trafficResult] = await Promise.allSettled([
       requestJSON('/api/summary'), requestJSON(`/api/events?limit=${state.config.event_limit}`), requestRoomSnapshot()
     ]);
-    acceptRoomResult(trafficResult);
+    const trafficSnapshot = acceptRoomResult(trafficResult);
     const evidenceUnavailable = [summaryResult, eventsResult].every(result => result.status === 'rejected'
         && result.reason && result.reason.status === 503
         && result.reason.payload && typeof result.reason.payload === 'object' && !Array.isArray(result.reason.payload)
         && referenceExactKeys(result.reason.payload, ['error']) && result.reason.payload.error === 'telemetry unavailable')
-      && trafficResult.status === 'rejected' && trafficResult.reason && trafficResult.reason.status === 503
-      && unavailableTrafficResponse(trafficResult.reason.payload);
+      && trafficResult.status === 'rejected' && trafficSnapshot?.status === 'unavailable';
     const expectedMissingStore = setupState.sourceStatus === 'not_configured' && !state.lastSuccessfulRefresh && evidenceUnavailable;
     if (expectedMissingStore) {
       state.telemetryNotConfigured = true;
@@ -2084,13 +2079,16 @@ async function refresh(announce = true) {
     }
     state.telemetryNotConfigured = false;
     state.evidenceUnavailable = evidenceUnavailable;
-    if (summaryResult.status !== 'fulfilled' || eventsResult.status !== 'fulfilled' || trafficResult.status !== 'fulfilled') {
+    if (summaryResult.status !== 'fulfilled' || eventsResult.status !== 'fulfilled'
+        || trafficResult.status !== 'fulfilled' || !trafficSnapshot) {
       throw new Error('dashboard refresh failed');
     }
     const summary = validatedSummary(summaryResult.value);
     const events = validatedEvents(eventsResult.value);
-    const traffic = validatedTraffic(trafficResult.value);
-    if (state.activeBin !== null && !sameEvents(state.events, events)) {
+    const rowsChanged = !sameEvents(state.events, events);
+    const needsFullRender = !state.lastSuccessfulRefresh || state.lastRefreshFailed;
+    const metricsChanged = !state.summary || summaryFields.some(field => summary[field] !== state.summary[field]);
+    if (state.activeBin !== null && rowsChanged) {
       state.activeBin = null;
       state.timelineNotice = 'Returned rows changed; the prior time filter was cleared.';
     }
@@ -2098,7 +2096,13 @@ async function refresh(announce = true) {
     state.summary = summary;
     state.lastSuccessfulRefresh = new Date();
     state.lastRefreshFailed = false;
-    renderMetrics(summary); renderTraffic(traffic); renderRuleOptions(); renderReturnedSummary(); applyFilters(); renderScope();
+    if (needsFullRender || metricsChanged) renderMetrics(summary);
+    renderTraffic(summarizeTraffic(trafficSnapshot));
+    if (needsFullRender || rowsChanged) {
+      renderRuleOptions();
+      renderReturnedSummary();
+      applyFilters();
+    }
     updatePriorityChange(summary);
     setSnapshotStatus(state.paused ? 'paused' : 'current');
     setConnection(state.paused ? 'Dashboard API · reachable, refresh paused' : 'Dashboard API · reachable', 'ok');
@@ -2159,6 +2163,7 @@ function applyConfig(payload) {
   if (!Number.isInteger(refreshSeconds) || refreshSeconds < 2 || refreshSeconds > 300) throw new Error('invalid refresh interval');
   state.config = {event_limit: eventLimit, refresh_seconds: refreshSeconds};
   renderScope();
+  if (state.lastSuccessfulRefresh) renderReturnedSummary();
 }
 async function bootstrap() {
   initializeGlobe();
@@ -2206,7 +2211,8 @@ byId('triage-tools').addEventListener('toggle', event => {
   byId(id).addEventListener(id === 'reference-transport' ? 'change' : 'input', referenceInputChanged);
 });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !state.paused) { refresh(false); scheduleNext(); }
+  if (!document.hidden && !state.paused) refresh(false);
+  scheduleNext();
 });
 """
 
