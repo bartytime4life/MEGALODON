@@ -3,6 +3,7 @@ import re
 
 from .dashboard_address_investigation import INVESTIGATION_HTML
 from .dashboard_address_map import MAP_HTML
+from .dashboard_ai_assets import GENERAL_AI_HELD
 
 
 def _take(html: str, element_id: str) -> tuple[str, str]:
@@ -37,11 +38,11 @@ DEFENSE_OVERVIEW_HTML = '''
     </a>
     <a class="defense-entry" data-task="ai" href="#ai-control-title">
       <span class="defense-entry-icon" aria-hidden="true">✦</span><strong>Local AI</strong>
-      <span id="defense-entry-ai">Model setup and analysis</span>
+      <span id="defense-entry-ai">__AI_OVERVIEW_STATE__</span>
     </a>
   </nav>
 </section>
-'''
+'''.replace('__AI_OVERVIEW_STATE__', 'General analysis paused' if GENERAL_AI_HELD else 'Model check needed')
 
 OPERATIONS_HTML = r'''
 <section class="ops-desk" aria-labelledby="operations-title">
