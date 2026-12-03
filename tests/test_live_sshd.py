@@ -150,12 +150,14 @@ def _policy(tmp_path, manifest=""):
         text = text.replace(f"{name} = true", f"{name} = false")
     keep = {"canary_manifest": manifest, "auth_log": "journal", "web_log": ""}
     lines = []
-    for line in text.splitlines():
-        name = line.split("=")[0].strip()
+    for raw_line in text.splitlines():
+        name = raw_line.split("=")[0].strip()
         if name in keep:
             line = f"{name} = {json.dumps(keep[name])}"
         elif name.endswith(("_manifest", "_file", "_db")):
             line = f'{name} = ""'
+        else:
+            line = raw_line
         lines.append(line)
     policy.write_text("\n".join(lines) + "\n")
     return policy

@@ -17,6 +17,7 @@ from threading import RLock
 from time import monotonic, sleep
 from typing import Any, ClassVar
 
+from .execution_boundary import require_effects_allowed
 from .models import ActionRecord, DetectionResult, PacketEvent
 from .rule_catalog import ALL_RULE_IDS
 from .validation import (
@@ -1381,6 +1382,7 @@ def _schema_contract(version: int):
 def migrate_database(path: str | Path) -> dict[str, object]:
     """Explicitly migrate an exact v1/v2 database after a verified backup."""
 
+    require_effects_allowed()
     source_path = _absolute_database_path(path, "STORAGE_MIGRATION")
     if source_path.is_symlink():
         raise StorageSchemaError("STORAGE_MIGRATION:SYMLINK_REFUSED")
@@ -1616,6 +1618,7 @@ class Store:
         create: bool = True,
         max_database_bytes: int = DEFAULT_MAX_DATABASE_BYTES,
     ):
+        require_effects_allowed()
         if (
             isinstance(max_database_bytes, bool)
             or not isinstance(max_database_bytes, int)
@@ -2029,6 +2032,7 @@ class Store:
     def start_ingestion_run(
         self, source: str, *, started_at: datetime | None = None
     ) -> int:
+        require_effects_allowed()
         if not isinstance(source, str) or source not in INGESTION_SOURCES:
             raise IngestionRunError("INGESTION_RUN:INVALID_SOURCE")
         started = self._run_timestamp(started_at)
@@ -2064,6 +2068,7 @@ class Store:
         failure_code: str | None = None,
         finished_at: datetime | None = None,
     ) -> dict[str, object]:
+        require_effects_allowed()
         safe_run_id = self._run_id(run_id)
         if (
             not isinstance(termination_reason, str)
@@ -2225,6 +2230,7 @@ class Store:
     def mark_ingestion_run_reconciliation_required(
         self, run_id: int, *, expected_started_at: datetime
     ) -> dict[str, object]:
+        require_effects_allowed()
         safe_run_id = self._run_id(run_id)
         expected = self._run_timestamp(expected_started_at).isoformat()
         with self._lock:
@@ -2362,6 +2368,7 @@ class Store:
     ) -> int:
         """Commit one event and its complete Stage 0 decision ledger atomically."""
 
+        require_effects_allowed()
         safe_run_id = None if run_id is None else self._run_id(run_id)
         event_values = self._event_values(event)
         if type(detections) not in (list, tuple) or type(actions) not in (list, tuple):
@@ -2468,6 +2475,7 @@ class Store:
 
     def record_event_bundles(self, bundles, *, run_id=None):
         """Commit a bounded ordered batch; every event keeps its linked ledger."""
+        require_effects_allowed()
         if type(bundles) not in (list, tuple) or not 1 <= len(bundles) <= 256:
             raise IngestionRunError("INGESTION_RUN:INVALID_BATCH")
         with self._lock:
@@ -2489,6 +2497,7 @@ class Store:
                 self._event_batch = False
 
     def record_event(self, event: PacketEvent, *, run_id: int | None = None) -> int:
+        require_effects_allowed()
         if run_id is not None:
             self._run_id(run_id)
             raise IngestionRunError("INGESTION_RUN:ATOMIC_WRITE_REQUIRED")
@@ -2499,6 +2508,7 @@ class Store:
             return self._insert_event(values)
 
     def record_detection(self, event_id: int, detection: DetectionResult) -> int:
+        require_effects_allowed()
         values = self._detection_values(detection)
         with self._lock, self.connection:
             self._assert_write_trusted()
@@ -2523,6 +2533,7 @@ class Store:
             return int(cursor.lastrowid)
 
     def record_action(self, action: ActionRecord) -> int:
+        require_effects_allowed()
         values = self._action_values(action)
         with self._lock, self.connection:
             self._assert_write_trusted()
@@ -2796,6 +2807,7 @@ class Store:
     ) -> dict[str, object]:
         """Describe one finite purge batch without changing audit evidence."""
 
+        require_effects_allowed()
         cutoff = self._retention_cutoff(before)
         safe_limit = self._retention_batch_limit(batch_limit)
         with self._lock:
@@ -2841,6 +2853,7 @@ class Store:
     ) -> dict[str, object]:
         """Apply exactly one preview-bound, finite retention batch."""
 
+        require_effects_allowed()
         cutoff = self._retention_cutoff(before)
         safe_limit = self._retention_batch_limit(batch_limit)
 

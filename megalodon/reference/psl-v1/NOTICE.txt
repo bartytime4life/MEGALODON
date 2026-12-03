@@ -1,0 +1,13 @@
+Public Suffix List snapshot
+
+Source: https://publicsuffix.org/list/public_suffix_list.dat
+Version: 2026-12-02_10-00-59_UTC
+Upstream commit: bbe3e322e3f50c1dac7c7c9cff740fe2a319467f
+SHA-256: 37a3594101a4be044f222a47643b451ec6453cc511264fd58f145e1a9746657d
+
+The unmodified public_suffix_list.dat is separately licensed under MPL-2.0.
+Its original source form and notices are included here, together with the
+Mozilla Public License Version 2.0 in LICENSE-MPL-2.0.txt.
+
+MEGALODON-authored lookup code remains under the project Apache-2.0 license.
+This data is a domain-boundary reference, not a reputation or authorization list.

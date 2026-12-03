@@ -173,7 +173,15 @@ the exact retained subjects; it refuses a subjects-only handoff.
 ## Release-evidence packet
 
 `tools/release_evidence_packet.py` is the narrow handoff after a complete
-GitHub-Actions `candidate_evidence` wrapper exists. It does not build or install
+candidate wrapper exists. New packets declare the distribution's
+`Apache-2.0 AND MPL-2.0 AND CC0-1.0` expression for core source and separately
+licensed reference data. The verifier also retains the exact historical
+Apache-only profile for old packets; it does not rewrite them or accept
+arbitrary license expressions. The expression is a declared profile, not an
+independent inspection of artifact contents or license acceptance.
+
+Only a complete GitHub-Actions `candidate_evidence` wrapper qualifies. The tool
+does not build or install
 packages, execute a host command, inspect the environment, contact a network,
 sign, tag, publish, upload, or deploy. It accepts exactly one pure-Python wheel
 and one sdist for `megalodon-defense`, recomputes their bounded SHA-256 values

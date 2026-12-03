@@ -109,8 +109,8 @@ def _now():
 def roots(given=None):
     found = []
     for pattern in given or DEFAULT_ROOTS:
-        for path in sorted(glob.glob(os.path.expanduser(pattern))) if any(c in pattern for c in '*?[') else [pattern]:
-            path = os.path.realpath(os.path.expanduser(path))
+        for raw_path in sorted(glob.glob(os.path.expanduser(pattern))) if any(c in pattern for c in '*?[') else [pattern]:
+            path = os.path.realpath(os.path.expanduser(raw_path))
             if os.path.isdir(path) and path not in found:
                 found.append(path)
     return found

@@ -171,6 +171,9 @@ When enabled:
   Fastly, Azure, Google user content, reverse-lookup zones).
 * **`DNS_TUNNEL_CHURN`** counts distinct subdomains per (host, registrable
   domain), the pattern used by iodine and dnscat2 and by DNS exfiltration.
+  Boundaries use the [packaged Public Suffix List](public-suffix-boundaries.md),
+  including private tenants, longest rules, wildcards and exceptions. DGA
+  cooldowns use the same boundary; both findings record its version and digest.
   Reverse lookups, `.local`, `.lan`, `.internal` and generated-name
   providers are exempt.
 * **Domain watchlist entries** (for example `evil.example`) match the name
@@ -181,9 +184,10 @@ When enabled:
 
 **Limits:**
 
-* The registrable domain is approximated (the last two labels, or three under
-  common two-label suffixes such as `co.uk`), not taken from the full public
-  suffix list.
+* The packaged suffix snapshot is a versioned grouping reference, not proof of
+  ownership, permission, reputation or domain existence. It is updated through
+  reviewed source changes. Missing or corrupt data refuses an enabled name-review
+  path explicitly; there is no network update or fallback approximation.
 * DNS over HTTPS or TLS, and resolver caching, hide queries from the sensor.
 * The sensor must see the client's queries: run it on that computer, or
   between it and its resolver.
@@ -372,6 +376,13 @@ IPv6 addresses are not covered. Firefox turns on DNS over HTTPS to Cloudflare
 by default in some countries, and Chrome upgrades to it when the system
 resolver supports it. Expect these findings until secure DNS is configured,
 or list the resolvers you accept.
+
+## Saved captures
+
+The opt-in fields above can also be read from a saved `.pcap`/`.pcapng`:
+`python -m megalodon.offline.events` prints packet events for
+`megalodon run --source jsonl`. See
+[offline analysis](offline-analysis.md#saved-captures-as-packet-events).
 
 ## Atomicity and bounds
 

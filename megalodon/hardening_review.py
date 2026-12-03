@@ -169,8 +169,8 @@ def _ssh_settings(root):
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
                 return True
             if key == 'include':
-                for pattern in value.split():
-                    pattern = pattern if pattern.startswith('/') else '/etc/ssh/'+pattern
+                for raw_pattern in value.split():
+                    pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
                     # Only follow includes that stay under /etc/ssh.
                     if not os.path.normpath(pattern).startswith('/etc/ssh/'):
                         gap('An SSH include outside /etc/ssh was not read.'); continue
@@ -245,8 +245,8 @@ def update_checks(root):
         unread += truncated
         # APT ignores /* */ blocks and // or # line comments.
         text = _APT_BLOCK_COMMENT.sub(' ', text)
-        for line in text.splitlines():
-            line = line.split('//', 1)[0].strip()
+        for raw_line in text.splitlines():
+            line = raw_line.split('//', 1)[0].strip()
             if line.startswith('#'):
                 continue
             if line.startswith('APT::Periodic::Unattended-Upgrade'):

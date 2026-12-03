@@ -22,6 +22,12 @@ or editing a binding JSON file cannot lift this release's hold. Future runtime
 admission requires a reviewed implementation and the outstanding acceptance
 evidence. The setting alone must not resume model operation after an upgrade.
 
+The [offline acceptance workbench](local-model-acceptance-workbench.md) prepares
+the next evidence review from explicitly supplied files. Its plan stays
+`PREPARATION_ONLY / UNBOUND / HOLD`; a validated observation or a hypothetical
+BOUND candidate cannot change the active release fence. It adds no provider
+request, model diagnostic, runtime admission path or activation switch.
+
 ## Entry points
 
 | Entry | Behavior while UNBOUND |

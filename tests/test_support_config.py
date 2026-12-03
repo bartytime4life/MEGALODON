@@ -329,9 +329,52 @@ def test_managed_wireshark_is_bounded_and_stops_only_own_unit(manager):
     assert command[:4]==['systemd-run','--user','--collect','--unit=megalodon-wireshark-capture.service']
     assert '-k' in command and 'duration:900' in command and '50000' in command
     assert 'pkexec' not in command
+    from megalodon import wireshark_profile
+    profile=manager.home/'.config/wireshark/profiles/MEGALODON'
+    assert {p.name:p.read_bytes() for p in profile.iterdir()}==wireshark_profile.files()
+    assert all(p.stat().st_mode&0o777==0o600 for p in profile.iterdir())
     manager.start({'action':'wireshark_stop'})
     manager._thread.join(2)
     assert calls[-1]==['systemctl','--user','stop','megalodon-wireshark-capture.service']
+
+
+def test_managed_wireshark_profile_upgrades_keeps_owner_views_and_refuses_edits(manager):
+    from megalodon import wireshark_profile
+    calls=[]
+    def run(argv,*a):
+        calls.append(argv)
+        return b'',3 if 'is-active' in argv else 0
+    manager.run=run
+    profile=manager.home/'.config/wireshark/profiles/MEGALODON'
+    profile.mkdir(parents=True,mode=0o700)
+    (profile/'preferences').write_bytes(wireshark_profile.LEGACY_PREFERENCES);(profile/'preferences').chmod(0o600)
+    (profile/'colorfilters').write_bytes(b'@Mine@ip@[0,0,0][65535,65535,65535]\n');(profile/'colorfilters').chmod(0o600)
+    manager.start({'action':'wireshark_open','interface':'eth0'});manager._thread.join(2)
+    assert calls[-1][0]=='systemd-run'
+    assert (profile/'preferences').read_bytes()==wireshark_profile.PREFERENCES
+    assert (profile/'colorfilters').read_bytes()==b'@Mine@ip@[0,0,0][65535,65535,65535]\n'
+    assert (profile/'dfilters').read_bytes()==wireshark_profile.files()['dfilters']
+    (profile/'preferences').write_bytes(wireshark_profile.PREFERENCES+b'capture.prom_mode: TRUE\n')
+    launches=len([c for c in calls if c[0]=='systemd-run'])
+    manager.start({'action':'wireshark_open','interface':'eth0'});manager._thread.join(2)
+    assert len([c for c in calls if c[0]=='systemd-run'])==launches
+    assert b'prom_mode: TRUE' in (profile/'preferences').read_bytes()
+
+
+def test_wireshark_profile_text_is_fixed_and_well_formed():
+    from megalodon import wireshark_profile
+    files=wireshark_profile.files()
+    assert set(files)=={'preferences','colorfilters','dfilters','dfilter_buttons'}
+    assert files['preferences'].startswith(wireshark_profile.LEGACY_PREFERENCES) and len(files['preferences'])<4096
+    rules=files['colorfilters'].decode().splitlines()[1:]
+    assert len(rules)==len(wireshark_profile.VIEWS)
+    for rule,(label,expression,_) in zip(rules,wireshark_profile.VIEWS,strict=True):
+        assert rule.startswith(f'@{label}@{expression}@[') and rule.count('@')==3 and rule.endswith(']')
+    assert all(line.startswith('"MEGALODON ') for line in files['dfilters'].decode().splitlines())
+    assert all(line.count('","')==3 for line in files['dfilter_buttons'].decode().splitlines()[1:])
+    # No payload, name or address field: every view survives the 256-byte snapshot.
+    text=b''.join(files.values())
+    assert not any(word in text for word in (b'http', b'qry.name', b'server_name', b'ja3', b'ja4', b'ip.addr'))
 
 
 def test_capture_stop_remains_available_while_setup_is_busy(manager,monkeypatch):
@@ -518,9 +561,43 @@ def test_controlled_capture_feeds_qualified_existing_chart_reader(manager):
     assert projection['events'][0]['protocol']=='TCP'
     assert reader.ingestion_runs()[0]['source']=='jsonl'
     assert ready==[True]
+    # One protocol-table probe precedes capture; this stand-in TShark has no usable
+    # table, so dissection is left unrestricted and the two commands are unchanged.
+    assert commands[0]==['/usr/bin/tshark','-G','protocols'] and value['dissection']=='full'
+    commands=commands[1:]
     assert commands==list(capture_commands('eth0'))
     assert commands[0][-2:]==['-w','-'] and commands[1][3:5]==['-r','-']
+    assert value['dropped'] is None and 'no drop count' in value['message']
     assert not list(manager.home.rglob('*.pcap*'))
+
+
+def test_capture_restricts_proven_dissection_and_reports_dumpcap_drops(manager):
+    from megalodon.offline import dissection
+    table=''.join(f'N\tS\t{name}\tT\n' for name in (*dissection.REQUIRED,*dissection.CARRIERS))
+    rows=''.join('1795489200.0\t192.0.2.10\n' for _ in dissection.probe_frames())
+    summary="Packets captured: 3\nPackets received/dropped on interface 'eth0': 3/2 (pcap:2/dumpcap:0/flushed:0/ps_ifdrop:0) (60.0%)\n"
+    commands=[]
+    def spawn(argv,**kwargs):
+        commands.append(argv)
+        if argv[0].endswith('dumpcap'):
+            code='import sys;sys.stderr.write('+repr(summary)+')'
+        elif '-G' in argv:
+            code='import sys;sys.stdout.write('+repr(table)+')'
+        elif '-l' not in argv:  # the two probe decodes read the built-in capture from stdin
+            code='import sys;sys.stdin.buffer.read();sys.stdout.write('+repr(rows)+')'
+        else:
+            code='print('+repr(field_row())+')'
+        return subprocess.Popen([sys.executable,'-c',code],**kwargs)
+    capture=ManagedCapture(manager.settings,manager.home,popen=spawn)
+    capture.start('eth0');capture._thread.join(10)
+    value=capture.snapshot()
+    assert value['state']=='stopped',value
+    assert value['dissection']=='restricted' and (value['interface_received'],value['dropped'])==(3,2)
+    assert '2 of 3 packets dropped' in value['message'] and 'pcap:' not in str(value)
+    assert [c[1] for c in commands[:3]]==['-G','-n','-n'] and commands[2][-2]=='--only-protocols'
+    assert commands[3:]==list(capture_commands('eth0',protocols=capture.protocols))
+    assert commands[4][-2:]==['--only-protocols',','.join(capture.protocols)]
+    assert set(dissection.REQUIRED)<=set(capture.protocols)
 
 
 def test_failed_capture_marks_receipt_and_cleans_up(manager):

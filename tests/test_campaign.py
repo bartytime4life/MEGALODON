@@ -1,6 +1,7 @@
 """Automated attack campaigns: one address trying many different attacks at machine speed, across sensors."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -116,10 +117,10 @@ def test_a_finding_naming_several_addresses_and_no_actor_is_not_counted():
     both = [re_.Signal(f"process:{n}", "process_review", ("PIPED_TO_SHELL", "STDIO_ON_NETWORK", "SHELL_HOLDS_SOCKET")[n % 3],
                        "HIGH", at(n), "a program", re_._entities(process=[f"/tmp/tool-{n}"], address=[ATTACKER, HOSTS[n]]))
             for n in range(10)]
-    assert campaign.observe({}, both, NOW, campaign.Settings(), re_._campaign_signal) == []
+    assert campaign.observe({}, both, NOW + timedelta(seconds=10), campaign.Settings(), re_._campaign_signal) == []
     one = [re_.Signal(s.key, s.source, s.rule_id, s.severity, s.observed_at, s.summary,
                       re_._entities(process=list(s.entities["process"]), address=[ATTACKER])) for s in both]
-    assert len(campaign.observe({}, one, NOW, campaign.Settings(), re_._campaign_signal)) == 1
+    assert len(campaign.observe({}, one, NOW + timedelta(seconds=10), campaign.Settings(), re_._campaign_signal)) == 1
 
 
 def test_a_piped_finding_from_a_container_namespace_names_no_actor():
@@ -246,6 +247,83 @@ def test_two_sensors_or_many_kinds_make_it_critical(paths):
     assert decision["incident"]["corroborated"] is True, "the network and the login records are independent"
 
 
+@pytest.mark.parametrize("count", [7, 8])
+def test_a_second_sensor_preserves_coverage_without_adding_a_distinct_attempt(paths, count):
+    signals = sweep(count=count)
+    duplicate = replace(signals[0], key="auth:duplicate", source="auth", observed_at=at(20))
+    run(paths, signals + [duplicate])
+    found = campaigns(paths)
+    if count == 7:
+        assert found == [], "two observations of one attempt still count as one"
+    else:
+        [decision] = found
+        assert decision["signal"]["severity"] == "CRITICAL"
+        assert "8 different attacks of 3 kinds" in decision["signal"]["summary"]
+        assert "seen by auth, network" in decision["signal"]["summary"]
+
+
+def test_a_duplicate_from_a_second_sensor_can_raise_severity_during_cooldown(paths):
+    signals = sweep()
+    run(paths, signals)
+    duplicate = replace(signals[0], key="auth:late-duplicate", source="auth", observed_at=at(20))
+    run(paths, [duplicate], now=NOW + timedelta(minutes=6))
+    assert [d["signal"]["severity"] for d in campaigns(paths)] == ["HIGH", "CRITICAL"]
+    assert "8 different attacks" in campaigns(paths)[1]["signal"]["summary"]
+
+
+def test_middle_observation_sensor_survives_retention_and_state_reload(paths):
+    signals = sweep(count=7)
+    duplicate = replace(signals[0], key="auth:middle", source="auth", observed_at=at(10))
+    again = replace(signals[0], key="network:again", observed_at=at(20))
+    run(paths, signals + [duplicate, again])
+    assert campaigns(paths) == []
+    state = json.loads(paths["state_path"].read_text())
+    assert {a[2] for a in state["campaigns"][ATTACKER]["attempts"]} == {"auth", "network"}
+    run(paths, [attempt(90, "BRUTE_FORCE", HOSTS[7], 50)], now=NOW + timedelta(minutes=6))
+    [decision] = campaigns(paths)
+    assert decision["signal"]["severity"] == "CRITICAL"
+    assert "8 different attacks" in decision["signal"]["summary"]
+    assert "seen by auth, network" in decision["signal"]["summary"]
+
+
+def test_a_second_sensor_outside_the_qualifying_window_does_not_raise_severity(paths):
+    signals = sweep()
+    old = replace(signals[0], key="auth:old", source="auth", observed_at=at(-700))
+    run(paths, signals + [old])
+    [decision] = campaigns(paths)
+    assert decision["signal"]["severity"] == "HIGH"
+    assert "seen by network" in decision["signal"]["summary"]
+    assert "auth" not in decision["signal"]["summary"]
+
+
+@pytest.mark.parametrize("network", [False, True], ids=["address", "network"])
+def test_retention_preserves_each_sensor_and_actor_in_every_window_without_caps(monkeypatch, network):
+    import random
+    monkeypatch.setattr(campaign, "PER_ATTEMPT", 10_000)
+    settings = campaign.Settings()
+    generator = random.Random(4203)
+    for _ in range(30):
+        seconds = sorted(generator.sample(range(7200), 80))
+        records = [[at(t), "PORT_SCAN", f"sensor-{n % 3}", "same-target"]
+                   + ([f"203.0.113.{11 + n % 2}"] if network else []) for n, t in enumerate(seconds)]
+        kept = campaign._kept(records, settings)
+        assert len(kept) <= campaign.MAX_ATTEMPTS
+        for begin in range(-settings.window_seconds, 7200, 113):
+            def coverage(rows):
+                return {(a[2], *a[4:5]) for a in rows
+                        if begin <= (campaign._time(a[0], None) - NOW).total_seconds()
+                        <= begin + settings.window_seconds}
+            assert coverage(kept) == coverage(records), (begin, network, records, kept)
+
+
+def test_many_sensor_labels_remain_bounded_and_never_displace_distinct_attempts():
+    singles = [[at(n), "PORT_SCAN", "network", f"host-{n}"] for n in range(250)]
+    repeated = [[at(1000 + n), "PORT_SCAN", f"sensor-{n}", "host-0"] for n in range(1000)]
+    kept = campaign._kept(sorted(singles + repeated), campaign.Settings())
+    assert len(kept) <= campaign.MAX_ATTEMPTS
+    assert len({(a[1], a[3]) for a in kept}) == 250
+
+
 def test_broad_kinds_make_it_critical(paths):
     kinds = ("PORT_SCAN", "BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD")
     run(paths, sweep(count=10, kinds=kinds, every=2))
@@ -261,7 +339,7 @@ def test_raised_once_per_cooldown_unless_it_becomes_critical(paths):
     assert [d["signal"]["severity"] for d in campaigns(paths)] == ["HIGH"]
     run(paths, [login(1, 760)], now=NOW + timedelta(minutes=14))                # now two sensors: raised again
     assert [d["signal"]["severity"] for d in campaigns(paths)] == ["HIGH", "CRITICAL"]
-    run(paths, sweep(count=8, start=3000), now=NOW + timedelta(minutes=50))     # after the cooldown, a new one
+    run(paths, sweep(count=8, start=3000), now=NOW + timedelta(minutes=51))     # after the cooldown and last event
     assert [d["signal"]["severity"] for d in campaigns(paths)] == ["HIGH", "CRITICAL", "HIGH"]
 
 
@@ -311,7 +389,7 @@ def test_what_it_keeps_is_bounded(monkeypatch):
     state = {}
     for n in range(5):
         address = f"203.0.114.{n + 20}"
-        campaign.observe(state, [attempt(n, "PORT_SCAN", HOSTS[0], n, address=address)], NOW, campaign.Settings(),
+        campaign.observe(state, [attempt(n, "PORT_SCAN", HOSTS[0], n, address=address)], NOW + timedelta(seconds=n), campaign.Settings(),
                          re_._campaign_signal)
     assert sorted(state["campaigns"]) == ["203.0.114.22", "203.0.114.23", "203.0.114.24"]
     campaign.observe(state, [attempt(9, "PORT_SCAN", HOSTS[0], 25 * 3600, address="203.0.114.99")],
@@ -322,9 +400,9 @@ def test_what_it_keeps_is_bounded(monkeypatch):
 def test_the_summary_fits_what_the_ledger_keeps():
     kinds = tuple(f"RULE_{n:02d}_WITH_A_LONG_NAME" for n in range(12))
     signals = [attempt(n, kinds[n], HOSTS[n], n) for n in range(12)]
-    [raised] = campaign.observe({}, signals, NOW, campaign.Settings(), re_._campaign_signal)
+    [raised] = campaign.observe({}, signals, NOW + timedelta(seconds=12), campaign.Settings(), re_._campaign_signal)
     assert len(raised.summary) <= 300 and raised.summary.count("RULE_") >= 3 and ", ..." in raised.summary
     widest = "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"
-    [raised] = campaign.observe({}, [attempt(n, kinds[n], HOSTS[n], n, address=widest) for n in range(12)], NOW,
+    [raised] = campaign.observe({}, [attempt(n, kinds[n], HOSTS[n], n, address=widest) for n in range(12)], NOW + timedelta(seconds=12),
                                 campaign.Settings(), re_._campaign_signal)
     assert len(raised.summary) <= 300

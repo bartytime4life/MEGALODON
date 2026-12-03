@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import sys
 from jsonschema import Draft202012Validator
 import pytest
 
+from megalodon import local_model_readiness
 from megalodon.local_model_readiness import (
     LocalModelReadinessError,
     assess_readiness,
@@ -446,11 +448,7 @@ def test_contract_schema_accepts_unbound_fixture():
 
 
 def test_assessor_has_no_network_process_or_host_control_dependencies():
-    source = (
-        Path(__file__).parents[1]
-        / "megalodon"
-        / "local_model_readiness.py"
-    ).read_text(encoding="utf-8")
+    source = Path(local_model_readiness.__file__).read_text(encoding="utf-8")
     for forbidden in (
         "import socket",
         "import subprocess",
@@ -620,7 +618,7 @@ def evidence_files(tmp_path: Path, variant: str = "base") -> dict[str, Path]:
 
 
 def run_cli(paths: dict[str, Path]) -> subprocess.CompletedProcess:
-    arguments = [sys.executable, "tools/local_model_readiness.py"]
+    arguments = [sys.executable, "-B", "tools/local_model_readiness.py"]
     for name, path in paths.items():
         arguments += [f"--{name}", str(path)]
     return subprocess.run(
@@ -718,3 +716,33 @@ def test_cli_binding_parsing_is_strict_and_refuses_with_fixed_code(
         "host_changed": False,
     }
     assert str(paths["binding"]) not in completed.stdout
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Descriptor-admitted POSIX evidence files")
+@pytest.mark.parametrize("name", ["binding", "identity", "profile", "containment", "evaluation", "request"])
+@pytest.mark.parametrize("kind", ["oversized", "symlink", "fifo"])
+def test_cli_bounded_file_intake_preserves_each_input_error(tmp_path, capsys, name, kind):
+    from tools import local_model_readiness as cli
+
+    paths = evidence_files(tmp_path)
+    selected = tmp_path / "private-input-name.json"
+    if kind == "oversized":
+        selected.write_bytes(b" " * (128 * 1024 + 1))
+    elif kind == "symlink":
+        selected.symlink_to(paths[name])
+    else:
+        os.mkfifo(selected)
+    paths[name] = selected
+    arguments = [item for key, path in paths.items() for item in (f"--{key}", str(path))]
+    assert cli.main(arguments) == 2
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert json.loads(captured.out) == {
+        "schema": "megalodon-local-model-readiness-error-v1",
+        "state": "REFUSED",
+        "error_code": name.upper() + "_INVALID",
+        "network_performed": False,
+        "provider_started": False,
+        "host_changed": False,
+    }
+    assert "private-input-name" not in captured.out

@@ -243,12 +243,12 @@ the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
 
 The job then runs `ruff check megalodon tools tests` with `[tool.ruff.lint]
 select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009",
-"RUF021", "B007", "B017", "PLW1641"]` in `pyproject.toml`: pyflakes findings
-(unused imports/variables, redefinitions, shadowed imports) plus four
-flake8-bugbear rules, five ruff-specific rules, and one pylint rule, not
-pycodestyle/style rules, since the existing source uses a deliberately
-dense, semicolon/inline-colon style that style rules would flag wholesale
-without indicating a defect.
+"RUF021", "B007", "B017", "PLW1641", "B028", "PLW2901"]` in
+`pyproject.toml`: pyflakes findings (unused imports/variables,
+redefinitions, shadowed imports) plus five flake8-bugbear rules, five
+ruff-specific rules, and two pylint rules, not pycodestyle/style rules,
+since the existing source uses a deliberately dense, semicolon/inline-colon
+style that style rules would flag wholesale without indicating a defect.
 
 Exactly the test files that need it additionally ignore F401 and F811 via
 named entries in `[tool.ruff.lint.per-file-ignores]` — not a `tests/*`
@@ -434,6 +434,79 @@ calling `__eq__` at all, so adding it back cannot trip either class's
 "raise if touched" assertion, and a quick interactive check
 (`hash(instance)` and putting an instance in a `set`) confirmed both now
 work exactly as a never-overridden `__eq__` class would.
+
+B028 (`no-explicit-stacklevel`, from flake8-bugbear) flags a
+`warnings.warn(...)` call with no explicit `stacklevel`. The default,
+`stacklevel=1`, blames the exact line the `warn()` call sits on — correct
+when that call is at the top level of the code the warning concerns, and
+wrong when it is issued from inside a helper, where the useful location is
+the caller, not the helper's own internals. Ruff's own suggested fix is a
+blanket `stacklevel=2`, and ruff marks it unsafe for exactly this reason —
+its own rule description says the right value can be higher than 2, or,
+as this pass found, that the right value can be lower: the 2 sites needed
+opposite answers, decided by reading each call's context rather than
+applying the suggested default uniformly.
+`tests/test_local_install.py`'s `warning_fallback` function stands in for
+the real `getpass.getpass`, called by `local_install`'s own code when
+asking for a password; `stacklevel=2` here is not a guess but a match to
+the exact call shape of CPython's own `getpass.fallback_getpass`, which
+this test deliberately simulates (read from the installed interpreter's
+own `getpass` module source to confirm). `tests/test_stage0_confinement.py`'s
+`warnings.warn(...)` sits directly in the test function's own body with no
+helper to skip past, so the correct value is the explicit `stacklevel=1`:
+ruff's blanket `stacklevel=2` suggestion would have wrongly pushed the
+blamed line up into pytest's own internal call machinery. Confirmed
+empirically, not by inspection alone — a small script comparing
+`warnings.catch_warnings()`'s recorded line number under both values from
+a function called by another function matched the reasoning exactly
+(`stacklevel=1`: the inner call site; `stacklevel=2`: the outer caller) —
+and the pytest warnings summary for the fixed test shows the warning still
+attributed to its own line, not pytest's runner.
+
+PLW2901 (`redefined-loop-name`, from pylint) flags a `for` loop that
+reassigns its own target name inside the loop body. The common idiom this
+catches — `for line in lines: line = line.strip()`, then using the
+stripped form for the rest of the loop — is usually harmless, but it
+silently discards the pre-transform value for the rest of that iteration;
+a later edit to the loop body that needs the original value back would
+not get it, and would not be told why. Ruff offers no autofix for this
+rule at all, so all 39 sites (23 in `megalodon/`/`tools/`, 16 in `tests/`)
+were read individually rather than pattern-matched. Most are the plain
+idiom above, fixed by renaming the loop's own target (typically to
+`raw_<name>`) and reading the pre-transform value from that name wherever
+it was still needed, with the transformed value kept under the original
+name for the rest of the body. Two sites needed closer attention, because
+the rule's blanket "just rename it" shape would have silently changed
+behavior:
+
+`megalodon/retained_history.py`'s pagination loop unpacks `(entry,
+maximum)` from its source list and reassigns `maximum` to a freshly
+queried value inside a `try`. That reassignment sits deliberately where
+it does: if the fresh query raises before the assignment completes,
+Python's assignment statement never rebinds `maximum` — nothing changed,
+not even a conditional check here — so the `except` block's `maximum or 0`
+still reads the loop's own original per-entry estimate, recovering a
+usable fallback from a failed query for free. Renaming the loop's target
+alone would have broken that fallback (the `except` block would read an
+undefined name instead). The fix instead gives the estimate its own name
+(`estimated_maximum`) and assigns `maximum = estimated_maximum` as the
+first line of the loop body, before the `try` — the exact same fallback,
+now reached by an explicit assignment instead of an implicit "the
+reassignment didn't happen" — confirmed by running both control-flow
+shapes side by side against the same inputs (a successful case and one
+that raises) and diffing their outputs.
+
+`megalodon/response_engine.py`'s `_entities` helper loops over raw entity
+values and only rewrites `item` on one of two branches (normalizing an
+address), leaving it untouched on the other (any other entity kind). A
+bare rename of the loop target would have left the untouched branch
+reading a now-undefined name. The fix carries the original value forward
+explicitly (`item = raw_item`) before the conditional, so the untouched
+branch keeps exactly the value it always used, and the address branch
+still overwrites `item` the same way it did before — confirmed the same
+way, by running the original and refactored versions against a mixed
+input (valid and invalid addresses, plus non-address entity kinds) and
+diffing the results.
 
 RUF012 (mutable-class-default, ruff-specific) flags a mutable literal
 (`{}`, `[]`, `set()`) assigned directly as a class-body attribute — the

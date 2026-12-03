@@ -11,6 +11,7 @@ import sys
 from jsonschema import Draft202012Validator
 import pytest
 
+from megalodon import model_evaluation
 from megalodon.model_evaluation import (
     CATEGORIES,
     EFFECT_IDS,
@@ -231,7 +232,7 @@ def test_schema_accepts_fixture_and_runtime_validator_agrees():
 
 
 def test_module_has_no_network_process_or_signature_dependencies():
-    source = (ROOT / "megalodon" / "model_evaluation.py").read_text(encoding="utf-8")
+    source = Path(model_evaluation.__file__).read_text(encoding="utf-8")
     for forbidden in ("import socket", "import subprocess", "urllib", "requests", "http.client", "cryptography", "gnupg", "Popen"):
         assert forbidden not in source
 

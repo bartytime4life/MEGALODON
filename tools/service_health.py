@@ -33,7 +33,7 @@ INTERVAL = {
     'respond': 300, 'enforce': 60, 'heartbeat': 300, 'timeline-push': 300,
     'evidence-push': 300, 'logins': 300, 'tamper': 900, 'persistence': 900,
     'logwatch': 900, 'ebpf': 900, 'containers': 900, 'hardening': 3600,
-    'packages': 3600, 'boot': 3600, 'rootkit': 3600, 'binaries': 86400,
+    'packages': 3600, 'boot': 3600, 'rootkit': 3600, 'doors': 3600, 'binaries': 86400,
     'secrets': 86400, 'vulns': 86400, 'report': 86400,
 }
 BASELINE = {
@@ -264,8 +264,8 @@ def disk_unit(path, name, roots):
     lines = data.decode('utf-8', errors='replace').replace('\\\n', ' ').splitlines()
     fields = defaultdict(list)
     section = ''
-    for line in lines:
-        line = line.strip()
+    for raw_line in lines:
+        line = raw_line.strip()
         if line.startswith('[') and line.endswith(']'):
             section = line[1:-1]
         elif '=' in line and not line.startswith(('#', ';')):
@@ -608,14 +608,14 @@ def shadow_stream_events(invocation, records):
     """Recover complete JSON objects from one invocation's single journal stream."""
     lines = []
     size = depth = 0
-    for stamp_us, clock, message in records:
-        if not isinstance(message, str):
+    for stamp_us, clock, raw_message in records:
+        if not isinstance(raw_message, str):
             # A journal line split at its size limit or omitted from JSON
             # breaks the frame. Do not join the surrounding lines.
             lines.clear()
             size = depth = 0
             continue
-        message = message.strip()
+        message = raw_message.strip()
         if not lines and not message.startswith('{'):
             continue
         size += len(message.encode('utf-8', errors='replace')) + 1
@@ -1125,8 +1125,8 @@ def main():
                         action['Verify alignment with the HUD managed evidence before changing shadow policy'].add(
                             f'{scope}/{name}')
             search_roots = []
-            for item in search.split(os.pathsep) if search else []:
-                item = item.replace('%%', '%').replace('$$', '$').replace('\\\\', '\\')
+            for raw_item in search.split(os.pathsep) if search else []:
+                item = raw_item.replace('%%', '%').replace('$$', '$').replace('\\\\', '\\')
                 if item.startswith('/') and present(Path(item) / 'megalodon/__main__.py') == 'present':
                     search_roots.append(Path(item))
             location = path

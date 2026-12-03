@@ -143,6 +143,33 @@ def test_schema_admission_rejects_trigger_with_a_known_table_name(tmp_path):
         with pytest.raises(library.LibraryError): library._admit_schema(connection)
 
 
+@pytest.mark.parametrize('version', [0, 1, 2])
+@pytest.mark.parametrize('kind', ['table', 'index', 'view', 'trigger'])
+def test_schema_admission_rejects_user_objects_resembling_sqlite_internal_names(version, kind):
+    with sqlite3.connect(':memory:') as connection:
+        connection.execute(library._JOB_SQL)
+        if version:
+            connection.execute(library._MODEL_SQL)
+            connection.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?)",
+                               ('a' * 32, library.CATALOG[0].id, 'interrupted', 0, 'INTERRUPTED', 1, 1))
+        if version == 2:
+            connection.execute(library._LOCAL_SQL)
+        connection.execute(f'PRAGMA user_version={version}')
+        connection.execute({
+            'table': 'CREATE TABLE sqliteXunexpected(value TEXT)',
+            'index': 'CREATE INDEX sqliteXunexpected ON jobs(state)',
+            'view': 'CREATE VIEW sqliteXunexpected AS SELECT state FROM jobs',
+            'trigger': 'CREATE TRIGGER sqliteXunexpected AFTER INSERT ON jobs BEGIN SELECT 1; END',
+        }[kind])
+        connection.commit()
+        before = list(connection.iterdump())
+        with pytest.raises(library.LibraryError) as error:
+            library._admit_schema(connection)
+        assert error.value.code == 'UNAVAILABLE'
+        assert list(connection.iterdump()) == before
+        assert connection.execute('PRAGMA user_version').fetchone() == (version,)
+
+
 def test_stage_verify_sqlite_readback_and_reuse_without_second_transfer(staged):
     model, entry, calls = staged
     assert "not been imported" in model.execute(entry.id)

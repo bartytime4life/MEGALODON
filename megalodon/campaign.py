@@ -27,13 +27,16 @@ import hashlib
 import ipaddress
 import statistics
 
+from .response_support import moment as observed_time
+
 RULE_ID = 'AUTOMATED_CAMPAIGN'
+EVENT_TIME_SCHEMA = 'aware-event-time-v1'
 LURE_RULE = 'LURE_FOLLOWED'       # a login tried as an agent lure's account: the evidence an AI agent is at work
 SOURCE = 'campaign'
 MAX_ADDRESSES = 512           # addresses followed at once; the least recently active is dropped first
 MAX_NETWORKS = 256            # networks followed at once, the same way
-MAX_ATTEMPTS = 256            # different attempts kept per address, newest kept, with room for repeats
-PER_ATTEMPT = 16              # times one attempt is kept at most
+MAX_ATTEMPTS = 256            # observation rows per address/network; distinct attempts take priority
+PER_ATTEMPT = 16              # times kept per attempt, sensor and (for networks) actor
 KEEP_HOURS = 24               # attempts this much older than an address's newest are dropped; so is an address
                               # with nothing newer than this
 SUMMARY_ROOM = 300 - 47       # a finding's summary is kept to 300 characters; an address and ': ' take up to 47
@@ -120,13 +123,20 @@ def observe(state, signals, now, settings, make_signal, *, exclude=frozenset()):
     everyone behind it, and none of them may be blocked."""
     if not settings.enabled:
         return []
+    if state.get('campaign_time_basis') != EVENT_TIME_SCHEMA:
+        # Earlier accumulators substituted receipt time for missing/naive events. Those times cannot be proved.
+        # Start a new rolling measurement; immutable finding/decision history is not changed.
+        state['campaigns'], state['campaign_networks'] = {}, {}
+        state['campaign_time_basis'] = EVENT_TIME_SCHEMA
     book = state.setdefault('campaigns', {})
     touched, new = set(), {}
     ignored = [ipaddress.ip_network(network) for network in settings.ignore_addresses]
     for signal in signals:
         if signal.source == SOURCE or signal.rule_id == RULE_ID:
             continue
-        at = _time(signal.observed_at, now)
+        at = observed_time(signal.observed_at)
+        if at is None or at > now:
+            continue
         for address in _actors(signal):
             if address in exclude or not _followed(address) or _within(address, ignored):
                 continue
@@ -229,9 +239,10 @@ def _kept(attempts, settings):
 
     Of the times one attempt (a rule against a target) was seen, a time is dropped only when the times kept on
     either side of it are at most a window apart: any window holding it holds one of them, so every window counts
-    the same. At most PER_ATTEMPT times are kept for one attempt, the latest. Then the latest time of up to
-    MAX_ATTEMPTS different attempts, the newest, and as many of their earlier times as there is room for: repeats
-    never push out a different attempt."""
+    the same. Thin each sensor's timeline separately, and for networks each actor's, so thinning cannot erase
+    their coverage. At most PER_ATTEMPT times are kept for each timeline, the latest. Within MAX_ATTEMPTS total
+    rows, reserve different attempts first, then other actors, then other sensors, then earlier times: repeats
+    never push out a different attempt and sensor labels never push out another actor's latest witness."""
     if not attempts:
         return []
     start = _time(attempts[-1][0], None) - timedelta(hours=KEEP_HOURS)
@@ -239,8 +250,8 @@ def _kept(attempts, settings):
     seen = {}
     for attempt in attempts:
         if _time(attempt[0], None) >= start:
-            # One attempt is a rule against a target, and for a network, from one of its addresses.
-            seen.setdefault((attempt[1], attempt[3], *attempt[4:5]), []).append(attempt)
+            # Identity counts rule/target once; its sensor/actor observation timelines retain coverage separately.
+            seen.setdefault((attempt[1], attempt[3], attempt[2], *attempt[4:5]), []).append(attempt)
     groups = {}
     for key, times in seen.items():
         thinned = [times[0]]
@@ -250,20 +261,31 @@ def _kept(attempts, settings):
         if len(times) > 1:
             thinned.append(times[-1])
         groups.setdefault(key[:2], []).append(thinned[-PER_ATTEMPT:])
-    # Different attacks first, the newest time of each; then, for a network, the latest time of each other address
-    # that made one; then earlier times. However many addresses repeat one attack, it takes one place of the first.
-    latest, others, earlier = [], [], []
+    # Keep the original actor priority under pressure. Additional source labels for the same actor use remaining
+    # room after the latest witness of every other actor, before earlier times of a sensor/actor timeline.
+    latest, others, sensors, earlier = [], [], [], []
     for timelines in groups.values():
         lasts = sorted(timeline[-1] for timeline in timelines)
-        latest.append(lasts[-1])
-        others += lasts[:-1]
+        actors, actor_lasts = set(), []
+        for last in reversed(lasts):
+            actor = tuple(last[4:5])
+            if actor in actors:
+                sensors.append(last)
+            else:
+                actors.add(actor)
+                actor_lasts.append(last)
+        actor_lasts.sort()
+        latest.append(actor_lasts[-1])
+        others += actor_lasts[:-1]
         earlier += [attempt for timeline in timelines for attempt in timeline[:-1]]
     latest = sorted(latest)[-MAX_ATTEMPTS:]
     # Room for the rest is left only when no different attempt was dropped, so all of it is of kept ones.
     room = MAX_ATTEMPTS - len(latest)
-    rest = sorted(others)[-room:] if room else []
-    room -= len(rest)
-    rest += sorted(earlier)[-room:] if room else []
+    rest = []
+    for candidates in (others, sensors, earlier):
+        selected = sorted(candidates)[-room:] if room else []
+        rest += selected
+        room -= len(selected)
     return sorted(latest + rest)
 
 
@@ -274,7 +296,8 @@ def _assess(attempts, settings, addresses=0):
     for at, rule, source, target in (a[:4] for a in attempts):
         distinct.setdefault((rule, target), (at, rule, source))
     kinds = sorted({rule for _, rule, _ in distinct.values()})
-    sensors = sorted({source for _, _, source in distinct.values()})
+    # A second sensor may observe an existing attempt. Preserve its coverage without counting another attack.
+    sensors = sorted({a[2] for a in attempts})
     first, last = attempts[0][0], attempts[-1][0]
     span = max((_time(last, None) - _time(first, None)).total_seconds(), 1.0)
     # How soon a different kind of attack followed the previous one: an agent moves on in seconds.

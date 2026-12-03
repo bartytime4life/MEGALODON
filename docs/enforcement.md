@@ -59,8 +59,19 @@ A decision is carried out only when every check passes:
   edit the response policy, nothing more is carried out until you review it
   and run `enforce init --replace` to pin it again.
 * **Planned:** the response engine recorded the action as `would_apply`.
-* **Recent:** the decision is less than `max_age_minutes` old (10 by
-  default).
+* **Recent:** the decision is no more than `max_age_minutes` old (10 by
+  default) and not in the future. For consequential actions, the triggering
+  observation must have an explicit timezone, must not be in the future, and
+  must be no older than the tighter of this limit and the response policy's
+  `max_observation_age_minutes` (also 10 by default). A fresh decision timestamp
+  never renews an old observation.
+* **Supported:** when the pinned playbook requires corroboration, a complete
+  v2 decision must carry fresh network and built-in host observations naming
+  this exact target. Each saved witness is checked again for source family,
+  target identity, completeness and time. A legacy incident boolean, imported
+  source, duplicate witness, another address's evidence, missing proof or expired
+  support is refused. Old ledgers remain readable; they are not migrated into
+  action authority.
 * **Still allowed:** the response engine's guards pass again now. These cover
   the never-touch lists, your gateway and DNS servers, this machine's own
   addresses, system programs and folders, and `quarantine_roots`.

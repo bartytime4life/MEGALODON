@@ -1,19 +1,27 @@
 """Scoped application fences, never native containment or model acceptance."""
 
 from hashlib import sha256
+from datetime import datetime, timezone
+from copy import deepcopy
 import json
 import os
+import sqlite3
+from threading import RLock
 from unittest.mock import Mock
 import pytest
 
-from megalodon import ai_provider, cli, companion_automation, dashboard
+from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
+from megalodon import evidence_storage, storage
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
+from megalodon.models import PacketEvent
 from megalodon.offline import tshark, zeek
 from megalodon.offline import suricata_eve
 from megalodon.offline.__main__ import main as offline_main
 from test_offline import conn, field_row
 from test_qwen_zero_effect import no_effects
+from test_stage0_ci_receipt import receipt as ci_receipt
+from test_storage_schema import _create_v1
 from test_suricata_raw_eve import _minimal
 
 
@@ -27,6 +35,237 @@ def isolated_mode(monkeypatch):
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def test_support_snapshot_refuses_before_host_or_worker_preflight(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    review = Mock(side_effect=RuntimeError("host review reached"))
+    thread = Mock(side_effect=RuntimeError("review thread constructed"))
+    monkeypatch.setattr(support_config.backup_evidence, "snapshot", review)
+    monkeypatch.setattr(support_config, "Thread", thread)
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(manager.snapshot)
+    review.assert_not_called()
+    thread.assert_not_called()
+
+
+def test_support_snapshot_admission_survives_preflight_failure(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    manager.home = object()
+    review = Mock(side_effect=RuntimeError("synthetic review failure"))
+    monkeypatch.setattr(support_config.backup_evidence, "snapshot", review)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match=r"^synthetic review failure$"):
+            manager.snapshot()
+        assert_denied(boundary.select_stage0)
+        assert_denied(manager.snapshot)
+    review.assert_called_once_with(manager.home)
+
+
+def test_support_snapshot_preserves_projection_and_refuses_queued_reviews(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    manager.home, manager._lock = object(), RLock()
+    manager._review_locks = {name: RLock() for name in ("persistence", "process", "tripwires")}
+    manager._reviews, manager._refreshing, manager._generations = {}, {}, {}
+    manager._hardening_snapshot = Mock(return_value={"state": "synthetic"})
+    manager._gateway_snapshot = Mock(return_value={"state": "synthetic"})
+    manager._review_persistence = Mock(return_value={"state": "synthetic"})
+    process, tripwires = Mock(), Mock()
+    monkeypatch.setattr(support_config.process_network, "review", process)
+    monkeypatch.setattr(support_config.host_tripwires, "review", tripwires)
+    backup = Mock(return_value={"state": "synthetic"})
+    monkeypatch.setattr(support_config.backup_evidence, "snapshot", backup)
+    monkeypatch.setattr(support_config, "load_directories", Mock(return_value={}))
+    monkeypatch.setattr(support_config, "interfaces", Mock(return_value=[]))
+    monkeypatch.setattr(support_config.recovery_readiness, "review", Mock(return_value={"state": "synthetic"}))
+    for name in ("capture", "background", "model_telemetry", "model_library", "startup_policy",
+                 "notifications", "suricata_rules", "host_security", "model_lifecycle", "model_test"):
+        component = Mock()
+        component.snapshot.return_value = {"state": "synthetic"}
+        setattr(manager, name, component)
+    manager._settings, manager._job = {"interface": "fixture0"}, {"state": "idle"}
+    manager._configured, manager._tools = {"nmap"}, {}
+    manager._geography_enabled = manager._model_keep_ready = False
+    manager._model_selection_state, manager.token = "unbound", "synthetic-token"
+    manager._scanner_check = {"state": "unavailable"}
+    thread = Mock()
+    factory = Mock(return_value=thread)
+    monkeypatch.setattr(support_config, "Thread", factory)
+    with no_effects(monkeypatch):
+        result = manager.snapshot(include_token=True)
+        assert result["schema"] == support_config.SCHEMA
+        assert result["settings"] == {"interface": "fixture0"}
+        assert result["configured_collectors"] == ["nmap"]
+        assert result["token"] == "synthetic-token"
+        assert result["backup_evidence"] == {"state": "synthetic"}
+        assert result["model"]["selection_state"] == "unbound"
+        for name in ("persistence", "process_network", "host_tripwires"):
+            assert result[name]["state"] == "pending"
+        assert factory.call_count == thread.start.call_count == 3
+        queued = [call.kwargs for call in factory.call_args_list]
+        assert {call["name"] for call in queued} == {
+            "megalodon-persistence-review", "megalodon-process-review", "megalodon-tripwires-review"}
+        cached = deepcopy((manager._reviews, manager._refreshing))
+        assert_denied(boundary.select_stage0)
+        assert_denied(manager.snapshot)
+        for call in queued:
+            assert call["target"](*call["args"]) is None
+        assert (manager._reviews, manager._refreshing) == cached
+        # This separate API only copies already-held state and stays readable.
+        scanner = manager.scanner_check_status()
+        scanner["state"] = "changed copy"
+        assert manager.scanner_check_status() == {"state": "unavailable"}
+    backup.assert_called_once_with(manager.home)
+    assert factory.call_count == thread.start.call_count == 3
+    manager._review_persistence.assert_not_called()
+    process.assert_not_called()
+    tripwires.assert_not_called()
+
+
+def test_queued_support_review_refuses_before_state_or_compute(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    compute = Mock(side_effect=RuntimeError("queued host review reached"))
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert manager._refresh(None, compute, None, None) is None
+    compute.assert_not_called()
+
+
+def test_admitted_support_review_preserves_generation_and_failure_behavior(monkeypatch):
+    manager = object.__new__(support_config.SupportConfiguration)
+    manager._review_locks = {"review": RLock()}
+    manager._reviews, manager._refreshing, manager._generations = {}, {"review": True}, {"review": 7}
+    monkeypatch.setattr(support_config.time, "monotonic", lambda: 42.)
+    ready = Mock(return_value={"state": "ready", "source": "synthetic"})
+    stale = Mock(return_value={"state": "stale", "source": "synthetic"})
+    failed = Mock(side_effect=OSError("synthetic observation failure"))
+    with no_effects(monkeypatch):
+        manager._refresh("review", ready, "synthetic-review-v1", 7)
+        first = deepcopy(manager._reviews)
+        assert first == {"review": ({"state": "ready", "source": "synthetic"}, 42.)}
+        assert manager._refreshing == {"review": False}
+        manager._refreshing["review"] = True
+        manager._refresh("review", stale, "synthetic-review-v1", 6)
+        assert manager._reviews == first and manager._refreshing == {"review": False}
+        manager._refresh("review", failed, "synthetic-review-v1", 7)
+        assert manager._reviews["review"] == ({"schema": "synthetic-review-v1",
+                                               "state": "unavailable", "action_authority": "none"}, 42.)
+        assert_denied(boundary.select_stage0)
+        before = deepcopy((manager._reviews, manager._refreshing))
+        assert manager._refresh(None, ready, None, None) is None
+        assert (manager._reviews, manager._refreshing) == before
+    ready.assert_called_once_with()
+    stale.assert_called_once_with()
+    failed.assert_called_once_with()
+
+
+def test_direct_model_inventory_refuses_before_connection_or_retry(monkeypatch):
+    factory = Mock(side_effect=RuntimeError("inventory connection reached"))
+    sleep = Mock(side_effect=RuntimeError("inventory retry reached"))
+    monkeypatch.setattr(support_config, "HTTPConnection", factory)
+    monkeypatch.setattr(support_config.time, "sleep", sleep)
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(support_config.local_qwen_models)
+    factory.assert_not_called()
+    sleep.assert_not_called()
+
+
+def test_direct_model_inventory_admission_prevents_late_selection(monkeypatch):
+    response = Mock(status=200)
+    response.read.return_value = b'{"models":[{"name":"synthetic-fixture-only"}]}'
+    connection = Mock()
+    connection.getresponse.return_value = response
+    factory = Mock(return_value=connection)
+    monkeypatch.setattr(support_config, "HTTPConnection", factory)
+    with no_effects(monkeypatch):
+        assert support_config.local_qwen_models() == [{"name": "synthetic-fixture-only"}]
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()["mode"] == "unavailable"
+        assert_denied(support_config.local_qwen_models)
+    factory.assert_called_once_with("127.0.0.1", 11434, timeout=2)
+    connection.request.assert_called_once_with("GET", "/api/tags")
+    response.read.assert_called_once_with(32769)
+    connection.close.assert_called_once_with()
+
+
+def test_model_inventory_retry_rechecks_admission_after_wait(monkeypatch):
+    connection = Mock()
+    connection.request.side_effect = OSError("synthetic unavailable socket")
+    factory = Mock(return_value=connection)
+
+    def select_after_wait(seconds):
+        assert seconds == .5
+        assert_denied(boundary.select_stage0)
+
+    sleep = Mock(side_effect=select_after_wait)
+    monkeypatch.setattr(support_config, "HTTPConnection", factory)
+    monkeypatch.setattr(support_config.time, "sleep", sleep)
+    with no_effects(monkeypatch):
+        assert_denied(support_config.local_qwen_models)
+        assert boundary.status()["mode"] == "unavailable"
+    factory.assert_called_once_with("127.0.0.1", 11434, timeout=2)
+    connection.request.assert_called_once_with("GET", "/api/tags")
+    connection.close.assert_called_once_with()
+    sleep.assert_called_once_with(.5)
+
+
+def test_retained_collector_configuration_refuses_before_preflight(monkeypatch):
+    collector = object.__new__(companion_automation.CompanionAutomation)
+    before_apply = Mock(side_effect=RuntimeError("persistence callback reached"))
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(lambda: collector.configure(None, before_apply=before_apply))
+    before_apply.assert_not_called()
+
+
+def test_retained_collector_configuration_denial_preserves_settings_and_callback(monkeypatch):
+    collector = object.__new__(companion_automation.CompanionAutomation)
+    collector._lock, collector._active = RLock(), set()
+    collector.config = companion_automation.CompanionConfig(
+        3600, None, (), False, None, None, None, None, False)
+    original = collector.config
+    persisted = []
+    failed_persistence = Mock(side_effect=ValueError("synthetic persistence failure"))
+    with no_effects(monkeypatch):
+        collector.configure({"osquery_enabled": True},
+                            before_apply=lambda: persisted.append(collector.config))
+        assert persisted == [original]
+        admitted = collector.config
+        assert admitted.osquery_enabled is True
+        with pytest.raises(ValueError, match=r"^synthetic persistence failure$"):
+            collector.configure({"osquery_enabled": False}, before_apply=failed_persistence)
+        assert collector.config is admitted
+        assert_denied(boundary.select_stage0)
+    failed_persistence.assert_called_once_with()
+    before_apply = Mock(side_effect=RuntimeError("denied persistence callback reached"))
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(lambda: collector.configure({"osquery_enabled": False},
+                                                         before_apply=before_apply))
+                assert collector.config is admitted
+    before_apply.assert_not_called()
 
 
 def test_latch_is_one_way_and_ignores_ambient_authority(monkeypatch):
@@ -150,6 +389,327 @@ def test_construction_refuses_before_locks_settings_paths_or_threads(monkeypatch
         assert_denied(constructor)
 
 
+@pytest.fixture
+def writable_stores():
+    # Capture actual constructors before no_effects replaces the broker's
+    # public ReceiptStore name with its separate effect tripwire.
+    return [
+        (storage.Store, storage, '_absolute_database_path', {}),
+        (ai_broker.ReceiptStore, ai_broker, '_absolute_database_path', {}),
+        (evidence_storage.EvidenceStorage, evidence_storage, 'RLock',
+         {'home': '/not-accessed-stage0-fixture'}),
+    ]
+
+
+def test_writable_storage_constructors_refuse_before_preflight(monkeypatch, writable_stores):
+    for mode in ('selected', 'unavailable', 'missing'):
+        for constructor, module, name, kwargs in writable_stores:
+            preflight = Mock(side_effect=RuntimeError('synthetic storage preflight reached'))
+            with monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                patch.setattr(module, name, preflight)
+                with no_effects(patch):
+                    assert_denied(lambda cls=constructor, options=kwargs: cls(None, **options))
+                preflight.assert_not_called()
+
+
+def test_writable_storage_admission_prevents_late_stage0_selection(monkeypatch, writable_stores):
+    for constructor, module, name, kwargs in writable_stores:
+        preflight = Mock(side_effect=RuntimeError('synthetic storage preflight reached'))
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            patch.setattr(module, name, preflight)
+            with no_effects(patch):
+                # Installed mode still reaches preflight. Admission is recorded
+                # even when that preflight fails; later selection cannot certify it.
+                with pytest.raises(RuntimeError, match='synthetic storage preflight reached'):
+                    constructor(None, **kwargs)
+                preflight.assert_called_once()
+                assert_denied(boundary.select_stage0)
+                assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_database_migration_refuses_before_preflight(monkeypatch):
+    for mode in ('selected', 'unavailable', 'missing'):
+        preflight = Mock(side_effect=RuntimeError('synthetic migration preflight reached'))
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            patch.setattr(storage, '_absolute_database_path', preflight)
+            with no_effects(patch):
+                assert_denied(lambda: storage.migrate_database(None))
+            preflight.assert_not_called()
+
+
+def test_database_migration_admission_prevents_late_stage0_selection(monkeypatch):
+    preflight = Mock(side_effect=RuntimeError('synthetic migration preflight reached'))
+    monkeypatch.setattr(storage, '_absolute_database_path', preflight)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match='synthetic migration preflight reached'):
+            storage.migrate_database(None)
+        preflight.assert_called_once()
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_database_migration_denial_preserves_legacy_bytes_and_backup_absence(monkeypatch, tmp_path):
+    # This is a disposable real SQLite fixture, never an owner database.
+    # No filesystem identity, migration or SQLite behavior is substituted.
+    path = tmp_path / 'synthetic.db'
+    backup = path.with_name(path.name + storage.MIGRATION_BACKUP_SUFFIX)
+    _create_v1(path)
+    before = path.read_bytes()
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            assert_denied(lambda: storage.migrate_database(path))
+            assert path.read_bytes() == before
+            assert not backup.exists()
+            assert list(tmp_path.iterdir()) == [path]
+
+    # Ordinary admission still performs the real migration and preserves rows
+    # in the source and its legacy backup. It cannot later be certified Stage 0.
+    assert storage.migrate_database(path) == {
+        'status': 'migrated', 'from_version': 1,
+        'to_version': storage.SCHEMA_VERSION, 'backup': 'created',
+    }
+    for database, version in ((path, storage.SCHEMA_VERSION), (backup, 1)):
+        connection = sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True)
+        try:
+            assert connection.execute('PRAGMA user_version').fetchone()[0] == version
+            assert connection.execute('SELECT reason FROM actions').fetchall() == [('legacy',)]
+        finally:
+            connection.close()
+    assert_denied(boundary.select_stage0)
+    assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_retained_storage_writer_entries_refuse_before_preflight(monkeypatch):
+    writer = object.__new__(storage.Store)
+    ledger = object.__new__(ai_broker.ReceiptStore)
+    entries = [
+        (writer.start_ingestion_run, (None,), {}),
+        (writer.finish_ingestion_run, (None, None), {}),
+        (writer.mark_ingestion_run_reconciliation_required, (None,), {'expected_started_at': None}),
+        (writer.record_event_bundle, (None, None, None), {}),
+        (writer.record_event_bundles, (None,), {}),
+        (writer.record_event, (None,), {}),
+        (writer.record_detection, (None, None), {}),
+        (writer.record_action, (None,), {}),
+        (writer.preview_purge, (None,), {}),
+        (writer.purge_before, (None,), {}),
+        (ledger.append, (None, None), {}),
+    ]
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                for entry, args, kwargs in entries:
+                    # These retained objects have no locks, paths or connection.
+                    # Invalid arguments must not replace the fixed denial.
+                    assert_denied(lambda call=entry, a=args, k=kwargs: call(*a, **k))
+
+
+def test_retained_store_write_refuses_after_late_selection(monkeypatch):
+    connection = sqlite3.connect(':memory:')
+    connection.row_factory = sqlite3.Row
+    writer = object.__new__(storage.Store)
+    writer.connection = connection
+    writer._lock = RLock()
+    writer._write_poisoned = False
+    # Exercise production writes against real SQLite, substituting only the
+    # filesystem identity and capacity preflight absent from this memory fixture.
+    identity = Mock()
+    capacity = Mock()
+    monkeypatch.setattr(writer, '_assert_path_identity', identity)
+    monkeypatch.setattr(writer, '_ensure_capacity', capacity)
+    event = PacketEvent(datetime(2026, 1, 1, tzinfo=timezone.utc),
+                        '192.0.2.1', '198.51.100.2', 'TCP')
+    try:
+        for statement in storage.SCHEMA_V1_STATEMENTS:
+            connection.execute(statement)
+        connection.commit()
+        boundary.require_effects_allowed()  # The constructor's prior admission.
+        assert writer.record_event(event) == 1
+        before = writer.summary()
+        assert before['events'] == 1
+        changes = connection.total_changes
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+        identity.reset_mock()
+        capacity.reset_mock()
+        queries = []
+        connection.set_trace_callback(queries.append)
+        with no_effects(monkeypatch):
+            assert_denied(lambda: writer.record_event(event))
+        assert queries == []
+        identity.assert_not_called()
+        capacity.assert_not_called()
+        assert connection.total_changes == changes
+        assert writer.summary() == before
+    finally:
+        connection.close()
+
+
+def test_retained_receipt_append_refuses_after_late_selection(monkeypatch):
+    connection = sqlite3.connect(':memory:')
+    ledger = object.__new__(ai_broker.ReceiptStore)
+    ledger.connection = connection
+    occupancy = Mock(return_value=0)
+    monkeypatch.setattr(ledger, '_occupied_bytes', occupancy)
+    try:
+        connection.execute('''CREATE TABLE ai_receipt_events (
+            sequence INTEGER PRIMARY KEY, receipt_id TEXT NOT NULL,
+            timestamp TEXT NOT NULL, payload_json TEXT NOT NULL,
+            previous_hash TEXT NOT NULL, event_hash TEXT NOT NULL)''')
+        boundary.require_effects_allowed()  # The constructor's prior admission.
+        ledger.append('synthetic-receipt', {'state': 'not_attempted'})
+        before = ledger.verify_chain()
+        assert before['sequence'] == 1
+        changes = connection.total_changes
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+        occupancy.reset_mock()
+        queries = []
+        connection.set_trace_callback(queries.append)
+        with no_effects(monkeypatch):
+            assert_denied(lambda: ledger.append('synthetic-receipt', {'state': 'observed'}))
+        assert queries == []
+        occupancy.assert_not_called()
+        assert connection.total_changes == changes
+        assert ledger.verify_chain() == before
+    finally:
+        connection.close()
+
+
+def test_managed_storage_entries_refuse_before_preflight(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    writer = object.__new__(evidence_storage.SegmentedPacketWriter)
+    entries = [
+        lambda: manager.working_reservation(None).__enter__(),
+        lambda: manager.append_records(None, None),
+        lambda: manager.preview(None),
+        lambda: manager.apply(None),
+        lambda: manager.checkpoint(None, {}),
+        lambda: manager.save_case(None),
+        manager.start, manager.compact_step, manager.packet_writer,
+        lambda: evidence_storage.SegmentedPacketWriter(None),
+        lambda: writer.start_ingestion_run(None),
+        writer.rotate,
+        lambda: writer.record_event_bundle(None, None, None),
+        lambda: writer.record_event_bundles(None),
+        lambda: writer.finish_ingestion_run(None, None),
+    ]
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                for entry in entries:
+                    assert_denied(entry)
+
+
+def test_managed_checkpoint_write_denies_and_read_remains_available(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    manager.lock = RLock()
+    manager._catalog = {'checkpoint_generation': 0, 'checkpoints': {}}
+    save = Mock()
+    monkeypatch.setattr(manager, '_save', save)
+    boundary.require_effects_allowed()  # The constructor's prior admission.
+    assert manager.checkpoint('cursor', {'offset': 1}) == {'offset': 1, 'generation': 1}
+    save.assert_called_once_with()
+    before = deepcopy(manager._catalog)
+    assert_denied(boundary.select_stage0)
+    assert boundary.status()['mode'] == 'unavailable'
+    save.reset_mock()
+    with no_effects(monkeypatch):
+        assert_denied(lambda: manager.checkpoint('cursor', {'offset': 2}))
+        value = manager.checkpoint('cursor')
+    save.assert_not_called()
+    assert value == before['checkpoints']['cursor']
+    value['offset'] = 99
+    assert manager._catalog == before
+
+
+def test_managed_storage_start_refuses_after_late_selection(monkeypatch):
+    control = object.__new__(evidence_storage.EvidenceStorage)
+    queued = object.__new__(evidence_storage.EvidenceStorage)
+    for manager in (control, queued):
+        manager._thread = None
+        manager._compaction_thread = None
+    threads = []
+    def inert_thread(**_kwargs):
+        thread = Mock()
+        threads.append(thread)
+        return thread
+    factory = Mock(side_effect=inert_thread)
+    monkeypatch.setattr(evidence_storage, 'Thread', factory)
+    boundary.require_effects_allowed()
+    control.start()
+    assert factory.call_count == 2
+    for thread in threads:
+        thread.start.assert_called_once_with()
+    assert_denied(boundary.select_stage0)
+    factory.reset_mock()
+    with no_effects(monkeypatch):
+        assert_denied(queued.start)
+        assert_denied(control.start)  # Cached worker state cannot hide denial.
+    factory.assert_not_called()
+    assert queued._thread is queued._compaction_thread is None
+
+
+def test_managed_storage_workers_return_before_denied_state_access(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert manager._run() is None
+                assert manager._run_compaction() is None
+
+
+def test_managed_storage_maintenance_rechecks_after_wait(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    manager._stop = Mock()
+    def denied_while_waiting(_timeout):
+        assert_denied(boundary.select_stage0)
+        return False
+    manager._stop.wait.side_effect = denied_while_waiting
+    boundary.require_effects_allowed()
+    with no_effects(monkeypatch):
+        assert manager._run() is None
+    manager._stop.wait.assert_called_once_with(30)
+    assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_managed_storage_compaction_stops_on_denial(monkeypatch):
+    manager = object.__new__(evidence_storage.EvidenceStorage)
+    manager._stop = Mock()
+    manager._stop.is_set.return_value = False
+    def denied_before_compaction():
+        assert_denied(boundary.select_stage0)
+        raise boundary.Stage0Denied()
+    compact = Mock(side_effect=denied_before_compaction)
+    monkeypatch.setattr(manager, 'compact_step', compact)
+    boundary.require_effects_allowed()
+    with no_effects(monkeypatch):
+        assert manager._run_compaction() is None
+    compact.assert_called_once_with()
+    manager._stop.wait.assert_not_called()
+    assert boundary.status()['mode'] == 'unavailable'
+
+
 @pytest.mark.parametrize("action", list(support_config.ACTION_FIELDS) + [
     None, "MODEL_STAGE_DOWNLOAD", "model%5fstage%5fdownload", "unknown", "model_test\n",
 ])
@@ -160,6 +720,42 @@ def test_entire_support_action_matrix_refuses_without_object_state(monkeypatch, 
     manager = object.__new__(support_config.SupportConfiguration)
     with no_effects(monkeypatch):
         assert_denied(lambda: getattr(manager, entry)({"action": action}))
+
+
+def test_support_action_matrix_measures_denials_and_guarded_calls(monkeypatch, record_property):
+    actions = sorted(support_config.ACTION_FIELDS)
+    assert actions == list(ci_receipt.SUPPORT_ACTIONS)
+    adversarial = {"null": None, "uppercase": "MODEL_STAGE_DOWNLOAD",
+                   "percent_encoded": "model%5fstage%5fdownload", "unknown": "unknown",
+                   "trailing_newline": "model_test\n"}
+    assert list(adversarial) == list(ci_receipt.SUPPORT_ADVERSARIAL_INPUTS)
+    # An invalid descriptor makes the positive sentinel control inert even if a guard is absent.
+    with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
+        with no_effects(monkeypatch) as control:
+            os.write(-1, b"")
+    assert control == ["write"]
+    manager = object.__new__(support_config.SupportConfiguration)
+    entries = {}
+    for entry in ("start", "_work"):
+        modes = entries[entry] = {}
+        for state in ("selected", "unavailable", "missing"):
+            invocations = denials = 0
+            with monkeypatch.context() as mode:
+                mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+                if state == "missing":
+                    mode.delattr(boundary, "_stage0_selected")
+                with no_effects(mode) as attempts:
+                    for action in [*actions, *adversarial.values()]:
+                        invocations += 1
+                        assert_denied(lambda action=action, entry=entry: getattr(manager, entry)({"action": action}))
+                        denials += 1
+            modes[state] = {"invocations": invocations, "denials": denials,
+                            "guarded_call_attempts": len(attempts)}
+    record_property(ci_receipt.SUPPORT_MATRIX_PROPERTY, json.dumps({
+        "scope": "support_manager_action_entries", "actions": actions,
+        "adversarial_inputs": list(adversarial), "denial_code": boundary.DENIAL,
+        "entries": entries, "control_guarded_call_attempts": len(control),
+    }, sort_keys=True, separators=(",", ":")))
 
 
 def test_http_support_action_refuses_before_body_or_auth_state(monkeypatch):

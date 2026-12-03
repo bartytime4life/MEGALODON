@@ -1,0 +1,61 @@
+{
+  "schema": "megalodon-local-model-execution-spec-v1",
+  "purpose": "PREPARATION_ONLY",
+  "evidence_class": "synthetic_fixture",
+  "repository": "bartytime4life/MEGALODON",
+  "workflow": "manual-endpoint-explanation-v1",
+  "source": {
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "tree_sha": "2222222222222222222222222222222222222222",
+    "distribution_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "model": {
+    "tag": "qwen2.5:7b-instruct-fp16",
+    "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "model_weight_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "component_closure_sha256": "0bf749b5b92aaf942a1351565701e1825a7170d5176f6a00b17d1d40699f6ddb",
+    "provenance_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "provider": {
+    "name": "ollama",
+    "endpoint": "http://127.0.0.1:11434",
+    "version": "0.0.0",
+    "executable_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "runtime_closure_sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+  },
+  "host": {
+    "profile_id": "synthetic-rtx5080-profile",
+    "profile_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+    "backend": "cuda",
+    "compute_mode": "auto"
+  },
+  "request": {
+    "max_prompt_bytes": 4096,
+    "context_tokens": 4096,
+    "output_tokens": 256,
+    "batch_tokens": 64,
+    "timeout_seconds": 60,
+    "raw": false,
+    "stream": false,
+    "think": false,
+    "keep_alive": 0,
+    "temperature": 0,
+    "builder_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+    "format_schema_sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+    "template_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "effective_config_sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+  },
+  "corpus": {
+    "fixtures_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "total_cases": 28
+  },
+  "effect_boundary_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "limits": {
+    "session_seconds": 1200,
+    "max_generation_attempts": 64,
+    "generation_concurrency": 1,
+    "inference_queue": 0,
+    "host_memory_mib": 32768,
+    "gpu_headroom_mib": 2048
+  }
+}

@@ -297,8 +297,8 @@ def analyze_hour(rows, start, end, previous, *, gaps=()):
     affected={(key[0],key[1],key[4] if len(key)==5 else None) for key,g in groups.items() if g['finding']}
     affected.update((f['device'],f['interface'],f.get('sensor_name')) for f in findings)
     previous_by_key = _history_by_key(previous) if groups else {}
-    for key,group in groups.items():
-        key=list(key)
+    for raw_key,group in groups.items():
+        key=list(raw_key)
         # One completed hour is one sample. Identical copies add no weight;
         # conflicting copies cannot let arrival order choose what is normal.
         by_hour={};conflicting=set()

@@ -231,17 +231,24 @@ This detects observed replacement during the check, not changes made afterward
 or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
-nonregular files, and compares SHA-256 with the package source at
-checkpoint `202172bfc3a5076fbb03fcafb1528412ecb36da8` (router and capture-placement
-guidance). This local source checkpoint identifies bytes; it does not imply
-merge, deployment, or operational acceptance. The preceding checkpoint was
-`e13facc23cde3866e0bef31d7605e26efb176d8c` (Google Wifi network-defense setup and
-desktop finding hints), following `41aac8cdcd25837857f6651e8d046cb70b21e8f5`
-(Setup status failure propagation). This refresh changes only the dashboard
-support-configuration hash. This six-file
-comparison does not inspect `execution_boundary.py`, the complete dashboard,
-or prove Stage 0 enforcement.
-It checks file/directory
+nonregular files, and compares SHA-256 with the fixed source checkpoint
+`b71f59126248e01e3ce9bdf7b486a1b587b83d15` declared by
+[`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
+The six files are `model_library.py`, `dashboard_model_library.py`,
+`support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
+`local_model_runtime.py`. This checkpoint combines the strict SQLite schema-name
+filter in `model_library.py` with the direct inventory, support-snapshot and
+queued-review admission checks in `support_config.py`. All six expected hashes
+match the files at this checkpoint. Earlier checkpoints
+`302611ac7d688e8c2a1a67f9c7bfb385c93a1938` and
+`723dd9685c439d772bfda9a9e78081b39ddc62ec` remain historical; neither identifies
+both changes together. These are fixed source pins, not a moving comparison
+with the latest repository head.
+
+The checkpoint identifies those bytes, not the complete installation revision,
+deployment or operational acceptance. The comparison does not inspect
+`execution_boundary.py`, the complete dashboard, provider/runner binaries or
+model weights, and does not prove Stage 0 enforcement. It checks file/directory
 identity for observed replacement. Output contains fixed filenames, hashes and
 states; personal paths and source contents are omitted. A later legitimate
 version can differ from this historical pin and requires review; there is no
@@ -254,6 +261,11 @@ time, not a full installation check, running-process fingerprint, loaded-byte
 attestation or acceptance. A blocked native filesystem call can still delay
 completion. A cloud-workspace result does not establish the owner's installed
 PC state.
+
+Use the [offline acceptance workbench](local-model-acceptance-workbench.md) to
+inventory separately supplied candidate evidence and remaining gates. An
+installation source match and an artifact check remain distinct observations;
+neither becomes an accepted binding or lifts the runtime hold.
 
 The dedicated `tests/browser_model_library.py` rehearsal uses the real rendered
 HUD with synthetic responses and intercepted library POSTs. It covers keyboard

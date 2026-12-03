@@ -232,8 +232,10 @@ def test_complete_tshark_boundary(tmp_path, fake_tshark):
     capture(tmp_path)
     result = tshark.replay(str(tmp_path), 'capture.pcap')
     assert result.scanned == 1 and result.skipped == 0 and result.tool_version == '4.6.0'
-    assert len(fake_tshark) == 2
+    # Version probe, protocol-table probe (unusable here, so no restriction), replay.
+    assert len(fake_tshark) == 3 and fake_tshark[1][0] == (tshark.EXECUTABLE, '-G', 'protocols')
     argv, kwargs = fake_tshark[-1]
+    assert '--only-protocols' not in argv and argv == tshark.fixed_argv(int(argv[4].rsplit('/', 1)[1]), Limits())
     assert kwargs['pass_fds'] and argv[4].startswith('/proc/self/fd/')
     assert set(kwargs['env']) == {'PATH', 'LANG', 'LC_ALL', 'HOME', 'XDG_CONFIG_HOME',
                                   'XDG_CACHE_HOME', 'WIRESHARK_CONFIG_DIR'}

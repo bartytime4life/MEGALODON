@@ -212,9 +212,9 @@ class RansomwareDetector:
     def seed(self, roots, *, max_files=MAX_BASELINE):
         """Record what existing files look like, so a later rewrite can be compared."""
         seen = 0
-        for root in roots:
+        for raw_root in roots:
             # The watcher reports resolved absolute paths; the baseline must use the same keys.
-            root = os.path.realpath(root)
+            root = os.path.realpath(raw_root)
             for folder, dirs, files in os.walk(root, followlinks=False):
                 dirs[:] = [d for d in dirs if not d.startswith('.')]
                 for name in files:

@@ -39,7 +39,7 @@ def inputs():
     root = ElementTree.Element('testsuites')
     suite = ElementTree.SubElement(root, 'testsuite')
     for cls, name in sorted(receipt.REQUIRED_CASES):
-        ElementTree.SubElement(suite, 'testcase', classname='tests.synthetic.' + cls, name=name)
+        ElementTree.SubElement(suite, 'testcase', classname=cls, name=name)
     return binding, readiness, boundary, ElementTree.tostring(root)
 
 
@@ -118,6 +118,129 @@ class Stage0CIReceiptTests(unittest.TestCase):
         suite.remove(suite.find(f"testcase[@name='{receipt.READER_CASE[1]}']"))
         with self.assertRaises(ValueError):
             self.build(junit_raw=ElementTree.tostring(root), require_support_route_probe=True)
+
+    def matrix_junit(self):
+        root, *_ = self.support_junit()
+        cls, name = receipt.SUPPORT_MATRIX_CASE
+        case = ElementTree.SubElement(root.find('testsuite'), 'testcase', classname=cls, name=name)
+        properties = ElementTree.SubElement(case, 'properties')
+        probe = {
+            'scope': 'support_manager_action_entries', 'actions': list(receipt.SUPPORT_ACTIONS),
+            'adversarial_inputs': list(receipt.SUPPORT_ADVERSARIAL_INPUTS),
+            'denial_code': receipt.STAGE0_DENIAL, 'control_guarded_call_attempts': 1,
+            'entries': {entry: {mode: {'invocations': 50, 'denials': 50, 'guarded_call_attempts': 0}
+                               for mode in ('selected', 'unavailable', 'missing')}
+                        for entry in ('start', '_work')},
+        }
+        prop = ElementTree.SubElement(properties, 'property', name=receipt.SUPPORT_MATRIX_PROPERTY,
+                                     value=encode(probe).decode())
+        return root, case, prop, probe
+
+    def test_v4_requires_measured_matrix_and_keeps_global_holds(self):
+        root, _, _, probe = self.matrix_junit()
+        value = self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v4')
+        self.assertEqual(value['support_action_matrix_probe'], probe)
+        self.assertEqual(len(probe['actions']), 45)
+        self.assertEqual(sum(row['denials'] for modes in probe['entries'].values()
+                             for row in modes.values()), 300)
+        self.assertEqual(len(value['required_cases']), len(receipt.REQUIRED_CASES) + 1)
+        self.assertIn('reader_fixture_probe', value)
+        self.assertIn('support_route_probe', value)
+        self.assertIsNone(value['tripwire_counts'])
+        self.assertEqual(value['source_package_parity'], 'NOT_RUN')
+        self.assertTrue(all(v is False for v in value['authority'].values()))
+        self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
+        for identity in (receipt.READER_CASE, receipt.SUPPORT_ROUTE_CASE):
+            missing = deepcopy(root)
+            suite = missing.find('testsuite')
+            suite.remove(suite.find(f"testcase[@name='{identity[1]}']"))
+            with self.subTest(missing=identity), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(missing), require_support_matrix_probe=True)
+
+    def test_matrix_evidence_cannot_be_missing_skipped_or_ambiguous(self):
+        for fault in ('missing_case', 'skipped', 'wrong_class', 'no_property',
+                      'duplicate_case', 'duplicate_property', 'wrong_property'):
+            root, case, prop, _ = self.matrix_junit()
+            if fault == 'missing_case':
+                root.find('testsuite').remove(case)
+            elif fault == 'skipped':
+                ElementTree.SubElement(case, 'skipped')
+            elif fault == 'wrong_class':
+                case.set('classname', 'other.test_stage0_boundary')
+            elif fault == 'no_property':
+                case.find('properties').remove(prop)
+            elif fault == 'duplicate_case':
+                root.find('testsuite').append(deepcopy(case))
+            elif fault == 'duplicate_property':
+                case.find('properties').append(deepcopy(prop))
+            else:
+                prop.set('name', 'unrelated_probe')
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, '^' + receipt.DENIAL + '$'):
+                self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+
+    def test_matrix_inventory_and_control_cannot_be_partial_or_relabelled(self):
+        for field, bad in (
+            ('actions', list(receipt.SUPPORT_ACTIONS[:-1])),
+            ('actions', [*receipt.SUPPORT_ACTIONS, receipt.SUPPORT_ACTIONS[0]]),
+            ('actions', list(reversed(receipt.SUPPORT_ACTIONS))),
+            ('adversarial_inputs', list(receipt.SUPPORT_ADVERSARIAL_INPUTS[:-1])),
+            ('adversarial_inputs', ['unmeasured']), ('scope', 'complete_application'),
+            ('denial_code', 'unclassified'), ('control_guarded_call_attempts', 0),
+            ('control_guarded_call_attempts', True), ('control_guarded_call_attempts', 1.0),
+            ('entries', {}), ('entries', []), ('extra', True),
+        ):
+            root, _, prop, probe = self.matrix_junit()
+            probe[field] = bad
+            prop.set('value', encode(probe).decode())
+            with self.subTest(field=field, bad=bad), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+
+    def test_each_matrix_mode_requires_all_denials_and_integer_zero_attempts(self):
+        for entry in ('start', '_work'):
+            for mode in ('selected', 'unavailable', 'missing'):
+                for fault in ('missing', 'non_object', 'extra', 'invocations', 'denials',
+                              'guarded_call_attempts', 'boolean_zero', 'float_zero'):
+                    root, _, prop, probe = self.matrix_junit()
+                    rows = probe['entries'][entry]
+                    if fault == 'missing':
+                        del rows[mode]
+                    elif fault == 'non_object':
+                        rows[mode] = None
+                    elif fault == 'boolean_zero':
+                        rows[mode]['guarded_call_attempts'] = False
+                    elif fault == 'float_zero':
+                        rows[mode]['guarded_call_attempts'] = 0.0
+                    else:
+                        rows[mode][fault] = 1
+                    prop.set('value', encode(probe).decode())
+                    with self.subTest(entry=entry, mode=mode, fault=fault), self.assertRaises(ValueError):
+                        self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
+
+    def test_matrix_cli_retains_finite_denial_and_historical_modes(self):
+        root, _, prop, probe = self.matrix_junit()
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ['--commit', 'a' * 40, '--tree', 'b' * 40, '--require-support-matrix-probe']
+            for key, raw in zip(('binding', 'readiness', 'boundary', 'junit'),
+                                (encode(self.binding), encode(self.readiness), encode(self.boundary),
+                                 ElementTree.tostring(root)), strict=True):
+                path = Path(directory) / key
+                path.write_bytes(raw)
+                argv += ['--' + key, str(path)]
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(receipt.main(argv), 0)
+            self.assertEqual(json.loads(out.getvalue())['schema'], 'megalodon-stage0-ci-receipt-v4')
+            probe['entries']['_work']['missing']['guarded_call_attempts'] = 1
+            prop.set('value', encode(probe).decode())
+            (Path(directory) / 'junit').write_bytes(ElementTree.tostring(root))
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(receipt.main(argv), 2)
+            self.assertEqual(out.getvalue(), '')
+            self.assertEqual(err.getvalue(), receipt.DENIAL + '\n')
+        old, *_ = self.support_junit()
+        value = self.build(junit_raw=ElementTree.tostring(old), require_support_route_probe=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v3')
+        self.assertNotIn('support_action_matrix_probe', value)
 
     def test_support_route_probe_refuses_incorrect_denials_or_counts(self):
         for field, value in (
@@ -210,6 +333,90 @@ class Stage0CIReceiptTests(unittest.TestCase):
                 ElementTree.SubElement(case, outcome)
             with self.subTest(outcome=outcome), self.assertRaises(ValueError):
                 self.build(junit_raw=ElementTree.tostring(root))
+
+    def test_required_cases_reject_wrong_module_and_duplicate_results(self):
+        for fault in ('wrong_module', 'duplicate_pass', 'pass_and_skip'):
+            root = ElementTree.fromstring(self.junit)
+            suite = root.find('testsuite')
+            case = suite.find('testcase')
+            if fault == 'wrong_module':
+                case.set('classname', 'unrelated.' + case.get('classname').rsplit('.', 1)[-1])
+            else:
+                duplicate = deepcopy(case)
+                if fault == 'pass_and_skip':
+                    ElementTree.SubElement(duplicate, 'skipped')
+                suite.append(duplicate)
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root))
+
+    def test_storage_boundary_proofs_cannot_be_missing_or_skipped(self):
+        for name in ('test_database_migration_refuses_before_preflight',
+                     'test_database_migration_admission_prevents_late_stage0_selection',
+                     'test_database_migration_denial_preserves_legacy_bytes_and_backup_absence',
+                     'test_writable_storage_constructors_refuse_before_preflight',
+                     'test_writable_storage_admission_prevents_late_stage0_selection',
+                     'test_retained_storage_writer_entries_refuse_before_preflight',
+                     'test_retained_store_write_refuses_after_late_selection',
+                     'test_retained_receipt_append_refuses_after_late_selection',
+                     'test_managed_storage_entries_refuse_before_preflight',
+                     'test_managed_checkpoint_write_denies_and_read_remains_available',
+                     'test_managed_storage_start_refuses_after_late_selection',
+                     'test_managed_storage_workers_return_before_denied_state_access',
+                     'test_managed_storage_maintenance_rechecks_after_wait',
+                     'test_managed_storage_compaction_stops_on_denial'):
+            for outcome in ('missing', 'skipped'):
+                root = ElementTree.fromstring(self.junit)
+                suite = root.find('testsuite')
+                case = next((c for c in suite.findall('testcase') if
+                             c.get('classname') == 'tests.test_stage0_boundary' and
+                             c.get('name') == name), None)
+                if case is not None:
+                    if outcome == 'missing':
+                        suite.remove(case)
+                    else:
+                        ElementTree.SubElement(case, 'skipped')
+                with self.subTest(name=name, outcome=outcome), self.assertRaises(ValueError):
+                    self.build(junit_raw=ElementTree.tostring(root))
+
+    def test_inventory_and_collector_proofs_cannot_be_missing_or_skipped(self):
+        for name in ('test_direct_model_inventory_refuses_before_connection_or_retry',
+                     'test_direct_model_inventory_admission_prevents_late_selection',
+                     'test_model_inventory_retry_rechecks_admission_after_wait',
+                     'test_retained_collector_configuration_refuses_before_preflight',
+                     'test_retained_collector_configuration_denial_preserves_settings_and_callback'):
+            for outcome in ('missing', 'skipped'):
+                root = ElementTree.fromstring(self.junit)
+                suite = root.find('testsuite')
+                case = next((c for c in suite.findall('testcase') if
+                             c.get('classname') == 'tests.test_stage0_boundary' and
+                             c.get('name') == name), None)
+                if case is not None:
+                    if outcome == 'missing':
+                        suite.remove(case)
+                    else:
+                        ElementTree.SubElement(case, 'skipped')
+                with self.subTest(name=name, outcome=outcome), self.assertRaises(ValueError):
+                    self.build(junit_raw=ElementTree.tostring(root))
+
+    def test_support_snapshot_proofs_cannot_be_missing_or_skipped(self):
+        for name in ('test_support_snapshot_refuses_before_host_or_worker_preflight',
+                     'test_support_snapshot_admission_survives_preflight_failure',
+                     'test_support_snapshot_preserves_projection_and_refuses_queued_reviews',
+                     'test_queued_support_review_refuses_before_state_or_compute',
+                     'test_admitted_support_review_preserves_generation_and_failure_behavior'):
+            for outcome in ('missing', 'skipped'):
+                root = ElementTree.fromstring(self.junit)
+                suite = root.find('testsuite')
+                case = next((c for c in suite.findall('testcase') if
+                             c.get('classname') == 'tests.test_stage0_boundary' and
+                             c.get('name') == name), None)
+                if case is not None:
+                    if outcome == 'missing':
+                        suite.remove(case)
+                    else:
+                        ElementTree.SubElement(case, 'skipped')
+                with self.subTest(name=name, outcome=outcome), self.assertRaises(ValueError):
+                    self.build(junit_raw=ElementTree.tostring(root))
 
     def test_duplicate_json_oversize_and_xml_entities_refuse(self):
         for raw in (b'{"status":"validated","status":"validated"}', b'NaN', b'[' * 5000):

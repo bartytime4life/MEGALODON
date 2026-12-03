@@ -21,25 +21,65 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
-    ('Stage0SerializationTests', 'test_admission_wins_and_late_selection_refuses'),
-    ('Stage0SerializationTests', 'test_selection_wins_and_entry_refuses'),
-    ('Stage0SerializationTests', 'test_status_fields_share_one_observation'),
-    ('Stage0SerializationTests', 'test_cli_rechecks_admission_after_stale_query'),
-    ('Stage0InstallerTests', 'test_selected_public_apis_deny_before_preflight'),
-    ('Stage0InstallerTests', 'test_cli_denies_before_parser_dispatch_or_password_prompt'),
-    ('Stage0HUDMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
-    ('Stage0HUDMaintenanceTests', 'test_cli_denies_before_parser_arguments_or_settings'),
-    ('Stage0HostMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
-    ('Stage0HostMaintenanceTests', 'test_cli_denies_before_parser_or_arguments'),
-    ('TSharkStage0EntryTests', 'test_selected_replay_refuses_before_any_preflight'),
-    ('test_stage0_confinement', 'test_confined_the_kernel_refuses_every_effect_and_reads_still_work'),
-    ('test_stage0_confinement', 'test_the_command_confines_itself_and_says_so'),
+    ('tests.test_stage0_boundary', 'test_support_snapshot_refuses_before_host_or_worker_preflight'),
+    ('tests.test_stage0_boundary', 'test_support_snapshot_admission_survives_preflight_failure'),
+    ('tests.test_stage0_boundary', 'test_support_snapshot_preserves_projection_and_refuses_queued_reviews'),
+    ('tests.test_stage0_boundary', 'test_queued_support_review_refuses_before_state_or_compute'),
+    ('tests.test_stage0_boundary', 'test_admitted_support_review_preserves_generation_and_failure_behavior'),
+    ('tests.test_stage0_boundary', 'test_direct_model_inventory_refuses_before_connection_or_retry'),
+    ('tests.test_stage0_boundary', 'test_direct_model_inventory_admission_prevents_late_selection'),
+    ('tests.test_stage0_boundary', 'test_model_inventory_retry_rechecks_admission_after_wait'),
+    ('tests.test_stage0_boundary', 'test_retained_collector_configuration_refuses_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_retained_collector_configuration_denial_preserves_settings_and_callback'),
+    ('tests.test_stage0_boundary', 'test_database_migration_refuses_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_database_migration_admission_prevents_late_stage0_selection'),
+    ('tests.test_stage0_boundary', 'test_database_migration_denial_preserves_legacy_bytes_and_backup_absence'),
+    ('tests.test_stage0_boundary', 'test_writable_storage_constructors_refuse_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_writable_storage_admission_prevents_late_stage0_selection'),
+    ('tests.test_stage0_boundary', 'test_retained_storage_writer_entries_refuse_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_retained_store_write_refuses_after_late_selection'),
+    ('tests.test_stage0_boundary', 'test_retained_receipt_append_refuses_after_late_selection'),
+    ('tests.test_stage0_boundary', 'test_managed_storage_entries_refuse_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_managed_checkpoint_write_denies_and_read_remains_available'),
+    ('tests.test_stage0_boundary', 'test_managed_storage_start_refuses_after_late_selection'),
+    ('tests.test_stage0_boundary', 'test_managed_storage_workers_return_before_denied_state_access'),
+    ('tests.test_stage0_boundary', 'test_managed_storage_maintenance_rechecks_after_wait'),
+    ('tests.test_stage0_boundary', 'test_managed_storage_compaction_stops_on_denial'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_admission_wins_and_late_selection_refuses'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_selection_wins_and_entry_refuses'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_status_fields_share_one_observation'),
+    ('tests.test_stage0_serialization.Stage0SerializationTests', 'test_cli_rechecks_admission_after_stale_query'),
+    ('tests.test_stage0_installer.Stage0InstallerTests', 'test_selected_public_apis_deny_before_preflight'),
+    ('tests.test_stage0_installer.Stage0InstallerTests', 'test_cli_denies_before_parser_dispatch_or_password_prompt'),
+    ('tests.test_stage0_hud_maintenance.Stage0HUDMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
+    ('tests.test_stage0_hud_maintenance.Stage0HUDMaintenanceTests', 'test_cli_denies_before_parser_arguments_or_settings'),
+    ('tests.test_stage0_host_maintenance.Stage0HostMaintenanceTests', 'test_selected_entries_refuse_before_preflight'),
+    ('tests.test_stage0_host_maintenance.Stage0HostMaintenanceTests', 'test_cli_denies_before_parser_or_arguments'),
+    ('tests.test_tshark_stage0_entry.TSharkStage0EntryTests', 'test_selected_replay_refuses_before_any_preflight'),
+    ('tests.test_stage0_confinement', 'test_confined_the_kernel_refuses_every_effect_and_reads_still_work'),
+    ('tests.test_stage0_confinement', 'test_the_command_confines_itself_and_says_so'),
 }
 READER_CASE = ('tests.test_stage0_boundary', 'test_pure_packet_and_flow_normalizers_remain_available')
 READER_PROPERTY = 'stage0_reader_fixture_probe'
 READERS = {'tshark', 'zeek', 'suricata'}
 SUPPORT_ROUTE_CASE = ('tests.test_stage0_boundary', 'test_support_post_refuses_before_dispatch_preflight')
 SUPPORT_ROUTE_PROPERTY = 'stage0_support_route_probe'
+SUPPORT_MATRIX_CASE = ('tests.test_stage0_boundary', 'test_support_action_matrix_measures_denials_and_guarded_calls')
+SUPPORT_MATRIX_PROPERTY = 'stage0_support_action_matrix_probe'
+SUPPORT_ACTIONS = tuple(sorted((
+    'background_start', 'background_stop', 'capture_permissions', 'capture_start', 'capture_stop',
+    'clamav_configure', 'clamav_self_check', 'desktop_notifications', 'geography_disable', 'geography_refresh',
+    'model_cancel', 'model_library_check', 'model_library_reuse', 'model_load', 'model_policy', 'model_refresh',
+    'model_select', 'model_stage_cancel', 'model_stage_download', 'model_test', 'model_test_cancel',
+    'nmap_configure', 'osquery_configure', 'persistence_baseline', 'qwen_check', 'qwen_configure',
+    'security_audit', 'security_baseline', 'security_check', 'security_refresh', 'signature_update',
+    'startup_check', 'startup_disable', 'startup_enable', 'startup_services', 'suricata_check',
+    'suricata_configure', 'suricata_rules_activate', 'suricata_rules_check', 'suricata_rules_rollback',
+    'suricata_rules_stage', 'tool_directory_set', 'wireshark_open', 'wireshark_stop', 'zeek_check',
+)))
+SUPPORT_ADVERSARIAL_INPUTS = ('null', 'uppercase', 'percent_encoded', 'unknown', 'trailing_newline')
+SUPPORT_MATRIX_ENTRIES = ('start', '_work')
+SUPPORT_MATRIX_MODES = ('selected', 'unavailable', 'missing')
 # What the command reports once the kernel holds it: the seccomp filter it installed on itself.
 CONFINEMENT = {'mechanism': 'seccomp', 'state': 'applied',
                'denies': ['network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes',
@@ -108,8 +148,31 @@ def _support_route_probe(cases):
     return probe
 
 
+def _support_matrix_probe(cases):
+    probe = _probe_property(cases, SUPPORT_MATRIX_CASE, SUPPORT_MATRIX_PROPERTY)
+    _require(set(probe) == {'scope', 'actions', 'adversarial_inputs', 'denial_code',
+                            'entries', 'control_guarded_call_attempts'})
+    _require(probe['scope'] == 'support_manager_action_entries')
+    _require(probe['actions'] == list(SUPPORT_ACTIONS))
+    _require(probe['adversarial_inputs'] == list(SUPPORT_ADVERSARIAL_INPUTS))
+    _require(probe['denial_code'] == STAGE0_DENIAL)
+    control = probe['control_guarded_call_attempts']
+    _require(type(control) is int and control == 1)
+    entries = probe['entries']
+    _require(type(entries) is dict and set(entries) == set(SUPPORT_MATRIX_ENTRIES))
+    expected = len(SUPPORT_ACTIONS) + len(SUPPORT_ADVERSARIAL_INPUTS)
+    for modes in entries.values():
+        _require(type(modes) is dict and set(modes) == set(SUPPORT_MATRIX_MODES))
+        for row in modes.values():
+            _require(type(row) is dict and set(row) == {'invocations', 'denials', 'guarded_call_attempts'})
+            for key, value in (('invocations', expected), ('denials', expected), ('guarded_call_attempts', 0)):
+                _require(type(row[key]) is int and row[key] == value)
+    return probe
+
+
 def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_raw, *,
-                  require_reader_probe=False, require_support_route_probe=False):
+                  require_reader_probe=False, require_support_route_probe=False,
+                  require_support_matrix_probe=False):
     """Identity is supplied by the workflow's exact-checkout gate, not attested here."""
     for identity in (commit, tree):
         _require(type(identity) is str and re.fullmatch('[0-9a-f]{40}', identity))
@@ -149,13 +212,19 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
     _require(0 < len(cases) <= 20000)
     counts = {'passed': 0, 'failed': 0, 'errors': 0, 'skipped': 0}
     passed = set()
+    identities = set()
     for case in cases:
+        identity = (case.get('classname', ''), case.get('name'))
+        if identity in REQUIRED_CASES:
+            # A retry or conflicting duplicate cannot substitute for one result.
+            _require(identity not in identities)
+            identities.add(identity)
         outcome = ('errors' if case.find('error') is not None else
                    'failed' if case.find('failure') is not None else
                    'skipped' if case.find('skipped') is not None else 'passed')
         counts[outcome] += 1
         if outcome == 'passed':
-            passed.add((case.get('classname', '').rsplit('.', 1)[-1], case.get('name')))
+            passed.add(identity)
     _require(counts['failed'] == counts['errors'] == 0)
     _require(REQUIRED_CASES <= passed)
 
@@ -181,12 +250,17 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
         'authority': {name: False for name in ('release', 'deployment', 'installation',
                       'model_execution', 'detector', 'response', 'host_control')},
     }
-    if require_reader_probe or require_support_route_probe:
+    if require_reader_probe or require_support_route_probe or require_support_matrix_probe:
         result['reader_fixture_probe'] = _reader_probe(cases)
         result['schema'] = 'megalodon-stage0-ci-receipt-v2'
-    if require_support_route_probe:
+    if require_support_route_probe or require_support_matrix_probe:
         result['support_route_probe'] = _support_route_probe(cases)
         result['schema'] = 'megalodon-stage0-ci-receipt-v3'
+    if require_support_matrix_probe:
+        result['support_action_matrix_probe'] = _support_matrix_probe(cases)
+        result['required_cases'] = [dict(classname=c, name=n)
+                                    for c, n in sorted(REQUIRED_CASES | {SUPPORT_MATRIX_CASE})]
+        result['schema'] = 'megalodon-stage0-ci-receipt-v4'
     return result
 
 
@@ -207,13 +281,16 @@ def main(argv=None):
                         help='Require scoped measured reader evidence and emit a v2 receipt.')
     parser.add_argument('--require-support-route-probe', action='store_true',
                         help='Require reader and support-route probe evidence and emit a v3 receipt.')
+    parser.add_argument('--require-support-matrix-probe', action='store_true',
+                        help='Require reader, route and support-action matrix evidence and emit a v4 receipt.')
     args = parser.parse_args(argv)
     try:
         value = build_receipt(
             args.commit, args.tree, *(_read(getattr(args, name))
                                      for name in ('binding', 'readiness', 'boundary', 'junit')),
             require_reader_probe=args.require_reader_probe,
-            require_support_route_probe=args.require_support_route_probe)
+            require_support_route_probe=args.require_support_route_probe,
+            require_support_matrix_probe=args.require_support_matrix_probe)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, ElementTree.ParseError):
         print(DENIAL, file=sys.stderr)
         return 2

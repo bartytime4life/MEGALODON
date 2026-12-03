@@ -342,12 +342,14 @@ def test_the_response_engine_decides_it_from_an_auth_log_file_and_only_notifies(
         text = text.replace(f"{name} = true", f"{name} = false")
     keep = {"auth_log": str(log), "web_log": "", "canary_manifest": ""}
     lines = []
-    for line in text.splitlines():
-        name = line.split("=")[0].strip()
+    for raw_line in text.splitlines():
+        name = raw_line.split("=")[0].strip()
         if name in keep:
             line = f"{name} = {json.dumps(keep[name])}"
         elif name.endswith(("_manifest", "_file", "_db")):
             line = f'{name} = ""'
+        else:
+            line = raw_line
         lines.append(line)
     policy.write_text("\n".join(lines) + "\n")
     ledger = tmp_path / "ledger.jsonl"

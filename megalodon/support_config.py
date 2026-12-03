@@ -151,6 +151,7 @@ def capture_tools_available():
 def local_qwen_models():
     """Bounded retries while a freshly restarted daemon binds its local socket."""
     for attempt in range(20):
+        execution_boundary.require_effects_allowed()
         connection = HTTPConnection('127.0.0.1',11434,timeout=2)
         try:
             connection.request('GET','/api/tags')
@@ -432,6 +433,10 @@ class SupportConfiguration:
             return dict(schema=schema, state='unavailable', action_authority='none')
 
     def _refresh(self, name, compute, schema, generation):
+        try:
+            execution_boundary.require_effects_allowed()
+        except execution_boundary.Stage0Denied:
+            return
         value = None
         try:
             value = self._computed(compute, schema)
@@ -462,6 +467,7 @@ class SupportConfiguration:
             return dict(self._scanner_check)
 
     def snapshot(self, include_token=False):
+        execution_boundary.require_effects_allowed()
         backups = backup_evidence.snapshot(self.home)
         hardening = self._hardening_snapshot()
         persistence = self._persistence_snapshot()
@@ -578,11 +584,20 @@ class SupportConfiguration:
         self._paths()
         directory = self.home / '.config/wireshark/profiles/MEGALODON'
         _owned_directory(directory, private=True)
-        preferences = b'# Managed MEGALODON capture profile\ncapture.prom_mode: FALSE\nnameres.network_name: FALSE\n'
+        from . import wireshark_profile
+        managed = wireshark_profile.files()
+        preferences = managed.pop('preferences')
         path = directory / 'preferences'
-        if os.path.lexists(path) and _regular_owned_file(path, maximum=4096) != preferences:
+        # The pinned capture preferences are exact: ours, or the two lines earlier releases wrote.
+        if os.path.lexists(path) and _regular_owned_file(path, maximum=4096) not in (
+                preferences, wireshark_profile.LEGACY_PREFERENCES):
             raise ValueError('The MEGALODON Wireshark profile was edited; preserve it and review it before launch.')
         _atomic_write(path, preferences, 0o600)
+        for name, content in managed.items():
+            # Colours, saved filters and buttons are conveniences: written once, and an
+            # owner's later changes to them (Wireshark saves its own edits here) are kept.
+            if not os.path.lexists(directory / name):
+                _atomic_write(directory / name, content, 0o600)
         self._execute(['systemd-run','--user','--collect','--unit='+unit,'--property=Type=exec','--',
                        '/usr/bin/wireshark','-C','MEGALODON','-i',interface,'-k','-n','-p','-s','256',
                        '-a','duration:900','-c','50000'])

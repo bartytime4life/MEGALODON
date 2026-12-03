@@ -115,6 +115,9 @@ JOBS = (
         interval=86400),
     Job('vulns', 'MEGALODON known-vulnerable software check', ('vulns', 'check', '--alert'), '*-*-* 06:41:00',
         cron='41 6 * * *', interval=86400),
+    # Each recognised network service is asked one harmless question: does it let anyone in with no login?
+    Job('doors', 'MEGALODON open doors check', ('doors', 'check', '--alert'), 'hourly', cron='11 * * * *',
+        interval=3600),
     Job('boot', 'MEGALODON boot integrity check', ('boot', 'check', '--alert'), 'hourly',
         manifest='~/.config/megalodon/boot.json', baseline=('boot', 'baseline'), cron='23 * * * *', interval=3600),
     # The port test briefly binds every free port; scheduled runs leave it out.

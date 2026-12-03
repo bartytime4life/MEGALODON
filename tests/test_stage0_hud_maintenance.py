@@ -13,11 +13,11 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from megalodon import hud_autostart as startup, hud_reopen as reopen, install_lifecycle
+from megalodon import execution_boundary, hud_autostart as startup, hud_reopen as reopen, install_lifecycle
 
 
 def fresh_boundary():
-    spec = importlib.util.spec_from_file_location('isolated_hud_boundary', ROOT / 'megalodon/execution_boundary.py')
+    spec = importlib.util.spec_from_file_location('isolated_hud_boundary', Path(execution_boundary.__file__))
     value = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(value)
     return value

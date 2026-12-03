@@ -256,6 +256,14 @@ frame.time_epoch ip.src ip.dst ipv6.src ipv6.dst ip.proto ipv6.nxt
  tcp.srcport tcp.dstport udp.srcport udp.dstport tcp.flags frame.len
 ```
 
+When the installed TShark decodes a built-in synthetic capture identically
+with and without it, the command also ends with `--only-protocols` and the
+protocols those fields come from, so a saved capture from an unknown source
+reaches a small fixed set of dissectors. The check costs three short TShark
+runs (the protocol table, then the synthetic capture twice) and falls back to
+unrestricted dissection on any difference; see
+[`dissection.py`](../megalodon/offline/dissection.py).
+
 Parsing requires exactly thirteen scalar fields. Addresses, ports, timestamps,
 protocol numbers, eight supported TCP flag bits, and frame lengths are bounded
 and typed before construction of `PacketEvent`. Multi-valued/tunneled addresses,
@@ -272,6 +280,32 @@ requests names or payload strings merely to derive their lengths. Raw PCAPs,
 raw analyzer stderr, packet bytes, and capture/payload hashes are not copied,
 persisted, or printed by MEGALODON. Raw capture custody remains a separate,
 protected analyst responsibility.
+
+### Saved captures as packet events
+
+The reports above stay header-only. A separate command turns a saved capture
+into the same validated packet events the HUD capture produces, one JSON
+object per line on standard output, for the existing JSONL reader:
+
+```bash
+python -m megalodon.offline.events --input-root /absolute/captures --input sample.pcap \
+    --dns-names --tls-fingerprints --lan-integrity > events.jsonl
+megalodon run --source jsonl --input events.jsonl --max-events 10000
+```
+
+Each flag reads the same extra fields as the matching live
+`[threat_detection]` opt-in, probed against the installed TShark first, and
+none is read without its flag. The detectors that use them still follow the
+settings file given to `megalodon run`. The command shares this adapter's
+input checks, limits (10,000 records), isolated analyst environment and
+dissector restriction; it prints nothing unless the whole capture parsed, and
+writes a one-line JSON summary to standard error.
+
+Unlike the reports, this output is not redacted: it holds real addresses and
+any names you opted into. Keep it as privately as the capture. Rows keep the
+capture's order, and the JSONL reader rejects a timestamp earlier than one it
+has already accepted. No run of this command against real TShark is recorded
+here yet; the tests use a stand-in analyzer.
 
 ### TShark 4.6.4 on Ubuntu 26.04.1
 
@@ -747,6 +781,72 @@ companion launch/collection, and the TShark process boundary have additional
 guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
 is served, so its online source/license buttons are not exposed in this lane.
 
+Direct `local_qwen_models()` calls check admission before constructing each
+HTTP connection, including the next retry after a wait. A denied retry preserves
+the fixed Stage 0 refusal; it does not become an ordinary inventory error.
+`CompanionAutomation.configure()` checks before argument validation, lock access,
+the persistence callback or the settings swap, including on retained objects.
+Ordinary configuration still persists before swapping settings, and a failed
+persistence callback leaves the previous settings in place. Inert HTTP fixtures
+and in-memory callback controls prove these entry checks without contacting a
+model service or applying host settings. They do not cancel an already-admitted
+request or establish live model or collector acceptance.
+
+`SupportConfiguration.snapshot()` observes host state and can schedule background
+reviews, so it checks admission before accessing the retained manager. Its queued
+review worker checks admission again before reading state or calling the review
+callback, and returns quietly on denial. Denial leaves cached reviews untouched;
+it does not reclassify a cached success as a new observation. Ordinary snapshots
+still produce their projection and schedule pending reviews. Admitted review
+workers retain generation checks and mark ordinary observation failures as
+unavailable. The separate `scanner_check_status()` only copies held state and
+remains readable. Inert callbacks and thread objects cover these boundaries;
+already-admitted work and cleanup remain separate from this entry check.
+
+Storage uses the same admission guard at these boundaries:
+
+| Entry | Refusal or stop point | Preserved behavior |
+|---|---|---|
+| Explicit `migrate_database()` | Before path preflight, writable open, backup or schema changes | Ordinary migration and legacy backup preservation |
+| Writable `Store` constructor and writer/retention entries | Before arguments, paths, locks or SQL | Ordinary writes and existing summary reads |
+| `ReceiptStore` constructor and append | Before preflight or receipt processing | Existing receipt-chain verification |
+| Managed `EvidenceStorage` and segmented packet writers | Before construction or the guarded operation's arguments/state | Checkpoint reads and ordinary managed operation |
+| Maintenance and compaction workers | Before the next cycle; maintenance rechecks after its wait | Normal stop signals and bounded work in admitted mode |
+
+Selected, unavailable and missing mode state refuse public guarded entries with
+`STAGE0_OFFLINE_EFFECT_DENIED`. Admission is recorded even if later preflight
+fails, so a subsequent Stage 0 selection cannot certify that earlier entry.
+`Store(create=False)` remains a writer. Its retention preview is fenced because
+it starts a transaction, even though the preview does not delete evidence.
+Direct `migrate_database()` calls check admission too. Even an already-current
+database needs that check: the migration entry opens its source for writing
+before it can determine that no schema change is needed.
+
+Managed operations include entering a working reservation, appending records,
+preparing/applying policy, writing a checkpoint, saving a case, starting workers,
+compacting a batch and acquiring a packet writer. Segmented writers guard their
+constructor and ingestion start, rotation, single/batch recording and finish.
+`checkpoint(key)` still reads a copy; `checkpoint(key, value)` checks admission
+before changing the catalog or calling its save path. Cached worker state and
+queued calls cannot bypass denial. Worker dispatch returns quietly on a denied
+cycle instead of continuing maintenance or treating denial as a retryable fault.
+
+The CI receipt requires migration, constructor, retained-writer and managed-worker proofs.
+The migration control uses a disposable real SQLite database: denied calls leave
+its legacy bytes unchanged and create no backup; ordinary admission still migrates
+the schema and preserves the original rows in both source and backup. It does not
+substitute filesystem or SQLite behavior and does not touch owner data.
+Real in-memory SQLite controls show normal writes before a refused late
+selection, then no SQL attempts or row changes from denied writes. Catalog and
+inert-thread controls preserve reads while proving no save or thread-start
+callback is reached after denial. Filesystem preflight is substituted in the
+memory fixtures; they do not prove native database admission. These checks do
+not interrupt already-running work, cover arbitrary direct SQLite/private-method
+access or certify close-time persistence on pre-existing handles. Inherited file
+descriptors, aggregate tripwire counts and complete source/package fixture parity
+still require separate evidence. No schema, retention policy or kernel-filter
+change is introduced by these application fences.
+
 Pure TShark-field, Zeek-flow and Suricata-alert normalizers remain usable in
 memory. Completed-file readers are not promoted to native producer acceptance.
 The separate `megalodon.offline` report-publishing CLI refuses after the latch:
@@ -796,17 +896,25 @@ does not assert a fixture test pass or measured zero counters.
 entries. The exact-head Qwen workflow includes the serialization and installer
 regressions and retains their JUnit report with the in-memory status projection.
 `stage0-ci-receipt.json` records the workflow-supplied commit/tree, SHA-256 hashes
-of the binding/readiness/status/JUnit inputs, observed test-case totals and thirteen
-required passing regression cases, two of them the kernel-confinement tests. It
+of the binding/readiness/status/JUnit inputs, observed test-case totals and the
+required passing regression cases listed in its `required_cases` field. The set
+is defined in `tools/stage0_ci_receipt.py` and includes the kernel-confinement
+and storage, direct model-inventory, retained configuration and support-review proofs. It
 requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
-reported failures cannot produce a success receipt. This is a CI evidence
+reported failures cannot produce a success receipt. Each required case must have
+its exact JUnit module/class identity and exactly one passing result; a matching
+class name from another module, duplicate pass, or pass/skip pair refuses. This is a CI evidence
 summary, not an independent attestation of its inputs. It does not infer zero
-tripwire counts from green tests: aggregate counters remain `null`, package
-parity and native lanes remain `NOT_RUN`, and every authority flag is false.
+tripwire counts from green tests: aggregate counters remain `null`, the
+single-lane `source_package_parity` field and native lanes remain `NOT_RUN`,
+and every authority flag is false. The workflow's separate
+[paired fixture receipt](stage0-package-parity.md#fixture-suite-comparison)
+compares the selected source and installed suites without rewriting these
+single-lane records.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
-The workflow requires the v3 receipt's `reader_fixture_probe`, introduced in v2. The named
+The workflow requires the v4 receipt's `reader_fixture_probe`, introduced in v2. The named
 Stage 0 test runs one synthetic input through each in-memory TShark, Zeek and
 Suricata normalizer. It hashes each exact test input as canonical JSON, including
 the source context and ordinal passed to the Suricata normalizer. These are
@@ -824,12 +932,32 @@ double. Separate tests call the dashboard GET and POST entry methods and the
 internal POST dispatcher without accessible request state, in both Stage 0
 and unavailable mode. The action matrix exercises manager and worker denials.
 The workflow logs the same bounded JSON it retains as the receipt. The
-collector still supports the v1 and v2 invocation modes for historical reports.
+collector still supports the v1, v2 and v3 invocation modes for historical reports.
+
+The v4 `support_action_matrix_probe` adds measured evidence for both
+`SupportConfiguration.start` and its queued `_work` entry. The test checks the
+release-defined inventory against all 45 `ACTION_FIELDS` names and adds five
+explicit adversarial inputs: null, uppercase, percent-encoded, unknown and
+trailing-newline action values. Each entry is exercised in selected, unavailable
+and missing-mode state, for 300 invocations. The manager has no paths, settings,
+locks or worker state; every invocation must return the fixed denial before
+using them. Each of the six entry/mode rows records 50 observed denials and zero
+guarded calls, with a separate inert positive control proving the write sentinel
+was reached once. Missing, skipped, duplicate, partial or nonzero probe evidence
+cannot produce a v4 receipt. The matrix testcase is required in addition to the
+existing 37 cases, reader probe and support-route probe.
+
+These are scoped Python-call observations. They do not establish complete entry
+coverage, duplicated HTTP-field handling, restart behavior or global zero-effect
+counts. `tripwire_counts` remains `null`; native lanes, authority flags and owner
+acceptance are unchanged. Source and installed lanes compare the same v4 fields
+and raw testcase properties before emitting the v2 paired fixture receipt.
 
 The measured counts apply during the named normalizer calls. Fixture creation,
 serialization and trusted imports precede the probe. Full reader suites,
-completed-file I/O, native producers, installed-wheel fixture parity and
-complete Stage 0 tripwire counts require separate evidence.
+completed-file I/O, native producers and complete Stage 0 tripwire counts
+require separate evidence. The paired fixture receipt covers only the named
+suite's source/installed equivalence; it does not expand those test inputs.
 
 ### Stage 0 evidence readback
 

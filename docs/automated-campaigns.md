@@ -16,6 +16,14 @@ each address it keeps the last `window_seconds` of what was reported about it, a
 It is **CRITICAL** when the attempts span `broad_kinds` kinds or more, or were seen by two sensors or more (the network
 and the login records, for example): breadth no single scanner produces. Otherwise it is HIGH.
 
+Distinct-attempt counts and sensor coverage are measured separately. If two sensors report the same rule against
+the same target, it remains one attempt and both sensor labels appear in the qualifying window. Seven distinct
+attempts plus a second observation still fall below the default threshold of eight. Eight distinct attempts seen
+through two sensor labels satisfy the existing two-sensor severity rule; a second sensor can therefore raise HIGH
+to CRITICAL during the cooldown without adding another distinct attack. Observations outside that window do not
+contribute sensor coverage. Labels describe reported coverage; different labels alone do not establish independent
+collection or authentic evidence, and a campaign remains a derived finding rather than independent corroboration.
+
 When a followed [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work) (`LURE_FOLLOWED`) from the same
 address is among the attempts, the campaign is CRITICAL and its summary ends "It followed an agent lure: an AI agent
 is driving it." That is evidence, not pace alone: the address read a note written for automated agents and acted on
@@ -48,6 +56,13 @@ target: the same attempt made from many addresses counts once. The campaign is a
 
 It names the addresses that took part, never the network, so the `automated-campaign` playbook would block those
 addresses (up to eight), not their neighbours. An address that is a campaign on its own is raised as well, by itself.
+
+Unknown, malformed, timezone-naive and future event times are not accumulated;
+reading a finding cannot supply its missing event time. On the first pass of
+this event-time admission version, earlier address/network accumulators start
+fresh because their inferred timestamps cannot be reconstructed. This resets
+only the rolling measurement cache, not saved findings, decisions or incident
+history. Subsequent passes retain their qualified accumulation normally.
 
 ## What you see
 
@@ -102,11 +117,18 @@ A policy without the
 table uses these values. A policy written before this table existed also needs the `automated-campaign` playbook
 added before campaigns are decided. Until then they are still recorded, and reach the timeline and the report.
 
-The engine follows up to 512 addresses and 256 networks, and for each the last 256 different attempts from up to a day before its
-newest, so findings that arrive out of order, across passes, still complete a campaign. An attempt seen again and
-again is kept at just enough of its times that every window still holds it when it did (at most 16 times, the
-latest), and repeats are dropped before any different attempt is. An address with nothing new for a day is
-forgotten.
+The engine follows up to 512 addresses and 256 networks. For each, it retains at most 256 observation rows from up
+to a day before its newest. One latest row per distinct rule/target takes priority, then the latest witnesses of
+other participating addresses, then other sensor labels, then earlier observations. Duplicate sensor reports never
+displace a distinct attempt, and additional labels for one address never displace another address's latest witness.
+
+Within those bounds, each rule/target's observation times are thinned separately for each sensor and participating
+address. A middle observation is removed only when surrounding observations from that same timeline cover every
+window it could contribute to. Each timeline keeps at most 16 times, the latest. Retention preserves sensor coverage
+when the row and timeline caps do not bind; hitting a cap can discard older coverage, which is not reconstructed
+or treated as complete. Existing saved row shapes remain readable, but an accumulator without the event-time
+admission marker starts fresh as described above; source observations already
+discarded by an older version cannot be recovered. An address with nothing new for a day is forgotten.
 
 ## Limits
 
