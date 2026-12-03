@@ -26,7 +26,7 @@ The inventory covers only:
   from pyproject.toml;
 - the committed source bytes and direct hash-pinned entries of the reviewed
   build-linux-cp312, installer-linux-cp312, test-linux-cp311,
-  test-linux-cp312, and browser-linux-cp311 profiles; and
+  test-linux-cp312, test-linux-cp314, and browser-linux-cp311 profiles; and
 - the installer and browser profiles' reviewed, relative source includes.
 
 Its parser intentionally rejects URLs, arbitrary requirement operators,
