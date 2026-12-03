@@ -18,7 +18,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from megalodon import cli, dashboard, local_install
+from megalodon import cli, dashboard, dashboard_traffic, local_install
 from megalodon import offline_projection
 from megalodon.hud_password import PasswordVerifier
 from megalodon.storage import DashboardStore, StorageSchemaError, Store
@@ -231,7 +231,7 @@ def test_cli_refuses_before_store_report_or_server(monkeypatch, capsys, host, ov
         dashboard=SimpleNamespace(host="0.0.0.0", port=8787), db_path="not-opened",
     )
     monkeypatch.setattr(cli, "_load", lambda _: settings)
-    monkeypatch.setattr(cli, "DashboardStore", _forbidden)
+    monkeypatch.setattr(dashboard_traffic, "TrafficDashboardStore", _forbidden)
     monkeypatch.setattr(offline_projection, "load_offline_projection", _forbidden)
     monkeypatch.setattr(dashboard, "serve", _forbidden)
     args = argparse.Namespace(
@@ -254,7 +254,7 @@ def test_disabled_cli_dashboard_refuses_before_projection_or_store(monkeypatch, 
         db_path="not-opened",
     )
     monkeypatch.setattr(cli, "_load", lambda _: settings)
-    monkeypatch.setattr(cli, "DashboardStore", _forbidden)
+    monkeypatch.setattr(dashboard_traffic, "TrafficDashboardStore", _forbidden)
     monkeypatch.setattr(offline_projection, "load_offline_projection", _forbidden)
     monkeypatch.setattr(dashboard, "serve", _forbidden)
     args = argparse.Namespace(
