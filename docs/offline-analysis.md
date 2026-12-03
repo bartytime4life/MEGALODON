@@ -781,6 +781,17 @@ companion launch/collection, and the TShark process boundary have additional
 guards. Normal fresh-process installed workflows are unchanged. No Stage 0 HUD
 is served, so its online source/license buttons are not exposed in this lane.
 
+Direct `local_qwen_models()` calls check admission before constructing each
+HTTP connection, including the next retry after a wait. A denied retry preserves
+the fixed Stage 0 refusal; it does not become an ordinary inventory error.
+`CompanionAutomation.configure()` checks before argument validation, lock access,
+the persistence callback or the settings swap, including on retained objects.
+Ordinary configuration still persists before swapping settings, and a failed
+persistence callback leaves the previous settings in place. Inert HTTP fixtures
+and in-memory callback controls prove these entry checks without contacting a
+model service or applying host settings. They do not cancel an already-admitted
+request or establish live model or collector acceptance.
+
 Storage uses the same admission guard at these boundaries:
 
 | Entry | Refusal or stop point | Preserved behavior |
@@ -877,7 +888,7 @@ regressions and retains their JUnit report with the in-memory status projection.
 of the binding/readiness/status/JUnit inputs, observed test-case totals and the
 required passing regression cases listed in its `required_cases` field. The set
 is defined in `tools/stage0_ci_receipt.py` and includes the kernel-confinement
-and storage-admission proofs. It
+and storage, direct model-inventory and retained collector-configuration proofs. It
 requires the status to report the filter applied (`os_confinement: seccomp_applied`). Invalid inputs, missing required cases or
 reported failures cannot produce a success receipt. Each required case must have
 its exact JUnit module/class identity and exactly one passing result; a matching

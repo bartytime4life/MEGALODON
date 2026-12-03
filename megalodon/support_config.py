@@ -151,6 +151,7 @@ def capture_tools_available():
 def local_qwen_models():
     """Bounded retries while a freshly restarted daemon binds its local socket."""
     for attempt in range(20):
+        execution_boundary.require_effects_allowed()
         connection = HTTPConnection('127.0.0.1',11434,timeout=2)
         try:
             connection.request('GET','/api/tags')

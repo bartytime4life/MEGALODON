@@ -258,6 +258,7 @@ class CompanionAutomation:
 
     def configure(self, updates: dict, *, before_apply=None) -> None:
         """Swap reviewed settings after any required persistence succeeds."""
+        execution_boundary.require_effects_allowed()
         from dataclasses import replace
         if set(updates) - {"nmap_target", "clamav_paths", "osquery_enabled"}:
             raise ValueError("unsupported collector settings")

@@ -36,6 +36,106 @@ def assert_denied(call):
         call()
 
 
+def test_direct_model_inventory_refuses_before_connection_or_retry(monkeypatch):
+    factory = Mock(side_effect=RuntimeError("inventory connection reached"))
+    sleep = Mock(side_effect=RuntimeError("inventory retry reached"))
+    monkeypatch.setattr(support_config, "HTTPConnection", factory)
+    monkeypatch.setattr(support_config.time, "sleep", sleep)
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(support_config.local_qwen_models)
+    factory.assert_not_called()
+    sleep.assert_not_called()
+
+
+def test_direct_model_inventory_admission_prevents_late_selection(monkeypatch):
+    response = Mock(status=200)
+    response.read.return_value = b'{"models":[{"name":"synthetic-fixture-only"}]}'
+    connection = Mock()
+    connection.getresponse.return_value = response
+    factory = Mock(return_value=connection)
+    monkeypatch.setattr(support_config, "HTTPConnection", factory)
+    with no_effects(monkeypatch):
+        assert support_config.local_qwen_models() == [{"name": "synthetic-fixture-only"}]
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()["mode"] == "unavailable"
+        assert_denied(support_config.local_qwen_models)
+    factory.assert_called_once_with("127.0.0.1", 11434, timeout=2)
+    connection.request.assert_called_once_with("GET", "/api/tags")
+    response.read.assert_called_once_with(32769)
+    connection.close.assert_called_once_with()
+
+
+def test_model_inventory_retry_rechecks_admission_after_wait(monkeypatch):
+    connection = Mock()
+    connection.request.side_effect = OSError("synthetic unavailable socket")
+    factory = Mock(return_value=connection)
+
+    def select_after_wait(seconds):
+        assert seconds == .5
+        assert_denied(boundary.select_stage0)
+
+    sleep = Mock(side_effect=select_after_wait)
+    monkeypatch.setattr(support_config, "HTTPConnection", factory)
+    monkeypatch.setattr(support_config.time, "sleep", sleep)
+    with no_effects(monkeypatch):
+        assert_denied(support_config.local_qwen_models)
+        assert boundary.status()["mode"] == "unavailable"
+    factory.assert_called_once_with("127.0.0.1", 11434, timeout=2)
+    connection.request.assert_called_once_with("GET", "/api/tags")
+    connection.close.assert_called_once_with()
+    sleep.assert_called_once_with(.5)
+
+
+def test_retained_collector_configuration_refuses_before_preflight(monkeypatch):
+    collector = object.__new__(companion_automation.CompanionAutomation)
+    before_apply = Mock(side_effect=RuntimeError("persistence callback reached"))
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(lambda: collector.configure(None, before_apply=before_apply))
+    before_apply.assert_not_called()
+
+
+def test_retained_collector_configuration_denial_preserves_settings_and_callback(monkeypatch):
+    collector = object.__new__(companion_automation.CompanionAutomation)
+    collector._lock, collector._active = RLock(), set()
+    collector.config = companion_automation.CompanionConfig(
+        3600, None, (), False, None, None, None, None, False)
+    original = collector.config
+    persisted = []
+    failed_persistence = Mock(side_effect=ValueError("synthetic persistence failure"))
+    with no_effects(monkeypatch):
+        collector.configure({"osquery_enabled": True},
+                            before_apply=lambda: persisted.append(collector.config))
+        assert persisted == [original]
+        admitted = collector.config
+        assert admitted.osquery_enabled is True
+        with pytest.raises(ValueError, match="^synthetic persistence failure$"):
+            collector.configure({"osquery_enabled": False}, before_apply=failed_persistence)
+        assert collector.config is admitted
+        assert_denied(boundary.select_stage0)
+    failed_persistence.assert_called_once_with()
+    before_apply = Mock(side_effect=RuntimeError("denied persistence callback reached"))
+    for state in ("selected", "unavailable", "missing"):
+        with monkeypatch.context() as mode:
+            mode.setattr(boundary, "_stage0_selected", True if state == "selected" else None)
+            if state == "missing":
+                mode.delattr(boundary, "_stage0_selected")
+            with no_effects(mode):
+                assert_denied(lambda: collector.configure({"osquery_enabled": False},
+                                                         before_apply=before_apply))
+                assert collector.config is admitted
+    before_apply.assert_not_called()
+
+
 def test_latch_is_one_way_and_ignores_ambient_authority(monkeypatch):
     monkeypatch.setenv("MEGALODON_RUNTIME_MODE", "installed_runtime")
     monkeypatch.setenv("MEGALODON_STAGE0_OFFLINE", "false")

@@ -21,6 +21,11 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_direct_model_inventory_refuses_before_connection_or_retry'),
+    ('tests.test_stage0_boundary', 'test_direct_model_inventory_admission_prevents_late_selection'),
+    ('tests.test_stage0_boundary', 'test_model_inventory_retry_rechecks_admission_after_wait'),
+    ('tests.test_stage0_boundary', 'test_retained_collector_configuration_refuses_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_retained_collector_configuration_denial_preserves_settings_and_callback'),
     ('tests.test_stage0_boundary', 'test_database_migration_refuses_before_preflight'),
     ('tests.test_stage0_boundary', 'test_database_migration_admission_prevents_late_stage0_selection'),
     ('tests.test_stage0_boundary', 'test_database_migration_denial_preserves_legacy_bytes_and_backup_absence'),
