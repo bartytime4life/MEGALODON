@@ -121,7 +121,7 @@ def test_a_docker_api_that_gives_its_version_is_open():
         assert open_doors.ask_docker("127.0.0.1", port) == "no_answer", "a 400 from a server that is not TLS is no login"
 
 
-def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False, body=None, plain_400=True):
+def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False, body=None, plain_400=True, tls12_ciphers=None):
     """A stand-in Docker daemon on TLS, answering plain HTTP with 400 as Go's server does (or, without `plain_400`,
     hanging up on it as a notebook server on TLS does). With `client_certificate` it demands one (`--tlsverify`);
     without, anyone gets in (`--tls`). It answers `body` (the engine's version). Its key is made now and thrown away."""
@@ -135,6 +135,8 @@ def go_like_tls_docker(tmp_path, client_certificate, only_tls13=False, body=None
     context.load_cert_chain(cert, key)
     if only_tls13:
         context.minimum_version = ssl.TLSVersion.TLSv1_3
+    if tls12_ciphers:
+        context.set_ciphers(tls12_ciphers)
     if client_certificate:
         context.verify_mode = ssl.CERT_REQUIRED
         context.load_verify_locations(cert)
@@ -192,11 +194,63 @@ def test_tls_is_asked_on_1_2_first_where_a_certificate_demand_is_part_of_the_han
     monkeypatch.setattr(open_doors, "_get_once", recording)
     with go_like_tls_docker(tmp_path, client_certificate=True) as port:
         assert open_doors.ask_docker("127.0.0.1", port) == "closed"
-    assert newest == [ssl.TLSVersion.TLSv1_2]
+    # OpenSSL refuses the missing certificate in 1.2 with a generic handshake alert, so 1.3 is asked to tell it apart.
+    assert newest == [ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.MAXIMUM_SUPPORTED]
     newest.clear()
     with go_like_tls_docker(tmp_path, client_certificate=False, only_tls13=True) as port:
         assert open_doors.ask_docker("127.0.0.1", port) == "open", "a server that refuses 1.2 is asked on 1.3"
     assert newest == [ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.MAXIMUM_SUPPORTED]
+
+
+def test_tls_1_2_ciphers_that_do_not_match_are_not_a_login(tmp_path):
+    """OpenSSL gives the same alert for ciphers that don't match as for a missing client certificate; TLS 1.3 tells."""
+    with go_like_tls_docker(tmp_path, client_certificate=False, tls12_ciphers="AES128-SHA:@SECLEVEL=0") as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "open"
+    with go_like_tls_docker(tmp_path, client_certificate=False, tls12_ciphers="AES128-SHA:@SECLEVEL=0", body=[],
+                            plain_400=False) as port:
+        assert open_doors.ask_jupyter("127.0.0.1", port) == "open"
+    with go_like_tls_docker(tmp_path, client_certificate=True, tls12_ciphers="AES128-SHA:@SECLEVEL=0") as port:
+        assert open_doors.ask_docker("127.0.0.1", port) == "closed", "a demanded certificate is still a login"
+
+
+@pytest.mark.parametrize("in_1_3, expected", [
+    ((200, {"ApiVersion": "1.47"}), (200, {"ApiVersion": "1.47"})),  # ciphers that didn't match: 1.3 lets it in
+    ("certificate required", "certificate required"),
+    ("handshake failed", "certificate required"),
+    (None, "certificate required"),                # 1.3 says nothing (a reset on a busy machine): 1.2's refusal stands
+    ("protocol refused", "certificate required"),  # no 1.3: 1.2's refusal stands
+])
+def test_after_a_generic_tls_1_2_refusal_tls_1_3_decides(monkeypatch, in_1_3, expected):
+    answers = iter(["handshake failed", in_1_3])
+    monkeypatch.setattr(open_doors, "_get_once", lambda *args: next(answers))
+    assert open_doors._get("127.0.0.1", 1, "/version", tls=True) == expected
+
+
+@pytest.mark.parametrize("reason, tls, meaning", [
+    ("TLSV13_ALERT_CERTIFICATE_REQUIRED", True, "certificate required"),
+    ("SSLV3_ALERT_BAD_CERTIFICATE", True, "certificate required"),     # what Go's server sends in 1.2
+    ("SSLV3_ALERT_HANDSHAKE_FAILURE", True, "handshake failed"),       # OpenSSL's, for either cause
+    ("TLSV1_ALERT_PROTOCOL_VERSION", True, "protocol refused"),
+    ("UNSUPPORTED_PROTOCOL", True, "protocol refused"),
+    ("WRONG_VERSION_NUMBER", True, None),                              # not TLS at all
+    ("SSLV3_ALERT_HANDSHAKE_FAILURE", False, None),
+])
+def test_each_tls_refusal_is_read_for_what_it_says(reason, tls, meaning):
+    class Refusing:
+        def request(self, *args, **kwargs):
+            error = ssl.SSLError(1, reason)
+            error.reason = reason
+            raise error
+
+        def close(self):
+            pass
+    assert open_doors._get_once(Refusing(), "127.0.0.1", 1, "/", tls) == meaning
+
+
+def test_without_a_generic_refusal_nothing_falls_back_to_one(monkeypatch):
+    answers = iter(["protocol refused", None])
+    monkeypatch.setattr(open_doors, "_get_once", lambda *args: next(answers))
+    assert open_doors._get("127.0.0.1", 1, "/version", tls=True) is None, "no answer is not a login"
 
 
 def test_a_debugger_that_gives_its_version_is_open():

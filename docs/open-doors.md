@@ -67,7 +67,7 @@ connection, from where the network would reach it:
 | Service | The question | Open when |
 |---|---|---|
 | Jupyter | `GET <base_url>api/kernels`. A server on HTTPS doesn't take plain HTTP, so it is asked again over TLS, with no client certificate. | it returns its list of kernels. HTTPS alone is not a login; a server that demands a client certificate is closed. |
-| Docker Engine API | `GET /version`. A daemon on TLS answers plain HTTP with 400 (or not at all), so it is asked again over TLS, with no client certificate. TLS 1.2 is tried first: there a demand for a client certificate is part of the handshake, so it can't be lost on a busy machine. | it returns its API version. TLS alone is not a login (`--tls`); a daemon that demands a client certificate (`--tlsverify`) is closed. |
+| Docker Engine API | `GET /version`. A daemon on TLS answers plain HTTP with 400 (or not at all), so it is asked again over TLS, with no client certificate. TLS 1.2 is tried first: there a demand for a client certificate is part of the handshake, so it can't be lost on a busy machine. OpenSSL refuses a missing client certificate with the same generic alert as TLS 1.2 ciphers that don't match, so after that alert TLS 1.3 is asked, which tells the two apart; if TLS 1.3 says nothing or isn't spoken, the refusal stands. | it returns its API version. TLS alone is not a login (`--tls`); a daemon that demands a client certificate (`--tlsverify`) is closed. |
 | Node.js or Chrome debugger | `GET /json/version` | it returns its debugger version |
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Redis, Valkey | `PING` | it answers `+PONG` |

@@ -325,10 +325,13 @@ def _get(host, port, path, tls=False):
 
     TLS 1.2 is tried first. There, a server's demand for a client certificate is part of the handshake, so its refusal
     always arrives as one. In TLS 1.3 it comes after the handshake, and on a busy machine it can arrive as a reset
-    connection instead, which says nothing. TLS 1.3 is used only for a server that refuses 1.2.
+    connection instead, which says nothing. TLS 1.3 is used for a server that refuses 1.2, and after a generic
+    handshake failure in 1.2: OpenSSL refuses a missing client certificate with the same alert as ciphers that don't
+    match, and TLS 1.3 tells the two apart. If TLS 1.3 then says nothing, or isn't spoken, the 1.2 refusal stands.
     """
     if not tls:
         return _get_once(http.client.HTTPConnection(host, port, timeout=TIMEOUT), host, port, path, False)
+    refused_in_1_2 = None
     for newest in (ssl.TLSVersion.TLSv1_2, None):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
@@ -337,9 +340,17 @@ def _get(host, port, path, tls=False):
             context.maximum_version = newest
         answer = _get_once(http.client.HTTPSConnection(host, port, timeout=TIMEOUT, context=context), host, port,
                            path, True)
-        if answer != 'protocol refused':
-            return answer
-    return None
+        if answer == 'handshake failed':
+            if newest is None:
+                return 'certificate required'
+            refused_in_1_2 = 'certificate required'
+            continue
+        if answer == 'protocol refused':
+            continue
+        if answer is None and refused_in_1_2:
+            return refused_in_1_2
+        return answer
+    return refused_in_1_2
 
 
 def _get_once(connection, host, port, path, tls):
@@ -353,7 +364,10 @@ def _get_once(connection, host, port, path, tls):
         reason = str(getattr(exc, 'reason', '') or '')
         if tls and ('PROTOCOL_VERSION' in reason or 'UNSUPPORTED_PROTOCOL' in reason):
             return 'protocol refused'
-        return 'certificate required' if tls and ('CERTIFICATE' in reason or 'HANDSHAKE' in reason) else None
+        if tls and 'CERTIFICATE' in reason:
+            return 'certificate required'
+        # A generic handshake failure: a demanded client certificate, or ciphers that don't match (see _get).
+        return 'handshake failed' if tls and 'HANDSHAKE' in reason else None
     except (OSError, http.client.HTTPException, ValueError):
         return None
     finally:
