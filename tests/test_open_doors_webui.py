@@ -40,6 +40,8 @@ def ask(body, status=200):
     pytest.param(config(trusted=True), "WEBUI_AUTH_TRUSTED_EMAIL_HEADER", id="login from a header"),
     pytest.param(config(trusted=True, login_form=False), "WEBUI_AUTH_TRUSTED_EMAIL_HEADER",
                  id="login from a header, its form off"),
+    pytest.param(config(onboarding=True, trusted=True, login_form=False), "WEBUI_AUTH_TRUSTED_EMAIL_HEADER",
+                 id="no account yet, its form off, and a login from a header: sign-in takes the header whatever the form"),
 ])
 def test_an_open_webui_that_makes_a_stranger_its_admin_is_open_and_says_how(body, says):
     answer = ask(body)

@@ -121,7 +121,8 @@ settings (`GET /api/config`) say which apply:
   reachable from the network is open until its owner signs up. With its
   sign-in form off, the first account can be made only where
   `ENABLE_INITIAL_ADMIN_SIGNUP` allows it, which it doesn't show, or by single
-  sign-on, whose provider decides who; that door isn't judged.
+  sign-on, whose provider decides who; that door isn't judged. A login from a
+  header is still judged then: sign-in takes it whatever the form.
 * **Login from a header** (`WEBUI_AUTH_TRUSTED_EMAIL_HEADER`): it signs in
   whoever the header names, so it is safe only behind a proxy that sets the
   header. Anyone who reaches its own port directly can name any account,

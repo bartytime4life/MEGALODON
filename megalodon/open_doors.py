@@ -617,14 +617,18 @@ def ask_open_webui(host, port, base='/'):
     if parsed.get('status') is not True or not isinstance(features, dict) or not isinstance(features.get('auth'), bool):
         return 'no_answer'
     said = dict(features, onboarding=parsed.get('onboarding'))
-    if said['onboarding'] is True and features.get('enable_login_form') is False and features['auth']:
-        # With its sign-in form off, the first account is made only where ENABLE_INITIAL_ADMIN_SIGNUP, which it does
-        # not show, allows it (or by single sign-on, whose provider decides who): whether the door is open is not said.
-        return 'no_answer'
+    untold = False
     for name, value, why in OPEN_WEBUI_WAYS:
-        if said.get(name) is value:
-            return Open(f'{why}; an admin can run Python on it')
-    return 'closed'
+        if said.get(name) is not value:
+            continue
+        if name == 'onboarding' and features.get('enable_login_form') is False:
+            # With its sign-in form off, the first account is signed up only where ENABLE_INITIAL_ADMIN_SIGNUP, which it
+            # does not show, allows it, or by single sign-on, whose provider decides who: that way is not told. A login
+            # from a header is still asked: sign-in takes it whatever the form.
+            untold = True
+            continue
+        return Open(f'{why}; an admin can run Python on it')
+    return 'no_answer' if untold else 'closed'
 
 
 def ask_redis(host, port, base='/'):
