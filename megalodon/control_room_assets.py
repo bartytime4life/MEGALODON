@@ -419,6 +419,17 @@ function validRoomCapture(capture) {
 function roomCaptureMatches(event,capture) {
   return capture && event?.source==='jsonl' && event.run_id===capture.run_id;
 }
+function sameRoomPacket(a, b, ignoreRunOutcome=false) {
+  return roomEventFields.every(field => {
+    if (ignoreRunOutcome && (field==='run_status'||field==='termination_reason')) return true;
+    if (field==='tcp_flags') return a.tcp_flags.length===b.tcp_flags.length && a.tcp_flags.every((flag,i)=>flag===b.tcp_flags[i]);
+    return a[field]===b[field];
+  });
+}
+function packetRunFinished(previous,current) {
+  return previous?.run_status==='running' && ['completed','incomplete','failed'].includes(current?.run_status)
+    && sameRoomPacket(previous,current,true);
+}
 function validateTraffic(value) {
   if (!referenceExactKeys(value, ['schema','status','reason','generated_at','unit','vantage','quality','window','limits','truncated','excluded_event_candidates','events','findings','limitations','build',...(value?.capture!==undefined?['capture']:[])])
     || value.schema !== 'dashboard-traffic-v1' || !['available','unavailable'].includes(value.status)

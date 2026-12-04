@@ -70,11 +70,6 @@ PACKET_INSPECTOR_CSS = """
 PACKET_INSPECTOR_JS = r"""
 const packetInspector = {events:null, selected:null, buttons:new Map(), stale:false, capture:null};
 
-function sameRoomPacket(a, b) {
-  return roomEventFields.every(field => field === 'tcp_flags'
-    ? a.tcp_flags.length === b.tcp_flags.length && a.tcp_flags.every((flag, i) => flag === b.tcp_flags[i])
-    : a[field] === b[field]);
-}
 function roomPacketKind(event) {
   if (event.protocol !== 'TCP') return '';
   if (event.tcp_flags.includes('RST')) return 'rst';
@@ -136,8 +131,9 @@ function roomPacketTimeKey(stamp) {
 function renderRoomActivity(events, stale, filterChanged = false, capture=null) {
   const previous = packetInspector.events;
   const freshnessChanged = packetInspector.stale !== Boolean(stale);
-  const segmentChanged = packetInspector.capture?.segment !== capture?.segment;
-  const captureChanged = JSON.stringify(packetInspector.capture)!==JSON.stringify(capture);
+  const previousCapture = packetInspector.capture;
+  const segmentChanged = previousCapture?.segment !== capture?.segment;
+  const captureChanged = JSON.stringify(previousCapture)!==JSON.stringify(capture);
   const sameRows = !segmentChanged && previous?.length === events.length && events.every((event, i) => sameRoomPacket(event, previous[i]));
   packetInspector.events = events;
   packetInspector.stale = Boolean(stale);
@@ -164,7 +160,10 @@ function renderRoomActivity(events, stale, filterChanged = false, capture=null) 
     return;
   }
 
-  const selected = !segmentChanged && packetInspector.selected && shown.find(event => sameRoomPacket(event, packetInspector.selected));
+  const openPacket = packetInspector.selected;
+  const selected = !segmentChanged && openPacket && shown.find(event =>
+    sameRoomPacket(event,openPacket) || (roomCaptureMatches(openPacket,previousCapture)
+      && roomCaptureMatches(event,capture) && packetRunFinished(openPacket,event)));
   const active = [...packetInspector.buttons].find(([,entry]) => entry.button === document.activeElement)?.[0];
   const detailsFocused = byId('room-packet-details').contains?.(document.activeElement);
   packetInspector.buttons.clear();

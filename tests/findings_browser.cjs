@@ -27,12 +27,24 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(timeline.children[1].textContent,/Destination to source.*ACK, SYN/);
   assert.match(get('fw-conversation-reply').textContent,/both directions/);
   assert.match(get('fw-conversation-coverage').textContent,/eth0.*Capture coverage is unknown/);
+  feed.selected.linked_packet.run_status='running';
+  feed.selected.linked_packet.termination_reason=null;
+  await poll();
+  panel.open=true;
+  conversation.open=true;
+  assert.match(get('fw-conversation-coverage').textContent,/recording is still running/);
+  feed.selected.linked_packet.run_status='completed';
+  feed.selected.linked_packet.termination_reason='source_exhausted';
+  feed.selected.context_sha256='e'.repeat(64);
+  feed.selected.analysis.context_sha256=feed.selected.context_sha256;
   feed.selected.capture={producer:'tshark',segment:'a'.repeat(32),run_id:'2',interface:'eth0',
     interface_received:12,dropped:2,skipped:1};
   await poll();
-  assert.equal(panel.open,true,'receipt updates preserve the disclosure');
-  assert.equal(conversation.open,true,'receipt updates preserve the timeline');
+  assert.equal(panel.open,true,'finishing the linked capture preserves the disclosure');
+  assert.equal(conversation.open,true,'finishing the linked capture preserves the timeline');
   assert.match(text(fields),/TShark.*2 dropped.*Incomplete/);
+  assert.match(text(fields),/2 · completed/);
+  assert.doesNotMatch(get('fw-conversation-coverage').textContent,/still running/);
   assert.match(get('fw-conversation-coverage').textContent,/reported drops/);
   feed.selected.capture.segment='b'.repeat(32);
   await poll();

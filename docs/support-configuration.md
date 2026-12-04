@@ -80,6 +80,8 @@ when a session ends. When the tool reports a count, the HUD displays it as
 **Reported drops**. The capture state also carries `interface_received`. The
 count is whatever libpcap, dumpcap and the driver reported. The packet
 inspectors retain the session totals across managed segment rotation.
+When a capture finishes, the same qualified packet and its conversation stay
+open as the final counts arrive.
 A missing summary leaves the counts unknown. A reported zero leaves full
 capture coverage unverified. Older captures and unmanaged JSONL keep their
 declared source label.

@@ -23,7 +23,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
     base['selected']['conversation'] = conversation_fixture(base['selected']['linked_packet'])
     base['selected']['capture'] = dict(producer='tshark', segment='a'*32, run_id='2', interface='eth0',
                                       interface_received=12, dropped=2, skipped=1)
-    scenario = dict(mode='available', signed_in=False, analyzed=False)
+    scenario = dict(mode='available', signed_in=False, analyzed=False, capture_finished=False)
     context = await browser.new_context(viewport=dict(width=1440, height=1000),
         reduced_motion='reduce', service_workers='block')
     requests, violations, errors, captures = [], [], [], []
@@ -69,6 +69,11 @@ async def exercise_findings_workbench(browser, port, password, passed):
                     port=443, protocol='TCP', unique_observations=5, median_interval_us=3000000))
                 value['selected']['cadence_connection'] = dict(destination='192.0.2.55', checked=5,
                     programs={'example-app':4} if scenario['mode']!='no_program' else {})
+            elif selected and not scenario['capture_finished']:
+                detail = value['selected']
+                detail['linked_packet'].update(run_status='running', termination_reason=None)
+                detail['capture'].update(interface_received=None, dropped=None, skipped=None)
+                detail['context_sha256'] = detail['analysis']['context_sha256'] = 'd'*64
             if scenario['analyzed']:
                 value['selected']['analysis'].update(state='ready',
                     explanation='The recorded observation contains 100 TCP packets; intent is unknown.',
@@ -110,14 +115,20 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('1.1.1.1:443')
         await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('SYN')
         await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('TShark · managed HUD capture')
-        await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('2 dropped')
+        await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('2 · running')
         passed('native Findings opens the exact linked packet without a host action')
         conversation = page.locator('#fw-conversation')
         await conversation.locator('summary').press('Enter')
         await expect(conversation.locator('[data-anchor="true"]')).to_be_visible()
         await expect(page.locator('#fw-conversation-packets')).to_contain_text('Destination to source')
+        await expect(page.locator('#fw-conversation-coverage')).to_contain_text('recording is still running')
+        scenario['capture_finished'] = True
+        await expect(page.get_by_text('2 dropped · 12 received', exact=True)).to_be_visible()
         await expect(page.locator('#fw-conversation-coverage')).to_contain_text('The capture session reported drops')
+        await expect(conversation.locator('[data-anchor="true"]')).to_be_visible()
+        await expect(conversation.locator('summary')).to_be_focused()
         passed('native Findings opens the source-bound conversation timeline with keyboard input')
+        passed('native capture completion updates counts and keeps the packet and conversation open')
 
         await page.locator('#fw-search').fill('no-synthetic-match')
         await expect(rows).to_have_count(0)
