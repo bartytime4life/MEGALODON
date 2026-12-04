@@ -203,14 +203,18 @@ FINDINGS_JS = r'''
    const packet=detail?.linked_packet, panel=el('fw-linked-packet');
    el('fw-linked-packet-unavailable').hidden=detail?.finding.kind!=='detector'||Boolean(packet);
    const key=packet?JSON.stringify([detail.finding.id,detail.context_sha256,packet]):'';
-   conversation(detail,key,key!==S.packetKey);
+   const changed=key!==S.packetKey;
+   const finished=packet&&S.packetView?.findingId===detail.finding.id&&packetRunFinished(S.packetView.packet,packet);
+   conversation(detail,key,changed&&!finished);
    const captureKey=detail?.capture?JSON.stringify(detail.capture):'';
-   if(key!==S.packetKey||captureKey!==(S.captureKey??'')){
+   if(changed||captureKey!==(S.captureKey??'')){
      S.captureKey=captureKey;
      renderRoomPacketFields(el('fw-linked-packet-fields'),packet,detail?.capture);
    }
-   if(key===S.packetKey)return;
+   if(!changed)return;
    S.packetKey=key;
+   S.packetView=packet?{findingId:detail.finding.id,packet}:null;
+   if(finished)return;
    const focused=panel.contains(document.activeElement);
    panel.open=false;
    panel.hidden=!packet;
