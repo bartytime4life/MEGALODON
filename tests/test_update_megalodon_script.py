@@ -236,3 +236,16 @@ def test_it_refuses_root_an_unknown_option_and_an_unreachable_github(pc):
     pc.hub.rename(pc.tmp / 'gone.git')
     result, calls = pc.run()
     assert result.returncode == 1 and 'could not be reached' in result.stderr and calls == []
+
+
+def test_each_copy_is_pulled_from_github_not_from_its_own_origin(pc, tmp_path):
+    """Root's copy cloned from another (a stale mirror here; the user's checkout on a PC) still gets GitHub main."""
+    mirror = tmp_path / 'mirror.git'
+    git('clone', '-q', '--bare', str(pc.hub), str(mirror))
+    git('update-ref', 'refs/heads/main', pc.old, cwd=mirror)
+    git('remote', 'set-url', 'origin', str(mirror), cwd=pc.opt)
+    pc.schedule(pc.system_units, pc.opt)
+    result, _ = pc.run()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pc.head(pc.opt) == pc.latest
+    assert git('rev-parse', 'main', cwd=mirror) == pc.old, 'the mirror itself is not touched'

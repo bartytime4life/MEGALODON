@@ -39,7 +39,9 @@ From your checkout, as yourself:
 
 `--check` says which copies are behind GitHub's `main` and changes nothing. Without it, the script:
 
-1. **Updates your checkout** (the one it is in; `MEGALODON_DIR` names another), by fast-forward only.
+1. **Updates your checkout** (the one it is in; `MEGALODON_DIR` names another), by fast-forward only, from GitHub
+   itself rather than the copy's `origin`: a root copy cloned from your checkout would otherwise take its code
+   from a folder your account can change.
 2. **Reinstalls the desktop app** from it when it changed (`--desktop` reinstalls it anyway). The installer stops
    and restarts the HUD, and keeps the previous release if the new one fails its checks.
 3. **Updates each copy that scheduled checks run,** found from their units, with `sudo` where the copy is root's.
@@ -73,7 +75,7 @@ sudo env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon tamper ch
 ```
 
 ```bash
-sudo git -C /opt/megalodon pull --ff-only origin main
+sudo git -C /opt/megalodon pull --ff-only https://github.com/bartytime4life/MEGALODON.git main
 ```
 
 ```bash

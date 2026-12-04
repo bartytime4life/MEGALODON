@@ -156,10 +156,14 @@ update_copy() {   # update_copy DIR MODE
         fi
     done
 
-    if ! ${as[@]+"${as[@]}"} git -C "$dir" pull -q --ff-only origin main; then
-        echo "  not updated: git could not fast-forward it"; problems=1; return 0
+    # From GitHub itself, not the copy's origin: a copy cloned from another (root's from yours, say) would otherwise
+    # take whatever that one holds, and root's code would come from a folder another account can change.
+    if ! ${as[@]+"${as[@]}"} git -C "$dir" pull -q --ff-only "$REPO" main; then
+        echo "  not updated: git could not fast-forward it to GitHub main"; problems=1; return 0
     fi
-    echo "  updated ${head:0:8} -> $("${g[@]}" rev-parse --short=8 HEAD)"
+    local now; now=$("${g[@]}" rev-parse HEAD)
+    echo "  updated ${head:0:8} -> ${now:0:8}"
+    if [ "$now" != "$latest" ]; then echo "  (GitHub main moved to ${now:0:8} during the update)"; latest=$now; fi
     [ "$dir" = "$mine" ] && mine_changed=1 && mine_before=$head
     for scope in ${scopes[@]+"${scopes[@]}"}; do restart "$scope" "${clean_persistence[*]:-}"; done
 }
