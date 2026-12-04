@@ -232,14 +232,15 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`8993b260fd0f5f39a916217c5825ff5fcd685d97` declared by
+`4fde7b02e6c7ab7fdea821469be9a999edb6c6b1` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
-`local_model_runtime.py`. This checkpoint includes the model-library refusal
-and operation-lock cleanup repair, plus the existing SQLite schema admission,
-support admission and Wireshark configuration changes. All six expected hashes
-match the files at this checkpoint. Earlier checkpoints, including
+`local_model_runtime.py`. This checkpoint includes the model transport admission
+checks before DNS and between connection/request callbacks, plus the existing
+model-library refusal, operation-lock cleanup, SQLite schema and support admission
+repairs. All six expected hashes match the files at this checkpoint. Earlier
+checkpoints, including `8993b260fd0f5f39a916217c5825ff5fcd685d97` and
 `b71f59126248e01e3ce9bdf7b486a1b587b83d15`, remain historical and do not identify
 the current six-file set. These are fixed source pins, not a moving comparison
 with the latest repository head.
