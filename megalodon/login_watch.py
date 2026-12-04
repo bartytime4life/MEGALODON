@@ -210,12 +210,12 @@ def _write(path, value):
         raise
 
 
-def _read(path, schema, what):
+def _read(path, schema, what, hint=''):
     path = Path(path).expanduser()
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except FileNotFoundError:
-        raise LoginError(f'no {what} at {path}') from None
+        raise LoginError(f'no {what} at {path}{hint}') from None
     except OSError as exc:
         raise LoginError(f'{what} {path} cannot be opened: {exc.strerror}') from None
     try:
@@ -357,7 +357,7 @@ def judge(baseline, event):
 
 def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False):
     """Findings for events after the cursor (all with every=True); the cursor then moves to the last event."""
-    baseline = _read(manifest, SCHEMA, 'login baseline')
+    baseline = _read(manifest, SCHEMA, 'login baseline', '; run megalodon logins learn')
     events = read_events(logs)
     since = None
     if cursor and not every and Path(cursor).expanduser().exists():
