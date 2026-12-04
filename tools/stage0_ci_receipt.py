@@ -21,6 +21,10 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_evidence_notification_refuses_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_evidence_notification_preserves_nested_denial'),
+    ('tests.test_stage0_boundary', 'test_evidence_notification_rechecks_between_callbacks'),
+    ('tests.test_stage0_boundary', 'test_evidence_notification_preserves_ordinary_controls'),
     ('tests.test_stage0_boundary', 'test_model_library_reuse_preserves_refusal_without_followup'),
     ('tests.test_stage0_boundary', 'test_model_library_execute_refusal_skips_readback_and_releases'),
     ('tests.test_stage0_boundary', 'test_model_library_preflight_refusal_releases_operation'),

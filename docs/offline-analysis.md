@@ -1005,6 +1005,17 @@ descriptors, aggregate tripwire counts and complete source/package fixture parit
 still require separate evidence. No schema, retention policy or kernel-filter
 change is introduced by these application fences.
 
+Managed evidence notification dispatch checks admission before retained state,
+after its freshness clock and before and after the observer callback. Nested
+Stage 0 refusals propagate; ordinary clock or observer failures remain optional
+hint failures only while admission still holds. A refusal after commit does not
+undo the recorded evidence or count as a packet database write failure. Four
+required synthetic proofs cover initial denial, nested refusal, invalidated
+admission and ordinary freshness/error controls. Separate disposable SQLite
+tests preserve committed packet and sensor findings when the observer refuses.
+These checks do not interrupt an admitted callback or make notification and
+mode selection atomic. They do not send desktop notifications.
+
 Pure TShark-field, Zeek-flow and Suricata-alert normalizers remain usable in
 memory. Completed-file readers are not promoted to native producer acceptance.
 The separate `megalodon.offline` report-publishing CLI refuses after the latch:

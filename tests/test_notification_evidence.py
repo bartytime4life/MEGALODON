@@ -161,6 +161,36 @@ def test_callback_failure_does_not_fail_or_reclassify_committed_ingestion(eviden
 
 
 @pytest.mark.parametrize('kind',['core','sensor'])
+def test_notification_refusal_preserves_committed_evidence(evidence,kind):
+    from megalodon.execution_boundary import Stage0Denied
+
+    attempts = []
+
+    def refuse(scope,cursor,**kwargs):
+        attempts.append((scope,cursor,kwargs))
+        raise Stage0Denied()
+
+    evidence.finding_observer = refuse
+    before = evidence._write_metrics['write_failures']
+    if kind == 'core':
+        writer = evidence.packet_writer()
+        run = writer.start_ingestion_run('jsonl')
+        with pytest.raises(Stage0Denied, match='^STAGE0_OFFLINE_EFFECT_DENIED$'):
+            writer.record_event_bundles([bundle(evidence)],run_id=run)
+        assert writer.store.connection.execute('SELECT COUNT(*) FROM detections').fetchone()[0] == 1
+        entry = writer.entry
+    else:
+        with pytest.raises(Stage0Denied, match='^STAGE0_OFFLINE_EFFECT_DENIED$'):
+            evidence.append_records('findings',[sensor(evidence)])
+        assert evidence.history(category='findings')['total'] == 1
+        entry = evidence._generic['findings']
+    catalog = json.loads(evidence.catalog_path.read_bytes())
+    assert next(row for row in catalog['entries'] if row['id'] == entry['id'])['records'] == 1
+    assert len(attempts) == 1
+    assert evidence._write_metrics['write_failures'] == before
+
+
+@pytest.mark.parametrize('kind',['core','sensor'])
 def test_failed_write_cannot_emit_a_hint(evidence,kind,monkeypatch):
     if kind=='core':
         writer=evidence.packet_writer();run=writer.start_ingestion_run('jsonl')
