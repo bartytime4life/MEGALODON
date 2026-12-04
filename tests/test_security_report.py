@@ -928,3 +928,20 @@ def test_moved_findings_do_not_push_out_newer_ones(home, monkeypatch):
     log = results.seen("listeners")
     assert log["findings"][-1]["listener"] == "tcp/0.0.0.0:9999" and log["at"] == AT
     assert any(f["where"] == "tcp/0.0.0.0:9999" for f in view(build(every=True), "listeners")["findings"])
+
+
+def test_checks_that_could_not_run_come_before_ones_that_could_not_look_everywhere(home):
+    """The next steps are cut at 12: a check that saw nothing outranks one that saw most of what it looks at, and
+    the report says how many were left out."""
+    ran = [name for name in sr.CHECKS if not sr.CHECKS[name].get("live")]
+    failed, partial = ran[0], ran[1:]
+    for name in partial:
+        keep(name, [], gaps=[f"{name}: a folder could not be read"])
+    results.keep(failed, dict(error="no baseline here"), 2, now=AT)
+    report = build()
+    texts = [step["text"] for step in report["next_steps"]]
+    assert any(text.startswith(sr.CHECKS[failed]["title"]) and "could not look" not in text for text in texts), texts
+    assert any("have not run yet" in text for text in texts), "the live watches never ran"
+    gaps = sum(1 for text in texts if "could not look at everything" in text)
+    assert len(texts) == sr.MAX_STEPS and report["more_steps"] == len(partial) - gaps > 0
+    assert f"…and {report['more_steps']} more" in sr.text(report) and "more:" in sr.page(report)

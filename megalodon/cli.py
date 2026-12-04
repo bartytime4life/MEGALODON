@@ -2851,6 +2851,8 @@ def _tamper(args: argparse.Namespace) -> int:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     sanitized_result = _sanitize_tamper_output(result)
+    # A baseline lists its unit files; a check lists them too, and maps the ones systemd runs to their states.
+    unit_files = result.get("unit_files", result.get("units"))
     output = {
         "schema": sanitized_result.get("schema"),
         "action": sanitized_result.get("action"),
@@ -2858,8 +2860,7 @@ def _tamper(args: argparse.Namespace) -> int:
         "state_digest": sanitized_result.get("state_digest"),
         "code_files": sanitized_result.get("code_files"),
         "findings_count": len(result.get("findings", [])),
-        # A baseline lists its units; a check maps each to its state.
-        "units_count": len(result["units"]) if isinstance(result.get("units"), (list, dict)) else None,
+        "units_count": len(unit_files) if isinstance(unit_files, (list, dict)) else None,
         "configs_count": len(result.get("configs", [])) if isinstance(result.get("configs"), list) else None,
     }
     if isinstance(result.get("findings"), list):

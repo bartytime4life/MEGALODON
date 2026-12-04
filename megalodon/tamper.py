@@ -268,12 +268,12 @@ def _write(path, value, mode=0o600):
         raise
 
 
-def _read(path, schema, what):
+def _read(path, schema, what, hint=''):
     path = Path(path).expanduser()
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except FileNotFoundError:
-        raise TamperError(f'no {what} at {path}') from None
+        raise TamperError(f'no {what} at {path}{hint}') from None
     except OSError as exc:
         raise TamperError(f'{what} {path} cannot be opened: {exc.strerror}') from None
     try:
@@ -356,7 +356,7 @@ def compare(old, new, states=None):
 
 
 def check(manifest=DEFAULT_MANIFEST, *, runner=None, uptime=None, **options):
-    old = _read(manifest, SCHEMA, 'tamper baseline')
+    old = _read(manifest, SCHEMA, 'tamper baseline', '; run megalodon tamper baseline')
     options.setdefault('package', old.get('package'))
     options.setdefault('config_dir', old.get('config_dir', CONFIG_DIR))
     options.setdefault('unit_dir', old.get('unit_dir'))
@@ -372,12 +372,14 @@ def check(manifest=DEFAULT_MANIFEST, *, runner=None, uptime=None, **options):
     findings = compare(old, new, states)
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),
                 baseline_recorded_at=old.get('recorded_at'), checked_at=_iso(_now()), findings=findings,
+                # Counted as a baseline counts them, so the two can be compared; `units` maps each to its state.
+                code_files=len(new['code']), configs=sorted(new['configs']), unit_files=sorted(new['units']),
                 units=states, state_digest=state_digest(new), gaps=gaps,
                 note='After an upgrade or a reviewed change, `megalodon tamper accept` records the new state.')
 
 
 def accept(manifest=DEFAULT_MANIFEST, **options):
-    old = _read(manifest, SCHEMA, 'tamper baseline')
+    old = _read(manifest, SCHEMA, 'tamper baseline', '; run megalodon tamper baseline')
     for key in ('package', 'unit_dir', 'system'):
         options.setdefault(key, old.get(key))
     options.setdefault('config_dir', old.get('config_dir', CONFIG_DIR))
@@ -427,10 +429,13 @@ def destinations(settings):
     return [settings['url']]
 
 
+HEARTBEAT_HINT = '; run megalodon heartbeat init --url URL'
+
+
 def change_destinations(config=DEFAULT_HEARTBEAT, *, add=None, remove=None):
     """Add or remove a heartbeat destination, keeping the key, so the same key enrolls this machine anywhere."""
     path = Path(config).expanduser()
-    settings = _read(path, HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration')
+    settings = _read(path, HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration', HEARTBEAT_HINT)
     urls = destinations(settings)
     if add is not None:
         if add in urls:
@@ -500,7 +505,7 @@ def _command_log_head(path):
 def heartbeat(config=DEFAULT_HEARTBEAT, *, manifest=DEFAULT_MANIFEST, sequence_path=DEFAULT_SEQUENCE, now=None,
               runner=None, uptime=None, command_state=None, **options):
     """One signed heartbeat: sequence, time, state digest and the tamper check's findings."""
-    settings = _read(config, HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration')
+    settings = _read(config, HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration', HEARTBEAT_HINT)
     sender = _sender_state(sequence_path)
     report = None
     if Path(manifest).expanduser().exists():

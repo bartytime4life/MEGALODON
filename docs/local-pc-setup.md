@@ -236,7 +236,9 @@ untracked files occupying managed artifact names are refused.
 **Repair** restores missing managed launchers but refuses modified or unsafe
 artifacts. To upgrade, review a newer checkout and run its
 `./scripts/install-local.sh`; activation happens only after the new installed
-package passes an import and origin check. **Uninstall** removes the managed
+package passes an import and origin check. `./scripts/update-megalodon.sh` pulls
+the checkout, reinstalls the app and updates the copy scheduled checks run in one
+step ([updating](updating.md)). **Uninstall** removes the managed
 application releases, launchers, desktop entry, and icon. It preserves the data
 directory and settings file. If uninstall is interrupted after it starts
 removing files, run it again to finish; because the launchers may already be

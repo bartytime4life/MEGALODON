@@ -541,6 +541,16 @@ def _selected(only, system):
     return jobs
 
 
+def _typed(program, system):
+    """``program`` as the operator types it to run as the units do: with sudo for root's units, where `schedule` was
+    itself run with sudo, since without it the command would run as the operator, on the operator's own settings."""
+    return f'sudo {program}' if system and os.geteuid() == 0 and os.environ.get('SUDO_USER') else program
+
+
+def _only_flags(only):
+    return ''.join(f' --only {shlex.quote(name)}' for name in only or ())
+
+
 def plan(*, system=None, only=None, directory=None, launcher=None):
     execution_boundary.require_effects_allowed()
     system = _system_mode(system)
@@ -564,6 +574,7 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
                          cron=f'{job.cron} {_cron_exec(job, launcher)}' if job.cron else None))
     alerts = alerts_missing(_selected(only, system))
     foreign = untrusted(launcher) if system else []
+    install = f'{_typed(program, system)} schedule install --yes{_only_flags(only)}'
     first = [*([_untrusted_note(foreign)] if foreign else []),
              *(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
              *([f'{alerts}; {_alerts_setup()}'] if alerts else [])]
@@ -571,9 +582,8 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
     execution_boundary.require_effects_allowed()
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
                 systemd=systemd, jobs=rows, skipped=skipped, alerts=alerts, untrusted=foreign,
-                note=(f'Nothing was written. First {"; then ".join(first)}. Then run '
-                      f'`{program} schedule install --yes`.' if first else
-                      f'Nothing was written. Run `{program} schedule install --yes` to install these.'))
+                note=(f'Nothing was written. First {"; then ".join(first)}. Then run `{install}`.' if first else
+                      f'Nothing was written. Run `{install}` to install these.'))
 
 
 def _systemctl(system, *args):
@@ -619,7 +629,8 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
                             ', '.join(j.name for j in jobs if _sends_alerts(j)) + f'. First {_alerts_setup()}')
     if missing and not take_baselines:
         raise ScheduleError('missing baselines for ' + ', '.join(j.name for j in missing) +
-                            f'; take them first (see `{program} schedule plan`) or pass --take-baselines')
+                            f'; take them first (see `{_typed(program, system)} schedule plan{_only_flags(only)}`) '
+                            'or pass --take-baselines')
     def take(job):
         execution_boundary.require_effects_allowed()
         result = subprocess.run([*launcher, *job.baseline], check=False, capture_output=True, text=True,
@@ -685,13 +696,13 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
         # the response engine runs that check on every pass.
         if name not in taken and (any(j.name == name for j in jobs)
                                   or Path(by_name[name].manifest).expanduser().exists()):
-            after.append(f'run `{program} {name} accept` so the {name} check records these units')
+            after.append(f'run `{_typed(program, system)} {name} accept` so the {name} check records these units')
     # The watches started above load MEGALODON's own eBPF tracers as they start, after any eBPF baseline, which would
     # then report them as new on every check: each is keyed by its instructions, so one accept holds across restarts.
     tracers = [j.name for j in jobs if j.ebpf] if system and not ebpf_missing() else []     # each a watch
     if tracers and (any(j.name == 'ebpf' for j in jobs) or Path(by_name['ebpf'].manifest).expanduser().exists()):
-        after.append(f'once {", ".join(tracers)} {"has" if len(tracers) == 1 else "have"} started, run `{program} ebpf '
-                     'accept` so the ebpf check records MEGALODON\'s own tracers')
+        after.append(f'once {", ".join(tracers)} {"has" if len(tracers) == 1 else "have"} started, run '
+                     f'`{_typed(program, system)} ebpf accept` so the ebpf check records MEGALODON\'s own tracers')
     execution_boundary.require_effects_allowed()
     return dict(schema='megalodon-schedule-v1', action='install', scope='system' if system else 'user',
                 baselines_taken=taken, written=written, retired=retired, enabled=enabled, next=after,

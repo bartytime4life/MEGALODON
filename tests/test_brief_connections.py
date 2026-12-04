@@ -291,6 +291,29 @@ def test_a_namespace_is_entered_only_while_its_process_is_still_in_it(tmp_path, 
     closings.close()
 
 
+def test_a_namespace_whose_process_ended_is_tried_again_not_reported(monkeypatch):
+    """A container stopped between the listing and the entry: its process is gone (ENOENT) or has left (ESRCH). Not a
+    gap: the next scan lists the namespace with a living process, or not at all."""
+    tries = []
+
+    def opened(root, space):
+        tries.append(space["pid"])
+        if space["pid"] in (7, 8):
+            raise OSError(errno.ENOENT if space["pid"] == 7 else errno.ESRCH, "No such file or directory")
+        return socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    monkeypatch.setattr(cc, "_opened_inside", opened)
+    monkeypatch.setattr(cc, "_listen", lambda sock: sock)
+    closings = cc.Closings.__new__(cc.Closings)
+    closings.root, closings.gaps, closings.missed, closings.failed = "/", set(), 0, set()
+    closings.sockets = {None: socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)}
+    closings.subscribe([dict(id="net:[4]", own=False, pid=7), dict(id="net:[5]", own=False, pid=8)])
+    assert closings.gaps == set() and closings.failed == set() and list(closings.sockets) == [None]
+    closings.subscribe([dict(id="net:[4]", own=False, pid=9)])
+    assert tries == [7, 8, 9] and "net:[4]" in closings.sockets, "the namespace is entered by its living process"
+    assert closings.gaps == set()
+    closings.close()
+
+
 def test_without_root_the_gap_is_named(monkeypatch):
     real = socket.socket
 

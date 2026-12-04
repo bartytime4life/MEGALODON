@@ -274,7 +274,9 @@ def test_check_prints_each_finding_by_rule_and_file_but_never_its_detail(world, 
     assert all(f["summary"] == tp.RULES[f["rule_id"]][1] and "detail" not in f for f in printed["findings"])
     assert "attacker" not in out and "quokka" not in out and str(world["package"]) not in out, "no details, no contents"
     assert printed["gaps"] == report["gaps"] and printed["checked_at"] == report["checked_at"]
-    assert printed["units_count"] == len(report["units"]) >= 1, "a check's units are a map of their states"
+    assert printed["units_count"] == len(report["unit_files"]) >= len(report["units"]) >= 1, \
+        "a check counts unit files as a baseline does, not only the ones whose state it asks"
+    assert printed["code_files"] == report["code_files"] >= 1 and printed["configs_count"] == len(report["configs"])
     monkeypatch.setattr(tp, "check", lambda manifest: dict(report, findings=[], gaps=[]))
     with pytest.raises(SystemExit) as exit_:
         main(["tamper", "check", "--manifest", str(manifest)])

@@ -108,12 +108,10 @@ cd /opt/megalodon && sudo /usr/bin/python3 -m megalodon schedule install --syste
 ```
 
 This rewrites MEGALODON's existing system units to run from `/opt/megalodon`, and restarts its always-running watches.
-Root's settings and baselines stay where they are. To update the copy later, pull it as root and run the same
-`install` again to restart the watches:
-
-```bash
-sudo git -C /opt/megalodon pull --ff-only
-```
+Root's settings and baselines stay where they are. To update the copy later, run
+`./scripts/update-megalodon.sh` from your own checkout, as yourself. It checks the copy with its tamper check, pulls it
+as root, writes the installed jobs' units again (`install --only` each one) to restart the watches, and records the
+update in the tamper and persistence checks. [Updating](updating.md) gives the same steps by hand.
 
 Units written before this check keep running as written until `install` is run again. `tools/service_health.py`
 reports any that point to a checkout owned by another account.
