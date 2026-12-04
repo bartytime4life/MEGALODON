@@ -49,7 +49,12 @@ OPERATIONS_HTML = r'''
   <header class="ops-heading"><h2 id="operations-title" tabindex="-1">Live network</h2><span id="ops-status" class="ops-status" role="status">Connecting to local telemetry</span></header>
   <section class="ops-guide" id="ops-guide" data-state="unavailable" aria-labelledby="ops-guide-title">
     <div class="ops-guide-copy"><p class="eyebrow">YOUR NEXT STEP</p><h3 id="ops-guide-title">Refresh current observations</h3><p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p><div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
-    <nav class="ops-guide-routes" aria-label="Inspect local evidence"><a href="#room-findings-title"><strong>Review findings <span aria-hidden="true">→</span></strong><span>Read the recorded facts.</span></a><a href="#ops-lens-title"><strong>Explore connections <span aria-hidden="true">→</span></strong><span>Inspect retained address activity.</span></a><a href="#room-reports-title"><strong>Open reports <span aria-hidden="true">→</span></strong><span>Read, save or print a local summary.</span></a></nav>
+    <nav class="ops-guide-routes" aria-label="Inspect local evidence">
+      <a href="#room-findings-title"><strong>Review findings <span aria-hidden="true">→</span></strong><span>Read the recorded facts.</span></a>
+      <a href="#ops-lens-title"><strong>Explore connections <span aria-hidden="true">→</span></strong><span>Inspect retained address activity.</span></a>
+      <a href="#room-packet-title"><strong>Inspect packets <span aria-hidden="true">→</span></strong><span>Search saved packet metadata.</span></a>
+      <a href="#room-reports-title"><strong>Open reports <span aria-hidden="true">→</span></strong><span>Read, save or print a local summary.</span></a>
+    </nav>
     <p class="ops-guide-note">AI is optional. You can inspect facts and coverage without a model. These links open views; they do not start tools.</p>
   </section>
   <div id="ops-capture-warning" class="ops-capture-warning" role="status" hidden><p>Packet capture needs permission. Complete the administrator prompt on this computer, then retry capture. Saved evidence remains available.</p><a href="#support-config-title">Configure capture access →</a></div>
