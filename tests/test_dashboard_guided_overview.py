@@ -45,9 +45,12 @@ def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
     for key in ('ops-guide', 'ops-guide-next', 'ops-guide-refresh'):
         assert [attrs['id'] for _, attrs in page.nodes[key][2] if attrs.get('role') == 'tabpanel'] == ['workspace-live']
     links = [attrs['href'] for attrs, parents in page.links if any(attrs.get('class') == 'ops-guide-routes' for _, attrs in parents)]
-    assert links == ['#room-findings-title', '#ops-lens-title', '#room-reports-title']
+    assert links == ['#room-findings-title', '#ops-lens-title', '#room-packet-title', '#room-reports-title']
     assert all(target[1:] in page.nodes for target in links)
     assert page.nodes['ops-lens-title'][1]['tabindex'] == '-1'
+    _, attrs, parents = page.nodes['room-packet-title']
+    assert attrs['tabindex'] == '-1'
+    assert any(tag == 'details' and parent.get('id') == 'operations-history' for tag, parent in parents)
     assert 'Sensor observations' in INDEX_HTML
     assert 'AI is optional.' in INDEX_HTML
     assert 'aria-live' not in page.nodes['ops-guide'][1], 'routine guidance polling must not announce repeatedly'
@@ -106,7 +109,8 @@ for (const id of workspaceIds) {
 const scrollport = mock('workspace-content');
 const details = mock('timeline-layout', byId('workspace-live'), 'DETAILS');
 mock('ops-pulse-title', byId('workspace-live')).parentElement = details;
-mock('operations-history', byId('workspace-live'), 'DETAILS');
+const history = mock('operations-history', byId('workspace-live'), 'DETAILS');
+mock('room-packet-title', byId('workspace-live'), 'H3').parentElement = history;
 mock('ai-control-title', byId('workspace-analysis')).parentElement = mock('ai-control', byId('workspace-analysis'), 'DETAILS');
 function clickLink(hash) {
   const link = {getAttribute: () => hash, hasAttribute: () => false};
@@ -136,6 +140,14 @@ window.location.hash = '#workspace-traffic';
 events.hashchange();
 assert.equal(byId('operations-history').open, true);
 assert.equal(scrolled, 'operations-history');
+history.open = false;
+clickLink('#room-packet-title');
+assert.equal(history.open, true);
+assert.equal(focused, 'room-packet-title');
+window.location.hash = '#room-packet-title';
+events.hashchange();
+assert.equal(scrolled, 'room-packet-title');
+assert.equal(refreshed, 2, 'opening saved packets keeps the current workspace active');
 assert.equal(workspaceFromHash('#unknown'), null);
 assert.equal(workspaceFromHash('#setup-app-zeek'), 'setup');
 '''

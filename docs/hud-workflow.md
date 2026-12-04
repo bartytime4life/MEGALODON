@@ -14,9 +14,9 @@ shows **General AI analysis is paused** and links to model setup. Choosing and
 testing an installed model stay in Setup. Each card opens a view and starts
 nothing.
 
-Under **Live network**, **Your next step** reads the current snapshot;
-the fixed **Review findings**, **Explore connections** and **Open reports**
-links open their existing views. **Refresh observations** reads status and
+Under **Live network**, **Your next step** reads the current snapshot.
+Use **Review findings**, **Explore connections**, **Inspect packets** or
+**Open reports** to open a view. **Refresh observations** reads status and
 **Resume view** resumes display polling. Neither starts collection. The optional
 app tiles are inside **Supporting apps · optional tools and status details**,
 while Start and its result stay visible outside it.
@@ -33,7 +33,8 @@ with segment-qualified paging and explicit gaps. The original read interfaces
 remain compatible. The globe uses its own recent observed connections; unknown
 locations remain unmapped. Opening a view does not itself start a sensor.
 
-Open **Traffic → Packet inspector** to review saved packet metadata in the HUD.
+Choose **Inspect packets** under **Live network** to open the packet inspector
+in the HUD.
 Search by address, port, or record ID, then choose a protocol or a TCP shortcut.
 Select **Inspect** beside a row to see its endpoints, flags, reported bytes and
 ingestion status. Search and filters apply to the returned page in the selected

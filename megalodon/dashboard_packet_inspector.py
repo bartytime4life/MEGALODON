@@ -2,7 +2,7 @@
 
 PACKET_INSPECTOR_HTML = """
 <section class="packet-inspector" aria-labelledby="room-packet-title">
-  <h3 id="room-packet-title">Packet inspector</h3>
+  <h3 id="room-packet-title" tabindex="-1">Packet inspector</h3>
   <div id="room-packet-controls" class="packet-controls">
     <label>Search packets<input id="room-packet-search" type="search" maxlength="64"
       placeholder="IP address, port, or record ID" autocomplete="off" spellcheck="false" disabled></label>
