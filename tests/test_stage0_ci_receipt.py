@@ -124,11 +124,12 @@ class Stage0CIReceiptTests(unittest.TestCase):
         cls, name = receipt.SUPPORT_MATRIX_CASE
         case = ElementTree.SubElement(root.find('testsuite'), 'testcase', classname=cls, name=name)
         properties = ElementTree.SubElement(case, 'properties')
+        invocations = len(receipt.SUPPORT_ACTIONS) + len(receipt.SUPPORT_ADVERSARIAL_INPUTS)
         probe = {
             'scope': 'support_manager_action_entries', 'actions': list(receipt.SUPPORT_ACTIONS),
             'adversarial_inputs': list(receipt.SUPPORT_ADVERSARIAL_INPUTS),
             'denial_code': receipt.STAGE0_DENIAL, 'control_guarded_call_attempts': 1,
-            'entries': {entry: {mode: {'invocations': 50, 'denials': 50, 'guarded_call_attempts': 0}
+            'entries': {entry: {mode: {'invocations': invocations, 'denials': invocations, 'guarded_call_attempts': 0}
                                for mode in ('selected', 'unavailable', 'missing')}
                         for entry in ('start', '_work')},
         }
@@ -248,9 +249,9 @@ class Stage0CIReceiptTests(unittest.TestCase):
         value = self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)
         self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v4')
         self.assertEqual(value['support_action_matrix_probe'], probe)
-        self.assertEqual(len(probe['actions']), 45)
+        self.assertEqual(len(probe['actions']), 46)
         self.assertEqual(sum(row['denials'] for modes in probe['entries'].values()
-                             for row in modes.values()), 300)
+                             for row in modes.values()), 306)
         self.assertEqual(len(value['required_cases']), len(receipt.REQUIRED_CASES) + 1)
         self.assertIn('reader_fixture_probe', value)
         self.assertIn('support_route_probe', value)

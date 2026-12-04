@@ -48,6 +48,7 @@ def _atomic_write(path, value, mode):
 
 SCHEMA = 'megalodon-support-config-v1'
 COMMAND = '~/.local/share/megalodon/current/venv/bin/python -I -m megalodon.support_config'
+WIRESHARK_EXECUTABLE = Path('/usr/bin/wireshark')
 HARDENING_TTL = 60
 # A persistence review reads and hashes up to its item bound, so it refreshes less often.
 PERSISTENCE_TTL = 300
@@ -62,7 +63,7 @@ ACTION_FIELDS = {
     'security_audit':set(), 'security_baseline':set(), 'security_check':set(), 'security_refresh':set(),
     'persistence_baseline':set(),
     'capture_permissions': {'interface'}, 'capture_start': {'interface'}, 'capture_stop': set(),
-    'wireshark_open': {'interface'}, 'wireshark_stop': set(),
+    'wireshark_inspect': set(), 'wireshark_open': {'interface'}, 'wireshark_stop': set(),
     'nmap_configure': {'nmap_target'}, 'clamav_configure': {'scan_folder'},
     'clamav_self_check': set(), 'signature_update': set(), 'osquery_configure': set(), 'qwen_check': set(),
     'zeek_check': set(), 'suricata_check': set(),
@@ -170,6 +171,11 @@ def local_qwen_models():
             time.sleep(.5)
         finally:
             connection.close()
+
+
+def _wireshark_installed():
+    """Check the exact executable used by the managed desktop action."""
+    return WIRESHARK_EXECUTABLE.is_file() and os.access(WIRESHARK_EXECUTABLE, os.X_OK)
 
 
 def validate_action(value):
@@ -486,6 +492,7 @@ class SupportConfiguration:
             value = dict(schema=SCHEMA, interfaces=interfaces(), settings=dict(self._settings),
                          tool_directories=tool_directories, tool_directories_status=tool_directories_status,
                          job=dict(self._job), capture=self.capture.snapshot(), background=self.background.snapshot(),
+                         wireshark_installed=_wireshark_installed(),
                          geography_enabled=self._geography_enabled, model=self.model_telemetry.snapshot(),
                          model_library=self.model_library.snapshot(), startup=self.startup_policy.snapshot(),
                          desktop_notifications=self.notifications.snapshot(),
@@ -575,15 +582,25 @@ class SupportConfiguration:
         return raw
 
     def _gui(self, action, interface=None):
+        execution_boundary.require_effects_allowed()
         unit = 'megalodon-wireshark-capture.service'
         if action == 'stop':
             self._execute(['systemctl','--user','stop',unit])
             return 'Managed Wireshark window stopped; manually opened windows are unchanged.'
+        if action not in {'open', 'inspect'}:
+            raise ValueError('Choose a supported Wireshark action.')
+        if action == 'inspect' and not _wireshark_installed():
+            raise ValueError('Install the Wireshark desktop package, then try again.')
+        execution_boundary.require_effects_allowed()
         _, code = self.run(['systemctl','--user','is-active','--quiet',unit], 8192, 5)
         if code == 0:
-            raise ValueError('The managed Wireshark window is already open. Stop it before selecting another interface.')
-        self._paths()
-        directory = self.home / '.config/wireshark/profiles/MEGALODON'
+            raise ValueError('A managed Wireshark window is already open. Use it or close it before opening another.')
+        execution_boundary.require_effects_allowed()
+        if action == 'open':
+            interface = valid_interface(interface)
+            self._paths()
+        config_directory = self.home / '.config/wireshark'
+        directory = config_directory / 'profiles/MEGALODON'
         _owned_directory(directory, private=True)
         from . import wireshark_profile
         managed = wireshark_profile.files()
@@ -608,9 +625,16 @@ class SupportConfiguration:
                     continue
                 if sha256(previous).hexdigest() == wireshark_profile.LEGACY_COLORFILTERS_SHA256:
                     _atomic_write(path, content, 0o600)
-        self._execute(['systemd-run','--user','--collect','--unit='+unit,'--property=Type=exec','--',
-                       '/usr/bin/wireshark','-C','MEGALODON','-i',interface,'-k','-n','-p','-s','256',
-                       '-a','duration:900','-c','50000'])
+        command = ['systemd-run', '--user', '--collect', '--unit='+unit, '--property=Type=exec', '--',
+                   str(WIRESHARK_EXECUTABLE), '-P', f'persconf:{config_directory}', '-C', 'MEGALODON', '-n']
+        if action == 'open':
+            command += ['-i', interface, '-k', '-p', '-s', '256', '-a', 'duration:900', '-c', '50000']
+        else:
+            command += ['-o', 'gui.update.enabled:FALSE']
+        execution_boundary.require_effects_allowed()
+        self._execute(command)
+        if action == 'inspect':
+            return 'Wireshark launch requested with MEGALODON filters. In Wireshark, choose File → Open to review a saved capture.'
         return 'Live Wireshark launch requested for the selected interface (15 minutes / 50,000 packets). Its own capture buffer is separate from HUD metadata.'
 
     def _work(self, request):
@@ -721,6 +745,8 @@ class SupportConfiguration:
             elif action == 'capture_stop':
                 self.capture.stop()
                 message = 'HUD capture stopped; stored metadata remains available.'
+            elif action == 'wireshark_inspect':
+                message = self._gui('inspect')
             elif action == 'wireshark_open':
                 message = self._gui('open', request['interface'])
             elif action == 'wireshark_stop':

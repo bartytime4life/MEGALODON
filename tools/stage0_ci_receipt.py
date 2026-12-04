@@ -144,7 +144,8 @@ SUPPORT_ACTIONS = tuple(sorted((
     'security_audit', 'security_baseline', 'security_check', 'security_refresh', 'signature_update',
     'startup_check', 'startup_disable', 'startup_enable', 'startup_services', 'suricata_check',
     'suricata_configure', 'suricata_rules_activate', 'suricata_rules_check', 'suricata_rules_rollback',
-    'suricata_rules_stage', 'tool_directory_set', 'wireshark_open', 'wireshark_stop', 'zeek_check',
+    'suricata_rules_stage', 'tool_directory_set', 'wireshark_inspect', 'wireshark_open',
+    'wireshark_stop', 'zeek_check',
 )))
 SUPPORT_ADVERSARIAL_INPUTS = ('null', 'uppercase', 'percent_encoded', 'unknown', 'trailing_newline')
 SUPPORT_MATRIX_ENTRIES = ('start', '_work')

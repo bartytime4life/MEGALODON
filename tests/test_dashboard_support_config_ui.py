@@ -53,6 +53,10 @@ def test_support_config_composition():
     assert 'id="support-config-capture-stop"' in INDEX_HTML
     assert 'id="support-config-tool-directory"' in INDEX_HTML
     assert '>Close managed Wireshark</button>' in INDEX_HTML
+    assert INDEX_HTML.count('id="support-config-wireshark-inspect"') == 1
+    assert INDEX_HTML.index('id="support-config-wireshark-inspect"') < INDEX_HTML.index('id="support-config-wireshark-open"')
+    assert 'href="#room-traffic-title">View traffic charts</a>' in INDEX_HTML
+    assert 'href="#support-capture-title">Set up traffic or open Wireshark</a>' in INDEX_HTML
     assert 'Save any capture you want to keep before closing.' in INDEX_HTML
     assert 'Configure local tools' in INDEX_HTML
     assert 'No capture starts here.' not in INDEX_HTML

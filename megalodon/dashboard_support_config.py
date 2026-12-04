@@ -16,16 +16,32 @@ SUPPORT_CONFIG_HTML = r'''
   <div class="support-config-feedback"><p id="support-config-status" role="status" aria-live="polite" aria-atomic="true">Checking available tools and capture settings…</p><button type="button" id="support-config-retry" hidden>Check again</button></div>
   <!-- STARTUP -->
   <section class="support-capture" aria-labelledby="support-capture-title">
-    <div class="support-config-section-head"><h5 id="support-capture-title" tabindex="-1">Network capture</h5><span id="support-capture-state" class="support-config-badge">Not checked</span></div>
-    <div class="support-capture-steps">
-      <div><label for="support-config-interface"><span class="support-step">1</span> Select your network interface</label><select id="support-config-interface" disabled><option value="">Checking interfaces…</option></select><p id="support-config-interface-note" class="support-config-note">Your active default interface is suggested when available.</p></div>
-      <div><h6><span class="support-step">2</span> Allow capture for this user</h6><button type="button" id="support-config-permissions" disabled>Configure capture access</button><p class="support-config-note">An operating-system prompt grants packet-capture access to your user. Wireshark stays a normal-user app.</p></div>
-    </div>
+    <div class="support-config-section-head"><h5 id="support-capture-title" tabindex="-1">Traffic and Wireshark</h5></div>
     <div class="support-capture-destinations">
-      <section aria-labelledby="support-hud-capture-title"><h6 id="support-hud-capture-title"><span class="support-step">3</span> Send traffic to HUD charts</h6><p>Collect packet metadata for the HUD traffic charts.</p><div class="support-config-actions"><button type="button" id="support-config-capture-start" class="support-config-primary" disabled>Start HUD traffic</button><button type="button" id="support-config-capture-stop" disabled>Stop HUD capture</button></div><p class="support-config-note">Stops after 15 minutes or 50,000 packets. No raw packet files are retained by the HUD.</p></section>
-      <details class="support-desktop-options"><summary id="support-wireshark-title">Optional desktop inspection</summary><h6>Inspect in live Wireshark</h6><p>Open the selected interface in a managed Wireshark window.</p><div class="support-config-actions"><button type="button" id="support-config-wireshark-open" disabled>Open live Wireshark</button><button type="button" id="support-config-wireshark-stop" disabled>Close managed Wireshark</button></div><p class="support-config-note">Separate from HUD collection. Its capture stops after 15 minutes or 50,000 packets. Wireshark holds its own buffer; you choose whether to save it. Save any capture you want to keep before closing. This closes only the window opened here.</p><p id="support-wireshark-result" class="support-config-note">No saved Wireshark action result. Current window state is not monitored here.</p></details>
+      <section aria-labelledby="support-hud-capture-title">
+        <div class="support-config-section-head"><h6 id="support-hud-capture-title">Monitor traffic in MEGALODON</h6><span id="support-capture-state" class="support-config-badge">Checking status</span></div>
+        <p>Feed traffic charts and detections with packet metadata from your selected interface.</p>
+        <div class="support-capture-steps">
+          <div><label for="support-config-interface">Network interface</label><select id="support-config-interface" disabled><option value="">Checking interfaces…</option></select><p id="support-config-interface-note" class="support-config-note">Your active default interface is suggested when available.</p></div>
+          <details class="support-desktop-options" id="support-capture-access"><summary>Capture permissions</summary><p class="support-config-note">Set this up once if MEGALODON reports a permission error. Your operating system may ask for approval.</p><button type="button" id="support-config-permissions" disabled>Configure capture access</button></details>
+        </div>
+        <div class="support-config-actions"><button type="button" id="support-config-capture-start" class="support-config-primary" disabled>Start HUD traffic</button><button type="button" id="support-config-capture-stop" disabled>Stop HUD capture</button></div>
+        <p class="support-config-note">Each session ends after 15 minutes or 50,000 packets. The HUD keeps metadata. <a href="#room-traffic-title">View traffic charts</a></p>
+        <div class="support-capture-reading">
+          <p id="support-capture-message">Checking capture status…</p>
+          <dl><div><dt>Received packets</dt><dd id="support-capture-received">—</dd></div><div><dt>Accepted records</dt><dd id="support-capture-accepted">—</dd></div><div><dt>Skipped packets</dt><dd id="support-capture-skipped">—</dd></div><div id="support-capture-drop-count" hidden><dt>Reported drops</dt><dd id="support-capture-dropped">—</dd></div></dl>
+          <p id="support-capture-time" class="support-config-note">Capture time unavailable.</p>
+        </div>
+      </section>
+      <section aria-labelledby="support-wireshark-title">
+        <h6 id="support-wireshark-title">Review a capture in Wireshark</h6>
+        <p>Open a saved file on this PC to inspect individual packets. MEGALODON’s profile adds colors and shortcuts for connection attempts, DNS, TLS and local network traffic.</p>
+        <div class="support-config-actions"><button type="button" id="support-config-wireshark-inspect" disabled aria-describedby="support-wireshark-status">Open Wireshark for saved captures</button><button type="button" id="support-config-wireshark-stop" disabled>Close managed Wireshark</button></div>
+        <p id="support-wireshark-status" class="support-config-note">Checking for Wireshark Desktop…</p>
+        <p id="support-wireshark-result" class="support-config-note" role="status" hidden></p>
+        <details class="support-desktop-options"><summary>Capture live in Wireshark</summary><p class="support-config-note">Use the interface selected for MEGALODON. Wireshark holds a separate packet buffer for up to 15 minutes or 50,000 packets. Save any capture you want to keep before closing.</p><button type="button" id="support-config-wireshark-open" disabled>Open live Wireshark</button></details>
+      </section>
     </div>
-    <div class="support-capture-reading"><p id="support-capture-message">No capture status loaded.</p><dl><div><dt>Received packets</dt><dd id="support-capture-received">—</dd></div><div><dt>Accepted records</dt><dd id="support-capture-accepted">—</dd></div><div><dt>Skipped packets</dt><dd id="support-capture-skipped">—</dd></div></dl><p id="support-capture-time" class="support-config-note">Capture time unavailable.</p></div>
   </section>
   <section id="support-network-defense" class="support-capture" aria-labelledby="support-network-defense-title">
     <h5 id="support-network-defense-title">Network detection and alerts</h5>
@@ -117,9 +133,12 @@ SUPPORT_CONFIG_CSS = STARTUP_CSS + MODEL_LIBRARY_CSS + HOST_FINDINGS_CSS + RECOV
 .support-config :is(select,input,button):focus-visible { outline:3px solid #e9bc6b; outline-offset:3px; }
 .support-config select:disabled,.support-config input:disabled { opacity:.6; } .support-config label { display:block; margin:.75rem 0 .35rem; font-size:1rem; font-weight:600; line-height:1.6; }
 .support-capture { border:1px solid #3e6877; padding:1.1rem; background:#0d202c; border-radius:4px; }
-.support-capture-steps,.support-capture-destinations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.4rem; margin-top:1.2rem; }
-.support-capture-destinations { grid-template-columns:1fr; padding-top:1.2rem; border-top:1px solid #355464; }
-.support-desktop-options { border-top:1px solid #355464; } .support-desktop-options > summary { color:#bfd3df; }
+.support-capture-steps { display:grid; gap:.6rem; margin:.9rem 0; }
+.support-capture-destinations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:1rem; margin-top:.75rem; }
+.support-capture-destinations > section { min-width:0; padding:1rem; border:1px solid #355464; border-radius:8px; background:#0a202c; }
+.support-capture-destinations a { color:#a6f4df; text-underline-offset:.2em; }
+.support-desktop-options { border-top:1px solid #355464; padding-top:.45rem; }
+.support-desktop-options > summary { color:#d7e9ef; min-height:44px; align-content:center; cursor:pointer; }
 .support-step { display:inline-grid; place-items:center; width:1.6rem; height:1.6rem; font-size:.875rem; margin-right:.4rem; color:#b8f8ed; background:#234a54; border-radius:3px; }
 .support-config .support-config-note { font-size:.875rem; line-height:1.6; color:#b7ccd8; }
 .support-config-actions { display:flex; flex-wrap:wrap; gap:.65rem; margin:.8rem 0; }
@@ -132,7 +151,8 @@ SUPPORT_CONFIG_CSS = STARTUP_CSS + MODEL_LIBRARY_CSS + HOST_FINDINGS_CSS + RECOV
 .support-tool-settings input,.support-tool-settings select { margin-bottom:.8rem; } .support-config-locations input { max-width:40rem; margin-bottom:.8rem; } .support-tool-settings .support-config-actions { margin:0; }
 .support-config-results li { grid-template-columns:minmax(8rem,1fr) minmax(6rem,.7fr) minmax(0,2fr); } .support-config-results time { display:block; color:#aac1d0; font-size:.875rem; }
 @media(max-width:900px) { .support-tool-settings { grid-template-columns:1fr; gap:1.2rem; } .support-tool-settings section+section { border-top:1px solid #355464; padding-top:1.2rem; } }
-@media(max-width:640px) { .support-capture-steps,.support-capture-destinations { grid-template-columns:1fr; gap:1rem; } .support-capture { padding:.9rem; } .support-config-actions button { flex:1 1 12rem; } .support-config select,.support-config input { max-width:none; } .support-config-results li { grid-template-columns:minmax(0,1fr) auto; } }
+@media(max-width:760px) { .support-capture-destinations { grid-template-columns:1fr; } }
+@media(max-width:640px) { .support-capture { padding:.9rem; } .support-config-actions button { flex:1 1 12rem; } .support-config select,.support-config input { max-width:none; } .support-config-results li { grid-template-columns:minmax(0,1fr) auto; } }
 '''
 
 SUPPORT_CONFIG_JS = REFRESH_JS + HOST_FINDINGS_JS + RECOVERY_READINESS_JS + HARDENING_JS + PERSISTENCE_JS + GATEWAY_JS + PROCESS_NETWORK_JS + HOST_TRIPWIRES_JS + r'''
@@ -164,11 +184,11 @@ renderHostTripwires = stableReview(renderHostTripwires);
     'model-library-download':'model_stage_download','model-library-check':'model_library_check','model-library-cancel':'model_stage_cancel',
     'model-library-reuse':'model_library_reuse',
     'support-config-permissions':'capture_permissions','support-config-capture-start':'capture_start','support-config-capture-stop':'capture_stop',
-    'support-config-wireshark-open':'wireshark_open','support-config-wireshark-stop':'wireshark_stop','support-config-nmap-save':'nmap_configure',
+    'support-config-wireshark-inspect':'wireshark_inspect','support-config-wireshark-open':'wireshark_open','support-config-wireshark-stop':'wireshark_stop','support-config-nmap-save':'nmap_configure',
     'support-config-clamav-save':'clamav_configure','support-config-signatures':'signature_update','support-config-osquery':'osquery_configure',
     'support-config-tool-directory-save':'tool_directory_set','support-config-qwen-setup':'qwen_configure','support-config-suricata-setup':'suricata_configure','support-config-qwen':'qwen_check','support-config-zeek':'zeek_check','support-config-suricata':'suricata_check',
     'live-background-start':'background_start','live-background-stop':'background_stop','live-geography-refresh':'geography_refresh','live-geography-disable':'geography_disable'};
-  const actionNames={security_audit:'Auditing host configuration',security_baseline:'Recording initial file baseline',security_check:'Checking file changes',security_refresh:'Refreshing threat references',persistence_baseline:'Recording initial persistence baseline',tool_directory_set:'Saving tool directory',model_policy:'Saving model loading preference',model_load:'Loading the saved model',model_select:'Selecting and verifying local model',model_refresh:'Refreshing installed models',capture_permissions:'Configuring capture access',capture_start:'Starting HUD traffic',capture_stop:'Stopping HUD capture',wireshark_open:'Opening live Wireshark',wireshark_stop:'Closing managed Wireshark',nmap_configure:'Saving and collecting inventory',clamav_configure:'Saving and scanning folder',signature_update:'Updating virus signatures',osquery_configure:'Enabling package inventory',qwen_configure:'Configuring Ollama access',suricata_configure:'Configuring background Suricata',qwen_check:'Verifying selected model',zeek_check:'Preparing Zeek sampler',suricata_check:'Checking Suricata configuration',background_start:'Enabling background monitoring',background_stop:'Stopping background monitoring',geography_refresh:'Updating location data',geography_disable:'Disabling automatic location updates'};
+  const actionNames={security_audit:'Auditing host configuration',security_baseline:'Recording initial file baseline',security_check:'Checking file changes',security_refresh:'Refreshing threat references',persistence_baseline:'Recording initial persistence baseline',tool_directory_set:'Saving tool directory',model_policy:'Saving model loading preference',model_load:'Loading the saved model',model_select:'Selecting and verifying local model',model_refresh:'Refreshing installed models',capture_permissions:'Configuring capture access',capture_start:'Starting HUD traffic',capture_stop:'Stopping HUD capture',wireshark_inspect:'Opening Wireshark for saved captures',wireshark_open:'Opening live Wireshark',wireshark_stop:'Closing managed Wireshark',nmap_configure:'Saving and collecting inventory',clamav_configure:'Saving and scanning folder',signature_update:'Updating virus signatures',osquery_configure:'Enabling package inventory',qwen_configure:'Configuring Ollama access',suricata_configure:'Configuring background Suricata',qwen_check:'Verifying selected model',zeek_check:'Preparing Zeek sampler',suricata_check:'Checking Suricata configuration',background_start:'Enabling background monitoring',background_stop:'Stopping background monitoring',geography_refresh:'Updating location data',geography_disable:'Disabling automatic location updates'};
   // Sensors owns the scanner self-check; its job can still appear in this shared status.
   Object.assign(actionNames,{model_stage_download:'Downloading and staging model',model_library_check:'Checking staged files',model_stage_cancel:'Cancelling model staging',model_library_reuse:'Checking existing local model files'});
   Object.assign(actionNames,{model_test:'Testing the saved local model',model_test_cancel:'Cancelling the local model test'});
@@ -198,6 +218,8 @@ renderHostTripwires = stableReview(renderHostTripwires);
       || !text(v.job.message) || !stamp(v.job.started_at) || !stamp(v.job.finished_at)
       || !object(v.capture) || !['idle','starting','running','stopped','failed'].includes(v.capture.state) || !['received','accepted','skipped'].every(k=>count(v.capture[k]))
       || !(v.capture.failure_reason===undefined || v.capture.failure_reason===null || (v.capture.state==='failed' && v.capture.failure_reason==='permission_required'))
+      || (v.capture.dropped!==undefined&&v.capture.dropped!==null&&!count(v.capture.dropped))
+      || (v.wireshark_installed!==undefined&&typeof v.wireshark_installed!=='boolean')
       || !stamp(v.capture.started_at) || !stamp(v.capture.finished_at) || !text(v.capture.message) || !(v.capture.interface===undefined || text(v.capture.interface,64))
       || !Array.isArray(v.tools) || v.tools.length>16 || !v.tools.every(t=>object(t)&&text(t.id,64)&&text(t.name,80)&&text(t.state,40)&&text(t.message)&& (t.checked_at===undefined||stamp(t.checked_at)))
       || (v.background!==undefined&&(!object(v.background)||typeof v.background.enabled!=='boolean'||!['stopped','starting','running','waiting','failed'].includes(v.background.state)||!text(v.background.message)||!count(v.background.session_count)))
@@ -267,6 +289,8 @@ renderHostTripwires = stableReview(renderHostTripwires);
     for(const [id,action] of Object.entries(actions)){
       if(!el(id))continue;el(id).disabled=blocked || (working() && !['capture_stop','background_stop','model_cancel','model_test_cancel'].includes(action)) || (interfaceActions.includes(action)&&!el('support-config-interface').value)
         || (action==='capture_start'&&!!capturing()) || (action==='capture_stop'&&!capturing())
+        || (action==='wireshark_inspect'&&state.payload?.wireshark_installed!==true)
+        || (action==='wireshark_open'&&state.payload?.wireshark_installed===false)
         || (action==='desktop_notifications'&&(!state.payload?.desktop_notifications||['closed','unavailable'].includes(state.payload.desktop_notifications.state)))
         || (action.startsWith('suricata_rules_')&&!state.payload?.suricata_rules)
         || (action==='suricata_rules_activate'&&(state.payload?.suricata_rules?.state!=='staged'||state.payload.suricata_rules.native_test_passed!==true||!state.payload.suricata_rules.generation))
@@ -368,14 +392,27 @@ renderHostTripwires = stableReview(renderHostTripwires);
     if(el('live-background-start'))el('live-background-start').textContent=v.background?.state==='failed'?'Retry monitoring':'Enable background monitoring';
     if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent=v.geography_enabled?'Automatic location updates enabled':'Automatic location updates off';
     if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface · '+(v.settings.interface||'not selected');
-    el('support-config-interface-note').textContent=chosen ? `${chosen.name}${chosen.up?' is up.':' is down; capture may fail.'} Used by HUD capture, background sensors and optional desktop inspection.` : 'Choose an available interface before configuring or starting capture.';
+    el('support-config-interface-note').textContent=chosen ? `${chosen.name}${chosen.up?' is up.':' is down; capture may fail.'} Used for live traffic and background sensors.` : 'Choose an interface to monitor live traffic.';
     const names={idle:'Not capturing',starting:'Starting',running:'HUD capture running',stopped:'Capture stopped',failed:'Capture failed'};
     el('support-capture-state').textContent=v.capture.failure_reason==='permission_required'?'Capture permission required':names[v.capture.state];el('support-capture-state').dataset.state=v.capture.state;
     el('support-capture-message').textContent=v.capture.message+(v.capture.state==='running'&&v.capture.accepted===0?' Awaiting usable metadata; no records have reached the HUD yet.':'');
     for(const field of ['received','accepted','skipped'])el('support-capture-'+field).textContent=String(v.capture[field]);
     el('support-capture-time').textContent=`TShark / dumpcap metadata${v.capture.interface?' · '+v.capture.interface:''}${v.capture.started_at?' · Started '+time(v.capture.started_at):''}${v.capture.finished_at?' · Finished '+time(v.capture.finished_at):''}`;
+    const dropCount=v.capture.dropped;
+    el('support-capture-drop-count').hidden=!Number.isSafeInteger(dropCount);
+    el('support-capture-dropped').textContent=String(dropCount??'—');
+    const permissions=el('support-capture-access');
+    if(v.capture.failure_reason==='permission_required'&&!permissions.dataset.prompted){
+      permissions.open=true;permissions.dataset.prompted='true';
+    }else if(v.capture.failure_reason!=='permission_required')delete permissions.dataset.prompted;
+    const desktopStatus=v.wireshark_installed===true?'Wireshark Desktop detected. In its window, choose File → Open.':
+      v.wireshark_installed===false?'Install the Wireshark desktop package to open captures here. TShark can still feed MEGALODON.':'Wireshark Desktop availability is unknown.';
+    el('support-wireshark-status').textContent=desktopStatus;
     const wireshark=v.tools.find(tool=>tool.id==='wireshark');
-    el('support-wireshark-result').textContent=wireshark ? `Last Wireshark action result · ${wireshark.checked_at?time(wireshark.checked_at):'Time unavailable'}. ${wireshark.message} Current window state is not monitored here.` : 'No saved Wireshark action result. Current window state is not monitored here.';
+    const result=el('support-wireshark-result');
+    result.hidden=!wireshark;
+    const resultText=wireshark?`Last desktop action · ${time(wireshark.checked_at)}. ${wireshark.message}`:'';
+    if(result.textContent!==resultText)result.textContent=resultText;
     const rows=v.tools.map(tool=>{const row=document.createElement('li'),name=document.createElement('strong'),status=document.createElement('span'),details=document.createElement('span'),when=document.createElement('time');
       name.textContent=tool.name;status.textContent=tool.state.replace(/_/g,' ');details.textContent=tool.message;when.textContent=tool.checked_at ? 'Checked '+time(tool.checked_at) : 'Check time unavailable';if(tool.checked_at)when.setAttribute('datetime',tool.checked_at);details.append(when);row.append(name,status,details);return row;});
     if(!rows.length){const empty=document.createElement('li');empty.textContent='No tool checks returned yet.';rows.push(empty);}el('support-config-tools').replaceChildren(...rows);
@@ -418,7 +455,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     el('support-model-status').textContent='Unable to read Local AI status. Use Retry model status to check again.';
     el('support-model-metrics').textContent='';el('support-model-adopt').hidden=true;
   }
-  function fail(error){modelUnavailable();renderRecoveryReadiness(el('recovery-readiness'),null);renderHostFindings(el('host-findings'),null);renderHardening(el('hardening-review'),null);renderPersistence(el('persistence-review'),null);renderGateway(el('gateway-review'),null);renderProcessNetwork(el('process-network-review'),null);renderHostTripwires(el('host-tripwires-review'),null);el('host-security-status').textContent='Host security status unavailable.';el('host-security-results').replaceChildren();state.valid=false;state.token=null;if(!state.payload){if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface unavailable';if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent='Location-update setting unavailable';}el('support-capture-state').textContent='Status unavailable';el('support-capture-state').dataset.state='failed';const prefix=error.status===400?'The settings were rejected. Check the target, folder and interface.':error.status===403?'The action could not pass its local permission or session check.':'Unable to confirm configuration status.';feedback(document.hidden?'Status updates paused while this tab is hidden. The last request failed; check again when you return.':prefix+' Check again before retrying.',document.hidden?'stale':'failed');el('support-config-retry').hidden=false;if(state.liveAction&&el('live-action-retry'))el('live-action-retry').hidden=false;if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('megalodon-support-state',{detail:{status:'unavailable'}}));}
+  function fail(error){modelUnavailable();renderRecoveryReadiness(el('recovery-readiness'),null);renderHostFindings(el('host-findings'),null);renderHardening(el('hardening-review'),null);renderPersistence(el('persistence-review'),null);renderGateway(el('gateway-review'),null);renderProcessNetwork(el('process-network-review'),null);renderHostTripwires(el('host-tripwires-review'),null);el('host-security-status').textContent='Host security status unavailable.';el('host-security-results').replaceChildren();state.valid=false;state.token=null;if(!state.payload){if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface unavailable';if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent='Location-update setting unavailable';}el('support-capture-state').textContent='Status unavailable';el('support-capture-state').dataset.state='failed';el('support-capture-drop-count').hidden=true;el('support-wireshark-status').textContent='Wireshark Desktop status unavailable.';el('support-wireshark-result').hidden=true;const prefix=error.status===400?'The settings were rejected. Check the target, folder and interface.':error.status===403?'The action could not pass its local permission or session check.':'Unable to confirm configuration status.';feedback(document.hidden?'Status updates paused while this tab is hidden. The last request failed; check again when you return.':prefix+' Check again before retrying.',document.hidden?'stale':'failed');el('support-config-retry').hidden=false;if(state.liveAction&&el('live-action-retry'))el('live-action-retry').hidden=false;if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('megalodon-support-state',{detail:{status:'unavailable'}}));}
   async function read(force=false){if(state.pending||!workspaceVisible()||(!force&&!viewVisible()))return;cancel();let finished;state.readDone=new Promise(resolve=>{finished=resolve;});state.pending=true;if(!state.hydrated)feedback('Checking available tools and capture settings…','checking');controls();try{accept(await request());}catch(error){fail(error);}finally{state.pending=false;state.readDone=null;controls();schedule();finished();}}
   function payloadFor(action){
     const value={action};
@@ -494,7 +531,7 @@ def local_support_help(html: str) -> str:
     """Compose local operational help from the compatibility reference."""
     return html.replace(
         "Saved metadata in the shared time range. No capture starts here.",
-        'Saved metadata in the shared time range. Start live collection with Configure apps in the <a href="#support-apps-title">HUD support controls</a>.',
+        'Saved metadata for the selected time range. <a href="#support-capture-title">Set up traffic or open Wireshark</a>.',
     ).replace(
         "Installing software, starting or stopping the HUD, selecting a new data source, and importing metadata happen outside this page. Downloads open the official publisher instructions.",
         'Install software and reopen or stop the HUD using your desktop or terminal. Use <a href="#support-apps-title">Configure apps in the HUD</a> to choose a capture interface, prepare capture access, and start local traffic collection. Other saved-file imports use their adapter commands. Downloads open the official publisher instructions.',
