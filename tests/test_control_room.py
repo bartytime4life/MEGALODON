@@ -36,8 +36,8 @@ def test_packet_inspector_filters_and_selects_only_returned_metadata():
     if not node:
         pytest.skip('Node is unavailable')
     source = Path(__file__).with_name('packet_inspector_browser.cjs')
-    fields = ROOM_JS.split('const roomEventFields = ', 1)[1].split(';', 1)[0]
-    result = subprocess.run([node, str(source)], input='const roomEventFields = '+fields+';\n'+PACKET_INSPECTOR_JS,
+    validators = ROOM_JS[ROOM_JS.index('const roomEventFields'):ROOM_JS.index('function validateTraffic')]
+    result = subprocess.run([node, str(source)], input=validators+PACKET_INSPECTOR_JS,
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 

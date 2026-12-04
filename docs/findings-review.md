@@ -30,6 +30,9 @@ within the finding's own source segment, including when the packet is older
 than the Traffic view's recent window. If only a compacted finding remains,
 the summary stays available and the panel reports that packet detail is
 unavailable. Sensor and pattern observations retain their own source evidence.
+For a retained managed TShark capture, the panel shows the recorded interface,
+dumpcap's session totals when available, and the number of skipped metadata
+rows. Session totals cover the recording across segment rotation.
 
 In the packet details, choose **Show conversation** to see the nearest matching
 packets in both directions, up to 15 seconds on either side of the linked

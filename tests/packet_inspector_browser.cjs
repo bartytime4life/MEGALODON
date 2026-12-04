@@ -20,8 +20,10 @@ function byId(id) {
 function roomEndpoint(address, port) {
   return port === null ? address : `${address.includes(':') ? '['+address+']' : address}:${port}`;
 }
-const context = vm.createContext({textNode,byId,document,roomEndpoint});
-vm.runInContext(fs.readFileSync(0,'utf8'),context);
+const referenceExactKeys = (value, keys) => value!==null && typeof value==='object' && !Array.isArray(value)
+  && Object.keys(value).length===keys.length && keys.every(key=>Object.hasOwn(value,key));
+const context = vm.createContext({textNode,byId,document,roomEndpoint,referenceExactKeys});
+vm.runInContext(fs.readFileSync(0,'utf8').replace('__RULE_CATALOG__','{"rules":[]}'),context);
 
 const packet = (id, fields) => ({
   id, observed_at:'2026-12-04T10:00:00Z', src_ip:'192.0.2.1', dst_ip:'198.51.100.1',
@@ -36,7 +38,7 @@ context.rows = [
   packet('4',{observed_at:'2026-12-04T09:59:00Z', protocol:'UDP', tcp_flags:[], dst_port:5353}),
   packet('5',{observed_at:'2026-12-04T09:58:00Z', tcp_flags:['RST']}),
 ];
-const render = (expression='rows', stale=false) => vm.runInContext(`renderRoomActivity(${expression},${stale})`,context);
+const render = (expression='rows', stale=false, capture='null') => vm.runInContext(`renderRoomActivity(${expression},${stale},false,${capture})`,context);
 const table = () => byId('room-activity-table').children[0];
 const inspectButtons = () => table().children[1].children.map(row => row.children.at(-1).children[0]);
 const labels = () => inspectButtons().map(button => button.textContent);
@@ -100,6 +102,27 @@ assert(details().includes('7 · completed'));
 render('rows.map(row=> row.id === "1" ? {...row,run_id:"8"} : row)');
 assert.equal(byId('room-packet-details').hidden,true,'a reused record ID cannot silently change the selection');
 assert.equal(byId('room-packet-fields').children.length,0);
+
+context.capture = {producer:'tshark',segment:'a'.repeat(32),run_id:'7',interface:'eth0',
+  interface_received:null,dropped:null,skipped:null};
+assert.equal(vm.runInContext('validRoomCapture(capture)',context),true);
+assert.equal(vm.runInContext('validRoomCapture({...capture,dropped:2})',context),false);
+render('rows',false,'{...capture}');
+inspectButtons()[0].handlers.click();
+assert(details().includes('TShark · managed HUD capture'));
+assert(details().includes('eth0'));
+assert(details().includes('Unknown'));
+const kept = table();
+Object.assign(context.capture,{interface_received:500,dropped:0,skipped:1});
+render('rows',false,'{...capture}');
+assert.equal(table(),kept);
+assert(details().includes('0 dropped · 500 received'));
+assert(details().includes('Unknown · full capture coverage unverified'));
+render('rows',false,'{...capture, segment:"b".repeat(32), run_id:"8"}');
+assert.equal(byId('room-packet-details').hidden,true);
+inspectButtons()[0].handlers.click();
+assert(details().includes('JSONL · declared source'));
+assert(!details().includes('TShark · managed HUD capture'));
 inspectButtons()[0].handlers.click();
 vm.runInContext('showRetainedPacketReferences()',context);
 assert.equal(byId('room-packet-controls').hidden,true);

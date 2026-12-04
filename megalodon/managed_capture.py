@@ -45,10 +45,10 @@ def _permission_denied(raw):
 
 # dumpcap's closing summary, printed even with -q: packets the interface
 # received, then the total it, libpcap or the driver dropped.
-_DROP_SUMMARY = re.compile(rb"Packets received/dropped on interface '[^'\r\n]{1,64}': ([0-9]{1,12})/([0-9]{1,12}) ")
+_DROP_SUMMARY = re.compile(rb"Packets received/dropped on interface '([^'\r\n]{1,64})': ([0-9]{1,12})/([0-9]{1,12}) ")
 
 
-def drop_summary(raw):
+def drop_summary(raw, *, interface=None):
     """(received, dropped) from dumpcap's closing line, or None when it printed none.
 
     Only the two counters are read; the rest of the helper's output stays unpublished.
@@ -56,7 +56,10 @@ def drop_summary(raw):
     found = _DROP_SUMMARY.findall(bytes(raw))
     if len(found) != 1:
         return None
-    return int(found[0][0]), int(found[0][1])
+    name, received, dropped = found[0]
+    if interface is not None and name != interface.encode('ascii'):
+        return None
+    return int(received), int(dropped)
 
 
 def now():
@@ -125,7 +128,8 @@ class ManagedCapture:
                 raise ValueError('Capture shutdown has not completed; check status again.')
 
     def _run(self, interface):
-        if self.evidence is not None and self.evidence.enabled and self.evidence.recording_mode=='connection_summaries':
+        managed = self.evidence is not None and self.evidence.enabled
+        if managed and self.evidence.recording_mode=='connection_summaries':
             self._run_flows(interface)
             return
         processes = []
@@ -143,7 +147,7 @@ class ManagedCapture:
             # from changing this fixed parser. No raw capture path is created.
             env = {'PATH':'/usr/bin:/bin', 'HOME':str(self.home), 'LC_ALL':'C',
                    'XDG_CONFIG_HOME':str(self.home / 'config')}
-            store = (self.evidence.packet_writer() if self.evidence is not None and self.evidence.enabled else
+            store = (self.evidence.packet_writer(capture_interface=interface) if managed else
                      Store(self.settings.db_path, max_database_bytes=self.settings.storage.max_database_bytes))
             run_id = store.start_ingestion_run('jsonl')
             def recording_status(value):
@@ -303,7 +307,7 @@ class ManagedCapture:
                 helper_denied = helper_denied or (
                     helper_failed and _permission_denied(helper_error)
                 )
-                counts = drop_summary(helper_error)
+                counts = drop_summary(helper_error, interface=interface)
                 if counts is not None:
                     with self._lock:
                         self._state.update(interface_received=counts[0], dropped=counts[1])
@@ -318,7 +322,12 @@ class ManagedCapture:
                 try:
                     if service is not None:service.flush()
                     if run_id is not None:
-                        store.finish_ingestion_run(run_id, reason, failure_code=failure)
+                        if managed:
+                            state = self.snapshot()
+                            store.finish_ingestion_run(run_id, reason, failure_code=failure,
+                                capture_counts=(state['interface_received'], state['dropped'], state['skipped']))
+                        else:
+                            store.finish_ingestion_run(run_id, reason, failure_code=failure)
                 except Exception:
                     with self._lock:
                         self._state.update(state='failed', message='Capture stopped but its receipt needs review before another ingestion run.')

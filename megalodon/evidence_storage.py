@@ -1212,22 +1212,25 @@ class EvidenceStorage:
                 if self._lease_fd is not None:
                     os.close(self._lease_fd);self._lease_fd=None
 
-    def packet_writer(self):
+    def packet_writer(self, *, capture_interface=None):
         require_effects_allowed()
-        writer=SegmentedPacketWriter(self)
+        writer=SegmentedPacketWriter(self, capture_interface=capture_interface)
         with self.lock:self._writers.add(writer)
         return writer
 
 
 class SegmentedPacketWriter:
     """Keep core event/finding/action atomicity and detector state across rotation."""
-    def __init__(self,manager):
+    def __init__(self,manager,*,capture_interface=None):
         require_effects_allowed()
         self.manager=manager;self.store=None;self.entry=None;self.run_id=None;self.source='jsonl';self.active=False
+        self.capture_interface=capture_interface
+        self.capture_session=None
 
     def start_ingestion_run(self,source):
         require_effects_allowed()
         self.source=source;self.active=True
+        self.capture_session=uuid4().hex if self.capture_interface is not None and source=='jsonl' else None
         with self.manager.lock:self._open()
         return 1  # session handle; each segment has its own immutable run receipt
 
@@ -1237,6 +1240,10 @@ class SegmentedPacketWriter:
         self.store.connection.execute('PRAGMA wal_autocheckpoint=0')
         self.manager._checkpoint_times[self.entry['id']] = self.manager.monotonic()
         self.run_id=self.store.start_ingestion_run(self.source)
+        if self.capture_session is not None:
+            self.entry['hud_capture'] = dict(session=self.capture_session, run_id=self.run_id,
+                interface=self.capture_interface, interface_received=None, dropped=None, skipped=None)
+            self.manager._save()
 
     def rotate(self):
         require_effects_allowed()
@@ -1278,7 +1285,7 @@ class SegmentedPacketWriter:
                 self.manager._write_metrics['write_failures'] += 1
                 raise
 
-    def finish_ingestion_run(self,run_id,reason,*,failure_code=None):
+    def finish_ingestion_run(self,run_id,reason,*,failure_code=None,capture_counts=None):
         require_effects_allowed()
         with self.manager.lock:
             # Rotation can leave no open unit; the session outcome still gets
@@ -1287,7 +1294,16 @@ class SegmentedPacketWriter:
             if self.store is None and active:self._open()
             if self.store:
                 self.store.finish_ingestion_run(self.run_id,reason,failure_code=failure_code)
-                self.store.close();self.store=None;self.manager._seal(self.entry)
+                self.store.close();self.store=None
+                if self.capture_session is not None and capture_counts is not None:
+                    # Rotation closes storage units early. These are session totals for
+                    # every surviving segment, published together with the final seal.
+                    received, dropped, skipped = capture_counts
+                    for entry in self.manager._catalog['entries']:
+                        capture = entry.get('hud_capture')
+                        if type(capture) is dict and capture.get('session') == self.capture_session:
+                            capture.update(interface_received=received, dropped=dropped, skipped=skipped)
+                self.manager._seal(self.entry)
 
     def close(self):
         require_effects_allowed()
@@ -1306,17 +1322,33 @@ class ManagedDashboardReader:
         """Select the legacy projection while the caller holds the manager lock."""
         entries=[e for e in self.manager._catalog['entries'] if e['kind']=='core' and e['state'] in {'open','closed'} and e['records']]
         if entries:
-            return self.manager._path(max(entries,key=lambda e:e['created_at'])), True
-        return Path(self.manager.settings.db_path), False
+            entry=max(entries,key=lambda e:e['created_at'])
+            return self.manager._path(entry), entry
+        return Path(self.manager.settings.db_path), None
 
     def _read(self,method,*args,**kwargs):
-        from .dashboard_traffic import TrafficDashboardStore
+        from .dashboard_traffic import MAX_BYTES, TrafficDashboardStore
+        from .packet_qualification import hud_capture_projection, matches_hud_capture
         with self.manager.lock:
-            path,_ = self._selected_path()
+            path,entry = self._selected_path()
             if not path.exists():
                 from .dashboard import UnconfiguredDashboardReader
                 return getattr(UnconfiguredDashboardReader(path),method)(*args,**kwargs)
-            with TrafficDashboardStore(path) as reader:return getattr(reader,method)(*args,**kwargs)
+            with TrafficDashboardStore(path) as reader:
+                result = getattr(reader,method)(*args,**kwargs)
+            if entry is not None and method in {'traffic','traffic_history'}:
+                capture = hud_capture_projection(entry)
+                traffic = result['traffic'] if method == 'traffic_history' else result
+                if capture and any(matches_hud_capture(event, capture) for event in traffic['events']):
+                    annotated = dict(traffic, capture=capture, limitations=list(traffic['limitations']))
+                    annotated['limitations'][3] = ("The managed capture receipt reports session counters. "
+                        "Network-wide coverage, liveness and clock uncertainty remain unknown.")
+                    if capture['dropped']:
+                        annotated['quality'] = 'degraded'
+                    candidate = dict(result, traffic=annotated) if method == 'traffic_history' else annotated
+                    if len(json.dumps(candidate, separators=(',',':'), allow_nan=False).encode()) <= MAX_BYTES:
+                        return candidate
+            return result
 
     def source_status(self):
         """Check the current selected source without creating or changing it."""

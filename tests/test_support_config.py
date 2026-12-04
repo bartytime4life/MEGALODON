@@ -669,7 +669,8 @@ def test_controlled_capture_feeds_qualified_existing_chart_reader(manager):
     assert not list(manager.home.rglob('*.pcap*'))
 
 
-def test_capture_restricts_proven_dissection_and_reports_dumpcap_drops(manager):
+def test_capture_restricts_proven_dissection_and_reports_dumpcap_drops(manager, private_tmp_path):
+    from megalodon.evidence_storage import EvidenceStorage, GIB, ManagedDashboardReader
     from megalodon.offline import dissection
     table=''.join(f'N\tS\t{name}\tT\n' for name in (*dissection.REQUIRED,*dissection.CARRIERS))
     rows=''.join('1795489200.0\t192.0.2.10\n' for _ in dissection.probe_frames())
@@ -687,7 +688,17 @@ def test_capture_restricts_proven_dissection_and_reports_dumpcap_drops(manager):
             code='print('+repr(field_row())+')'
         return subprocess.Popen([sys.executable,'-c',code],**kwargs)
     capture=ManagedCapture(manager.settings,manager.home,popen=spawn)
-    capture.start('eth0');capture._thread.join(10)
+    evidence = EvidenceStorage(manager.settings, home=private_tmp_path)
+    try:
+        preview = evidence.preview(dict(profile='home', retention_days=14, cap_bytes=GIB))
+        evidence.apply(preview['preview_id'])
+        capture.evidence = evidence
+        capture.start('eth0');capture._thread.join(10)
+        projected = ManagedDashboardReader(evidence).traffic()['capture']
+        assert (projected['producer'],projected['interface'],projected['dropped'])==('tshark','eth0',2)
+    finally:
+        capture.stop()
+        evidence.close()
     value=capture.snapshot()
     assert value['state']=='stopped',value
     assert value['dissection']=='restricted' and (value['interface_received'],value['dropped'])==(3,2)

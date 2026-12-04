@@ -24,7 +24,7 @@ from .connection_program import cadence_detail
 from .dashboard_traffic import PROTOCOLS
 from .evidence_storage import epoch, utc
 from .intelligence import SELECTED_EXPLANATION_CONTRACT, explain
-from .packet_qualification import QUALIFIED_RUN_SQL
+from .packet_qualification import QUALIFIED_RUN_SQL, hud_capture_projection, matches_hud_capture
 from .retained_history import RetainedEvidenceReader
 from .security_patterns import CONTEXT
 from .validation import parse_flags
@@ -383,6 +383,9 @@ class FindingsReview(RetainedEvidenceReader):
                 if include_packet:
                     record['linked_packet'] = _linked_packet(row, record['facts'])
                     record['conversation'] = conversation if record['linked_packet'] else None
+                    capture = hud_capture_projection(entry)
+                    if record['linked_packet'] and capture and matches_hud_capture(record['linked_packet'], capture):
+                        record['capture'] = capture
                 result.append(record)
             except (ValueError, KeyError, TypeError):
                 invalid += 1
@@ -743,6 +746,8 @@ class FindingsReview(RetainedEvidenceReader):
                         selected['linked_packet'] = current.get('linked_packet')
                         if selected['linked_packet'] is not None:
                             selected['conversation'] = current.get('conversation')
+                            if 'capture' in current:
+                                selected['capture'] = current['capture']
                 if row['facts'].get('rule')=='REGULAR_INTERVAL' and row['finding']['kind']=='pattern':
                     selected['cadence_connection'] = cadence_detail(self.evidence, row)
                 selected.update(analysis=self._analysis(row), impact=self.impact(row))

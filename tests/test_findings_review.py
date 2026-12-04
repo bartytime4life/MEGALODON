@@ -139,6 +139,9 @@ def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
     review.feedback = {}
     review.stop_event = Event()
     review.clock = lambda: datetime(2026, 12, 4, 10, 1, tzinfo=timezone.utc).timestamp()
+    first_entry = review.evidence._catalog['entries'][0]
+    first_entry.update(legacy=False, hud_capture=dict(session='c'*32, run_id=2, interface='eth0',
+                                                      interface_received=18, dropped=2, skipped=1))
 
     def resolve(segment, with_packet=True):
         databases[segment].commit()
@@ -166,6 +169,14 @@ def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
         assert b['linked_packet']['dst_ip'] == '198.51.100.20'
         assert a['linked_packet']['tcp_flags'] == ['SYN']
         assert b['linked_packet']['tcp_flags'] == ['RST']
+        assert a['capture'] == dict(producer='tshark', segment=first, run_id='2', interface='eth0',
+                                    interface_received=18, dropped=2, skipped=1)
+        assert 'capture' not in b
+        first_entry['hud_capture']['run_id'] = 3
+        assert 'capture' not in resolve(first)
+        first_entry['hud_capture'].update(run_id=2, dropped=True)
+        assert 'capture' not in resolve(first)
+        first_entry['hud_capture']['dropped'] = 2
         assert a['conversation'] == dict(
             interface='eth0', start='2026-12-04T09:59:45.000000Z', end='2026-12-04T10:00:15.000000Z',
             truncated=False, records=[dict(id='24', observed_at='2026-12-04T10:00:01.000000Z',

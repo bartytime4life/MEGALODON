@@ -68,7 +68,7 @@ PACKET_INSPECTOR_CSS = """
 """
 
 PACKET_INSPECTOR_JS = r"""
-const packetInspector = {events:null, selected:null, buttons:new Map(), stale:false};
+const packetInspector = {events:null, selected:null, buttons:new Map(), stale:false, capture:null};
 
 function sameRoomPacket(a, b) {
   return roomEventFields.every(field => field === 'tcp_flags'
@@ -93,11 +93,12 @@ function showRoomPacket(event) {
     row.setAttribute('data-selected', String(selected));
   }
   byId('room-packet-details').hidden = !event;
-  renderRoomPacketFields(byId('room-packet-fields'), event);
+  renderRoomPacketFields(byId('room-packet-fields'), event, packetInspector.capture);
 }
-function renderRoomPacketFields(fields, event) {
+function renderRoomPacketFields(fields, event, capture=null) {
   fields.replaceChildren();
   if (!event) return;
+  const managed = capture && roomCaptureMatches(event,capture);
   const values = [
     ['Observed (UTC)', event.observed_at],
     ['Source', roomEndpoint(event.src_ip, event.src_port)],
@@ -105,10 +106,16 @@ function renderRoomPacketFields(fields, event) {
     ['Protocol', event.protocol],
     ['TCP flags', event.tcp_flags.join(', ') || 'None recorded'],
     ['Reported bytes', event.byte_count],
-    ['Source type', event.source === 'jsonl' ? 'JSONL · declared source' : 'Scapy'],
+    ['Source type', managed ? 'TShark · managed HUD capture' : event.source === 'jsonl' ? 'JSONL · declared source' : 'Scapy'],
     ['Ingestion run', event.run_id + ' · ' + event.run_status],
     ['Record ID', event.id],
   ];
+  if (managed) {
+    values.push(['Recorded interface', capture.interface],
+      ['Session counts reported by dumpcap', capture.dropped===null?'Unknown':`${capture.dropped} dropped · ${capture.interface_received} received`],
+      ['Session rows skipped by MEGALODON', capture.skipped===null?'Unknown':String(capture.skipped)]);
+  }
+  values.push(['Capture coverage', managed && capture.dropped>0?'Incomplete · drops reported':'Unknown · full capture coverage unverified']);
   for (const [label, value] of values) {
     const field = textNode('div');
     field.append(textNode('dt', label), textNode('dd', value));
@@ -126,13 +133,16 @@ function roomPacketTimeKey(stamp) {
   const [seconds, fraction=''] = stamp.slice(0,-1).split('.');
   return seconds + fraction.padEnd(6,'0');
 }
-function renderRoomActivity(events, stale, filterChanged = false) {
+function renderRoomActivity(events, stale, filterChanged = false, capture=null) {
   const previous = packetInspector.events;
   const freshnessChanged = packetInspector.stale !== Boolean(stale);
-  const sameRows = previous?.length === events.length && events.every((event, i) => sameRoomPacket(event, previous[i]));
+  const segmentChanged = packetInspector.capture?.segment !== capture?.segment;
+  const captureChanged = JSON.stringify(packetInspector.capture)!==JSON.stringify(capture);
+  const sameRows = !segmentChanged && previous?.length === events.length && events.every((event, i) => sameRoomPacket(event, previous[i]));
   packetInspector.events = events;
   packetInspector.stale = Boolean(stale);
-  if (sameRows && !filterChanged && !freshnessChanged) return;
+  packetInspector.capture = capture;
+  if (sameRows && !filterChanged && !freshnessChanged && !captureChanged) return;
   const search = byId('room-packet-search'), filter = byId('room-packet-filter');
   byId('room-packet-controls').hidden = false;
   search.disabled = filter.disabled = events.length === 0;
@@ -149,9 +159,12 @@ function renderRoomActivity(events, stale, filterChanged = false) {
     : shown.length === 0 ? 'No packets match. Change your search or filter.'
     : `${shown.length} of ${events.length} returned records in this time range. Select a packet to inspect it.`;
   roomPacketStatus(packetInspector.stale ? 'Stale view. ' + count : count);
-  if (sameRows && !filterChanged) return;
+  if (sameRows && !filterChanged) {
+    if (captureChanged) showRoomPacket(packetInspector.selected);
+    return;
+  }
 
-  const selected = packetInspector.selected && shown.find(event => sameRoomPacket(event, packetInspector.selected));
+  const selected = !segmentChanged && packetInspector.selected && shown.find(event => sameRoomPacket(event, packetInspector.selected));
   const active = [...packetInspector.buttons].find(([,entry]) => entry.button === document.activeElement)?.[0];
   const detailsFocused = byId('room-packet-details').contains?.(document.activeElement);
   packetInspector.buttons.clear();
@@ -200,7 +213,7 @@ function renderRoomActivity(events, stale, filterChanged = false) {
 }
 for (const [id, event] of [['room-packet-search','input'],['room-packet-filter','change']]) {
   byId(id).addEventListener(event, () => {
-    if (packetInspector.events) renderRoomActivity(packetInspector.events, packetInspector.stale, true);
+    if (packetInspector.events) renderRoomActivity(packetInspector.events, packetInspector.stale, true, packetInspector.capture);
   });
 }
 byId('room-packet-return').addEventListener('click', () => {
