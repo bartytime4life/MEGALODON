@@ -24,6 +24,17 @@ def findings_fixture():
     return dict(schema='megalodon-findings-v1',generated_at=stamp(at),state='available',token='f'*32,model=dict(name='Synthetic selected model',digest='b'*64,settings_sha256='b'*64),scope=dict(start=stamp(at-timedelta(days=1)),end=stamp(at),source='all',severity='all'),items=[a,b],page=dict(limit=25,returned=2,next_cursor='next-page',candidate_count=3,truncated=True),gaps=[],selected=detail,selection_message=None,job=dict(id=None,state='idle',finding_id=None,message='Select evidence.'),defense=defense)
 
 
+def conversation_fixture(anchor):
+    stamp = datetime.fromisoformat(anchor['observed_at'].replace('Z', '+00:00'))
+
+    def shifted(seconds):
+        return (stamp+timedelta(seconds=seconds)).isoformat().replace('+00:00', 'Z')
+
+    return dict(interface='eth0', start=shifted(-15), end=shifted(15), truncated=False,
+                records=[dict(id='24', observed_at=shifted(1), byte_count='60',
+                              direction='reverse', tcp_flags=['ACK', 'SYN'])])
+
+
 def run_harness(name,**values):
     node=shutil.which('node')
     if not node:pytest.skip('Node unavailable')
@@ -44,11 +55,14 @@ def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(
         protocol='TCP', tcp_flags=['SYN'], byte_count='54', run_id='2', source='jsonl',
         run_status='completed', termination_reason='source_exhausted',
     )
+    fixture['selected']['conversation'] = conversation_fixture(fixture['selected']['linked_packet'])
     validator = ROOM_JS[ROOM_JS.index('const roomEventFields'):ROOM_JS.index('function validateTraffic')]
     endpoint = ROOM_JS[ROOM_JS.index('function roomEndpoint'):ROOM_JS.index('function roomMeta')]
     fields = PACKET_INSPECTOR_JS[PACKET_INSPECTOR_JS.index('function renderRoomPacketFields'):
                                  PACKET_INSPECTOR_JS.index('function showRetainedPacketReferences')]
-    run_harness('findings_browser.cjs', code=validator+endpoint+fields+FINDINGS_JS,
+    time_key = PACKET_INSPECTOR_JS[PACKET_INSPECTOR_JS.index('function roomPacketTimeKey'):
+                                   PACKET_INSPECTOR_JS.index('function renderRoomActivity')]
+    run_harness('findings_browser.cjs', code=validator+endpoint+fields+time_key+FINDINGS_JS,
                 html=FINDINGS_HTML, fixture=fixture, linked=True)
 
 

@@ -13,13 +13,32 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  vm.runInNewContext(code,context);await settle();
  if(linked){
   const panel=get('fw-linked-packet'),fields=get('fw-linked-packet-fields');
+  const conversation=get('fw-conversation'),timeline=get('fw-conversation-packets');
   assert.equal(panel.hidden,false);
   assert.match(text(fields),/198\.51\.100\.20:443/);
   assert.match(text(fields),/SYN/);
   assert.match(text(fields),/2 · completed/);
   panel.open=true;
+  conversation.open=true;
   await poll();
   assert.equal(panel.open,true,'an unchanged linked packet stays open during polling');
+  assert.equal(conversation.open,true,'an unchanged conversation stays open during polling');
+  assert.equal(timeline.children[0].dataset.anchor,'true');
+  assert.match(timeline.children[1].textContent,/Destination to source.*ACK, SYN/);
+  assert.match(get('fw-conversation-reply').textContent,/both directions/);
+  assert.match(get('fw-conversation-coverage').textContent,/eth0.*Capture coverage is unknown/);
+
+  feed.selected.conversation.records=[];
+  await poll();
+  assert.match(get('fw-conversation-reply').textContent,/Reply unknown/);
+  assert.equal(conversation.open,true,'updated rows do not close the disclosure');
+  feed.selected.conversation=structuredClone(fixture.selected.conversation);
+  feed.selected.conversation.records[0].id=fixture.selected.linked_packet.id;
+  await poll();
+  assert.equal(conversation.hidden,true,'a duplicate anchor is refused');
+  assert.equal(timeline.children.length,0);
+  feed.selected.conversation=structuredClone(fixture.selected.conversation);
+  await poll();
 
   feed.selected.linked_packet.id='24';
   await poll();
@@ -36,8 +55,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   await poll();
   assert.equal(panel.hidden,true,'stale finding data cannot keep the linked packet open');
   assert.equal(panel.open,false);
+  assert.equal(conversation.open,false);
+  assert.equal(timeline.children.length,0);
 
-  fail=false;feed.selected.linked_packet=null;
+  fail=false;feed.selected.linked_packet=null;delete feed.selected.conversation;
   await poll();
   assert.equal(panel.hidden,true);
   assert.equal(get('fw-linked-packet-unavailable').hidden,false);

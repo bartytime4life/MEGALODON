@@ -36,6 +36,8 @@ MAX_SEGMENTS = 128
 MAX_CANDIDATES = 4096
 MAX_REVIEWS = 128
 MAX_FACT_BYTES = 1800
+CONVERSATION_SECONDS = 15
+CONVERSATION_SIDE_CAP = 12
 KINDS = {'all', 'detector', 'sensor', 'pattern'}
 SEVERITIES = ('critical', 'high', 'medium', 'low', 'unknown')
 IDENTIFIER = re.compile(r'(?:detector|sensor):[a-f0-9]{32}:[1-9][0-9]{0,18}|pattern:[a-f0-9]{32}')
@@ -96,6 +98,13 @@ def _bounded(value, depth=0):
     return None
 
 
+def _packet_flags(value):
+    flags = json.loads(value)
+    if type(flags) is not list or len(flags) > 8 or any(type(flag) is not str for flag in flags):
+        raise ValueError('Invalid stored TCP flags')
+    return sorted(parse_flags(flags))
+
+
 def _linked_packet(row, facts):
     """Project the exact qualified packet joined by the selected finding read."""
     event_id = _number(row['event_id'])
@@ -107,10 +116,7 @@ def _linked_packet(row, facts):
         if row[port] is not None and facts[port] is None:
             return None
     try:
-        flags = json.loads(row['packet_flags'])
-        if type(flags) is not list or len(flags) > 8 or any(type(flag) is not str for flag in flags):
-            return None
-        flags = sorted(parse_flags(flags))
+        flags = _packet_flags(row['packet_flags'])
     except (ValueError, TypeError):
         return None
     return dict(id=str(event_id), observed_at=facts['event_observed_at'],
@@ -120,6 +126,58 @@ def _linked_packet(row, facts):
                 tcp_flags=flags, byte_count=str(size), run_id=str(run_id),
                 source=row['run_source'], run_status=row['run_status'],
                 termination_reason=row['termination_reason'])
+
+
+def _conversation(db, row, start, end):
+    """Read nearby observations on the anchor's run, interface and transport tuple."""
+    interface = row['packet_interface']
+    origin = (row['src_ip'], row['src_port'])
+    peer = (row['dst_ip'], row['dst_port'])
+    protocol = row['protocol']
+    if (not interface or not interface.strip() or not interface.isprintable() or len(interface) > 64
+            or protocol not in {'TCP', 'UDP'} or origin == peer
+            or any(_address(ip) != ip or ip is None or _number(port, 65535) is None for ip, port in (origin, peer))):
+        return None
+    anchor_stamp = row['event_observed_at']
+    anchor = epoch(anchor_stamp)
+    if not start <= anchor <= end:
+        return None
+    first = max(start, anchor - CONVERSATION_SECONDS)
+    last = min(end, anchor + CONVERSATION_SECONDS)
+    stamp = lambda value: datetime.fromtimestamp(value, timezone.utc).isoformat()
+    if anchor_stamp != stamp(anchor):
+        return None  # The indexed time range requires the store's canonical UTC spelling.
+    anchor_id = row['event_id']
+    run_id = row['packet_run_id']
+
+    def side(op, order, lower, upper):
+        # The address index can otherwise scan a popular peer's entire history and sort it.
+        return db.execute(f'''SELECT e.id,{_sql_text('e.observed_at', 40)} AS observed_at,
+            e.src_ip,e.src_port,{_sql_text('e.tcp_flags', 63)} AS flags,e.byte_count
+            FROM events e INDEXED BY idx_events_observed_at
+            CROSS JOIN ingestion_run_events l ON l.event_id=e.id
+            WHERE e.observed_at BETWEEN ? AND ? AND (e.observed_at,e.id) {op} (?,?)
+            AND l.run_id=? AND e.interface=? AND e.protocol=?
+            AND ((e.src_ip=? AND e.src_port=? AND e.dst_ip=? AND e.dst_port=?)
+              OR (e.src_ip=? AND e.src_port=? AND e.dst_ip=? AND e.dst_port=?))
+            ORDER BY e.observed_at {order}, e.id {order} LIMIT ?''',
+            (stamp(lower), stamp(upper), anchor_stamp, anchor_id, run_id, interface, protocol,
+             *origin, *peer, *peer, *origin, CONVERSATION_SIDE_CAP + 1)).fetchall()
+
+    before = side('<', 'DESC', first, anchor)
+    after = side('>', 'ASC', anchor, last)
+    records = []
+    for packet in [*reversed(before[:CONVERSATION_SIDE_CAP]), *after[:CONVERSATION_SIDE_CAP]]:
+        packet_id = _number(packet['id'])
+        size = _number(packet['byte_count'], 2**63-1)
+        at = epoch(packet['observed_at'])
+        if not packet_id or size is None or not first <= at <= last:
+            return None
+        records.append(dict(id=str(packet_id), observed_at=utc(at), byte_count=str(size),
+                            direction='forward' if (packet['src_ip'], packet['src_port']) == origin else 'reverse',
+                            tcp_flags=_packet_flags(packet['flags'])))
+    return dict(interface=interface, start=utc(first), end=utc(last), records=records,
+                truncated=max(len(before), len(after)) > CONVERSATION_SIDE_CAP)
 
 
 def _facts(facts):
@@ -275,7 +333,8 @@ class FindingsReview(RetainedEvidenceReader):
     def _core(self, entry, start, end, cap, deadline, *, finding_id=None, include_packet=False):
         # Closed SQL keeps qualification and finding/event/run linkage in one
         # statement. Packet volume cannot push detections out of the read page.
-        packet_columns = (f", r.id AS packet_run_id, {_sql_text('e.tcp_flags', 63)} AS packet_flags"
+        packet_columns = (f", r.id AS packet_run_id, {_sql_text('e.tcp_flags', 63)} AS packet_flags,"
+                          f" {_sql_text('e.interface', 256)} AS packet_interface"
                           if include_packet else '')
         query = f'''SELECT d.id,d.event_id,{_sql_text('d.detected_at', 40)} AS detected_at,
                    {_sql_text('d.rule_id', 64)} AS rule_id,{_sql_text('d.severity', 8)} AS severity,
@@ -293,11 +352,26 @@ class FindingsReview(RetainedEvidenceReader):
             query = query.replace('ORDER BY d.id DESC', 'AND d.id=? ORDER BY d.id DESC')
         stamp = lambda v: datetime.fromtimestamp(v, timezone.utc).isoformat()
         parameters = (stamp(start), stamp(end), *(() if finding_id is None else (finding_id,)), cap+1)
+        conversation = None
         with self.evidence.lock, self.evidence._db(entry) as db:
             db.set_progress_handler(lambda: 1 if self.stop_event.is_set() or time.monotonic() > deadline else 0, 10000)
             try:
+                if include_packet:
+                    # Keep the finding, qualification receipt and neighbors on one read snapshot.
+                    db.execute('BEGIN')
                 rows = db.execute(query, parameters).fetchall()
+                if include_packet and len(rows) == 1:
+                    nearby_deadline = min(deadline, time.monotonic()+0.25)
+                    db.set_progress_handler(
+                        lambda: int(self.stop_event.is_set() or time.monotonic() > nearby_deadline), 1000)
+                    try:
+                        conversation = _conversation(db, rows[0], start, end)
+                    except (OverflowError, TypeError, ValueError, sqlite3.Error):
+                        # Context is optional. A bad row or read budget must not hide the linked packet.
+                        pass
             finally:
+                if include_packet and db.in_transaction:
+                    db.rollback()
                 db.set_progress_handler(None, 0)
         result, invalid = [], 0
         for raw in rows[:cap]:
@@ -308,6 +382,7 @@ class FindingsReview(RetainedEvidenceReader):
                     receipt=dict(source=row['run_source'], status=row['run_status'], termination_reason=row['termination_reason']))
                 if include_packet:
                     record['linked_packet'] = _linked_packet(row, record['facts'])
+                    record['conversation'] = conversation if record['linked_packet'] else None
                 result.append(record)
             except (ValueError, KeyError, TypeError):
                 invalid += 1
@@ -666,6 +741,8 @@ class FindingsReview(RetainedEvidenceReader):
                         current = None
                     if current and current['context_sha256'] == row['context_sha256']:
                         selected['linked_packet'] = current.get('linked_packet')
+                        if selected['linked_packet'] is not None:
+                            selected['conversation'] = current.get('conversation')
                 if row['facts'].get('rule')=='REGULAR_INTERVAL' and row['finding']['kind']=='pattern':
                     selected['cadence_connection'] = cadence_detail(self.evidence, row)
                 selected.update(analysis=self._analysis(row), impact=self.impact(row))
