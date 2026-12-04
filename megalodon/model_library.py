@@ -132,9 +132,12 @@ def _url(value):
 
 
 def _check(stop, deadline):
+    execution_boundary.require_effects_allowed()
     if stop.is_set():
         raise LibraryError("CANCELLED")
-    if time.monotonic() >= deadline:
+    now = time.monotonic()
+    execution_boundary.require_effects_allowed()
+    if now >= deadline:
         raise LibraryError("DEADLINE")
 
 
@@ -372,6 +375,7 @@ class ModelLibrary:
             return deepcopy(self._view)
 
     def _update(self, **values):
+        execution_boundary.require_effects_allowed()
         with self._lock:
             self._view.update(values)
 
@@ -395,6 +399,7 @@ class ModelLibrary:
                      }.get(state, "Checking the private model library…"))
 
     def _readback(self, store):
+        execution_boundary.require_effects_allowed()
         models = []
         for identifier, state, digest, size, checked in store.connection.execute("SELECT * FROM models LIMIT 9"):
             entry = artifact(identifier)
@@ -441,6 +446,20 @@ class ModelLibrary:
         free = os.fstatvfs(store.directory).f_bavail * os.fstatvfs(store.directory).f_frsize
         self._update(models=models, jobs=jobs[:16], local_models=local_models[:MAX_PROJECTED_LOCAL_MODELS], free_bytes=free)
 
+    @contextmanager
+    def _readback_after(self, store):
+        # Refresh is new observation/publication, not resource cleanup. Preserve
+        # a nested refusal even if the enclosing mode still permits effects.
+        try:
+            yield
+        except execution_boundary.Stage0Denied:
+            raise
+        except BaseException:
+            self._readback(store)
+            raise
+        else:
+            self._readback(store)
+
     def _reconcile(self, store):
         # The lifetime flock proves no other cooperating staging worker is live.
         self._readback(store)  # Validate before changing recovery records or files.
@@ -470,17 +489,17 @@ class ModelLibrary:
         self._readback(store)
 
     def reuse(self, store_id, model, digest, provider, *, profile="standard"):
-        execution_boundary.require_effects_allowed()
         """Explicit offline reference/verification. Never copy or execute weights.
 
         The support controller supplies its saved identity and fixed provider
         location. Only a compact observation enters the private catalog.
         """
+        execution_boundary.require_effects_allowed()
         local_request(store_id, model, digest, profile)
         if not self._operation.acquire(blocking=False):
             raise LibraryError("BUSY")
-        self._update(local_models=[], active=None)
         try:
+            self._update(local_models=[], active=None)
             with _Store(self.root) as store:
                 self._reconcile(store)
                 exists = store.connection.execute("SELECT 1 FROM local_models WHERE store_id=? AND model=?",
@@ -493,32 +512,37 @@ class ModelLibrary:
                 self._readback(store)
                 self._update(state="verifying", message="Checking existing local files without copying or contacting Ollama…")
                 def clock():
+                    execution_boundary.require_effects_allowed()
                     if self._stop.is_set():
                         raise LibraryError("CHECK_CANCELLED")
-                    return time.monotonic()
-                try:
-                    result = model_artifact.observe_artifact(local_store(self.home, store_id), model, provider,
-                        manifest_pin=digest, verification_profile=profile, clock=clock)
-                    clock()
-                    with store.connection:
-                        store.connection.execute("UPDATE local_models SET provider_sha256=?,verified_bytes=?,state='files_verified',checked_at=? "
-                            "WHERE store_id=? AND model=?",
-                            (result['provider']['executable_sha256'], result['total_bytes_read'], int(time.time()), store_id, model))
-                except (ValueError, OSError) as exc:
-                    code = exc.code if isinstance(exc, LibraryError) else {
-                        "MANIFEST_PIN_MISMATCH": "IDENTITY", "ARTIFACT_UNAVAILABLE": "FILES_UNAVAILABLE",
-                        "COMPONENT_DIGEST_MISMATCH": "DIGEST", "COMPONENT_SIZE_MISMATCH": "SIZE",
-                        "FILE_CHANGED": "FILE", "VERIFICATION_DEADLINE": "DEADLINE",
-                        "INVALID_MANIFEST": "MANIFEST", "INVALID_COMPONENT": "MANIFEST",
-                        "DUPLICATE_MANIFEST_FIELD": "MANIFEST", "INVALID_COMPONENT_CLOSURE": "MANIFEST",
-                        "EXACTLY_ONE_WEIGHT_COMPONENT_REQUIRED": "MANIFEST",
-                    }.get(str(exc), "VERIFICATION")
-                    with store.connection:
-                        store.connection.execute("UPDATE local_models SET state=?,error_code=?,checked_at=? WHERE store_id=? AND model=?",
-                                                 ("interrupted" if code == "CHECK_CANCELLED" else "failed", code, int(time.time()), store_id, model))
-                    raise LibraryError(code) from None
-                finally:
-                    self._readback(store)
+                    now = time.monotonic()
+                    execution_boundary.require_effects_allowed()
+                    return now
+                with self._readback_after(store):
+                    try:
+                        result = model_artifact.observe_artifact(local_store(self.home, store_id), model, provider,
+                            manifest_pin=digest, verification_profile=profile, clock=clock)
+                        clock()
+                        with store.connection:
+                            store.connection.execute("UPDATE local_models SET provider_sha256=?,verified_bytes=?,state='files_verified',checked_at=? "
+                                "WHERE store_id=? AND model=?",
+                                (result['provider']['executable_sha256'], result['total_bytes_read'], int(time.time()), store_id, model))
+                    except execution_boundary.Stage0Denied:
+                        raise
+                    except (ValueError, OSError) as exc:
+                        execution_boundary.require_effects_allowed()
+                        code = exc.code if isinstance(exc, LibraryError) else {
+                            "MANIFEST_PIN_MISMATCH": "IDENTITY", "ARTIFACT_UNAVAILABLE": "FILES_UNAVAILABLE",
+                            "COMPONENT_DIGEST_MISMATCH": "DIGEST", "COMPONENT_SIZE_MISMATCH": "SIZE",
+                            "FILE_CHANGED": "FILE", "VERIFICATION_DEADLINE": "DEADLINE",
+                            "INVALID_MANIFEST": "MANIFEST", "INVALID_COMPONENT": "MANIFEST",
+                            "DUPLICATE_MANIFEST_FIELD": "MANIFEST", "INVALID_COMPONENT_CLOSURE": "MANIFEST",
+                            "EXACTLY_ONE_WEIGHT_COMPONENT_REQUIRED": "MANIFEST",
+                        }.get(str(exc), "VERIFICATION")
+                        with store.connection:
+                            store.connection.execute("UPDATE local_models SET state=?,error_code=?,checked_at=? WHERE store_id=? AND model=?",
+                                                     ("interrupted" if code == "CHECK_CANCELLED" else "failed", code, int(time.time()), store_id, model))
+                        raise LibraryError(code) from None
                 self._update(state="checked", message="Existing files verified at this check and referenced in place. Runtime acceptance remains held (UNBOUND).")
                 return self.snapshot()["message"]
         except (OSError, sqlite3.Error, storage.StorageSchemaError):
@@ -623,57 +647,57 @@ class ModelLibrary:
                 pass
 
     def execute(self, identifier=None):
-        execution_boundary.require_effects_allowed()
         """None means explicit offline check; an ID means explicit online stage."""
+        execution_boundary.require_effects_allowed()
         entry = artifact(identifier) if identifier is not None else None
         if not self._operation.acquire(blocking=False):
             raise LibraryError("BUSY")
-        deadline = time.monotonic() + DEADLINE_SECONDS
-        job_id = secrets.token_hex(16)
         try:
+            deadline = time.monotonic() + DEADLINE_SECONDS
+            execution_boundary.require_effects_allowed()
+            job_id = secrets.token_hex(16)
+            execution_boundary.require_effects_allowed()
             with _Store(self.root) as store:
                 self._reconcile(store)
                 if entry is None:
-                    try:
+                    with self._readback_after(store):
                         for selected in CATALOG:
                             store.model(selected, "unverified")
                             store.model(selected, "staged_verified" if self._existing(store, selected, deadline) else "missing")
-                    finally:
-                        self._readback(store)
                     self._update(state="checked", active=None, message="Local staging checked. No download or model activation occurred.")
                     return self.snapshot()["message"]
                 if store.connection.execute("SELECT count(*) FROM jobs").fetchone()[0] >= MAX_JOBS:
                     raise LibraryError("JOB_LIMIT")
                 store.job(job_id, entry, "verifying")
                 self._progress(job_id, entry, "verifying")
-                try:
-                    store.model(entry, "unverified")
-                    if not self._existing(store, entry, deadline):
-                        store.model(entry, "missing")
-                        store.job(job_id, entry, "downloading")
-                        self._progress(job_id, entry, "downloading")
-                        self._download(store, entry, job_id, deadline)
-                        # Read back the published file, not just the bytes fed
-                        # into os.write, before a verified database receipt.
+                with self._readback_after(store):
+                    try:
+                        store.model(entry, "unverified")
                         if not self._existing(store, entry, deadline):
-                            raise LibraryError("FILE")
-                    _check(self._stop, deadline)
-                    # File fsync + exclusive publication precede a single success transaction.
-                    with store.connection:
-                        store.connection.execute("INSERT OR REPLACE INTO models VALUES (?,?,?,?,?)",
-                                                (entry.id, "staged_verified", entry.digest, entry.size, int(time.time())))
-                        store.connection.execute("UPDATE jobs SET state='staged_verified',bytes_received=?,updated_at=? WHERE job_id=?",
-                                                (entry.size, int(time.time()), job_id))
-                    self._progress(job_id, entry, "staged_verified", entry.size)
-                except (LibraryError, OSError, http.client.HTTPException) as exc:
-                    code = exc.code if isinstance(exc, LibraryError) else "NETWORK" if isinstance(
-                        exc, (http.client.HTTPException, TimeoutError, ConnectionError, socket.gaierror, ssl.SSLError)) else "UNAVAILABLE"
-                    received = min(entry.size, self.snapshot().get("active", {}).get("bytes_received", 0))
-                    store.job(job_id, entry, "cancelled" if code == "CANCELLED" else "failed", received, code)
-                    self._progress(job_id, entry, "cancelled" if code == "CANCELLED" else "failed", received, code)
-                    raise LibraryError(code) from None
-                finally:
-                    self._readback(store)
+                            store.model(entry, "missing")
+                            store.job(job_id, entry, "downloading")
+                            self._progress(job_id, entry, "downloading")
+                            self._download(store, entry, job_id, deadline)
+                            # Read back the published file, not just the bytes fed
+                            # into os.write, before a verified database receipt.
+                            if not self._existing(store, entry, deadline):
+                                raise LibraryError("FILE")
+                        _check(self._stop, deadline)
+                        # File fsync + exclusive publication precede a single success transaction.
+                        with store.connection:
+                            store.connection.execute("INSERT OR REPLACE INTO models VALUES (?,?,?,?,?)",
+                                                    (entry.id, "staged_verified", entry.digest, entry.size, int(time.time())))
+                            store.connection.execute("UPDATE jobs SET state='staged_verified',bytes_received=?,updated_at=? WHERE job_id=?",
+                                                    (entry.size, int(time.time()), job_id))
+                        self._progress(job_id, entry, "staged_verified", entry.size)
+                    except (LibraryError, OSError, http.client.HTTPException) as exc:
+                        execution_boundary.require_effects_allowed()
+                        code = exc.code if isinstance(exc, LibraryError) else "NETWORK" if isinstance(
+                            exc, (http.client.HTTPException, TimeoutError, ConnectionError, socket.gaierror, ssl.SSLError)) else "UNAVAILABLE"
+                        received = min(entry.size, self.snapshot().get("active", {}).get("bytes_received", 0))
+                        store.job(job_id, entry, "cancelled" if code == "CANCELLED" else "failed", received, code)
+                        self._progress(job_id, entry, "cancelled" if code == "CANCELLED" else "failed", received, code)
+                        raise LibraryError(code) from None
                 return self.snapshot()["message"]
         except (OSError, sqlite3.Error, storage.StorageSchemaError):
             self._update(state="failed", active=None, message=ERRORS["UNAVAILABLE"])

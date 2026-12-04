@@ -69,6 +69,107 @@ def assert_denied(call):
         call()
 
 
+def _retained_model_library(patch):
+    library = model_library.ModelLibrary('/synthetic-owner')
+    store = Mock()
+    store.connection = Mock()
+    store.connection.__enter__ = Mock(return_value=store.connection)
+    store.connection.__exit__ = Mock(return_value=False)
+    store.connection.execute.return_value.fetchone.return_value = (0,)
+    store.__enter__ = Mock(return_value=store)
+    store.__exit__ = Mock(return_value=False)
+    factory = Mock(return_value=store)
+    patch.setattr(model_library, '_Store', factory)
+    patch.setattr(model_library.secrets, 'token_hex', lambda _n: 'a' * 32)
+    library._reconcile = Mock()
+    library._readback = Mock()
+    return library, store, factory
+
+
+def test_model_library_reuse_preserves_refusal_without_followup(monkeypatch, subtests):
+    for outcome in ('nested', 'returned', 'value-error', 'os-error'):
+        with subtests.test(outcome=outcome), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            library, store, _factory = _retained_model_library(patch)
+            stopped = []
+            def observe(*_args, **_kwargs):
+                stopped.append((library.snapshot(), store.connection.execute.call_count,
+                                library._readback.call_count))
+                if outcome == 'nested':
+                    raise boundary.Stage0Denied()
+                assert_denied(boundary.select_stage0)
+                if outcome == 'value-error':
+                    raise ValueError('inert verifier failure')
+                if outcome == 'os-error':
+                    raise OSError('inert verifier failure')
+                return {'provider': {'executable_sha256': 'b' * 64}, 'total_bytes_read': 17}
+            patch.setattr(model_library.model_artifact, 'observe_artifact', observe)
+            with no_effects(patch):
+                assert_denied(lambda: library.reuse('user', 'qwen:0.5b', 'a' * 64, '/inert-provider'))
+            assert stopped == [(library.snapshot(), store.connection.execute.call_count,
+                                library._readback.call_count)]
+            store.__exit__.assert_called_once()
+            assert library._operation.acquire(blocking=False)
+            library._operation.release()
+
+
+def test_model_library_execute_refusal_skips_readback_and_releases(monkeypatch, subtests):
+    for identifier in (None, model_library.CATALOG[0].id):
+        with subtests.test(identifier=identifier), monkeypatch.context() as patch:
+            library, store, _factory = _retained_model_library(patch)
+            library._existing = Mock(side_effect=boundary.Stage0Denied())
+            with no_effects(patch):
+                assert_denied(lambda: library.execute(identifier))
+            library._readback.assert_not_called()
+            store.__exit__.assert_called_once()
+            assert library._operation.acquire(blocking=False)
+            library._operation.release()
+
+
+def test_model_library_preflight_refusal_releases_operation(monkeypatch, subtests):
+    for phase in ('clock', 'token'):
+        for outcome in ('nested', 'returned'):
+            with subtests.test(phase=phase, outcome=outcome), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', False)
+                patch.setattr(boundary, '_effects_entered', False)
+                library, _store, factory = _retained_model_library(patch)
+                def refuse(*_args):
+                    if outcome == 'nested':
+                        raise boundary.Stage0Denied()
+                    assert_denied(boundary.select_stage0)
+                    return 1 if phase == 'clock' else 'a' * 32
+                clock = Mock(side_effect=refuse) if phase == 'clock' else Mock(return_value=1)
+                token = Mock(side_effect=refuse) if phase == 'token' else Mock(return_value='a' * 32)
+                patch.setattr(model_library, 'time', SimpleNamespace(monotonic=clock))
+                patch.setattr(model_library.secrets, 'token_hex', token)
+                with no_effects(patch):
+                    assert_denied(library.execute)
+                factory.assert_not_called()
+                if phase == 'clock':
+                    token.assert_not_called()
+                assert library._operation.acquire(blocking=False)
+                library._operation.release()
+
+
+def test_model_library_projection_refuses_before_reads_or_publication(monkeypatch, subtests):
+    for mode in (True, None, 'missing'):
+        for phase in ('update', 'readback'):
+            with subtests.test(mode=mode, phase=phase), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', False)
+                library, store, _factory = _retained_model_library(patch)
+                before = library.snapshot()
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                else:
+                    patch.setattr(boundary, '_stage0_selected', mode)
+                with no_effects(patch):
+                    assert_denied(lambda: library._update(state='changed') if phase == 'update'
+                                  else model_library.ModelLibrary._readback(library, store))
+                assert library.snapshot() == before
+                store.connection.execute.assert_not_called()
+
+
 def _finite_model_worker():
     worker = object.__new__(model_lifecycle.ModelLifecycle)
     worker._stop = SimpleNamespace(is_set=Mock(side_effect=[False, True]))

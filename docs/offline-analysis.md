@@ -899,6 +899,18 @@ provider retry and shutdown retain their existing tests. Read-only snapshots
 remain available. These checks neither interrupt an admitted callback nor make
 publication atomic with mode selection, and they grant no model acceptance.
 
+The model library preserves nested Stage 0 refusals from file verification and
+staging. A refusal skips the follow-up database readback and cannot become a
+verification error or success receipt. Readback and view publication check
+admission; reuse checks again after verification, and ordinary verifier errors
+recheck before recording a failed result. Clock/token preflight runs inside the
+operation lock's cleanup scope and rechecks admission before the next phase.
+Store closure and operation-lock release still run after refusal. Four required
+proofs use inert stores/verifiers; existing tests retain ordinary staging,
+cancellation, verification failures and cleanup behavior. These checks do not
+interrupt an admitted filesystem/network call or make publication atomic with
+mode selection. No model or owner-host acceptance is granted.
+
 Scheduling checks the same admission boundary on direct calls, including callers
 that bypass the CLI. Its host-aware plan is an operational preflight; pure unit
 text generation remains available without inspecting the host.
