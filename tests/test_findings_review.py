@@ -1,8 +1,10 @@
 """Selected finding facts and fake AI/Defense only: no host or provider effects."""
+from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
 import json
+import sqlite3
 import time
 from threading import Event, RLock
 from types import SimpleNamespace
@@ -98,6 +100,63 @@ def review(service, detail):
     return selected(service, detail['finding']['id'])
 
 
+def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
+    def source(dst_ip, flags, status, reason):
+        db = sqlite3.connect(':memory:')
+        db.row_factory = sqlite3.Row
+        db.executescript('''
+            CREATE TABLE detections (id, event_id, detected_at, rule_id, severity, evidence_json);
+            CREATE TABLE events (id, observed_at, src_ip, dst_ip, src_port, dst_port, protocol, byte_count, tcp_flags);
+            CREATE TABLE ingestion_run_events (event_id, run_id);
+            CREATE TABLE ingestion_runs (id, source, status, receipt_version, termination_reason);
+        ''')
+        time_iso = '2026-12-04T10:00:00+00:00'
+        db.execute('INSERT INTO detections VALUES (7, 23, ?, "PORT_SCAN", "MEDIUM", "{}")', (time_iso,))
+        db.execute('INSERT INTO events VALUES (23, ?, "192.0.2.10", ?, 40000, 443, "TCP", 54, ?)',
+                   (time_iso, dst_ip, flags))
+        db.execute('INSERT INTO ingestion_run_events VALUES (23, 2)')
+        db.execute('INSERT INTO ingestion_runs VALUES (2, "jsonl", ?, 3, ?)', (status, reason))
+        return db
+
+    first, second = 'a'*32, 'b'*32
+    databases = {
+        first: source('198.51.100.10', '["SYN"]', 'completed', 'source_exhausted'),
+        second: source('198.51.100.20', '["RST"]', 'completed', 'source_exhausted'),
+    }
+    review = object.__new__(FindingsReview)
+    review.evidence = SimpleNamespace(
+        lock=RLock(), enabled=True, retention_days=14, derived_available=lambda entry: True,
+        _catalog={'entries': [dict(id=segment, kind='core', category='packets', state='closed',
+                                  created_at='2026-12-04T10:00:00+00:00') for segment in databases]},
+        available_sources=lambda entries: {entry['id'] for entry in entries},
+        _db=lambda entry: nullcontext(databases[entry['id']]),
+    )
+    review.lock = RLock()
+    review.feedback = {}
+    review.stop_event = Event()
+    review.clock = lambda: datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc).timestamp()
+
+    def resolve(segment, with_packet=True):
+        return review._resolve(f'detector:{segment}:7', include_packet=with_packet)
+
+    try:
+        a, b = resolve(first), resolve(second)
+        assert a['linked_packet']['id'] == b['linked_packet']['id'] == '23'
+        assert a['linked_packet']['dst_ip'] == '198.51.100.10'
+        assert b['linked_packet']['dst_ip'] == '198.51.100.20'
+        assert a['linked_packet']['tcp_flags'] == ['SYN']
+        assert b['linked_packet']['tcp_flags'] == ['RST']
+        assert a['context_sha256'] == resolve(first, False)['context_sha256']
+        databases[second].execute("UPDATE events SET tcp_flags='null'")
+        assert resolve(second)['linked_packet'] is None
+        databases[second].execute("UPDATE ingestion_runs SET receipt_version=2")
+        with pytest.raises(ValueError, match='Selected evidence expired'):
+            resolve(second)
+    finally:
+        for db in databases.values():
+            db.close()
+
+
 def test_feed_reads_finding_outside_newest_500_packets_without_provider_or_actions(service):
     packet(service, count=600)
     assert ManagedDashboardReader(service.evidence).traffic()['findings'] == []
@@ -106,6 +165,10 @@ def test_feed_reads_finding_outside_newest_500_packets_without_provider_or_actio
     assert len(feed['items']) == 1 and feed['items'][0]['kind'] == 'detector'
     detail = selected(service)
     assert detail['facts']['recorded_evidence'] == dict(distinct_ports=30, window_seconds=10)
+    assert detail['linked_packet']['id'] == '1'
+    assert detail['linked_packet']['dst_ip'] == '1.1.1.1'
+    assert detail['linked_packet']['dst_port'] == 443
+    assert detail['linked_packet']['run_status'] == 'completed'
     assert detail['impact']['targets'][0]['eligible'] is False
     assert detail['impact']['targets'][1]['ip'] == '1.1.1.1' and detail['impact']['targets'][1]['eligible']
     assert service.model_calls == [] and service.defense.calls == []
@@ -185,6 +248,7 @@ def test_compaction_preserves_finding_identity_without_duplicates(service):
     feed = service.snapshot()
     assert [r['id'] for r in feed['items']] == [before]
     assert 'compaction' in feed['items'][0]['source_role']
+    assert selected(service, before)['linked_packet'] is None
 
 
 def test_layered_signals_reach_selected_facts_and_ai_without_response_authority(service):

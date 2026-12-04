@@ -21,11 +21,13 @@ import time
 
 from . import ai_provider
 from .connection_program import cadence_detail
+from .dashboard_traffic import PROTOCOLS
 from .evidence_storage import epoch, utc
 from .intelligence import SELECTED_EXPLANATION_CONTRACT, explain
 from .packet_qualification import QUALIFIED_RUN_SQL
 from .retained_history import RetainedEvidenceReader
 from .security_patterns import CONTEXT
+from .validation import parse_flags
 
 SCHEMA = 'megalodon-findings-v1'
 REVIEW_SOURCE = 'selected-finding-review-v1'
@@ -92,6 +94,32 @@ def _bounded(value, depth=0):
                 if type(k) is str and re.fullmatch(r'[A-Za-z0-9_ -]{1,40}', k)
                 and not any(part in k.casefold() for part in forbidden)}
     return None
+
+
+def _linked_packet(row, facts):
+    """Project the exact qualified packet joined by the selected finding read."""
+    event_id = _number(row['event_id'])
+    run_id = _number(row['packet_run_id'])
+    size = _number(row['byte_count'], 2**63-1)
+    if not event_id or not run_id or size is None or not facts['src_ip'] or not facts['dst_ip']:
+        return None
+    for port in ('src_port', 'dst_port'):
+        if row[port] is not None and facts[port] is None:
+            return None
+    try:
+        flags = json.loads(row['packet_flags'])
+        if type(flags) is not list or len(flags) > 8 or any(type(flag) is not str for flag in flags):
+            return None
+        flags = sorted(parse_flags(flags))
+    except (ValueError, TypeError):
+        return None
+    return dict(id=str(event_id), observed_at=facts['event_observed_at'],
+                src_ip=facts['src_ip'], dst_ip=facts['dst_ip'],
+                src_port=facts['src_port'], dst_port=facts['dst_port'],
+                protocol=facts['protocol'] if facts['protocol'] in PROTOCOLS else 'OTHER',
+                tcp_flags=flags, byte_count=str(size), run_id=str(run_id),
+                source=row['run_source'], run_status=row['run_status'],
+                termination_reason=row['termination_reason'])
 
 
 def _facts(facts):
@@ -244,9 +272,11 @@ class FindingsReview(RetainedEvidenceReader):
                        review_state='unreviewed', evidence_refs=[f'{segment}:finding:{finding_id}', f'{segment}:{event_id}'])
         return self._record(summary, facts, [segment], gaps)
 
-    def _core(self, entry, start, end, cap, deadline, *, finding_id=None):
+    def _core(self, entry, start, end, cap, deadline, *, finding_id=None, include_packet=False):
         # Closed SQL keeps qualification and finding/event/run linkage in one
         # statement. Packet volume cannot push detections out of the read page.
+        packet_columns = (f", r.id AS packet_run_id, {_sql_text('e.tcp_flags', 63)} AS packet_flags"
+                          if include_packet else '')
         query = f'''SELECT d.id,d.event_id,{_sql_text('d.detected_at', 40)} AS detected_at,
                    {_sql_text('d.rule_id', 64)} AS rule_id,{_sql_text('d.severity', 8)} AS severity,
                    CASE WHEN length(CAST(d.evidence_json AS BLOB))<=32768 THEN d.evidence_json ELSE NULL END AS evidence_json,
@@ -254,7 +284,7 @@ class FindingsReview(RetainedEvidenceReader):
                    {_sql_text('e.src_ip', 45)} AS src_ip,{_sql_text('e.dst_ip', 45)} AS dst_ip,e.src_port,e.dst_port,
                    {_sql_text('e.protocol', 32)} AS protocol,e.byte_count,
                    {_sql_text('r.source', 12)} AS run_source,{_sql_text('r.status', 24)} AS run_status,
-                   {_sql_text('r.termination_reason', 28)} AS termination_reason
+                   {_sql_text('r.termination_reason', 28)} AS termination_reason{packet_columns}
                    FROM detections d JOIN events e ON e.id=d.event_id
                    JOIN ingestion_run_events l ON l.event_id=e.id JOIN ingestion_runs r ON r.id=l.run_id
                    WHERE ''' + QUALIFIED_RUN_SQL + ''' AND julianday(d.detected_at)>=julianday(?) AND julianday(d.detected_at)<=julianday(?)
@@ -274,8 +304,11 @@ class FindingsReview(RetainedEvidenceReader):
             try:
                 row = dict(raw)
                 event = dict(row, id=row['event_id'], observed_at=row['event_observed_at'])
-                result.append(self._packet(entry['id'], row, event,
-                    receipt=dict(source=row['run_source'], status=row['run_status'], termination_reason=row['termination_reason'])))
+                record = self._packet(entry['id'], row, event,
+                    receipt=dict(source=row['run_source'], status=row['run_status'], termination_reason=row['termination_reason']))
+                if include_packet:
+                    record['linked_packet'] = _linked_packet(row, record['facts'])
+                result.append(record)
             except (ValueError, KeyError, TypeError):
                 invalid += 1
         return result, len(rows) > cap, len(rows[:cap]), invalid
@@ -442,7 +475,7 @@ class FindingsReview(RetainedEvidenceReader):
             self._read_cache = dict(key=key, at=time.monotonic(), records=deepcopy(ordered), gaps=gaps, truncated=truncated)
         return ordered, gaps, truncated
 
-    def _resolve(self, identifier):
+    def _resolve(self, identifier, *, include_packet=False):
         if type(identifier) is not str or not IDENTIFIER.fullmatch(identifier):
             raise ValueError('Choose a qualified finding')
         # A selected immutable ID is not a list query. Resolve its exact catalog
@@ -471,7 +504,8 @@ class FindingsReview(RetainedEvidenceReader):
             if entry is None or not self.evidence.derived_available(entry):
                 raise ValueError('Selected evidence source expired or is unavailable')
             if kind == 'detector' and entry['kind'] == 'core' and entry['category'] == 'packets':
-                rows, limited, _, invalid = self._core(entry, first, last, 1, deadline, finding_id=int(number[0]))
+                rows, limited, _, invalid = self._core(
+                    entry, first, last, 1, deadline, finding_id=int(number[0]), include_packet=include_packet)
             elif kind == 'detector' and entry['category'] == 'packet_rollups':
                 rows, limited, _, invalid = self._generic(entry, None, first, last, 1, deadline, finding_id=int(number[0]))
             elif kind == 'sensor' and entry['category'] == 'findings' and entry['kind'] == 'generic':
@@ -623,6 +657,15 @@ class FindingsReview(RetainedEvidenceReader):
             row = next((r for r in records if r['finding']['id'] == query['selected']), None)
             if row and self._valid(row):
                 selected = {k: deepcopy(row[k]) for k in ('finding', 'facts', 'context_sha256', 'evidence_refs', 'gaps')}
+                if row['finding']['kind'] == 'detector':
+                    selected['linked_packet'] = None
+                    try:
+                        current = self._resolve(row['finding']['id'], include_packet=True)
+                    except (ValueError, OSError, sqlite3.Error):
+                        # Retention, compaction or store changes can remove the exact packet between reads.
+                        current = None
+                    if current and current['context_sha256'] == row['context_sha256']:
+                        selected['linked_packet'] = current.get('linked_packet')
                 if row['facts'].get('rule')=='REGULAR_INTERVAL' and row['finding']['kind']=='pattern':
                     selected['cadence_connection'] = cadence_detail(self.evidence, row)
                 selected.update(analysis=self._analysis(row), impact=self.impact(row))

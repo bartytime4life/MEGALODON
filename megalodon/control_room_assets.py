@@ -396,6 +396,18 @@ function roomStamp(value) {
     && instant.getUTCFullYear()===year && instant.getUTCMonth()===month-1 && instant.getUTCDate()===day
     && instant.getUTCHours()===hour && instant.getUTCMinutes()===minute && instant.getUTCSeconds()===second;
 }
+function validRoomPacket(e) {
+  return !(!referenceExactKeys(e,roomEventFields)
+      || !roomId(e.id) || !roomId(e.run_id) || !roomStamp(e.observed_at)
+      || ![e.src_ip,e.dst_ip].every(ip=>typeof ip==='string' && ip.length<=45 && /^[0-9a-f:.]+$/i.test(ip))
+      || !roomProtocols.includes(e.protocol) || !['jsonl','scapy'].includes(e.source)
+      || !['running','completed','incomplete','failed'].includes(e.run_status)
+      || ![null,'source_exhausted','event_limit_reached','failed','interrupted'].includes(e.termination_reason)
+      || !({running:[null],completed:['source_exhausted'],incomplete:['event_limit_reached'],failed:['failed','interrupted']}[e.run_status]||[]).includes(e.termination_reason)
+      || ![e.src_port,e.dst_port].every(p=>p===null || (Number.isInteger(p)&&p>=0&&p<=65535))
+      || !Array.isArray(e.tcp_flags) || e.tcp_flags.length>8 || new Set(e.tcp_flags).size!==e.tcp_flags.length || !e.tcp_flags.every(f=>roomFlags.includes(f))
+      || typeof e.byte_count!=='string' || !/^(0|[1-9][0-9]{0,18})$/.test(e.byte_count) || BigInt(e.byte_count)>9223372036854775807n);
+}
 function validateTraffic(value) {
   if (!referenceExactKeys(value, ['schema','status','reason','generated_at','unit','vantage','quality','window','limits','truncated','excluded_event_candidates','events','findings','limitations','build'])
     || value.schema !== 'dashboard-traffic-v1' || !['available','unavailable'].includes(value.status)
@@ -410,16 +422,7 @@ function validateTraffic(value) {
     || ![value.reason,value.unit,value.vantage,...value.limitations,...Object.values(value.build)].every(x=>typeof x==='string' && x.length<=256 && !/[\x00-\x1f\x7f]/.test(x))) throw new Error('Invalid traffic envelope');
   const ids = new Set();
   value.events.forEach(e=>{
-    if(!referenceExactKeys(e,roomEventFields)
-      || !roomId(e.id) || ids.has(e.id) || !roomId(e.run_id) || !roomStamp(e.observed_at)
-      || ![e.src_ip,e.dst_ip].every(ip=>typeof ip==='string' && ip.length<=45 && /^[0-9a-f:.]+$/i.test(ip))
-      || !roomProtocols.includes(e.protocol) || !['jsonl','scapy'].includes(e.source)
-      || !['running','completed','incomplete','failed'].includes(e.run_status)
-      || ![null,'source_exhausted','event_limit_reached','failed','interrupted'].includes(e.termination_reason)
-      || !({running:[null],completed:['source_exhausted'],incomplete:['event_limit_reached'],failed:['failed','interrupted']}[e.run_status]||[]).includes(e.termination_reason)
-      || ![e.src_port,e.dst_port].every(p=>p===null || (Number.isInteger(p)&&p>=0&&p<=65535))
-      || !Array.isArray(e.tcp_flags) || e.tcp_flags.length>8 || new Set(e.tcp_flags).size!==e.tcp_flags.length || !e.tcp_flags.every(f=>roomFlags.includes(f))
-      || typeof e.byte_count!=='string' || !/^(0|[1-9][0-9]{0,18})$/.test(e.byte_count) || BigInt(e.byte_count)>9223372036854775807n) throw new Error('Invalid event');
+    if(!validRoomPacket(e) || ids.has(e.id)) throw new Error('Invalid event');
     ids.add(e.id);
   });
   const findings = new Set();
