@@ -7,9 +7,11 @@ import re
 import shutil
 import subprocess
 import pytest
+from megalodon.control_room_assets import ROOM_JS
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS, DASHBOARD_CSS
 from megalodon.dashboard_findings import FINDINGS_HTML, FINDINGS_JS, FINDINGS_CSS, CAUTION_JS
 from megalodon.dashboard_operations import OPERATIONS_JS
+from megalodon.dashboard_packet_inspector import PACKET_INSPECTOR_JS
 
 
 def findings_fixture():
@@ -32,6 +34,22 @@ def run_harness(name,**values):
 
 def test_findings_scope_queue_ai_feedback_and_bound_containment_interactions():
     run_harness('findings_browser.cjs',code=FINDINGS_JS,html=FINDINGS_HTML,fixture=findings_fixture())
+
+
+def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail():
+    fixture = findings_fixture()
+    fixture['selected']['linked_packet'] = dict(
+        id='23', observed_at=fixture['items'][0]['observed_at'],
+        src_ip='192.0.2.10', dst_ip='198.51.100.20', src_port=40000, dst_port=443,
+        protocol='TCP', tcp_flags=['SYN'], byte_count='54', run_id='2', source='jsonl',
+        run_status='completed', termination_reason='source_exhausted',
+    )
+    validator = ROOM_JS[ROOM_JS.index('const roomEventFields'):ROOM_JS.index('function validateTraffic')]
+    endpoint = ROOM_JS[ROOM_JS.index('function roomEndpoint'):ROOM_JS.index('function roomMeta')]
+    fields = PACKET_INSPECTOR_JS[PACKET_INSPECTOR_JS.index('function renderRoomPacketFields'):
+                                 PACKET_INSPECTOR_JS.index('function showRetainedPacketReferences')]
+    run_harness('findings_browser.cjs', code=validator+endpoint+fields+FINDINGS_JS,
+                html=FINDINGS_HTML, fixture=fixture, linked=True)
 
 
 def test_dense_same_time_edge_bursts_and_long_review_remain_explorable():

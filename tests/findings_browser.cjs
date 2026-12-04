@@ -1,15 +1,49 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
  class Clock extends Date{static now(){return current;}}
  const window={MegalodonCaution:{invalidate(){if(caution)caution.cancelled=true;},async open(o){caution=o;return confirm;}}};
- const context={document,window,URL,URLSearchParams,AbortController,Date:Clock,MutationObserver:class{constructor(fn){mutations.push(fn);}observe(){}},setTimeout(fn,ms){const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),fetch:async(path,opts)=>{requests.push({path,opts});if(fail)throw Error('Synthetic connection lost');if(opts.method==='POST'){const p=JSON.parse(opts.body);if(p.action==='plan_containment'){const plan={id:'e'.repeat(32),ip:p.target_ip,duration_seconds:300,expires_at:new Date(current+60000).toISOString(),effect:'Drop traffic on this PC.',impact:'All apps may lose connectivity.'};feed.defense.plans=[plan];feed.defense.job={state:'finished',action:p.action,request_id:'e'.repeat(32),result:plan,message:'Preview ready.'};}if(p.action==='feedback')feed.selected.finding.review_state=p.choice;if(p.action==='analyze'){feed.job.state='running';feed.selected.analysis.state='running';}if(p.action==='release_containment'){feed.defense.active=[];feed.defense.job={state:'finished',action:p.action,request_id:'9'.repeat(32),message:'Managed absence verified.',result:{ip:p.ip,present:false,verified:true}};}if(p.action==='apply_containment'&&postFail){feed.defense.active=[{ip:'1.1.1.1',state:'needs_review',verified:false,expires_at:new Date(current+300000).toISOString()}];throw Error('Synthetic response lost');}if(p.action==='cancel'){feed.job.state='cancelled';feed.selected.analysis.state='cancelled';}return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify({schema:'megalodon-findings-action-v1',job:feed.job,defense:feed.defense})};}const v=structuredClone(feed),q=new URL('http://fixture'+path).searchParams;if(q.get('selected')){const row=v.items.find(r=>r.id===q.get('selected'));if(row){v.selected.finding=row;if(row.kind==='pattern')v.selected.impact.targets[0]={...v.selected.impact.targets[0],ip:row.subject,eligible:false,reason:'Historical-only private target.'};}else v.selected=null;}else v.selected=null;for(const k of ['start','end','source','severity'])v.scope[k]=q.get(k);return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(v)};}};
+ const context={document,window,textNode:(tag,value)=>Object.assign(new E(tag),{textContent:String(value??'')}),
+   referenceExactKeys:(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),URL,URLSearchParams,AbortController,Date:Clock,MutationObserver:class{constructor(fn){mutations.push(fn);}observe(){}},setTimeout(fn,ms){const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),fetch:async(path,opts)=>{requests.push({path,opts});if(fail)throw Error('Synthetic connection lost');if(opts.method==='POST'){const p=JSON.parse(opts.body);if(p.action==='plan_containment'){const plan={id:'e'.repeat(32),ip:p.target_ip,duration_seconds:300,expires_at:new Date(current+60000).toISOString(),effect:'Drop traffic on this PC.',impact:'All apps may lose connectivity.'};feed.defense.plans=[plan];feed.defense.job={state:'finished',action:p.action,request_id:'e'.repeat(32),result:plan,message:'Preview ready.'};}if(p.action==='feedback')feed.selected.finding.review_state=p.choice;if(p.action==='analyze'){feed.job.state='running';feed.selected.analysis.state='running';}if(p.action==='release_containment'){feed.defense.active=[];feed.defense.job={state:'finished',action:p.action,request_id:'9'.repeat(32),message:'Managed absence verified.',result:{ip:p.ip,present:false,verified:true}};}if(p.action==='apply_containment'&&postFail){feed.defense.active=[{ip:'1.1.1.1',state:'needs_review',verified:false,expires_at:new Date(current+300000).toISOString()}];throw Error('Synthetic response lost');}if(p.action==='cancel'){feed.job.state='cancelled';feed.selected.analysis.state='cancelled';}return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify({schema:'megalodon-findings-action-v1',job:feed.job,defense:feed.defense})};}const v=structuredClone(feed),q=new URL('http://fixture'+path).searchParams;if(q.get('selected')){const row=v.items.find(r=>r.id===q.get('selected'));if(row){v.selected.finding=row;if(row.kind==='pattern')v.selected.impact.targets[0]={...v.selected.impact.targets[0],ip:row.subject,eligible:false,reason:'Historical-only private target.'};}else v.selected=null;}else v.selected=null;for(const k of ['start','end','source','severity'])v.scope[k]=q.get(k);return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(v)};}};
  let getGate=null,activeGets=0,maxGets=0;const baseFetch=context.fetch;context.fetch=async(path,options)=>{if(options.method==='POST')return baseFetch(path,options);activeGets++;maxGets=Math.max(maxGets,activeGets);try{if(getGate)await getGate;return await baseFetch(path,options);}finally{activeGets--;}};
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
  vm.runInNewContext(code,context);await settle();
+ if(linked){
+  const panel=get('fw-linked-packet'),fields=get('fw-linked-packet-fields');
+  assert.equal(panel.hidden,false);
+  assert.match(text(fields),/198\.51\.100\.20:443/);
+  assert.match(text(fields),/SYN/);
+  assert.match(text(fields),/2 · completed/);
+  panel.open=true;
+  await poll();
+  assert.equal(panel.open,true,'an unchanged linked packet stays open during polling');
+
+  feed.selected.linked_packet.id='24';
+  await poll();
+  assert.equal(panel.hidden,true,'an unrelated record ID is refused');
+  assert.equal(fields.children.length,0);
+  feed.selected.linked_packet=structuredClone(fixture.selected.linked_packet);
+  feed.selected.linked_packet.extra='unexpected data';
+  await poll();
+  assert.equal(panel.hidden,true,'the packet projection is closed');
+  delete feed.selected.linked_packet.extra;
+  await poll();
+  assert.equal(panel.hidden,false);
+  panel.open=true;fail=true;
+  await poll();
+  assert.equal(panel.hidden,true,'stale finding data cannot keep the linked packet open');
+  assert.equal(panel.open,false);
+
+  fail=false;feed.selected.linked_packet=null;
+  await poll();
+  assert.equal(panel.hidden,true);
+  assert.equal(get('fw-linked-packet-unavailable').hidden,false);
+  assert.equal(posts().length,0,'linked packet review uses the existing read only');
+  return;
+ }
  if(cadence){
   const row=feed.items[0];row.kind='pattern';row.id='pattern:'+'a'.repeat(32);feed.selected.finding=row;
   feed.selected.facts={rule:'REGULAR_INTERVAL',recorded_evidence:{protocol:'TCP',port:443,unique_observations:5,median_interval_us:10000000,interval_spread_us:500000}};

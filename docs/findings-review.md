@@ -19,6 +19,14 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+Use **Inspect linked packet** on a packet-detector finding to see the qualified
+packet already tied to that finding. Review its stored endpoints, flags,
+reported bytes and ingestion status directly in Findings. The link resolves
+within the finding's own source segment, including when the packet is older
+than the Traffic view's recent window. If only a compacted finding remains,
+the summary stays available and the panel reports that packet detail is
+unavailable. Sensor and pattern observations retain their own source evidence.
+
 ## Which program used a repeating connection?
 
 Open **Findings** and select a **Regular Interval** row. The new section shows
@@ -86,6 +94,8 @@ and a non-root local operator. It accepts only single-valued `start`, `end`,
 `source`, `severity`, `limit`, `cursor` and `selected` parameters. Reads have a
 31-day range limit, up to 128 source segments and 4,096 candidates; the JSON
 response is capped at 256 KiB. Partial/truncated coverage remains explicit.
+For a selected packet-detector finding, `selected.linked_packet` contains the
+qualified packet metadata or `null` when the detail is unavailable.
 
 `POST /api/findings` uses its own per-launch Findings nonce, exact same-origin
 JSON envelope and a 2 KiB body limit. The closed actions are `analyze`, `cancel`,

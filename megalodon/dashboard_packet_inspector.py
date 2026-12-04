@@ -93,7 +93,9 @@ function showRoomPacket(event) {
     row.setAttribute('data-selected', String(selected));
   }
   byId('room-packet-details').hidden = !event;
-  const fields = byId('room-packet-fields');
+  renderRoomPacketFields(byId('room-packet-fields'), event);
+}
+function renderRoomPacketFields(fields, event) {
   fields.replaceChildren();
   if (!event) return;
   const values = [

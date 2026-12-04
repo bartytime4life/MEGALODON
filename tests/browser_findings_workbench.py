@@ -16,6 +16,10 @@ async def exercise_findings_workbench(browser, port, password, passed):
     base = findings_fixture()
     base['selected']['facts'].update(src_ip='192.0.2.10', dst_ip='1.1.1.1',
         protocol='TCP', recorded_evidence=dict(count=100, window_seconds=10))
+    base['selected']['linked_packet'] = dict(id='23', observed_at=base['items'][0]['observed_at'],
+        src_ip='192.0.2.10', dst_ip='1.1.1.1', src_port=40000, dst_port=443, protocol='TCP',
+        tcp_flags=['SYN'], byte_count='54', run_id='2', source='jsonl',
+        run_status='completed', termination_reason='source_exhausted')
     scenario = dict(mode='available', signed_in=False, analyzed=False)
     context = await browser.new_context(viewport=dict(width=1440, height=1000),
         reduced_motion='reduce', service_workers='block')
@@ -55,6 +59,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
             selected = next((row for row in value['items'] if row['id'] == query['selected'][0]), None)
             value['selected']['finding'] = selected
             if selected and selected['kind']=='pattern':
+                value['selected'].pop('linked_packet', None)
                 value['selected']['facts'] = dict(rule='REGULAR_INTERVAL',recorded_evidence=dict(
                     port=443, protocol='TCP', unique_observations=5, median_interval_us=3000000))
                 value['selected']['cadence_connection'] = dict(destination='192.0.2.55', checked=5,
@@ -94,6 +99,12 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await page.locator('.fw-trace > summary').click()
         await expect(page.locator('#fw-refs')).to_contain_text(base['selected']['evidence_refs'][0])
         passed('native active Findings selects retained facts and qualified references with keyboard input')
+        linked = page.locator('#fw-linked-packet')
+        await expect(linked).to_be_visible()
+        await linked.locator('summary').press('Enter')
+        await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('1.1.1.1:443')
+        await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('SYN')
+        passed('native Findings opens the exact linked packet without a host action')
 
         await page.locator('#fw-search').fill('no-synthetic-match')
         await expect(rows).to_have_count(0)
@@ -147,6 +158,8 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(rows).to_have_count(2)
         passed('native failed and empty Findings stay explicit and recover through navigation')
         await rows.nth(1).click()
+        await expect(linked).to_be_hidden()
+        await expect(page.locator('#fw-linked-packet-fields')).to_be_empty()
         card = page.locator('#fw-cadence')
         await expect(card).to_contain_text('example-app')
         await expect(card).to_contain_text('4 of 5')
