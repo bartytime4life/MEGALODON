@@ -868,6 +868,19 @@ start capture. Pure cache construction, observed-packet updates and snapshots
 with an in-memory geography provider remain available. These checks do not
 revoke an already-running command or make admission and cache publication atomic.
 
+Model telemetry propagates nested Stage 0 refusals instead of recording them as
+disabled settings or an unavailable provider. Refreshes recheck admission after
+settings and provider callbacks, before publishing observations and before
+starting a constructed worker. Explicit installed-model refreshes preserve the
+previous cache on refusal; ordinary provider errors still clear the choices and
+record their bounded error code.
+
+Six required synthetic proofs use inert settings, provider and thread adapters.
+They cover nested refusal, invalidated mode between callbacks, worker dispatch,
+cache preservation and ordinary success/failure behavior. No provider request,
+model load or inference is performed. These phase checks do not cancel an
+already-admitted callback or make cache publication atomic with mode selection.
+
 Scheduling checks the same admission boundary on direct calls, including callers
 that bypass the CLI. Its host-aware plan is an operational preflight; pure unit
 text generation remains available without inspecting the host.

@@ -69,6 +69,142 @@ def assert_denied(call):
         call()
 
 
+def _retained_model_telemetry(patch, *, bound=True, enabled=True):
+    settings = replace(AISettings(), enabled=enabled, model='synthetic', model_digest='0' * 64)
+    patch.setattr(local_model_runtime, 'binding_failure', lambda: None if bound else 'OWNER_MODEL_BINDING_NOT_RECORDED')
+    telemetry = model_telemetry.ModelTelemetry(lambda: settings,
+        catalog=Mock(return_value=[]), choices=Mock(return_value=[]),
+        inspect=Mock(return_value={'state': 'model_available'}),
+        loaded=Mock(return_value={'loaded': True, 'memory_bytes': 1, 'vram_bytes': 0}))
+    telemetry._key = (settings.enabled, settings.model, settings.model_digest, settings.compute_mode)
+    telemetry._value = {'state': 'retained'}
+    telemetry._at, telemetry._pending = 17, True
+    telemetry._choices = {'options': [{'name': 'prior'}], 'truncated': False,
+                          'checked_at': '2026-01-01T00:00:00Z', 'error_code': None}
+    return telemetry, settings
+
+
+def _telemetry_cache(telemetry):
+    return deepcopy((telemetry._key, telemetry._value, telemetry._at,
+                     telemetry._pending, telemetry._choices))
+
+
+def test_model_telemetry_refresh_preserves_nested_denial(monkeypatch, subtests):
+    for phase in ('settings', 'catalog', 'inspect', 'loaded'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            telemetry, settings = _retained_model_telemetry(patch)
+            before = _telemetry_cache(telemetry)
+            patch.setattr(telemetry, phase, Mock(side_effect=boundary.Stage0Denied()))
+            with no_effects(patch):
+                assert_denied(lambda: telemetry._refresh(settings, telemetry._key))
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_refresh_rechecks_between_callbacks(monkeypatch, subtests):
+    phases = ('settings', 'catalog', 'inspect', 'loaded')
+    for phase in phases:
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            telemetry, settings = _retained_model_telemetry(patch)
+            before, calls = _telemetry_cache(telemetry), []
+            values = {'settings': settings, 'catalog': [], 'inspect': {'state': 'model_available'},
+                      'loaded': {'loaded': True}}
+            for name in phases:
+                def callback(*_args, name=name):
+                    calls.append(name)
+                    if name == phase: patch.setattr(boundary, '_stage0_selected', None)
+                    return values[name]
+                patch.setattr(telemetry, name, callback)
+            with no_effects(patch):
+                assert_denied(lambda: telemetry._refresh(settings, telemetry._key))
+            assert calls == list(phases[:phases.index(phase) + 1])
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_explicit_refresh_rechecks_before_publication(monkeypatch, subtests):
+    for bound, phase, failure in ((False, 'settings', None), (False, 'choices', None),
+                                  (False, 'choices', ai_provider.AIProviderError),
+                                  (True, 'catalog', None)):
+        with subtests.test(bound=bound, after=phase, failure=failure), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            telemetry, settings = _retained_model_telemetry(patch, bound=bound, enabled=False)
+            before = _telemetry_cache(telemetry)
+            def callback(*_args):
+                patch.setattr(boundary, '_stage0_selected', None)
+                if failure: raise failure('OLLAMA_UNAVAILABLE')
+                return settings if phase == 'settings' else []
+            patch.setattr(telemetry, phase, callback)
+            with no_effects(patch): assert_denied(telemetry.refresh_installed_models)
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_snapshot_rechecks_before_worker_and_projection(monkeypatch, subtests):
+    for phase in ('settings', 'binding', 'worker', 'observation'):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            telemetry, settings = _retained_model_telemetry(patch)
+            telemetry._pending = False
+            telemetry._value = None
+            worker = SimpleNamespace(start=Mock())
+            observation = Mock(return_value={})
+            def callback(value):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return value
+            if phase == 'settings': patch.setattr(telemetry, 'settings', lambda: callback(settings))
+            if phase == 'binding': patch.setattr(local_model_runtime, 'binding_failure', lambda: callback(None))
+            factory = Mock(side_effect=lambda **_kwargs: callback(worker) if phase == 'worker' else worker)
+            patch.setattr(model_telemetry, 'Thread', factory)
+            if phase == 'observation':
+                telemetry._pending = True
+                observation.side_effect = lambda _settings: callback({})
+            patch.setattr(ai_provider, 'last_observation', observation)
+            with no_effects(patch): assert_denied(telemetry.snapshot)
+            worker.start.assert_not_called()
+            if phase != 'worker': factory.assert_not_called()
+            if phase != 'observation': observation.assert_not_called()
+
+
+def test_model_telemetry_explicit_refresh_preserves_nested_denial(monkeypatch, subtests):
+    for bound, phase in ((False, 'settings'), (False, 'choices'), (True, 'catalog')):
+        with subtests.test(bound=bound, phase=phase), monkeypatch.context() as patch:
+            telemetry, _settings = _retained_model_telemetry(patch, bound=bound, enabled=False)
+            before = _telemetry_cache(telemetry)
+            patch.setattr(telemetry, phase, Mock(side_effect=boundary.Stage0Denied()))
+            with no_effects(patch): assert_denied(telemetry.refresh_installed_models)
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_ordinary_refresh_and_failure_controls(monkeypatch, subtests):
+    for phase in ('success', 'settings', 'catalog', 'loaded'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            telemetry, settings = _retained_model_telemetry(patch)
+            if phase == 'settings': patch.setattr(telemetry, phase, Mock(side_effect=ValueError('ordinary')))
+            if phase in ('catalog', 'loaded'):
+                patch.setattr(telemetry, phase, Mock(side_effect=ai_provider.AIProviderError('OLLAMA_UNAVAILABLE')))
+            with no_effects(patch): telemetry._refresh(settings, telemetry._key)
+            assert telemetry._value['state'] == {'settings': 'disabled', 'catalog': 'ollama_unavailable'}.get(phase, 'model_available')
+            assert telemetry._pending is False
+            if phase == 'loaded': assert telemetry._value['loaded'] is None
+    for bound in (False, True):
+        with subtests.test(explicit_bound=bound), monkeypatch.context() as patch:
+            telemetry, _settings = _retained_model_telemetry(patch, bound=bound, enabled=False)
+            with no_effects(patch): telemetry.refresh_installed_models()
+            if bound: assert telemetry._value['state'] == 'disabled' and telemetry._value['options'] == []
+            else: assert telemetry._choices['options'] == [] and telemetry._choices['checked_at']
+    telemetry, _settings = _retained_model_telemetry(monkeypatch, bound=False)
+    telemetry.choices.side_effect = ai_provider.AIProviderError('OLLAMA_UNAVAILABLE')
+    with no_effects(monkeypatch), pytest.raises(ai_provider.AIProviderError): telemetry.refresh_installed_models()
+    assert telemetry._choices == {'options': [], 'truncated': False, 'checked_at': None,
+                                  'error_code': 'OLLAMA_UNAVAILABLE'}
+    for failure in (OSError, ValueError, TypeError):
+        with subtests.test(ordinary_choices_failure=failure), monkeypatch.context() as patch:
+            telemetry, _settings = _retained_model_telemetry(patch, bound=False)
+            telemetry.choices.side_effect = failure('ordinary')
+            with no_effects(patch), pytest.raises(failure): telemetry.refresh_installed_models()
+            assert telemetry._choices == {'options': [], 'truncated': False, 'checked_at': None,
+                                          'error_code': None}
+
+
 def test_live_address_discovery_refuses_before_preflight(monkeypatch, subtests):
     validate = Mock(side_effect=AssertionError('interface preflight reached'))
     run = Mock(side_effect=AssertionError('address command reached'))

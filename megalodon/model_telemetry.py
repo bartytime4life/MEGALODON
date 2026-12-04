@@ -69,8 +69,11 @@ class ModelTelemetry:
         execution_boundary.require_effects_allowed()
         try:
             current_enabled=self.settings().enabled
+        except execution_boundary.Stage0Denied:
+            raise
         except Exception:
             current_enabled=False
+        execution_boundary.require_effects_allowed()
         with self._lock:
             current_key=self._key
         if not settings.enabled or not current_enabled or current_key!=key:
@@ -79,18 +82,24 @@ class ModelTelemetry:
             result={'state':'unbound','options':[],'truncated':False}
         else:
             try:
+                execution_boundary.require_effects_allowed()
                 options=self.catalog()
+                execution_boundary.require_effects_allowed()
                 options.sort(key=lambda row:(row['name']!=settings.model,row['name']))
                 result={**self.inspect(settings),'options':options[:64],'truncated':len(options)>64}
+                execution_boundary.require_effects_allowed()
                 runtime={}
                 if result['state']=='model_available':
                     try:runtime=self.loaded(settings)
                     except ai_provider.AIProviderError:runtime={'loaded':None,'memory_bytes':None,'vram_bytes':None}
                 result={**result,**runtime,'checked_at':datetime.now(timezone.utc).isoformat().replace('+00:00','Z')}
+            except execution_boundary.Stage0Denied:
+                raise
             except ai_provider.AIProviderError as exc:
                 result={'state':ERROR_STATES.get(exc.code,'invalid_response'),'checked_at':datetime.now(timezone.utc).isoformat().replace('+00:00','Z')}
             except (OSError, ValueError, TypeError, KeyError):
                 result={'state':'ollama_unavailable','checked_at':datetime.now(timezone.utc).isoformat().replace('+00:00','Z')}
+        execution_boundary.require_effects_allowed()
         with self._lock:
             if self._key==key:
                 if result['state']=='model_loading' and self._value:
@@ -106,36 +115,51 @@ class ModelTelemetry:
         """Read installed models only for the operator's explicit Setup action."""
         execution_boundary.require_effects_allowed()
         settings=self.settings()
+        execution_boundary.require_effects_allowed()
         if local_model_runtime.binding_failure() is not None:
             # Runtime observations remain separate from this explicit list read.
-            with self._lock:
-                self._choices=dict(options=[],truncated=False,checked_at=None,error_code=None)
+            execution_boundary.require_effects_allowed()
             try:
                 options=self.choices()
+                execution_boundary.require_effects_allowed()
                 options.sort(key=lambda row:(row['name']!=settings.model,row['name']))
-            except ai_provider.AIProviderError as exc:
-                with self._lock:
-                    self._choices['error_code']=exc.code
+            except execution_boundary.Stage0Denied:
                 raise
+            except ai_provider.AIProviderError as exc:
+                execution_boundary.require_effects_allowed()
+                with self._lock:
+                    self._choices=dict(options=[],truncated=False,checked_at=None,error_code=exc.code)
+                raise
+            except Exception:
+                execution_boundary.require_effects_allowed()
+                with self._lock:
+                    self._choices=dict(options=[],truncated=False,checked_at=None,error_code=None)
+                raise
+            execution_boundary.require_effects_allowed()
             with self._lock:
                 self._choices=dict(options=options[:64],truncated=len(options)>64,
                     checked_at=datetime.now(timezone.utc).isoformat().replace('+00:00','Z'),error_code=None)
             return
+        execution_boundary.require_effects_allowed()
         if settings.enabled:
             self.invalidate()
             return
         options=self.catalog()
+        execution_boundary.require_effects_allowed()
         options.sort(key=lambda row:(row['name']!=settings.model,row['name']))
         key=(settings.enabled,settings.model,settings.model_digest,settings.compute_mode)
         result={'state':'disabled','options':options[:64],'truncated':len(options)>64,
                 'checked_at':datetime.now(timezone.utc).isoformat().replace('+00:00','Z')}
+        execution_boundary.require_effects_allowed()
         with self._lock:
             self._key=key;self._value=result;self._at=monotonic()
 
     def snapshot(self):
         execution_boundary.require_effects_allowed()
         settings=self.settings();key=(settings.enabled,settings.model,settings.model_digest,settings.compute_mode)
+        execution_boundary.require_effects_allowed()
         failure=local_model_runtime.binding_failure()
+        execution_boundary.require_effects_allowed()
         if failure is not None:
             # No thread, provider read or historical observation can imply readiness.
             with self._lock:
@@ -161,9 +185,13 @@ class ModelTelemetry:
                 if self._value is None:
                     self._value={'state':'disabled','options':[],'truncated':False};self._at=monotonic()
             elif not self._pending and (self._value is None or monotonic()-self._at>=refresh_after):
-                self._pending=True;self._thread=Thread(target=self._refresh,args=(settings,key),daemon=True,name='megalodon-model-status');self._thread.start()
+                self._pending=True;self._thread=Thread(target=self._refresh,args=(settings,key),daemon=True,name='megalodon-model-status')
+                execution_boundary.require_effects_allowed()
+                self._thread.start()
             value=dict(self._value or {});stale=bool(settings.enabled and self._value and monotonic()-self._at>90)
+        execution_boundary.require_effects_allowed()
         observation=ai_provider.last_observation(settings)
+        execution_boundary.require_effects_allowed()
         state=value.get('state','checking');accepted=observation.get('last_response_at')
         error=observation.get('error_code')
         # A new successful metadata admission can establish reconnection after
