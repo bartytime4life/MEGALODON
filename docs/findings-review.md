@@ -27,6 +27,15 @@ than the Traffic view's recent window. If only a compacted finding remains,
 the summary stays available and the panel reports that packet detail is
 unavailable. Sensor and pattern observations retain their own source evidence.
 
+In the packet details, choose **Show conversation** to see the nearest matching
+packets in both directions, up to 15 seconds on either side of the linked
+packet. The timeline marks that packet and shows up to 12 neighbors before it
+and 12 after it. Each neighbor has the same recording segment, run, interface,
+protocol, and pair of endpoints and ports. The view supports stored TCP and
+UDP packets with a recorded interface. A missing reverse direction is shown
+as **Reply unknown**. Matching endpoints can recur within the window, and
+capture coverage remains unknown even when the recording run completed.
+
 ## Which program used a repeating connection?
 
 Open **Findings** and select a **Regular Interval** row. The new section shows
@@ -96,6 +105,9 @@ and a non-root local operator. It accepts only single-valued `start`, `end`,
 response is capped at 256 KiB. Partial/truncated coverage remains explicit.
 For a selected packet-detector finding, `selected.linked_packet` contains the
 qualified packet metadata or `null` when the detail is unavailable.
+When a linked packet is present, optional `selected.conversation` contains
+the bounded timeline context or `null` if the context cannot be read. It
+is part of the existing read and is excluded from the selected AI facts.
 
 `POST /api/findings` uses its own per-launch Findings nonce, exact same-origin
 JSON envelope and a 2 KiB body limit. The closed actions are `analyze`, `cancel`,

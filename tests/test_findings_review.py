@@ -106,13 +106,14 @@ def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
         db.row_factory = sqlite3.Row
         db.executescript('''
             CREATE TABLE detections (id, event_id, detected_at, rule_id, severity, evidence_json);
-            CREATE TABLE events (id, observed_at, src_ip, dst_ip, src_port, dst_port, protocol, byte_count, tcp_flags);
+            CREATE TABLE events (id, observed_at, src_ip, dst_ip, src_port, dst_port, protocol, byte_count, tcp_flags, interface);
+            CREATE INDEX events_by_time ON events(observed_at);
             CREATE TABLE ingestion_run_events (event_id, run_id);
             CREATE TABLE ingestion_runs (id, source, status, receipt_version, termination_reason);
         ''')
         time_iso = '2026-12-04T10:00:00+00:00'
         db.execute('INSERT INTO detections VALUES (7, 23, ?, "PORT_SCAN", "MEDIUM", "{}")', (time_iso,))
-        db.execute('INSERT INTO events VALUES (23, ?, "192.0.2.10", ?, 40000, 443, "TCP", 54, ?)',
+        db.execute('INSERT INTO events VALUES (23, ?, "192.0.2.10", ?, 40000, 443, "TCP", 54, ?, "eth0")',
                    (time_iso, dst_ip, flags))
         db.execute('INSERT INTO ingestion_run_events VALUES (23, 2)')
         db.execute('INSERT INTO ingestion_runs VALUES (2, "jsonl", ?, 3, ?)', (status, reason))
@@ -134,19 +135,51 @@ def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
     review.lock = RLock()
     review.feedback = {}
     review.stop_event = Event()
-    review.clock = lambda: datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc).timestamp()
+    review.clock = lambda: datetime(2026, 12, 4, 10, 1, tzinfo=timezone.utc).timestamp()
 
     def resolve(segment, with_packet=True):
+        databases[segment].commit()
         return review._resolve(f'detector:{segment}:7', include_packet=with_packet)
 
+    def reply(segment, id_, *, interface='eth0', run=2, time_iso='2026-12-04T10:00:01+00:00',
+              protocol='TCP', source_port=443):
+        database = databases[segment]
+        database.execute('INSERT INTO events VALUES (?, ?, ?, "192.0.2.10", ?, 40000, ?, 60, ?, ?)',
+                         (id_, time_iso, '198.51.100.10' if segment == first else '198.51.100.20',
+                          source_port, protocol, '["SYN","ACK"]', interface))
+        database.execute('INSERT INTO ingestion_run_events VALUES (?, ?)', (id_, run))
+
     try:
+        reply(first, 24)
+        reply(first, 25, interface='eth1')
+        databases[first].execute('INSERT INTO ingestion_runs VALUES (3,"jsonl","completed",3,"source_exhausted")')
+        reply(first, 26, run=3)
+        reply(first, 27, time_iso='2026-12-04T10:00:16+00:00')
+        reply(first, 28, protocol='UDP')
+        reply(first, 29, source_port=8443)
         a, b = resolve(first), resolve(second)
         assert a['linked_packet']['id'] == b['linked_packet']['id'] == '23'
         assert a['linked_packet']['dst_ip'] == '198.51.100.10'
         assert b['linked_packet']['dst_ip'] == '198.51.100.20'
         assert a['linked_packet']['tcp_flags'] == ['SYN']
         assert b['linked_packet']['tcp_flags'] == ['RST']
+        assert a['conversation'] == dict(
+            interface='eth0', start='2026-12-04T09:59:45.000000Z', end='2026-12-04T10:00:15.000000Z',
+            truncated=False, records=[dict(id='24', observed_at='2026-12-04T10:00:01.000000Z',
+                                          byte_count='60', direction='reverse', tcp_flags=['ACK', 'SYN'])])
+        assert b['conversation']['records'] == []
         assert a['context_sha256'] == resolve(first, False)['context_sha256']
+        for id_ in range(30, 44):
+            reply(first, id_, time_iso='2026-12-04T09:59:59+00:00')
+        bounded = resolve(first)['conversation']
+        assert bounded['truncated']
+        assert [row['id'] for row in bounded['records']] == [str(i) for i in range(32, 44)]+['24']
+        databases[first].execute("UPDATE events SET tcp_flags='null' WHERE id=24")
+        malformed = resolve(first)
+        assert malformed['linked_packet']['id'] == '23' and malformed['conversation'] is None
+        databases[second].execute('UPDATE events SET interface=NULL WHERE id=23')
+        unspecified = resolve(second)
+        assert unspecified['linked_packet']['id'] == '23' and unspecified['conversation'] is None
         databases[second].execute("UPDATE events SET tcp_flags='null'")
         assert resolve(second)['linked_packet'] is None
         databases[second].execute("UPDATE ingestion_runs SET receipt_version=2")
@@ -169,6 +202,9 @@ def test_feed_reads_finding_outside_newest_500_packets_without_provider_or_actio
     assert detail['linked_packet']['dst_ip'] == '1.1.1.1'
     assert detail['linked_packet']['dst_port'] == 443
     assert detail['linked_packet']['run_status'] == 'completed'
+    assert detail['conversation']['interface'] == 'eth0'
+    assert detail['conversation']['records'][0]['direction'] == 'forward'
+    assert detail['conversation']['truncated']
     assert detail['impact']['targets'][0]['eligible'] is False
     assert detail['impact']['targets'][1]['ip'] == '1.1.1.1' and detail['impact']['targets'][1]['eligible']
     assert service.model_calls == [] and service.defense.calls == []
@@ -248,7 +284,8 @@ def test_compaction_preserves_finding_identity_without_duplicates(service):
     feed = service.snapshot()
     assert [r['id'] for r in feed['items']] == [before]
     assert 'compaction' in feed['items'][0]['source_role']
-    assert selected(service, before)['linked_packet'] is None
+    detail = selected(service, before)
+    assert detail['linked_packet'] is None and 'conversation' not in detail
 
 
 def test_layered_signals_reach_selected_facts_and_ai_without_response_authority(service):

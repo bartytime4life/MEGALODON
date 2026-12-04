@@ -23,7 +23,9 @@ FINDINGS_HTML = r'''
 <aside class="fw-queue" aria-labelledby="fw-queue-title"><details id="fw-feed" open><summary>Browse observations <span id="fw-feed-count"></span></summary><header><h3 id="fw-queue-title" tabindex="-1">Observation feed</h3><span id="fw-queue-count">—</span></header><label class="fw-search">Search returned page<input id="fw-search" type="search" placeholder="Subject, title or source" maxlength="160" autocomplete="off"></label><div id="fw-list" class="fw-list" tabindex="0" role="region" aria-label="Scrollable observation feed"><p class="fw-empty">Loading the returned page…</p></div><div class="fw-page-options"><label>Rows per page<select id="fw-page-size"><option value="25">25</option><option value="50">50</option></select></label></div><nav class="fw-pagination" aria-label="Finding pages"><button type="button" id="fw-prev" disabled>← Previous</button><button type="button" id="fw-next" disabled>Next →</button></nav></details></aside>
 <div class="fw-case">
 <section class="fw-evidence" aria-labelledby="fw-case-title"><header><div class="fw-case-meta"><span id="fw-kind">SELECTED OBSERVATION</span><span id="fw-severity-label" class="fw-badge">Unknown severity</span></div><h3 id="fw-case-title" tabindex="-1">Choose a finding</h3><p id="fw-case-summary">Recorded facts remain useful when AI is unavailable.</p><p id="fw-case-source" class="fw-meta"></p></header><section id="fw-cadence" aria-label="Repeating connection" hidden></section><div id="fw-story" class="fw-story" aria-label="Recorded connection"></div><dl id="fw-metrics" class="fw-metrics"></dl><div id="fw-missing" class="fw-missing"></div>
-<details id="fw-linked-packet" class="packet-details" hidden><summary>Inspect linked packet</summary><dl id="fw-linked-packet-fields"></dl></details>
+<details id="fw-linked-packet" class="packet-details" hidden><summary>Inspect linked packet</summary><dl id="fw-linked-packet-fields"></dl>
+<details id="fw-conversation" hidden><summary>Show conversation</summary><p id="fw-conversation-reply"></p><p id="fw-conversation-coverage" class="fw-meta"></p><ol id="fw-conversation-packets"></ol></details>
+<p id="fw-conversation-unavailable" class="fw-meta" hidden>Conversation detail is unavailable for this packet.</p></details>
 <p id="fw-linked-packet-unavailable" class="fw-meta" role="status" hidden>Linked packet detail is unavailable for this finding.</p><details id="fw-source-summary" class="fw-source-summary" hidden><summary>Read complete source summary</summary><p id="fw-source-summary-full"></p></details><details class="fw-trace"><summary>All facts &amp; evidence details</summary><p id="fw-basis"></p><dl id="fw-facts" class="fw-facts"></dl><h4>Evidence references</h4><ol id="fw-refs"></ol><h4>Coverage gaps</h4><ul id="fw-gaps"></ul><p id="fw-context" class="fw-mono"></p></details></section>
 <section class="fw-ai" aria-labelledby="fw-ai-title"><header><div><p class="eyebrow">LOCAL AI · ADVICE ONLY</p><h3 id="fw-ai-title" tabindex="-1">A second perspective</h3></div><span id="fw-ai-state" class="fw-badge">Not requested</span></header><div class="fw-ai-controls"><button id="fw-analyze" type="button" disabled>Ask local AI ↗</button><button id="fw-cancel" type="button" hidden disabled>Cancel review</button></div><p id="fw-ai-message" tabindex="-1" role="status" aria-live="polite">Ask about this observation’s exact evidence.</p><div id="fw-ai-result"></div><details class="fw-ai-technical"><summary>Model, citations &amp; sources</summary><p id="fw-model" class="fw-meta">Checking saved model…</p><div id="fw-ai-sources"></div></details><p class="fw-ai-boundary">Interpretation, never action authority.</p></section>
 <section class="fw-overview" aria-labelledby="fw-overview-title"><header><div><h3 id="fw-overview-title" tabindex="-1">Activity ribbon</h3><p id="fw-chart-count">Returned page only</p></div><div id="fw-sources" class="fw-source-key"></div></header><div id="fw-timeline" class="fw-timeline" aria-label="Observation groups"><p>Waiting for observations.</p></div><div id="fw-axis" class="fw-axis"></div><div class="fw-ribbon-footer"><label id="fw-cluster-label"><span id="fw-cluster-caption">Choose an observation</span><select id="fw-observation" disabled></select></label><p id="fw-severities"></p></div></section>
@@ -81,7 +83,11 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 @media(min-width:761px) and (max-width:1150px){#findings-workbench .fw-case>.fw-ai{grid-row:2}#findings-workbench .fw-case>.fw-overview{grid-row:3}#findings-workbench .fw-case>.fw-assessment{grid-row:4}#findings-workbench .fw-case>.fw-response{grid-row:5}}
 @media(max-width:760px){#findings-workbench .fw-queue #fw-feed>summary{display:flex;justify-content:space-between;gap:10px;padding:12px;font-size:.78rem;min-height:44px;color:#d1e8eb}#findings-workbench .fw-queue #fw-feed>summary span{font-size:.68rem;color:#a1c3ce}#findings-workbench .fw-case>.fw-ai{grid-row:2}#findings-workbench .fw-case>.fw-overview{grid-row:3}#findings-workbench .fw-case>.fw-assessment{grid-row:4}#findings-workbench .fw-case>.fw-response{grid-row:5}.fw-ribbon-footer>label{gap:6px!important}.fw-story{column-gap:14px}.fw-transport:before,.fw-transport:after{width:14px}}
 #fw-linked-packet { margin:.7rem 0; }
-#fw-linked-packet > summary { min-height:44px; align-content:center; cursor:pointer; }
+#fw-linked-packet > summary,#fw-conversation > summary { min-height:44px; align-content:center; cursor:pointer; }
+#fw-conversation { margin-top:.7rem; border-top:1px solid #4b717d; }
+#fw-conversation-packets { display:grid; gap:.3rem; padding-left:1.55rem; font-variant-numeric:tabular-nums; }
+#fw-conversation-packets li { padding:.3rem .45rem; overflow-wrap:anywhere; }
+#fw-conversation-packets li[data-anchor="true"] { border-left:3px solid #a8dfe6; background:#1a3c4d; }
 @media(prefers-reduced-motion:reduce){#findings-workbench *{transition:none!important;transform:none!important}.containment-caution::backdrop{backdrop-filter:none}}
 .containment-caution{color:#e6eef0;background:#0c202b;border:1px solid #bc8b5c;border-top:3px solid #e5b36e;border-radius:12px;padding:28px;width:min(600px,calc(100% - 28px));max-height:calc(100dvh - 40px);overflow:auto;box-shadow:0 24px 100px #0009}.containment-caution::backdrop{background:#020b12c9;backdrop-filter:blur(3px)}.containment-caution h2{font-size:1.6rem;line-height:1.25;margin:8px 0 18px}.containment-caution h3{font-size:.9rem;margin:22px 0 6px}.containment-caution p,.containment-caution li{font-size:.86rem;line-height:1.6;color:#c0d1d8}.containment-caution p.caution-ip{font:600 1.3rem ui-monospace,monospace;color:#f4d0a2;overflow-wrap:anywhere}.caution-scope{display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-block:1px solid #42535b;color:#e6c38e;font-size:.85rem}.caution-ack{display:flex!important;flex-direction:row!important;align-items:start;gap:12px;margin:20px 0;font-size:.9rem;line-height:1.6;color:#e8eef0}.caution-ack input{accent-color:#edbe80;width:20px!important;min-width:20px;min-height:20px!important;margin:3px 0}.caution-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}.caution-actions button{min-height:44px;font:600 .85rem system-ui,sans-serif;border:1px solid #59717b;border-radius:7px;color:#e4edef;background:#142e3a;padding:10px 16px;cursor:pointer}.caution-actions #caution-confirm{background:#e8b67b;color:#231a0e;border-color:#e8b67b}.caution-actions #caution-confirm:disabled{opacity:.4;cursor:default}.containment-caution :focus-visible{outline:2px solid #e8c58d;outline-offset:4px}
 
@@ -112,10 +118,29 @@ FINDINGS_JS = r'''
  function bounded(v,depth=0){if(depth>5)return false;if(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||text(v,4096))return true;if(list(v,64))return v.every(x=>bounded(x,depth+1));return object(v)&&Object.keys(v).length<=64&&Object.entries(v).every(([k,x])=>text(k,128)&&bounded(x,depth+1));}
  function validLinkedPacket(detail){
    const packet=detail.linked_packet;
-   if(packet==null)return true;
+   if(packet==null)return detail.conversation==null;
    if(detail.finding.kind!=='detector'||!validRoomPacket(packet))return false;
    const ref=detail.finding.id.split(':')[1]+':'+packet.id;
-   return detail.evidence_refs.includes(ref)&&detail.finding.evidence_refs.includes(ref);
+   return detail.evidence_refs.includes(ref)&&detail.finding.evidence_refs.includes(ref)
+     &&validConversation(detail.conversation,packet);
+ }
+ function validConversation(view,anchor){
+   if(view==null)return true;
+   if(!['TCP','UDP'].includes(anchor.protocol)||anchor.src_port===null||anchor.dst_port===null
+       ||!referenceExactKeys(view,['interface','start','end','truncated','records'])
+       ||!text(view.interface,64)||!view.interface.trim()||/[\x00-\x1f\x7f]/.test(view.interface)
+       ||!roomStamp(view.start)||!roomStamp(view.end)||typeof view.truncated!=='boolean'||!list(view.records,24))return false;
+   const start=Date.parse(view.start),end=Date.parse(view.end),at=Date.parse(anchor.observed_at);
+   if(start>at||end<at||at-start>15000||end-at>15000)return false;
+   const ids=new Set([anchor.id]);
+   for(const row of view.records){
+     if(!referenceExactKeys(row,['id','observed_at','byte_count','direction','tcp_flags'])
+         ||!['forward','reverse'].includes(row.direction)||ids.has(row.id)
+         ||!validRoomPacket({...anchor,id:row.id,observed_at:row.observed_at,byte_count:row.byte_count,tcp_flags:row.tcp_flags})
+         ||Date.parse(row.observed_at)<start||Date.parse(row.observed_at)>end)return false;
+     ids.add(row.id);
+   }
+   return true;
  }
  function detail(v){if(v===null)return true;const a=v?.analysis,i=v?.impact;return object(v)&&summary(v.finding)&&hash(v.context_sha256)&&object(v.facts)&&bounded(v.facts)&&strings(v.evidence_refs)&&validLinkedPacket(v)&&strings(v.gaps)&&object(a)&&['not_requested','running','ready','failed','cancelled','invalidated'].includes(a.state)&&['explanation','alternative','missing','model','model_digest'].every(k=>a[k]===null||text(a[k],16384))&&strings(a.citations,64)&&list(a.references,32)&&a.references.every(r=>object(r)&&bounded(r))&&a.context_sha256===v.context_sha256&&text(a.message,4096)&&object(i)&&text(i.effect,2048)&&i.duration_seconds===300&&i.preview_seconds===60&&strings(i.caution,32)&&strings(i.unknowns,32)&&list(i.targets,32)&&i.targets.every(t=>object(t)&&text(t.ip,64)&&t.ip.length&&typeof t.eligible==='boolean'&&text(t.reason,2048)&&list(t.observed_ports,64)&&t.observed_ports.every(p=>object(p)&&bounded(p))&&list(t.observed_services,64)&&t.observed_services.every(p=>object(p)&&bounded(p))&&strings(t.observed_peers,64));}
  function defense(v){return object(v)&&v.schema==='megalodon-defense-v1'&&token(v.token)&&typeof v.audit_ready==='boolean'&&object(v.job)&&['idle','running','finished','failed'].includes(v.job.state)&&text(v.job.message,2048)&&list(v.plans,64)&&list(v.recent,64)&&list(v.active,64)&&v.active.every(r=>object(r)&&text(r.ip,64)&&['applied','expiry_elapsed','needs_review'].includes(r.state)&&stamp(r.expires_at)&&typeof r.verified==='boolean');}
@@ -131,11 +156,51 @@ FINDINGS_JS = r'''
  function planValid(){const p=S.plan,t=selectedTarget();return Boolean(canAct()&&p&&t?.eligible&&p.ip===t.ip&&p.binding===identity()&&Date.parse(p.expires_at)>Date.now()&&S.feed.defense.audit_ready&&S.feed.defense.job.state!=='running'&&S.feed.defense.plans.some(r=>object(r)&&r.id===p.id&&r.ip===p.ip&&r.expires_at===p.expires_at));}
  async function request(payload){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{let path='/api/findings';const options={method:payload?'POST':'GET',headers:payload?{'Content-Type':'application/json','X-Megalodon-Findings-Token':S.feed.token}:{'X-Megalodon-Check':'1'},credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal};if(payload)options.body=JSON.stringify(payload);else{const q=new URLSearchParams({...S.scope,limit:String(S.limit)});if(S.cursor)q.set('cursor',S.cursor);if(S.selected)q.set('selected',S.selected);path+='?'+q;}const r=await fetch(path,options);if(Number(r.headers.get('content-length'))>1048576)throw Error('Findings response exceeded its display limit.');const raw=await r.text();if(raw.length>1048576)throw Error('Findings response exceeded its display limit.');const value=JSON.parse(raw);if(!r.ok)throw Error(text(value.error,2048)?value.error:'Findings request was not accepted.');return value;}finally{clearTimeout(timer);}}
  function setStatus(message,state){el('fw-status').textContent=message;el('fw-status').dataset.state=state;}
+ function conversationPacketLabel(protocol,flags){
+   if(protocol!=='TCP'||!flags.length)return protocol;
+   const recorded=flags.join(', ');
+   if(flags.includes('RST'))return `Reset (${recorded})`;
+   if(flags.includes('SYN'))return flags.includes('ACK')?`Connection attempt acknowledged (${recorded})`:`Connection attempt (${recorded})`;
+   if(flags.includes('FIN'))return `Close requested (${recorded})`;
+   return recorded;
+ }
+ function conversation(detail,key,changed){
+   const anchor=detail?.linked_packet,view=detail?.conversation,panel=el('fw-conversation');
+   if(changed||!view)panel.open=false;
+   panel.hidden=!view;
+   el('fw-conversation-unavailable').hidden=!anchor||Boolean(view);
+   const contentKey=view?JSON.stringify([key,view]):'';
+   if(S.conversationKey===contentKey)return;
+   S.conversationKey=contentKey;
+   const list=el('fw-conversation-packets'),reply=el('fw-conversation-reply'),coverage=el('fw-conversation-coverage');
+   list.replaceChildren();
+   reply.textContent='';
+   coverage.textContent='';
+   if(!view)return;
+   const reverse=view.records.some(row=>row.direction==='reverse');
+   reply.textContent=reverse?'Traffic observed in both directions.':'Reply unknown. No reverse packet is shown in this window.';
+   const limited=view.truncated?' Only the nearest 12 matching packets on each side are shown.':'';
+   const status={running:' This recording is still running.',incomplete:' This recording ended at its event limit.',
+       failed:' This recording ended with a failure.'}[anchor.run_status]||'';
+   coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} Capture coverage is unknown. Matching endpoints can include more than one exchange.`;
+   const order=(a,b)=>roomPacketTimeKey(a.observed_at).localeCompare(roomPacketTimeKey(b.observed_at))||Number(a.id)-Number(b.id);
+   const records=[...view.records,{...anchor,direction:'forward'}].sort(order);
+   list.replaceChildren(...records.map(row=>{
+     const linked=row.id===anchor.id;
+     const direction=row.direction==='reverse'?'Destination to source':'Source to destination';
+     const time=row.observed_at.slice(11,23).replace('Z','');
+     const label=conversationPacketLabel(anchor.protocol,row.tcp_flags);
+     const entry=node('li',`${time} UTC · ${linked?'Linked packet · ':''}${direction} · ${label} · ${row.byte_count} bytes`);
+     if(linked)entry.dataset.anchor='true';
+     return entry;
+   }));
+ }
  function linkedPacket(){
    const detail=fresh()&&visible()&&S.detail?.finding.id===S.selected?S.detail:null;
    const packet=detail?.linked_packet, panel=el('fw-linked-packet');
    el('fw-linked-packet-unavailable').hidden=detail?.finding.kind!=='detector'||Boolean(packet);
    const key=packet?JSON.stringify([detail.finding.id,detail.context_sha256,packet]):'';
+   conversation(detail,key,key!==S.packetKey);
    if(key===S.packetKey)return;
    S.packetKey=key;
    const focused=panel.contains(document.activeElement);

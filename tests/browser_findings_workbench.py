@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from test_dashboard_findings_ui import findings_fixture
+from test_dashboard_findings_ui import conversation_fixture, findings_fixture
 
 
 async def exercise_findings_workbench(browser, port, password, passed):
@@ -20,6 +20,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         src_ip='192.0.2.10', dst_ip='1.1.1.1', src_port=40000, dst_port=443, protocol='TCP',
         tcp_flags=['SYN'], byte_count='54', run_id='2', source='jsonl',
         run_status='completed', termination_reason='source_exhausted')
+    base['selected']['conversation'] = conversation_fixture(base['selected']['linked_packet'])
     scenario = dict(mode='available', signed_in=False, analyzed=False)
     context = await browser.new_context(viewport=dict(width=1440, height=1000),
         reduced_motion='reduce', service_workers='block')
@@ -60,6 +61,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
             value['selected']['finding'] = selected
             if selected and selected['kind']=='pattern':
                 value['selected'].pop('linked_packet', None)
+                value['selected'].pop('conversation', None)
                 value['selected']['facts'] = dict(rule='REGULAR_INTERVAL',recorded_evidence=dict(
                     port=443, protocol='TCP', unique_observations=5, median_interval_us=3000000))
                 value['selected']['cadence_connection'] = dict(destination='192.0.2.55', checked=5,
@@ -105,6 +107,12 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('1.1.1.1:443')
         await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('SYN')
         passed('native Findings opens the exact linked packet without a host action')
+        conversation = page.locator('#fw-conversation')
+        await conversation.locator('summary').press('Enter')
+        await expect(conversation.locator('[data-anchor="true"]')).to_be_visible()
+        await expect(page.locator('#fw-conversation-packets')).to_contain_text('Destination to source')
+        await expect(page.locator('#fw-conversation-coverage')).to_contain_text('Capture coverage is unknown')
+        passed('native Findings opens the source-bound conversation timeline with keyboard input')
 
         await page.locator('#fw-search').fill('no-synthetic-match')
         await expect(rows).to_have_count(0)
@@ -160,6 +168,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await rows.nth(1).click()
         await expect(linked).to_be_hidden()
         await expect(page.locator('#fw-linked-packet-fields')).to_be_empty()
+        await expect(page.locator('#fw-conversation-packets')).to_be_empty()
         card = page.locator('#fw-cadence')
         await expect(card).to_contain_text('example-app')
         await expect(card).to_contain_text('4 of 5')
