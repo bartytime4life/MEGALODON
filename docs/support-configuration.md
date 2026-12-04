@@ -42,9 +42,18 @@ current connection-summary observation. Opening the view never starts either.
    filters, filter buttons and columns named after MEGALODON's detectors (ARP
    replies, DHCP servers, router and neighbour advertisements, connection
    attempts, resets, DNS queries, DNS on port 853, TLS ClientHellos), all on
-   header fields that survive the 256-byte snapshot. They are written once:
-   later changes you save from Wireshark to those three files are kept. The
-   pinned `preferences` file stays exact, and an edited one still stops launch.
+   header fields available within the 256-byte snapshot when the packet
+   contains enough captured bytes. The next managed launch repairs the reversed
+   colors only in a byte-for-byte match of the original generated rules. Saved
+   filters, filter buttons, and customized coloring rules are preserved. The
+   pinned `preferences` file must still match an approved profile.
+
+The **TShark** installer in Setup installs the command-line package. The
+managed window requires the separate Ubuntu **wireshark** desktop package.
+For an already saved capture, open Wireshark from **Setup → Advanced → Optional
+desktop apps** and use **File → Open** on the isolated analyst machine.
+Use the [offline TShark command](offline-analysis.md#run-commands) for a private
+metadata report from that capture. Live capture access is a separate setup step.
 
 The HUD path streams dumpcap output through an anonymous pipe to TShark and
 uses a fixed set of metadata fields. Raw capture files are not retained by the

@@ -370,11 +370,55 @@ def test_wireshark_profile_text_is_fixed_and_well_formed():
     assert len(rules)==len(wireshark_profile.VIEWS)
     for rule,(label,expression,_) in zip(rules,wireshark_profile.VIEWS,strict=True):
         assert rule.startswith(f'@{label}@{expression}@[') and rule.count('@')==3 and rule.endswith(']')
+    # Wireshark's file format puts background before foreground.
+    assert rules[4].endswith('@[56540,61680,65535][0,0,0]')
+    assert rules[5].endswith('@[32896,8224,8224][65535,65535,65535]')
     assert all(line.startswith('"MEGALODON ') for line in files['dfilters'].decode().splitlines())
     assert all(line.count('","')==3 for line in files['dfilter_buttons'].decode().splitlines()[1:])
     # No payload, name or address field: every view survives the 256-byte snapshot.
     text=b''.join(files.values())
     assert not any(word in text for word in (b'http', b'qry.name', b'server_name', b'ja3', b'ja4', b'ip.addr'))
+
+
+def test_managed_wireshark_repairs_only_the_unedited_legacy_palette(manager, monkeypatch):
+    from hashlib import sha256
+
+    from megalodon import wireshark_profile
+
+    profile = manager.home / '.config/wireshark/profiles/MEGALODON'
+    profile.mkdir(parents=True, mode=0o700)
+    # This test exercises file selection and writing, independent of the
+    # installation ancestry checks that other integration tests cover.
+    monkeypatch.setattr(manager, '_paths', lambda: None)
+    monkeypatch.setattr(config, '_owned_directory', lambda *args, **kwargs: None)
+    manager.run = lambda argv, *_: (b'', 3 if 'is-active' in argv else 0)
+
+    fixed = wireshark_profile.files()['colorfilters']
+    lines = fixed.splitlines(keepends=True)
+    legacy = lines[0] + b''.join(
+        rule + b'[' + foreground + b'[' + background + b'\n'
+        for rule, background, foreground in
+        (line.rstrip(b'\n').rsplit(b'[', 2) for line in lines[1:])
+    )
+    assert sha256(legacy).hexdigest() == wireshark_profile.LEGACY_COLORFILTERS_SHA256
+
+    path = profile / 'colorfilters'
+    path.write_bytes(legacy)
+    manager._gui('open', 'eth0')
+    assert path.read_bytes() == fixed
+    assert path.stat().st_mode & 0o777 == 0o600
+
+    edited = legacy + b'@Mine@ip@[65535,65535,65535][0,0,0]\n'
+    path.write_bytes(edited)
+    manager._gui('open', 'eth0')
+    assert path.read_bytes() == edited
+
+    path.unlink()
+    target = profile / 'manual-rules'
+    target.write_bytes(legacy)
+    path.symlink_to(target)
+    manager._gui('open', 'eth0')
+    assert path.is_symlink() and target.read_bytes() == legacy
 
 
 def test_capture_stop_remains_available_while_setup_is_busy(manager,monkeypatch):
