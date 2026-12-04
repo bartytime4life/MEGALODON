@@ -110,7 +110,7 @@ def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
         db.executescript('''
             CREATE TABLE detections (id, event_id, detected_at, rule_id, severity, evidence_json);
             CREATE TABLE events (id, observed_at, src_ip, dst_ip, src_port, dst_port, protocol, byte_count, tcp_flags, interface);
-            CREATE INDEX events_by_time ON events(observed_at);
+            CREATE INDEX idx_events_observed_at ON events(observed_at);
             CREATE TABLE ingestion_run_events (event_id, run_id);
             CREATE TABLE ingestion_runs (id, source, status, receipt_version, termination_reason);
         ''')

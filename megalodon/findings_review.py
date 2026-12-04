@@ -151,9 +151,11 @@ def _conversation(db, row, start, end):
     run_id = row['packet_run_id']
 
     def side(op, order, lower, upper):
+        # The address index can otherwise scan a popular peer's entire history and sort it.
         return db.execute(f'''SELECT e.id,{_sql_text('e.observed_at', 40)} AS observed_at,
             e.src_ip,e.src_port,{_sql_text('e.tcp_flags', 63)} AS flags,e.byte_count
-            FROM events e CROSS JOIN ingestion_run_events l ON l.event_id=e.id
+            FROM events e INDEXED BY idx_events_observed_at
+            CROSS JOIN ingestion_run_events l ON l.event_id=e.id
             WHERE e.observed_at BETWEEN ? AND ? AND (e.observed_at,e.id) {op} (?,?)
             AND l.run_id=? AND e.interface=? AND e.protocol=?
             AND ((e.src_ip=? AND e.src_port=? AND e.dst_ip=? AND e.dst_port=?)
