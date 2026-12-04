@@ -372,6 +372,8 @@ def check(manifest=DEFAULT_MANIFEST, *, runner=None, uptime=None, **options):
     findings = compare(old, new, states)
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),
                 baseline_recorded_at=old.get('recorded_at'), checked_at=_iso(_now()), findings=findings,
+                # Counted as a baseline counts them, so the two can be compared; `units` maps each to its state.
+                code_files=len(new['code']), configs=sorted(new['configs']), unit_files=sorted(new['units']),
                 units=states, state_digest=state_digest(new), gaps=gaps,
                 note='After an upgrade or a reviewed change, `megalodon tamper accept` records the new state.')
 

@@ -535,7 +535,7 @@ def test_a_refused_install_names_the_program_the_units_run(home, tmp_path):
     with pytest.raises(sc.ScheduleError) as missing:
         sc.install(system=False, only=["persistence"], directory=tmp_path / "units", launcher=launcher,
                    runner=Systemctl())
-    assert f"(see `{program} schedule plan`)" in str(missing.value)
+    assert f"(see `{program} schedule plan --only persistence`)" in str(missing.value)
 
 
 WEBHOOK = ('[alerts]\nenabled = true\n[[alerts.destination]]\nname = "phone"\nkind = "webhook"\nformat = "ntfy"\n'
@@ -610,7 +610,7 @@ def test_the_plan_says_what_the_alert_settings_lack_before_the_install(home, tmp
     assert result["note"] == (
         f"Nothing was written. First no alert settings at {home}/.config/megalodon/settings.toml; write the alert "
         f"settings (docs/off-machine-alerts.md), or an empty file for none: install -D -m 600 /dev/null "
-        f"{home}/.config/megalodon/settings.toml. Then run `/usr/bin/megalodon schedule install --yes`.")
+        f"{home}/.config/megalodon/settings.toml. Then run `/usr/bin/megalodon schedule install --yes --only persistence`.")
     both = sc.plan(system=False, only=["persistence", "listeners"], directory=tmp_path / "u", launcher=["m"])
     assert both["note"].startswith("Nothing was written. First take the missing baselines on a system you trust; "
                                    "then no alert settings at "), both["note"]
@@ -619,7 +619,8 @@ def test_the_plan_says_what_the_alert_settings_lack_before_the_install(home, tmp
     assert incomplete["alerts"].endswith("cannot be used: alerts.destination needs kind"), incomplete["alerts"]
     _settings(home, "")
     ready = sc.plan(system=False, only=["persistence"], directory=tmp_path / "u", launcher=["m"])
-    assert ready["alerts"] is None and ready["note"] == "Nothing was written. Run `m schedule install --yes` to install these."
+    assert ready["alerts"] is None
+    assert ready["note"] == "Nothing was written. Run `m schedule install --yes --only persistence` to install these."
 
 
 def test_the_cli_refuses_an_install_without_alert_settings(home, tmp_path):
@@ -632,6 +633,29 @@ def test_the_cli_refuses_an_install_without_alert_settings(home, tmp_path):
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 2 and "no alert settings at" in result.stderr, result.stderr
     assert not (tmp_path / "units").exists()
+
+
+def test_root_s_commands_to_type_say_sudo_where_schedule_was_run_with_it(home, tmp_path, monkeypatch):
+    """Typed without sudo, `accept` would run as the operator and record the operator's own settings, not root's."""
+    monkeypatch.setattr(sc, "ebpf_missing", lambda: None)
+    monkeypatch.setattr(sc.os, "geteuid", lambda: 0)
+    monkeypatch.setenv("SUDO_USER", "owner")
+    baselines(home, "ebpf.json", "containers.json", "persistence.json")
+    result = sc.install(system=True, only=["ancestry", "persistence"], directory=tmp_path / "units", launcher=["m"],
+                        runner=Systemctl())
+    assert any("`sudo m ebpf accept`" in line for line in result["next"]), result["next"]
+    assert any("`sudo m persistence accept`" in line for line in result["next"]), result["next"]
+    with pytest.raises(sc.ScheduleError) as missing:
+        sc.install(system=True, only=["boot"], directory=tmp_path / "units", launcher=["m"], runner=Systemctl())
+    assert "(see `sudo m schedule plan --only boot`)" in str(missing.value)
+    plan = sc.plan(system=True, only=["boot"], directory=tmp_path / "units", launcher=["m"])
+    assert "`sudo m schedule install --yes --only boot`" in plan["note"]
+    result = sc.install(system=False, only=["persistence"], directory=tmp_path / "u", launcher=["m"],
+                        runner=Systemctl())
+    assert all("sudo" not in line for line in result["next"]), "a user's own units are typed as the user"
+    monkeypatch.delenv("SUDO_USER")
+    plan = sc.plan(system=True, only=["boot"], directory=tmp_path / "units", launcher=["m"])
+    assert "`m schedule install --yes --only boot`" in plan["note"], "a root shell types it as it is"
 
 
 def test_root_watches_over_an_ebpf_baseline_say_to_accept_their_tracers(home, tmp_path, monkeypatch):
