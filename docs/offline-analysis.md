@@ -328,18 +328,20 @@ this adapter did not run there. Two separate causes were seen at that pinned bas
 
 Neither was fixed at that source, and no issue was filed at the original readback.
 
-**Version-line follow-up:** [PR #1024](https://github.com/bartytime4life/MEGALODON/pull/1024),
-at [`c6c2c36`](https://github.com/bartytime4life/MEGALODON/commit/c6c2c36d1af1a4cdcd17eb02765c4e9a137dcc68),
-accepts the three-part version followed by a full stop and whitespace, while
-rejecting fourth version components and malformed suffixes. Its positive and
-negative controls exercise the parser with fake processes. Its author also
-reports one successful header-only real-TShark run from a temporary folder;
-that observation is not a general compatibility or containment receipt.
-The PR changes no AppArmor rule, capture path, descriptor handling or analyzer
-arguments. Capture reads outside permitted folders remain a separate limit.
-Check whether the reviewed correction is present in the checkout and installed
-release before relying on it; this source note does not establish either merge
-or installation state and does not replace the baseline failure above.
+[PR #1024](https://github.com/bartytime4life/MEGALODON/pull/1024) corrected
+the version parser and merged as
+[`bea4d1b`](https://github.com/bartytime4life/MEGALODON/commit/bea4d1b2e0a5e4a94aeebb0774ecc56cfbc9483a).
+It also records a successful header-only run from a temporary folder with
+TShark 4.6.4. Check the revision of the installed release before relying on
+that correction.
+
+With the corrected release on a host subject to the described AppArmor policy,
+first run the header-only acceptance check from the reviewed checkout with a
+private test directory under the permitted temporary tree. For authorized
+captures, use a private, operator-approved input directory allowed by the
+host policy and the same descriptor-based command above. Keep the capture
+and reports within the isolated analyst environment. Verification of the
+production input location and of analyzer containment is still required.
 
 The Zeek sources parse their logs in Python and start no TShark. Changing the
 AppArmor profile is a host security change for the operator to decide; this

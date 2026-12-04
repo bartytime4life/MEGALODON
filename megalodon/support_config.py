@@ -4,6 +4,7 @@ import argparse
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
+from hashlib import sha256
 from http.client import HTTPConnection
 from ipaddress import ip_network
 import json
@@ -594,10 +595,19 @@ class SupportConfiguration:
             raise ValueError('The MEGALODON Wireshark profile was edited; preserve it and review it before launch.')
         _atomic_write(path, preferences, 0o600)
         for name, content in managed.items():
-            # Colours, saved filters and buttons are conveniences: written once, and an
-            # owner's later changes to them (Wireshark saves its own edits here) are kept.
-            if not os.path.lexists(directory / name):
-                _atomic_write(directory / name, content, 0o600)
+            path = directory / name
+            if not os.path.lexists(path):
+                _atomic_write(path, content, 0o600)
+            elif name == 'colorfilters':
+                from .local_install import InstallError
+                # Repair only the exact original generated palette. Keep
+                # customized, unreadable, and non-regular files as before.
+                try:
+                    previous = _regular_owned_file(path, maximum=4096)
+                except (InstallError, OSError):
+                    continue
+                if sha256(previous).hexdigest() == wireshark_profile.LEGACY_COLORFILTERS_SHA256:
+                    _atomic_write(path, content, 0o600)
         self._execute(['systemd-run','--user','--collect','--unit='+unit,'--property=Type=exec','--',
                        '/usr/bin/wireshark','-C','MEGALODON','-i',interface,'-k','-n','-p','-s','256',
                        '-a','duration:900','-c','50000'])

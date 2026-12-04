@@ -29,7 +29,12 @@ VIEWS = (
     ('MEGALODON DNS off port 53', 'tcp.port == 853 || udp.port == 853', 'DNS_BYPASS: DNS over TLS or QUIC'),
     ('MEGALODON TLS ClientHello', 'tls.handshake.type == 1', 'TLS detectors read ClientHello fingerprints'),
 )
-# Foreground, background as Wireshark's 16-bit RGB triples, one pair per view.
+# The original generated file wrote foreground before background. The fixed
+# launcher may upgrade that exact file while preserving customized rules.
+LEGACY_COLORFILTERS_SHA256 = '4445ed31df095bb78e7cfcd078864479db9a1bae6f3aa9abdc30ff28bbe6dc93'
+
+# Foreground and background are listed here as 16-bit RGB triples. On disk
+# Wireshark requires the background triple first.
 _COLOURS = (
     ('[0,0,0]', '[65535,49151,49151]'), ('[0,0,0]', '[65535,56540,43690]'),
     ('[0,0,0]', '[65535,56540,43690]'), ('[0,0,0]', '[65535,61680,49344]'),
@@ -52,7 +57,7 @@ def files() -> dict[str, bytes]:
     buttons = ['# Managed MEGALODON filter buttons']
     for (raw_label, raw_expression, raw_comment), (foreground, background) in zip(VIEWS, _COLOURS, strict=True):
         label, expression, comment = _plain(raw_label), _plain(raw_expression), _plain(raw_comment)
-        colours.append(f'@{label}@{expression}@{foreground}{background}')
+        colours.append(f'@{label}@{expression}@{background}{foreground}')
         saved.append(f'"{label}" {expression}')
         buttons.append(f'"TRUE","{label.removeprefix("MEGALODON ")}","{expression}","{comment}"')
     return {
