@@ -281,8 +281,7 @@ def observe(root='/', *, include_private=False, known=None, listeners=None, spac
                               program=f"[{'container' if space['container'] else 'namespace'}] {connection['program']}")
         seen.append(connection)
     if unattributed:
-        gaps.append(f'{unattributed} outgoing connections could not be matched to a program'
-                    + ('; run as root to see every process' if os.geteuid() else ''))
+        gaps.append(f'{unattributed}{UNMATCHED}' + ('; run as root to see every process' if os.geteuid() else ''))
     return seen, gaps
 
 
@@ -542,6 +541,15 @@ def _closings(root, closings):
     return closings
 
 
+UNMATCHED = ' outgoing connections could not be matched to a program'
+
+
+def _unmatched(gap):
+    """(count, the rest) of a scan's gap for connections no program was found for; None for any other gap."""
+    count, found, rest = gap.partition(UNMATCHED)
+    return (int(count), rest) if found and count.isdigit() else None
+
+
 def learn(manifest=DEFAULT_MANIFEST, *, seconds=0, interval=1.0, root='/', include_private=False, clock=time.monotonic,
           sleep=time.sleep, all_namespaces=None, closings='auto'):
     """Record every program seen connecting out, now and for `seconds` more, into the baseline.
@@ -551,6 +559,8 @@ def learn(manifest=DEFAULT_MANIFEST, *, seconds=0, interval=1.0, root='/', inclu
     path = Path(manifest).expanduser()
     baseline = read(path) if path.exists() else _empty()
     known, gaps, observed, brief = {}, set(), 0, 0
+    # Each scan counts its own; summed over the scans, they say how often, not one line per different count.
+    unmatched, unmatched_scans, scans, unmatched_rest = 0, 0, 0, ''
     closings = _closings(root, closings) if seconds > 0 else None
     live, listeners, containers = set(), {}, {}
     deadline = clock() + max(0, seconds)
@@ -565,7 +575,13 @@ def learn(manifest=DEFAULT_MANIFEST, *, seconds=0, interval=1.0, root='/', inclu
             listeners, spaces = {}, []
             seen, more = observe(root, include_private=include_private, known=known, listeners=listeners,
                                  spaces=spaces)
-            gaps.update(more)
+            scans += 1
+            for gap in more:
+                counted = _unmatched(gap)
+                if counted is None:
+                    gaps.add(gap)
+                else:
+                    unmatched, unmatched_scans, unmatched_rest = unmatched + counted[0], unmatched_scans + 1, counted[1]
             live = {_seen(connection) for connection in seen}
             containers = {space['id']: space.get('container') for space in spaces}
             if closings is not None:
@@ -580,6 +596,10 @@ def learn(manifest=DEFAULT_MANIFEST, *, seconds=0, interval=1.0, root='/', inclu
     finally:
         if closings is not None:
             closings.close()
+    if unmatched:
+        gaps.add(f'{unmatched}{UNMATCHED}' + (f' (summed over the {unmatched_scans} of {scans} scans that had any; one '
+                                              'open across several scans is counted in each)' if scans > 1 else '')
+                 + unmatched_rest)
     baseline['recorded_at'] = _now()
     baseline['include_private'] = include_private
     # Learned as root, every namespace was read: what other namespaces run from now on is compared, not listed.

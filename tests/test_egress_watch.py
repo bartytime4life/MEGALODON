@@ -246,3 +246,22 @@ def test_review_gaps_scripts_by_working_folder_inbound_and_the_ingest_pipe(host,
     decision = json.loads((tmp_path / "ledger.jsonl").read_text().splitlines()[0])
     assert refused == 0 and ("block_address", "93.184.216.51") in {(a["action"], a["target"])
                                                                    for a in decision["actions"]}
+
+
+def test_learning_sums_unmatched_connections_over_its_scans_in_one_gap(tmp_path, monkeypatch):
+    """Each scan says how many connections no program was found for: an hour of learning gave one line per count."""
+    said = iter([["3 outgoing connections could not be matched to a program", "/net/tcp could not be read"],
+                 ["5 outgoing connections could not be matched to a program"], [],
+                 ["/net/tcp could not be read"]])
+    monkeypatch.setattr(ew, "observe", lambda *args, **kwargs: ([], next(said)))
+    clock = [0.0]
+    result = ew.learn(tmp_path / "egress.json", seconds=3, interval=1, clock=lambda: clock[0],
+                      sleep=lambda s: clock.__setitem__(0, clock[0] + s), closings=None)
+    assert result["gaps"] == ["/net/tcp could not be read",
+                              "8 outgoing connections could not be matched to a program (summed over the 2 of 4 "
+                              "scans that had any; one open across several scans is counted in each)"]
+    monkeypatch.setattr(ew, "observe", lambda *args, **kwargs: (
+        [], ["2 outgoing connections could not be matched to a program; run as root to see every process"]))
+    result = ew.learn(tmp_path / "once.json", closings=None)
+    assert result["gaps"] == ["2 outgoing connections could not be matched to a program; run as root to see every "
+                              "process"], "one scan reads as it always did"
