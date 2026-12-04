@@ -819,6 +819,17 @@ and in-memory callback controls prove these entry checks without contacting a
 model service or applying host settings. They do not cancel an already-admitted
 request or establish live model or collector acceptance.
 
+Retained companion cycles, watched-report reads, collection dispatch, result
+publication and advisory generation also check admission before accessing worker
+state. Collection, watch and advice loops stop on a Stage 0 refusal, including
+after a wait. They recheck between completed reads, parsing, collector returns,
+history writes and cached publication. A refusal does not become an ordinary
+collector/model error, a completed aggregate or a consumed report signature.
+Cached snapshots and cleanup of earlier admitted work remain separate. These
+checks do not revoke an operation already in flight or make the interval between
+admission and its next effect atomic. Six required synthetic proofs cover entry
+denial and changes between phases without running a collector or model.
+
 `SupportConfiguration.snapshot()` observes host state and can schedule background
 reviews, so it checks admission before accessing the retained manager. Its queued
 review worker checks admission again before reading state or calling the review
@@ -993,7 +1004,7 @@ These are scoped Python-call observations. They do not establish complete entry
 coverage, duplicated HTTP-field handling, restart behavior or global zero-effect
 counts. `tripwire_counts` remains `null`; native lanes, authority flags and owner
 acceptance are unchanged. The v5 `boundary_tripwire_probe` additionally retains
-scoped aggregate counts from 43 named boundary cases. The shared guard records
+scoped aggregate counts from the named boundary cases listed in the receipt. The shared guard records
 its installed attributes and attempted calls for each guarded scope; the
 collector requires all 54 Linux attributes, positive scope counts and integer
 zero attempts. Two deliberate write-sentinel controls remain separate. These

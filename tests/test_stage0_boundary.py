@@ -3,6 +3,8 @@
 from hashlib import sha256
 from datetime import datetime, timezone
 from copy import deepcopy
+from dataclasses import replace
+from types import SimpleNamespace
 import json
 import os
 from pathlib import Path
@@ -13,7 +15,7 @@ import pytest
 
 from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
 from megalodon import evidence_storage, storage
-from megalodon.config import Settings
+from megalodon.config import AISettings, Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
 from megalodon import support_apps, support_sensors, support_startup
@@ -1474,3 +1476,177 @@ def test_default_cli_keeps_ordinary_dispatch(monkeypatch):
         cli.main(["capabilities"])
     assert result.value.code == 0 and called == ["capabilities"]
     assert boundary.status()["mode"] == "installed_runtime"
+
+
+def _boundary_companion(**updates):
+    config = companion_automation.CompanionConfig(300, None, (), False, None, None, None, None, False)
+    return companion_automation.CompanionAutomation(replace(config, **updates), AISettings())
+
+
+def test_companion_entries_refuse_before_retained_state(monkeypatch, subtests):
+    worker = object.__new__(companion_automation.CompanionAutomation)
+    entries = {'tick': worker.tick, 'watch': worker._watch, 'due': worker._collect_due,
+               'collect': lambda: worker._collect({'osquery'}),
+               'publish': lambda: worker._publish('osquery', {}, 'synthetic'),
+               'explain': lambda: worker._explain('osquery', {})}
+    for mode in ('selected', 'unavailable', 'missing'):
+        for entry, action in entries.items():
+            with subtests.test(mode=mode, entry=entry), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    assert_denied(action)
+
+
+def test_companion_publish_rechecks_before_cache_and_advice(monkeypatch):
+    worker = _boundary_companion(qwen_advisory=True)
+    before = worker.snapshot()
+    def append(*_args, **_kwargs):
+        monkeypatch.setattr(boundary, '_stage0_selected', None)
+    saved = Mock(side_effect=append)
+    worker.evidence = SimpleNamespace(enabled=True, append_records=saved)
+    with no_effects(monkeypatch):
+        assert_denied(lambda: worker._publish('osquery', {'package_rows': 7}, 'synthetic'))
+    saved.assert_called_once()
+    assert worker.snapshot() == before
+    assert worker._advice_jobs == {} and not worker._advice_wake.is_set()
+
+
+def test_companion_watch_rechecks_before_parse_or_publish(monkeypatch, subtests):
+    report = SimpleNamespace(stat=lambda: SimpleNamespace(st_ino=1, st_mtime_ns=2, st_size=23))
+    for phase in ('read', 'read_error', 'parse', 'publish'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion(watch_osquery_json=report)
+            before = worker.snapshot()
+            def result(at, value):
+                def call(*_args, **_kwargs):
+                    if phase == at or (phase == 'read_error' and at == 'read'):
+                        patch.setattr(boundary, '_stage0_selected', None)
+                    if phase == 'read_error' and at == 'read':
+                        raise OSError('synthetic unavailable input')
+                    return value
+                return call
+            read = Mock(side_effect=result('read', b'[]'))
+            parse = Mock(side_effect=result('parse', {'package_rows': 7}))
+            publish = Mock(side_effect=result('publish', None))
+            patch.setattr(companion_automation, '_read_bounded', read)
+            patch.setattr(companion_automation, 'osquery_summary', parse)
+            patch.setattr(worker, '_publish', publish)
+            with no_effects(patch):
+                assert_denied(worker._watch)
+            read.assert_called_once()
+            assert parse.call_count == int(phase in ('parse', 'publish'))
+            assert publish.call_count == int(phase == 'publish')
+            assert worker.snapshot() == before and worker._seen == {}
+
+    with subtests.test(phase='clamav_exit'), monkeypatch.context() as patch:
+        patch.setattr(boundary, '_stage0_selected', False)
+        worker = _boundary_companion(watch_clamscan_text=report, watch_clamscan_exit=report)
+        reads = []
+        def read(*_args):
+            reads.append(True)
+            if len(reads) == 2:
+                patch.setattr(boundary, '_stage0_selected', None)
+            return b'0'
+        parse = Mock(return_value={})
+        patch.setattr(companion_automation, '_read_bounded', read)
+        patch.setattr(companion_automation, 'clamav_summary', parse)
+        with no_effects(patch):
+            assert_denied(worker._watch)
+        assert len(reads) == 2
+        parse.assert_not_called()
+        assert worker._results == {} and worker._seen == {}
+
+
+def test_companion_collection_rechecks_between_job_phases(monkeypatch, subtests):
+    for phase in ('run', 'run_error', 'parse', 'publish'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion(osquery_enabled=True, nmap_target='127.0.0.1/32')
+            before_nmap = worker._status['nmap']
+            def result(at, value):
+                def call(*_args, **_kwargs):
+                    if phase == at or (phase == 'run_error' and at == 'run'):
+                        patch.setattr(boundary, '_stage0_selected', None)
+                    if phase == 'run_error' and at == 'run':
+                        raise ValueError('synthetic collector failure')
+                    return value
+                return call
+            run = Mock(side_effect=result('run', (b'[]', 0)))
+            parse = Mock(side_effect=result('parse', {'package_rows': 7}))
+            publish = Mock(side_effect=result('publish', None))
+            fail = Mock()
+            patch.setattr(companion_automation, '_run_fixed', run)
+            patch.setattr(companion_automation, 'osquery_summary', parse)
+            patch.setattr(worker, '_publish', publish)
+            patch.setattr(worker, '_fail', fail)
+            with no_effects(patch):
+                assert_denied(lambda: worker._collect({'osquery', 'nmap'}))
+            run.assert_called_once()
+            assert parse.call_count == int(phase in ('parse', 'publish'))
+            assert publish.call_count == int(phase == 'publish')
+            fail.assert_not_called()
+            assert worker._status['nmap'] == before_nmap
+
+
+def test_companion_advice_rechecks_before_history_or_cache(monkeypatch, subtests):
+    for phase in ('generate', 'generate_error', 'history', 'history_error'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion(qwen_advisory=True)
+            def generate(*_args, **_kwargs):
+                if phase.startswith('generate'):
+                    patch.setattr(boundary, '_stage0_selected', None)
+                if phase == 'generate_error':
+                    raise ai_provider.AIProviderError('PROVIDER_ERROR')
+                return 'Synthetic aggregate explanation.'
+            def append(*_args, **_kwargs):
+                patch.setattr(boundary, '_stage0_selected', None)
+                if phase == 'history_error':
+                    raise ValueError('synthetic history failure')
+            saved = Mock(side_effect=append)
+            worker.evidence = SimpleNamespace(enabled=True, append_records=saved)
+            patch.setattr(ai_provider, 'generate', Mock(side_effect=generate))
+            with no_effects(patch):
+                assert_denied(lambda: worker._explain('osquery', {'package_rows': 7}))
+            assert saved.call_count == int(phase.startswith('history'))
+            assert worker._advisory == {}
+
+
+def test_companion_workers_stop_before_state_and_after_wait(monkeypatch, subtests):
+    methods = ('_collection_loop', '_watch_loop', '_advice_loop')
+    for mode in ('selected', 'unavailable', 'missing'):
+        for method in methods:
+            with subtests.test(mode=mode, method=method), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                bare = object.__new__(companion_automation.CompanionAutomation)
+                with no_effects(patch):
+                    assert getattr(bare, method)() is None
+    for method in methods:
+        with subtests.test(after_wait=method), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion()
+            stop_checks = []
+            def is_set():
+                stop_checks.append(True)
+                return len(stop_checks) > 2  # Bound the unchanged implementation too.
+            def wait(*_args):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return False
+            worker._stop = SimpleNamespace(is_set=is_set, wait=wait)
+            worker._wake = SimpleNamespace(clear=Mock(), wait=wait)
+            worker._advice_wake = SimpleNamespace(clear=Mock(), wait=wait)
+            worker._advice_jobs = {'osquery': {'package_rows': 7}}
+            worker._collect_due, worker._watch, worker._explain = Mock(), Mock(), Mock()
+            with no_effects(patch):
+                assert getattr(worker, method)() is None
+            assert len(stop_checks) == 1
+            assert worker._collect_due.call_count == int(method == '_collection_loop')
+            assert worker._watch.call_count == int(method == '_watch_loop')
+            worker._explain.assert_not_called()
+            assert worker._advice_jobs == {'osquery': {'package_rows': 7}}
+            worker._advice_wake.clear.assert_not_called()

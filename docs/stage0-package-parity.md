@@ -128,7 +128,7 @@ v3/v4 inputs; the current comparator requires v5 inputs.
 
 
 The v5 `boundary_tripwire_probe` aggregates measured Python guard scopes from
-43 named boundary cases. Each case records the 54 attributes actually patched
+the named cases listed in the receipt. Each case records the 54 attributes actually patched
 by the shared guard, its number of guarded scopes and every attempted guarded
 call. The collector requires the complete Linux guard inventory and integer
 zero counts. The two deliberate `os.write` sentinel attempts are counted
