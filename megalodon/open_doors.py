@@ -9,7 +9,11 @@ listener baseline records such a door as normal, once it is there.
 
 * ``OPEN_CODE_RUNNER`` (CRITICAL): a Jupyter server, a Docker Engine API, or a
   Node.js or Chrome debugger that answers without a login, from beyond this
-  machine. Anyone who reaches it runs code as the account it runs as.
+  machine. Anyone who reaches it runs code as the account it runs as. So is an
+  Open WebUI that makes whoever reaches it an admin: its login turned off, no
+  account made yet (the first to sign up becomes its admin), or a login taken
+  from a header anyone can send. Its admins add tools and functions, which are
+  Python it runs.
 * ``OPEN_DATA_STORE`` (HIGH): a Redis server that answers without a password.
   Its own commands can write files where its account can.
 * ``OPEN_REMOTE_DESKTOP`` (HIGH): a VNC server that offers a session with no
@@ -25,7 +29,8 @@ listener baseline records such a door as normal, once it is there.
 Each service is recognised by its program, how it was started and its port,
 then asked one harmless question over this machine's own connection: the list
 of notebook kernels, the engine's version, the debugger's version, a Redis
-PING, the start of a VNC handshake, libvirt's list of the logins it takes. Nothing is changed, logged into or run:
+PING, the start of a VNC handshake, libvirt's list of the logins it takes, the
+settings Open WebUI shows its sign-in page. Nothing is changed, logged into or run:
 a door that asks for a login is closed, and is not reported. Answers are not
 kept, only whether the door was open. Command lines are read to recognise a
 service, and are never stored or printed.
@@ -89,6 +94,8 @@ SERVICES = {
     'jupyter': dict(rule='OPEN_CODE_RUNNER', ports=range(8888, 8900), names=(), runner=True),
     'docker': dict(rule='OPEN_CODE_RUNNER', ports=(2375, 2376), names=('dockerd', 'podman'), runner=True),
     'debugger': dict(rule='OPEN_CODE_RUNNER', ports=(9222, 9229), names=(), runner=True),
+    # Its image serves 8080, often published on 3000 by a proxy that does not name it.
+    'open_webui': dict(rule='OPEN_CODE_RUNNER', ports=(3000, 8080), names=('open-webui',), runner=True),
     'redis': dict(rule='OPEN_DATA_STORE', ports=(6379,), names=('redis-server', 'valkey-server'), runner=False),
     'vnc': dict(rule='OPEN_REMOTE_DESKTOP', ports=range(5900, 5911),
                 names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server'),
@@ -245,6 +252,9 @@ def recognise(listener):
             found.append(('jupyter', 'started'))
         if any(_DEBUG_FLAG.match(a) for a in args):
             found.append(('debugger', 'started'))
+        # Its image: python3 -m uvicorn open_webui.main:app; a pip install: open-webui serve.
+        if 'open_webui.main:app' in args or any(os.path.basename(a) == 'open-webui' for a in args[:2]):
+            found.append(('open_webui', 'started'))
     for service, info in SERVICES.items():
         if listener['port'] in info['ports']:
             found.append((service, 'port'))
@@ -369,11 +379,19 @@ def _ask(question, targets, port, base):
     """
     answers = [question(target, port, base) for target in targets]
     if 'open' in answers:
-        return 'open'
+        return answers[answers.index('open')]
     return next((answer for answer in answers if answer != 'no_answer'), 'no_answer')
 
 
 # ------------------------------------------------------------------ the questions
+
+class Open(str):
+    """'open', with why, for a service whose door can be open in more than one way."""
+    def __new__(cls, why):
+        door = super().__new__(cls, 'open')
+        door.why = why
+        return door
+
 
 def _get(host, port, path, tls=False):
     """(status, parsed JSON or None) of one GET, or None when nothing answered as HTTP.
@@ -576,6 +594,39 @@ def ask_ollama(host, port, base='/'):
     return 'closed' if status in (401, 403) else 'no_answer'
 
 
+# What Open WebUI's sign-in page is told before any login (GET /api/config, open_webui/main.py), and what each means
+# in its sign-in code (routers/auths.py).
+OPEN_WEBUI_WAYS = (
+    ('auth', False, 'its login is turned off (WEBUI_AUTH=False), so every visitor is signed in as its admin'),
+    ('onboarding', True, 'it has no account yet, so the first visitor to sign up becomes its admin'),
+    ('auth_trusted_header', True, 'it takes the login from a header (WEBUI_AUTH_TRUSTED_EMAIL_HEADER) that anyone '
+                                  'who reaches it can send, naming any account, its admin too'),
+)
+
+
+def ask_open_webui(host, port, base='/'):
+    answer = _get_plain_or_tls(host, port, '/api/config')
+    if answer == 'certificate required':
+        return 'closed'
+    if answer is None:
+        return 'no_answer'
+    status, parsed = answer
+    if status != 200 or not isinstance(parsed, dict):
+        return 'closed' if status in (401, 403) else 'no_answer'
+    features = parsed.get('features')
+    if parsed.get('status') is not True or not isinstance(features, dict) or not isinstance(features.get('auth'), bool):
+        return 'no_answer'
+    said = dict(features, onboarding=parsed.get('onboarding'))
+    if said['onboarding'] is True and features.get('enable_login_form') is False and features['auth']:
+        # With its sign-in form off, the first account is made only where ENABLE_INITIAL_ADMIN_SIGNUP, which it does
+        # not show, allows it (or by single sign-on, whose provider decides who): whether the door is open is not said.
+        return 'no_answer'
+    for name, value, why in OPEN_WEBUI_WAYS:
+        if said.get(name) is value:
+            return Open(f'{why}; an admin can run Python on it')
+    return 'closed'
+
+
 def ask_redis(host, port, base='/'):
     def receive(connection):
         line = b''
@@ -645,8 +696,8 @@ def ask_libvirt(host, port, base='/'):
     return _exchange(host, port, call, receive) or 'no_answer'
 
 
-QUESTIONS = dict(jupyter=ask_jupyter, docker=ask_docker, debugger=ask_debugger, ollama=ask_ollama, redis=ask_redis,
-                 vnc=ask_vnc, libvirt=ask_libvirt)
+QUESTIONS = dict(jupyter=ask_jupyter, docker=ask_docker, debugger=ask_debugger, open_webui=ask_open_webui,
+                 ollama=ask_ollama, redis=ask_redis, vnc=ask_vnc, libvirt=ask_libvirt)
 
 
 def _libvirt_tls_port(root, daemon, holder):
@@ -930,7 +981,8 @@ def check(root='/', *, allowed_file=None, questions=None, found=None):
                     closed.append(key)
                     break
                 rule = 'ROOT_CODE_RUNNER_LOCAL' if listener['scope'] == 'loopback' else SERVICES[service]['rule']
-                note = ', and answered without a login'
+                why = getattr(answer, 'why', None)
+                note = f'; {why}' if why else ', and answered without a login'
             item = _finding(rule, listener, service, account, program, note)
             same = (item['subject'], rule, service)
             if same in made:
