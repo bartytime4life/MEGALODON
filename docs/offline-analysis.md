@@ -886,6 +886,17 @@ an ordinary failure, schedule backoff or wait to retry that refusal. Two finite
 worker proofs use inert event and publication adapters; ordinary errors retain
 their existing bounded retry behavior. This does not cancel an in-flight load.
 
+The lifecycle also rechecks admission around binding, settings, clock, provider,
+notification and thread callbacks, including callbacks that raise an ordinary
+error. Lost admission prevents later callbacks, cache publication and retry
+scheduling. The loop rechecks after waking before clearing its event. Shutdown
+still signals, wakes and joins an already-admitted worker when its request is
+refused; it preserves that refusal. Five additional required proofs use inert
+callbacks/events and a denied late mode selection. Ordinary lease renewal,
+provider retry and shutdown retain their existing tests. Read-only snapshots
+remain available. These checks neither interrupt an admitted callback nor make
+publication atomic with mode selection, and they grant no model acceptance.
+
 Scheduling checks the same admission boundary on direct calls, including callers
 that bypass the CLI. Its host-aware plan is an operational preflight; pure unit
 text generation remains available without inspecting the host.
