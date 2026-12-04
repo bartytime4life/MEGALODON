@@ -29,6 +29,7 @@ include tests/fixtures/public_suffix_test_psl.txt
 recursive-include tools *.py
 include tools/run_python_compatibility.sh
 include scripts/install-local.sh
+include scripts/update-megalodon.sh
 include scripts/hud-autostart.sh
 include scripts/manage-companion.sh
 include scripts/start-hud-data.sh
