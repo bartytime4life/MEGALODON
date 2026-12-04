@@ -21,6 +21,8 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_model_worker_denial_stops_without_retry_or_publication'),
+    ('tests.test_stage0_boundary', 'test_model_worker_ordinary_failure_keeps_bounded_retry'),
     ('tests.test_stage0_boundary', 'test_model_telemetry_refresh_preserves_nested_denial'),
     ('tests.test_stage0_boundary', 'test_model_telemetry_refresh_rechecks_between_callbacks'),
     ('tests.test_stage0_boundary', 'test_model_telemetry_explicit_refresh_rechecks_before_publication'),

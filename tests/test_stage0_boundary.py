@@ -69,6 +69,48 @@ def assert_denied(call):
         call()
 
 
+def _finite_model_worker():
+    worker = object.__new__(model_lifecycle.ModelLifecycle)
+    worker._stop = SimpleNamespace(is_set=Mock(side_effect=[False, True]))
+    worker._wake = SimpleNamespace(wait=Mock(return_value=False), clear=Mock())
+    worker._publish = Mock()
+    worker.clock = lambda: 100
+    worker.poll_seconds = 15
+    worker._next_attempt = 17
+    return worker
+
+
+def test_model_worker_denial_stops_without_retry_or_publication(monkeypatch, subtests):
+    for mode in ('selected', 'unavailable', 'missing', 'nested'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            worker = _finite_model_worker()
+            patch.setattr(boundary, '_stage0_selected', {'selected': True, 'nested': False}.get(mode))
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            if mode == 'nested': worker._step = Mock(side_effect=boundary.Stage0Denied())
+            with no_effects(patch): worker._run()
+            assert worker._next_attempt == 17
+            worker._publish.assert_not_called()
+            worker._wake.wait.assert_not_called()
+            worker._wake.clear.assert_not_called()
+
+
+def test_model_worker_ordinary_failure_keeps_bounded_retry(monkeypatch, subtests):
+    for failure in (None, ValueError('ordinary')):
+        with subtests.test(failure=failure):
+            worker = _finite_model_worker()
+            worker._step = Mock(side_effect=failure)
+            with no_effects(monkeypatch): worker._run()
+            worker._step.assert_called_once_with(force=False)
+            worker._wake.wait.assert_called_once_with(15)
+            worker._wake.clear.assert_called_once_with()
+            if failure:
+                assert worker._next_attempt == 220
+                worker._publish.assert_called_once_with('error', 'Model readiness check failed; retrying automatically.', 'LOCAL_ERROR')
+            else:
+                assert worker._next_attempt == 17
+                worker._publish.assert_not_called()
+
+
 def _retained_model_telemetry(patch, *, bound=True, enabled=True):
     settings = replace(AISettings(), enabled=enabled, model='synthetic', model_digest='0' * 64)
     patch.setattr(local_model_runtime, 'binding_failure', lambda: None if bound else 'OWNER_MODEL_BINDING_NOT_RECORDED')

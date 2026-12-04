@@ -881,6 +881,11 @@ cache preservation and ordinary success/failure behavior. No provider request,
 model load or inference is performed. These phase checks do not cancel an
 already-admitted callback or make cache publication atomic with mode selection.
 
+The model-readiness worker stops on a nested Stage 0 refusal. It does not publish
+an ordinary failure, schedule backoff or wait to retry that refusal. Two finite
+worker proofs use inert event and publication adapters; ordinary errors retain
+their existing bounded retry behavior. This does not cancel an in-flight load.
+
 Scheduling checks the same admission boundary on direct calls, including callers
 that bypass the CLI. Its host-aware plan is an operational preflight; pure unit
 text generation remains available without inspecting the host.

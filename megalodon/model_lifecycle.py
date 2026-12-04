@@ -150,6 +150,8 @@ class ModelLifecycle:
         while not self._stop.is_set():
             try:
                 self._step(force=force)
+            except execution_boundary.Stage0Denied:
+                return
             except Exception:
                 # An unexpected local error must not terminate recovery forever.
                 self._next_attempt = self.clock() + 120
