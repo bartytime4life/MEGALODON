@@ -21,6 +21,10 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_model_transport_refuses_before_dns'),
+    ('tests.test_stage0_boundary', 'test_model_transport_rechecks_callbacks_and_cleans_owned_socket'),
+    ('tests.test_stage0_boundary', 'test_model_transport_preserves_ordinary_success_and_failure'),
+    ('tests.test_stage0_boundary', 'test_model_response_rechecks_before_request_and_readback'),
     ('tests.test_stage0_boundary', 'test_evidence_notification_refuses_before_retained_state'),
     ('tests.test_stage0_boundary', 'test_evidence_notification_preserves_nested_denial'),
     ('tests.test_stage0_boundary', 'test_evidence_notification_rechecks_between_callbacks'),
