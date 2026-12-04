@@ -258,7 +258,7 @@ def _choices(check, finding, rule, where):
         label, fix = VULN_FIXES.get(rule, VULN_FIXES['SECURITY_UPDATES_PENDING'])
         out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
     elif check == 'doors':
-        label, fix = DOOR_FIXES.get(rule, DOOR_FIXES['OPEN_CODE_RUNNER'])
+        label, fix = DOOR_SERVICE_FIXES.get(finding.get('service')) or DOOR_FIXES.get(rule, DOOR_FIXES['OPEN_CODE_RUNNER'])
         out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
         door = f"{finding.get('service')}:{finding.get('port')}"
         out.append(_choice('expected', 'You keep this door open on purpose: allow it', 'megalodon', 'doors', 'allow',
@@ -291,6 +291,16 @@ VULN_FIXES = {
     'PACKAGE_LISTS_STALE': ('Refresh the package lists, so new fixes are known', 'sudo apt update   # or: sudo dnf makecache'),
 }
 
+
+# A service whose door closes its own way, whichever rule it was found under.
+DOOR_SERVICE_FIXES = {
+    'open_webui': ('Give it a login: start it again without WEBUI_AUTH=False, and without '
+                   'WEBUI_AUTH_TRUSTED_EMAIL_HEADER unless a proxy in front of it sets that header; make its admin '
+                   'account now, or change the password of admin@localhost (it is "admin" where the login was off); '
+                   'and publish it on 127.0.0.1 only (HOST=127.0.0.1, or -p 127.0.0.1:3000:8080)',
+                   'sudo docker inspect --format "{{range .Config.Env}}{{println .}}{{end}}" CONTAINER '
+                   '| grep -E "^(WEBUI_AUTH|HOST)"   # then recreate it without them'),
+}
 
 DOOR_FIXES = {
     'OPEN_CODE_RUNNER': ('Close it now: stop the service, then start it again on 127.0.0.1 with a token or password',

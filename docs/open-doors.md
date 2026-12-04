@@ -5,6 +5,7 @@ code they are given, and they are often started with no login at all:
 * a Jupyter notebook server started with an empty token, for convenience;
 * a container engine's API opened on a TCP port;
 * a program started with its debugger on;
+* an Open WebUI with its login turned off, or not yet given its first account;
 * a database or remote desktop with no password.
 
 The [listener watch](listener-watch.md) reports a new listener once. After
@@ -23,10 +24,10 @@ It exits 1 on findings and sends them to the
 
 | Rule | Severity | What it means |
 |---|---|---|
-| `OPEN_CODE_RUNNER` | CRITICAL | A Jupyter server, a Docker Engine API, or a Node.js or Chrome debugger reachable from the network answers without a login. Anyone who reaches it runs code as the account it runs as, root for Docker. A libvirt port that says it takes no login, or whose settings say so, is reported the same way: libvirt runs virtual machines as root. |
+| `OPEN_CODE_RUNNER` | CRITICAL | A Jupyter server, a Docker Engine API, or a Node.js or Chrome debugger reachable from the network answers without a login. Anyone who reaches it runs code as the account it runs as, root for Docker. A libvirt port that says it takes no login, or whose settings say so, is reported the same way: libvirt runs virtual machines as root. So is an Open WebUI that makes whoever reaches it its admin (see [Open WebUI](#open-webui)): its admins add tools and functions, which are Python it runs. |
 | `OPEN_DATA_STORE` | HIGH | A Redis or Valkey server reachable from the network answers without a password. Its own commands read everything in it and can write files where its account can. |
 | `OPEN_REMOTE_DESKTOP` | HIGH | A VNC server reachable from the network offers a session with no password. |
-| `ROOT_CODE_RUNNER_LOCAL` | HIGH | A notebook server, container API or debugger run as root and reachable only from this machine answers without a login. Any program of any account here can use it to become root. |
+| `ROOT_CODE_RUNNER_LOCAL` | HIGH | A notebook server, container API, debugger or Open WebUI run as root and reachable only from this machine answers without a login. Any program of any account here can use it to become root. |
 | `OPEN_MODEL_SERVER` | MEDIUM | An Ollama server reachable from the network answers without a login. Anyone can use, add or delete its models. |
 | `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | A libvirt remote-control port is reachable from the network, and neither it nor its settings say whether it asks for a login. |
 
@@ -50,10 +51,11 @@ Each listener in this machine's network namespace is recognised by:
 * its program's name (`dockerd`, `redis-server`, `ollama`, `Xvnc`,
   `libvirtd` ...);
 * how it was started: a program named `jupyter-lab`, `jupyter-notebook` or
-  `jupyter-server` among its first arguments, or a debugger flag
-  (`--inspect`, `--remote-debugging-port`);
-* failing those, its port: 8888-8899, 2375, 2376, 9222, 9229, 6379, 5900-5910,
-  11434, 16509 or 16514.
+  `jupyter-server` among its first arguments, a debugger flag
+  (`--inspect`, `--remote-debugging-port`), or Open WebUI's app
+  (`uvicorn open_webui.main:app` in its image, `open-webui serve` from pip);
+* failing those, its port: 8888-8899, 2375, 2376, 9222, 9229, 3000, 8080,
+  6379, 5900-5910, 11434, 16509 or 16514.
 
 Then the check asks one harmless question over this machine's own
 connection, from where the network would reach it:
@@ -75,6 +77,7 @@ connection, from where the network would reach it:
 | Jupyter | `GET <base_url>api/kernels`. A server on HTTPS doesn't take plain HTTP, so it is asked again over TLS, with no client certificate. | it returns its list of kernels. HTTPS alone is not a login; a server that demands a client certificate is closed. |
 | Docker Engine API | `GET /version`. A daemon on TLS answers plain HTTP with 400 (or not at all), so it is asked again over TLS, with no client certificate. TLS 1.2 is tried first: there a demand for a client certificate is part of the handshake, so it can't be lost on a busy machine. OpenSSL refuses a missing client certificate with the same generic alert as TLS 1.2 ciphers that don't match, so after that alert TLS 1.3 is asked, which tells the two apart; if TLS 1.3 says nothing or isn't spoken, the refusal stands. | it returns its API version. TLS alone is not a login (`--tls`); a daemon that demands a client certificate (`--tlsverify`) is closed. |
 | Node.js or Chrome debugger | `GET /json/version` | it returns its debugger version |
+| Open WebUI | `GET /api/config`, the settings its sign-in page reads before any login. Asked again over TLS like Jupyter. | it says its login is off (`features.auth` false), that it has no account yet (`onboarding`), or that it takes the login from a header (`features.auth_trusted_header`). It is closed when it says none of these. |
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Redis, Valkey | `PING` | it answers `+PONG` |
 | VNC | the start of the RFB handshake | it offers security type 1, no password; none is chosen and nothing more is sent |
@@ -104,6 +107,35 @@ From this machine only, a door matters only when it lets an account act as
 another. So loopback listeners are asked only when the program runs as root
 and is a code runner recognised by name or by how it was started, never by
 port alone.
+
+## Open WebUI
+
+Open WebUI is a web front end for Ollama and other model servers. Its admins
+can add tools and functions, which are Python the server runs, so a stranger
+who becomes its admin runs code as its account. Its sign-in code
+(`routers/auths.py`) makes a visitor its admin in three ways, and its public
+settings (`GET /api/config`) say which apply:
+* **Login off** (`WEBUI_AUTH=False`): every visitor is signed in as
+  `admin@localhost`, whose password is `admin`.
+* **No account yet:** the first to sign up becomes its admin. A fresh install
+  reachable from the network is open until its owner signs up. With its
+  sign-in form off, the first account can be made only where
+  `ENABLE_INITIAL_ADMIN_SIGNUP` allows it, which it doesn't show, or by single
+  sign-on, whose provider decides who; that door isn't judged.
+* **Login from a header** (`WEBUI_AUTH_TRUSTED_EMAIL_HEADER`): it signs in
+  whoever the header names, so it is safe only behind a proxy that sets the
+  header. Anyone who reaches its own port directly can name any account,
+  its admin too.
+
+To close it: start it again without `WEBUI_AUTH=False`, and without the
+header setting unless a proxy in front of it sets the header. Make the admin
+account now, or, where the login was off, sign in as `admin@localhost` and
+change its password `admin`. Publish it on `127.0.0.1` only (`HOST=127.0.0.1`
+with host networking, or `-p 127.0.0.1:3000:8080`).
+
+Run in its image, Open WebUI runs as root inside its container. A loopback
+door there is reported as `ROOT_CODE_RUNNER_LOCAL`, though its Python runs as
+the container's root, not the machine's.
 
 ## A door you keep open on purpose
 
