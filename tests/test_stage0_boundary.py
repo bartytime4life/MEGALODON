@@ -2072,6 +2072,77 @@ def test_managed_storage_entries_refuse_before_preflight(monkeypatch):
                     assert_denied(entry)
 
 
+def test_evidence_notification_refuses_before_retained_state(monkeypatch, subtests):
+    retained = object.__new__(evidence_storage.EvidenceStorage)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert_denied(lambda: retained._notify_findings(None, None, None))
+
+
+def test_evidence_notification_preserves_nested_denial(monkeypatch, subtests):
+    for phase in ('clock', 'observer'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            retained = object.__new__(evidence_storage.EvidenceStorage)
+            retained.clock = Mock(return_value=1000)
+            retained.finding_observer = Mock()
+            getattr(retained, 'clock' if phase == 'clock' else 'finding_observer').side_effect = boundary.Stage0Denied()
+            with no_effects(patch):
+                assert_denied(lambda: retained._notify_findings('synthetic', 1, [(1000,)]))
+            assert retained.clock.call_count == 1
+            assert retained.finding_observer.call_count == (phase == 'observer')
+
+
+def test_evidence_notification_rechecks_between_callbacks(monkeypatch, subtests):
+    for phase in ('clock', 'observer'):
+        for raises in (False, True):
+            with subtests.test(phase=phase, raises=raises), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', False)
+                boundary.require_effects_allowed()
+                retained = object.__new__(evidence_storage.EvidenceStorage)
+                retained.clock = Mock(return_value=1000)
+                retained.finding_observer = Mock()
+
+                def invalidate():
+                    assert_denied(boundary.select_stage0)
+                    if raises:
+                        raise OSError('Synthetic callback failure')
+                    return 1000
+
+                callback = retained.clock if phase == 'clock' else retained.finding_observer
+                callback.side_effect = lambda *args, **kwargs: invalidate()
+                with no_effects(patch):
+                    assert_denied(lambda: retained._notify_findings('synthetic', 1, [(1000,)]))
+                assert retained.clock.call_count == 1
+                assert retained.finding_observer.call_count == (phase == 'observer')
+
+
+def test_evidence_notification_preserves_ordinary_controls(monkeypatch, subtests):
+    for phase in ('fresh', 'old', 'future', 'empty', 'disabled', 'clock_error', 'observer_error'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            retained = object.__new__(evidence_storage.EvidenceStorage)
+            retained.clock = Mock(return_value=1000)
+            observer = Mock()
+            retained.finding_observer = None if phase == 'disabled' else observer
+            observations = [] if phase == 'empty' else [(879 if phase == 'old' else 1061 if phase == 'future' else 1000,)]
+            if phase == 'clock_error':
+                retained.clock.side_effect = OSError('Synthetic clock failure')
+            if phase == 'observer_error':
+                observer.side_effect = OSError('Synthetic observer failure')
+            with no_effects(patch):
+                assert retained._notify_findings('synthetic', 1, observations) is None
+            assert retained.clock.call_count == (phase not in {'empty', 'disabled'})
+            if phase in {'fresh', 'observer_error'}:
+                observer.assert_called_once_with('synthetic', 1, count=1)
+            else:
+                observer.assert_not_called()
+
+
 def test_storage_close_refuses_before_preflight(monkeypatch, subtests):
     for constructor in (storage.Store, ai_broker.ReceiptStore,
                         evidence_storage.EvidenceStorage, evidence_storage.SegmentedPacketWriter):

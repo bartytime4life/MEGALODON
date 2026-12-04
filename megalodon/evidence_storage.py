@@ -736,15 +736,23 @@ class EvidenceStorage:
         Every timestamp for a finding must be fresh. Core observations include
         both packet and detector time so a newly analyzed old import stays quiet.
         A failed optional desktop hint cannot turn committed evidence into a
-        failed ingestion or expose evidence content to the callback.
+        failed ingestion or expose evidence content to the callback. Stage 0
+        refusal remains a refusal, even after the evidence has been committed.
         """
+        require_effects_allowed()
         if self.finding_observer is None or not observations:return
         try:
             now=self.clock()
+            require_effects_allowed()
             count=sum(all(now-120<=stamp<=now+60 for stamp in stamps) for stamps in observations)
-            if count:self.finding_observer(scope,cursor,count=count)
+            if count:
+                require_effects_allowed()
+                self.finding_observer(scope,cursor,count=count)
+                require_effects_allowed()
+        except Stage0Denied:
+            raise
         except Exception:
-            pass
+            require_effects_allowed()
 
     def _seal(self,entry):
         with self._writer_db(entry) as db:
@@ -1281,6 +1289,8 @@ class SegmentedPacketWriter:
                                   if detection.suppressed_reason is None]
                     self.manager._notify_findings('detector:'+self.entry['id'],max(result),observations)
                 return result
+            except Stage0Denied:
+                raise
             except BaseException:
                 self.manager._write_metrics['write_failures'] += 1
                 raise
