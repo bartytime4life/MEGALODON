@@ -68,18 +68,21 @@ to open if the local session is unavailable.
 The HUD path streams dumpcap output through an anonymous pipe to TShark and
 uses a fixed set of metadata fields. Raw capture files are not retained by the
 HUD. Accepted rows pass through the existing strict TShark field parser, JSONL
-validator, ingestion receipts and detection/storage service. The existing
-traffic projection labels them as JSONL metadata; its conservative source and
-coverage limitations still apply. Non-IP, ambiguous and malformed rows are
+validator, ingestion receipts and detection/storage service. The internal
+ingestion type remains JSONL. For recordings made with managed packet storage,
+the Traffic and Findings packet inspectors show TShark and the recorded
+interface. Non-IP, ambiguous and malformed rows are
 skipped and counted. Running with zero accepted
 rows means waiting for usable metadata, not a successful data connection.
 
 Drop counts come from dumpcap's own closing summary, so they are known only
 when a session ends. When the tool reports a count, the HUD displays it as
 **Reported drops**. The capture state also carries `interface_received`. The
-count is whatever libpcap, dumpcap and the driver reported; a driver that
-reports nothing reads as zero, and a session whose summary never arrived
-reads as "no drop count". While a session runs, drops are still unknown.
+count is whatever libpcap, dumpcap and the driver reported. The packet
+inspectors retain the session totals across managed segment rotation.
+A missing summary leaves the counts unknown. A reported zero leaves full
+capture coverage unverified. Older captures and unmanaged JSONL keep their
+declared source label.
 
 Before each session TShark is asked to decode one built-in synthetic capture
 twice: once normally and once limited (`--only-protocols`, Wireshark 4.2 or

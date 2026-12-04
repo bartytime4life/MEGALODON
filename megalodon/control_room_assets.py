@@ -408,8 +408,19 @@ function validRoomPacket(e) {
       || !Array.isArray(e.tcp_flags) || e.tcp_flags.length>8 || new Set(e.tcp_flags).size!==e.tcp_flags.length || !e.tcp_flags.every(f=>roomFlags.includes(f))
       || typeof e.byte_count!=='string' || !/^(0|[1-9][0-9]{0,18})$/.test(e.byte_count) || BigInt(e.byte_count)>9223372036854775807n);
 }
+function validRoomCapture(capture) {
+  return referenceExactKeys(capture,['producer','segment','run_id','interface','interface_received','dropped','skipped'])
+    && capture.producer==='tshark' && typeof capture.segment==='string' && /^[a-f0-9]{32}$/.test(capture.segment)
+    && roomId(capture.run_id) && typeof capture.interface==='string' && /^[A-Za-z0-9_.:@-]{1,15}$/.test(capture.interface)
+    && (capture.interface_received===null)===(capture.dropped===null)
+    && (capture.skipped!==null||capture.dropped===null)
+    && [capture.interface_received,capture.dropped,capture.skipped].every(n=>n===null||Number.isSafeInteger(n)&&n>=0&&n<1e12);
+}
+function roomCaptureMatches(event,capture) {
+  return capture && event?.source==='jsonl' && event.run_id===capture.run_id;
+}
 function validateTraffic(value) {
-  if (!referenceExactKeys(value, ['schema','status','reason','generated_at','unit','vantage','quality','window','limits','truncated','excluded_event_candidates','events','findings','limitations','build'])
+  if (!referenceExactKeys(value, ['schema','status','reason','generated_at','unit','vantage','quality','window','limits','truncated','excluded_event_candidates','events','findings','limitations','build',...(value?.capture!==undefined?['capture']:[])])
     || value.schema !== 'dashboard-traffic-v1' || !['available','unavailable'].includes(value.status)
     || !roomStamp(value.generated_at) || Date.parse(value.generated_at)>Date.now()+60000
     || !['unknown','degraded'].includes(value.quality) || typeof value.truncated !== 'boolean'
@@ -425,6 +436,7 @@ function validateTraffic(value) {
     if(!validRoomPacket(e) || ids.has(e.id)) throw new Error('Invalid event');
     ids.add(e.id);
   });
+  if(value.capture!==undefined && (!validRoomCapture(value.capture)||!value.events.some(e=>roomCaptureMatches(e,value.capture)))) throw new Error('Invalid capture provenance');
   const findings = new Set();
   value.findings.forEach(f=>{
     if(!referenceExactKeys(f,['id','event_id','detected_at','rule_id','severity','detector_version',...(Object.hasOwn(f,'measurement')?['measurement']:[])]) || !roomId(f.id) || findings.has(f.id) || !ids.has(f.event_id)
@@ -530,7 +542,7 @@ function renderRoom() {
   byId('room-coverage').textContent=stale?'Stale':future?'Clock uncertain':has?'Partial · quality unknown':'Unavailable';
   byId('room-updated').textContent=snapshot?new Date(snapshot.generated_at).toISOString().slice(0,19).replace('T',' ')+' UTC':'Not fetched';
   byId('room-updated').title=snapshot?.generated_at||'';
-  byId('room-sources').textContent=has?[...new Set(selected.events.map(e=>e.source==='jsonl'?'JSONL import':'Scapy'))].join(', '):'Unknown';
+  byId('room-sources').textContent=has?[...new Set(selected.events.map(e=>roomCaptureMatches(e,snapshot?.capture)?'TShark':e.source==='jsonl'?'JSONL · declared source':'Scapy'))].join(', '):'Unknown';
   byId('room-count').textContent=has?`${selected.findings.length} in returned set`:'Unavailable';
   const note=stale?(snapshot?'Refresh failed or snapshot expired. Preserved metadata is stale.':'No qualified data available. The metadata check failed; use Help for the safe next step.'):!has?'No qualified data available in this time range.':future?'Clock uncertainty: future timestamps are present.':old?'Historical metadata only. Current sensor activity is unknown.':'Showing saved metadata. Sensor health and full coverage are unknown.';
   byId('room-notice').textContent=note;
@@ -541,7 +553,7 @@ function renderRoom() {
   byId('hud-source-count').textContent=has?String(new Set(selected.events.map(event=>event.source)).size):'—';
   byId('room-range-description').textContent=roomMeta(selected);
   renderRoomControls();
-  renderRoomActivity(selected.events, stale);
+  renderRoomActivity(selected.events, stale, false, snapshot?.capture);
   const grid=byId('room-traffic-grid');grid.replaceChildren();
   let panel=roomVisual(grid,'Traffic volume over time',selected,has?`${selected.events.length} returned records`:'No returned data',has?'data':'unavailable');roomTimeline(panel,selected,selected.events,'observed_at');
   if(has) panel.append(textNode('p',`${selected.events.reduce((sum,e)=>sum+BigInt(e.byte_count),0n)} reported bytes in this returned set. No packets-per-second or link-speed claim.`,'room-meta'));

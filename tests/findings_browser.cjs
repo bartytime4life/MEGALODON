@@ -27,6 +27,20 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(timeline.children[1].textContent,/Destination to source.*ACK, SYN/);
   assert.match(get('fw-conversation-reply').textContent,/both directions/);
   assert.match(get('fw-conversation-coverage').textContent,/eth0.*Capture coverage is unknown/);
+  feed.selected.capture={producer:'tshark',segment:'a'.repeat(32),run_id:'2',interface:'eth0',
+    interface_received:12,dropped:2,skipped:1};
+  await poll();
+  assert.equal(panel.open,true,'receipt updates preserve the disclosure');
+  assert.equal(conversation.open,true,'receipt updates preserve the timeline');
+  assert.match(text(fields),/TShark.*2 dropped.*Incomplete/);
+  assert.match(get('fw-conversation-coverage').textContent,/reported drops/);
+  feed.selected.capture.segment='b'.repeat(32);
+  await poll();
+  assert.equal(panel.hidden,true,'a receipt from a different segment is refused');
+  delete feed.selected.capture;
+  await poll();
+  panel.open=true;
+  conversation.open=true;
 
   feed.selected.conversation.records=[];
   await poll();

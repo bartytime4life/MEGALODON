@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from threading import RLock
 from types import SimpleNamespace
 from unittest.mock import Mock
+import json
 import os
 import sqlite3
 
@@ -45,6 +46,38 @@ def test_managed_source_status_and_summary_choose_the_same_segment(tmp_path, mon
     assert reader.summary() == {"events": 1}
     assert opened == [selected, selected]
     assert projection.summary.call_count == 2
+
+
+def test_managed_capture_projection_stays_with_the_selected_segment_and_run(tmp_path, monkeypatch):
+    from megalodon.evidence_storage import ManagedDashboardReader
+    from megalodon import dashboard_traffic
+
+    path = tmp_path / 'packets.db'
+    path.touch()
+    entry = dict(kind='core', category='packets', legacy=False, state='closed', records=1,
+                 id='a'*32, created_at='2026-10-22T00:00:00Z',
+                 hud_capture=dict(session='b'*32, run_id=1, interface='eth0',
+                                  interface_received=15, dropped=2, skipped=0))
+    manager = SimpleNamespace(lock=RLock(), _catalog={'entries': [entry]}, _path=lambda _: path,
+                              settings=Settings(db_path=tmp_path / 'legacy.db'))
+    traffic = dict(events=[dict(run_id='1', source='jsonl')], limitations=['']*7, quality='unknown')
+
+    @contextmanager
+    def admitted_reader(path):
+        yield SimpleNamespace(traffic=lambda: traffic)
+
+    monkeypatch.setattr(dashboard_traffic, 'TrafficDashboardStore', admitted_reader)
+    reader = ManagedDashboardReader(manager)
+    annotated = reader.traffic()
+    assert annotated['capture']['segment'] == entry['id'] and annotated['quality'] == 'degraded'
+    assert 'session' not in annotated['capture'] and 'capture' not in traffic
+    traffic['events'][0]['source'] = 'scapy'
+    assert reader.traffic() == traffic
+    traffic['events'][0].update(source='jsonl', run_id='2')
+    assert reader.traffic() == traffic
+    traffic['events'][0]['run_id'] = '1'
+    monkeypatch.setattr(dashboard_traffic, 'MAX_BYTES', 140)
+    assert reader.traffic() == traffic
 
 
 @pytest.mark.parametrize("managed", [False, True])
@@ -145,14 +178,21 @@ def test_identity_swap_and_symlink_are_never_deleted(manager,tmp_path):
 
 
 def test_packet_rotation_preserves_linked_run_receipts(manager):
+    from megalodon.evidence_storage import ManagedDashboardReader
+
     enable(manager)
-    writer=manager.packet_writer();run=writer.start_ingestion_run('jsonl')
+    writer=manager.packet_writer(capture_interface='eth0');run=writer.start_ingestion_run('jsonl')
     event=PacketEvent(datetime.fromtimestamp(manager.clock(),timezone.utc),'10.0.0.2','1.1.1.1','TCP',50000,443,byte_count=123)
     writer.record_event_bundle(event,[],[],run_id=run)
+    running = ManagedDashboardReader(manager).traffic()['capture']
+    assert running['producer']=='tshark' and running['interface']=='eth0' and running['dropped'] is None
     manager.test_clock[0]+=3601
     event=PacketEvent(datetime.fromtimestamp(manager.clock(),timezone.utc),'10.0.0.2','1.1.1.1','TCP',50000,443,byte_count=234)
     writer.record_event_bundle(event,[],[],run_id=run)
-    writer.finish_ingestion_run(run,'source_exhausted');writer.close()
+    writer.finish_ingestion_run(run,'source_exhausted',capture_counts=(3,1,0));writer.close()
+    capture=ManagedDashboardReader(manager).traffic()['capture']
+    assert capture['segment']!=running['segment'] and capture['run_id']==running['run_id']=='1'
+    assert (capture['interface_received'],capture['dropped'],capture['skipped'])==(3,1,0)
     assert len(manager._catalog['entries'])==2
     page=manager.history()
     assert [r['data']['byte_count'] for r in page['records']]==[234,123]
@@ -161,6 +201,9 @@ def test_packet_rotation_preserves_linked_run_receipts(manager):
         with manager._db(entry) as db:
             assert db.execute('SELECT processed_count FROM ingestion_runs').fetchone()[0]==1
             assert db.execute('PRAGMA foreign_key_check').fetchall()==[]
+    persisted = json.loads(manager.catalog_path.read_text())['entries']
+    assert len({e['hud_capture']['session'] for e in persisted})==1
+    assert [e['hud_capture']['dropped'] for e in persisted]==[1,1]
 
 
 @pytest.mark.parametrize('reason,failure',[('interrupted','INTERRUPTED'),('failed','CAPTURE_ERROR'),('source_exhausted',None)])

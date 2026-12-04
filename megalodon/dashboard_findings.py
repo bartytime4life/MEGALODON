@@ -118,9 +118,11 @@ FINDINGS_JS = r'''
  function bounded(v,depth=0){if(depth>5)return false;if(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||text(v,4096))return true;if(list(v,64))return v.every(x=>bounded(x,depth+1));return object(v)&&Object.keys(v).length<=64&&Object.entries(v).every(([k,x])=>text(k,128)&&bounded(x,depth+1));}
  function validLinkedPacket(detail){
    const packet=detail.linked_packet;
-   if(packet==null)return detail.conversation==null;
+   if(packet==null)return detail.conversation==null&&detail.capture===undefined;
    if(detail.finding.kind!=='detector'||!validRoomPacket(packet))return false;
-   const ref=detail.finding.id.split(':')[1]+':'+packet.id;
+   const segment=detail.finding.id.split(':')[1],ref=segment+':'+packet.id;
+   if(detail.capture!==undefined&&(!validRoomCapture(detail.capture)||detail.capture.segment!==segment
+       ||!roomCaptureMatches(packet,detail.capture)))return false;
    return detail.evidence_refs.includes(ref)&&detail.finding.evidence_refs.includes(ref)
      &&validConversation(detail.conversation,packet);
  }
@@ -169,7 +171,7 @@ FINDINGS_JS = r'''
    if(changed||!view)panel.open=false;
    panel.hidden=!view;
    el('fw-conversation-unavailable').hidden=!anchor||Boolean(view);
-   const contentKey=view?JSON.stringify([key,view]):'';
+   const contentKey=view?JSON.stringify([key,view,detail.capture?.dropped>0]):'';
    if(S.conversationKey===contentKey)return;
    S.conversationKey=contentKey;
    const list=el('fw-conversation-packets'),reply=el('fw-conversation-reply'),coverage=el('fw-conversation-coverage');
@@ -182,7 +184,8 @@ FINDINGS_JS = r'''
    const limited=view.truncated?' Only the nearest 12 matching packets on each side are shown.':'';
    const status={running:' This recording is still running.',incomplete:' This recording ended at its event limit.',
        failed:' This recording ended with a failure.'}[anchor.run_status]||'';
-   coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} Capture coverage is unknown. Matching endpoints can include more than one exchange.`;
+   const loss=detail.capture?.dropped>0?'The capture session reported drops.':'Capture coverage is unknown.';
+   coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} ${loss} Matching endpoints can include more than one exchange.`;
    const order=(a,b)=>roomPacketTimeKey(a.observed_at).localeCompare(roomPacketTimeKey(b.observed_at))||Number(a.id)-Number(b.id);
    const records=[...view.records,{...anchor,direction:'forward'}].sort(order);
    list.replaceChildren(...records.map(row=>{
@@ -201,12 +204,16 @@ FINDINGS_JS = r'''
    el('fw-linked-packet-unavailable').hidden=detail?.finding.kind!=='detector'||Boolean(packet);
    const key=packet?JSON.stringify([detail.finding.id,detail.context_sha256,packet]):'';
    conversation(detail,key,key!==S.packetKey);
+   const captureKey=detail?.capture?JSON.stringify(detail.capture):'';
+   if(key!==S.packetKey||captureKey!==(S.captureKey??'')){
+     S.captureKey=captureKey;
+     renderRoomPacketFields(el('fw-linked-packet-fields'),packet,detail?.capture);
+   }
    if(key===S.packetKey)return;
    S.packetKey=key;
    const focused=panel.contains(document.activeElement);
    panel.open=false;
    panel.hidden=!packet;
-   renderRoomPacketFields(el('fw-linked-packet-fields'),packet);
    if(focused&&visible())el('fw-case-title').focus({preventScroll:true});
  }
  function controls(){linkedPacket();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';el('fw-analyze').disabled=!okay||busy;const cancelFocused=document.activeElement===el('fw-cancel');el('fw-cancel').hidden=!busy;el('fw-cancel').disabled=!fresh()||S.pending||!visible();if(cancelFocused&&!busy&&!el('fw-analyze').disabled)el('fw-analyze').focus({preventScroll:true});for(const b of el('fw-feedback').querySelectorAll('button')){b.disabled=!okay;b.setAttribute('aria-pressed',String(S.detail?.finding.review_state===b.dataset.choice));}el('fw-target').disabled=!okay||S.detail.impact.targets.length===0;el('fw-preview').disabled=!okay||!selectedTarget()?.eligible||!S.feed.defense.audit_ready||S.feed.defense.job.state==='running';el('fw-apply').hidden=!S.plan;el('fw-apply').disabled=!planValid();el('fw-prev').disabled=S.pending||S.navigating||!S.history.length;el('fw-next').disabled=S.pending||S.navigating||S.feedPage!==JSON.stringify([S.scope,S.cursor,S.limit])||!S.feed?.page.next_cursor;for(const b of el('fw-blocks').querySelectorAll('button'))b.disabled=!canRelease(b.dataset.releaseIp);}

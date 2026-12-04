@@ -143,6 +143,7 @@ def test_commands_carry_only_a_proven_restriction():
 def test_drop_summary_reads_only_the_two_counters(text, expected):
     assert drop_summary(text) == expected
     assert drop_summary(bytearray(text)) == expected
+    assert drop_summary(text, interface='unrelated') is None
 
 
 # ------------------------------------------------------------- offline opt-ins
