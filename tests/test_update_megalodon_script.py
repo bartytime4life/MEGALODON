@@ -42,7 +42,8 @@ class PC:
         git('add', '-A', cwd=seed)
         git('commit', '-qm', 'one', cwd=seed)
         git('push', '-q', 'origin', 'main', cwd=seed)
-        self.mine, self.opt = tmp / 'mine', tmp / 'opt'
+        # Root's copy is named as the docs name it (/opt/megalodon): its PYTHONPATH= ends in megalodon too.
+        self.mine, self.opt = tmp / 'mine', tmp / 'opt' / 'megalodon'
         for copy in (self.mine, self.opt):
             git('clone', '-q', str(self.hub), str(copy))
         self.old = git('rev-parse', 'HEAD', cwd=self.mine)
@@ -209,6 +210,18 @@ def test_the_desktop_app_is_reinstalled_only_when_asked_or_its_checkout_changed(
     assert calls == ['installer install'] and result.returncode == 0
     result, calls = pc.run('--desktop', TEST_INSTALLER_EXIT=1)
     assert result.returncode == 1 and 'The previous app is kept.' in result.stdout
+
+
+@pytest.mark.parametrize('spoil', ['uncommitted', 'branch'])
+def test_the_desktop_app_is_never_reinstalled_from_work_on_github_s_commit(pc, spoil):
+    """The installer copies the working tree: edits, or another branch at the same commit, would be installed as main."""
+    git('pull', '-q', '--ff-only', 'origin', 'main', cwd=pc.mine)
+    if spoil == 'uncommitted':
+        (pc.mine / 'new.txt').write_text('edited\n')
+    else:
+        git('checkout', '-q', '-b', 'side', cwd=pc.mine)
+    result, calls = pc.run('--desktop')
+    assert result.returncode == 1 and calls == [] and 'not reinstalled' in result.stdout
 
 
 def test_it_refuses_root_an_unknown_option_and_an_unreachable_github(pc):

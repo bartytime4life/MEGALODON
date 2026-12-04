@@ -82,8 +82,9 @@ find_schedule() {   # find_schedule SCOPE UNIT_DIR: its jobs, the command its un
     [ -n "${JOBS[$scope]}" ] || return 0
     first=${JOBS[$scope]%% *}
     exec=$(grep -m1 '^ExecStart=' "$dir/megalodon-$first.service" | cut -d= -f2-)
-    # The command ends with `-m megalodon`, or a program named megalodon; the job's own words follow it.
-    LAUNCHER[$scope]=$(awk '{for (i = 1; i <= NF; i++) if ($i ~ /(^|\/)megalodon$/) {
+    # The command ends with `-m megalodon`, or a program named megalodon; the job's own words follow it. A setting
+    # such as PYTHONPATH=/opt/megalodon is neither, whatever its folder is called.
+    LAUNCHER[$scope]=$(awk '{for (i = 1; i <= NF; i++) if ($i !~ /=/ && $i ~ /(^|\/)megalodon$/) {
         for (j = 1; j < i; j++) printf "%s ", $j; print $i; exit }}' <<<"$exec")
     if [ -z "${LAUNCHER[$scope]}" ] || [[ "${LAUNCHER[$scope]}" == *[\'\"\\]* ]]; then
         echo "  $(scope_name "$scope"): their command could not be read from $dir/megalodon-$first.service; skipped"
@@ -211,8 +212,14 @@ desktop() {   # desktop CHECKOUT MODE
     if [ "$mine_changed" = 0 ] && [ "$mode" != --desktop ]; then
         echo "  your checkout did not change, so it was not reinstalled (--desktop reinstalls it anyway)"; return 0
     fi
-    if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$latest" ]; then
+    # The installer copies the working tree: what it installs must be GitHub main as committed, whether or not this
+    # run pulled it.
+    local g=(git -c safe.directory="$dir" -C "$dir")
+    if [ ! -d "$dir/.git" ] || [ "$("${g[@]}" rev-parse HEAD 2>/dev/null)" != "$latest" ]; then
         echo "  $dir is not on GitHub main, so the app was not reinstalled from it"; problems=1; return 0
+    fi
+    if ! ready "$dir" "${g[@]}"; then
+        echo "  so the app was not reinstalled from it"; problems=1; return 0
     fi
     if [ "$mine_changed" = 1 ] && ! git -C "$dir" diff --quiet "$mine_before" HEAD -- pyproject.toml; then
         echo "  its Python packages changed; the installer builds them into the app's own environment"
