@@ -15,7 +15,7 @@ import pytest
 
 from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
 from megalodon import background_monitor, evidence_storage, live_geography, storage
-from megalodon import schedule
+from megalodon import live_connections, schedule
 from megalodon.config import AISettings, Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
@@ -67,6 +67,125 @@ def retain_boundary_tripwires(request, record_property):
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def test_live_address_discovery_refuses_before_preflight(monkeypatch, subtests):
+    validate = Mock(side_effect=AssertionError('interface preflight reached'))
+    run = Mock(side_effect=AssertionError('address command reached'))
+    monkeypatch.setattr(support_config, 'valid_interface', validate)
+    monkeypatch.setattr(live_connections, '_run_fixed', run)
+    for mode in ('selected', 'unavailable', 'missing'):
+        for interface in ('synthetic0', object()):
+            with subtests.test(mode=mode, valid_text=isinstance(interface, str)), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    assert_denied(lambda: live_connections.interface_addresses(interface))
+    validate.assert_not_called()
+    run.assert_not_called()
+
+
+def test_live_capture_begin_refuses_before_retained_state(monkeypatch, subtests):
+    discover = Mock(side_effect=AssertionError('interface discovery reached'))
+    monkeypatch.setattr(live_connections, 'interface_addresses', discover)
+    cache = object.__new__(live_connections.LiveConnections)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch): assert_denied(lambda: cache.begin('synthetic0'))
+    discover.assert_not_called()
+
+
+def test_live_address_discovery_rechecks_after_validation_and_probe(monkeypatch, subtests):
+    for phase in ('validation', 'successful_probe', 'failed_probe'):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            calls = []
+            def validate(interface):
+                calls.append('validation')
+                if phase == 'validation': patch.setattr(boundary, '_stage0_selected', None)
+                return interface
+            def run(*_args):
+                calls.append('probe')
+                patch.setattr(boundary, '_stage0_selected', None)
+                return b'[]', int(phase == 'failed_probe')
+            patch.setattr(support_config, 'valid_interface', validate)
+            patch.setattr(live_connections, '_run_fixed', run)
+            with no_effects(patch):
+                assert_denied(lambda: live_connections.interface_addresses('synthetic0'))
+            assert calls == (['validation'] if phase == 'validation' else ['validation', 'probe'])
+
+
+def _retained_connection_cache():
+    geo = SimpleNamespace(snapshot=lambda: {'anchor': None}, lookup=lambda _address: None)
+    cache = live_connections.LiveConnections(geo, clock=lambda: 0)
+    cache._interface, cache._local = 'prior0', {'192.0.2.1'}
+    cache._flows = {'retained': {'counter': 3}}
+    cache._timeline = {0: {'packets': 3}}
+    cache._summary_counts, cache._flow_source = {'prior': (1, 2, 3)}, 'prior-sensor'
+    cache._packets, cache._bytes, cache._evicted = 3, 512, 1
+    return cache
+
+
+def _connection_state(cache):
+    return deepcopy({key: value for key, value in vars(cache).items()
+                     if key not in ('geography', 'clock', '_lock')})
+
+
+def test_live_capture_begin_preserves_nested_denial(monkeypatch):
+    cache = _retained_connection_cache()
+    before = _connection_state(cache)
+    discover = Mock(side_effect=boundary.Stage0Denied())
+    monkeypatch.setattr(live_connections, 'interface_addresses', discover)
+    with no_effects(monkeypatch): assert_denied(lambda: cache.begin('synthetic0'))
+    assert _connection_state(cache) == before
+    discover.assert_called_once_with('synthetic0')
+
+
+def test_live_capture_begin_rechecks_before_publishing(monkeypatch, subtests):
+    for failure in (None, OSError, ValueError, TypeError):
+        with subtests.test(discovery=failure), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            cache = _retained_connection_cache()
+            before = _connection_state(cache)
+            def discover(_interface):
+                patch.setattr(boundary, '_stage0_selected', None)
+                if failure: raise failure('synthetic discovery failure')
+                return {'198.51.100.2'}
+            patch.setattr(live_connections, 'interface_addresses', discover)
+            with no_effects(patch): assert_denied(lambda: cache.begin('synthetic0'))
+            assert _connection_state(cache) == before
+
+
+def test_live_capture_begin_ordinary_controls_and_cached_reads(monkeypatch, subtests):
+    cache = _retained_connection_cache()
+    monkeypatch.setattr(support_config, 'valid_interface', lambda value: value)
+    raw = json.dumps([{'ifname': 'synthetic0', 'addr_info': [
+        {'local': '192.0.2.3'}, {'local': '2001:db8::3'}, {'local': '127.0.0.1'},
+        {'local': 'fe80::1'}, {'local': 'invalid'}]}]).encode()
+    run = Mock(return_value=(raw, 0))
+    monkeypatch.setattr(live_connections, '_run_fixed', run)
+    with no_effects(monkeypatch):
+        cache.begin('synthetic0')
+        assert cache._local == {'192.0.2.3', '2001:db8::3'}
+        assert cache._interface == 'synthetic0' and cache._flows == cache._timeline == {}
+        assert cache._summary_counts == {} and cache._flow_source is None
+        assert cache._packets == cache._bytes == cache._evicted == 0
+        run.assert_called_once_with(['/usr/sbin/ip', '-j', 'address', 'show', 'dev', 'synthetic0'], 65536, 3)
+    for failure in (OSError, ValueError, TypeError):
+        with subtests.test(ordinary_failure=failure), monkeypatch.context() as patch:
+            patch.setattr(live_connections, 'interface_addresses', Mock(side_effect=failure('synthetic')))
+            with no_effects(patch):
+                cache.begin('synthetic0')
+                assert cache._local == set()
+    with no_effects(monkeypatch):
+        assert_denied(boundary.select_stage0)
+        cache.observe(PacketEvent(datetime(2026, 1, 1, tzinfo=timezone.utc),
+                                  '192.0.2.1', '198.51.100.2', 'TCP'))
+        assert cache.snapshot({'state': 'stopped'}, {})['totals']['packets'] == 1
+        fresh = live_connections.LiveConnections(cache.geography)
+        assert fresh.snapshot({'state': 'stopped'}, {})['connections'] == []
 
 
 def _schedule_adapters(patch, poison=None):

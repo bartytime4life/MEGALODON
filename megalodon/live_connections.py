@@ -7,6 +7,7 @@ import json
 from threading import Lock
 import time
 
+from . import execution_boundary
 from .companion_automation import _run_fixed
 from .flow_ingestion import producer_scope
 
@@ -19,9 +20,12 @@ MAX_RESPONSE_BYTES = 256 * 1024
 
 def interface_addresses(interface):
     """Exact addresses assigned to the selected interface, never inferred subnets."""
+    execution_boundary.require_effects_allowed()
     from .support_config import valid_interface
     valid_interface(interface)
+    execution_boundary.require_effects_allowed()
     raw, code = _run_fixed(['/usr/sbin/ip','-j','address','show','dev',interface],65536,3)
+    execution_boundary.require_effects_allowed()
     if code:
         return set()
     addresses = set()
@@ -51,10 +55,14 @@ class LiveConnections:
         self._flow_source = None
 
     def begin(self, interface):
+        execution_boundary.require_effects_allowed()
         try:
             local = interface_addresses(interface)
+        except execution_boundary.Stage0Denied:
+            raise
         except (OSError, ValueError, TypeError):
             local = set()
+        execution_boundary.require_effects_allowed()
         with self._lock:
             if self._interface != interface:
                 self._timeline.clear()

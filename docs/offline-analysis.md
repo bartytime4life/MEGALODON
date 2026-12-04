@@ -854,6 +854,20 @@ write or undo an already-admitted replacement. Eight required synthetic proofs
 use inert transport/file adapters; they do not contact an IP service, download a
 database or establish real-provider acceptance.
 
+Live connection address discovery checks admission before interface validation,
+which inspects host routes and interfaces, and rechecks before and after its fixed
+address command. `LiveConnections.begin()` also checks on entry and before
+resetting the retained capture cache. A nested Stage 0 refusal propagates instead
+of becoming an ordinary empty-address result. If admission is lost during
+discovery, the previous interface, flow counters and timeline stay intact.
+
+Six required synthetic proofs cover selected, unavailable and missing mode,
+changes between discovery phases, nested refusal and ordinary lookup failures.
+They use inert interface/command adapters and do not inspect a real interface or
+start capture. Pure cache construction, observed-packet updates and snapshots
+with an in-memory geography provider remain available. These checks do not
+revoke an already-running command or make admission and cache publication atomic.
+
 Scheduling checks the same admission boundary on direct calls, including callers
 that bypass the CLI. Its host-aware plan is an operational preflight; pure unit
 text generation remains available without inspecting the host.
