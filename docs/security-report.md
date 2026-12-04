@@ -5,7 +5,9 @@ protection status for the current account on one page. Start with the
 verdict, the reported coverage and the timestamp of each check.
 
 - **a verdict**: act now, review, parts not running (or not looked at), or all clear;
-- **what to do next**, most important first, each step with its command;
+- **what to do next**, most important first, each step with its command: findings, then setup that is missing,
+  checks that could not run or never ran, and last the checks that ran but could not look everywhere. Up to 12
+  are listed, and the report says how many more there are; each check below says what it needs;
 - **every check**, grouped as break-ins and backdoors, tampering and
   integrity, and weak spots, with what it watches and what it last found;
 - **each finding**: what it means, how serious it is, and your choices;

@@ -750,6 +750,9 @@ def _incidents(hours, now):
 
 # ------------------------------------------------------------------ the report
 
+MAX_STEPS = 12   # the next steps shown; the rest are under each check
+
+
 def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=False):
     now = now or datetime.now(timezone.utc)
     from . import schedule
@@ -787,10 +790,6 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     for row in setup:
         if row['ok'] is False and row.get('fix'):
             steps.append(dict(text=row['text'], command=row['fix']))
-    for check in unseen:
-        shown = '; '.join(check['gaps'][:3]) + ('…' if len(check['gaps']) > 3 else '')
-        steps.append(dict(text=f'{check["title"]}: could not look at everything: {shown}',
-                          command=check.get('next') or command('megalodon', check['check'], 'check')))
     if incident_gap:
         # The incidents are where the live watches report: unread, they may hide what the watches found.
         steps.append(dict(text=incident_gap, command=command('megalodon', 'timeline', 'list')))
@@ -804,9 +803,14 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
         if check['status'] == 'error' or check.get('stale') or check.get('problem'):
             steps.append(dict(text=f'{check["title"]}: {check["status_text"]}',
                               command=check.get('next') or command('megalodon', check['check'], 'check')))
+    for check in unseen:
+        shown = '; '.join(check['gaps'][:3]) + ('…' if len(check['gaps']) > 3 else '')
+        steps.append(dict(text=f'{check["title"]}: could not look at everything: {shown}',
+                          command=check.get('next') or command('megalodon', check['check'], 'check')))
     return dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 host=clean(os.uname().nodename, 80), account='root' if system else 'user',
-                verdict=verdict, headline=headline, counts=counts, next_steps=steps[:12],
+                verdict=verdict, headline=headline, counts=counts, next_steps=steps[:MAX_STEPS],
+                more_steps=max(0, len(steps) - MAX_STEPS),
                 checks=checks, incidents=incidents, incident_gap=incident_gap, setup=setup,
                 coverage=dict(checks=len(checks),
                               ran=sum(1 for c in checks if c['status'] in ('clean', 'findings', 'watching')),
@@ -831,6 +835,8 @@ def text(report):
         out += ['', 'What to do next:']
         for i, step in enumerate(report['next_steps'], 1):
             out += [f'  {i}. {step["text"]}', f'       {step["command"]}']
+        if report.get('more_steps'):
+            out.append(f'  …and {report["more_steps"]} more: each check below says what it needs.')
     for group in GROUPS:
         out += ['', group.upper()]
         for check in (c for c in report['checks'] if c['group'] == group):
@@ -964,6 +970,8 @@ def page(report):
             f'<div class="verdict {report["verdict"]}"><strong>{_e(report["headline"])}</strong>'
             f'<div class="counts">{counts}</div></div>'
             + (f'<h2>What to do next</h2><ol>{steps}</ol>' if steps else '')
+            + (f'<p class="soft">…and {report["more_steps"]} more: each check below says what it needs.</p>'
+               if report.get('more_steps') else '')
             + ''.join(groups) + incidents
             + f'<h2>How you are protected</h2><div class="card"><table>{setup}</table></div>'
             f'<footer>Nothing in this report was carried out. Each command is yours to run, or not. Everything a '
