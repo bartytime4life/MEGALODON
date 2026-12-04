@@ -1,5 +1,9 @@
 # Start with the visual workspace
 
+On source revisions that include the December 4 packet review changes, choose
+**Live network → Inspect packets** to search saved metadata. [HUD workflow](hud-workflow.md)
+and [installed evidence status](current-state.md#december-4-status-and-evidence).
+
 Open MEGALODON, check what is available, then choose the task you need. You can
 read saved data and make reports without installing every companion tool.
 

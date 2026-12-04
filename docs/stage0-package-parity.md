@@ -1,5 +1,9 @@
 # Stage 0 source and installed-wheel projection comparison
 
+The [December 4 exact-source package parity run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981717)
+succeeded against the scoped run contract. The [refresh](documentation-refresh-2026-12-04.md)
+links the subsequent guard changes and records the open [Stage 0 acceptance issue](https://github.com/bartytime4life/MEGALODON/issues/750).
+
 The dedicated `stage0-package-parity.yml` workflow compares a bounded slice of
 Stage 0 behavior at the exact candidate commit/tree. It builds one ephemeral
 wheel with the existing hash-locked CPython 3.11 test/backend environment, then

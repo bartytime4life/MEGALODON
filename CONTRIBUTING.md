@@ -240,6 +240,11 @@ Primary behavior reference: [pytest plugin loading and autoload controls](https:
 
 ## Isolated source-distribution test environment
 
+The separate Python 3.14 compatibility job uses a pinned Linux image and a
+controlled test subset. Its dependencies and scope are in
+[dependency policy](docs/dependency-policy.md). The full source and packaging
+evidence retains its own Python lanes.
+
 The Python 3.12 `wheel-smoke` job creates a fresh `sdist-venv` without
 `--system-site-packages`. It refuses an existing directory or symlink rather
 than reusing an environment. The existing verified test and build wheelhouses

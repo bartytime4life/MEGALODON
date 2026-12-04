@@ -1,6 +1,11 @@
 # Integrations and Local AI
 
-> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
+The Linux TShark adapter accepts the 4.6.4 version banner at current source.
+The earlier temporary-file probe and home-directory AppArmor limit remain
+separate. The HUD session browses saved metadata. Wireshark desktop reads the
+saved capture. [Offline analysis](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#tshark-464-on-ubuntu-26041).
+
+> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
 
 > Historical November 11 source orientation: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). Older immutable links below retain their historical source snapshots. Source presence, runtime observations and native producer/model acceptance remain separate; see the [November 11 reading](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation).
 

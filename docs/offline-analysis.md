@@ -1,5 +1,10 @@
 # Offline metadata analysis v1
 
+For December 4 source and test evidence, see the [refresh](documentation-refresh-2026-12-04.md).
+The [HUD packet inspector](hud-workflow.md) reads already-retained metadata.
+The [TShark 4.6.4 note](#tshark-464-on-ubuntu-26041) keeps the changed parser,
+the temporary-file probe and the AppArmor path restriction distinct.
+
 For completed-hour co-occurrence in the installed HUD, see
 [Layered activity review](layered-activity-review.md). That retained-evidence
 path is separate from the isolated offline command described here.

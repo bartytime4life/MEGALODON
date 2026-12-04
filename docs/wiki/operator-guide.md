@@ -1,6 +1,11 @@
 # Operator Guide
 
-> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
+For saved metadata, use **Live network → Inspect packets**. In **Findings**,
+choose **Inspect linked packet** and **Show conversation** when a compatible
+record is available. Open a saved capture in Wireshark desktop to read packet
+bytes. [HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) · [Findings scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
+
+> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
 
 > Historical November 11 operator navigation basis: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). [Current state and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) distinguishes code, host operation and acceptance. Historical evidence retains its own source pins.
 

@@ -1,5 +1,11 @@
 # Visual HUD and companion setup
 
+![Saved packet review from Live network or Findings, with Wireshark desktop for saved capture bytes.](../assets/docs/packet-review-workflow.png)
+
+The [December 4 hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) exercised the packet inspector
+with controlled records. The [current state](current-state.md#december-4-status-and-evidence)
+records the separate installed-package observation.
+
 The local **HUD** combines interface speeds, resources, storage coverage, the
 traffic globe, local topology and endpoint details. **Findings** and retained
 history provide evidence tables. **Setup** contains installation, permissions
@@ -43,6 +49,8 @@ to latest** for packet inspection. For protocol dissection or packet bytes, open
 the capture in the [Wireshark desktop workflow](support-configuration.md#review-a-capture-in-wireshark).
 
 **Findings** opens an observation feed and the selected source-bound evidence.
+Use [Inspect linked packet and Show conversation](findings-review.md) when a
+qualified record is available.
 Use **Refine view** for time, source and recorded severity; search narrows the
 returned page. **Previous** and **Next** reach other pages. Severity badges carry
 text as well as color, and coverage remains visible when results are empty or

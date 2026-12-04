@@ -1,6 +1,13 @@
 # Evidence Index
 
-> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
+## December 4 source evidence
+
+The [December 4 refresh](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-04.md)
+links all 59 intervening commits and their scoped acceptance evidence.
+The [browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) covers synthetic packet navigation and Findings.
+The installed-package check is a separate observation.
+
+> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
 
 
 ## December 2 source and owner-PC checks

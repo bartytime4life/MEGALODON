@@ -1,6 +1,11 @@
 # MEGALODON Documentation Wiki
 
-> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
+[December 4 source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Cybersecurity coverage](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md).
+
+For saved traffic, choose **Live network → Inspect packets**. Findings can
+open a qualified linked packet and its recorded conversation. [Visual tour](visual-tour.md).
+
+> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
 
 ## A workspace you can inspect
 

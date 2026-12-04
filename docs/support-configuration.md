@@ -1,5 +1,9 @@
 # Configure support apps from the local HUD
 
+For metadata MEGALODON already retained, open **Live network → Inspect packets**.
+Use Wireshark desktop for the saved capture file and full protocol dissection.
+[HUD workflow](hud-workflow.md) · [Offline TShark evidence](offline-analysis.md#tshark-464-on-ubuntu-26041).
+
 Choose the **Setup** tab or **Setup** beside **Start background tools**
 in the HUD. **Traffic** contains packet capture and background sensors; **Apps**
 contains collector scopes, tool controls and host security; **Local AI** contains

@@ -10,7 +10,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
-| See what works, what does not and how complete it is | [December 2 status](current-state.md#december-2-status-and-evidence) | [Completeness estimate](completeness-vision.md) |
+| See what works and what evidence is still needed | [December 4 status](current-state.md#december-4-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
 | Choose the next evidence task | [Defense overview and guided HUD](hud-workflow.md) | [Findings](findings-review.md), connection context or [Reports](efficient-recording-reports.md) |
 | Manage background startup | [Installed service and login startup](local-pc-setup.md#optional-start-the-installed-hud-at-login) | [Collector scope and saved preferences](background-tools.md) |
 | Open MEGALODON on Linux | [Visual quick start](gui-quick-start.md) | [Install, update, troubleshoot](local-pc-setup.md) |
@@ -21,13 +21,14 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Explore security mathematics | [Interactive science in Help](security-science-lab.md) | [Exact CLI workload projection](alert-workload-lab.md), [research and timing mathematics](science-and-math.md) |
 | Protect incoming access on this PC | [Finite host protection](host-protection.md) | [Defense and audit boundaries](visual-operations-defense.md) |
 | Understand the interface | [Visual tour](wiki/visual-tour.md) | [Three investigation journeys](wiki/investigation-journeys.md) |
+| Review a saved packet or linked conversation | [HUD packet inspector](hud-workflow.md) | [Findings and recorded conversation](findings-review.md) |
 | Trace a finding to its evidence | [Findings and inspector](control-room-contract.md#qualified-finding-evidence-inspector) | [Control room contract](control-room-contract.md) |
 | Assess host recovery preparation | [Recovery readiness and external receipts](host-backup-evidence.md) | [Host-security limits](host-security.md#recovery-readiness-in-setup) |
 | Explore useful applications | [Practical walkthroughs](wiki/practical-applications.md) | [Technical deep dive](wiki/technical-deep-dive.md) |
 | Audit configuration or file changes | [Host security](host-security.md) | [Background tools](background-tools.md) |
 | Understand local AI | [Integrations and local AI](wiki/integrations-and-qwen.md) | [Model selection](local-model-selection.md) |
 | Prepare Local AI acceptance evidence offline | [Acceptance workbench](local-model-acceptance-workbench.md) | [UNBOUND release fence](qwen-runtime-unbound.md), [evidence consistency](local-model-readiness.md) |
-| Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-2-status-and-evidence) |
+| Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-4-status-and-evidence) |
 | Read the host security report and review a finding | [Host report and guided review](security-report.md) | [Watches and collection gaps](scheduling.md) |
 | Read telemetry history or recover a database | [Recording and reports](efficient-recording-reports.md) | [SQLite recovery contract](sqlite-recovery-contract.md) |
 | Evaluate the engineering | [Case studies](wiki/engineering-case-studies.md) | [Evidence index](wiki/evidence-index.md) |
@@ -65,7 +66,7 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#december-2-status-and-evidence)
+[Current state and acceptance](current-state.md#december-4-status-and-evidence)
 records what changed, what works and what does not, and maps each subsystem to
 its implementation, hosted checks and missing operational evidence. The
 [completeness estimate](completeness-vision.md) is a judgment built on it. [The documentation catalog](documentation-map.md) indexes every
