@@ -148,6 +148,9 @@ def _opened_inside(root, space):
         os.close(target)
 
 
+GONE = (errno.ENOENT, errno.ESRCH)     # the process named for a namespace is no longer in it
+
+
 class Closings:
     """Listen for closed sockets in this network namespace and, with `subscribe`, in others."""
 
@@ -176,9 +179,18 @@ class Closings:
                 break
             try:
                 self.sockets[name] = _listen(_opened_inside(self.root, space))
-            except (OSError, subprocess.SubprocessError) as exc:
-                self.failed.add(name)
-                self.gaps.add(f"closed connections in {name} cannot be heard: {getattr(exc, 'strerror', None) or exc}")
+            except OSError as exc:
+                if exc.errno in GONE:
+                    # Its process ended, or left it, after the namespaces were listed: a stopped container, most
+                    # often. Nothing is missed there; if the namespace lives on, the next scan names another process.
+                    continue
+                self._refused(name, exc)
+            except subprocess.SubprocessError as exc:
+                self._refused(name, exc)
+
+    def _refused(self, name, exc):
+        self.failed.add(name)
+        self.gaps.add(f"closed connections in {name} cannot be heard: {getattr(exc, 'strerror', None) or exc}")
 
     def filenos(self):
         return [made.fileno() for made in self.sockets.values()]
