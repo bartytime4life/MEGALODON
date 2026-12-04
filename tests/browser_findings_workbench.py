@@ -103,7 +103,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         passed('native active Findings selects retained facts and qualified references with keyboard input')
         linked = page.locator('#fw-linked-packet')
         await expect(linked).to_be_visible()
-        await linked.locator('summary').press('Enter')
+        await linked.locator(':scope > summary').press('Enter')
         await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('1.1.1.1:443')
         await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('SYN')
         passed('native Findings opens the exact linked packet without a host action')

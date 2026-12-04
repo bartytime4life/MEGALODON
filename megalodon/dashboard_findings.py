@@ -128,7 +128,7 @@ FINDINGS_JS = r'''
    if(view==null)return true;
    if(!['TCP','UDP'].includes(anchor.protocol)||anchor.src_port===null||anchor.dst_port===null
        ||!referenceExactKeys(view,['interface','start','end','truncated','records'])
-       ||!text(view.interface,64)||!view.interface.trim()||/[\x00-\x1f\x7f]/.test(view.interface)
+       ||!text(view.interface,128)||[...view.interface].length>64||!view.interface.trim()||/[\x00-\x1f\x7f]/.test(view.interface)
        ||!roomStamp(view.start)||!roomStamp(view.end)||typeof view.truncated!=='boolean'||!list(view.records,24))return false;
    const start=Date.parse(view.start),end=Date.parse(view.end),at=Date.parse(anchor.observed_at);
    if(start>at||end<at||at-start>15000||end-at>15000)return false;
