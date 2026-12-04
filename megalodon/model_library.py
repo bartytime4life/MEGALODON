@@ -148,21 +148,39 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
     DNS and native filesystem calls remain cooperative-deadline limitations.
     """
     def connect(self):
-        addresses = socket.getaddrinfo(self.host, 443, type=socket.SOCK_STREAM)
-        if not addresses or len(addresses) > 32:
-            raise LibraryError("SOURCE")
-        for _, _, _, _, address in addresses:
-            ip = ipaddress.ip_address(address[0])
-            if not ip.is_global or ip.is_multicast or ip.is_reserved:
-                raise LibraryError("SOURCE")
-        family, kind, proto, _, address = addresses[0]
-        raw = socket.socket(family, kind, proto)
+        execution_boundary.require_effects_allowed()
+        raw = secure = None
         try:
+            addresses = socket.getaddrinfo(self.host, 443, type=socket.SOCK_STREAM)
+            execution_boundary.require_effects_allowed()
+            if not addresses or len(addresses) > 32:
+                raise LibraryError("SOURCE")
+            for _, _, _, _, address in addresses:
+                ip = ipaddress.ip_address(address[0])
+                if not ip.is_global or ip.is_multicast or ip.is_reserved:
+                    raise LibraryError("SOURCE")
+            family, kind, proto, _, address = addresses[0]
+            execution_boundary.require_effects_allowed()
+            raw = socket.socket(family, kind, proto)
+            execution_boundary.require_effects_allowed()
             raw.settimeout(SOCKET_TIMEOUT)
+            execution_boundary.require_effects_allowed()
             raw.connect(address)
-            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+            execution_boundary.require_effects_allowed()
+            secure = self._context.wrap_socket(raw, server_hostname=self.host)
+            execution_boundary.require_effects_allowed()
+            self.sock = secure
         except BaseException:
-            raw.close()
+            # TLS wrapping takes ownership of the descriptor. Close the owned
+            # handle even after refusal, without publishing it on the connection.
+            try:
+                if secure is not None:
+                    secure.close()
+                elif raw is not None:
+                    raw.close()
+            except OSError:
+                pass  # Preserve the original failure or admission refusal.
+            execution_boundary.require_effects_allowed()
             raise
 
 
@@ -172,12 +190,16 @@ def _response(entry, stop, deadline):
     for redirect in range(MAX_REDIRECTS + 1):
         _check(stop, deadline)
         parts = _url(url)
-        connection = _PinnedHTTPS(parts.hostname, 443, timeout=SOCKET_TIMEOUT,
-                                  context=ssl.create_default_context())
-        response = None
+        connection = response = None
+        failed = False
         try:
+            context = ssl.create_default_context()
+            _check(stop, deadline)
+            connection = _PinnedHTTPS(parts.hostname, 443, timeout=SOCKET_TIMEOUT, context=context)
+            _check(stop, deadline)
             connection.request("GET", parts.path + ("?" + parts.query if parts.query else ""),
                                headers={"Accept-Encoding": "identity", "User-Agent": "MEGALODON-model-stage/1"})
+            _check(stop, deadline)
             response = connection.getresponse()
             _check(stop, deadline)
             if response.status in (301, 302, 303, 307, 308):
@@ -194,10 +216,21 @@ def _response(entry, stop, deadline):
                 raise LibraryError("SOURCE")
             yield response
             return
+        except BaseException:
+            failed = True
+            execution_boundary.require_effects_allowed()
+            raise
         finally:
-            if response is not None:
-                response.close()
-            connection.close()
+            try:
+                try:
+                    if response is not None:
+                        response.close()
+                finally:
+                    if connection is not None:
+                        connection.close()
+            except OSError:
+                if not failed:
+                    raise
     raise LibraryError("SOURCE")
 
 

@@ -1016,6 +1016,17 @@ tests preserve committed packet and sensor findings when the observer refuses.
 These checks do not interrupt an admitted callback or make notification and
 mode selection atomic. They do not send desktop notifications.
 
+The model-library HTTPS transport refuses before DNS and rechecks admission
+after resolution, socket construction, timeout setup, TCP connection and TLS
+wrapping. It publishes the TLS handle only after the final check; refusal closes
+the handle acquired by that attempt. Request orchestration also rechecks after
+TLS-context/connection construction and request dispatch, before reading a
+response. Nested refusal propagates, including when an ordinary transport error
+coincides with lost admission. Four required inert proofs cover retained-entry
+denial, callback boundaries, owned-handle cleanup and ordinary transport outcomes.
+These checks do not interrupt an admitted DNS, TCP or TLS call, make admission
+atomic with I/O, or establish real download/cancellation or owner-PC acceptance.
+
 Pure TShark-field, Zeek-flow and Suricata-alert normalizers remain usable in
 memory. Completed-file readers are not promoted to native producer acceptance.
 The separate `megalodon.offline` report-publishing CLI refuses after the latch:

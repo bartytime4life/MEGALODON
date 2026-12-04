@@ -69,6 +69,129 @@ def assert_denied(call):
         call()
 
 
+def _model_transport(patch, stop_at=None, outcome=None):
+    trace = []
+    def callback(name, result=None):
+        def call(*_args, **_kwargs):
+            trace.append(name)
+            if name.endswith('-close') and outcome in ('nested', 'error'):
+                raise OSError('inert cleanup failure')
+            if name == stop_at:
+                if outcome == 'nested':
+                    raise boundary.Stage0Denied()
+                if outcome != 'ordinary-error':
+                    assert_denied(boundary.select_stage0)
+                if outcome in ('error', 'ordinary-error'):
+                    raise OSError('inert transport failure')
+            return result
+        return call
+    raw = SimpleNamespace(close=callback('raw-close'))
+    secure = SimpleNamespace(close=callback('tls-close'))
+    raw.settimeout = callback('timeout')
+    raw.connect = callback('connect')
+    connection = object.__new__(model_library._PinnedHTTPS)
+    connection.host = 'huggingface.co'
+    connection.sock = None
+    connection._context = SimpleNamespace(wrap_socket=callback('tls', secure))
+    patch.setattr(model_library, 'socket', SimpleNamespace(SOCK_STREAM=1,
+        getaddrinfo=callback('resolve', [(2, 1, 6, '', ('93.184.215.14', 443))]),
+        socket=callback('socket', raw)))
+    return connection, secure, trace
+
+
+def test_model_transport_refuses_before_dns(monkeypatch, subtests):
+    for mode in (True, None, 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            connection, _secure, trace = _model_transport(patch)
+            if mode == 'missing':
+                patch.delattr(boundary, '_stage0_selected')
+            else:
+                patch.setattr(boundary, '_stage0_selected', mode)
+            with no_effects(patch):
+                assert_denied(connection.connect)
+            assert trace == [] and connection.sock is None
+
+
+def test_model_transport_rechecks_callbacks_and_cleans_owned_socket(monkeypatch, subtests):
+    phases = ('resolve', 'socket', 'timeout', 'connect', 'tls')
+    for phase in phases:
+        for outcome in ('nested', 'returned', 'error'):
+            with subtests.test(phase=phase, outcome=outcome), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', False)
+                patch.setattr(boundary, '_effects_entered', False)
+                connection, _secure, trace = _model_transport(patch, phase, outcome)
+                with no_effects(patch):
+                    assert_denied(connection.connect)
+                expected = list(phases[:phases.index(phase) + 1])
+                if phase == 'tls' and outcome == 'returned':
+                    expected.append('tls-close')
+                elif phase in ('timeout', 'connect', 'tls') or (phase == 'socket' and outcome == 'returned'):
+                    expected.append('raw-close')
+                assert trace == expected
+                assert connection.sock is None
+
+
+def test_model_transport_preserves_ordinary_success_and_failure(monkeypatch, subtests):
+    phases = ('resolve', 'socket', 'timeout', 'connect', 'tls')
+    for phase in (None, *phases):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            connection, secure, trace = _model_transport(patch, phase, 'ordinary-error')
+            with no_effects(patch):
+                if phase is None:
+                    connection.connect()
+                    assert connection.sock is secure and trace == list(phases)
+                else:
+                    with pytest.raises(OSError, match='inert transport failure'):
+                        connection.connect()
+                    expected = list(phases[:phases.index(phase) + 1])
+                    if phase in ('timeout', 'connect', 'tls'):
+                        expected.append('raw-close')
+                    assert trace == expected and connection.sock is None
+                assert_denied(boundary.select_stage0)
+
+
+def test_model_response_rechecks_before_request_and_readback(monkeypatch, subtests):
+    phases = ('context', 'construct', 'request', 'response')
+    for phase in phases:
+        for outcome in ('nested', 'returned', 'error'):
+            with subtests.test(phase=phase, outcome=outcome), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', False)
+                patch.setattr(boundary, '_effects_entered', False)
+                trace = []
+                def callback(name, result=None):
+                    def call(*_args, **_kwargs):
+                        trace.append(name)
+                        if name.endswith('-close') and outcome in ('nested', 'error'):
+                            raise OSError('inert cleanup failure')
+                        if name == phase:
+                            if outcome == 'nested':
+                                raise boundary.Stage0Denied()
+                            assert_denied(boundary.select_stage0)
+                            if outcome == 'error':
+                                raise OSError('inert request failure')
+                        return result
+                    return call
+                response = SimpleNamespace(close=callback('response-close'))
+                connection = SimpleNamespace(request=callback('request'),
+                    getresponse=callback('response', response), close=callback('connection-close'))
+                patch.setattr(model_library, 'ssl', SimpleNamespace(create_default_context=callback('context')))
+                patch.setattr(model_library, '_PinnedHTTPS', callback('construct', connection))
+                patch.setattr(model_library, 'time', SimpleNamespace(monotonic=lambda: 1))
+                def consume():
+                    with model_library._response(model_library.CATALOG[0], SimpleNamespace(is_set=lambda: False), 2):
+                        pytest.fail('response body reached after refusal')
+                with no_effects(patch):
+                    assert_denied(consume)
+                expected = list(phases[:phases.index(phase) + 1])
+                if phase == 'response' and outcome == 'returned':
+                    expected.append('response-close')
+                if phase in ('request', 'response') or (phase == 'construct' and outcome == 'returned'):
+                    expected.append('connection-close')
+                assert trace == expected
+
+
 def _retained_model_library(patch):
     library = model_library.ModelLibrary('/synthetic-owner')
     store = Mock()
