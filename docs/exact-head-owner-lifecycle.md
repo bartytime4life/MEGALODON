@@ -1,5 +1,9 @@
 # Exact-head evidence and owner lifecycle gate
 
+The [December 4 refresh](documentation-refresh-2026-12-04.md#what-changed-and-what-supports-it)
+records the observed named branch ruleset and the limits of that readback. The
+December 3 recovery procedure and prior receipts below retain their scope.
+
 **December 3, 2026 readback.** GitHub blocked the PR event before the
 evaluator could start, and neither previously required check appeared in
 the active rules. The [recovery procedure](#startup-failures-and-recovery)

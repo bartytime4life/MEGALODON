@@ -10,6 +10,10 @@ the local HUD's Advanced exports. Import keeps the data in tab memory; Clear
 or reload removes it. The Site starts empty, performs no local network requests,
 and cannot start sensors, services, models or firewall actions.
 
+The December 4 [packet inspector and finding conversation](../docs/hud-workflow.md)
+are local HUD views. The [coverage report](../docs/cybersecurity-coverage.md)
+records their source and hosted-test scope.
+
 The dated summary describes a bounded evidence window, not live PC activity
 or proof that a network is safe. IP addresses, ports, packet payloads, raw
 records, device names, account data and operator tokens are outside the import

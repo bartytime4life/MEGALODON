@@ -1,6 +1,6 @@
 # Visual Tour
 
-> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
+> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
 
 ## A workspace you can inspect
 
@@ -39,8 +39,12 @@ IANA lookups remain under **Evidence → Reference Library**. AI is optional,
 and **Local learning paused** stays distinct from saved reviews or a current
 model response. [Operator navigation](operator-guide.md).
 
-The images below retain their original bytes and older UI. This documentation
-update adds no current-head screenshots or new browser-acceptance claim.
+![Packet review from Live network or Findings, with separate saved-capture inspection in Wireshark desktop.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/main/assets/docs/packet-review-workflow.png)
+
+The workflow diagram reflects the source reviewed on December 4. The
+[exact-source browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) passed on synthetic evidence, with
+[a separate capture artifact](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495/artifacts/15870873329) listed for the Findings views.
+The older browser captures below retain their original provenance.
 
 ## Understand the signal. Inspect the evidence.
 

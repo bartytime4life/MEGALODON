@@ -1,5 +1,9 @@
 # Ubuntu 24.04 release-evidence boundary
 
+The [December 4 exact-source readback](documentation-refresh-2026-12-04.md#exact-source-evidence)
+records hosted runs and an empty GitHub Releases response. A successful CI
+run and an accepted signed release packet are separate evidence.
+
 Issue [#260](https://github.com/bartytime4life/MEGALODON/issues/260)
 requires an exact-platform evidence packet before MEGALODON can be evaluated as
 a Linux release candidate. The v1 contract is deliberately narrower than a

@@ -1,6 +1,6 @@
 # Development and Validation
 
-> [Current status, checks and remaining evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence). December 2, 2026. Pinned examples below retain their original dates.
+> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
 
 > [Documentation field guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/README.md) · [Complete catalog](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-map.md). Preserve historical pins and counts; update maintained guides when behavior changes.
 
@@ -9,6 +9,8 @@ state, and model output are inputs; repository source, tests, and explicit human
 decisions determine implementation status.
 
 ## Contributor setup
+
+The December 4 [CI run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981475) includes a separately pinned Python 3.14 compatibility subset. [Full source and packaging results](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-04.md#exact-source-evidence) name their own jobs.
 
 Use Python 3.11 or newer in an isolated environment:
 

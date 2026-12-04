@@ -1,5 +1,9 @@
 # Visual Findings review
 
+The [December 4 hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) exercised selected packet and
+conversation behavior on synthetic records. [Capture artifact](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495/artifacts/15870873329) ·
+[Evidence scope](documentation-refresh-2026-12-04.md#exact-source-evidence).
+
 Open **Findings** to browse retained detector, sensor and pattern observations.
 Choose **Refine view** for the time range, source and recorded severity. The
 search box filters the returned page; Previous and Next browse additional pages.

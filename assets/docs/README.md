@@ -1,5 +1,27 @@
 # Documentation visual sources
 
+## December 4, 2026 visuals
+
+These static graphics accompany the [source and evidence refresh](../../docs/documentation-refresh-2026-12-04.md)
+at [`main@23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760).
+The [coverage ledger](../../docs/cybersecurity-coverage.tsv) supplies the pie
+chart counts. The workflow labels are from the [HUD](../../docs/hud-workflow.md)
+and [Findings](../../docs/findings-review.md) guides.
+
+| Image | Basis | SHA-256 |
+| --- | --- | --- |
+| [cybersecurity-coverage.png](cybersecurity-coverage.png) | Pie chart of the 36 scoped outcomes | `0903c300500f184d28be59000d363fd117e40eea7d3dc68b893213f3db2e5515` |
+| [packet-review-workflow.png](packet-review-workflow.png) | Source-based diagram of two HUD routes and saved desktop capture review | `82d660982639c0e66ff5dddef2a4cb00b971645d3c8679f10c2abcf284a7a1a8` |
+
+Both are 1,440 × 780 PNGs. Reproduce the images and coverage tables with
+`python tools/render_security_coverage.py` using Pillow and the DejaVu Sans
+fonts. The refresh used Pillow 12.1.1. Add `--check` to compare the generated
+outputs on the same rendering stack. The adjacent Markdown provides text
+alternatives. The [Linux browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495)
+and its [synthetic Findings artifact](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495/artifacts/15870873329)
+are separate rendered evidence. Earlier screenshots and animation hashes below
+retain their original pins.
+
 These assets are public documentation material, with no live PC records,
 credentials, private paths or payloads. Image meaning is repeated in adjacent
 Markdown text. No external font, analytics script or live data request is used.

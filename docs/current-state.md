@@ -6,6 +6,21 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 4 status and evidence
+
+The [December 4 refresh](documentation-refresh-2026-12-04.md) pins
+[`main@23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760) and accounts for the 59
+commits since the December 2 report. It includes the full commit register and
+links the hosted results, artifact metadata and installed-package observation.
+
+| Scope | December 4 readback |
+| --- | --- |
+| Saved packet review | The **Inspect packets** shortcut and exact linked-packet and conversation views merged. The [Linux browser workflow](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) succeeded on synthetic evidence. |
+| Installed HUD and native TShark | The installed package visible to this session predates the packet inspector. The TShark version parser correction and temporary-file probe have their own evidence. Native current-installation acceptance stays unverified. |
+| Stage 0 and Local AI | Scoped Stage 0 controls and package parity strengthened. Issue #750 stays open and general generation remains UNBOUND. |
+| Coverage | [15 Has, 15 Partial / held, 6 Should have](cybersecurity-coverage.md) across 36 named outcomes. The December 2 weighted estimate below retains its original basis. |
+| Release and owner approval | The Releases collection was empty. The named main ruleset's observed settings and the earlier workflow startup failures are described in the refresh. Effective authorization and deployment require separate evidence. |
+
 ## December 3 owner-gate delivery follow-up
 
 At the December 3 readback, the public-repository default blocked

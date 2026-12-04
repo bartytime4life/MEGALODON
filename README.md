@@ -30,11 +30,23 @@ The program is never launched or unpacked; results give no safety verdict.
   <a href="docs/gui-quick-start.md"><strong>Start on Linux</strong></a> ·
   <a href="https://github.com/bartytime4life/MEGALODON/wiki"><strong>Explore the Wiki</strong></a> ·
   <a href="docs/current-state.md"><strong>Capabilities & evidence</strong></a> ·
+  <a href="docs/cybersecurity-coverage.md"><strong>Coverage chart</strong></a> ·
   <a href="docs/wiki/technical-deep-dive.md"><strong>Technical deep dive</strong></a> ·
   <a href="docs/documentation-map.md"><strong>Every document</strong></a>
 </p>
 
 ## Understand what happened
+
+![Packet review workflow from Live network or Findings, with separate saved-capture inspection in Wireshark desktop.](assets/docs/packet-review-workflow.png)
+
+Use **Live network → Inspect packets** to search saved packet metadata. Use a
+specific finding's **Inspect linked packet** action to follow the original
+record and, when qualified, view its bounded conversation. Open a saved
+capture in Wireshark desktop for full packet bytes and protocol dissection.
+[HUD steps](docs/hud-workflow.md) · [Findings evidence](docs/findings-review.md)
+· [Hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495)
+
+### Historical Findings walkthrough
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/workspace-reel.png">
@@ -59,24 +71,16 @@ It contains documentation-only addresses.
 
 ## What works today
 
-**Source basis** — [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), December 2, 2026 (America/Chicago).
-MEGALODON is a local Linux workspace for bounded network evidence,
-host observations, and separately approved defensive workflows. Since
-December 1 the HUD opens on a **Defense overview**, Local AI says plainly
-that general analysis is paused, a system schedule install refuses when root's
-units would run code another account can change, and the self-test drill has a
-fixtures-only profile.
+**Source basis** — [`main@23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760), December 4, 2026 (Central).
+[What changed since December 2](docs/documentation-refresh-2026-12-04.md) links
+each of the 59 merged commits, exact-source hosted runs and the evidence limits.
 
-Use the [December 2 status](docs/current-state.md#december-2-status-and-evidence)
-to see what merged, which checks ran, and what works and does not. On the
-owner's PC the scheduled protection was installed and running at that readback.
-Offline TShark analysis failed there against TShark 4.6.4 at the pinned source;
-the [version-line correction and separate AppArmor limit](docs/offline-analysis.md#tshark-464-on-ubuntu-26041)
-have distinct evidence. Local AI analysis is off in this release by design,
-and the Zeek, Stage 0, lab and release gates are open.
-The [completeness estimate](docs/completeness-vision.md) puts the whole
-ambition at roughly two thirds built and under one third proven. That figure
-is a judgment, not a measurement.
+![Coverage of 36 scoped MEGALODON outcomes. 15 implemented, 15 partial or held, and 6 proposed.](assets/docs/cybersecurity-coverage.png)
+
+The [coverage ledger](docs/cybersecurity-coverage.md) explains each outcome.
+The chart describes the assessed scope. Current installed acceptance remains
+open for the packet inspector and native TShark. General Local AI is UNBOUND.
+Open Stage 0, Zeek and M06 issues retain their acceptance gates.
 
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |

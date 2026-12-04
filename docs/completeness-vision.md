@@ -1,5 +1,7 @@
 # Estimated completeness and vision — December 2, 2026
 
+> The [December 4 coverage ledger](cybersecurity-coverage.md) is the newer assessment. It counts 36 named outcomes using a different method. The December 2 weighted judgments below retain their original scope.
+
 > **An estimate and a vision.** The percentages on this page are judgment, assigned by reading the
 > [December 2 status](current-state.md#december-2-status-and-evidence). No test produces them, and
 > they are not acceptance. The page sets no schedule and authorizes no operation.

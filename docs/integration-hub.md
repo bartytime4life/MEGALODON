@@ -1,5 +1,10 @@
 # MEGALODON integration hub contract
 
+The December 4 source includes the HUD [packet inspector](hud-workflow.md) and
+[linked-packet conversation](findings-review.md). [Offline TShark](offline-analysis.md#tshark-464-on-ubuntu-26041)
+retains its separate executable, input and native qualification constraints.
+The [coverage ledger](cybersecurity-coverage.md) records remaining producer gates.
+
 The optional [local executable inspector](file-inspection.md) is a separate
 explicit file workflow using LIEF and Detect It Easy. It does not become a
 thirteenth background collector or add automatic scanning to the twelve

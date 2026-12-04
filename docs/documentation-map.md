@@ -1,19 +1,22 @@
 # Complete documentation catalog
 
-**241 Markdown documents accounted for.** Inventory basis
-[`main@4127fdbe`](https://github.com/bartytime4life/MEGALODON/commit/4127fdbea1d88288c207803456e034d354f28b7b),
-which tracks 239, plus the workbench guide and execution-specification contract
-in this candidate.
+**246 Markdown documents accounted for.** Inventory basis
+[`main@23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760),
+which tracks 244, plus this refresh's coverage guide and December 4 report.
 Each tracked Markdown path appears once in the tables, including maintained
 guides, Wiki sources, versioned contracts, proposals, templates and dated
 records. JSON receipts and benchmarks sit alongside the owning guides.
-The [December 2 status](current-state.md#december-2-status-and-evidence) records the source and
+The [December 4 status](current-state.md#december-4-status-and-evidence) records the source and
 validation scope. Historical counts below keep their dates.
 
 ## Current additions
 
 | Document | Repository path |
 | --- | --- |
+| [December 4 documentation and evidence refresh](documentation-refresh-2026-12-04.md) | `docs/documentation-refresh-2026-12-04.md` |
+| [MEGALODON cybersecurity coverage](cybersecurity-coverage.md) | `docs/cybersecurity-coverage.md` |
+| [Public-suffix boundaries](public-suffix-boundaries.md) | `docs/public-suffix-boundaries.md` |
+| [Review-only Sigma rules](sigma-rules.md) | `docs/sigma-rules.md` |
 | [Offline Local AI acceptance workbench](local-model-acceptance-workbench.md) | `docs/local-model-acceptance-workbench.md` |
 | [Local model pre-run execution specification v1](../contracts/local-model-execution-spec/v1/README.md) | `contracts/local-model-execution-spec/v1/README.md` |
 | [Estimated completeness and vision — December 2, 2026](completeness-vision.md) | `docs/completeness-vision.md` |
