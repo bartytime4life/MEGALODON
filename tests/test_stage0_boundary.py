@@ -14,7 +14,7 @@ from unittest.mock import Mock
 import pytest
 
 from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
-from megalodon import evidence_storage, storage
+from megalodon import background_monitor, evidence_storage, storage
 from megalodon.config import AISettings, Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
@@ -66,6 +66,151 @@ def retain_boundary_tripwires(request, record_property):
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def test_background_monitor_construction_refuses_before_synchronization(monkeypatch, subtests):
+    lock = Mock(side_effect=AssertionError('monitor lock constructed'))
+    event = Mock(side_effect=AssertionError('monitor event constructed'))
+    monkeypatch.setattr(background_monitor, 'Lock', lock)
+    monkeypatch.setattr(background_monitor, 'Event', event)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert_denied(lambda: background_monitor.BackgroundMonitor(None, None))
+    lock.assert_not_called()
+    event.assert_not_called()
+
+
+def test_background_monitor_entries_refuse_before_retained_state(monkeypatch, subtests):
+    monitor = object.__new__(background_monitor.BackgroundMonitor)
+    for mode in ('selected', 'unavailable', 'missing'):
+        for name, action in (('start', lambda: monitor.start(None)), ('geography', monitor.refresh_geography)):
+            with subtests.test(mode=mode, entry=name), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch): assert_denied(action)
+
+
+def test_background_monitor_admission_survives_constructor_failure(monkeypatch):
+    lock = Mock(side_effect=RuntimeError('synthetic monitor setup failure'))
+    monkeypatch.setattr(background_monitor, 'Lock', lock)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match='synthetic monitor setup failure'):
+            background_monitor.BackgroundMonitor(None, None)
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+    lock.assert_called_once()
+
+
+def test_background_monitor_queued_workers_refuse_before_callbacks(monkeypatch, subtests):
+    for mode in ('selected', 'unavailable', 'missing'):
+        for kind in ('capture', 'geography'):
+            with subtests.test(mode=mode, worker=kind), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', False)
+                capture = SimpleNamespace(snapshot=Mock(return_value={'state':'idle'}), start=Mock())
+                geography = SimpleNamespace(refresh=Mock())
+                monitor = background_monitor.BackgroundMonitor(capture, geography, Mock(return_value=False))
+                monitor._stop = SimpleNamespace(clear=Mock(), is_set=Mock(side_effect=[False, True]), wait=Mock(return_value=False))
+                factory = Mock(return_value=SimpleNamespace(start=Mock()))
+                patch.setattr(background_monitor, 'Thread', factory)
+                if kind == 'capture': monitor.start('synthetic-interface')
+                else: monitor.refresh_geography()
+                queued = factory.call_args.kwargs
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    queued['target'](*queued.get('args', ()))
+                monitor._stop.is_set.assert_not_called()
+                monitor.geography_enabled.assert_not_called()
+                capture.snapshot.assert_not_called()
+                capture.start.assert_not_called()
+                geography.refresh.assert_not_called()
+                assert monitor._state['session_count'] == 0
+
+
+def test_background_monitor_rechecks_between_capture_phases(monkeypatch, subtests):
+    phases = ('policy', 'geography', 'snapshot', 'warmup', 'capture', 'busy', 'error')
+    for phase in phases:
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            calls = []
+            def visit(name):
+                calls.append(name)
+                if phase == name or (name == 'capture' and phase in ('busy', 'error')):
+                    assert_denied(boundary.select_stage0)
+            def policy():
+                visit('policy')
+                return phase in ('policy', 'geography')
+            def snapshot():
+                visit('snapshot')
+                return {'state':'idle'}
+            def wait(delay):
+                visit('warmup' if delay == 1 else 'later-wait')
+                return False
+            def start(_interface):
+                visit('capture')
+                if phase == 'busy': raise support_config.ConfigBusy('synthetic busy')
+                if phase == 'error': raise ValueError('synthetic capture error')
+            capture = SimpleNamespace(snapshot=snapshot, start=start)
+            monitor = background_monitor.BackgroundMonitor(capture, None, policy)
+            monitor.refresh_geography = lambda: visit('geography')
+            monitor._stop = SimpleNamespace(is_set=Mock(side_effect=[False, True]), wait=wait)
+            before = dict(monitor._state)
+            boundary.require_effects_allowed()
+            with no_effects(patch): monitor._run('synthetic-interface')
+            expected = ['policy', 'geography'] if phase == 'geography' else ['policy', 'snapshot', 'warmup', 'capture']
+            stop = 'capture' if phase in ('busy', 'error') else phase
+            assert calls == expected[:expected.index(stop)+1]
+            assert monitor._state == before, 'denied continuation cannot publish a session or ordinary failure'
+            assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_background_monitor_rechecks_before_starting_constructed_workers(monkeypatch, subtests):
+    for kind in ('capture', 'geography'):
+        with subtests.test(worker=kind), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            monitor = background_monitor.BackgroundMonitor(None, None)
+            worker = SimpleNamespace(start=Mock())
+            def factory(**_kwargs):
+                assert_denied(boundary.select_stage0)
+                return worker
+            patch.setattr(background_monitor, 'Thread', factory)
+            boundary.require_effects_allowed()
+            with no_effects(patch):
+                assert_denied(lambda: monitor.start(None) if kind == 'capture' else monitor.refresh_geography())
+            worker.start.assert_not_called()
+            assert monitor._thread is monitor._geo_thread is None, 'unstarted workers do not become shutdown join targets'
+
+
+def test_background_monitor_ordinary_cycle_and_admitted_cleanup_remain_available(monkeypatch):
+    capture = SimpleNamespace(snapshot=Mock(return_value={'state':'idle'}), start=Mock(), stop=Mock())
+    geography = SimpleNamespace(refresh=Mock())
+    monitor = background_monitor.BackgroundMonitor(capture, geography)
+    monitor._stop = SimpleNamespace(clear=Mock(), set=Mock(), is_set=Mock(side_effect=[False, True]), wait=Mock(return_value=False))
+    queued = []
+    def factory(**kwargs):
+        worker = SimpleNamespace(start=Mock(), join=Mock(), is_alive=Mock(return_value=False), **kwargs)
+        queued.append(worker)
+        return worker
+    monkeypatch.setattr(background_monitor, 'Thread', factory)
+    with no_effects(monkeypatch):
+        monitor.start('synthetic-interface')
+        monitor.refresh_geography()
+        for worker in queued:
+            worker.start.assert_called_once()
+            worker.target(*getattr(worker, 'args', ()))
+        assert monitor.snapshot()['session_count'] == 1
+        capture.start.assert_called_once_with('synthetic-interface')
+        geography.refresh.assert_called_once()
+        assert_denied(boundary.select_stage0)
+        assert monitor.snapshot()['session_count'] == 1
+        monitor.stop()
+        capture.stop.assert_called_once()
+        queued[0].join.assert_called_once_with(5)
+        assert monitor.snapshot()['state'] == 'stopped' and monitor.snapshot()['enabled'] is False
 
 
 def test_direct_support_construction_refuses_before_locks_or_tokens(monkeypatch, subtests):

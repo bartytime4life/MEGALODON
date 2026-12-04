@@ -21,6 +21,13 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_background_monitor_construction_refuses_before_synchronization'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_entries_refuse_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_admission_survives_constructor_failure'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_queued_workers_refuse_before_callbacks'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_rechecks_between_capture_phases'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_rechecks_before_starting_constructed_workers'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_ordinary_cycle_and_admitted_cleanup_remain_available'),
     ('tests.test_stage0_boundary', 'test_companion_entries_refuse_before_retained_state'),
     ('tests.test_stage0_boundary', 'test_companion_publish_rechecks_before_cache_and_advice'),
     ('tests.test_stage0_boundary', 'test_companion_watch_rechecks_before_parse_or_publish'),

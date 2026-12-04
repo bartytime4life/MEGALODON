@@ -830,6 +830,17 @@ checks do not revoke an operation already in flight or make the interval between
 admission and its next effect atomic. Six required synthetic proofs cover entry
 denial and changes between phases without running a collector or model.
 
+`BackgroundMonitor` checks admission before constructing synchronization objects,
+starting a capture loop or scheduling a geography refresh. Queued workers check
+again before accessing retained state or calling capture/geography callbacks.
+The capture loop rechecks after policy reads, geography dispatch, capture status,
+the warmup wait and capture startup, including its busy-retry path. A refusal
+does not publish another session or an ordinary capture failure. A worker built
+during a lost admission is neither started nor retained as a shutdown join target.
+Cached snapshots and cleanup of previously admitted capture remain available.
+The synthetic proofs use inert workers and callbacks; they do not operate a
+capture interface, contact a geography provider or revoke an in-flight operation.
+
 `SupportConfiguration.snapshot()` observes host state and can schedule background
 reviews, so it checks admission before accessing the retained manager. Its queued
 review worker checks admission again before reading state or calling the review
