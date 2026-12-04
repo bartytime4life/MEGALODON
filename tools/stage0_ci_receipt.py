@@ -21,6 +21,14 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_geography_construction_refuses_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_geography_entries_refuse_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_geography_admission_survives_constructor_failure'),
+    ('tests.test_stage0_boundary', 'test_geography_refresh_rechecks_between_phases'),
+    ('tests.test_stage0_boundary', 'test_geography_download_rechecks_between_phases'),
+    ('tests.test_stage0_boundary', 'test_geography_load_rechecks_before_retained_publication'),
+    ('tests.test_stage0_boundary', 'test_geography_constructor_preserves_denial_from_saved_load'),
+    ('tests.test_stage0_boundary', 'test_geography_cached_lookup_and_cleanup_remain_available'),
     ('tests.test_stage0_boundary', 'test_background_monitor_construction_refuses_before_synchronization'),
     ('tests.test_stage0_boundary', 'test_background_monitor_entries_refuse_before_retained_state'),
     ('tests.test_stage0_boundary', 'test_background_monitor_admission_survives_constructor_failure'),

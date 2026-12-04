@@ -14,7 +14,7 @@ from unittest.mock import Mock
 import pytest
 
 from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
-from megalodon import background_monitor, evidence_storage, storage
+from megalodon import background_monitor, evidence_storage, live_geography, storage
 from megalodon.config import AISettings, Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
@@ -66,6 +66,218 @@ def retain_boundary_tripwires(request, record_property):
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def test_geography_construction_refuses_before_preflight(monkeypatch, subtests):
+    path = Mock(side_effect=AssertionError('geography path inspected'))
+    lock = Mock(side_effect=AssertionError('geography lock constructed'))
+    event = Mock(side_effect=AssertionError('geography event constructed'))
+    monkeypatch.setattr(live_geography, 'Path', path)
+    monkeypatch.setattr(live_geography, 'Lock', lock)
+    monkeypatch.setattr(live_geography, 'Event', event)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch): assert_denied(lambda: live_geography.Geography(None))
+    path.assert_not_called()
+    lock.assert_not_called()
+    event.assert_not_called()
+
+
+def test_geography_entries_refuse_before_retained_state(monkeypatch, subtests):
+    geo = object.__new__(live_geography.Geography)
+    entries = (('refresh', geo.refresh), ('download', lambda: geo._download(None)),
+               ('load', lambda: geo._load(None)))
+    for mode in ('selected', 'unavailable', 'missing'):
+        for name, action in entries:
+            with subtests.test(mode=mode, entry=name), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch): assert_denied(action)
+
+
+def test_geography_admission_survives_constructor_failure(monkeypatch):
+    lock = Mock(side_effect=RuntimeError('synthetic geography setup failure'))
+    monkeypatch.setattr(live_geography, 'Lock', lock)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match='synthetic geography setup failure'):
+            live_geography.Geography('/synthetic-home')
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+    lock.assert_called_once()
+
+
+def _retained_geography(monkeypatch):
+    with monkeypatch.context() as setup:
+        setup.setattr(Path, 'exists', lambda _path: False)
+        geo = live_geography.Geography('/synthetic-home')
+    geo._source_month = datetime.now(timezone.utc).strftime('%Y-%m')
+    geo._state.update(status='ready', anchor={'latitude':1, 'longitude':2})
+    geo._reader = SimpleNamespace(close=Mock(), detail=Mock(return_value={'latitude':1, 'longitude':2}))
+    return geo
+
+
+def test_geography_refresh_rechecks_between_phases(monkeypatch, subtests):
+    phases = ('download', 'download_error', 'constructor', 'request', 'response', 'read', 'lookup', 'clock', 'error')
+    for phase in phases:
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            geo = _retained_geography(patch)
+            calls, denied_state, cleanup = [], [], []
+            def visit(name):
+                calls.append(name)
+                if name == phase or (name == 'read' and phase == 'error'):
+                    assert_denied(boundary.select_stage0)
+                    denied_state.append(deepcopy(geo._state))
+                    if phase in ('error', 'download_error'): raise RuntimeError('synthetic refresh error')
+            def download(_month): visit(phase)
+            def read(size):
+                assert size == 513
+                visit('read')
+                return b'{"ip":"8.8.8.8"}'
+            class Connection:
+                def __init__(self, *_args, **_kwargs): visit('constructor')
+                def request(self, *_args, **_kwargs): visit('request')
+                def getresponse(self):
+                    visit('response')
+                    return SimpleNamespace(status=200, read=read)
+                def close(self): cleanup.append('connection')
+            patch.setattr(live_geography, 'HTTPSConnection', Connection)
+            patch.setattr(live_geography, 'now', lambda: (visit('clock'), '2026-12-04T00:00:00Z')[1])
+            patch.setattr(geo, 'lookup', lambda _address: (visit('lookup'), {'latitude':3, 'longitude':4})[1])
+            if phase in ('download', 'download_error'):
+                geo._source_month = None
+                patch.setattr(geo, '_download', download)
+            boundary.require_effects_allowed()
+            with no_effects(patch): geo.refresh()
+            expected = [phase] if phase in ('download', 'download_error') else ['constructor', 'request', 'response', 'read', 'lookup', 'clock']
+            stop = 'read' if phase == 'error' else phase
+            assert calls == expected[:expected.index(stop)+1]
+            assert denied_state and geo._state == denied_state[0], 'denial cannot publish a new anchor or ordinary failure'
+            assert cleanup == ([] if phase in ('download', 'download_error') else ['connection'])
+            assert geo._refresh_lock.acquire(blocking=False), 'denial releases the admitted refresh lock'
+            geo._refresh_lock.release()
+
+
+def test_geography_download_rechecks_between_phases(monkeypatch, subtests):
+    phases = ('directory', 'constructor', 'request', 'response', 'header', 'temporary', 'archive',
+              'read', 'write', 'flush', 'fsync', 'open', 'metadata', 'replace', 'clock', 'receipt')
+    plan = ['directory', 'constructor', 'request', 'response', 'header', 'temporary', 'archive',
+            'read', 'write', 'read', 'flush', 'fsync', 'open', 'metadata', 'replace', 'clock', 'receipt', 'load']
+    stamp = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    for phase in phases:
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            geo = _retained_geography(patch)
+            calls, cleanup = [], []
+            def visit(name):
+                calls.append(name)
+                if name == phase: assert_denied(boundary.select_stage0)
+            class Connection:
+                def __init__(self, *_args, **_kwargs): visit('constructor')
+                def request(self, *_args, **_kwargs): visit('request')
+                def getresponse(self):
+                    visit('response')
+                    return SimpleNamespace(status=200, getheader=lambda *_args: (visit('header'), '10')[1])
+                def close(self): cleanup.append('connection')
+            class Output:
+                def __enter__(self): return self
+                def __exit__(self, *_args): cleanup.append('output')
+                def write(self, chunk):
+                    assert chunk == b'synthetic database'
+                    visit('write')
+                def flush(self): visit('flush')
+                def fileno(self): return 97
+            class Archive:
+                def __init__(self, **_kwargs):
+                    visit('archive')
+                    self.chunks = iter((b'synthetic database', b''))
+                def __enter__(self): return self
+                def __exit__(self, *_args): cleanup.append('archive')
+                def read(self, size):
+                    assert size == 65536
+                    visit('read')
+                    return next(self.chunks)
+            reader = SimpleNamespace(
+                metadata=lambda: (visit('metadata'), SimpleNamespace(database_type='DBIP-City-Lite', build_epoch=stamp.timestamp()))[1],
+                close=lambda: cleanup.append('reader'))
+            # Inert module adapters leave all real Python guard attributes installed.
+            patch.setattr(live_geography, '_owned_directory', lambda *_args, **_kwargs: visit('directory'))
+            patch.setattr(live_geography, 'HTTPSConnection', Connection)
+            patch.setattr(live_geography, 'tempfile', SimpleNamespace(mkstemp=lambda **_kwargs: (visit('temporary'), (97, '/synthetic-temporary'))[1]))
+            patch.setattr(live_geography, 'gzip', SimpleNamespace(GzipFile=Archive))
+            patch.setattr(live_geography, 'os', SimpleNamespace(
+                fdopen=lambda *_args: Output(), fsync=lambda _fd: visit('fsync'),
+                replace=lambda *_args: visit('replace')))
+            patch.setattr(live_geography, 'time', SimpleNamespace(monotonic=lambda: 0))
+            patch.setattr(live_geography, 'Path', lambda _path: SimpleNamespace(unlink=lambda **_kwargs: cleanup.append('temporary')))
+            patch.setattr(live_geography.OfflineLocations, 'open', lambda _path: (visit('open'), reader)[1])
+            patch.setattr(live_geography, 'now', lambda: (visit('clock'), '2026-12-04T00:00:00Z')[1])
+            patch.setattr(live_geography, '_atomic_write', lambda *_args: visit('receipt'))
+            patch.setattr(geo, '_load', lambda _receipt: visit('load'))
+            before = deepcopy(geo._state)
+            boundary.require_effects_allowed()
+            with no_effects(patch): assert_denied(lambda: geo._download(stamp.strftime('%Y-%m')))
+            stop = plan.index(phase)
+            assert calls == plan[:stop+1]
+            assert geo._state == before and geo._reader is not reader
+            assert cleanup.count('connection') == (phase != 'directory')
+            assert cleanup.count('output') == (stop >= plan.index('temporary'))
+            assert cleanup.count('reader') == (stop >= plan.index('open'))
+            assert cleanup.count('temporary') == (plan.index('temporary') <= stop < plan.index('replace'))
+
+
+def test_geography_load_rechecks_before_retained_publication(monkeypatch, subtests):
+    for phase in ('open', 'metadata'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            geo = _retained_geography(patch)
+            old = geo._reader
+            before = deepcopy(geo._state)
+            calls = []
+            def visit(name):
+                calls.append(name)
+                if name == phase: assert_denied(boundary.select_stage0)
+            candidate = SimpleNamespace(close=Mock(), metadata=lambda: (visit('metadata'), SimpleNamespace(
+                database_type='DBIP-City-Lite', build_epoch=0))[1])
+            patch.setattr(live_geography.OfflineLocations, 'open', lambda _path: (visit('open'), candidate)[1])
+            boundary.require_effects_allowed()
+            with no_effects(patch):
+                assert_denied(lambda: geo._load({'source':'DB-IP City Lite', 'downloaded_at':'2026-12-04T00:00:00+00:00'}))
+            assert calls == (['open'] if phase == 'open' else ['open', 'metadata'])
+            candidate.close.assert_called_once()
+            old.close.assert_not_called()
+            assert geo._reader is old and geo._state == before
+
+
+def test_geography_constructor_preserves_denial_from_saved_load(monkeypatch):
+    monkeypatch.setattr(Path, 'exists', lambda _path: True)
+    def receipt(*_args, **_kwargs):
+        assert_denied(boundary.select_stage0)
+        return b'{"source":"DB-IP City Lite","downloaded_at":"2026-12-04T00:00:00+00:00"}'
+    monkeypatch.setattr(live_geography, '_regular_owned_file', receipt)
+    opened = Mock(side_effect=AssertionError('denied reader opened'))
+    monkeypatch.setattr(live_geography.OfflineLocations, 'open', opened)
+    boundary.require_effects_allowed()
+    with no_effects(monkeypatch): assert_denied(lambda: live_geography.Geography('/synthetic-home'))
+    opened.assert_not_called()
+
+
+def test_geography_cached_lookup_and_cleanup_remain_available(monkeypatch):
+    geo = _retained_geography(monkeypatch)
+    reader = geo._reader
+    before = geo.snapshot()
+    with no_effects(monkeypatch):
+        assert_denied(boundary.select_stage0)
+        assert geo.snapshot() == before
+        assert geo.lookup('8.8.8.8') == geo.lookup('8.8.8.8') == {'latitude':1, 'longitude':2}
+        reader.detail.assert_called_once_with('8.8.8.8')
+        assert geo.lookup('192.168.1.1') is None
+        geo.close()
+        geo.close()
+        assert geo.lookup('8.8.8.8') is None
+        reader.close.assert_called_once()
 
 
 def test_background_monitor_construction_refuses_before_synchronization(monkeypatch, subtests):

@@ -841,6 +841,19 @@ Cached snapshots and cleanup of previously admitted capture remain available.
 The synthetic proofs use inert workers and callbacks; they do not operate a
 capture interface, contact a geography provider or revoke an in-flight operation.
 
+Live `Geography` construction, refresh, download and database-load entries also
+check admission directly. Refresh rechecks after the monthly download, transport
+and lookup phases; a refusal cannot fall back to public-address discovery or
+publish a new anchor or ordinary refresh failure. Download checks between
+response reads, temporary-file writes, database validation, replacement and
+receipt publication. Database loading rechecks before replacing the retained
+reader. Denied continuations close already-admitted readers and transports and
+remove their own uncommitted temporary download. Cached snapshots, local lookups
+and cleanup remain available. These phase checks cannot revoke an in-flight
+write or undo an already-admitted replacement. Eight required synthetic proofs
+use inert transport/file adapters; they do not contact an IP service, download a
+database or establish real-provider acceptance.
+
 `SupportConfiguration.snapshot()` observes host state and can schedule background
 reviews, so it checks admission before accessing the retained manager. Its queued
 review worker checks admission again before reading state or calling the review
