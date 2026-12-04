@@ -21,6 +21,13 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_schedule_entries_refuse_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_schedule_admission_survives_preflight_failure'),
+    ('tests.test_stage0_boundary', 'test_schedule_install_rechecks_between_effects'),
+    ('tests.test_stage0_boundary', 'test_schedule_remove_rechecks_between_effects'),
+    ('tests.test_stage0_boundary', 'test_schedule_denial_before_first_effect_preserves_adapters'),
+    ('tests.test_stage0_boundary', 'test_schedule_plan_and_systemctl_preserve_late_denial'),
+    ('tests.test_stage0_boundary', 'test_schedule_ordinary_controls_and_pure_templates'),
     ('tests.test_stage0_boundary', 'test_geography_construction_refuses_before_preflight'),
     ('tests.test_stage0_boundary', 'test_geography_entries_refuse_before_retained_state'),
     ('tests.test_stage0_boundary', 'test_geography_admission_survives_constructor_failure'),

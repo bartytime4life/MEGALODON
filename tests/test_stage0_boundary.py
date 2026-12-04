@@ -7,7 +7,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sqlite3
 from threading import RLock
 from unittest.mock import Mock
@@ -15,6 +15,7 @@ import pytest
 
 from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
 from megalodon import background_monitor, evidence_storage, live_geography, storage
+from megalodon import schedule
 from megalodon.config import AISettings, Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
@@ -66,6 +67,154 @@ def retain_boundary_tripwires(request, record_property):
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def _schedule_adapters(patch, poison=None):
+    """Inert scheduling adapters; the shared guard's real attributes stay installed."""
+    calls = []
+    def record(name):
+        calls.append(name)
+        if poison == name:
+            patch.setattr(boundary, '_stage0_selected', None)
+        return SimpleNamespace(returncode=0, stderr='')
+    class FakePath(PurePosixPath):
+        def exists(self): return self.name == 'megalodon-watch.timer'
+        def is_dir(self): return True
+        def expanduser(self): return self
+        def glob(self, _pattern):
+            return [self / 'megalodon-one.service', self / 'megalodon-two.timer']
+        def read_text(self, **_kwargs): return schedule.MARKER
+        def mkdir(self, **_kwargs): record('mkdir')
+        def write_text(self, *_args, **_kwargs): record('write:' + self.name)
+        def unlink(self): record('unlink:' + self.name)
+    jobs = [schedule.Job('probe', 'probe', ('probe', 'check'), '*:*',
+                         manifest='/baseline/probe', baseline=('probe', 'baseline')),
+            schedule.Job('persistence', 'persistence', ('persistence', 'check'), '*:*',
+                         manifest='/baseline/persistence', baseline=('persistence', 'baseline')),
+            schedule.Job('watch', 'watch', ('watch', 'watch'))]
+    patch.setattr(schedule, 'Path', FakePath)
+    patch.setattr(schedule, '_system_mode', lambda _system: False)
+    patch.setattr(schedule, '_selected', lambda *_args: jobs)
+    patch.setattr(schedule, 'alerts_missing', lambda _jobs: None)
+    patch.setattr(schedule, 'subprocess', SimpleNamespace(
+        run=lambda argv, **_kwargs: record('baseline:' + argv[1])))
+    patch.setattr(schedule, 'os', SimpleNamespace(
+        chmod=lambda path, _mode: record('chmod:' + path.name),
+        replace=lambda _source, target: record('replace:' + target.name)))
+    def runner(_system, *args): return record('runner:' + args[0])
+    def install():
+        return schedule.install(system=False, directory='/synthetic', launcher=['m'],
+                                runner=runner, take_baselines=True)
+    def remove(): return schedule.remove(system=False, directory='/synthetic', runner=runner)
+    return calls, install, remove
+
+
+def test_schedule_entries_refuse_before_preflight(monkeypatch, subtests):
+    preflight = Mock(side_effect=AssertionError('schedule preflight reached'))
+    run = Mock(side_effect=AssertionError('service command reached'))
+    monkeypatch.setattr(schedule, '_system_mode', preflight)
+    monkeypatch.setattr(schedule, 'subprocess', SimpleNamespace(run=run))
+    entries = (schedule.plan, schedule.install, schedule.remove,
+               lambda: schedule._systemctl(None, 'daemon-reload'))
+    for mode in ('selected', 'unavailable', 'missing'):
+        for index, call in enumerate(entries):
+            with subtests.test(mode=mode, entry=index), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch): assert_denied(call)
+    preflight.assert_not_called()
+    run.assert_not_called()
+
+
+def test_schedule_admission_survives_preflight_failure(monkeypatch, subtests):
+    for call in (schedule.plan, schedule.install, schedule.remove):
+        with subtests.test(entry=call.__name__), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            patch.setattr(schedule, '_system_mode', Mock(side_effect=RuntimeError('synthetic preflight')))
+            with no_effects(patch):
+                with pytest.raises(RuntimeError, match='synthetic preflight'): call()
+                assert_denied(boundary.select_stage0)
+                assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_schedule_install_rechecks_between_effects(monkeypatch, subtests):
+    expected = ['baseline:probe', 'mkdir',
+                'write:.megalodon-probe.service.tmp', 'chmod:.megalodon-probe.service.tmp',
+                'replace:megalodon-probe.service',
+                'write:.megalodon-probe.timer.tmp', 'chmod:.megalodon-probe.timer.tmp',
+                'replace:megalodon-probe.timer',
+                'write:.megalodon-persistence.service.tmp', 'chmod:.megalodon-persistence.service.tmp',
+                'replace:megalodon-persistence.service',
+                'write:.megalodon-persistence.timer.tmp', 'chmod:.megalodon-persistence.timer.tmp',
+                'replace:megalodon-persistence.timer',
+                'write:.megalodon-watch.service.tmp', 'chmod:.megalodon-watch.service.tmp',
+                'replace:megalodon-watch.service',
+                'runner:disable', 'unlink:megalodon-watch.timer', 'runner:daemon-reload',
+                'runner:enable', 'baseline:persistence', 'runner:start', 'runner:restart']
+    for index, phase in enumerate(expected):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            calls, install, _remove = _schedule_adapters(patch, poison=phase)
+            with no_effects(patch): assert_denied(install)
+            assert calls == expected[:index + 1]
+
+
+def test_schedule_remove_rechecks_between_effects(monkeypatch, subtests):
+    expected = ['runner:disable', 'unlink:megalodon-one.service',
+                'unlink:megalodon-two.timer', 'runner:daemon-reload']
+    for index, phase in enumerate(expected):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            calls, _install, remove = _schedule_adapters(patch, poison=phase)
+            with no_effects(patch): assert_denied(remove)
+            assert calls == expected[:index + 1]
+
+
+def test_schedule_denial_before_first_effect_preserves_adapters(monkeypatch, subtests):
+    for entry in ('install', 'remove'):
+        with subtests.test(entry=entry), monkeypatch.context() as patch:
+            calls, install, remove = _schedule_adapters(patch)
+            def preflight(_system):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return False
+            patch.setattr(schedule, '_system_mode', preflight)
+            with no_effects(patch): assert_denied(install if entry == 'install' else remove)
+            assert calls == []
+
+
+def test_schedule_plan_and_systemctl_preserve_late_denial(monkeypatch, subtests):
+    for entry in ('plan', 'systemctl'):
+        with subtests.test(entry=entry), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            _calls, _install, _remove = _schedule_adapters(patch)
+            patch.setattr(schedule, 'JOBS', ())
+            patch.setattr(schedule, '_selected', lambda *_args: [])
+            def poison(*_args, **_kwargs):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return SimpleNamespace(returncode=0, stderr='')
+            patch.setattr(schedule, 'has_systemd', poison)
+            patch.setattr(schedule, 'subprocess', SimpleNamespace(run=poison))
+            call = (lambda: schedule.plan(system=False, directory='/synthetic', launcher=['m'])
+                    if entry == 'plan' else schedule._systemctl(False, 'daemon-reload'))
+            with no_effects(patch): assert_denied(call)
+
+
+def test_schedule_ordinary_controls_and_pure_templates(monkeypatch):
+    calls, install, remove = _schedule_adapters(monkeypatch)
+    with no_effects(monkeypatch):
+        installed = install()
+        removed = remove()
+        assert installed['ok'] and removed['ok']
+        assert installed['baselines_taken'] == ['probe', 'persistence']
+        assert installed['retired'] == ['/synthetic/megalodon-watch.timer']
+        assert len(installed['written']) == 5 and len(removed['removed']) == 2
+        assert calls.count('runner:disable') == 2 and calls.count('runner:daemon-reload') == 2
+        assert_denied(boundary.select_stage0)
+        job = schedule.Job('probe', 'probe', ('probe', 'check'), '*:*')
+        templates = schedule.units(job, ['m'], False)
+        assert 'ExecStart=m probe check' in templates['megalodon-probe.service']
+        assert 'OnCalendar=*:*' in templates['megalodon-probe.timer']
 
 
 def test_geography_construction_refuses_before_preflight(monkeypatch, subtests):

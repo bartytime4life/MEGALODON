@@ -854,6 +854,25 @@ write or undo an already-admitted replacement. Eight required synthetic proofs
 use inert transport/file adapters; they do not contact an IP service, download a
 database or establish real-provider acceptance.
 
+Scheduling checks the same admission boundary on direct calls, including callers
+that bypass the CLI. Its host-aware plan is an operational preflight; pure unit
+text generation remains available without inspecting the host.
+
+| Scheduling entry | Stage 0 behavior |
+| --- | --- |
+| `plan`, `install`, `remove` | Fixed refusal before argument/default-path or host preflight. |
+| Service-control dispatch | Refusal before a subprocess or injected runner is called. |
+| Admitted install | Recheck between baseline commands, directory creation, unit writes, permission changes, replacement, timer retirement and service-manager commands. |
+| Admitted removal | Recheck before each deletion and between disable/reload commands. |
+| `units(job, launcher, system)` | Explicit in-memory templates remain available. |
+
+Seven required synthetic proofs cover initial refusal, failed preflight, late
+denial and ordinary controls using inert file/service adapters. A late refusal
+stops the next effect and prevents an ordinary success result. It does not undo
+completed writes, remove a pending temporary unit, re-enable a retired timer or
+cancel an in-flight command. These checks do not provide atomic installation,
+rollback or operational service acceptance.
+
 `SupportConfiguration.snapshot()` observes host state and can schedule background
 reviews, so it checks admission before accessing the retained manager. Its queued
 review worker checks admission again before reading state or calling the review

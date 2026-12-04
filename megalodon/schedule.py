@@ -23,6 +23,8 @@ import stat
 import subprocess
 import sys
 
+from . import execution_boundary
+
 MARKER = '# Managed by megalodon schedule. `megalodon schedule remove --yes` deletes it.'
 PREFIX = 'megalodon-'
 
@@ -540,6 +542,7 @@ def _selected(only, system):
 
 
 def plan(*, system=None, only=None, directory=None, launcher=None):
+    execution_boundary.require_effects_allowed()
     system = _system_mode(system)
     launcher = launcher or _launcher(system)
     folder = Path(directory) if directory else unit_dir(system)
@@ -564,19 +567,32 @@ def plan(*, system=None, only=None, directory=None, launcher=None):
     first = [*([_untrusted_note(foreign)] if foreign else []),
              *(['take the missing baselines on a system you trust'] if any(r['baseline'] for r in rows) else []),
              *([f'{alerts}; {_alerts_setup()}'] if alerts else [])]
+    systemd = has_systemd()
+    execution_boundary.require_effects_allowed()
     return dict(schema='megalodon-schedule-plan-v1', scope='system' if system else 'user', unit_dir=str(folder),
-                systemd=has_systemd(), jobs=rows, skipped=skipped, alerts=alerts, untrusted=foreign,
+                systemd=systemd, jobs=rows, skipped=skipped, alerts=alerts, untrusted=foreign,
                 note=(f'Nothing was written. First {"; then ".join(first)}. Then run '
                       f'`{program} schedule install --yes`.' if first else
                       f'Nothing was written. Run `{program} schedule install --yes` to install these.'))
 
 
 def _systemctl(system, *args):
-    return subprocess.run(['systemctl', *([] if system else ['--user']), *args], check=False,
-                          capture_output=True, text=True, timeout=60)
+    execution_boundary.require_effects_allowed()
+    result = subprocess.run(['systemctl', *([] if system else ['--user']), *args], check=False,
+                            capture_output=True, text=True, timeout=60)
+    execution_boundary.require_effects_allowed()
+    return result
+
+
+def _run_admitted(runner, system, *args):
+    execution_boundary.require_effects_allowed()
+    result = runner(system, *args)
+    execution_boundary.require_effects_allowed()
+    return result
 
 
 def install(*, system=None, only=None, directory=None, launcher=None, runner=None, take_baselines=False):
+    execution_boundary.require_effects_allowed()
     system = _system_mode(system)
     launcher = launcher or _launcher(system)
     runner = runner or _systemctl
@@ -605,8 +621,10 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
         raise ScheduleError('missing baselines for ' + ', '.join(j.name for j in missing) +
                             f'; take them first (see `{program} schedule plan`) or pass --take-baselines')
     def take(job):
+        execution_boundary.require_effects_allowed()
         result = subprocess.run([*launcher, *job.baseline], check=False, capture_output=True, text=True,
                                 timeout=1800)
+        execution_boundary.require_effects_allowed()
         if result.returncode not in (0, 1):     # 1: a baseline that already found something, which it reported
             raise ScheduleError(f'{job.name} baseline failed: {result.stderr.strip()[:300]}')
         taken.append(job.name)
@@ -616,6 +634,7 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     for job in missing:
         if job.name not in last:
             take(job)
+    execution_boundary.require_effects_allowed()
     folder.mkdir(parents=True, exist_ok=True, mode=0o755 if system else 0o700)
     written = []
     for job in jobs:
@@ -624,23 +643,28 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
             if path.exists() and MARKER not in path.read_text(encoding='utf-8', errors='replace'):
                 raise ScheduleError(f'{path} exists and is not MEGALODON\'s; it was left alone')
             temporary = path.with_name(f'.{name}.tmp')
+            execution_boundary.require_effects_allowed()
             temporary.write_text(text, encoding='utf-8')
+            execution_boundary.require_effects_allowed()
             os.chmod(temporary, 0o644)
+            execution_boundary.require_effects_allowed()
             os.replace(temporary, path)
+            execution_boundary.require_effects_allowed()
             written.append(str(path))
     # A job that now runs all the time leaves no timer of its own from an earlier install to start it again.
     retired = []
     for job in jobs:
         timer = folder / f'{PREFIX}{job.name}.timer'
         if job.calendar is None and timer.exists() and MARKER in timer.read_text(encoding='utf-8', errors='replace'):
-            runner(system, 'disable', '--now', timer.name)
+            _run_admitted(runner, system, 'disable', '--now', timer.name)
+            execution_boundary.require_effects_allowed()
             timer.unlink()
             retired.append(str(timer))
     enabled = [f'{PREFIX}{j.name}.{"timer" if j.calendar else "service"}' for j in jobs]
-    results = [runner(system, 'daemon-reload')]
+    results = [_run_admitted(runner, system, 'daemon-reload')]
     # Enabled first, so that the persistence baseline lists the links that enable them; started once both
     # baselines exist, so that no timer runs its check before them.
-    results.append(runner(system, 'enable', *enabled))
+    results.append(_run_admitted(runner, system, 'enable', *enabled))
     for name in last:
         for job in missing:
             if job.name == name:
@@ -650,9 +674,9 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     timers = [name for name in enabled if name.endswith('.timer')]
     watches = [name for name in enabled if name.endswith('.service')]
     if timers:
-        results.append(runner(system, 'start', *timers))
+        results.append(_run_admitted(runner, system, 'start', *timers))
     if watches:
-        results.append(runner(system, 'restart', *watches))
+        results.append(_run_admitted(runner, system, 'restart', *watches))
     failed = [r for r in results if r.returncode != 0]
     after = []
     by_name = {j.name: j for j in JOBS}
@@ -668,12 +692,14 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     if tracers and (any(j.name == 'ebpf' for j in jobs) or Path(by_name['ebpf'].manifest).expanduser().exists()):
         after.append(f'once {", ".join(tracers)} {"has" if len(tracers) == 1 else "have"} started, run `{program} ebpf '
                      'accept` so the ebpf check records MEGALODON\'s own tracers')
+    execution_boundary.require_effects_allowed()
     return dict(schema='megalodon-schedule-v1', action='install', scope='system' if system else 'user',
                 baselines_taken=taken, written=written, retired=retired, enabled=enabled, next=after,
                 ok=not failed, errors=[(r.stderr or '').strip()[:300] for r in failed])
 
 
 def remove(*, system=None, directory=None, runner=None):
+    execution_boundary.require_effects_allowed()
     system = _system_mode(system)
     runner = runner or _systemctl
     folder = Path(directory) if directory else unit_dir(system)
@@ -685,11 +711,13 @@ def remove(*, system=None, directory=None, runner=None):
         except OSError:
             continue
     active = [p.name for p in ours if p.suffix == '.timer' or not (folder / (p.stem + '.timer')).exists()]
-    results = [runner(system, 'disable', '--now', *active)] if active else []
+    results = [_run_admitted(runner, system, 'disable', '--now', *active)] if active else []
     for path in ours:
+        execution_boundary.require_effects_allowed()
         path.unlink()
-    results.append(runner(system, 'daemon-reload'))
+    results.append(_run_admitted(runner, system, 'daemon-reload'))
     failed = [r for r in results if r.returncode != 0]
+    execution_boundary.require_effects_allowed()
     return dict(schema='megalodon-schedule-v1', action='remove', scope='system' if system else 'user',
                 removed=[str(p) for p in ours], ok=not failed,
                 errors=[(r.stderr or '').strip()[:300] for r in failed])
