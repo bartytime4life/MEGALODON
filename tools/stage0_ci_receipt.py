@@ -21,6 +21,48 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
              'attests_loaded_bytes', 'accepts_model', 'grants_detector_authority',
              'grants_action_authority', 'authorizes_release', 'authorizes_deployment'}
 REQUIRED_CASES = {
+    ('tests.test_stage0_boundary', 'test_model_worker_denial_stops_without_retry_or_publication'),
+    ('tests.test_stage0_boundary', 'test_model_worker_ordinary_failure_keeps_bounded_retry'),
+    ('tests.test_stage0_boundary', 'test_model_telemetry_refresh_preserves_nested_denial'),
+    ('tests.test_stage0_boundary', 'test_model_telemetry_refresh_rechecks_between_callbacks'),
+    ('tests.test_stage0_boundary', 'test_model_telemetry_explicit_refresh_rechecks_before_publication'),
+    ('tests.test_stage0_boundary', 'test_model_telemetry_snapshot_rechecks_before_worker_and_projection'),
+    ('tests.test_stage0_boundary', 'test_model_telemetry_explicit_refresh_preserves_nested_denial'),
+    ('tests.test_stage0_boundary', 'test_model_telemetry_ordinary_refresh_and_failure_controls'),
+    ('tests.test_stage0_boundary', 'test_live_address_discovery_refuses_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_live_capture_begin_refuses_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_live_address_discovery_rechecks_after_validation_and_probe'),
+    ('tests.test_stage0_boundary', 'test_live_capture_begin_preserves_nested_denial'),
+    ('tests.test_stage0_boundary', 'test_live_capture_begin_rechecks_before_publishing'),
+    ('tests.test_stage0_boundary', 'test_live_capture_begin_ordinary_controls_and_cached_reads'),
+    ('tests.test_stage0_boundary', 'test_schedule_entries_refuse_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_schedule_admission_survives_preflight_failure'),
+    ('tests.test_stage0_boundary', 'test_schedule_install_rechecks_between_effects'),
+    ('tests.test_stage0_boundary', 'test_schedule_remove_rechecks_between_effects'),
+    ('tests.test_stage0_boundary', 'test_schedule_denial_before_first_effect_preserves_adapters'),
+    ('tests.test_stage0_boundary', 'test_schedule_plan_and_systemctl_preserve_late_denial'),
+    ('tests.test_stage0_boundary', 'test_schedule_ordinary_controls_and_pure_templates'),
+    ('tests.test_stage0_boundary', 'test_geography_construction_refuses_before_preflight'),
+    ('tests.test_stage0_boundary', 'test_geography_entries_refuse_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_geography_admission_survives_constructor_failure'),
+    ('tests.test_stage0_boundary', 'test_geography_refresh_rechecks_between_phases'),
+    ('tests.test_stage0_boundary', 'test_geography_download_rechecks_between_phases'),
+    ('tests.test_stage0_boundary', 'test_geography_load_rechecks_before_retained_publication'),
+    ('tests.test_stage0_boundary', 'test_geography_constructor_preserves_denial_from_saved_load'),
+    ('tests.test_stage0_boundary', 'test_geography_cached_lookup_and_cleanup_remain_available'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_construction_refuses_before_synchronization'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_entries_refuse_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_admission_survives_constructor_failure'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_queued_workers_refuse_before_callbacks'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_rechecks_between_capture_phases'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_rechecks_before_starting_constructed_workers'),
+    ('tests.test_stage0_boundary', 'test_background_monitor_ordinary_cycle_and_admitted_cleanup_remain_available'),
+    ('tests.test_stage0_boundary', 'test_companion_entries_refuse_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_companion_publish_rechecks_before_cache_and_advice'),
+    ('tests.test_stage0_boundary', 'test_companion_watch_rechecks_before_parse_or_publish'),
+    ('tests.test_stage0_boundary', 'test_companion_collection_rechecks_between_job_phases'),
+    ('tests.test_stage0_boundary', 'test_companion_advice_rechecks_before_history_or_cache'),
+    ('tests.test_stage0_boundary', 'test_companion_workers_stop_before_state_and_after_wait'),
     ('tests.test_stage0_boundary', 'test_direct_support_construction_refuses_before_locks_or_tokens'),
     ('tests.test_stage0_boundary', 'test_direct_support_entries_refuse_before_retained_state'),
     ('tests.test_stage0_boundary', 'test_direct_support_preflight_failure_marks_admission'),
@@ -98,6 +140,33 @@ SUPPORT_ACTIONS = tuple(sorted((
 SUPPORT_ADVERSARIAL_INPUTS = ('null', 'uppercase', 'percent_encoded', 'unknown', 'trailing_newline')
 SUPPORT_MATRIX_ENTRIES = ('start', '_work')
 SUPPORT_MATRIX_MODES = ('selected', 'unavailable', 'missing')
+# This inventory covers the shared Python guard in named, non-parametrized
+# boundary proofs. The two required proofs below use different controls.
+BOUNDARY_TRIPWIRE_PROPERTY = 'stage0_boundary_tripwire_probe'
+BOUNDARY_TRIPWIRE_CASES = {case for case in REQUIRED_CASES
+                          if case[0] == 'tests.test_stage0_boundary'} - {
+    ('tests.test_stage0_boundary', 'test_support_sensor_workers_recheck_after_wait'),
+    ('tests.test_stage0_boundary', 'test_database_migration_denial_preserves_legacy_bytes_and_backup_absence'),
+} | {READER_CASE, SUPPORT_ROUTE_CASE, SUPPORT_MATRIX_CASE}
+BOUNDARY_CONTROL_CASES = {READER_CASE, SUPPORT_MATRIX_CASE}
+BOUNDARY_GUARDS = frozenset((
+    'builtins.open', 'io.open', 'pathlib.Path.open',
+    *('os.' + name for name in (
+        'open', 'write', 'mkdir', 'makedirs', 'unlink', 'remove', 'rmdir', 'rename',
+        'replace', 'chmod', 'chown', 'fchmod', 'fchown', 'link', 'symlink', 'utime',
+        'truncate', 'ftruncate', 'system', 'fork', 'posix_spawn', 'posix_spawnp',
+        'execv', 'execve', 'execvp', 'execvpe', 'spawnv', 'spawnve', 'spawnvp', 'spawnvpe')),
+    *('socket.' + name for name in (
+        'socket', 'create_connection', 'getaddrinfo', 'gethostbyname', 'gethostbyname_ex', 'gethostbyaddr')),
+    *('subprocess.' + name for name in ('Popen', 'run', 'call', 'check_call', 'check_output')),
+    'sqlite3.connect', 'threading.Thread.start',
+    *('megalodon.firewall.NftablesFirewall.' + name for name in ('available', 'install', 'plan_block', 'block')),
+    'megalodon.ai_broker.ReceiptStore', 'megalodon.ai_provider._request',
+    'megalodon.qwen_advisory._LiteralLoopbackHTTPConnection',
+    'megalodon.qwen_advisory._acquire_process_invocation_lock',
+))
+BOUNDARY_SCOPE = 'named_python_attributes_during_required_boundary_guard_scopes'
+
 # What the command reports once the kernel holds it: the seccomp filter it installed on itself.
 CONFINEMENT = {'mechanism': 'seccomp', 'state': 'applied',
                'denies': ['network', 'program_execution', 'new_processes_and_threads', 'file_writes_and_changes',
@@ -188,9 +257,45 @@ def _support_matrix_probe(cases):
     return probe
 
 
+def _boundary_tripwire_probe(cases):
+    rows = []
+    totals = {symbol: 0 for symbol in sorted(BOUNDARY_GUARDS)}
+    controls = {'os.write': 0}
+    for identity in sorted(BOUNDARY_TRIPWIRE_CASES):
+        probe = _probe_property(cases, identity, BOUNDARY_TRIPWIRE_PROPERTY)
+        _require(set(probe) == {'scope', 'guard_scopes', 'guarded_call_attempts',
+                               'control_scopes', 'control_call_attempts'})
+        _require(probe['scope'] == BOUNDARY_SCOPE)
+        count = probe['guard_scopes']
+        _require(type(count) is int and 1 <= count <= 10000)
+        calls = probe['guarded_call_attempts']
+        _require(type(calls) is dict and set(calls) == BOUNDARY_GUARDS)
+        for symbol, attempts in calls.items():
+            _require(type(attempts) is int and attempts == 0)
+            totals[symbol] += attempts
+        expected_controls = int(identity in BOUNDARY_CONTROL_CASES)
+        _require(type(probe['control_scopes']) is int and probe['control_scopes'] == expected_controls)
+        control_calls = probe['control_call_attempts']
+        _require(type(control_calls) is dict and
+                 set(control_calls) == ({'os.write'} if expected_controls else set()))
+        if expected_controls:
+            _require(type(control_calls['os.write']) is int and control_calls['os.write'] == 1)
+            controls['os.write'] += control_calls['os.write']
+        rows.append(dict(classname=identity[0], name=identity[1],
+                         guard_scopes=count, control_scopes=expected_controls))
+    return {'scope': BOUNDARY_SCOPE, 'cases': rows,
+            'guard_scopes': sum(row['guard_scopes'] for row in rows),
+            'guarded_call_attempts': totals,
+            'control_scopes': sum(row['control_scopes'] for row in rows),
+            'control_call_attempts': controls,
+            'outside_scope': ['imports_and_fixture_setup', 'unguarded_test_phases',
+                              'other_test_cases', 'previously_captured_aliases',
+                              'native_code_and_whole_process_effects']}
+
+
 def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_raw, *,
                   require_reader_probe=False, require_support_route_probe=False,
-                  require_support_matrix_probe=False):
+                  require_support_matrix_probe=False, require_boundary_tripwires=False):
     """Identity is supplied by the workflow's exact-checkout gate, not attested here."""
     for identity in (commit, tree):
         _require(type(identity) is str and re.fullmatch('[0-9a-f]{40}', identity))
@@ -268,6 +373,7 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
         'authority': {name: False for name in ('release', 'deployment', 'installation',
                       'model_execution', 'detector', 'response', 'host_control')},
     }
+    require_support_matrix_probe = require_support_matrix_probe or require_boundary_tripwires
     if require_reader_probe or require_support_route_probe or require_support_matrix_probe:
         result['reader_fixture_probe'] = _reader_probe(cases)
         result['schema'] = 'megalodon-stage0-ci-receipt-v2'
@@ -279,6 +385,11 @@ def build_receipt(commit, tree, binding_raw, readiness_raw, boundary_raw, junit_
         result['required_cases'] = [dict(classname=c, name=n)
                                     for c, n in sorted(REQUIRED_CASES | {SUPPORT_MATRIX_CASE})]
         result['schema'] = 'megalodon-stage0-ci-receipt-v4'
+    if require_boundary_tripwires:
+        result['boundary_tripwire_probe'] = _boundary_tripwire_probe(cases)
+        result['required_cases'] = [dict(classname=c, name=n)
+                                    for c, n in sorted(REQUIRED_CASES | BOUNDARY_TRIPWIRE_CASES)]
+        result['schema'] = 'megalodon-stage0-ci-receipt-v5'
     return result
 
 
@@ -301,6 +412,8 @@ def main(argv=None):
                         help='Require reader and support-route probe evidence and emit a v3 receipt.')
     parser.add_argument('--require-support-matrix-probe', action='store_true',
                         help='Require reader, route and support-action matrix evidence and emit a v4 receipt.')
+    parser.add_argument('--require-boundary-tripwires', action='store_true',
+                        help='Require prior probes plus scoped boundary guard counts and emit a v5 receipt.')
     args = parser.parse_args(argv)
     try:
         value = build_receipt(
@@ -308,7 +421,8 @@ def main(argv=None):
                                      for name in ('binding', 'readiness', 'boundary', 'junit')),
             require_reader_probe=args.require_reader_probe,
             require_support_route_probe=args.require_support_route_probe,
-            require_support_matrix_probe=args.require_support_matrix_probe)
+            require_support_matrix_probe=args.require_support_matrix_probe,
+            require_boundary_tripwires=args.require_boundary_tripwires)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, ElementTree.ParseError):
         print(DENIAL, file=sys.stderr)
         return 2

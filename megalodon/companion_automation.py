@@ -300,9 +300,11 @@ class CompanionAutomation:
                     "status": dict(self._status), "advisory": dict(self._advisory)}
 
     def _publish(self, kind: str, value: dict, source: str, *, checkpoint=None) -> None:
+        execution_boundary.require_effects_allowed()
         if self.evidence is not None and self.evidence.enabled:
             self.evidence.append_records('companions',[dict(observed_at=datetime.now(timezone.utc).isoformat(),
                 source=source,data=dict(tool=kind,summary=value))],checkpoint=checkpoint)
+        execution_boundary.require_effects_allowed()
         with self._lock:
             self._results[kind] = value
             self._status[kind] = f"{source} · completed; saved aggregate"
@@ -319,20 +321,28 @@ class CompanionAutomation:
                 self._explain(kind,value)
 
     def _advice_loop(self):
-        while not self._stop.is_set():
-            self._advice_wake.wait(1);self._advice_wake.clear()
-            while not self._stop.is_set():
+        while not execution_boundary.effects_denied() and not self._stop.is_set():
+            self._advice_wake.wait(1)
+            if execution_boundary.effects_denied():
+                return
+            self._advice_wake.clear()
+            while not execution_boundary.effects_denied() and not self._stop.is_set():
                 with self._lock:
                     if not self._advice_jobs:break
                     kind=next(iter(self._advice_jobs));value=self._advice_jobs.pop(kind)
                 try:
                     self._explain(kind,value)
+                except execution_boundary.Stage0Denied:
+                    return
                 except Exception:
                     # One failed advisory must not end the queue for every later result.
+                    if execution_boundary.effects_denied():
+                        return
                     with self._lock:
                         self._advisory[kind] = 'Local AI unavailable (ADVICE_FAILED).'
 
     def _explain(self,kind,value):
+        execution_boundary.require_effects_allowed()
         from .ai_provider import AIProviderError, generate
         model_settings = self.ai
         try:
@@ -340,6 +350,8 @@ class CompanionAutomation:
                       "State that counts are not proof of safety or a threat. Do not propose commands, "
                       "targets or actions. Data: " + json.dumps({"kind": kind, "counts": value}, sort_keys=True))
             explanation = generate(model_settings, prompt, max_tokens=120, priority='background')
+        except execution_boundary.Stage0Denied:
+            raise
         except (AIProviderError, ValueError) as exc:
             code = getattr(exc, 'code', 'INVALID_RESPONSE')
             explanation = ('Local AI advice interrupted; completed collector results remain available.'
@@ -347,13 +359,17 @@ class CompanionAutomation:
                            'Local AI is busy; completed collector results remain available.'
                            if code == 'CONCURRENCY_LIMIT_REACHED' else
                            f"Local AI unavailable ({code}).")
+        execution_boundary.require_effects_allowed()
         if self.evidence is not None and self.evidence.enabled:
             try:
                 self.evidence.append_records('companions',[dict(observed_at=datetime.now(timezone.utc).isoformat(),
                     source='local model advisory',data=dict(tool=kind,model=model_settings.model,model_digest=model_settings.model_digest,advisory=explanation[:1024],basis='Completed collector aggregate; model interpretation'))])
+            except execution_boundary.Stage0Denied:
+                raise
             except (OSError, ValueError, sqlite3.Error):
                 # The answer is still shown; only its managed history copy failed.
                 explanation = explanation[:960] + ' (Not saved to managed history.)'
+        execution_boundary.require_effects_allowed()
         with self._lock:
             self._advisory[kind] = explanation[:1024]
 
@@ -362,10 +378,12 @@ class CompanionAutomation:
             self._status[kind] = message
 
     def _watch(self) -> None:
+        execution_boundary.require_effects_allowed()
         sources = {"nmap": self.config.watch_nmap_xml,
                    "clamav": self.config.watch_clamscan_text,
                    "osquery": self.config.watch_osquery_json}
         for kind, path in sources.items():
+            execution_boundary.require_effects_allowed()
             if path is None:
                 continue
             exit_code = None
@@ -379,27 +397,36 @@ class CompanionAutomation:
                 if self._seen.get(kind) == signature or (saved and saved.get('signature')==[list(v) for v in signature]):
                     continue
                 raw = _read_bounded(path, _LIMITS[kind])
+                execution_boundary.require_effects_allowed()
                 if kind == "nmap":
                     value = nmap_summary(raw)
                 elif kind == "clamav":
                     exit_raw = _read_bounded(parts[1], 2)
+                    execution_boundary.require_effects_allowed()
                     if exit_raw not in (b"0", b"1", b"0\n", b"1\n"):
                         raise ValueError("invalid ClamAV exit receipt")
                     exit_code = int(exit_raw.strip())
                     value = clamav_summary(raw, exit_code)
                 else:
                     value = osquery_summary(raw)
+                execution_boundary.require_effects_allowed()
                 self._publish(kind, value, "Watched report",checkpoint=('companion_'+kind,dict(signature=signature)))
+                execution_boundary.require_effects_allowed()
                 self._seen[kind] = signature
+            except execution_boundary.Stage0Denied:
+                raise
             except FileNotFoundError:
                 # A producer has not written this optional report yet. Local
                 # collection can still provide a current aggregate.
+                execution_boundary.require_effects_allowed()
                 continue
             except (OSError, ValueError, AssertionError, sqlite3.Error):
+                execution_boundary.require_effects_allowed()
                 self._fail(kind, _CLAMAV_STALE if kind == "clamav" and exit_code == 1 else
                            "Watched report unavailable or rejected; prior aggregate preserved")
 
     def _collect(self, due: set[str]) -> None:
+        execution_boundary.require_effects_allowed()
         jobs = []
         if self.config.osquery_enabled and "osquery" in due:
             jobs.append(("osquery", ["osqueryi", "--json", "SELECT count(*) AS package_count FROM deb_packages;"], OSQUERY_MAX, 30))
@@ -408,6 +435,7 @@ class CompanionAutomation:
         if self.config.clamav_paths and "clamav" in due:
             jobs.append(("clamav", ["clamscan", "--recursive", "--infected", *map(str, self.config.clamav_paths)], CLAMAV_MAX, 900))
         for kind, argv, limit, timeout in jobs:
+            execution_boundary.require_effects_allowed()
             if self._stop.is_set():
                 return
             with self._lock:
@@ -416,6 +444,7 @@ class CompanionAutomation:
             code = None
             try:
                 raw, code = _run_fixed(argv, limit, timeout, self._stop)
+                execution_boundary.require_effects_allowed()
                 if kind == "nmap" and code == 0:
                     value = nmap_summary(raw)
                 elif kind == "clamav" and code in (0, 1):
@@ -426,11 +455,15 @@ class CompanionAutomation:
                     value = osquery_summary(raw, collection_completed_at=datetime.now(timezone.utc))
                 else:
                     raise ValueError("tool returned an unsuccessful status")
+                execution_boundary.require_effects_allowed()
                 scope = (self.config.nmap_target if kind == "nmap" else
                          "Downloads" if kind == "clamav" and self.config.clamav_paths == (Path.home() / "Downloads",) else
                          "configured folders" if kind == "clamav" else "this PC")
                 self._publish(kind, value, f"Local collector ({scope})")
+            except execution_boundary.Stage0Denied:
+                raise
             except (OSError, ValueError, sqlite3.Error) as exc:
+                execution_boundary.require_effects_allowed()
                 if str(exc) == "companion tool unavailable":
                     self._fail(kind, f"{argv[0]} is not installed; automatic collection unavailable")
                 elif kind == "clamav" and code == 1:
@@ -439,10 +472,12 @@ class CompanionAutomation:
                     self._fail(kind, "Local collector unavailable or rejected; prior aggregate preserved")
 
     def tick(self) -> None:
+        execution_boundary.require_effects_allowed()
         self._watch()
         self._collect_due()
 
     def _collect_due(self) -> None:
+        execution_boundary.require_effects_allowed()
         now = time.monotonic()
         with self._lock:
             due = ({kind for kind, next_at in self._next_collection.items() if now >= next_at} | self._requested) - self._active
@@ -460,12 +495,18 @@ class CompanionAutomation:
                 self._active.difference_update(due)
 
     def _collection_loop(self) -> None:
-        while not self._stop.is_set():
+        while not execution_boundary.effects_denied() and not self._stop.is_set():
             self._wake.clear()
-            self._collect_due()
+            try:
+                self._collect_due()
+            except execution_boundary.Stage0Denied:
+                return
             self._wake.wait(15)
 
     def _watch_loop(self) -> None:
-        while not self._stop.is_set():
-            self._watch()
+        while not execution_boundary.effects_denied() and not self._stop.is_set():
+            try:
+                self._watch()
+            except execution_boundary.Stage0Denied:
+                return
             self._stop.wait(15)

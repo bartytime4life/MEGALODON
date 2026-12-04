@@ -136,6 +136,113 @@ class Stage0CIReceiptTests(unittest.TestCase):
                                      value=encode(probe).decode())
         return root, case, prop, probe
 
+    def tripwire_junit(self):
+        root, *_ = self.matrix_junit()
+        for cls, name in sorted(receipt.BOUNDARY_TRIPWIRE_CASES):
+            case = root.find(f".//testcase[@name='{name}']")
+            assert case is not None
+            properties = case.find('properties')
+            if properties is None:
+                properties = ElementTree.SubElement(case, 'properties')
+            control = int((cls, name) in receipt.BOUNDARY_CONTROL_CASES)
+            probe = {'scope': receipt.BOUNDARY_SCOPE, 'guard_scopes': 3,
+                     'guarded_call_attempts': dict.fromkeys(sorted(receipt.BOUNDARY_GUARDS), 0),
+                     'control_scopes': control, 'control_call_attempts': {'os.write': 1} if control else {}}
+            ElementTree.SubElement(properties, 'property', name=receipt.BOUNDARY_TRIPWIRE_PROPERTY,
+                                   value=encode(probe).decode())
+        return root
+
+    def test_boundary_counts_keep_intentional_controls_and_global_holds_separate(self):
+        value = self.build(junit_raw=ElementTree.tostring(self.tripwire_junit()),
+                           require_boundary_tripwires=True)
+        self.assertEqual(value['schema'], 'megalodon-stage0-ci-receipt-v5')
+        probe = value['boundary_tripwire_probe']
+        self.assertEqual(probe['guard_scopes'], 3 * len(receipt.BOUNDARY_TRIPWIRE_CASES))
+        self.assertEqual(probe['guarded_call_attempts'], dict.fromkeys(receipt.BOUNDARY_GUARDS, 0))
+        self.assertEqual(probe['control_scopes'], 2)
+        self.assertEqual(probe['control_call_attempts'], {'os.write': 2})
+        self.assertEqual(len(probe['cases']), len(receipt.BOUNDARY_TRIPWIRE_CASES))
+        self.assertIsNone(value['tripwire_counts'])
+        self.assertEqual(value['source_package_parity'], 'NOT_RUN')
+        self.assertTrue(all(v is False for v in value['authority'].values()))
+        self.assertTrue(all(v == 'NOT_RUN' for v in value['native_lanes'].values()))
+        self.assertEqual(value['independent_review'], 'NOT_RECORDED')
+        self.assertEqual(value['owner_acceptance'], 'NOT_RECORDED')
+
+    def test_each_boundary_measurement_is_required_and_unambiguous(self):
+        for _, name in sorted(receipt.BOUNDARY_TRIPWIRE_CASES):
+            for fault in ('missing', 'skipped', 'duplicate_case', 'duplicate_property'):
+                root = self.tripwire_junit()
+                case = root.find(f".//testcase[@name='{name}']")
+                props = case.find('properties')
+                prop = props.find(f"property[@name='{receipt.BOUNDARY_TRIPWIRE_PROPERTY}']")
+                if fault == 'missing':
+                    props.remove(prop)
+                elif fault == 'skipped':
+                    ElementTree.SubElement(case, 'skipped')
+                elif fault == 'duplicate_case':
+                    root.find('testsuite').append(deepcopy(case))
+                else:
+                    props.append(deepcopy(prop))
+                with self.subTest(case=name, fault=fault), self.assertRaises(ValueError):
+                    self.build(junit_raw=ElementTree.tostring(root), require_boundary_tripwires=True)
+
+    def test_boundary_measurements_reject_partial_nonzero_or_relabelled_counts(self):
+        for fault in ('no_scopes', 'boolean_scopes', 'huge_scopes', 'missing_guard', 'extra_guard',
+                      'nonzero', 'boolean_zero', 'float_zero', 'control_missing', 'control_wrong_api',
+                      'control_boolean', 'extra_control', 'extra_field', 'wrong_scope', 'duplicate_key'):
+            root = self.tripwire_junit()
+            case = root.find(f".//testcase[@name='{receipt.READER_CASE[1]}']")
+            prop = case.find(f"./properties/property[@name='{receipt.BOUNDARY_TRIPWIRE_PROPERTY}']")
+            probe = json.loads(prop.get('value'))
+            if fault in ('no_scopes', 'boolean_scopes', 'huge_scopes'):
+                probe['guard_scopes'] = {'no_scopes': 0, 'boolean_scopes': True, 'huge_scopes': 10001}[fault]
+            elif fault == 'missing_guard':
+                del probe['guarded_call_attempts']['os.write']
+            elif fault == 'extra_guard':
+                probe['guarded_call_attempts']['unmeasured.api'] = 0
+            elif fault in ('nonzero', 'boolean_zero', 'float_zero'):
+                probe['guarded_call_attempts']['os.write'] = {'nonzero': 1, 'boolean_zero': False,
+                                                            'float_zero': 0.0}[fault]
+            elif fault == 'control_missing':
+                probe['control_call_attempts'] = {}
+            elif fault == 'control_wrong_api':
+                probe['control_call_attempts'] = {'os.open': 1}
+            elif fault == 'control_boolean':
+                probe['control_call_attempts']['os.write'] = True
+            elif fault == 'extra_control':
+                probe['control_scopes'] = 2
+            elif fault == 'extra_field':
+                probe['accepted'] = True
+            elif fault == 'wrong_scope':
+                probe['scope'] = 'whole_program'
+            raw = encode(probe).decode()
+            if fault == 'duplicate_key':
+                raw = raw[:-1] + ',"guard_scopes":3}'
+            prop.set('value', raw)
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.build(junit_raw=ElementTree.tostring(root), require_boundary_tripwires=True)
+
+    def test_boundary_cli_refuses_old_or_failed_evidence_with_finite_output(self):
+        root = self.tripwire_junit()
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ['--commit', 'a' * 40, '--tree', 'b' * 40, '--require-boundary-tripwires']
+            for key, raw in zip(('binding', 'readiness', 'boundary', 'junit'),
+                                (encode(self.binding), encode(self.readiness), encode(self.boundary),
+                                 ElementTree.tostring(root)), strict=True):
+                path = Path(directory) / key
+                path.write_bytes(raw)
+                argv += ['--' + key, str(path)]
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(receipt.main(argv), 0)
+            self.assertEqual(json.loads(out.getvalue())['schema'], 'megalodon-stage0-ci-receipt-v5')
+            old, *_ = self.matrix_junit()
+            (Path(directory) / 'junit').write_bytes(ElementTree.tostring(old))
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(receipt.main(argv), 2)
+            self.assertEqual(out.getvalue(), '')
+            self.assertEqual(err.getvalue(), receipt.DENIAL + '\n')
+
     def test_v4_requires_measured_matrix_and_keeps_global_holds(self):
         root, _, _, probe = self.matrix_junit()
         value = self.build(junit_raw=ElementTree.tostring(root), require_support_matrix_probe=True)

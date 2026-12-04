@@ -819,6 +819,92 @@ and in-memory callback controls prove these entry checks without contacting a
 model service or applying host settings. They do not cancel an already-admitted
 request or establish live model or collector acceptance.
 
+Retained companion cycles, watched-report reads, collection dispatch, result
+publication and advisory generation also check admission before accessing worker
+state. Collection, watch and advice loops stop on a Stage 0 refusal, including
+after a wait. They recheck between completed reads, parsing, collector returns,
+history writes and cached publication. A refusal does not become an ordinary
+collector/model error, a completed aggregate or a consumed report signature.
+Cached snapshots and cleanup of earlier admitted work remain separate. These
+checks do not revoke an operation already in flight or make the interval between
+admission and its next effect atomic. Six required synthetic proofs cover entry
+denial and changes between phases without running a collector or model.
+
+`BackgroundMonitor` checks admission before constructing synchronization objects,
+starting a capture loop or scheduling a geography refresh. Queued workers check
+again before accessing retained state or calling capture/geography callbacks.
+The capture loop rechecks after policy reads, geography dispatch, capture status,
+the warmup wait and capture startup, including its busy-retry path. A refusal
+does not publish another session or an ordinary capture failure. A worker built
+during a lost admission is neither started nor retained as a shutdown join target.
+Cached snapshots and cleanup of previously admitted capture remain available.
+The synthetic proofs use inert workers and callbacks; they do not operate a
+capture interface, contact a geography provider or revoke an in-flight operation.
+
+Live `Geography` construction, refresh, download and database-load entries also
+check admission directly. Refresh rechecks after the monthly download, transport
+and lookup phases; a refusal cannot fall back to public-address discovery or
+publish a new anchor or ordinary refresh failure. Download checks between
+response reads, temporary-file writes, database validation, replacement and
+receipt publication. Database loading rechecks before replacing the retained
+reader. Denied continuations close already-admitted readers and transports and
+remove their own uncommitted temporary download. Cached snapshots, local lookups
+and cleanup remain available. These phase checks cannot revoke an in-flight
+write or undo an already-admitted replacement. Eight required synthetic proofs
+use inert transport/file adapters; they do not contact an IP service, download a
+database or establish real-provider acceptance.
+
+Live connection address discovery checks admission before interface validation,
+which inspects host routes and interfaces, and rechecks before and after its fixed
+address command. `LiveConnections.begin()` also checks on entry and before
+resetting the retained capture cache. A nested Stage 0 refusal propagates instead
+of becoming an ordinary empty-address result. If admission is lost during
+discovery, the previous interface, flow counters and timeline stay intact.
+
+Six required synthetic proofs cover selected, unavailable and missing mode,
+changes between discovery phases, nested refusal and ordinary lookup failures.
+They use inert interface/command adapters and do not inspect a real interface or
+start capture. Pure cache construction, observed-packet updates and snapshots
+with an in-memory geography provider remain available. These checks do not
+revoke an already-running command or make admission and cache publication atomic.
+
+Model telemetry propagates nested Stage 0 refusals instead of recording them as
+disabled settings or an unavailable provider. Refreshes recheck admission after
+settings and provider callbacks, before publishing observations and before
+starting a constructed worker. Explicit installed-model refreshes preserve the
+previous cache on refusal; ordinary provider errors still clear the choices and
+record their bounded error code.
+
+Six required synthetic proofs use inert settings, provider and thread adapters.
+They cover nested refusal, invalidated mode between callbacks, worker dispatch,
+cache preservation and ordinary success/failure behavior. No provider request,
+model load or inference is performed. These phase checks do not cancel an
+already-admitted callback or make cache publication atomic with mode selection.
+
+The model-readiness worker stops on a nested Stage 0 refusal. It does not publish
+an ordinary failure, schedule backoff or wait to retry that refusal. Two finite
+worker proofs use inert event and publication adapters; ordinary errors retain
+their existing bounded retry behavior. This does not cancel an in-flight load.
+
+Scheduling checks the same admission boundary on direct calls, including callers
+that bypass the CLI. Its host-aware plan is an operational preflight; pure unit
+text generation remains available without inspecting the host.
+
+| Scheduling entry | Stage 0 behavior |
+| --- | --- |
+| `plan`, `install`, `remove` | Fixed refusal before argument/default-path or host preflight. |
+| Service-control dispatch | Refusal before a subprocess or injected runner is called. |
+| Admitted install | Recheck between baseline commands, directory creation, unit writes, permission changes, replacement, timer retirement and service-manager commands. |
+| Admitted removal | Recheck before each deletion and between disable/reload commands. |
+| `units(job, launcher, system)` | Explicit in-memory templates remain available. |
+
+Seven required synthetic proofs cover initial refusal, failed preflight, late
+denial and ordinary controls using inert file/service adapters. A late refusal
+stops the next effect and prevents an ordinary success result. It does not undo
+completed writes, remove a pending temporary unit, re-enable a retired timer or
+cancel an in-flight command. These checks do not provide atomic installation,
+rollback or operational service acceptance.
+
 `SupportConfiguration.snapshot()` observes host state and can schedule background
 reviews, so it checks admission before accessing the retained manager. Its queued
 review worker checks admission again before reading state or calling the review
@@ -947,7 +1033,7 @@ reported failures cannot produce a success receipt. Each required case must have
 its exact JUnit module/class identity and exactly one passing result; a matching
 class name from another module, duplicate pass, or pass/skip pair refuses. This is a CI evidence
 summary, not an independent attestation of its inputs. It does not infer zero
-tripwire counts from green tests: aggregate counters remain `null`, the
+tripwire counts from green tests: whole-program counters remain `null`, the
 single-lane `source_package_parity` field and native lanes remain `NOT_RUN`,
 and every authority flag is false. The workflow's separate
 [paired fixture receipt](stage0-package-parity.md#fixture-suite-comparison)
@@ -956,7 +1042,7 @@ single-lane records.
 Available partial artifacts are retained on workflow failure; a missing success
 receipt is unavailable evidence, never a pass.
 
-The workflow requires the v4 receipt's `reader_fixture_probe`, introduced in v2. The named
+The workflow requires the v5 receipt's `reader_fixture_probe`, introduced in v2. The named
 Stage 0 test runs one synthetic input through each in-memory TShark, Zeek and
 Suricata normalizer. It hashes each exact test input as canonical JSON, including
 the source context and ordinal passed to the Suricata normalizer. These are
@@ -974,7 +1060,7 @@ double. Separate tests call the dashboard GET and POST entry methods and the
 internal POST dispatcher without accessible request state, in both Stage 0
 and unavailable mode. The action matrix exercises manager and worker denials.
 The workflow logs the same bounded JSON it retains as the receipt. The
-collector still supports the v1, v2 and v3 invocation modes for historical reports.
+collector still supports the v1 through v4 invocation modes for historical reports.
 
 The v4 `support_action_matrix_probe` adds measured evidence for both
 `SupportConfiguration.start` and its queued `_work` entry. The test checks the
@@ -987,15 +1073,23 @@ using them. Each of the six entry/mode rows records 50 observed denials and zero
 guarded calls, with a separate inert positive control proving the write sentinel
 was reached once. Missing, skipped, duplicate, partial or nonzero probe evidence
 cannot produce a v4 receipt. The matrix testcase is required in addition to the
-existing 37 cases, reader probe and support-route probe.
+other required cases, reader probe and support-route probe.
 
 These are scoped Python-call observations. They do not establish complete entry
 coverage, duplicated HTTP-field handling, restart behavior or global zero-effect
 counts. `tripwire_counts` remains `null`; native lanes, authority flags and owner
-acceptance are unchanged. Source and installed lanes compare the same v4 fields
-and raw testcase properties before emitting the v2 paired fixture receipt.
+acceptance are unchanged. The v5 `boundary_tripwire_probe` additionally retains
+scoped aggregate counts from the named boundary cases listed in the receipt. The shared guard records
+its installed attributes and attempted calls for each guarded scope; the
+collector requires all 54 Linux attributes, positive scope counts and integer
+zero attempts. Two deliberate write-sentinel controls remain separate. These
+counts cover only the listed tests and guarded phases, including their admitted
+behavior controls; they are not counts of denied application invocations.
+Source and installed lanes compare the same v5 fields and raw testcase
+properties before emitting the v3 paired fixture receipt. See the
+[measurement flow and exclusions](stage0-package-parity.md#fixture-suite-comparison).
 
-The measured counts apply during the named normalizer calls. Fixture creation,
+The reader-probe counts apply during the named normalizer calls. Fixture creation,
 serialization and trusted imports precede the probe. Full reader suites,
 completed-file I/O, native producers and complete Stage 0 tripwire counts
 require separate evidence. The paired fixture receipt covers only the named

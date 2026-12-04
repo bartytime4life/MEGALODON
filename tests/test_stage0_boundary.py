@@ -3,17 +3,20 @@
 from hashlib import sha256
 from datetime import datetime, timezone
 from copy import deepcopy
+from dataclasses import replace
+from types import SimpleNamespace
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sqlite3
 from threading import RLock
 from unittest.mock import Mock
 import pytest
 
 from megalodon import ai_broker, ai_provider, cli, companion_automation, dashboard
-from megalodon import evidence_storage, storage
-from megalodon.config import Settings
+from megalodon import background_monitor, evidence_storage, live_geography, storage
+from megalodon import live_connections, schedule
+from megalodon.config import AISettings, Settings
 from megalodon import execution_boundary as boundary
 from megalodon import local_model_runtime, model_library, model_lifecycle, model_telemetry, support_config
 from megalodon import support_apps, support_sensors, support_startup
@@ -22,7 +25,7 @@ from megalodon.offline import tshark, zeek
 from megalodon.offline import suricata_eve
 from megalodon.offline.__main__ import main as offline_main
 from test_offline import conn, field_row
-from test_qwen_zero_effect import no_effects
+from test_qwen_zero_effect import no_effects, observe_no_effects
 from test_stage0_ci_receipt import receipt as ci_receipt
 from test_storage_schema import _create_v1
 from test_suricata_raw_eve import _minimal
@@ -35,9 +38,837 @@ def isolated_mode(monkeypatch):
     monkeypatch.setattr(boundary, "_effects_entered", False)
 
 
+@pytest.fixture(autouse=True)
+def retain_boundary_tripwires(request, record_property):
+    identity = ('tests.test_stage0_boundary', request.node.name)
+    if identity not in ci_receipt.BOUNDARY_TRIPWIRE_CASES:
+        yield
+        return
+    with observe_no_effects() as scopes:
+        yield
+    ordinary = [scope for scope in scopes if not scope['control']]
+    controls = [scope for scope in scopes if scope['control']]
+    # Skipped/failed setup must stay skipped/failed, without a teardown error.
+    # A zero-scope property cannot qualify the required Linux receipt.
+    symbols = set(ordinary[0]['calls']) if ordinary else set()
+    assert all(set(scope['calls']) == symbols for scope in scopes)
+    record_property(ci_receipt.BOUNDARY_TRIPWIRE_PROPERTY, json.dumps({
+        'scope': ci_receipt.BOUNDARY_SCOPE,
+        'guard_scopes': len(ordinary),
+        'guarded_call_attempts': {symbol: sum(scope['calls'][symbol] for scope in ordinary)
+                                 for symbol in sorted(symbols)},
+        'control_scopes': len(controls),
+        'control_call_attempts': {symbol: sum(scope['calls'][symbol] for scope in controls)
+                                 for symbol in sorted(symbols)
+                                 if any(scope['calls'][symbol] for scope in controls)},
+    }, sort_keys=True, separators=(',', ':')))
+
+
 def assert_denied(call):
     with pytest.raises(boundary.Stage0Denied, match=r"^STAGE0_OFFLINE_EFFECT_DENIED$"):
         call()
+
+
+def _finite_model_worker():
+    worker = object.__new__(model_lifecycle.ModelLifecycle)
+    worker._stop = SimpleNamespace(is_set=Mock(side_effect=[False, True]))
+    worker._wake = SimpleNamespace(wait=Mock(return_value=False), clear=Mock())
+    worker._publish = Mock()
+    worker.clock = lambda: 100
+    worker.poll_seconds = 15
+    worker._next_attempt = 17
+    return worker
+
+
+def test_model_worker_denial_stops_without_retry_or_publication(monkeypatch, subtests):
+    for mode in ('selected', 'unavailable', 'missing', 'nested'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            worker = _finite_model_worker()
+            patch.setattr(boundary, '_stage0_selected', {'selected': True, 'nested': False}.get(mode))
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            if mode == 'nested': worker._step = Mock(side_effect=boundary.Stage0Denied())
+            with no_effects(patch): worker._run()
+            assert worker._next_attempt == 17
+            worker._publish.assert_not_called()
+            worker._wake.wait.assert_not_called()
+            worker._wake.clear.assert_not_called()
+
+
+def test_model_worker_ordinary_failure_keeps_bounded_retry(monkeypatch, subtests):
+    for failure in (None, ValueError('ordinary')):
+        with subtests.test(failure=failure):
+            worker = _finite_model_worker()
+            worker._step = Mock(side_effect=failure)
+            with no_effects(monkeypatch): worker._run()
+            worker._step.assert_called_once_with(force=False)
+            worker._wake.wait.assert_called_once_with(15)
+            worker._wake.clear.assert_called_once_with()
+            if failure:
+                assert worker._next_attempt == 220
+                worker._publish.assert_called_once_with('error', 'Model readiness check failed; retrying automatically.', 'LOCAL_ERROR')
+            else:
+                assert worker._next_attempt == 17
+                worker._publish.assert_not_called()
+
+
+def _retained_model_telemetry(patch, *, bound=True, enabled=True):
+    settings = replace(AISettings(), enabled=enabled, model='synthetic', model_digest='0' * 64)
+    patch.setattr(local_model_runtime, 'binding_failure', lambda: None if bound else 'OWNER_MODEL_BINDING_NOT_RECORDED')
+    telemetry = model_telemetry.ModelTelemetry(lambda: settings,
+        catalog=Mock(return_value=[]), choices=Mock(return_value=[]),
+        inspect=Mock(return_value={'state': 'model_available'}),
+        loaded=Mock(return_value={'loaded': True, 'memory_bytes': 1, 'vram_bytes': 0}))
+    telemetry._key = (settings.enabled, settings.model, settings.model_digest, settings.compute_mode)
+    telemetry._value = {'state': 'retained'}
+    telemetry._at, telemetry._pending = 17, True
+    telemetry._choices = {'options': [{'name': 'prior'}], 'truncated': False,
+                          'checked_at': '2026-01-01T00:00:00Z', 'error_code': None}
+    return telemetry, settings
+
+
+def _telemetry_cache(telemetry):
+    return deepcopy((telemetry._key, telemetry._value, telemetry._at,
+                     telemetry._pending, telemetry._choices))
+
+
+def test_model_telemetry_refresh_preserves_nested_denial(monkeypatch, subtests):
+    for phase in ('settings', 'catalog', 'inspect', 'loaded'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            telemetry, settings = _retained_model_telemetry(patch)
+            before = _telemetry_cache(telemetry)
+            patch.setattr(telemetry, phase, Mock(side_effect=boundary.Stage0Denied()))
+            with no_effects(patch):
+                assert_denied(lambda: telemetry._refresh(settings, telemetry._key))
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_refresh_rechecks_between_callbacks(monkeypatch, subtests):
+    phases = ('settings', 'catalog', 'inspect', 'loaded')
+    for phase in phases:
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            telemetry, settings = _retained_model_telemetry(patch)
+            before, calls = _telemetry_cache(telemetry), []
+            values = {'settings': settings, 'catalog': [], 'inspect': {'state': 'model_available'},
+                      'loaded': {'loaded': True}}
+            for name in phases:
+                def callback(*_args, name=name):
+                    calls.append(name)
+                    if name == phase: patch.setattr(boundary, '_stage0_selected', None)
+                    return values[name]
+                patch.setattr(telemetry, name, callback)
+            with no_effects(patch):
+                assert_denied(lambda: telemetry._refresh(settings, telemetry._key))
+            assert calls == list(phases[:phases.index(phase) + 1])
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_explicit_refresh_rechecks_before_publication(monkeypatch, subtests):
+    for bound, phase, failure in ((False, 'settings', None), (False, 'choices', None),
+                                  (False, 'choices', ai_provider.AIProviderError),
+                                  (True, 'catalog', None)):
+        with subtests.test(bound=bound, after=phase, failure=failure), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            telemetry, settings = _retained_model_telemetry(patch, bound=bound, enabled=False)
+            before = _telemetry_cache(telemetry)
+            def callback(*_args):
+                patch.setattr(boundary, '_stage0_selected', None)
+                if failure: raise failure('OLLAMA_UNAVAILABLE')
+                return settings if phase == 'settings' else []
+            patch.setattr(telemetry, phase, callback)
+            with no_effects(patch): assert_denied(telemetry.refresh_installed_models)
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_snapshot_rechecks_before_worker_and_projection(monkeypatch, subtests):
+    for phase in ('settings', 'binding', 'worker', 'observation'):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            telemetry, settings = _retained_model_telemetry(patch)
+            telemetry._pending = False
+            telemetry._value = None
+            worker = SimpleNamespace(start=Mock())
+            observation = Mock(return_value={})
+            def callback(value):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return value
+            if phase == 'settings': patch.setattr(telemetry, 'settings', lambda: callback(settings))
+            if phase == 'binding': patch.setattr(local_model_runtime, 'binding_failure', lambda: callback(None))
+            factory = Mock(side_effect=lambda **_kwargs: callback(worker) if phase == 'worker' else worker)
+            patch.setattr(model_telemetry, 'Thread', factory)
+            if phase == 'observation':
+                telemetry._pending = True
+                observation.side_effect = lambda _settings: callback({})
+            patch.setattr(ai_provider, 'last_observation', observation)
+            with no_effects(patch): assert_denied(telemetry.snapshot)
+            worker.start.assert_not_called()
+            if phase != 'worker': factory.assert_not_called()
+            if phase != 'observation': observation.assert_not_called()
+
+
+def test_model_telemetry_explicit_refresh_preserves_nested_denial(monkeypatch, subtests):
+    for bound, phase in ((False, 'settings'), (False, 'choices'), (True, 'catalog')):
+        with subtests.test(bound=bound, phase=phase), monkeypatch.context() as patch:
+            telemetry, _settings = _retained_model_telemetry(patch, bound=bound, enabled=False)
+            before = _telemetry_cache(telemetry)
+            patch.setattr(telemetry, phase, Mock(side_effect=boundary.Stage0Denied()))
+            with no_effects(patch): assert_denied(telemetry.refresh_installed_models)
+            assert _telemetry_cache(telemetry) == before
+
+
+def test_model_telemetry_ordinary_refresh_and_failure_controls(monkeypatch, subtests):
+    for phase in ('success', 'settings', 'catalog', 'loaded'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            telemetry, settings = _retained_model_telemetry(patch)
+            if phase == 'settings': patch.setattr(telemetry, phase, Mock(side_effect=ValueError('ordinary')))
+            if phase in ('catalog', 'loaded'):
+                patch.setattr(telemetry, phase, Mock(side_effect=ai_provider.AIProviderError('OLLAMA_UNAVAILABLE')))
+            with no_effects(patch): telemetry._refresh(settings, telemetry._key)
+            assert telemetry._value['state'] == {'settings': 'disabled', 'catalog': 'ollama_unavailable'}.get(phase, 'model_available')
+            assert telemetry._pending is False
+            if phase == 'loaded': assert telemetry._value['loaded'] is None
+    for bound in (False, True):
+        with subtests.test(explicit_bound=bound), monkeypatch.context() as patch:
+            telemetry, _settings = _retained_model_telemetry(patch, bound=bound, enabled=False)
+            with no_effects(patch): telemetry.refresh_installed_models()
+            if bound: assert telemetry._value['state'] == 'disabled' and telemetry._value['options'] == []
+            else: assert telemetry._choices['options'] == [] and telemetry._choices['checked_at']
+    telemetry, _settings = _retained_model_telemetry(monkeypatch, bound=False)
+    telemetry.choices.side_effect = ai_provider.AIProviderError('OLLAMA_UNAVAILABLE')
+    with no_effects(monkeypatch), pytest.raises(ai_provider.AIProviderError): telemetry.refresh_installed_models()
+    assert telemetry._choices == {'options': [], 'truncated': False, 'checked_at': None,
+                                  'error_code': 'OLLAMA_UNAVAILABLE'}
+    for failure in (OSError, ValueError, TypeError):
+        with subtests.test(ordinary_choices_failure=failure), monkeypatch.context() as patch:
+            telemetry, _settings = _retained_model_telemetry(patch, bound=False)
+            telemetry.choices.side_effect = failure('ordinary')
+            with no_effects(patch), pytest.raises(failure): telemetry.refresh_installed_models()
+            assert telemetry._choices == {'options': [], 'truncated': False, 'checked_at': None,
+                                          'error_code': None}
+
+
+def test_live_address_discovery_refuses_before_preflight(monkeypatch, subtests):
+    validate = Mock(side_effect=AssertionError('interface preflight reached'))
+    run = Mock(side_effect=AssertionError('address command reached'))
+    monkeypatch.setattr(support_config, 'valid_interface', validate)
+    monkeypatch.setattr(live_connections, '_run_fixed', run)
+    for mode in ('selected', 'unavailable', 'missing'):
+        for interface in ('synthetic0', object()):
+            with subtests.test(mode=mode, valid_text=isinstance(interface, str)), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    assert_denied(lambda: live_connections.interface_addresses(interface))
+    validate.assert_not_called()
+    run.assert_not_called()
+
+
+def test_live_capture_begin_refuses_before_retained_state(monkeypatch, subtests):
+    discover = Mock(side_effect=AssertionError('interface discovery reached'))
+    monkeypatch.setattr(live_connections, 'interface_addresses', discover)
+    cache = object.__new__(live_connections.LiveConnections)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch): assert_denied(lambda: cache.begin('synthetic0'))
+    discover.assert_not_called()
+
+
+def test_live_address_discovery_rechecks_after_validation_and_probe(monkeypatch, subtests):
+    for phase in ('validation', 'successful_probe', 'failed_probe'):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            calls = []
+            def validate(interface):
+                calls.append('validation')
+                if phase == 'validation': patch.setattr(boundary, '_stage0_selected', None)
+                return interface
+            def run(*_args):
+                calls.append('probe')
+                patch.setattr(boundary, '_stage0_selected', None)
+                return b'[]', int(phase == 'failed_probe')
+            patch.setattr(support_config, 'valid_interface', validate)
+            patch.setattr(live_connections, '_run_fixed', run)
+            with no_effects(patch):
+                assert_denied(lambda: live_connections.interface_addresses('synthetic0'))
+            assert calls == (['validation'] if phase == 'validation' else ['validation', 'probe'])
+
+
+def _retained_connection_cache():
+    geo = SimpleNamespace(snapshot=lambda: {'anchor': None}, lookup=lambda _address: None)
+    cache = live_connections.LiveConnections(geo, clock=lambda: 0)
+    cache._interface, cache._local = 'prior0', {'192.0.2.1'}
+    cache._flows = {'retained': {'counter': 3}}
+    cache._timeline = {0: {'packets': 3}}
+    cache._summary_counts, cache._flow_source = {'prior': (1, 2, 3)}, 'prior-sensor'
+    cache._packets, cache._bytes, cache._evicted = 3, 512, 1
+    return cache
+
+
+def _connection_state(cache):
+    return deepcopy({key: value for key, value in vars(cache).items()
+                     if key not in ('geography', 'clock', '_lock')})
+
+
+def test_live_capture_begin_preserves_nested_denial(monkeypatch):
+    cache = _retained_connection_cache()
+    before = _connection_state(cache)
+    discover = Mock(side_effect=boundary.Stage0Denied())
+    monkeypatch.setattr(live_connections, 'interface_addresses', discover)
+    with no_effects(monkeypatch): assert_denied(lambda: cache.begin('synthetic0'))
+    assert _connection_state(cache) == before
+    discover.assert_called_once_with('synthetic0')
+
+
+def test_live_capture_begin_rechecks_before_publishing(monkeypatch, subtests):
+    for failure in (None, OSError, ValueError, TypeError):
+        with subtests.test(discovery=failure), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            cache = _retained_connection_cache()
+            before = _connection_state(cache)
+            def discover(_interface):
+                patch.setattr(boundary, '_stage0_selected', None)
+                if failure: raise failure('synthetic discovery failure')
+                return {'198.51.100.2'}
+            patch.setattr(live_connections, 'interface_addresses', discover)
+            with no_effects(patch): assert_denied(lambda: cache.begin('synthetic0'))
+            assert _connection_state(cache) == before
+
+
+def test_live_capture_begin_ordinary_controls_and_cached_reads(monkeypatch, subtests):
+    cache = _retained_connection_cache()
+    monkeypatch.setattr(support_config, 'valid_interface', lambda value: value)
+    raw = json.dumps([{'ifname': 'synthetic0', 'addr_info': [
+        {'local': '192.0.2.3'}, {'local': '2001:db8::3'}, {'local': '127.0.0.1'},
+        {'local': 'fe80::1'}, {'local': 'invalid'}]}]).encode()
+    run = Mock(return_value=(raw, 0))
+    monkeypatch.setattr(live_connections, '_run_fixed', run)
+    with no_effects(monkeypatch):
+        cache.begin('synthetic0')
+        assert cache._local == {'192.0.2.3', '2001:db8::3'}
+        assert cache._interface == 'synthetic0' and cache._flows == cache._timeline == {}
+        assert cache._summary_counts == {} and cache._flow_source is None
+        assert cache._packets == cache._bytes == cache._evicted == 0
+        run.assert_called_once_with(['/usr/sbin/ip', '-j', 'address', 'show', 'dev', 'synthetic0'], 65536, 3)
+    for failure in (OSError, ValueError, TypeError):
+        with subtests.test(ordinary_failure=failure), monkeypatch.context() as patch:
+            patch.setattr(live_connections, 'interface_addresses', Mock(side_effect=failure('synthetic')))
+            with no_effects(patch):
+                cache.begin('synthetic0')
+                assert cache._local == set()
+    with no_effects(monkeypatch):
+        assert_denied(boundary.select_stage0)
+        cache.observe(PacketEvent(datetime(2026, 1, 1, tzinfo=timezone.utc),
+                                  '192.0.2.1', '198.51.100.2', 'TCP'))
+        assert cache.snapshot({'state': 'stopped'}, {})['totals']['packets'] == 1
+        fresh = live_connections.LiveConnections(cache.geography)
+        assert fresh.snapshot({'state': 'stopped'}, {})['connections'] == []
+
+
+def _schedule_adapters(patch, poison=None):
+    """Inert scheduling adapters; the shared guard's real attributes stay installed."""
+    calls = []
+    def record(name):
+        calls.append(name)
+        if poison == name:
+            patch.setattr(boundary, '_stage0_selected', None)
+        return SimpleNamespace(returncode=0, stderr='')
+    class FakePath(PurePosixPath):
+        def exists(self): return self.name == 'megalodon-watch.timer'
+        def is_dir(self): return True
+        def expanduser(self): return self
+        def glob(self, _pattern):
+            return [self / 'megalodon-one.service', self / 'megalodon-two.timer']
+        def read_text(self, **_kwargs): return schedule.MARKER
+        def mkdir(self, **_kwargs): record('mkdir')
+        def write_text(self, *_args, **_kwargs): record('write:' + self.name)
+        def unlink(self): record('unlink:' + self.name)
+    jobs = [schedule.Job('probe', 'probe', ('probe', 'check'), '*:*',
+                         manifest='/baseline/probe', baseline=('probe', 'baseline')),
+            schedule.Job('persistence', 'persistence', ('persistence', 'check'), '*:*',
+                         manifest='/baseline/persistence', baseline=('persistence', 'baseline')),
+            schedule.Job('watch', 'watch', ('watch', 'watch'))]
+    patch.setattr(schedule, 'Path', FakePath)
+    patch.setattr(schedule, '_system_mode', lambda _system: False)
+    patch.setattr(schedule, '_selected', lambda *_args: jobs)
+    patch.setattr(schedule, 'alerts_missing', lambda _jobs: None)
+    patch.setattr(schedule, 'subprocess', SimpleNamespace(
+        run=lambda argv, **_kwargs: record('baseline:' + argv[1])))
+    patch.setattr(schedule, 'os', SimpleNamespace(
+        chmod=lambda path, _mode: record('chmod:' + path.name),
+        replace=lambda _source, target: record('replace:' + target.name)))
+    def runner(_system, *args): return record('runner:' + args[0])
+    def install():
+        return schedule.install(system=False, directory='/synthetic', launcher=['m'],
+                                runner=runner, take_baselines=True)
+    def remove(): return schedule.remove(system=False, directory='/synthetic', runner=runner)
+    return calls, install, remove
+
+
+def test_schedule_entries_refuse_before_preflight(monkeypatch, subtests):
+    preflight = Mock(side_effect=AssertionError('schedule preflight reached'))
+    run = Mock(side_effect=AssertionError('service command reached'))
+    monkeypatch.setattr(schedule, '_system_mode', preflight)
+    monkeypatch.setattr(schedule, 'subprocess', SimpleNamespace(run=run))
+    entries = (schedule.plan, schedule.install, schedule.remove,
+               lambda: schedule._systemctl(None, 'daemon-reload'))
+    for mode in ('selected', 'unavailable', 'missing'):
+        for index, call in enumerate(entries):
+            with subtests.test(mode=mode, entry=index), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch): assert_denied(call)
+    preflight.assert_not_called()
+    run.assert_not_called()
+
+
+def test_schedule_admission_survives_preflight_failure(monkeypatch, subtests):
+    for call in (schedule.plan, schedule.install, schedule.remove):
+        with subtests.test(entry=call.__name__), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            patch.setattr(schedule, '_system_mode', Mock(side_effect=RuntimeError('synthetic preflight')))
+            with no_effects(patch):
+                with pytest.raises(RuntimeError, match='synthetic preflight'): call()
+                assert_denied(boundary.select_stage0)
+                assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_schedule_install_rechecks_between_effects(monkeypatch, subtests):
+    expected = ['baseline:probe', 'mkdir',
+                'write:.megalodon-probe.service.tmp', 'chmod:.megalodon-probe.service.tmp',
+                'replace:megalodon-probe.service',
+                'write:.megalodon-probe.timer.tmp', 'chmod:.megalodon-probe.timer.tmp',
+                'replace:megalodon-probe.timer',
+                'write:.megalodon-persistence.service.tmp', 'chmod:.megalodon-persistence.service.tmp',
+                'replace:megalodon-persistence.service',
+                'write:.megalodon-persistence.timer.tmp', 'chmod:.megalodon-persistence.timer.tmp',
+                'replace:megalodon-persistence.timer',
+                'write:.megalodon-watch.service.tmp', 'chmod:.megalodon-watch.service.tmp',
+                'replace:megalodon-watch.service',
+                'runner:disable', 'unlink:megalodon-watch.timer', 'runner:daemon-reload',
+                'runner:enable', 'baseline:persistence', 'runner:start', 'runner:restart']
+    for index, phase in enumerate(expected):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            calls, install, _remove = _schedule_adapters(patch, poison=phase)
+            with no_effects(patch): assert_denied(install)
+            assert calls == expected[:index + 1]
+
+
+def test_schedule_remove_rechecks_between_effects(monkeypatch, subtests):
+    expected = ['runner:disable', 'unlink:megalodon-one.service',
+                'unlink:megalodon-two.timer', 'runner:daemon-reload']
+    for index, phase in enumerate(expected):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            calls, _install, remove = _schedule_adapters(patch, poison=phase)
+            with no_effects(patch): assert_denied(remove)
+            assert calls == expected[:index + 1]
+
+
+def test_schedule_denial_before_first_effect_preserves_adapters(monkeypatch, subtests):
+    for entry in ('install', 'remove'):
+        with subtests.test(entry=entry), monkeypatch.context() as patch:
+            calls, install, remove = _schedule_adapters(patch)
+            def preflight(_system):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return False
+            patch.setattr(schedule, '_system_mode', preflight)
+            with no_effects(patch): assert_denied(install if entry == 'install' else remove)
+            assert calls == []
+
+
+def test_schedule_plan_and_systemctl_preserve_late_denial(monkeypatch, subtests):
+    for entry in ('plan', 'systemctl'):
+        with subtests.test(entry=entry), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            _calls, _install, _remove = _schedule_adapters(patch)
+            patch.setattr(schedule, 'JOBS', ())
+            patch.setattr(schedule, '_selected', lambda *_args: [])
+            def poison(*_args, **_kwargs):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return SimpleNamespace(returncode=0, stderr='')
+            patch.setattr(schedule, 'has_systemd', poison)
+            patch.setattr(schedule, 'subprocess', SimpleNamespace(run=poison))
+            call = (lambda: schedule.plan(system=False, directory='/synthetic', launcher=['m'])
+                    if entry == 'plan' else schedule._systemctl(False, 'daemon-reload'))
+            with no_effects(patch): assert_denied(call)
+
+
+def test_schedule_ordinary_controls_and_pure_templates(monkeypatch):
+    calls, install, remove = _schedule_adapters(monkeypatch)
+    with no_effects(monkeypatch):
+        installed = install()
+        removed = remove()
+        assert installed['ok'] and removed['ok']
+        assert installed['baselines_taken'] == ['probe', 'persistence']
+        assert installed['retired'] == ['/synthetic/megalodon-watch.timer']
+        assert len(installed['written']) == 5 and len(removed['removed']) == 2
+        assert calls.count('runner:disable') == 2 and calls.count('runner:daemon-reload') == 2
+        assert_denied(boundary.select_stage0)
+        job = schedule.Job('probe', 'probe', ('probe', 'check'), '*:*')
+        templates = schedule.units(job, ['m'], False)
+        assert 'ExecStart=m probe check' in templates['megalodon-probe.service']
+        assert 'OnCalendar=*:*' in templates['megalodon-probe.timer']
+
+
+def test_geography_construction_refuses_before_preflight(monkeypatch, subtests):
+    path = Mock(side_effect=AssertionError('geography path inspected'))
+    lock = Mock(side_effect=AssertionError('geography lock constructed'))
+    event = Mock(side_effect=AssertionError('geography event constructed'))
+    monkeypatch.setattr(live_geography, 'Path', path)
+    monkeypatch.setattr(live_geography, 'Lock', lock)
+    monkeypatch.setattr(live_geography, 'Event', event)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch): assert_denied(lambda: live_geography.Geography(None))
+    path.assert_not_called()
+    lock.assert_not_called()
+    event.assert_not_called()
+
+
+def test_geography_entries_refuse_before_retained_state(monkeypatch, subtests):
+    geo = object.__new__(live_geography.Geography)
+    entries = (('refresh', geo.refresh), ('download', lambda: geo._download(None)),
+               ('load', lambda: geo._load(None)))
+    for mode in ('selected', 'unavailable', 'missing'):
+        for name, action in entries:
+            with subtests.test(mode=mode, entry=name), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch): assert_denied(action)
+
+
+def test_geography_admission_survives_constructor_failure(monkeypatch):
+    lock = Mock(side_effect=RuntimeError('synthetic geography setup failure'))
+    monkeypatch.setattr(live_geography, 'Lock', lock)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match='synthetic geography setup failure'):
+            live_geography.Geography('/synthetic-home')
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+    lock.assert_called_once()
+
+
+def _retained_geography(monkeypatch):
+    with monkeypatch.context() as setup:
+        setup.setattr(Path, 'exists', lambda _path: False)
+        geo = live_geography.Geography('/synthetic-home')
+    geo._source_month = datetime.now(timezone.utc).strftime('%Y-%m')
+    geo._state.update(status='ready', anchor={'latitude':1, 'longitude':2})
+    geo._reader = SimpleNamespace(close=Mock(), detail=Mock(return_value={'latitude':1, 'longitude':2}))
+    return geo
+
+
+def test_geography_refresh_rechecks_between_phases(monkeypatch, subtests):
+    phases = ('download', 'download_error', 'constructor', 'request', 'response', 'read', 'lookup', 'clock', 'error')
+    for phase in phases:
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            geo = _retained_geography(patch)
+            calls, denied_state, cleanup = [], [], []
+            def visit(name):
+                calls.append(name)
+                if name == phase or (name == 'read' and phase == 'error'):
+                    assert_denied(boundary.select_stage0)
+                    denied_state.append(deepcopy(geo._state))
+                    if phase in ('error', 'download_error'): raise RuntimeError('synthetic refresh error')
+            def download(_month): visit(phase)
+            def read(size):
+                assert size == 513
+                visit('read')
+                return b'{"ip":"8.8.8.8"}'
+            class Connection:
+                def __init__(self, *_args, **_kwargs): visit('constructor')
+                def request(self, *_args, **_kwargs): visit('request')
+                def getresponse(self):
+                    visit('response')
+                    return SimpleNamespace(status=200, read=read)
+                def close(self): cleanup.append('connection')
+            patch.setattr(live_geography, 'HTTPSConnection', Connection)
+            patch.setattr(live_geography, 'now', lambda: (visit('clock'), '2026-12-04T00:00:00Z')[1])
+            patch.setattr(geo, 'lookup', lambda _address: (visit('lookup'), {'latitude':3, 'longitude':4})[1])
+            if phase in ('download', 'download_error'):
+                geo._source_month = None
+                patch.setattr(geo, '_download', download)
+            boundary.require_effects_allowed()
+            with no_effects(patch): geo.refresh()
+            expected = [phase] if phase in ('download', 'download_error') else ['constructor', 'request', 'response', 'read', 'lookup', 'clock']
+            stop = 'read' if phase == 'error' else phase
+            assert calls == expected[:expected.index(stop)+1]
+            assert denied_state and geo._state == denied_state[0], 'denial cannot publish a new anchor or ordinary failure'
+            assert cleanup == ([] if phase in ('download', 'download_error') else ['connection'])
+            assert geo._refresh_lock.acquire(blocking=False), 'denial releases the admitted refresh lock'
+            geo._refresh_lock.release()
+
+
+def test_geography_download_rechecks_between_phases(monkeypatch, subtests):
+    phases = ('directory', 'constructor', 'request', 'response', 'header', 'temporary', 'archive',
+              'read', 'write', 'flush', 'fsync', 'open', 'metadata', 'replace', 'clock', 'receipt')
+    plan = ['directory', 'constructor', 'request', 'response', 'header', 'temporary', 'archive',
+            'read', 'write', 'read', 'flush', 'fsync', 'open', 'metadata', 'replace', 'clock', 'receipt', 'load']
+    stamp = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    for phase in phases:
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            geo = _retained_geography(patch)
+            calls, cleanup = [], []
+            def visit(name):
+                calls.append(name)
+                if name == phase: assert_denied(boundary.select_stage0)
+            class Connection:
+                def __init__(self, *_args, **_kwargs): visit('constructor')
+                def request(self, *_args, **_kwargs): visit('request')
+                def getresponse(self):
+                    visit('response')
+                    return SimpleNamespace(status=200, getheader=lambda *_args: (visit('header'), '10')[1])
+                def close(self): cleanup.append('connection')
+            class Output:
+                def __enter__(self): return self
+                def __exit__(self, *_args): cleanup.append('output')
+                def write(self, chunk):
+                    assert chunk == b'synthetic database'
+                    visit('write')
+                def flush(self): visit('flush')
+                def fileno(self): return 97
+            class Archive:
+                def __init__(self, **_kwargs):
+                    visit('archive')
+                    self.chunks = iter((b'synthetic database', b''))
+                def __enter__(self): return self
+                def __exit__(self, *_args): cleanup.append('archive')
+                def read(self, size):
+                    assert size == 65536
+                    visit('read')
+                    return next(self.chunks)
+            reader = SimpleNamespace(
+                metadata=lambda: (visit('metadata'), SimpleNamespace(database_type='DBIP-City-Lite', build_epoch=stamp.timestamp()))[1],
+                close=lambda: cleanup.append('reader'))
+            # Inert module adapters leave all real Python guard attributes installed.
+            patch.setattr(live_geography, '_owned_directory', lambda *_args, **_kwargs: visit('directory'))
+            patch.setattr(live_geography, 'HTTPSConnection', Connection)
+            patch.setattr(live_geography, 'tempfile', SimpleNamespace(mkstemp=lambda **_kwargs: (visit('temporary'), (97, '/synthetic-temporary'))[1]))
+            patch.setattr(live_geography, 'gzip', SimpleNamespace(GzipFile=Archive))
+            patch.setattr(live_geography, 'os', SimpleNamespace(
+                fdopen=lambda *_args: Output(), fsync=lambda _fd: visit('fsync'),
+                replace=lambda *_args: visit('replace')))
+            patch.setattr(live_geography, 'time', SimpleNamespace(monotonic=lambda: 0))
+            patch.setattr(live_geography, 'Path', lambda _path: SimpleNamespace(unlink=lambda **_kwargs: cleanup.append('temporary')))
+            patch.setattr(live_geography.OfflineLocations, 'open', lambda _path: (visit('open'), reader)[1])
+            patch.setattr(live_geography, 'now', lambda: (visit('clock'), '2026-12-04T00:00:00Z')[1])
+            patch.setattr(live_geography, '_atomic_write', lambda *_args: visit('receipt'))
+            patch.setattr(geo, '_load', lambda _receipt: visit('load'))
+            before = deepcopy(geo._state)
+            boundary.require_effects_allowed()
+            with no_effects(patch): assert_denied(lambda: geo._download(stamp.strftime('%Y-%m')))
+            stop = plan.index(phase)
+            assert calls == plan[:stop+1]
+            assert geo._state == before and geo._reader is not reader
+            assert cleanup.count('connection') == (phase != 'directory')
+            assert cleanup.count('output') == (stop >= plan.index('temporary'))
+            assert cleanup.count('reader') == (stop >= plan.index('open'))
+            assert cleanup.count('temporary') == (plan.index('temporary') <= stop < plan.index('replace'))
+
+
+def test_geography_load_rechecks_before_retained_publication(monkeypatch, subtests):
+    for phase in ('open', 'metadata'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            geo = _retained_geography(patch)
+            old = geo._reader
+            before = deepcopy(geo._state)
+            calls = []
+            def visit(name):
+                calls.append(name)
+                if name == phase: assert_denied(boundary.select_stage0)
+            candidate = SimpleNamespace(close=Mock(), metadata=lambda: (visit('metadata'), SimpleNamespace(
+                database_type='DBIP-City-Lite', build_epoch=0))[1])
+            patch.setattr(live_geography.OfflineLocations, 'open', lambda _path: (visit('open'), candidate)[1])
+            boundary.require_effects_allowed()
+            with no_effects(patch):
+                assert_denied(lambda: geo._load({'source':'DB-IP City Lite', 'downloaded_at':'2026-12-04T00:00:00+00:00'}))
+            assert calls == (['open'] if phase == 'open' else ['open', 'metadata'])
+            candidate.close.assert_called_once()
+            old.close.assert_not_called()
+            assert geo._reader is old and geo._state == before
+
+
+def test_geography_constructor_preserves_denial_from_saved_load(monkeypatch):
+    monkeypatch.setattr(Path, 'exists', lambda _path: True)
+    def receipt(*_args, **_kwargs):
+        assert_denied(boundary.select_stage0)
+        return b'{"source":"DB-IP City Lite","downloaded_at":"2026-12-04T00:00:00+00:00"}'
+    monkeypatch.setattr(live_geography, '_regular_owned_file', receipt)
+    opened = Mock(side_effect=AssertionError('denied reader opened'))
+    monkeypatch.setattr(live_geography.OfflineLocations, 'open', opened)
+    boundary.require_effects_allowed()
+    with no_effects(monkeypatch): assert_denied(lambda: live_geography.Geography('/synthetic-home'))
+    opened.assert_not_called()
+
+
+def test_geography_cached_lookup_and_cleanup_remain_available(monkeypatch):
+    geo = _retained_geography(monkeypatch)
+    reader = geo._reader
+    before = geo.snapshot()
+    with no_effects(monkeypatch):
+        assert_denied(boundary.select_stage0)
+        assert geo.snapshot() == before
+        assert geo.lookup('8.8.8.8') == geo.lookup('8.8.8.8') == {'latitude':1, 'longitude':2}
+        reader.detail.assert_called_once_with('8.8.8.8')
+        assert geo.lookup('192.168.1.1') is None
+        geo.close()
+        geo.close()
+        assert geo.lookup('8.8.8.8') is None
+        reader.close.assert_called_once()
+
+
+def test_background_monitor_construction_refuses_before_synchronization(monkeypatch, subtests):
+    lock = Mock(side_effect=AssertionError('monitor lock constructed'))
+    event = Mock(side_effect=AssertionError('monitor event constructed'))
+    monkeypatch.setattr(background_monitor, 'Lock', lock)
+    monkeypatch.setattr(background_monitor, 'Event', event)
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            with no_effects(patch):
+                assert_denied(lambda: background_monitor.BackgroundMonitor(None, None))
+    lock.assert_not_called()
+    event.assert_not_called()
+
+
+def test_background_monitor_entries_refuse_before_retained_state(monkeypatch, subtests):
+    monitor = object.__new__(background_monitor.BackgroundMonitor)
+    for mode in ('selected', 'unavailable', 'missing'):
+        for name, action in (('start', lambda: monitor.start(None)), ('geography', monitor.refresh_geography)):
+            with subtests.test(mode=mode, entry=name), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch): assert_denied(action)
+
+
+def test_background_monitor_admission_survives_constructor_failure(monkeypatch):
+    lock = Mock(side_effect=RuntimeError('synthetic monitor setup failure'))
+    monkeypatch.setattr(background_monitor, 'Lock', lock)
+    with no_effects(monkeypatch):
+        with pytest.raises(RuntimeError, match='synthetic monitor setup failure'):
+            background_monitor.BackgroundMonitor(None, None)
+        assert_denied(boundary.select_stage0)
+        assert boundary.status()['mode'] == 'unavailable'
+    lock.assert_called_once()
+
+
+def test_background_monitor_queued_workers_refuse_before_callbacks(monkeypatch, subtests):
+    for mode in ('selected', 'unavailable', 'missing'):
+        for kind in ('capture', 'geography'):
+            with subtests.test(mode=mode, worker=kind), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', False)
+                capture = SimpleNamespace(snapshot=Mock(return_value={'state':'idle'}), start=Mock())
+                geography = SimpleNamespace(refresh=Mock())
+                monitor = background_monitor.BackgroundMonitor(capture, geography, Mock(return_value=False))
+                monitor._stop = SimpleNamespace(clear=Mock(), is_set=Mock(side_effect=[False, True]), wait=Mock(return_value=False))
+                factory = Mock(return_value=SimpleNamespace(start=Mock()))
+                patch.setattr(background_monitor, 'Thread', factory)
+                if kind == 'capture': monitor.start('synthetic-interface')
+                else: monitor.refresh_geography()
+                queued = factory.call_args.kwargs
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    queued['target'](*queued.get('args', ()))
+                monitor._stop.is_set.assert_not_called()
+                monitor.geography_enabled.assert_not_called()
+                capture.snapshot.assert_not_called()
+                capture.start.assert_not_called()
+                geography.refresh.assert_not_called()
+                assert monitor._state['session_count'] == 0
+
+
+def test_background_monitor_rechecks_between_capture_phases(monkeypatch, subtests):
+    phases = ('policy', 'geography', 'snapshot', 'warmup', 'capture', 'busy', 'error')
+    for phase in phases:
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            patch.setattr(boundary, '_effects_entered', False)
+            calls = []
+            def visit(name):
+                calls.append(name)
+                if phase == name or (name == 'capture' and phase in ('busy', 'error')):
+                    assert_denied(boundary.select_stage0)
+            def policy():
+                visit('policy')
+                return phase in ('policy', 'geography')
+            def snapshot():
+                visit('snapshot')
+                return {'state':'idle'}
+            def wait(delay):
+                visit('warmup' if delay == 1 else 'later-wait')
+                return False
+            def start(_interface):
+                visit('capture')
+                if phase == 'busy': raise support_config.ConfigBusy('synthetic busy')
+                if phase == 'error': raise ValueError('synthetic capture error')
+            capture = SimpleNamespace(snapshot=snapshot, start=start)
+            monitor = background_monitor.BackgroundMonitor(capture, None, policy)
+            monitor.refresh_geography = lambda: visit('geography')
+            monitor._stop = SimpleNamespace(is_set=Mock(side_effect=[False, True]), wait=wait)
+            before = dict(monitor._state)
+            boundary.require_effects_allowed()
+            with no_effects(patch): monitor._run('synthetic-interface')
+            expected = ['policy', 'geography'] if phase == 'geography' else ['policy', 'snapshot', 'warmup', 'capture']
+            stop = 'capture' if phase in ('busy', 'error') else phase
+            assert calls == expected[:expected.index(stop)+1]
+            assert monitor._state == before, 'denied continuation cannot publish a session or ordinary failure'
+            assert boundary.status()['mode'] == 'unavailable'
+
+
+def test_background_monitor_rechecks_before_starting_constructed_workers(monkeypatch, subtests):
+    for kind in ('capture', 'geography'):
+        with subtests.test(worker=kind), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            monitor = background_monitor.BackgroundMonitor(None, None)
+            worker = SimpleNamespace(start=Mock())
+            def factory(**_kwargs):
+                assert_denied(boundary.select_stage0)
+                return worker
+            patch.setattr(background_monitor, 'Thread', factory)
+            boundary.require_effects_allowed()
+            with no_effects(patch):
+                assert_denied(lambda: monitor.start(None) if kind == 'capture' else monitor.refresh_geography())
+            worker.start.assert_not_called()
+            assert monitor._thread is monitor._geo_thread is None, 'unstarted workers do not become shutdown join targets'
+
+
+def test_background_monitor_ordinary_cycle_and_admitted_cleanup_remain_available(monkeypatch):
+    capture = SimpleNamespace(snapshot=Mock(return_value={'state':'idle'}), start=Mock(), stop=Mock())
+    geography = SimpleNamespace(refresh=Mock())
+    monitor = background_monitor.BackgroundMonitor(capture, geography)
+    monitor._stop = SimpleNamespace(clear=Mock(), set=Mock(), is_set=Mock(side_effect=[False, True]), wait=Mock(return_value=False))
+    queued = []
+    def factory(**kwargs):
+        worker = SimpleNamespace(start=Mock(), join=Mock(), is_alive=Mock(return_value=False), **kwargs)
+        queued.append(worker)
+        return worker
+    monkeypatch.setattr(background_monitor, 'Thread', factory)
+    with no_effects(monkeypatch):
+        monitor.start('synthetic-interface')
+        monitor.refresh_geography()
+        for worker in queued:
+            worker.start.assert_called_once()
+            worker.target(*getattr(worker, 'args', ()))
+        assert monitor.snapshot()['session_count'] == 1
+        capture.start.assert_called_once_with('synthetic-interface')
+        geography.refresh.assert_called_once()
+        assert_denied(boundary.select_stage0)
+        assert monitor.snapshot()['session_count'] == 1
+        monitor.stop()
+        capture.stop.assert_called_once()
+        queued[0].join.assert_called_once_with(5)
+        assert monitor.snapshot()['state'] == 'stopped' and monitor.snapshot()['enabled'] is False
 
 
 def test_direct_support_construction_refuses_before_locks_or_tokens(monkeypatch, subtests):
@@ -1250,7 +2081,7 @@ def test_support_action_matrix_measures_denials_and_guarded_calls(monkeypatch, r
     assert list(adversarial) == list(ci_receipt.SUPPORT_ADVERSARIAL_INPUTS)
     # An invalid descriptor makes the positive sentinel control inert even if a guard is absent.
     with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
-        with no_effects(monkeypatch) as control:
+        with no_effects(monkeypatch, control=True) as control:
             os.write(-1, b"")
     assert control == ["write"]
     manager = object.__new__(support_config.SupportConfiguration)
@@ -1417,7 +2248,7 @@ def test_pure_packet_and_flow_normalizers_remain_available(monkeypatch, record_p
     boundary.select_stage0()
     # An invalid descriptor keeps this control inert even if the guard is absent.
     with pytest.raises(AssertionError, match=r"^forbidden effect: write$"):
-        with no_effects(monkeypatch) as control:
+        with no_effects(monkeypatch, control=True) as control:
             os.write(-1, b"")
     assert control == ["write"]
 
@@ -1448,3 +2279,177 @@ def test_default_cli_keeps_ordinary_dispatch(monkeypatch):
         cli.main(["capabilities"])
     assert result.value.code == 0 and called == ["capabilities"]
     assert boundary.status()["mode"] == "installed_runtime"
+
+
+def _boundary_companion(**updates):
+    config = companion_automation.CompanionConfig(300, None, (), False, None, None, None, None, False)
+    return companion_automation.CompanionAutomation(replace(config, **updates), AISettings())
+
+
+def test_companion_entries_refuse_before_retained_state(monkeypatch, subtests):
+    worker = object.__new__(companion_automation.CompanionAutomation)
+    entries = {'tick': worker.tick, 'watch': worker._watch, 'due': worker._collect_due,
+               'collect': lambda: worker._collect({'osquery'}),
+               'publish': lambda: worker._publish('osquery', {}, 'synthetic'),
+               'explain': lambda: worker._explain('osquery', {})}
+    for mode in ('selected', 'unavailable', 'missing'):
+        for entry, action in entries.items():
+            with subtests.test(mode=mode, entry=entry), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                with no_effects(patch):
+                    assert_denied(action)
+
+
+def test_companion_publish_rechecks_before_cache_and_advice(monkeypatch):
+    worker = _boundary_companion(qwen_advisory=True)
+    before = worker.snapshot()
+    def append(*_args, **_kwargs):
+        monkeypatch.setattr(boundary, '_stage0_selected', None)
+    saved = Mock(side_effect=append)
+    worker.evidence = SimpleNamespace(enabled=True, append_records=saved)
+    with no_effects(monkeypatch):
+        assert_denied(lambda: worker._publish('osquery', {'package_rows': 7}, 'synthetic'))
+    saved.assert_called_once()
+    assert worker.snapshot() == before
+    assert worker._advice_jobs == {} and not worker._advice_wake.is_set()
+
+
+def test_companion_watch_rechecks_before_parse_or_publish(monkeypatch, subtests):
+    report = SimpleNamespace(stat=lambda: SimpleNamespace(st_ino=1, st_mtime_ns=2, st_size=23))
+    for phase in ('read', 'read_error', 'parse', 'publish'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion(watch_osquery_json=report)
+            before = worker.snapshot()
+            def result(at, value):
+                def call(*_args, **_kwargs):
+                    if phase == at or (phase == 'read_error' and at == 'read'):
+                        patch.setattr(boundary, '_stage0_selected', None)
+                    if phase == 'read_error' and at == 'read':
+                        raise OSError('synthetic unavailable input')
+                    return value
+                return call
+            read = Mock(side_effect=result('read', b'[]'))
+            parse = Mock(side_effect=result('parse', {'package_rows': 7}))
+            publish = Mock(side_effect=result('publish', None))
+            patch.setattr(companion_automation, '_read_bounded', read)
+            patch.setattr(companion_automation, 'osquery_summary', parse)
+            patch.setattr(worker, '_publish', publish)
+            with no_effects(patch):
+                assert_denied(worker._watch)
+            read.assert_called_once()
+            assert parse.call_count == int(phase in ('parse', 'publish'))
+            assert publish.call_count == int(phase == 'publish')
+            assert worker.snapshot() == before and worker._seen == {}
+
+    with subtests.test(phase='clamav_exit'), monkeypatch.context() as patch:
+        patch.setattr(boundary, '_stage0_selected', False)
+        worker = _boundary_companion(watch_clamscan_text=report, watch_clamscan_exit=report)
+        reads = []
+        def read(*_args):
+            reads.append(True)
+            if len(reads) == 2:
+                patch.setattr(boundary, '_stage0_selected', None)
+            return b'0'
+        parse = Mock(return_value={})
+        patch.setattr(companion_automation, '_read_bounded', read)
+        patch.setattr(companion_automation, 'clamav_summary', parse)
+        with no_effects(patch):
+            assert_denied(worker._watch)
+        assert len(reads) == 2
+        parse.assert_not_called()
+        assert worker._results == {} and worker._seen == {}
+
+
+def test_companion_collection_rechecks_between_job_phases(monkeypatch, subtests):
+    for phase in ('run', 'run_error', 'parse', 'publish'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion(osquery_enabled=True, nmap_target='127.0.0.1/32')
+            before_nmap = worker._status['nmap']
+            def result(at, value):
+                def call(*_args, **_kwargs):
+                    if phase == at or (phase == 'run_error' and at == 'run'):
+                        patch.setattr(boundary, '_stage0_selected', None)
+                    if phase == 'run_error' and at == 'run':
+                        raise ValueError('synthetic collector failure')
+                    return value
+                return call
+            run = Mock(side_effect=result('run', (b'[]', 0)))
+            parse = Mock(side_effect=result('parse', {'package_rows': 7}))
+            publish = Mock(side_effect=result('publish', None))
+            fail = Mock()
+            patch.setattr(companion_automation, '_run_fixed', run)
+            patch.setattr(companion_automation, 'osquery_summary', parse)
+            patch.setattr(worker, '_publish', publish)
+            patch.setattr(worker, '_fail', fail)
+            with no_effects(patch):
+                assert_denied(lambda: worker._collect({'osquery', 'nmap'}))
+            run.assert_called_once()
+            assert parse.call_count == int(phase in ('parse', 'publish'))
+            assert publish.call_count == int(phase == 'publish')
+            fail.assert_not_called()
+            assert worker._status['nmap'] == before_nmap
+
+
+def test_companion_advice_rechecks_before_history_or_cache(monkeypatch, subtests):
+    for phase in ('generate', 'generate_error', 'history', 'history_error'):
+        with subtests.test(phase=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion(qwen_advisory=True)
+            def generate(*_args, **_kwargs):
+                if phase.startswith('generate'):
+                    patch.setattr(boundary, '_stage0_selected', None)
+                if phase == 'generate_error':
+                    raise ai_provider.AIProviderError('PROVIDER_ERROR')
+                return 'Synthetic aggregate explanation.'
+            def append(*_args, **_kwargs):
+                patch.setattr(boundary, '_stage0_selected', None)
+                if phase == 'history_error':
+                    raise ValueError('synthetic history failure')
+            saved = Mock(side_effect=append)
+            worker.evidence = SimpleNamespace(enabled=True, append_records=saved)
+            patch.setattr(ai_provider, 'generate', Mock(side_effect=generate))
+            with no_effects(patch):
+                assert_denied(lambda: worker._explain('osquery', {'package_rows': 7}))
+            assert saved.call_count == int(phase.startswith('history'))
+            assert worker._advisory == {}
+
+
+def test_companion_workers_stop_before_state_and_after_wait(monkeypatch, subtests):
+    methods = ('_collection_loop', '_watch_loop', '_advice_loop')
+    for mode in ('selected', 'unavailable', 'missing'):
+        for method in methods:
+            with subtests.test(mode=mode, method=method), monkeypatch.context() as patch:
+                patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+                if mode == 'missing':
+                    patch.delattr(boundary, '_stage0_selected')
+                bare = object.__new__(companion_automation.CompanionAutomation)
+                with no_effects(patch):
+                    assert getattr(bare, method)() is None
+    for method in methods:
+        with subtests.test(after_wait=method), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _boundary_companion()
+            stop_checks = []
+            def is_set():
+                stop_checks.append(True)
+                return len(stop_checks) > 2  # Bound the unchanged implementation too.
+            def wait(*_args):
+                patch.setattr(boundary, '_stage0_selected', None)
+                return False
+            worker._stop = SimpleNamespace(is_set=is_set, wait=wait)
+            worker._wake = SimpleNamespace(clear=Mock(), wait=wait)
+            worker._advice_wake = SimpleNamespace(clear=Mock(), wait=wait)
+            worker._advice_jobs = {'osquery': {'package_rows': 7}}
+            worker._collect_due, worker._watch, worker._explain = Mock(), Mock(), Mock()
+            with no_effects(patch):
+                assert getattr(worker, method)() is None
+            assert len(stop_checks) == 1
+            assert worker._collect_due.call_count == int(method == '_collection_loop')
+            assert worker._watch.call_count == int(method == '_watch_loop')
+            worker._explain.assert_not_called()
+            assert worker._advice_jobs == {'osquery': {'package_rows': 7}}
+            worker._advice_wake.clear.assert_not_called()
