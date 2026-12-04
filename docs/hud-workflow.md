@@ -33,6 +33,14 @@ with segment-qualified paging and explicit gaps. The original read interfaces
 remain compatible. The globe uses its own recent observed connections; unknown
 locations remain unmapped. Opening a view does not itself start a sensor.
 
+Open **Traffic → Packet inspector** to review saved packet metadata in the HUD.
+Search by address, port, or record ID, then choose a protocol or a TCP shortcut.
+Select **Inspect** beside a row to see its endpoints, flags, reported bytes and
+ingestion status. Search and filters apply to the returned page in the selected
+time range. If a retained history page shows evidence references, use **Return
+to latest** for packet inspection. For protocol dissection or packet bytes, open
+the capture in the [Wireshark desktop workflow](support-configuration.md#review-a-capture-in-wireshark).
+
 **Findings** opens an observation feed and the selected source-bound evidence.
 Use **Refine view** for time, source and recorded severity; search narrows the
 returned page. **Previous** and **Next** reach other pages. Severity badges carry
