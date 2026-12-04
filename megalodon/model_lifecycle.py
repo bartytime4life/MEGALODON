@@ -16,6 +16,15 @@ def _key(settings):
             settings.compute_mode, settings.keep_warm, settings.max_context)
 
 
+def _admitted_call(callback, *args, **kwargs):
+    """A callback cannot authorize the next phase, even when it fails."""
+    execution_boundary.require_effects_allowed()
+    try:
+        return callback(*args, **kwargs)
+    finally:
+        execution_boundary.require_effects_allowed()
+
+
 class ModelLifecycle:
     def __init__(self, settings, *, prepare=None, inspect=None, loaded=None,
                  clock=monotonic, poll_seconds=15, on_change=None):
@@ -38,12 +47,13 @@ class ModelLifecycle:
                            updated_at=None)
 
     def _publish(self, state, message, error=None):
+        execution_boundary.require_effects_allowed()
         with self._lock:
             changed = (state, message, error) != (self._value['state'],self._value['message'],self._value['error_code'])
             self._value = dict(state=state, message=message, error_code=error,
                                updated_at=datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'))
         if changed and self.on_change is not None:
-            self.on_change()
+            _admitted_call(self.on_change)
 
     def snapshot(self):
         failure = local_model_runtime.binding_failure()
@@ -60,37 +70,43 @@ class ModelLifecycle:
 
     def start(self):
         execution_boundary.require_effects_allowed()
-        if local_model_runtime.binding_failure() is not None:
+        if _admitted_call(local_model_runtime.binding_failure) is not None:
             return
         with self._lock:
             if self._thread is not None:
                 return
-            self._thread = Thread(target=self._run, name='megalodon-model-ready', daemon=True)
-            self._thread.start()
+            thread = _admitted_call(Thread, target=self._run, name='megalodon-model-ready', daemon=True)
+            self._thread = thread
+            _admitted_call(thread.start)
 
     def request(self):
         execution_boundary.require_effects_allowed()
-        if local_model_runtime.binding_failure() is not None:
+        if _admitted_call(local_model_runtime.binding_failure) is not None:
             return
         # Cancellation is restricted to this worker, never an operator request.
-        ai_provider.cancel_current(owner='hud-model-ready')
+        _admitted_call(ai_provider.cancel_current, owner='hud-model-ready')
         if not self._stop.is_set():
-            settings=self.settings()
+            settings=_admitted_call(self.settings)
             self._publish('checking' if settings.keep_warm else 'paused',
                           'Checking selected model.' if settings.keep_warm else 'Loads on demand; automatic recovery is off.')
+        execution_boundary.require_effects_allowed()
         self._wake.set()
 
     def close(self):
         self._stop.set()
-        self.request()
-        if self._thread is not None:
-            self._thread.join(3)
+        try:
+            self.request()
+        finally:
+            # Cleanup of the admitted worker remains possible after refusal.
+            self._wake.set()
+            if self._thread is not None:
+                self._thread.join(3)
 
     def _step(self, *, force=False):
         execution_boundary.require_effects_allowed()
-        if local_model_runtime.binding_failure() is not None:
+        if _admitted_call(local_model_runtime.binding_failure) is not None:
             return
-        settings = self.settings()
+        settings = _admitted_call(self.settings)
         identity = _key(settings)
         if identity != self._identity or force:
             self._identity = identity
@@ -104,13 +120,13 @@ class ModelLifecycle:
         if not settings.keep_warm:
             self._publish('paused', 'Loads on demand; automatic recovery is off.')
             return
-        if self.clock() < self._next_attempt:
+        if _admitted_call(self.clock) < self._next_attempt:
             return
         try:
-            observation = self.inspect(settings)
+            observation = _admitted_call(self.inspect, settings)
             state = observation.get('state')
             if state == 'model_loading':
-                self._next_attempt = self.clock() + self.poll_seconds
+                self._next_attempt = _admitted_call(self.clock) + self.poll_seconds
                 self._publish('checking', 'Local AI is busy; readiness checking resumes shortly.')
                 return
             if state != 'model_available':
@@ -118,46 +134,57 @@ class ModelLifecycle:
                         'model_mismatch':'MODEL_MISMATCH', 'policy_rejection':'POLICY_REJECTION',
                         'model_not_local':'MODEL_NOT_LOCAL'}.get(state, 'PROVIDER_ERROR')
                 raise ai_provider.AIProviderError(code)
-            allocation = self.loaded(settings)
-            if allocation.get('loaded') is not True or self._renewed is None or self.clock() - self._renewed >= 120:
+            allocation = _admitted_call(self.loaded, settings)
+            if allocation.get('loaded') is not True or self._renewed is None or _admitted_call(self.clock) - self._renewed >= 120:
                 self._publish('loading', 'Loading selected model; traffic collection continues.')
-                self.prepare(settings)
-                if self._stop.is_set() or _key(self.settings()) != identity:
+                _admitted_call(self.prepare, settings)
+                if self._stop.is_set() or _key(_admitted_call(self.settings)) != identity:
                     return
                 # A successful empty-prompt response alone is not runtime proof.
-                if self.loaded(settings).get('loaded') is not True:
+                if _admitted_call(self.loaded, settings).get('loaded') is not True:
                     raise ai_provider.AIProviderError('PROVIDER_ERROR')
-                self._renewed = self.clock()
+                self._renewed = _admitted_call(self.clock)
             self._failures = 0
             self._next_attempt = 0
             self._publish('ready', 'Selected model is loaded. Automatically recovers its local connection.')
         except ai_provider.AIProviderError as exc:
-            if self._stop.is_set() or _key(self.settings()) != identity:
+            execution_boundary.require_effects_allowed()
+            if self._stop.is_set() or _key(_admitted_call(self.settings)) != identity:
                 return
             if exc.code in {'CONCURRENCY_LIMIT_REACHED', 'REQUEST_CANCELLED'}:
-                self._next_attempt = self.clock() + self.poll_seconds
+                self._next_attempt = _admitted_call(self.clock) + self.poll_seconds
                 self._publish('checking', 'Local AI is busy; readiness checking resumes shortly.')
                 return
-            self._failures += 1
-            delay = min(120, 5 * 2 ** min(self._failures - 1, 5))
-            self._next_attempt = self.clock() + delay
+            failures = self._failures + 1
+            delay = min(120, 5 * 2 ** min(failures - 1, 5))
+            next_attempt = _admitted_call(self.clock) + delay
+            self._failures = failures
+            self._next_attempt = next_attempt
             from .model_telemetry import ERROR_STATES, MESSAGES
             message = MESSAGES.get(ERROR_STATES.get(exc.code), 'Selected model could not be loaded.')
             self._publish('retrying', message + ' Retrying automatically.', exc.code)
 
     def _run(self):
         force = False
-        while not self._stop.is_set():
+        while True:
             try:
-                self._step(force=force)
+                execution_boundary.require_effects_allowed()
+                if self._stop.is_set():
+                    return
+                try:
+                    self._step(force=force)
+                except execution_boundary.Stage0Denied:
+                    raise
+                except Exception:
+                    # An ordinary local error must not end admitted recovery.
+                    self._next_attempt = _admitted_call(self.clock) + 120
+                    self._publish('error', 'Model readiness check failed; retrying automatically.', 'LOCAL_ERROR')
+                execution_boundary.require_effects_allowed()
+                delay = self.poll_seconds
+                if self._next_attempt > _admitted_call(self.clock):
+                    delay = min(delay, max(.1, self._next_attempt - _admitted_call(self.clock)))
+                force = self._wake.wait(delay)
+                execution_boundary.require_effects_allowed()
+                self._wake.clear()
             except execution_boundary.Stage0Denied:
                 return
-            except Exception:
-                # An unexpected local error must not terminate recovery forever.
-                self._next_attempt = self.clock() + 120
-                self._publish('error', 'Model readiness check failed; retrying automatically.', 'LOCAL_ERROR')
-            delay = self.poll_seconds
-            if self._next_attempt > self.clock():
-                delay = min(delay, max(.1, self._next_attempt - self.clock()))
-            force = self._wake.wait(delay)
-            self._wake.clear()

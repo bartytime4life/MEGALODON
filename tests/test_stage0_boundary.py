@@ -111,6 +111,132 @@ def test_model_worker_ordinary_failure_keeps_bounded_retry(monkeypatch, subtests
                 worker._publish.assert_not_called()
 
 
+def _retained_model_lifecycle(patch):
+    settings = replace(AISettings(), enabled=True, keep_warm=True, model='synthetic', model_digest='0' * 64)
+    patch.setattr(local_model_runtime, 'binding_failure', Mock(return_value=None))
+    worker = model_lifecycle.ModelLifecycle(Mock(return_value=settings),
+        inspect=Mock(return_value={'state': 'model_available'}),
+        loaded=Mock(return_value={'loaded': True}), prepare=Mock(),
+        clock=Mock(return_value=100), on_change=Mock())
+    worker._identity = model_lifecycle._key(settings)
+    worker._value = dict(state='retained', message='Retained state.', error_code=None, updated_at=None)
+    worker._wake = SimpleNamespace(set=Mock(), wait=Mock(return_value=False), clear=Mock())
+    return worker, settings
+
+
+def _lifecycle_state(worker):
+    return deepcopy((worker._identity, worker._next_attempt, worker._renewed,
+                     worker._failures, worker._value))
+
+
+def test_model_lifecycle_step_stops_at_lost_admission(monkeypatch, subtests):
+    phases = ('binding', 'settings', 'clock', 'inspect', 'loaded', 'loading',
+              'prepare', 'post_settings', 'post_loaded', 'ready', 'provider_error', 'busy_error')
+    for phase in phases:
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker, settings = _retained_model_lifecycle(patch)
+            calls, stopped = [], []
+            def callback(name, value=None, error=None):
+                def call(*_args, **_kwargs):
+                    assert not stopped, 'callback continued after admission was lost'
+                    calls.append(name)
+                    if name == phase:
+                        assert_denied(boundary.select_stage0)
+                        stopped.append(_lifecycle_state(worker))
+                    if error:
+                        raise ai_provider.AIProviderError(error)
+                    return value
+                return call
+            patch.setattr(local_model_runtime, 'binding_failure', callback('binding'))
+            settings_calls = iter((callback('settings', settings), callback('post_settings', settings)))
+            worker.settings = lambda: next(settings_calls)()
+            loaded_calls = iter((callback('loaded', {'loaded': True}), callback('post_loaded', {'loaded': True})))
+            worker.loaded = lambda _settings: next(loaded_calls)()
+            worker.clock = callback('clock', 100)
+            worker.inspect = callback('inspect', {'state': 'model_available'})
+            worker.prepare = callback('prepare')
+            worker.on_change = lambda: callback(worker._value['state'])()
+            if phase in ('provider_error', 'busy_error'):
+                code = 'PROVIDER_ERROR' if phase == 'provider_error' else 'CONCURRENCY_LIMIT_REACHED'
+                worker.inspect = callback(phase, error=code)
+            with no_effects(patch): assert_denied(worker._step)
+            assert stopped and _lifecycle_state(worker) == stopped[0]
+            assert calls[-1] == phase
+            worker._wake.set.assert_not_called()
+
+
+def test_model_lifecycle_request_and_start_recheck_admission(monkeypatch, subtests):
+    for entry, phase in (('request', 'binding'), ('request', 'cancel'), ('request', 'settings'),
+                         ('request', 'publish'), ('start', 'binding'), ('start', 'construct')):
+        with subtests.test(entry=entry, after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker, settings = _retained_model_lifecycle(patch)
+            stopped, calls = [], []
+            thread = SimpleNamespace(start=Mock())
+            def callback(name, value=None):
+                def call(*_args, **_kwargs):
+                    assert not stopped, 'callback continued after admission was lost'
+                    calls.append(name)
+                    if name == phase:
+                        assert_denied(boundary.select_stage0)
+                        stopped.append(_lifecycle_state(worker))
+                    return value
+                return call
+            patch.setattr(local_model_runtime, 'binding_failure', callback('binding'))
+            patch.setattr(ai_provider, 'cancel_current', callback('cancel'))
+            worker.settings = callback('settings', settings)
+            worker.on_change = callback('publish')
+            with no_effects(patch):
+                # An inert constructor avoids starting even the unchanged worker.
+                patch.setattr(model_lifecycle, 'Thread', callback('construct', thread))
+                assert_denied(getattr(worker, entry))
+            assert stopped and _lifecycle_state(worker) == stopped[0]
+            assert calls[-1] == phase and worker._thread is None
+            worker._wake.set.assert_not_called()
+            thread.start.assert_not_called()
+
+
+def test_model_lifecycle_publication_refuses_before_retained_state(monkeypatch, subtests):
+    for mode in ('selected', 'unavailable', 'missing'):
+        with subtests.test(mode=mode), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', True if mode == 'selected' else None)
+            if mode == 'missing': patch.delattr(boundary, '_stage0_selected')
+            worker = object.__new__(model_lifecycle.ModelLifecycle)
+            with no_effects(patch): assert_denied(lambda: worker._publish('ready', 'Ready.'))
+
+
+def test_model_worker_rechecks_after_step_clock_and_wait(monkeypatch, subtests):
+    for phase in ('step', 'clock', 'wait', 'error'):
+        with subtests.test(after=phase), monkeypatch.context() as patch:
+            patch.setattr(boundary, '_stage0_selected', False)
+            worker = _finite_model_worker()
+            def invalidate(value=None, error=False):
+                boundary.require_effects_allowed()
+                assert_denied(boundary.select_stage0)
+                if error: raise ValueError('ordinary failure after loss of admission')
+                return value
+            worker._step = Mock(side_effect=(lambda **_: invalidate(error=phase == 'error')) if phase in ('step', 'error') else None)
+            if phase == 'clock': worker.clock = lambda: invalidate(100)
+            if phase == 'wait': worker._wake.wait = Mock(side_effect=lambda _delay: invalidate(False))
+            with no_effects(patch): worker._run()
+            assert worker._next_attempt == 17
+            worker._publish.assert_not_called()
+            assert worker._wake.wait.call_count == int(phase == 'wait')
+            worker._wake.clear.assert_not_called()
+
+
+def test_model_lifecycle_close_finishes_cleanup_after_denial(monkeypatch):
+    worker, _settings = _retained_model_lifecycle(monkeypatch)
+    worker._stop = SimpleNamespace(set=Mock())
+    worker._thread = SimpleNamespace(join=Mock())
+    assert_denied(boundary.select_stage0)
+    with no_effects(monkeypatch): assert_denied(worker.close)
+    worker._stop.set.assert_called_once_with()
+    worker._wake.set.assert_called_once_with()
+    worker._thread.join.assert_called_once_with(3)
+
+
 def _retained_model_telemetry(patch, *, bound=True, enabled=True):
     settings = replace(AISettings(), enabled=enabled, model='synthetic', model_digest='0' * 64)
     patch.setattr(local_model_runtime, 'binding_failure', lambda: None if bound else 'OWNER_MODEL_BINDING_NOT_RECORDED')

@@ -23,6 +23,11 @@ AUTHORITY = {'contacts_provider', 'starts_provider', 'pulls_model', 'changes_hos
 REQUIRED_CASES = {
     ('tests.test_stage0_boundary', 'test_model_worker_denial_stops_without_retry_or_publication'),
     ('tests.test_stage0_boundary', 'test_model_worker_ordinary_failure_keeps_bounded_retry'),
+    ('tests.test_stage0_boundary', 'test_model_lifecycle_step_stops_at_lost_admission'),
+    ('tests.test_stage0_boundary', 'test_model_lifecycle_request_and_start_recheck_admission'),
+    ('tests.test_stage0_boundary', 'test_model_lifecycle_publication_refuses_before_retained_state'),
+    ('tests.test_stage0_boundary', 'test_model_worker_rechecks_after_step_clock_and_wait'),
+    ('tests.test_stage0_boundary', 'test_model_lifecycle_close_finishes_cleanup_after_denial'),
     ('tests.test_stage0_boundary', 'test_model_telemetry_refresh_preserves_nested_denial'),
     ('tests.test_stage0_boundary', 'test_model_telemetry_refresh_rechecks_between_callbacks'),
     ('tests.test_stage0_boundary', 'test_model_telemetry_explicit_refresh_rechecks_before_publication'),
