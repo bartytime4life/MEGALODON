@@ -8,6 +8,7 @@ import pytest
 
 from megalodon.control_room_assets import ROOM_JS
 from megalodon.dashboard_assets import INDEX_HTML
+from megalodon.dashboard_packet_inspector import PACKET_INSPECTOR_JS
 from megalodon.dashboard_traffic import TrafficDashboardStore, unavailable
 from megalodon.storage import Store
 from test_dashboard_traffic import add_run
@@ -26,6 +27,19 @@ def test_seven_workspaces_and_persistent_return():
     assert 'Blank charts contain no synthetic values.' in INDEX_HTML
     assert 'class="room-section-note"' in INDEX_HTML
     assert 'room-empty-link' not in INDEX_HTML
+
+
+def test_packet_inspector_filters_and_selects_only_returned_metadata():
+    from pathlib import Path
+
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node is unavailable')
+    source = Path(__file__).with_name('packet_inspector_browser.cjs')
+    fields = ROOM_JS.split('const roomEventFields = ', 1)[1].split(';', 1)[0]
+    result = subprocess.run([node, str(source)], input='const roomEventFields = '+fields+';\n'+PACKET_INSPECTOR_JS,
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
 
 
 def test_only_the_headline_status_field_renders_outside_the_collapsed_details():

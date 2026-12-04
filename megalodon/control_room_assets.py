@@ -6,6 +6,7 @@ from .dashboard_clamav import CLAMAV_HTML
 from .dashboard_osquery import OSQUERY_HTML
 from .dashboard_setup import SETUP_HTML
 from .dashboard_reports import REPORTS_HTML
+from .dashboard_packet_inspector import PACKET_INSPECTOR_HTML, PACKET_INSPECTOR_CSS, PACKET_INSPECTOR_JS
 from .dashboard_finding_evidence import FINDING_EVIDENCE_HTML, FINDING_EVIDENCE_CSS, FINDING_EVIDENCE_JS
 from .telemetry_catalog import coverage_html, COVERAGE_CSS
 from .status_glossary import STATUS_GLOSSARY_CSS, STATUS_GLOSSARY_HTML
@@ -67,7 +68,7 @@ HOME_HTML = """
   <h3 class="hud-section-title">Detection overview <span>Linked findings</span></h3>
   <div id="room-findings-visual" class="room-grid"></div>
   <!-- HUD_DATA_CONNECTIONS -->
-  <div class="room-actions"><a href="#setup-title">Data and tools</a><a href="#room-traffic-title">See traffic</a><a href="#room-findings-title">Review findings</a><a href="#action-plane-title">Open Actions</a><a href="#room-reports-title">Make a report</a></div>
+  <div class="room-actions"><a href="#setup-title">Data and tools</a><a href="#room-traffic-title">Inspect packets</a><a href="#room-findings-title">Review findings</a><a href="#action-plane-title">Open Actions</a><a href="#room-reports-title">Make a report</a></div>
   <details><summary>How do we know?</summary><p>Only validated, bounded metadata linked to a non-sample ingestion run appears in Traffic and Findings. Imported JSONL provenance is unverified. Open Evidence for separate saved reports and audit history.</p></details>
 </section>
 """
@@ -88,8 +89,7 @@ TRAFFIC_HTML = """
 <section class="workspace-view" id="workspace-traffic" role="tabpanel" aria-labelledby="workspace-tab-traffic" hidden>
   <h2 id="room-traffic-title" tabindex="-1">Traffic</h2><p>Saved metadata in the shared time range. No capture starts here.</p>
   <a class="hud-return" href="#room-home-title">Return to visual HUD →</a>
-  <h3>Activity detail</h3><p>Every qualified event in this page, with its recorded source and import status. Times are UTC; imported event order can differ from capture time.</p>
-  <div id="room-activity-table" class="room-table" tabindex="0" role="region" aria-label="Scrollable activity detail"></div>
+  """ + PACKET_INSPECTOR_HTML + """
 </section>
 <section class="workspace-view" id="workspace-findings" role="tabpanel" aria-labelledby="workspace-tab-findings" hidden>
   <h2 id="room-findings-title" tabindex="-1">Findings</h2><p>Fixed detector results linked to the qualified event set. A finding is a reason to review, not proof of malware.</p>
@@ -370,11 +370,10 @@ ROOM_CSS += r"""
 @media(max-width:700px) { .hud-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 """
 
-ROOM_CSS += COVERAGE_CSS + FINDING_EVIDENCE_CSS + CASE_CSS
+ROOM_CSS += COVERAGE_CSS + FINDING_EVIDENCE_CSS + CASE_CSS + PACKET_INSPECTOR_CSS
 
 ROOM_JS = r"""
 const roomState = {snapshot:null, failed:false, connected:null, busy:false, range:'recorded', custom:null, selection:null, history:null};
-let roomActivityEvents = null;
 const roomEventFields = [
   'id', 'observed_at', 'src_ip', 'dst_ip', 'protocol', 'src_port', 'dst_port',
   'tcp_flags', 'byte_count', 'run_id', 'source', 'run_status', 'termination_reason'
@@ -509,52 +508,9 @@ function roomDirectionUnknown(parent) {
   ['Inbound','Outbound','Internal'].forEach(label=>{const node=textNode('div','','room-direction-node');node.append(textNode('strong',label),textNode('span','—'));graphic.append(node);});
   parent.append(graphic,textNode('p','Unavailable — no qualified local-subnet or sensor-vantage contract. Private addresses alone do not establish direction.','room-empty'));
 }
-function renderRoomActivity(events) {
-  const previous = roomActivityEvents;
-  const unchanged = previous?.length === events.length && events.every((event, index) => {
-    const prior = previous[index];
-    return roomEventFields.every(field => field === 'tcp_flags'
-      ? event.tcp_flags.length === prior.tcp_flags.length && event.tcp_flags.every((flag, i) => flag === prior.tcp_flags[i])
-      : event[field] === prior[field]);
-  });
-  if (unchanged) {
-    roomActivityEvents = events;
-    return;
-  }
-
-  const activity = textNode('table');
-  activity.append(textNode('caption', `${events.length} qualified events in this page`));
-  const head = textNode('thead');
-  const labels = textNode('tr');
-  for (const label of ['Observed (UTC)', 'Source → destination', 'Protocol / flags', 'Reported bytes', 'Source / run / state', 'Event ID']) {
-    const cell = textNode('th', label);
-    cell.scope = 'col';
-    labels.append(cell);
-  }
-  head.append(labels);
-  activity.append(head);
-  const body = textNode('tbody');
-  const ordered = [...events].sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at) || Number(b.id) - Number(a.id));
-  for (const event of ordered) {
-    const row = textNode('tr');
-    const values = [
-      event.observed_at,
-      roomEndpoint(event.src_ip, event.src_port) + ' → ' + roomEndpoint(event.dst_ip, event.dst_port),
-      event.protocol + ' / ' + (event.tcp_flags.join(', ') || '—'),
-      event.byte_count,
-      event.source + ' / ' + event.run_id + ' / ' + event.run_status,
-      event.id
-    ];
-    for (const value of values) row.append(textNode('td', value));
-    body.append(row);
-  }
-  activity.append(body);
-  byId('room-activity-table').replaceChildren(activity);
-  roomActivityEvents = events;
-}
 function renderRoom() {
   if (roomState.history && roomState.managedHistory) {
-    roomActivityEvents = null;
+    showRetainedPacketReferences();
     clearRoomCase("Managed history uses separate references; address case view is unavailable in this mode.");
     renderManagedHistory();
     return;
@@ -582,7 +538,7 @@ function renderRoom() {
   byId('hud-source-count').textContent=has?String(new Set(selected.events.map(event=>event.source)).size):'—';
   byId('room-range-description').textContent=roomMeta(selected);
   renderRoomControls();
-  renderRoomActivity(selected.events);
+  renderRoomActivity(selected.events, stale);
   const grid=byId('room-traffic-grid');grid.replaceChildren();
   let panel=roomVisual(grid,'Traffic volume over time',selected,has?`${selected.events.length} returned records`:'No returned data',has?'data':'unavailable');roomTimeline(panel,selected,selected.events,'observed_at');
   if(has) panel.append(textNode('p',`${selected.events.reduce((sum,e)=>sum+BigInt(e.byte_count),0n)} reported bytes in this returned set. No packets-per-second or link-speed claim.`,'room-meta'));
@@ -690,4 +646,4 @@ from .rule_catalog import browser_constants as _rule_constants
 ROOM_JS = ROOM_JS.replace('__RULE_CATALOG__', _rule_constants())
 
 from .dashboard_history import HISTORY_JS
-ROOM_JS += FINDING_EVIDENCE_JS + CASE_JS + HISTORY_JS
+ROOM_JS += FINDING_EVIDENCE_JS + CASE_JS + HISTORY_JS + PACKET_INSPECTOR_JS

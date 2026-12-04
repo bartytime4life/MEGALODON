@@ -1,0 +1,209 @@
+"""Browse the qualified packet metadata already returned to the Traffic view."""
+
+PACKET_INSPECTOR_HTML = """
+<section class="packet-inspector" aria-labelledby="room-packet-title">
+  <h3 id="room-packet-title">Packet inspector</h3>
+  <div id="room-packet-controls" class="packet-controls">
+    <label>Search packets<input id="room-packet-search" type="search" maxlength="64"
+      placeholder="IP address, port, or record ID" autocomplete="off" spellcheck="false" disabled></label>
+    <label>Show<select id="room-packet-filter" disabled>
+      <option value="all">All packets</option>
+      <option value="syn">TCP connection attempts</option>
+      <option value="rst">TCP resets</option>
+      <option value="TCP">TCP</option>
+      <option value="UDP">UDP</option>
+      <option value="ICMP">ICMP</option>
+      <option value="ICMPV6">ICMPv6</option>
+      <option value="DNS">DNS</option>
+      <option value="HTTP">HTTP</option>
+      <option value="TLS">TLS</option>
+      <option value="OTHER">Other</option>
+    </select></label>
+  </div>
+  <p id="room-packet-status" class="room-meta" role="status">Waiting for saved packet metadata.</p>
+  <div class="packet-layout">
+    <div id="room-activity-table" class="room-table" tabindex="0" role="region"
+      aria-label="Scrollable packet list or retained evidence references"></div>
+    <section id="room-packet-details" class="packet-details" aria-labelledby="room-packet-details-title" hidden>
+      <div class="packet-details-head">
+        <h4 id="room-packet-details-title" tabindex="-1">Packet details</h4>
+        <button type="button" id="room-packet-return">Back to packet list</button>
+      </div>
+      <dl id="room-packet-fields"></dl>
+    </section>
+  </div>
+</section>
+"""
+
+PACKET_INSPECTOR_CSS = """
+.packet-inspector { padding:1rem; border:1px solid #355464; border-radius:8px; background:#0b202b; }
+.packet-inspector h3 { margin:0 0 .75rem; }
+.packet-controls { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem 1rem; }
+.packet-controls label { display:grid; gap:.35rem; min-width:0; color:#d5e8ef; }
+.packet-controls label:first-child { flex:1 1 14rem; }
+.packet-controls input,.packet-controls select,.packet-inspector button { min-height:44px; }
+.packet-controls input,.packet-controls select { width:100%; box-sizing:border-box; }
+.packet-layout { display:grid; gap:.85rem; align-items:start; }
+.packet-layout:has(.packet-details:not([hidden])) { grid-template-columns:minmax(0,1fr) minmax(16rem,28%); }
+.packet-layout > * { min-width:0; }
+.packet-table tbody tr[data-selected="true"] { background:#163a43; box-shadow:inset 3px 0 #a6f4df; }
+.packet-table td { vertical-align:middle; }
+.packet-endpoints { display:grid; gap:.25rem; overflow-wrap:anywhere; }
+.packet-protocol { display:inline-block; padding:.18rem .4rem; border:1px solid #587181; border-radius:4px; }
+.packet-protocol[data-kind="syn"] { border-color:#69bfae; color:#b4f4e8; }
+.packet-protocol[data-kind="rst"] { border-color:#c59364; color:#f3cda8; }
+.packet-table button,.packet-details button { white-space:nowrap; }
+.packet-details { padding:.85rem; border:1px solid #4b717d; border-radius:6px; background:#102c39; }
+.packet-details-head { display:flex; gap:.65rem; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+.packet-details h4 { margin:0; }
+.packet-details dl { display:grid; gap:.5rem; margin:.7rem 0 0; }
+.packet-details dl div { display:grid; grid-template-columns:minmax(6rem,1fr) minmax(0,2fr); gap:.5rem; }
+.packet-details dt { color:#bad0da; }
+.packet-details dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.packet-inspector :focus-visible { outline:3px solid #a6f4df; outline-offset:2px; }
+@media(max-width:860px) {
+  .packet-layout:has(.packet-details:not([hidden])) { grid-template-columns:minmax(0,1fr); }
+  .packet-details { scroll-margin-top:.6rem; }
+}
+"""
+
+PACKET_INSPECTOR_JS = r"""
+const packetInspector = {events:null, selected:null, buttons:new Map(), stale:false};
+
+function sameRoomPacket(a, b) {
+  return roomEventFields.every(field => field === 'tcp_flags'
+    ? a.tcp_flags.length === b.tcp_flags.length && a.tcp_flags.every((flag, i) => flag === b.tcp_flags[i])
+    : a[field] === b[field]);
+}
+function roomPacketKind(event) {
+  if (event.protocol !== 'TCP') return '';
+  if (event.tcp_flags.includes('RST')) return 'rst';
+  if (event.tcp_flags.includes('SYN') && !event.tcp_flags.includes('ACK')) return 'syn';
+  return '';
+}
+function roomPacketStatus(message) {
+  const status = byId('room-packet-status');
+  if (status.textContent !== message) status.textContent = message;
+}
+function showRoomPacket(event) {
+  packetInspector.selected = event;
+  for (const [id, {button,row}] of packetInspector.buttons) {
+    const selected = event?.id === id;
+    button.setAttribute('aria-pressed', String(selected));
+    row.setAttribute('data-selected', String(selected));
+  }
+  byId('room-packet-details').hidden = !event;
+  const fields = byId('room-packet-fields');
+  fields.replaceChildren();
+  if (!event) return;
+  const values = [
+    ['Observed (UTC)', event.observed_at],
+    ['Source', roomEndpoint(event.src_ip, event.src_port)],
+    ['Destination', roomEndpoint(event.dst_ip, event.dst_port)],
+    ['Protocol', event.protocol],
+    ['TCP flags', event.tcp_flags.join(', ') || 'None recorded'],
+    ['Reported bytes', event.byte_count],
+    ['Source type', event.source === 'jsonl' ? 'JSONL · declared source' : 'Scapy'],
+    ['Ingestion run', event.run_id + ' · ' + event.run_status],
+    ['Record ID', event.id],
+  ];
+  for (const [label, value] of values) {
+    const field = textNode('div');
+    field.append(textNode('dt', label), textNode('dd', value));
+    fields.append(field);
+  }
+}
+function showRetainedPacketReferences() {
+  packetInspector.events = null;
+  packetInspector.buttons.clear();
+  if (packetInspector.selected) showRoomPacket(null);
+  byId('room-packet-controls').hidden = true;
+  roomPacketStatus('Showing retained evidence references. Choose Return to latest to inspect individual packets.');
+}
+function roomPacketTimeKey(stamp) {
+  const [seconds, fraction=''] = stamp.slice(0,-1).split('.');
+  return seconds + fraction.padEnd(6,'0');
+}
+function renderRoomActivity(events, stale, filterChanged = false) {
+  const previous = packetInspector.events;
+  const freshnessChanged = packetInspector.stale !== Boolean(stale);
+  const sameRows = previous?.length === events.length && events.every((event, i) => sameRoomPacket(event, previous[i]));
+  packetInspector.events = events;
+  packetInspector.stale = Boolean(stale);
+  if (sameRows && !filterChanged && !freshnessChanged) return;
+  const search = byId('room-packet-search'), filter = byId('room-packet-filter');
+  byId('room-packet-controls').hidden = false;
+  search.disabled = filter.disabled = events.length === 0;
+  const query = search.value?.trim().toLowerCase().slice(0,64) || '', choice = filter.value || 'all';
+  const numeric = /^[0-9]+$/.test(query);
+  const shown = events.filter(event => {
+    const matchesFilter = choice === 'all' || choice === event.protocol || choice === roomPacketKind(event);
+    if (!matchesFilter || !query) return matchesFilter;
+    return numeric
+      ? [event.id, event.src_port, event.dst_port].some(value => value !== null && String(value) === query)
+      : [event.src_ip, event.dst_ip].some(ip => ip.toLowerCase().includes(query));
+  });
+  const count = events.length === 0 ? 'No saved packet metadata in this time range.'
+    : shown.length === 0 ? 'No packets match. Change your search or filter.'
+    : `${shown.length} of ${events.length} returned records in this time range. Select a packet to inspect it.`;
+  roomPacketStatus(packetInspector.stale ? 'Stale view. ' + count : count);
+  if (sameRows && !filterChanged) return;
+
+  const selected = packetInspector.selected && shown.find(event => sameRoomPacket(event, packetInspector.selected));
+  const active = [...packetInspector.buttons].find(([,entry]) => entry.button === document.activeElement)?.[0];
+  const detailsFocused = byId('room-packet-details').contains?.(document.activeElement);
+  packetInspector.buttons.clear();
+  const activity = textNode('table', '', 'packet-table');
+  activity.setAttribute('aria-label','Saved packet metadata');
+  const head = textNode('thead'), labels = textNode('tr');
+  for (const label of ['Observed (UTC)', 'Source → destination', 'Protocol / flags', 'Reported bytes', 'Record']) {
+    const cell = textNode('th', label);
+    cell.scope = 'col';
+    labels.append(cell);
+  }
+  head.append(labels);
+  activity.append(head);
+  const body = textNode('tbody');
+  const ordered = shown.sort((a,b) => roomPacketTimeKey(b.observed_at).localeCompare(roomPacketTimeKey(a.observed_at))
+    || Number(b.id)-Number(a.id));
+  for (const event of ordered) {
+    const row = textNode('tr');
+    const path = textNode('td'), endpoints = textNode('div', '', 'packet-endpoints');
+    endpoints.append(textNode('span', roomEndpoint(event.src_ip, event.src_port)),
+      textNode('span', '→ ' + roomEndpoint(event.dst_ip, event.dst_port)));
+    path.append(endpoints);
+    const protocol = textNode('td'), badge = textNode('strong',event.protocol,'packet-protocol');
+    badge.setAttribute('data-kind', roomPacketKind(event));
+    protocol.append(badge);
+    if (event.tcp_flags.length) protocol.append(textNode('span', ' ' + event.tcp_flags.join(', ')));
+    const action = textNode('td'), inspect = textNode('button','Inspect ' + event.id);
+    inspect.type = 'button';
+    inspect.setAttribute('aria-controls','room-packet-details');
+    inspect.addEventListener('click', () => {
+      const closing = packetInspector.selected?.id === event.id;
+      showRoomPacket(closing ? null : event);
+      if (!closing) byId('room-packet-details-title').focus();
+    });
+    packetInspector.buttons.set(event.id, {button:inspect,row});
+    action.append(inspect);
+    row.append(textNode('td',event.observed_at), path, protocol, textNode('td',event.byte_count), action);
+    body.append(row);
+  }
+  activity.append(body);
+  byId('room-activity-table').replaceChildren(activity);
+  showRoomPacket(selected || null);
+  if (active || (detailsFocused && !selected)) {
+    (packetInspector.buttons.get(active)?.button || byId('room-activity-table')).focus({preventScroll:true});
+  }
+}
+for (const [id, event] of [['room-packet-search','input'],['room-packet-filter','change']]) {
+  byId(id).addEventListener(event, () => {
+    if (packetInspector.events) renderRoomActivity(packetInspector.events, packetInspector.stale, true);
+  });
+}
+byId('room-packet-return').addEventListener('click', () => {
+  const button = packetInspector.buttons.get(packetInspector.selected?.id)?.button;
+  showRoomPacket(null);
+  (button || byId('room-activity-table')).focus();
+});
+"""
