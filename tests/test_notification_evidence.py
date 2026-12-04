@@ -175,12 +175,12 @@ def test_notification_refusal_preserves_committed_evidence(evidence,kind):
     if kind == 'core':
         writer = evidence.packet_writer()
         run = writer.start_ingestion_run('jsonl')
-        with pytest.raises(Stage0Denied, match='^STAGE0_OFFLINE_EFFECT_DENIED$'):
+        with pytest.raises(Stage0Denied, match=r'^STAGE0_OFFLINE_EFFECT_DENIED$'):
             writer.record_event_bundles([bundle(evidence)],run_id=run)
         assert writer.store.connection.execute('SELECT COUNT(*) FROM detections').fetchone()[0] == 1
         entry = writer.entry
     else:
-        with pytest.raises(Stage0Denied, match='^STAGE0_OFFLINE_EFFECT_DENIED$'):
+        with pytest.raises(Stage0Denied, match=r'^STAGE0_OFFLINE_EFFECT_DENIED$'):
             evidence.append_records('findings',[sensor(evidence)])
         assert evidence.history(category='findings')['total'] == 1
         entry = evidence._generic['findings']
