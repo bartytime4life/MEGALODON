@@ -69,13 +69,16 @@ def service(private_tmp_path):
     value.close(); evidence.close()
 
 
-def packet(service, *, count=1, finding=True, completed=True):
+def packet(service, *, count=1, finding=True, completed=True, include_reply=False):
     writer = service.evidence.packet_writer()
     run = writer.start_ingestion_run('jsonl')
     stamp = datetime.fromtimestamp(service.clock()-30, timezone.utc)
     bundles = []
     for index in range(count):
         event = PacketEvent(stamp, '10.0.0.2', '1.1.1.1', 'TCP', 50000, 443, byte_count=100, interface='eth0')
+        if include_reply and index == 1:
+            event = PacketEvent(stamp, event.dst_ip, event.src_ip, event.protocol, event.dst_port,
+                                event.src_port, tcp_flags=frozenset({'SYN', 'ACK'}), byte_count=60, interface='eth0')
         detections = [DetectionResult(stamp, 'PORT_SCAN', 'MEDIUM', event.src_ip, event.dst_ip, 'Synthetic detection',
                                     evidence=dict(distinct_ports=30, window_seconds=10))] if finding and index == 0 else []
         actions = [ActionRecord(stamp, 'alert', event.src_ip, 'not_attempted', 'Synthetic review only')] if detections else []
@@ -191,7 +194,7 @@ def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
 
 
 def test_feed_reads_finding_outside_newest_500_packets_without_provider_or_actions(service):
-    packet(service, count=600)
+    packet(service, count=600, include_reply=True)
     assert ManagedDashboardReader(service.evidence).traffic()['findings'] == []
     feed = service.snapshot()
     assert feed['state'] == 'available'
@@ -203,7 +206,8 @@ def test_feed_reads_finding_outside_newest_500_packets_without_provider_or_actio
     assert detail['linked_packet']['dst_port'] == 443
     assert detail['linked_packet']['run_status'] == 'completed'
     assert detail['conversation']['interface'] == 'eth0'
-    assert detail['conversation']['records'][0]['direction'] == 'forward'
+    reply = detail['conversation']['records'][0]
+    assert (reply['id'], reply['direction'], reply['tcp_flags']) == ('2', 'reverse', ['ACK', 'SYN'])
     assert detail['conversation']['truncated']
     assert detail['impact']['targets'][0]['eligible'] is False
     assert detail['impact']['targets'][1]['ip'] == '1.1.1.1' and detail['impact']['targets'][1]['eligible']
