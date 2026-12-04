@@ -20,7 +20,7 @@ From a reviewed checkout:
 
 The first run installs a private per-user application. Later runs open the existing workspace. The application-menu entry is **MEGALODON**. Normal installed launches start or reuse the user’s local HUD service; a machine without a user service manager uses a foreground fallback. Login autostart is a separate choice. Optional supporting tools are not installed by this entrypoint.
 
-Use `./Start-MEGALODON.sh --check` for installation checks. A reviewed newer checkout can be installed with `./Start-MEGALODON.sh --update`; consult [the local PC guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-pc-setup.md) before upgrading or changing an existing workspace.
+Use `./Start-MEGALODON.sh --check` for installation checks. A reviewed newer checkout can be installed with `./Start-MEGALODON.sh --update`; consult [the local PC guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-pc-setup.md) before upgrading or changing an existing workspace. `./scripts/update-megalodon.sh` updates every copy on the PC at once: see [updating](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md).
 
 ## Open a checkout
 

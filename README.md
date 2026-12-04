@@ -334,6 +334,8 @@ in your browser. The launch terminal can close once the workspace opens. If
 your Linux session has no user service manager, the launcher uses a foreground
 HUD and explains that its terminal must remain open. To install a newer checkout,
 use `./Start-MEGALODON.sh --update`; `--check` only checks the installation.
+To bring every copy on the PC up to `main` (your checkout, the desktop app and the copy scheduled checks run), use
+`./scripts/update-megalodon.sh`; [updating](docs/updating.md) says which copy is which.
 
 The installer creates a private application environment, stable launchers, an
 application-menu entry, and an owner-private settings file. It refuses root and
