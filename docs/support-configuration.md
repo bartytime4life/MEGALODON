@@ -16,44 +16,50 @@ traffic capture.
 
 ## Network capture
 
-Open **Setup → Traffic → Network capture**. Packet capture and sensor-summary
-recording are separate sources; stopped packet capture does not invalidate a
-current connection-summary observation. Opening the view never starts either.
+Open **Setup → Traffic → Traffic and Wireshark**. Choose the task you need.
 
-1. Select the interface to observe. The current default-route interface is
-   suggested; virtual adapters, VPNs and loopback remain separately selectable.
-2. Choose **Configure capture access**. The operating system may ask for your
-   password. Only the packaged, root-owned `/usr/bin/dumpcap` receives
-   `cap_net_raw,cap_net_admin=ep`, with an execute/read ACL for the requesting
-   user. Other-user access is removed. Wireshark, TShark, Python and the HUD
-   remain ordinary user processes. Package upgrades may require repeating this
-   setup. Stopping capture does not remove these permissions.
-3. Choose **Start HUD traffic** to feed packet metadata to the existing traffic
-   and detection charts. The session stops after 15 minutes or 50,000 frames.
-   **Stop HUD capture** stops background monitoring and managed sensors as well
-   as HUD capture, and clears the saved automatic-resumption choice. Accepted
-   metadata remains available; capture permissions are not revoked by stopping.
-4. Optionally choose **Open live Wireshark** for a separate managed GUI window.
-   It uses a dedicated MEGALODON profile, selected interface, no name resolution,
-   no promiscuous mode, a 256-byte capture snapshot, and the same session bounds.
-   **Close managed Wireshark** closes only the window created by this control.
-   Wireshark maintains its own packet buffer; save any capture you want to keep
-   before closing. The profile also carries fixed colouring rules, saved
-   filters, filter buttons and columns named after MEGALODON's detectors (ARP
-   replies, DHCP servers, router and neighbour advertisements, connection
-   attempts, resets, DNS queries, DNS on port 853, TLS ClientHellos), all on
-   header fields available within the 256-byte snapshot when the packet
-   contains enough captured bytes. The next managed launch repairs the reversed
-   colors only in a byte-for-byte match of the original generated rules. Saved
-   filters, filter buttons, and customized coloring rules are preserved. The
-   pinned `preferences` file must still match an approved profile.
+### Monitor traffic in MEGALODON
 
-The **TShark** installer in Setup installs the command-line package. The
-managed window requires the separate Ubuntu **wireshark** desktop package.
-For an already saved capture, open Wireshark from **Setup → Advanced → Optional
-desktop apps** and use **File → Open** on the isolated analyst machine.
-Use the [offline TShark command](offline-analysis.md#run-commands) for a private
-metadata report from that capture. Live capture access is a separate setup step.
+Select the interface to observe. The current default-route interface is
+suggested when available. Virtual adapters, VPNs and loopback remain selectable.
+
+If the HUD reports a permission error, expand **Capture permissions** and
+choose **Configure capture access**. The operating system may ask for your
+password. Only the packaged, root-owned `/usr/bin/dumpcap` receives
+`cap_net_raw,cap_net_admin=ep`, with an execute/read ACL for the requesting
+user. Other-user access is removed. Wireshark, TShark, Python and the HUD
+remain ordinary user processes. Package upgrades may require repeating this
+setup. Stopping capture does not remove these permissions.
+
+Choose **Start HUD traffic** to feed packet metadata to the existing traffic
+and detection charts. Each session ends after 15 minutes or 50,000 frames.
+**Stop HUD capture** stops background monitoring and managed sensors and clears
+automatic resumption. Accepted metadata remains available. **View traffic
+charts** opens the HUD's traffic view.
+
+### Review a capture in Wireshark
+
+Choose **Open Wireshark for saved captures**, then **File → Open** in the
+desktop window. This action needs the Ubuntu **wireshark** desktop package.
+It opens a dedicated MEGALODON profile without starting capture or asking
+for a capture interface, capture permission, or a file path. The file is
+selected in Wireshark on your PC. Use the [offline TShark command](offline-analysis.md#run-commands)
+when you need a private metadata report from a saved capture.
+
+The profile provides coloring rules, saved filters, filter buttons, and
+columns for inspecting connection attempts, resets, DNS, TLS, and local
+network protocols. An exact original palette with reversed colors is
+updated on managed launch. Customized coloring rules, saved filters and
+filter buttons are preserved. Edited pinned preferences stop managed launch
+until reviewed.
+
+Expand **Capture live in Wireshark** for a separate live inspection window
+on the same selected interface. That capture uses a 256-byte snapshot,
+disables promiscuous mode and name resolution, and ends after 15 minutes or
+50,000 packets. Save any packet files you want to keep in Wireshark before
+closing. **Close managed Wireshark** closes the managed window in either mode.
+The HUD reports the launch request. The desktop window itself may still fail
+to open if the local session is unavailable.
 
 The HUD path streams dumpcap output through an anonymous pipe to TShark and
 uses a fixed set of metadata fields. Raw capture files are not retained by the
@@ -65,8 +71,8 @@ skipped and counted. Running with zero accepted
 rows means waiting for usable metadata, not a successful data connection.
 
 Drop counts come from dumpcap's own closing summary, so they are known only
-when a session ends: the capture state then carries `interface_received` and
-`dropped`, and the closing message says how many packets were dropped. The
+when a session ends. When the tool reports a count, the HUD displays it as
+**Reported drops**. The capture state also carries `interface_received`. The
 count is whatever libpcap, dumpcap and the driver reported; a driver that
 reports nothing reads as zero, and a session whose summary never arrived
 reads as "no drop count". While a session runs, drops are still unknown.
@@ -176,6 +182,7 @@ The same actions are available from the reviewed checkout:
 ./scripts/configure-support-apps.sh capture_permissions --interface enp11s0
 ./scripts/configure-support-apps.sh capture_start --interface enp11s0
 ./scripts/configure-support-apps.sh capture_stop
+./scripts/configure-support-apps.sh wireshark_inspect
 ./scripts/configure-support-apps.sh wireshark_open --interface enp11s0
 ./scripts/configure-support-apps.sh wireshark_stop
 ./scripts/configure-support-apps.sh nmap_configure --nmap-target 127.0.0.1/32

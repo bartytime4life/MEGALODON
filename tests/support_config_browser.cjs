@@ -75,7 +75,7 @@ process.stdin.on('end',async()=>{
  payload=fixture;
  // A diagnosed capture refusal is actionable, but never grants permissions automatically.
  const beforeDiagnosticPosts=postCount();payload={...fixture,capture:{...fixture.capture,state:'failed',failure_reason:'permission_required',message:'Capture permission required. Configure capture access.'}};await poll(10000);
- assert.equal(get('support-capture-state').textContent,'Capture permission required');assert.match(get('support-capture-message').textContent,/Configure capture access/);assert.equal(postCount(),beforeDiagnosticPosts);
+ assert.equal(get('support-capture-state').textContent,'Capture permission required');assert.equal(get('support-capture-access').open,true);assert.match(get('support-capture-message').textContent,/Configure capture access/);assert.equal(postCount(),beforeDiagnosticPosts);
  payload={...fixture,capture:{...fixture.capture,state:'failed',failure_reason:'unrecognized'}};await poll(10000);assert.equal(get('support-capture-state').textContent,'Status unavailable');
  payload=fixture;await click('support-config-retry');await settle();
  // Polling refreshes backend state without losing settings typed by the user.
@@ -126,6 +126,24 @@ process.stdin.on('end',async()=>{
  failure=true;const beforeUnknown=postCount();await click('support-config-qwen');assert.equal(postCount(),beforeUnknown+1,'unknown network outcome is never replayed');
  failure=false;await poll(5000);
  payload=fixture;
+ payload={...fixture,wireshark_installed:false};await click('support-config-retry');await settle();
+ assert.equal(get('support-config-wireshark-inspect').disabled,true);
+ assert.match(get('support-wireshark-status').textContent,/Install the Wireshark desktop package/);
+ assert.equal(get('support-config-capture-start').disabled,false,'desktop package and HUD capture are independent');
+ const beforeDesktop=postCount();await click('support-config-wireshark-inspect');assert.equal(postCount(),beforeDesktop);
+ payload={...fixture,interfaces:[],wireshark_installed:true,capture:{...fixture.capture,state:'stopped',dropped:0}};
+ await poll(10000);
+ assert.equal(get('support-config-capture-start').disabled,true,'live capture needs an interface');
+ assert.equal(get('support-config-wireshark-inspect').disabled,false,'opening the desktop to view files needs no interface');
+ assert.equal(get('support-capture-drop-count').hidden,false);
+ assert.equal(get('support-capture-dropped').textContent,'0');
+ assert.equal(postCount(),beforeDesktop,'status polling never opens the desktop app');
+ await click('support-config-wireshark-inspect');
+ assert.deepEqual(JSON.parse(requests.at(-1).opts.body),{action:'wireshark_inspect'});
+ assert.equal(requests.at(-1).opts.headers['X-Megalodon-Config-Token'],fixture.token);
+ payload=fixture;await click('support-config-retry');await settle();
+ assert.equal(get('support-capture-drop-count').hidden,true,'unknown drops are not rendered as zero');
+ change('support-config-interface','wlan0');
  // Every fixed action sends exactly its declared fields and the separate nonce.
  const scenarios=[['support-config-permissions',{action:'capture_permissions',interface:'wlan0'}],['support-config-capture-start',{action:'capture_start',interface:'wlan0'}],['support-config-wireshark-open',{action:'wireshark_open',interface:'wlan0'}],['support-config-wireshark-stop',{action:'wireshark_stop'}],['support-config-nmap-save',{action:'nmap_configure',nmap_target:'192.168.1.0/24'}],['support-config-clamav-save',{action:'clamav_configure',scan_folder:'Documents'}],['support-config-signatures',{action:'signature_update'}],['support-config-osquery',{action:'osquery_configure'}],['support-config-qwen-setup',{action:'qwen_configure'}],['support-config-suricata-setup',{action:'suricata_configure',interface:'wlan0'}],['support-config-qwen',{action:'qwen_check'}],['support-config-zeek',{action:'zeek_check'}],['support-config-suricata',{action:'suricata_check'}]];
  for(const [id,expected] of scenarios){await click(id);const request=requests.at(-1);assert.equal(request.path,'/api/support-config');assert.equal(request.opts.method,'POST');assert.equal(request.opts.headers['X-Megalodon-Config-Token'],fixture.token);assert.deepEqual(JSON.parse(request.opts.body),expected);assert.equal(request.opts.headers['Content-Type'],'application/json');}
@@ -157,7 +175,7 @@ process.stdin.on('end',async()=>{
  const beforeExpiredPosts=postCount();responseStatus=403;await click('live-geography-refresh');assert.equal(get('live-action-retry').hidden,true);assert.equal(postCount(),beforeExpiredPosts+2,'known rejection refreshes its token and retries the explicit action once');const retryPosts=postCount();await click('live-action-retry');assert.equal(postCount(),retryPosts,'manual retry only refreshes controls');
  await click('support-config-capture-stop');assert.deepEqual(JSON.parse(requests.at(-1).opts.body),{action:'capture_stop'});
  payload={...payload,capture:{...payload.capture,received:12,accepted:9,skipped:3},tools:[{id:'tshark',name:'<b>TShark</b>',state:'ready',message:'<img src=x>',checked_at:'2026-09-30T20:11:00Z'},{id:'wireshark',name:'Wireshark / capture access',state:'ready',message:'Live Wireshark launch requested for eth0.',checked_at:'2026-09-30T20:09:50Z'}]};await poll(2000);
- assert.match(get('support-wireshark-result').textContent,/Last Wireshark action result · 2026-09-30 20:09:50 UTC/);assert.match(get('support-wireshark-result').textContent,/launch requested/);assert.match(get('support-wireshark-result').textContent,/Current window state is not monitored/);assert.equal(get('support-capture-accepted').textContent,'9');assert.doesNotMatch(get('support-capture-message').textContent,/Awaiting usable/);assert.equal(get('support-config-tools').children[0].children[0].textContent,'<b>TShark</b>');assert.equal(get('support-config-tools').children[0].children[2].children[0].textContent,'Checked 2026-09-30 20:11:00 UTC');
+ assert.match(get('support-wireshark-result').textContent,/Last desktop action · 2026-09-30 20:09:50 UTC/);assert.match(get('support-wireshark-result').textContent,/launch requested/);assert.doesNotMatch(get('support-wireshark-result').textContent,/window is open/i);assert.equal(get('support-capture-accepted').textContent,'9');assert.doesNotMatch(get('support-capture-message').textContent,/Awaiting usable/);assert.equal(get('support-config-tools').children[0].children[0].textContent,'<b>TShark</b>');assert.equal(get('support-config-tools').children[0].children[2].children[0].textContent,'Checked 2026-09-30 20:11:00 UTC');
  // Closing preserves active-capture polling; hiding pauses it. Reopening never starts capture.
  await click('support-config-close');assert.equal(get('support-config').hidden,true);await poll(2000);document.hidden=true;listeners.visibilitychange();assert.equal([...timers.values()].filter(v=>[2000,10000].includes(v.ms)).length,0);assert.match(status(),/paused/);
  document.hidden=false;listeners.visibilitychange();await settle();assert.equal(get('support-config-capture-stop').disabled,false);

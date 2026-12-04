@@ -41,6 +41,9 @@ def manager(tmp_path, monkeypatch):
     {'action':'nmap_configure','nmap_target':'::1'}, {'action':'clamav_configure','scan_folder':'/'},
     {'action':'clamav_configure','scan_folder':'../Downloads'}, {'action':'qwen_check','url':'http://remote'},
     {'action':'geography_disable','url':'http://remote'},
+    {'action':'wireshark_inspect','interface':'eth0'},
+    {'action':'wireshark_inspect','path':'/tmp/capture.pcap'},
+    {'action':'wireshark_inspect','filter':'tcp'},
 ])
 def test_only_fixed_actions_and_bounded_scopes(manager,body):
     with pytest.raises(ValueError):
@@ -338,6 +341,57 @@ def test_managed_wireshark_is_bounded_and_stops_only_own_unit(manager):
     assert calls[-1]==['systemctl','--user','stop','megalodon-wireshark-capture.service']
 
 
+def test_saved_capture_desktop_action_uses_fixed_profile_without_capture(manager, monkeypatch):
+    from megalodon import wireshark_profile
+
+    calls = []
+    def run(argv, *_):
+        calls.append(argv)
+        return b'', 3 if 'is-active' in argv else 0
+
+    config_directory = manager.home / '.config/wireshark'
+    profile = config_directory / 'profiles/MEGALODON'
+    profile.mkdir(parents=True, mode=0o700)
+    # Exercise the real worker and writes with a synthetic package probe.
+    # Managed installation ancestry has its own integration checks.
+    monkeypatch.setattr(config, '_owned_directory', lambda *_a, **_kw: None)
+    monkeypatch.setattr(config, '_wireshark_installed', lambda: True)
+    monkeypatch.setattr(manager, '_save', lambda **_kw: pytest.fail('desktop review saved settings'))
+    monkeypatch.setattr(manager.capture, 'start', lambda *_: pytest.fail('desktop review started capture'))
+    manager.run = run
+
+    settings = manager.snapshot()['settings']
+    assert calls == []
+    manager.start({'action': 'wireshark_inspect'})
+    manager._thread.join(2)
+    snapshot = manager.snapshot()
+    assert snapshot['job']['state'] == 'finished'
+    assert 'File → Open' in snapshot['job']['message']
+    assert snapshot['settings'] == settings
+    unit = 'megalodon-wireshark-capture.service'
+    assert calls == [
+        ['systemctl', '--user', 'is-active', '--quiet', unit],
+        ['systemd-run', '--user', '--collect', '--unit='+unit, '--property=Type=exec', '--',
+         '/usr/bin/wireshark', '-P', f'persconf:{config_directory}', '-C', 'MEGALODON',
+         '-n', '-o', 'gui.update.enabled:FALSE'],
+    ]
+    assert {item.name: item.read_bytes() for item in profile.iterdir()} == wireshark_profile.files()
+
+
+def test_saved_capture_desktop_action_refuses_missing_package_and_stage0(manager, monkeypatch):
+    from megalodon import execution_boundary
+
+    manager.run = lambda *_: pytest.fail('unexpected subprocess')
+    monkeypatch.setattr(config, '_owned_directory', lambda *_a, **_kw: pytest.fail('unexpected write'))
+    monkeypatch.setattr(config, '_wireshark_installed', lambda: False)
+    with pytest.raises(ValueError, match='Install the Wireshark desktop package'):
+        manager._gui('inspect')
+    monkeypatch.setattr(execution_boundary, '_stage0_selected', True)
+    monkeypatch.setattr(config, '_wireshark_installed', lambda: pytest.fail('unexpected probe'))
+    with pytest.raises(execution_boundary.Stage0Denied):
+        manager._gui('inspect')
+
+
 def test_managed_wireshark_profile_upgrades_keeps_owner_views_and_refuses_edits(manager):
     from megalodon import wireshark_profile
     calls=[]
@@ -469,7 +523,7 @@ def test_get_is_read_only_and_action_requires_no_installer_token(endpoint):
 
 
 @pytest.mark.parametrize('value', [
-    dict(action='desktop_notifications',enabled=True),
+    dict(action='desktop_notifications',enabled=True), dict(action='wireshark_inspect'),
     dict(action='suricata_rules_stage',interface='eth0',home_net='192.168.1.0/24'),
     dict(action='suricata_rules_activate',generation='a'*32),
     dict(action='suricata_rules_check'), dict(action='suricata_rules_rollback'),
