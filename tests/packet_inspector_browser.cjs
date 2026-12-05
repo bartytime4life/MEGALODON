@@ -38,7 +38,7 @@ context.rows = [
   packet('4',{observed_at:'2026-12-04T09:59:00Z', protocol:'UDP', tcp_flags:[], dst_port:5353}),
   packet('5',{observed_at:'2026-12-04T09:58:00Z', tcp_flags:['RST']}),
 ];
-const render = (expression='rows', stale=false, capture='null') => vm.runInContext(`renderRoomActivity(${expression},${stale},false,${capture})`,context);
+const render = (expression='rows', stale=false, capture='null', findings='[]') => vm.runInContext(`renderRoomActivity(${expression},${stale},false,${capture},${findings})`,context);
 const table = () => byId('room-activity-table').children[0];
 const inspectButtons = () => table().children[1].children.map(row => row.children.at(-1).children[0]);
 const labels = () => inspectButtons().map(button => button.textContent);
@@ -201,3 +201,57 @@ render('[]');
 assert.equal(byId('room-packet-controls').hidden,false);
 assert.equal(byId('room-packet-filter').disabled,true);
 assert.match(byId('room-packet-status').textContent,/No saved packet metadata/);
+
+// The inspector never claims a global relationship from a reused local ID.
+context.linked = [
+  {id:'7',event_id:'1',rule_id:'SYN_FLOOD',severity:'MEDIUM',detected_at:'2026-12-04T10:00:00Z'},
+  {id:'8',event_id:'2',rule_id:'SYN_FLOOD',severity:'LOW',detected_at:'2026-12-04T10:00:00Z'},
+];
+const relatedList = () => byId('room-packet-related-list').children;
+const relatedText = () => relatedList().map(li=>li.children.map(child=>child.textContent));
+const guide = byId('room-packet-related-guide');
+const status = byId('room-packet-related-status');
+render('rows',false,'{...capture}','linked');
+inspectButtons()[0].handlers.click();
+assert.equal(relatedList().length,1,'only this packet’s exact event_id in the same returned projection');
+assert(relatedText()[0].includes('detector:'+'a'.repeat(32)+':7'));
+assert.equal(guide.hidden,false);
+assert.match(status.textContent,/1 linked finding.*not proof/);
+const packetTable=table(), linkedFields=byId('room-packet-fields').children;
+render('rows',false,'{...capture}','linked.filter(row=>row.event_id!=="1")');
+assert.equal(table(),packetTable,'finding-only polling preserves rows');
+assert.equal(byId('room-packet-fields').children,linkedFields,'finding-only polling preserves packet detail');
+assert.equal(relatedList().length,0);
+assert.equal(guide.hidden,true);
+assert.match(status.textContent,/No linked findings returned.*do not establish safe activity/);
+render('rows',false,'{...capture}','linked');
+assert.equal(relatedList().length,1);
+search('192.0.2');
+assert(relatedText()[0].includes('detector:'+'a'.repeat(32)+':7'),'filter retains links from this same returned view');
+search('');
+byId('room-packet-findings-link').focus();
+render('rows',true,'{...capture}','linked');
+assert.equal(relatedList().length,1);
+assert(!relatedText()[0].some(x=>x.startsWith('detector:')));
+assert.equal(guide.hidden,true);
+assert.match(status.textContent,/Stale snapshot/);
+assert.equal(document.activeElement,byId('room-packet-details-title'));
+render('rows',false,'{...capture}','linked');
+assert(relatedText()[0].includes('detector:'+'a'.repeat(32)+':7'));
+render('rows',false,'{...capture,segment:"b".repeat(32)}','linked');
+assert.equal(relatedList().length,0,'segment rotation clears old related finding list');
+assert.equal(guide.hidden,true);
+inspectButtons()[0].handlers.click();
+assert(relatedText()[0].includes('detector:'+'b'.repeat(32)+':7'));
+render('rows',false,'{...capture,segment:"b".repeat(32),run_id:"8"}','linked');
+assert(!relatedText()[0].some(x=>x.startsWith('detector:')),'run-mismatched receipt cannot qualify links');
+assert.match(status.textContent,/Source-qualified references are unavailable/);
+assert.equal(guide.hidden,true);
+render('rows',false,'null','linked');
+inspectButtons()[0].handlers.click();
+assert.equal(relatedList().length,1,'legacy projection still shows its local linked observation');
+assert(!relatedText()[0].some(x=>x.startsWith('detector:')));
+assert.equal(guide.hidden,true);
+vm.runInContext('showRetainedPacketReferences()',context);
+assert.equal(relatedList().length,0);
+assert.equal(status.textContent,'');
