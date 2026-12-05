@@ -128,6 +128,23 @@ def test_a_star_names_a_temporary_folder_never_the_program(tmp_path):
     assert judge.judge(20, info("/usr/bin/curl"), "/home/u/.ssh/id_ed25519", "ssh", 0)
     for prefix in ("/var/tmp/", "/dev/shm/"):
         assert cw.allow(allow, f"/usr/bin/node {prefix}*/w.js") >= 1
+    assert cw.allow(allow, "/usr/bin/node /tmp/.tmp*/lib/w.js") >= 1, "part of the folder; deeper folders exact"
+
+
+@pytest.mark.parametrize("wild", ["/usr/bin/node /tmp/fixed/*.js", "/usr/bin/node /tmp/*/*.js",
+                                  "/usr/bin/node /tmp/a/*/w.js", "/usr/bin/node /tmp/*", "/usr/bin/node /tmp/*/"])
+def test_a_star_never_stands_for_the_script_s_own_file_name(tmp_path, wild):
+    """Codex on #1088: `/tmp/fixed/*.js` was taken, and then allowed /tmp/fixed/stealer.js to read every key."""
+    allow = tmp_path / "allow.json"
+    with pytest.raises(cw.CredentialError, match="temporary folder"):
+        cw.allow(allow, wild)
+    # Nor does one written in by hand count.
+    allow.write_text(json.dumps({"allow": [{"program": wild, "category": "any"}]}))
+    allow.chmod(0o600)
+    judge = cw.Judge(cw._load_allow(allow), own_pid=1)
+    assert judge.patterns == []
+    stealer = info("/usr/bin/node", argv=["/usr/bin/node", "/tmp/fixed/stealer.js"])
+    assert judge.judge(21, stealer, "/home/u/.ssh/id_ed25519", "ssh", 0)
 
 
 def test_check_finds_credentials_held_open(home, tmp_path):

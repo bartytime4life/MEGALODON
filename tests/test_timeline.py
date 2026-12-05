@@ -62,6 +62,25 @@ def test_an_incident_is_told_in_order(p):
     assert tl.incidents(now=T0 + timedelta(days=30), **recorded(p))["incidents"] == [], "--hours bounds the list"
 
 
+def test_a_finding_read_late_is_told_by_when_it_happened(p):
+    """An old detection store read for the first time, or a finding the engine reads a day late: the incident
+    began when the finding happened, not when it was read, and its line says so."""
+    run(p, [signal("network:1", "network", "DNS_BYPASS", "MEDIUM", "192.168.1.50 used plain DNS to 8.8.8.8",
+                   address=["192.168.1.50"])], 60 * 24 * 17)
+    run(p, [signal("egress:2", "egress", "OUTBOUND_FROM_TEMPORARY", "HIGH", "/tmp/y connects out",
+                   address=["203.0.113.10"])], 0)
+    late = T0 + timedelta(days=17)
+    listed = {r["sources"][0]: r for r in tl.incidents(now=late, hours=24 * 30, **recorded(p))["incidents"]}
+    assert listed["network"]["first"] == "2026-11-19T12:00:00Z"
+    assert listed["network"]["last"] == "2026-12-06T12:00:00Z", "the last is still when it was read"
+    text = tl.text(tl.show(listed["network"]["incident"], **recorded(p)))
+    assert "used plain DNS to 8.8.8.8 (happened 2026-11-19T12:00:00Z)" in text
+    shown = tl.text(tl.show(listed["egress"]["incident"], **recorded(p)))
+    assert "happened" not in shown, "read when it happened: said once"
+    assert "1 finding from network; 0 actions carried out" in tl.text(tl.incidents(now=late, hours=24 * 30,
+                                                                                    **recorded(p)))
+
+
 def test_merged_incidents_tell_one_story(p):
     run(p, [signal("a", "egress", "OUTBOUND_FROM_TEMPORARY", "HIGH", "a", address=["198.51.100.4"])], 0)
     run(p, [signal("b", "webroot", "WEB_SHELL_PATTERN", "HIGH", "b", file=["/var/www/up/b.php"])], 1)

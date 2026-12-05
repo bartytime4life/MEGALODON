@@ -211,6 +211,16 @@ def _wild_from(program):
     return min(found) if found else -1
 
 
+def _wild_ok(program):
+    """A `*` stands only for (part of) the one temporary folder a script is unpacked to, right after the temporary
+    prefix: the program, the folders below that one and the script's file name are always exact."""
+    start = _wild_from(program)
+    if start < 0 or '*' in program[:start]:
+        return False
+    folder, slash, rest = program[start:].partition('/')
+    return bool(slash and rest) and '*' in folder and '*' not in rest
+
+
 def allow_as(program):
     """How to allow a reported program: a script unpacked to a fresh temporary folder each run (an app's helper
     in /tmp/.tmpAbC123/worker.js) is allowed in any such folder, the program and file name still exact."""
@@ -224,11 +234,10 @@ def allow_as(program):
 def allow(path, program, category='any'):
     if category != 'any' and category not in CATEGORIES:
         raise CredentialError(f'category must be any or one of {", ".join(CATEGORIES)}')
-    if '*' in program:
-        start = _wild_from(program)
-        if start < 0 or '*' in program[:start]:
-            raise CredentialError('a * may only stand for part of a temporary folder a script runs from, e.g. '
-                                  '"/usr/lib/app/node /tmp/*/worker.js"; the program itself is always named exactly')
+    if '*' in program and not _wild_ok(program):
+        raise CredentialError('a * may only stand for the temporary folder a script runs from, e.g. '
+                              '"/usr/lib/app/node /tmp/*/worker.js"; the program and the script\'s own file name '
+                              'are always named exactly')
     entries = _load_allow(path) | {(program, category)}
     path = Path(path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -270,8 +279,7 @@ class Judge:
     def __init__(self, allowed=frozenset(), *, own_pid=None):
         self.allowed = set(allowed)
         # Wildcards count only where `allow` takes them, so a hand-edited `/usr/bin/*` names nothing.
-        self.patterns = [(_pattern(p), c) for p, c in self.allowed
-                         if '*' in p and _wild_from(p) >= 0 and '*' not in p[:_wild_from(p)]]
+        self.patterns = [(_pattern(p), c) for p, c in self.allowed if '*' in p and _wild_ok(p)]
         self.own_pid = own_pid if own_pid is not None else os.getpid()
         self.last: dict = {}
         self.touched: OrderedDict = OrderedDict()      # (pid, start) -> [(time, category, path)]

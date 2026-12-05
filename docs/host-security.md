@@ -467,7 +467,10 @@ to the programs that hold them. It reads the kernel socket tables
 links, `exe` link, `comm` name and parent from `stat`. Command lines are never
 read, so arguments that carry tokens or passwords stay unseen, and no process
 ID is returned. Nothing is stopped, signalled or changed. Processes of other
-accounts and of root are not visible without privilege, and sockets whose
+accounts and of root are not visible without privilege. Run as root, as the
+response engine and evidence collection are when root runs them, every
+account's processes are reviewed, so a reverse shell in a person's own
+account is seen there. Sockets whose
 local and remote ends are both loopback, or that listen only on loopback, are
 left out.
 

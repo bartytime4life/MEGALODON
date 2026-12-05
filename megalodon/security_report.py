@@ -589,11 +589,11 @@ def _setup(system):
             by_setup.setdefault(jobs[name].setup or '', []).append(name)
     if baselines:
         rows.append(dict(item='baselines', ok=False,
-                         text=f'{len(baselines)} scheduled jobs need a baseline first: ' +
-                              ', '.join(baselines[:8]) + ('…' if len(baselines) > 8 else ''),
-                         fix=_install_command()))
+                         text=(f'{len(baselines)} scheduled jobs need' if len(baselines) > 1
+                               else '1 scheduled job needs') + ' a baseline first: ' + ', '.join(baselines),
+                         fix=_install_command(), jobs=baselines))
     for setup, names in by_setup.items():
-        rows.append(dict(item='job_setup', ok=False, fix=setup or None,
+        rows.append(dict(item='job_setup', ok=False, fix=setup or None, jobs=names,
                          text=f'Not set up yet, so not running: {", ".join(names)}'
                               + (f' — {SETUP_NEEDS[names[0]]}' if names[0] in SETUP_NEEDS else '')))
     rows.append(_alerts())
@@ -950,13 +950,20 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     if incident_gap:
         # The incidents are where the live watches report: unread, they may hide what the watches found.
         steps.append(dict(text=incident_gap, command=command('megalodon', 'timeline', 'list')))
-    never = [c for c in checks if c['status'] == 'never_run']
+    # A check whose job waits for a baseline or setup is said once, by the row above that names the job.
+    waiting = {name for row in setup if row['ok'] is False for name in row.get('jobs', ())}
+    never = [c for c in checks if c['status'] == 'never_run' and c['check'] not in waiting]
     if never:
-        steps.append(dict(text=f'{len(never)} checks have not run yet ('
+        steps.append(dict(text=(f'{len(never)} checks have not run yet (' if len(never) > 1
+                                else '1 check has not run yet (') +
                                f'{", ".join(c["title"].lower() for c in never[:4])}{"…" if len(never) > 4 else ""}): '
-                               'schedule them, or run one by hand',
+                               + ('schedule them, or run one by hand' if len(never) > 1
+                                  else 'schedule it, or run it by hand'),
                           command=_install_command()))
     for check in broken:
+        if (check['check'] in waiting and check['status'] == 'error' and not check.get('stale')
+                and (check.get('next') or '').rsplit(' ', 1)[-1] in ('baseline', 'learn')):
+            continue        # it could not run for want of the baseline the row of jobs that wait asks for
         if check['status'] == 'error' or check.get('stale') or check.get('problem'):
             steps.append(dict(text=f'{check["title"]}: {check["status_text"]}',
                               command=check.get('next') or command('megalodon', check['check'], 'check')))

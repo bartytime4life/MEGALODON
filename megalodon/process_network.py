@@ -4,8 +4,9 @@ The kernel socket tables give each socket's addresses, state and inode; this
 account's own `/proc/<pid>/fd` links name the inodes each process holds. A
 program is identified by its executable path and process name, never by its
 command line, so arguments that carry tokens or passwords are not read.
-Processes of other accounts and of root are not visible without privilege,
-and loopback-only sockets are left out. A signal here is a reason to look:
+Processes of other accounts and of root are not visible without privilege;
+root, not given an account, reviews every account's. Loopback-only sockets
+are left out. A signal here is a reason to look:
 updates replace running executables, and developer tools run from temporary
 directories too.
 """
@@ -399,6 +400,9 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
     such a program, from earlier reviews: a running file with that identity is not read again. Afterwards it holds
     the hashes of the allowed files running in this review, and no others: one no longer running, or replaced, is
     dropped, whatever order the caller kept them in."""
+    # Root, not told which account, reviews every account's processes: a reverse shell runs as whoever was broken
+    # into, and the response engine runs as root.
+    every = uid is None and os.geteuid() == 0
     uid = os.getuid() if uid is None else uid
     base = Path(root, 'proc')
     # Socket tables are per network namespace. The HUD's own comes from /proc/net; a process in
@@ -430,7 +434,7 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
             break
         proc = base/str(pid)
         try:
-            if os.stat(proc, follow_symlinks=False).st_uid != uid:
+            if not every and os.stat(proc, follow_symlinks=False).st_uid != uid:
                 continue
             fds = os.scandir(proc/'fd')
         except OSError:
@@ -619,7 +623,9 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
         reason = {'busy': 'an earlier executable read has not finished',
                   'time': f'the {MAX_HASH_SECONDS} s hashing limit was reached'}.get(hash_limit, f'the {MAX_HASH_REVIEW // 1048576} MiB read limit was reached')
         gaps.append(f'{deferred} executables were not hashed in this review ({reason}); a later review continues.')
-    gaps.append('Processes of other accounts and of root are not visible without privilege, and loopback-only sockets are left out.')
+    gaps.append('Loopback-only sockets are left out.' if every else
+                'Processes of other accounts and of root are not visible without privilege, and loopback-only sockets '
+                'are left out.')
     # Each flag is a review item: its ATT&CK technique and meaning are fixed in RULES, not repeated per row.
     return dict(schema=SCHEMA, reviewed_at=now(), programs=shown, programs_total=len(rows),
                 flagged_total=sum(1 for row in rows if row['flags']),

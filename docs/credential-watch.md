@@ -52,7 +52,8 @@ megalodon credentials check
   For those, a `*` may stand for that one folder name:
   `allow '/usr/lib/chatgpt/resources/cua_node/bin/node /tmp/*/trusted-worker.js'`.
   The program and the file name must still match, and a `*` anywhere else,
-  such as in the program, is refused. The [security report](security-report.md)
+  such as in the program, the script's file name (`/tmp/app/*.js`) or a folder
+  further down, is refused, and one written into the file by hand is ignored. The [security report](security-report.md)
   suggests this form when it fits.
 
 As root, every user's home is watched (UID 0 and 1000 and up). Otherwise,
