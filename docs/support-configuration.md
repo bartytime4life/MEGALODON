@@ -81,10 +81,14 @@ when a session ends. When the tool reports a count, the HUD displays it as
 count is whatever libpcap, dumpcap and the driver reported. The packet
 inspectors retain the session totals across managed segment rotation.
 When a capture finishes, the same qualified packet and its conversation stay
-open as the final counts arrive.
-A missing summary leaves the counts unknown. A reported zero leaves full
-capture coverage unverified. Older captures and unmanaged JSONL keep their
-declared source label.
+open as the final counts arrive. The packet details show the recorded ingestion
+outcome separately from capture coverage. When a segment or packet changes, a
+selection notice explains why the old packet details were cleared. A stale
+Traffic snapshot labels retained packet details as unverified current state.
+A missing summary leaves the counts unknown. Reported drops and rows skipped
+by MEGALODON are different session measurements. Even zero reported drops
+leaves full capture coverage unverified. Older captures and unmanaged JSONL
+keep their declared source label.
 
 Before each session TShark is asked to decode one built-in synthetic capture
 twice: once normally and once limited (`--only-protocols`, Wireshark 4.2 or

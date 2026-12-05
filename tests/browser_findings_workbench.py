@@ -125,6 +125,9 @@ async def exercise_findings_workbench(browser, port, password, passed):
         scenario['capture_finished'] = True
         await expect(page.get_by_text('2 dropped · 12 received', exact=True)).to_be_visible()
         await expect(page.locator('#fw-conversation-coverage')).to_contain_text('The capture session reported drops')
+        await expect(page.locator('#fw-conversation-coverage')).to_contain_text('MEGALODON skipped 1 metadata row.')
+        await expect(page.locator('#fw-conversation-coverage')).to_contain_text('Full capture coverage remains unverified.')
+        await expect(page.locator('#fw-linked-packet-fields')).to_contain_text('Completed · source exhausted')
         await expect(conversation.locator('[data-anchor="true"]')).to_be_visible()
         await expect(conversation.locator('summary')).to_be_focused()
         passed('native Findings opens the source-bound conversation timeline with keyboard input')

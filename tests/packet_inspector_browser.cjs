@@ -43,6 +43,10 @@ const table = () => byId('room-activity-table').children[0];
 const inspectButtons = () => table().children[1].children.map(row => row.children.at(-1).children[0]);
 const labels = () => inspectButtons().map(button => button.textContent);
 const details = () => byId('room-packet-fields').children.map(row => row.children[1].textContent);
+const notice = byId('room-packet-selection-status');
+let noticeText = notice.textContent, noticeWrites = 0;
+Object.defineProperty(notice,'textContent',{get:()=>noticeText,set:value=>{noticeText=value;noticeWrites++;}});
+byId('room-packet-details').contains = node => [byId('room-packet-details-title'),byId('room-packet-return')].includes(node);
 const search = value => {
   const input = byId('room-packet-search');
   input.value = value;
@@ -75,6 +79,10 @@ render('rows',true);
 assert.equal(table(),rendered);
 assert.match(byId('room-packet-status').textContent,/^Stale view/);
 assert.equal(byId('room-packet-details').hidden,false);
+assert(details().includes('Stale · last returned metadata; current state unverified'));
+render('rows');
+assert(!details().some(value=>value.startsWith('Stale')),'recovery removes the stale detail label');
+assert.equal(document.activeElement,byId('room-packet-details-title'));
 byId('room-packet-return').handlers.click();
 assert.equal(document.activeElement,first);
 assert.equal(byId('room-packet-details').hidden,true);
@@ -93,8 +101,10 @@ search('<script>');
 assert.deepEqual(labels(),[]);
 assert.match(byId('room-packet-status').textContent,/No packets match/);
 assert.equal(byId('room-packet-details').hidden,true);
-
+assert.match(notice.textContent,/hidden by the current search or filter/);
+assert.equal(byId('room-packet-fields').children.length,0);
 search('1');
+assert.equal(notice.textContent,'','new filter clears the previous selection notice');
 assert.deepEqual(labels(),['Inspect 1'],'numeric record IDs are exact');
 search('');
 inspectButtons()[0].handlers.click();
@@ -102,7 +112,11 @@ assert(details().includes('7 · completed'));
 render('rows.map(row=> row.id === "1" ? {...row,run_id:"8"} : row)');
 assert.equal(byId('room-packet-details').hidden,true,'a reused record ID cannot silently change the selection');
 assert.equal(byId('room-packet-fields').children.length,0);
-
+assert.match(notice.textContent,/recorded packet details changed/);
+assert.equal(document.activeElement,byId('room-activity-table'));
+const written = noticeWrites;
+render('rows.map(row=> row.id === "1" ? {...row,run_id:"8"} : row)');
+assert.equal(noticeWrites,written,'unchanged poll does not repeat the selection announcement');
 context.capture = {producer:'tshark',segment:'a'.repeat(32),run_id:'7',interface:'eth0',
   interface_received:null,dropped:null,skipped:null};
 assert.equal(vm.runInContext('validRoomCapture(capture)',context),true);
@@ -113,31 +127,75 @@ assert(details().includes('TShark · managed HUD capture'));
 assert(details().includes('eth0'));
 assert(details().includes('Unknown'));
 assert(details().includes('7 · running'));
+assert(details().includes('Running · final receipt pending'));
+assert(details().some(value=>/Reported drop and received counts are unknown.*Skipped metadata count is unknown.*Full capture coverage remains unverified/.test(value)));
 Object.assign(context.capture,{interface_received:500,dropped:0,skipped:1});
 render('rows',false,'{...capture}');
 assert.equal(byId('room-packet-details').hidden,false,'finishing the same capture keeps the packet open');
 assert(details().includes('7 · completed'));
+assert(details().includes('Completed · source exhausted'));
+assert(details().some(value=>/No drops reported.*skipped 1 metadata row\..*Full capture coverage remains unverified/.test(value)));
 assert.equal(document.activeElement,byId('room-packet-details-title'));
+assert.equal(notice.textContent,'','same-record final receipt does not announce invalidation');
 const kept = table();
 render('rows',false,'{...capture,skipped:2}');
 assert.equal(table(),kept);
 assert(details().includes('0 dropped · 500 received'));
 assert(details().includes('Unknown · full capture coverage unverified'));
+assert(details().some(value=>/No drops reported.*skipped 2 metadata rows.*Session counts span recording segments/.test(value)));
+render('rows',false,'{...capture,dropped:2,skipped:0}');
+assert(details().includes('Incomplete · drops reported'));
+assert(details().some(value=>/reported drops.*No metadata rows reported skipped.*Full capture coverage remains unverified/.test(value)));
+// Every valid terminal outcome preserves the selected packet and focus.
+for (const [outcome,reason,label] of [
+  ['incomplete','event_limit_reached','Incomplete · configured event limit reached'],
+  ['failed','failed','Failed · ingestion error recorded'],
+  ['failed','interrupted','Failed · interrupted'],
+]) {
+  render('rows.map(row=>({...row,run_status:"running",termination_reason:null}))',false,'{...capture}');
+  inspectButtons()[0].handlers.click();
+  render(`rows.map(row=>({...row,run_status:${JSON.stringify(outcome)},termination_reason:${JSON.stringify(reason)}}))`,false,'{...capture}');
+  assert.equal(byId('room-packet-details').hidden,false);
+  assert.equal(document.activeElement,byId('room-packet-details-title'));
+  assert(details().includes(label));
+  assert.equal(notice.textContent,'');
+}
 render('rows.map(row=>({...row,run_status:"running",termination_reason:null}))',false,'{...capture}');
 inspectButtons()[0].handlers.click();
 render('rows.map(row=>row.id==="1"?{...row,byte_count:"100"}:row)',false,'{...capture}');
 assert.equal(byId('room-packet-details').hidden,true,'a receipt outcome cannot mask changed packet metadata');
+assert.match(notice.textContent,/recorded packet details changed/);
 render('rows',false,'{...capture}');
 inspectButtons()[0].handlers.click();
+// Simulate focus on the old row's button before a segment transition.
+inspectButtons()[0].focus();
 render('rows',false,'{...capture, segment:"b".repeat(32), run_id:"8"}');
 assert.equal(byId('room-packet-details').hidden,true);
+assert.equal(byId('room-packet-fields').children.length,0);
+assert.match(notice.textContent,/recording segment changed/);
+assert.equal(document.activeElement,byId('room-activity-table'),'focus cannot follow a reused ID across segments');
+const rotationWrites = noticeWrites;
+render('rows',false,'{...capture, segment:"b".repeat(32), run_id:"8"}');
+assert.equal(noticeWrites,rotationWrites);
 inspectButtons()[0].handlers.click();
 assert(details().includes('JSONL · declared source'));
 assert(!details().includes('TShark · managed HUD capture'));
+assert(details().some(value=>/No matched managed recording receipt/.test(value)));
+assert.equal(notice.textContent,'');
+render('rows.filter(row=>row.id!=="1")',false,'{...capture, segment:"b".repeat(32), run_id:"8"}');
+assert.equal(byId('room-packet-fields').children.length,0);
+assert.match(notice.textContent,/no longer in the returned records/);
+assert.equal(document.activeElement,byId('room-activity-table'));
+render('rows',false,'{...capture}');
+inspectButtons()[0].handlers.click();
+render('rows',false,'null');
+assert.match(notice.textContent,/recording provenance changed/);
+assert.equal(byId('room-packet-details').hidden,true);
 inspectButtons()[0].handlers.click();
 vm.runInContext('showRetainedPacketReferences()',context);
 assert.equal(byId('room-packet-controls').hidden,true);
 assert.match(byId('room-packet-status').textContent,/Return to latest/);
+assert.equal(notice.textContent,'');
 assert.equal(byId('room-packet-details').hidden,true);
 render('[]');
 assert.equal(byId('room-packet-controls').hidden,false);

@@ -21,6 +21,7 @@ PACKET_INSPECTOR_HTML = """
     </select></label>
   </div>
   <p id="room-packet-status" class="room-meta" role="status">Waiting for saved packet metadata.</p>
+  <p id="room-packet-selection-status" class="room-meta packet-selection-notice" role="status"></p>
   <div class="packet-layout">
     <div id="room-activity-table" class="room-table" tabindex="0" role="region"
       aria-label="Scrollable packet list or retained evidence references"></div>
@@ -43,6 +44,8 @@ PACKET_INSPECTOR_CSS = """
 .packet-controls label:first-child { flex:1 1 14rem; }
 .packet-controls input,.packet-controls select,.packet-inspector button { min-height:44px; }
 .packet-controls input,.packet-controls select { width:100%; box-sizing:border-box; }
+.packet-selection-notice { color:#f3cda8; }
+.packet-selection-notice:empty { margin:0; }
 .packet-layout { display:grid; gap:.85rem; align-items:start; }
 .packet-layout:has(.packet-details:not([hidden])) { grid-template-columns:minmax(0,1fr) minmax(16rem,28%); }
 .packet-layout > * { min-width:0; }
@@ -80,6 +83,10 @@ function roomPacketStatus(message) {
   const status = byId('room-packet-status');
   if (status.textContent !== message) status.textContent = message;
 }
+function roomPacketSelectionNotice(message) {
+  const notice = byId('room-packet-selection-status');
+  if (notice.textContent !== message) notice.textContent = message;
+}
 function showRoomPacket(event) {
   packetInspector.selected = event;
   for (const [id, {button,row}] of packetInspector.buttons) {
@@ -88,9 +95,9 @@ function showRoomPacket(event) {
     row.setAttribute('data-selected', String(selected));
   }
   byId('room-packet-details').hidden = !event;
-  renderRoomPacketFields(byId('room-packet-fields'), event, packetInspector.capture);
+  renderRoomPacketFields(byId('room-packet-fields'), event, packetInspector.capture, packetInspector.stale);
 }
-function renderRoomPacketFields(fields, event, capture=null) {
+function renderRoomPacketFields(fields, event, capture=null, stale=false) {
   fields.replaceChildren();
   if (!event) return;
   const managed = capture && roomCaptureMatches(event,capture);
@@ -103,25 +110,50 @@ function renderRoomPacketFields(fields, event, capture=null) {
     ['Reported bytes', event.byte_count],
     ['Source type', managed ? 'TShark · managed HUD capture' : event.source === 'jsonl' ? 'JSONL · declared source' : 'Scapy'],
     ['Ingestion run', event.run_id + ' · ' + event.run_status],
+    ['Ingestion outcome', roomPacketOutcome(event)],
     ['Record ID', event.id],
   ];
+  if (stale) values.unshift(['Evidence freshness', 'Stale · last returned metadata; current state unverified']);
   if (managed) {
     values.push(['Recorded interface', capture.interface],
       ['Session counts reported by dumpcap', capture.dropped===null?'Unknown':`${capture.dropped} dropped · ${capture.interface_received} received`],
       ['Session rows skipped by MEGALODON', capture.skipped===null?'Unknown':String(capture.skipped)]);
   }
-  values.push(['Capture coverage', managed && capture.dropped>0?'Incomplete · drops reported':'Unknown · full capture coverage unverified']);
+  values.push(['Capture coverage', managed && capture.dropped>0?'Incomplete · drops reported':'Unknown · full capture coverage unverified'],
+    ['Coverage explanation', roomPacketCoverageNote(event,capture)]);
   for (const [label, value] of values) {
     const field = textNode('div');
     field.append(textNode('dt', label), textNode('dd', value));
     fields.append(field);
   }
 }
+function roomPacketOutcome(event) {
+  // Only the closed, validated receipt outcomes; a finished ingestion is not
+  // a claim of full capture coverage or a successful protocol exchange.
+  if (event.run_status === 'running') return 'Running · final receipt pending';
+  switch (event.termination_reason) {
+    case 'source_exhausted': return 'Completed · source exhausted';
+    case 'event_limit_reached': return 'Incomplete · configured event limit reached';
+    case 'failed': return 'Failed · ingestion error recorded';
+    case 'interrupted': return 'Failed · interrupted';
+    default: return 'Unknown · receipt outcome unavailable';
+  }
+}
+function roomPacketCoverageNote(event, capture) {
+  if (!roomCaptureMatches(event,capture)) return 'Capture coverage is unknown. No matched managed recording receipt.';
+  const drops = capture.dropped === null ? 'Reported drop and received counts are unknown.'
+    : capture.dropped > 0 ? 'The capture session reported drops.' : 'No drops reported.';
+  const skipped = capture.skipped === null ? 'Skipped metadata count is unknown.'
+    : capture.skipped === 0 ? 'No metadata rows reported skipped.'
+    : `MEGALODON skipped ${capture.skipped} metadata ${capture.skipped===1?'row':'rows'}.`;
+  return `${drops} ${skipped} Session counts span recording segments. Full capture coverage remains unverified.`;
+}
 function showRetainedPacketReferences() {
   packetInspector.events = null;
   packetInspector.buttons.clear();
   if (packetInspector.selected) showRoomPacket(null);
   byId('room-packet-controls').hidden = true;
+  roomPacketSelectionNotice('');
   roomPacketStatus('Showing retained evidence references. Choose Return to latest to inspect individual packets.');
 }
 function roomPacketTimeKey(stamp) {
@@ -156,15 +188,27 @@ function renderRoomActivity(events, stale, filterChanged = false, capture=null) 
     : `${shown.length} of ${events.length} returned records in this time range. Select a packet to inspect it.`;
   roomPacketStatus(packetInspector.stale ? 'Stale view. ' + count : count);
   if (sameRows && !filterChanged) {
-    if (captureChanged) showRoomPacket(packetInspector.selected);
+    if (captureChanged || freshnessChanged) showRoomPacket(packetInspector.selected);
     return;
   }
 
   const openPacket = packetInspector.selected;
-  const selected = !segmentChanged && openPacket && shown.find(event =>
-    sameRoomPacket(event,openPacket) || (roomCaptureMatches(openPacket,previousCapture)
-      && roomCaptureMatches(event,capture) && packetRunFinished(openPacket,event)));
+  const matchesPrevious = (event,prior) => !segmentChanged && Boolean(prior) &&
+    (sameRoomPacket(event,prior) || (roomCaptureMatches(prior,previousCapture)
+      && roomCaptureMatches(event,capture) && packetRunFinished(prior,event)));
+  const selected = openPacket && shown.find(event => matchesPrevious(event,openPacket));
+  if (openPacket && !selected) {
+    let reason;
+    if (segmentChanged) reason = previousCapture?.segment && capture?.segment
+      ? 'the recording segment changed' : 'the recording provenance changed';
+    else if (!events.some(event => event.id === openPacket.id)) reason = 'the selected packet is no longer in the returned records';
+    else if (!events.some(event => matchesPrevious(event,openPacket))) reason = 'the recorded packet details changed';
+    else reason = 'the selected packet is hidden by the current search or filter';
+    roomPacketSelectionNotice(`Selection cleared: ${reason}.`);
+  } else if (filterChanged) roomPacketSelectionNotice('');
   const active = [...packetInspector.buttons].find(([,entry]) => entry.button === document.activeElement)?.[0];
+  const activePacket = active && previous?.find(event => event.id === active);
+  const restoreActive = activePacket && shown.some(event => matchesPrevious(event,activePacket));
   const detailsFocused = byId('room-packet-details').contains?.(document.activeElement);
   packetInspector.buttons.clear();
   const activity = textNode('table', '', 'packet-table');
@@ -195,6 +239,7 @@ function renderRoomActivity(events, stale, filterChanged = false, capture=null) 
     inspect.setAttribute('aria-controls','room-packet-details');
     inspect.addEventListener('click', () => {
       const closing = packetInspector.selected?.id === event.id;
+      roomPacketSelectionNotice('');
       showRoomPacket(closing ? null : event);
       if (!closing) byId('room-packet-details-title').focus();
     });
@@ -207,7 +252,9 @@ function renderRoomActivity(events, stale, filterChanged = false, capture=null) 
   byId('room-activity-table').replaceChildren(activity);
   showRoomPacket(selected || null);
   if (active || (detailsFocused && !selected)) {
-    (packetInspector.buttons.get(active)?.button || byId('room-activity-table')).focus({preventScroll:true});
+    // A matching numeric ID alone cannot transfer focus onto another packet.
+    const restored = restoreActive && packetInspector.buttons.get(active)?.button;
+    (restored || byId('room-activity-table')).focus({preventScroll:true});
   }
 }
 for (const [id, event] of [['room-packet-search','input'],['room-packet-filter','change']]) {
@@ -217,6 +264,7 @@ for (const [id, event] of [['room-packet-search','input'],['room-packet-filter',
 }
 byId('room-packet-return').addEventListener('click', () => {
   const button = packetInspector.buttons.get(packetInspector.selected?.id)?.button;
+  roomPacketSelectionNotice('');
   showRoomPacket(null);
   (button || byId('room-activity-table')).focus();
 });

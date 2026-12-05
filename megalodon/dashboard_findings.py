@@ -171,7 +171,8 @@ FINDINGS_JS = r'''
    if(changed||!view)panel.open=false;
    panel.hidden=!view;
    el('fw-conversation-unavailable').hidden=!anchor||Boolean(view);
-   const contentKey=view?JSON.stringify([key,view,detail.capture?.dropped>0]):'';
+   const coverageNote=view?roomPacketCoverageNote(anchor,detail.capture):'';
+   const contentKey=view?JSON.stringify([key,view,coverageNote]):'';
    if(S.conversationKey===contentKey)return;
    S.conversationKey=contentKey;
    const list=el('fw-conversation-packets'),reply=el('fw-conversation-reply'),coverage=el('fw-conversation-coverage');
@@ -182,10 +183,8 @@ FINDINGS_JS = r'''
    const reverse=view.records.some(row=>row.direction==='reverse');
    reply.textContent=reverse?'Traffic observed in both directions.':'Reply unknown. No reverse packet is shown in this window.';
    const limited=view.truncated?' Only the nearest 12 matching packets on each side are shown.':'';
-   const status={running:' This recording is still running.',incomplete:' This recording ended at its event limit.',
-       failed:' This recording ended with a failure.'}[anchor.run_status]||'';
-   const loss=detail.capture?.dropped>0?'The capture session reported drops.':'Capture coverage is unknown.';
-   coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} ${loss} Matching endpoints can include more than one exchange.`;
+   const status=anchor.run_status==='running'?' This recording is still running.':` Ingestion outcome: ${roomPacketOutcome(anchor)}.`;
+   coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} ${coverageNote} Matching endpoints can include more than one exchange.`;
    const order=(a,b)=>roomPacketTimeKey(a.observed_at).localeCompare(roomPacketTimeKey(b.observed_at))||Number(a.id)-Number(b.id);
    const records=[...view.records,{...anchor,direction:'forward'}].sort(order);
    list.replaceChildren(...records.map(row=>{
