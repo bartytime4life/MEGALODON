@@ -25,6 +25,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import select
 import stat
 import struct
@@ -204,9 +205,30 @@ def _load_allow(path):
         raise CredentialError(f'{path} is not a valid allow list') from None
 
 
+def _wild_from(program):
+    """Where a `*` may start: inside a script run from a temporary folder, never in the program itself."""
+    found = [program.find(' ' + prefix) + 1 + len(prefix) for prefix in TEMPORARY if ' ' + prefix in program]
+    return min(found) if found else -1
+
+
+def allow_as(program):
+    """How to allow a reported program: a script unpacked to a fresh temporary folder each run (an app's helper
+    in /tmp/.tmpAbC123/worker.js) is allowed in any such folder, the program and file name still exact."""
+    start = _wild_from(program)
+    if start < 0 or '*' in program or '/' not in program[start:]:
+        return program
+    folder, rest = program[start:].split('/', 1)
+    return program[:start] + '*' + '/' + rest if folder else program
+
+
 def allow(path, program, category='any'):
     if category != 'any' and category not in CATEGORIES:
         raise CredentialError(f'category must be any or one of {", ".join(CATEGORIES)}')
+    if '*' in program:
+        start = _wild_from(program)
+        if start < 0 or '*' in program[:start]:
+            raise CredentialError('a * may only stand for part of a temporary folder a script runs from, e.g. '
+                                  '"/usr/lib/app/node /tmp/*/worker.js"; the program itself is always named exactly')
     entries = _load_allow(path) | {(program, category)}
     path = Path(path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -239,9 +261,17 @@ def _installed(info):
     return all(p.startswith(SYSTEM_PREFIXES) for p in places)
 
 
+def _pattern(program):
+    # `*` is one folder name or part of one: it never crosses a `/`.
+    return re.compile('[^/]*'.join(re.escape(part) for part in program.split('*')))
+
+
 class Judge:
     def __init__(self, allowed=frozenset(), *, own_pid=None):
         self.allowed = set(allowed)
+        # Wildcards count only where `allow` takes them, so a hand-edited `/usr/bin/*` names nothing.
+        self.patterns = [(_pattern(p), c) for p, c in self.allowed
+                         if '*' in p and _wild_from(p) >= 0 and '*' not in p[:_wild_from(p)]]
         self.own_pid = own_pid if own_pid is not None else os.getpid()
         self.last: dict = {}
         self.touched: OrderedDict = OrderedDict()      # (pid, start) -> [(time, category, path)]
@@ -252,6 +282,8 @@ class Judge:
             return []
         identity = info['path'] + (f" {script(info)}" if script(info) else '')
         if (identity, category) in self.allowed or (identity, 'any') in self.allowed:
+            return []
+        if any(c in (category, 'any') and pattern.fullmatch(identity) for pattern, c in self.patterns):
             return []
         dropped = _dropped(info)
         if not dropped and _installed(info) and _names(info) & (CATEGORIES[category]['readers'] | SCANNERS):

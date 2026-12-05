@@ -144,6 +144,20 @@ def test_where_projects_are_looked_for(root, monkeypatch):
     assert any(g.startswith("more than 3 folders under the homes") for g in gaps)
 
 
+def test_a_home_full_of_folders_does_not_hide_the_application_folders(root, monkeypatch):
+    # Walked one place after another, the first home used the whole count and /srv was never looked at.
+    for n in range(40):
+        place(root, f"/home/dev/Projects/p{n:02}/src/x/y/z/notes.txt", "")
+    place(root, "/srv/api/requirements.txt", "-i https://srv.example/simple\n")
+    place(root, "/home/dev/Projects/p00/requirements.txt", "-i https://shallow.example/simple\n")
+    monkeypatch.setattr(pe, "MAX_WALK_FOLDERS", 60)
+    state = ps.snapshot(root=str(root))
+    uris = {s["uri"] for s in state["sources"].values()}
+    assert {"https://srv.example/simple", "https://shallow.example/simple"} <= uris
+    [gap] = [g for g in state["gaps"] if g.startswith("more than 60 folders")]
+    assert "3 or more folders down" in gap, gap
+
+
 def test_a_virtual_environment_s_index_wins_over_the_account_s(root):
     place(root, "/home/dev/.pip/pip.conf", "[global]\nindex-url = https://pypi.corp.example/simple\n")
     venv(root, "/home/dev/app/.venv", "[global]\nindex-url = https://pypi.team.example/simple\n")

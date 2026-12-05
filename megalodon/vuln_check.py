@@ -292,10 +292,13 @@ def check(root='/', *, run=_run, release=None):
                                      packages=vulnerable, listening=where, evidence=evidence))
         if info['stale']:
             rule = 'FIX_NOT_RUNNING_EXPOSED' if where else 'FIX_NOT_RUNNING'
-            restart.setdefault((rule, info['program'], tuple(sorted(info['stale'])), tuple(where or ())),
-                               []).append(pid)
+            # Processes of one app map different libraries, so the replaced files are joined, not compared.
+            group = restart.setdefault((rule, info['program'], tuple(where or ())), ([], set()))
+            group[0].append(pid)
+            group[1].update(info['stale'])
     # A browser or desktop app runs as dozens of processes of one program: one finding for them all, with every pid.
-    for (rule, program, stale, where), pids in restart.items():
+    for (rule, program, where), (pids, replaced_files) in restart.items():
+        stale = sorted(replaced_files)
         listens = f" listens on {', '.join(where[:4])} and" if where else ''
         replaced = f"still runs replaced code: {', '.join(stale[:4])}; restart it"
         named = [dict(pid=pid, program=program) for pid in pids[:MAX_LISTED]]

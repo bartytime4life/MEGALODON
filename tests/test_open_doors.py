@@ -268,6 +268,17 @@ def test_a_model_server_that_lists_its_models_is_open():
         assert open_doors.ask_ollama("127.0.0.1", port) == "closed"
 
 
+def test_a_vite_dev_server_that_serves_its_client_script_is_open():
+    client = b'console.debug("[vite] connecting...");\nimport.meta.hot;'
+    with http_service({"/@vite/client": (200, client)}) as port:
+        assert open_doors.ask_vite("127.0.0.1", port) == "open"
+    # A built site answers every path with its page: that is not a dev server.
+    with http_service({"/@vite/client": (200, b"<!doctype html><title>shop</title>")}) as port:
+        assert open_doors.ask_vite("127.0.0.1", port) == "no_answer"
+    with http_service({"/@vite/client": (403, b"Blocked request. This host is not allowed.")}) as port:
+        assert open_doors.ask_vite("127.0.0.1", port) == "closed"
+
+
 def test_redis_that_answers_ping_is_open_and_one_that_asks_for_a_password_is_closed():
     with raw_service(redis(b"+PONG\r\n")) as port:
         assert open_doors.ask_redis("127.0.0.1", port) == "open"
@@ -545,6 +556,20 @@ def test_an_open_notebook_server_run_as_root_for_the_network_is_critical(tmp_pat
     assert "as root" in finding["detail"] and "from the network" in finding["detail"]
     assert asked == [("jupyter", "127.0.0.1", 8888, "/jupyter/")]
     assert "--NotebookApp" not in json.dumps(result), "command lines are never kept"
+
+
+def test_a_vite_dev_server_open_to_the_network_is_reported_and_one_on_loopback_is_not(tmp_path, monkeypatch):
+    monkeypatch.setattr(open_doors, "local_addresses", lambda: {4: [], 6: []})
+    vite = process("/usr/bin/node", "node", ["node", "/home/u/Projects/site/node_modules/.bin/vite", "--host"])
+    assert open_doors.recognise(listener(5197, vite))[0] == ("vite", "started")
+    other = process("/usr/bin/node", "node", ["node", "/home/u/Projects/site/node_modules/vite/bin/vite.js"])
+    assert open_doors.recognise(listener(4000, other)) == [("vite", "started")]
+    questions, _ = answers(vite="open")
+    result = open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=[listener(5197, vite)])
+    [finding] = result["findings"]
+    assert (finding["rule_id"], finding["severity"], finding["service"]) == ("OPEN_DEV_SERVER", "MEDIUM", "vite")
+    local = listener(5173, vite, scope="loopback", addresses=("127.0.0.1",))
+    assert open_doors.check(allowed_file=tmp_path / "none.json", questions=questions, found=[local])["findings"] == []
 
 
 def test_a_door_that_asks_for_a_login_is_closed_and_not_reported(tmp_path):

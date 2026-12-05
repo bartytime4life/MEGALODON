@@ -146,26 +146,27 @@ def test_another_architectures_fix_and_replaced_data_files_are_not_reported(host
     assert (exposed["rule_id"], exposed["packages"]) == ("VULNERABLE_EXPOSED_SERVICE", ["libssl3:i386"])
 
 
-def test_the_processes_of_one_program_needing_the_same_restart_are_one_finding(host):
+def test_the_processes_of_one_program_needing_a_restart_are_one_finding(host):
     """A browser runs as dozens of processes: one finding names them all, so the list stays readable."""
     asound = "/usr/lib/x86_64-linux-gnu/libasound.so.2 (deleted)"
     for pid in range(400, 412):                                     # twelve processes of one browser
         proc(host, pid, "/opt/browser/browser", [])
         maps(host, pid, "/opt/browser/browser", asound)
-    proc(host, 420, "/opt/browser/browser", [])                     # the same program, another library
+    # Its other processes map other libraries: one restart still fixes them all, so they are not listed apart.
+    proc(host, 420, "/opt/browser/browser", [])
     maps(host, 420, "/opt/browser/browser", "/usr/lib/x86_64-linux-gnu/libcrypto.so.3 (deleted)")
     report = vc.check(str(host), run=runner(""), release="6.1.0-10-amd64")
     assert rules(report) == [("MEDIUM", "FIX_NOT_RUNNING", "process:302"),
-                             ("MEDIUM", "FIX_NOT_RUNNING", "process:420"),
                              ("MEDIUM", "FIX_NOT_RUNNING", "program:/opt/browser/browser")]
-    grouped = report["findings"][2]
-    assert grouped["processes"] == 12 and grouped["files"] == ["/usr/lib/x86_64-linux-gnu/libasound.so.2"]
-    assert [p["pid"] for p in grouped["evidence"]["processes"]] == list(range(400, 412))
-    assert grouped["detail"] == ("/opt/browser/browser (12 processes: pids 400, 401, 402, 403, 404, 405, 406, 407 "
-                                 "and 4 more) still runs replaced code: /usr/lib/x86_64-linux-gnu/libasound.so.2; "
-                                 "restart it")
-    single = report["findings"][1]
-    assert "processes" not in single and single["detail"].startswith("/opt/browser/browser (pid 420) still runs")
+    grouped = report["findings"][1]
+    assert grouped["processes"] == 13 and grouped["files"] == ["/usr/lib/x86_64-linux-gnu/libasound.so.2",
+                                                               "/usr/lib/x86_64-linux-gnu/libcrypto.so.3"]
+    assert [p["pid"] for p in grouped["evidence"]["processes"]] == list(range(400, 412)) + [420]
+    assert grouped["detail"] == ("/opt/browser/browser (13 processes: pids 400, 401, 402, 403, 404, 405, 406, 407 "
+                                 "and 5 more) still runs replaced code: /usr/lib/x86_64-linux-gnu/libasound.so.2, "
+                                 "/usr/lib/x86_64-linux-gnu/libcrypto.so.3; restart it")
+    single = report["findings"][0]
+    assert "processes" not in single and single["detail"].startswith("/usr/sbin/")
 
 
 def test_an_exposed_process_is_never_merged_with_its_programs_others(host, monkeypatch):

@@ -29,6 +29,7 @@ It exits 1 on findings and sends them to the
 | `OPEN_REMOTE_DESKTOP` | HIGH | A VNC server reachable from the network offers a session with no password. |
 | `ROOT_CODE_RUNNER_LOCAL` | HIGH | A notebook server, container API, debugger or Open WebUI run as root and reachable only from this machine answers without a login. Any program of any account here can use it to become root. |
 | `OPEN_MODEL_SERVER` | MEDIUM | An Ollama server reachable from the network answers without a login. Anyone can use, add or delete its models. |
+| `OPEN_DEV_SERVER` | MEDIUM | A Vite development server reachable from the network serves the project's files, with no login. It is made for this machine only: started with `--host`, or `server.host` set, it opens to every machine that can reach this one, and Vite's dev server has had flaws that let a stranger read any file its account can read. Only one reachable from the network is reported. |
 | `REMOTE_CONTROL_UNVERIFIED` | MEDIUM | A libvirt remote-control port is reachable from the network, and neither it nor its settings say whether it asks for a login. |
 
 "Reachable from the network" means listening on any address other than
@@ -53,9 +54,11 @@ Each listener in this machine's network namespace is recognised by:
 * how it was started: a program named `jupyter-lab`, `jupyter-notebook` or
   `jupyter-server` among its first arguments, a debugger flag
   (`--inspect`, `--remote-debugging-port`), or Open WebUI's app
-  (`uvicorn open_webui.main:app` in its image, `open-webui serve` from pip);
+  (`uvicorn open_webui.main:app` in its image, `open-webui serve` from pip),
+  or Vite (`node_modules/.bin/vite` or `vite/bin/vite.js`, as `npm run dev`
+  starts it);
 * failing those, its port: 8888-8899, 2375, 2376, 9222, 9229, 3000, 8080,
-  6379, 5900-5910, 11434, 16509 or 16514.
+  6379, 5900-5910, 11434, 16509, 16514 or 5173-5199.
 
 Then the check asks one harmless question over this machine's own
 connection, from where the network would reach it:
@@ -79,6 +82,7 @@ connection, from where the network would reach it:
 | Node.js or Chrome debugger | `GET /json/version` | it returns its debugger version |
 | Open WebUI | `GET /api/config`, the settings its sign-in page reads before any login. Asked again over TLS like Jupyter. | it says its login is off (`features.auth` false), that it has no account yet (`onboarding`), or that it takes the login from a header (`features.auth_trusted_header`). It is closed when it says none of these. |
 | Ollama | `GET /api/tags` | it returns its list of models |
+| Vite | `GET /@vite/client`, the script every page of its dev server loads. Asked again over TLS for `vite --https`. A built site has no such path. | it returns that script (it says `[vite]`) |
 | Redis, Valkey | `PING` | it answers `+PONG` |
 | VNC | the start of the RFB handshake | it offers security type 1, no password; none is chosen and nothing more is sent |
 | libvirt | libvirt's own question before any login, `REMOTE_PROC_AUTH_LIST`: which login the port takes. It opens no connection to a hypervisor and tries no login. Its TLS port (16514, or `tls_port`) is not asked, because the question in plain text would only break a TLS handshake there. When the port isn't asked or doesn't answer, the listening daemon's own settings are read: the file it was given (`-f`, `--config`); for a daemon from a snap, the snap's own (`/var/snap/NAME/common/etc/libvirt/libvirtd.conf`); otherwise the system's (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`). When the daemon isn't seen, such as a socket systemd holds, both of the system's files must agree. The port is placed by `tcp_port` (16509) or `tls_port` (16514); a port that is neither can't be judged. | it answers that it takes no login (`none`). From the settings, on the TCP port, `auth_tcp = "none"`. With no `auth_tcp`, libvirt's default is a SASL login where it is built with SASL, as distributions build it; a snap builds its own libvirt, sometimes without SASL, where the default is no login, so its default can't be judged. On the TLS port, `tls_no_verify_certificate = 1` and `auth_tls = "none"`: by default a client certificate is checked, which is a login. |

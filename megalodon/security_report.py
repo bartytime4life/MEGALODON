@@ -52,6 +52,11 @@ def command(*parts):
                     for index, part in enumerate(parts))
 
 
+# Gaps a run leaves at its own limits (files, folders, seconds), and gaps only root can close.
+LIMIT_GAP = re.compile(r'^only part of |^more than \d|; only the first \d+ were read')
+ROOT_GAP = re.compile(r'\b(as root|needs? root|without root)\b')
+
+
 def _choice(kind, label, *parts, note=None):
     """One choice: the command shown (shell-quoted) and the same command as arguments, which `megalodon review`
     runs without a shell when you confirm it. A choice with no arguments is yours to adapt and run."""
@@ -252,8 +257,16 @@ def _choices(check, finding, rule, where):
         out.append(_choice('expected', 'This program may connect out: allow it', 'megalodon', 'egress', 'allow',
                            program))
     elif check == 'credentials' and program:
-        out.append(_choice('expected', 'This program may read these: allow it', 'megalodon', 'credentials',
-                           'allow', program))
+        from .credential_watch import allow_as
+        allowed = allow_as(program)
+        if allowed == program:
+            out.append(_choice('expected', 'This program may read these: allow it', 'megalodon', 'credentials',
+                               'allow', program))
+        else:
+            out.append(_choice('expected', 'This program may read these: allow it', 'megalodon', 'credentials',
+                               'allow', allowed,
+                               note='It runs its script from a new temporary folder each time, so * stands for '
+                                    'that folder; the program and the file name must still match.'))
     elif check == 'vulns':
         label, fix = VULN_FIXES.get(rule, VULN_FIXES['SECURITY_UPDATES_PENDING'])
         out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
@@ -312,6 +325,9 @@ DOOR_FIXES = {
     'OPEN_REMOTE_DESKTOP': ('Set a password on the remote desktop, or stop it', 'vncpasswd   # then restart it'),
     'OPEN_MODEL_SERVER': ('Bind it to 127.0.0.1 (Ollama: OLLAMA_HOST=127.0.0.1)',
                           'sudo systemctl edit ollama   # Environment=OLLAMA_HOST=127.0.0.1'),
+    'OPEN_DEV_SERVER': ('Keep it on this machine: start it without --host, or set server.host to "localhost" in '
+                        'vite.config; to try it from a phone, give --host this machine\'s address for that session only',
+                        'grep -n -- "--host" package.json   # in the project: remove it from the dev script'),
     'REMOTE_CONTROL_UNVERIFIED': ('Give the port a login: auth_tcp = "sasl" for TCP; for TLS, keep client certificates '
                                   'checked (tls_no_verify_certificate = 0). Or turn the port off: listen_tcp = 0 '
                                   '(a libvirt built without SASL, as some snaps are), or stop it',
@@ -375,6 +391,13 @@ def _live_states(system, runner=None):
     return {check: states.get(unit, {}).get('active') or 'unknown' for check, unit in installed.items()}
 
 
+def _run_as(system, check, *words):
+    """A check's command as this account types it: with sudo when only root can run that check."""
+    from . import schedule
+    root_only = any(job.name == check and job.root_only for job in schedule.JOBS)
+    return command(*(['sudo'] if root_only and not system else []), 'megalodon', check, *words)
+
+
 def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PER_CHECK):
     info = CHECKS[check]
     view = dict(check=check, title=info['title'], group=info['group'], why=info['why'],
@@ -413,7 +436,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         return view
     if record is None:
         view.update(status='never_run', status_text='Has not run yet',
-                    next=command('megalodon', check, 'check'))
+                    next=_run_as(system, check, 'check'))
         return view
     if record.get('error'):
         view.update(status='error', status_text=f'Its last result cannot be trusted: {clean(record["error"])}')
@@ -459,7 +482,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
             problem = (f'Its last run found what follows, then failed: {clean(reason, 300)}' if reason
                        else 'Its last run found what follows, then failed')
         view.update(problem=problem if not stopped else f'{view["problem"]}; {problem[0].lower()}{problem[1:]}',
-                    next=command('megalodon', check, first.group(1)) if first else command('megalodon', check, 'check'))
+                    next=_run_as(system, check, first.group(1) if first else 'check'))
         if not findings:
             view.update(status='error', status_text=view['problem'])
             return view
@@ -938,9 +961,15 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
             steps.append(dict(text=f'{check["title"]}: {check["status_text"]}',
                               command=check.get('next') or command('megalodon', check['check'], 'check')))
     for check in unseen:
-        shown = '; '.join(check['gaps'][:3]) + ('…' if len(check['gaps']) > 3 else '')
+        # A search cut at its limit is cut again on the next run: it stays listed under its check, with no step.
+        gaps = [gap for gap in check['gaps'] if not LIMIT_GAP.search(gap)]
+        if not gaps:
+            continue
+        shown = '; '.join(gaps[:3]) + ('…' if len(gaps) > 3 else '')
+        as_root = not system and any(ROOT_GAP.search(gap) for gap in gaps)
         steps.append(dict(text=f'{check["title"]}: could not look at everything: {shown}',
-                          command=check.get('next') or command('megalodon', check['check'], 'check')))
+                          command=check.get('next') or command(*(['sudo'] if as_root else []), 'megalodon',
+                                                               check['check'], 'check')))
     if root:
         # This account's own results are older ones, and its setup is root's: only root's report says how things are.
         steps = [dict(text="See the report of root's checks", command=root['command'])]

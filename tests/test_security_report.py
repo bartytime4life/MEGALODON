@@ -303,6 +303,18 @@ def test_incidents_come_from_the_response_engine_with_their_choices(home):
     assert built["verdict"] == "act"
 
 
+def test_a_helper_run_from_a_new_temporary_folder_is_allowed_in_any_such_folder():
+    node = "/usr/lib/chatgpt/resources/cua_node/bin/node"
+    finding = dict(rule_id="CREDENTIAL_READ_BY_DROPPED_TOOL", severity="CRITICAL",
+                   program=f"{node} /tmp/.tmp9JfGw3/trusted-worker.js")
+    [allow] = [c for c in sr._choices("credentials", finding, finding["rule_id"], "") if c["choice"] == "expected"]
+    assert allow["argv"] == ["megalodon", "credentials", "allow", f"{node} /tmp/*/trusted-worker.js"]
+    assert "new temporary folder" in allow["note"]
+    finding["program"] = "/usr/bin/rsync"
+    [allow] = [c for c in sr._choices("credentials", finding, finding["rule_id"], "") if c["choice"] == "expected"]
+    assert allow["argv"][-1] == "/usr/bin/rsync" and "note" not in allow
+
+
 # ------------------------------------------------------------------ the command and the schedule
 
 def test_the_command_writes_a_private_page_and_prints_the_verdict(home, tmp_path, capsys):
@@ -928,6 +940,31 @@ def test_moved_findings_do_not_push_out_newer_ones(home, monkeypatch):
     log = results.seen("listeners")
     assert log["findings"][-1]["listener"] == "tcp/0.0.0.0:9999" and log["at"] == AT
     assert any(f["where"] == "tcp/0.0.0.0:9999" for f in view(build(every=True), "listeners")["findings"])
+
+
+def test_a_check_only_root_can_run_is_typed_with_sudo(home):
+    results.keep("ebpf", dict(error="x"), 2, now=AT,
+                 reason="no eBPF baseline at /home/u/.config/megalodon/ebpf.json; run megalodon ebpf baseline")
+    report = build()
+    assert view(report, "ebpf")["next"] == "sudo megalodon ebpf baseline", "eBPF programs are listed by root only"
+    assert view(report, "vulns")["next"] == "megalodon vulns check"
+    assert any(s["command"] == "sudo megalodon ebpf baseline" for s in report["next_steps"])
+
+
+def test_a_search_cut_at_its_limit_is_not_sent_to_run_again(home):
+    # Run again, the search is cut at the same limit: the gap is listed under its check, with no step to take.
+    keep("hardening", [], gaps=["only part of the file system was searched for file capabilities "
+                                "(2000000 files in 9 s)"])
+    keep("secrets", [], gaps=["only part of the folders were searched (500000 files in 10 s)"])
+    keep("packages", [], gaps=["more than 20000 folders under the homes and application folders: projects and "
+                               "virtual environments 4 or more folders down were not all looked for"])
+    keep("vulns", [], gaps=["12 processes could not be read; run as root to see every service"])
+    report = build()
+    texts = [step["text"] for step in report["next_steps"] if "could not look at everything" in step["text"]]
+    assert len(texts) == 1 and texts[0].startswith(sr.CHECKS["vulns"]["title"]), texts
+    [step] = [s for s in report["next_steps"] if s["text"] == texts[0]]
+    assert step["command"] == "sudo megalodon vulns check", "only root sees every process"
+    assert view(report, "hardening")["gaps"] and "Could not see: only part of the file system" in sr.text(report)
 
 
 def test_checks_that_could_not_run_come_before_ones_that_could_not_look_everywhere(home):

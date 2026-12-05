@@ -59,7 +59,10 @@ on every pass.
   including an overlay root as in containers. The search skips kernel views,
   container image layers, and network and FUSE mounts; skipped mounts are
   listed as a gap. It stops after two million files or
-  two minutes and reports a gap if it did.
+  two minutes and reports a gap if it did. The folders programs run from
+  (`/usr`, `/bin`, `/sbin`, the library folders, `/opt` and `/etc`) are
+  searched first, then the temporary folders, `/var` and root's home, so a
+  cut falls on bulk data in other homes.
 * **Root's command search path:**
   - **The search path.** It is read wherever something that runs as root
     gets one, and each finding says where:

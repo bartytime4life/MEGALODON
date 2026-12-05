@@ -149,6 +149,18 @@ def test_tokens_in_readable_files_and_histories(root):
     assert "a shell history" in findings[1]["detail"] and findings[1]["readable_by"] == "everyone"
 
 
+def test_a_home_full_of_files_does_not_hide_the_other_folders(root, monkeypatch):
+    # Searched in the listed order, the homes used the whole count before /opt and /tmp were reached.
+    for n in range(120):
+        put(root, f"/home/alice/photos/{n % 5}/p{n}.jpg", "")
+    put(root, "/opt/app/app.conf", f"database = postgres://app:{PASSWORD}@db.internal/app\n")
+    put(root, "/tmp/leak.env", f"token = {GITHUB}\n")
+    monkeypatch.setattr(sc, "MAX_FILES", 60)
+    findings, gaps = scan(root, search=("/etc", "/home", "/opt", "/tmp"))
+    assert {f["path"] for f in findings} >= {"/opt/app/app.conf", "/tmp/leak.env"}
+    assert any(g.startswith("only part of the folders") for g in gaps)
+
+
 def test_command_lines(root):
     cases = {("mysql", "-uroot", "-p" + PASSWORD): ["password given with -p"],
              ("curl", "-u", "me:" + PASSWORD, "https://api.internal"): ["password given with --user"],

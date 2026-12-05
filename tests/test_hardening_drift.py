@@ -118,6 +118,26 @@ def test_file_capabilities_that_lead_to_root(root, tmp_path):
     assert [f["subject"] for f in again["findings"]] == ["file:/tmp/x", "file:/usr/bin/python3.12"]
 
 
+def test_a_home_full_of_files_does_not_hide_the_program_folders(root, monkeypatch):
+    # Searched in directory order, a home could use the whole count before /usr was reached.
+    for n in range(200):
+        (root / "home/u/data" / f"d{n % 7}").mkdir(parents=True, exist_ok=True)
+        (root / "home/u/data" / f"d{n % 7}" / f"f{n}").write_text("")
+    (root / "aaa").mkdir()
+    (root / "aaa/bulk").write_text("")
+    real_getxattr = os.getxattr
+
+    def getxattr(path, name, *, follow_symlinks=True):
+        if str(path).endswith("/usr/bin/tool") and name == "security.capability":
+            return cap_value(SETUID)
+        return real_getxattr(path, name, follow_symlinks=follow_symlinks)
+    monkeypatch.setattr(hd.os, "getxattr", getxattr)
+    monkeypatch.setattr(hd, "MAX_FILES", 40)
+    found, gaps = hd.file_capabilities(str(root), budget=30)
+    assert "/usr/bin/tool" in found
+    assert any(g.startswith("only part of the file system") for g in gaps)
+
+
 def test_findings_become_shadow_decisions_and_the_cli(root, tmp_path, capsys, monkeypatch):
     manifest = tmp_path / "hardening.json"
     hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
