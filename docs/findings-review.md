@@ -7,6 +7,10 @@ conversation behavior on synthetic records. [Capture artifact](https://github.co
 Open **Findings** to browse retained detector, sensor and pattern observations.
 Choose **Refine view** for the time range, source and recorded severity. The
 search box filters the returned page; Previous and Next browse additional pages.
+A complete qualified finding reference (such as the reference shown in the
+Traffic packet inspector for a matching managed recording receipt) matches only
+that exact finding ID on the current page. It does not search other pages or
+change the selected case. If absent, refine the scope or browse the pages.
 Coverage labels describe the actual bounded read. An empty page is not proof of
 a quiet or safe network, and recorded severity is not an AI risk score.
 

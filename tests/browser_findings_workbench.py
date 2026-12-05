@@ -133,6 +133,12 @@ async def exercise_findings_workbench(browser, port, password, passed):
         passed('native Findings opens the source-bound conversation timeline with keyboard input')
         passed('native capture completion updates counts and keeps the packet and conversation open')
 
+        await page.locator('#fw-search').fill(base['items'][0]['id'])
+        await expect(rows).to_have_count(1)
+        await expect(rows.first).to_have_attribute('data-finding', base['items'][0]['id'])
+        await expect(page.locator('#fw-case-title')).to_have_text(base['items'][0]['title'])
+        await page.locator('#fw-search').fill('detector:'+'c'*32+':7')
+        await expect(rows).to_have_count(0)
         await page.locator('#fw-search').fill('no-synthetic-match')
         await expect(rows).to_have_count(0)
         await page.locator('#fw-search').fill('')

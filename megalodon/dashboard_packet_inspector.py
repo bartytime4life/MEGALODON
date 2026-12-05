@@ -31,6 +31,12 @@ PACKET_INSPECTOR_HTML = """
         <button type="button" id="room-packet-return">Back to packet list</button>
       </div>
       <dl id="room-packet-fields"></dl>
+      <section class="packet-related" aria-labelledby="room-packet-related-title">
+        <h5 id="room-packet-related-title">Related findings in this view</h5>
+        <p id="room-packet-related-status" class="room-meta"></p>
+        <ul id="room-packet-related-list"></ul>
+        <p id="room-packet-related-guide" class="room-meta" hidden>Use the exact finding reference to search the returned page in <a id="room-packet-findings-link" href="#room-findings-title">Findings</a>. If absent, check the time range, source and pages. Opening Findings does not select a case.</p>
+      </section>
     </section>
   </div>
 </section>
@@ -63,6 +69,12 @@ PACKET_INSPECTOR_CSS = """
 .packet-details dl div { display:grid; grid-template-columns:minmax(6rem,1fr) minmax(0,2fr); gap:.5rem; }
 .packet-details dt { color:#bad0da; }
 .packet-details dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.packet-related { border-top:1px solid #4b717d; margin-top:1rem; padding-top:.75rem; }
+.packet-related h5 { margin:0; font-size:1rem; }
+.packet-related ul { padding-left:1.2rem; overflow-wrap:anywhere; }
+.packet-related li { margin:.5rem 0; }
+.packet-related code { display:block; overflow-wrap:anywhere; white-space:normal; }
+.packet-related a { display:inline-block; min-height:44px; align-content:center; }
 .packet-inspector :focus-visible { outline:3px solid #a6f4df; outline-offset:2px; }
 @media(max-width:860px) {
   .packet-layout:has(.packet-details:not([hidden])) { grid-template-columns:minmax(0,1fr); }
@@ -71,7 +83,7 @@ PACKET_INSPECTOR_CSS = """
 """
 
 PACKET_INSPECTOR_JS = r"""
-const packetInspector = {events:null, selected:null, buttons:new Map(), stale:false, capture:null};
+const packetInspector = {events:null, selected:null, buttons:new Map(), stale:false, capture:null, findings:[]};
 
 function roomPacketKind(event) {
   if (event.protocol !== 'TCP') return '';
@@ -96,6 +108,30 @@ function showRoomPacket(event) {
   }
   byId('room-packet-details').hidden = !event;
   renderRoomPacketFields(byId('room-packet-fields'), event, packetInspector.capture, packetInspector.stale);
+  renderRoomPacketRelated(event);
+}
+function renderRoomPacketRelated(event) {
+  // Both lists belong to the same validated, bounded Traffic projection. Do
+  // not join by address, port, or an ID taken from another recording segment.
+  const capture = packetInspector.capture;
+  const related = event ? packetInspector.findings.filter(f => f.event_id === event.id) : [];
+  const qualified = Boolean(event && !packetInspector.stale && validRoomCapture(capture) && roomCaptureMatches(event,capture));
+  const status = byId('room-packet-related-status'), guide = byId('room-packet-related-guide');
+  const entries = related.map(finding => {
+    const item = textNode('li');
+    item.append(textNode('strong', `${finding.rule_id} · ${finding.severity} recorded severity`),
+      textNode('div', `${finding.detected_at} · local finding ${finding.id}`, 'room-meta'));
+    if (qualified) item.append(textNode('code', `detector:${capture.segment}:${finding.id}`));
+    return item;
+  });
+  byId('room-packet-related-list').replaceChildren(...entries);
+  if (!event) status.textContent = '';
+  else if (!entries.length) status.textContent = 'No linked findings returned in this bounded view. Missing findings do not establish safe activity.';
+  else status.textContent = `${entries.length} linked ${entries.length===1?'finding':'findings'} in this bounded view. Recorded observations, not proof of malicious intent.`
+    + (packetInspector.stale ? ' Stale snapshot; refresh before using a qualified reference.'
+      : qualified ? '' : ' Source-qualified references are unavailable for this packet.');
+  if (event && (!qualified || !entries.length) && document.activeElement===byId('room-packet-findings-link')) byId('room-packet-details-title').focus();
+  guide.hidden = !qualified || !entries.length;
 }
 function renderRoomPacketFields(fields, event, capture=null, stale=false) {
   fields.replaceChildren();
@@ -150,8 +186,10 @@ function roomPacketCoverageNote(event, capture) {
 }
 function showRetainedPacketReferences() {
   packetInspector.events = null;
+  packetInspector.findings = [];
   packetInspector.buttons.clear();
   if (packetInspector.selected) showRoomPacket(null);
+  else renderRoomPacketRelated(null);
   byId('room-packet-controls').hidden = true;
   roomPacketSelectionNotice('');
   roomPacketStatus('Showing retained evidence references. Choose Return to latest to inspect individual packets.');
@@ -160,17 +198,19 @@ function roomPacketTimeKey(stamp) {
   const [seconds, fraction=''] = stamp.slice(0,-1).split('.');
   return seconds + fraction.padEnd(6,'0');
 }
-function renderRoomActivity(events, stale, filterChanged = false, capture=null) {
+function renderRoomActivity(events, stale, filterChanged = false, capture=null, findings=[]) {
   const previous = packetInspector.events;
   const freshnessChanged = packetInspector.stale !== Boolean(stale);
   const previousCapture = packetInspector.capture;
   const segmentChanged = previousCapture?.segment !== capture?.segment;
   const captureChanged = JSON.stringify(previousCapture)!==JSON.stringify(capture);
+  const findingsChanged = JSON.stringify(packetInspector.findings)!==JSON.stringify(findings);
   const sameRows = !segmentChanged && previous?.length === events.length && events.every((event, i) => sameRoomPacket(event, previous[i]));
   packetInspector.events = events;
   packetInspector.stale = Boolean(stale);
   packetInspector.capture = capture;
-  if (sameRows && !filterChanged && !freshnessChanged && !captureChanged) return;
+  packetInspector.findings = findings;
+  if (sameRows && !filterChanged && !freshnessChanged && !captureChanged && !findingsChanged) return;
   const search = byId('room-packet-search'), filter = byId('room-packet-filter');
   byId('room-packet-controls').hidden = false;
   search.disabled = filter.disabled = events.length === 0;
@@ -189,6 +229,7 @@ function renderRoomActivity(events, stale, filterChanged = false, capture=null) 
   roomPacketStatus(packetInspector.stale ? 'Stale view. ' + count : count);
   if (sameRows && !filterChanged) {
     if (captureChanged || freshnessChanged) showRoomPacket(packetInspector.selected);
+    else if (findingsChanged) renderRoomPacketRelated(packetInspector.selected);
     return;
   }
 
@@ -259,7 +300,7 @@ function renderRoomActivity(events, stale, filterChanged = false, capture=null) 
 }
 for (const [id, event] of [['room-packet-search','input'],['room-packet-filter','change']]) {
   byId(id).addEventListener(event, () => {
-    if (packetInspector.events) renderRoomActivity(packetInspector.events, packetInspector.stale, true, packetInspector.capture);
+    if (packetInspector.events) renderRoomActivity(packetInspector.events, packetInspector.stale, true, packetInspector.capture, packetInspector.findings);
   });
 }
 byId('room-packet-return').addEventListener('click', () => {

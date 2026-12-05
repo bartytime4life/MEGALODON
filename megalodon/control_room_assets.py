@@ -564,7 +564,7 @@ function renderRoom() {
   byId('hud-source-count').textContent=has?String(new Set(selected.events.map(event=>event.source)).size):'—';
   byId('room-range-description').textContent=roomMeta(selected);
   renderRoomControls();
-  renderRoomActivity(selected.events, stale, false, snapshot?.capture);
+  renderRoomActivity(selected.events, stale, false, snapshot?.capture, selected.findings);
   const grid=byId('room-traffic-grid');grid.replaceChildren();
   let panel=roomVisual(grid,'Traffic volume over time',selected,has?`${selected.events.length} returned records`:'No returned data',has?'data':'unavailable');roomTimeline(panel,selected,selected.events,'observed_at');
   if(has) panel.append(textNode('p',`${selected.events.reduce((sum,e)=>sum+BigInt(e.byte_count),0n)} reported bytes in this returned set. No packets-per-second or link-speed claim.`,'room-meta'));

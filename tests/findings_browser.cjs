@@ -15,6 +15,23 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   const panel=get('fw-linked-packet'),fields=get('fw-linked-packet-fields');
   const conversation=get('fw-conversation'),timeline=get('fw-conversation-packets');
   assert.equal(panel.hidden,false);
+  // Two observations may reuse the same numeric finding ID in different segments.
+  const originalId=feed.items[0].id, otherId='detector:'+'b'.repeat(32)+':7';
+  feed.items.push({...structuredClone(feed.items[0]),id:otherId,evidence_refs:['b'.repeat(32)+':23']});
+  feed.page.returned=feed.items.length;
+  await poll();
+  const search=get('fw-search');
+  search.value=otherId;search.events.input();
+  assert.deepEqual(get('fw-list').querySelectorAll('button').map(b=>b.dataset.finding),[otherId]);
+  assert.equal(get('fw-case-title').textContent,fixture.items[0].title,'page search does not select another case');
+  assert.equal(get('fw-list').querySelectorAll('button')[0].attrs['aria-pressed'],'false');
+  search.value=originalId;search.events.input();
+  assert.deepEqual(get('fw-list').querySelectorAll('button').map(b=>b.dataset.finding),[originalId]);
+  search.value='detector:'+'c'.repeat(32)+':7';search.events.input();
+  assert.equal(get('fw-list').querySelectorAll('button').length,0,'no fallback to matching numeric ID');
+  search.value='';search.events.input();
+  feed.items=structuredClone(fixture.items);feed.page.returned=feed.items.length;
+  await poll();
   assert.match(text(fields),/198\.51\.100\.20:443/);
   assert.match(text(fields),/SYN/);
   assert.match(text(fields),/2 · completed/);
