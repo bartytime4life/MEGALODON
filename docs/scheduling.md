@@ -57,7 +57,7 @@ runs one of these checks before its baseline exists.
 
 As root, the always-running watches load MEGALODON's own eBPF tracers as they start, after the `ebpf` check's
 baseline, which would then report them on every check. Where that baseline exists, or the `ebpf` job is installed with
-them, `install` says to run `ebpf accept` once the watches have started. Each tracer is recorded by its instructions,
+them, `install` says to run `ebpf accept` once the watches have started, and then `tamper accept` where the tamper check is set up, since it keeps the ebpf baseline too. Each tracer is recorded by its instructions,
 so one accept holds across restarts until an update changes them.
 
 User units run `megalodon` where it is installed and on `PATH`. Otherwise, and always for root's units, they run the

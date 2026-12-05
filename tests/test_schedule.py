@@ -671,6 +671,13 @@ def test_root_watches_over_an_ebpf_baseline_say_to_accept_their_tracers(home, tm
                         launcher=["m"], runner=Systemctl())
     assert result["next"] == [f"once ancestry, container-escapes have started, run `{program} ebpf accept` so the ebpf "
                               "check records MEGALODON's own tracers"]
+    baselines(home, "tamper.json")
+    result = sc.install(system=True, only=["ancestry"], directory=tmp_path / "units", launcher=["m"],
+                        runner=Systemctl())
+    assert result["next"][-1] == (f"once ancestry has started, run `{program} ebpf accept` so the ebpf check records "
+                                  f"MEGALODON's own tracers, then `{program} tamper accept`, since the tamper check "
+                                  "keeps the ebpf baseline"), "else the next tamper check reports the eBPF accept"
+    (home / ".config/megalodon/tamper.json").unlink()
     result = sc.install(system=True, only=["containers", "ebpf"], directory=tmp_path / "units", launcher=["m"],
                         runner=Systemctl())
     assert result["next"] == [], "timers load no tracer"

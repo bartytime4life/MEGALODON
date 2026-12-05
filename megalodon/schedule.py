@@ -701,8 +701,12 @@ def install(*, system=None, only=None, directory=None, launcher=None, runner=Non
     # then report them as new on every check: each is keyed by its instructions, so one accept holds across restarts.
     tracers = [j.name for j in jobs if j.ebpf] if system and not ebpf_missing() else []     # each a watch
     if tracers and (any(j.name == 'ebpf' for j in jobs) or Path(by_name['ebpf'].manifest).expanduser().exists()):
+        # The tamper check keeps the ebpf baseline too: an accept after its own would be reported as a change.
+        kept = any(j.name == 'tamper' for j in jobs) or Path(by_name['tamper'].manifest).expanduser().exists()
         after.append(f'once {", ".join(tracers)} {"has" if len(tracers) == 1 else "have"} started, run '
-                     f'`{_typed(program, system)} ebpf accept` so the ebpf check records MEGALODON\'s own tracers')
+                     f'`{_typed(program, system)} ebpf accept` so the ebpf check records MEGALODON\'s own tracers'
+                     + (f', then `{_typed(program, system)} tamper accept`, since the tamper check keeps the ebpf '
+                        'baseline' if kept else ''))
     execution_boundary.require_effects_allowed()
     return dict(schema='megalodon-schedule-v1', action='install', scope='system' if system else 'user',
                 baselines_taken=taken, written=written, retired=retired, enabled=enabled, next=after,

@@ -60,11 +60,19 @@ Checks run from an installed package (no `PYTHONPATH` in their units) are named,
 pip, then run `schedule install` again with the same `--only` jobs.
 
 After an update, an eBPF check may report MEGALODON's own watches' tracers as new if the update changed them. Once
-the watches have started, record them:
+the watches have started, record them, and then record that: the tamper check keeps every other check's baseline, so
+it reports an `ebpf accept` it has not recorded as a changed baseline, and the next update stops at it.
 
 ```bash
 sudo env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon ebpf accept
 ```
+
+```bash
+sudo env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon tamper accept
+```
+
+The same holds for any other check's `accept` or `baseline` run by hand: `tamper accept` afterwards, once
+`tamper check` shows nothing else changed.
 
 ## By hand
 
