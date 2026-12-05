@@ -436,7 +436,50 @@ def _describe(path, category, shown=None):
         signs = []
     if signs:
         entry['signs'] = signs
+    if category == 'systemd' and (snap := _snap_mount(path, shown or path, text, info)):
+        entry['snap'] = snap
     return entry
+
+
+# The keys snapd writes in the mount unit of each snap revision, and nothing else: a mount unit runs no program.
+SNAP_MOUNT_KEYS = {'Description', 'After', 'Before', 'What', 'Where', 'Type', 'Options', 'LazyUnmount', 'WantedBy',
+                   'X-Snappy', 'X-SnapdOrigin'}
+SNAP_UNIT_FOLDER = '/etc/systemd/system/'
+SNAP_OWNER = 0   # snapd runs as root
+SNAP_NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?(?:_[a-z0-9]{1,10})?')
+
+
+def _unit_escape(where):
+    """systemd's name for the mount unit of a folder: /snap/my-app/12 is snap-my\\x2dapp-12.mount."""
+    return ''.join(c if c.isalnum() or c in ':_.' else '-' if c == '/' else f'\\x{ord(c):02x}'
+                   for c in where.strip('/')) + '.mount'
+
+
+def _snap_mount(path, shown, text, info):
+    """'NAME revision REV' for a unit that is exactly a snap revision's mount as snapd writes it (root's, of
+    /var/lib/snapd/snaps/NAME_REV.snap, which exists, read-only at /snap/NAME/REV, named for that folder); else None.
+    A snap refresh swaps these for every snap it updates."""
+    if (not shown.startswith(SNAP_UNIT_FOLDER) or not shown.endswith('.mount') or info.st_uid != SNAP_OWNER
+            or info.st_mode & 0o022):
+        return None
+    values = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(('#', ';', '[')):
+            continue
+        name, sep, value = line.partition('=')
+        if not sep or name.strip() not in SNAP_MOUNT_KEYS:
+            return None
+        values.setdefault(name.strip(), []).append(value.strip())
+    what, where, kind = (values.get(k, [''])[-1] for k in ('What', 'Where', 'Type'))
+    match = re.fullmatch(r'/snap/([^/]+)/([^/]+)', where)
+    options = set(values.get('Options', [''])[-1].split(','))
+    if (not match or not SNAP_NAME.fullmatch(match[1]) or not re.fullmatch(r'x?[0-9]{1,12}', match[2])
+            or what != f'/var/lib/snapd/snaps/{match[1]}_{match[2]}.snap' or kind != 'squashfs' or 'ro' not in options
+            or os.path.basename(shown) != _unit_escape(where)):
+        return None
+    root = path[:-len(shown)] if path.endswith(shown) else ''
+    return f'{match[1]} revision {match[2]}' if os.path.isfile(root + what) else None
 
 
 def _accounts(root):
@@ -672,6 +715,8 @@ def _compare_entry(key, old, new):
         if new.get('signs'):
             detail['signs'] = new['signs']
             severity = max(severity, _worst(new['signs']), key=RANK.__getitem__)
+        elif _snap_entry(location, new):
+            severity, detail['snap'] = 'LOW', _snap_entry(location, new)
         return _finding('added', category, location, severity, detail)
     if new is None:
         return _finding('removed', category, location, severity)
@@ -695,6 +740,18 @@ def _compare_entry(key, old, new):
         detail['signs'] = new['signs']
         severity = max(severity, _worst(new['signs']), key=RANK.__getitem__)
     return _finding('changed', category, location, severity, detail)
+
+
+def _snap_entry(location, entry):
+    """What a snap refresh adds: a snap revision's mount unit, or a link that enables one of those."""
+    if entry.get('snap'):
+        return f"{entry['snap']}: the mount unit snapd writes when it installs or refreshes a snap"
+    target = entry.get('target', '') if entry.get('kind') == 'link' else ''
+    if (location.startswith(SNAP_UNIT_FOLDER) and location.endswith('.wants/' + os.path.basename(target))
+            and target.startswith(SNAP_UNIT_FOLDER) and target.count('/') == 4 and target.endswith('.mount')
+            and os.path.basename(target).startswith('snap-')):
+        return 'enables a snap mount unit; the unit itself is reported on its own'
+    return None
 
 
 def _interactive(shell):

@@ -81,6 +81,21 @@ kernel that does not check signatures, where an unsigned module can claim to
 be the kernel's own. A rootkit module is out of tree, unsigned or forced, or
 needs the kernel's signing key, which Ubuntu discards after the build.
 
+A snap's revision mount unit is LOW too, as are the two links that enable
+it: a refresh swaps `snap-NAME-OLD.mount` for `snap-NAME-NEW.mount` for every
+snap it updates. A mount unit runs no program. The unit counts as snapd's
+only when all of these hold:
+
+- it is root's, and no other account can write it;
+- it mounts `/var/lib/snapd/snaps/NAME_REV.snap`, which exists, read-only as
+  `squashfs` at `/snap/NAME/REV`;
+- its file name is that folder's own unit name;
+- it has none of the settings snapd does not write.
+
+A unit that differs in any of these stays MEDIUM, or HIGH where it shows the
+signs below. A snap's service units (`snap.NAME.*.service`) run programs and
+stay MEDIUM when a refresh changes them.
+
 ## Signs of an intruder's entry
 
 What an entry runs is read for a few signs that are rare in legitimate
