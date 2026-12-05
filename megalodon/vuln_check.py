@@ -297,8 +297,8 @@ def check(root='/', *, run=_run, release=None):
             group[0].append(pid)
             group[1].update(info['stale'])
     # A browser or desktop app runs as dozens of processes of one program: one finding for them all, with every pid.
-    for (rule, program, where), (pids, stale) in restart.items():
-        stale = sorted(stale)
+    for (rule, program, where), (pids, replaced_files) in restart.items():
+        stale = sorted(replaced_files)
         listens = f" listens on {', '.join(where[:4])} and" if where else ''
         replaced = f"still runs replaced code: {', '.join(stale[:4])}; restart it"
         named = [dict(pid=pid, program=program) for pid in pids[:MAX_LISTED]]
