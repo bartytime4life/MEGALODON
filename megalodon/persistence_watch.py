@@ -436,7 +436,50 @@ def _describe(path, category, shown=None):
         signs = []
     if signs:
         entry['signs'] = signs
+    if category == 'systemd' and (snap := _snap_mount(path, shown or path, text, info)):
+        entry['snap'] = snap
     return entry
+
+
+# The keys snapd writes in the mount unit of each snap revision, and nothing else: a mount unit runs no program.
+SNAP_MOUNT_KEYS = {'Description', 'After', 'Before', 'What', 'Where', 'Type', 'Options', 'LazyUnmount', 'WantedBy',
+                   'X-Snappy', 'X-SnapdOrigin'}
+SNAP_UNIT_FOLDER = '/etc/systemd/system/'
+SNAP_OWNER = 0   # snapd runs as root
+SNAP_NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?(?:_[a-z0-9]{1,10})?')
+
+
+def _unit_escape(where):
+    """systemd's name for the mount unit of a folder: /snap/my-app/12 is snap-my\\x2dapp-12.mount."""
+    return ''.join(c if c.isalnum() or c in ':_.' else '-' if c == '/' else f'\\x{ord(c):02x}'
+                   for c in where.strip('/')) + '.mount'
+
+
+def _snap_mount(path, shown, text, info):
+    """'NAME revision REV' for a unit that is exactly a snap revision's mount as snapd writes it (root's, of
+    /var/lib/snapd/snaps/NAME_REV.snap, which exists, read-only at /snap/NAME/REV, named for that folder); else None.
+    A snap refresh swaps these for every snap it updates."""
+    if (not shown.startswith(SNAP_UNIT_FOLDER) or not shown.endswith('.mount') or info.st_uid != SNAP_OWNER
+            or info.st_mode & 0o022):
+        return None
+    values = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(('#', ';', '[')):
+            continue
+        name, sep, value = line.partition('=')
+        if not sep or name.strip() not in SNAP_MOUNT_KEYS:
+            return None
+        values.setdefault(name.strip(), []).append(value.strip())
+    what, where, kind = (values.get(k, [''])[-1] for k in ('What', 'Where', 'Type'))
+    match = re.fullmatch(r'/snap/([^/]+)/([^/]+)', where)
+    options = set(values.get('Options', [''])[-1].split(','))
+    if (not match or not SNAP_NAME.fullmatch(match[1]) or not re.fullmatch(r'x?[0-9]{1,12}', match[2])
+            or what != f'/var/lib/snapd/snaps/{match[1]}_{match[2]}.snap' or kind != 'squashfs' or 'ro' not in options
+            or os.path.basename(shown) != _unit_escape(where)):
+        return None
+    root = path[:-len(shown)] if path.endswith(shown) else ''
+    return f'{match[1]} revision {match[2]}' if os.path.isfile(root + what) else None
 
 
 def _accounts(root):
@@ -462,6 +505,28 @@ def _modules(root):
     except OSError:
         return None
     return sorted({line.split()[0] for line in text.splitlines() if line.split()})[:MAX_ENTRIES]
+
+
+# A kernel names each module's taint in /sys/module/NAME/taint: O out of tree, E unsigned, F loaded by force,
+# P proprietary. Empty is a module built with the kernel that passed its signature check, where the kernel checks them.
+SUSPECT_TAINTS = set('OEFP')
+TAINT_NAMES = dict(O='out of tree', E='unsigned', F='loaded by force', P='proprietary', C='staging driver')
+MODULE_NAME = re.compile(r'[A-Za-z0-9_-]{1,64}')
+
+
+def _module_taints(root, names):
+    """{module: its taint letters ('' for none), or None where they cannot be read}, and whether this kernel checks
+    module signatures: without that, an unsigned module claiming to be the kernel's own shows no taint."""
+    signing = os.path.exists(_expand('/sys/module/module/parameters/sig_enforce', root, ''))
+    taints = {}
+    for name in names:
+        try:
+            text = (Path(_expand(f'/sys/module/{name}/taint', root, '')).read_text(encoding='ascii').strip()
+                    if MODULE_NAME.fullmatch(name) else None)
+        except (OSError, UnicodeDecodeError):
+            text = None
+        taints[name] = text if text is None or re.fullmatch(r'[A-Z]{0,26}', text) else None
+    return taints, signing
 
 
 def _setuid(root, directories):
@@ -531,10 +596,12 @@ def snapshot(*, root='/', home=None, setuid_dirs=SETUID_DIRS, all_homes=None):
     modules = _modules(root)
     if modules is None:
         gaps.append(dict(category='kernel_module', location='/proc/modules'))
+    taints, signing = _module_taints(root, modules or [])
     setuid, truncated = _setuid(root, setuid_dirs)
     if truncated:
         gaps.append(dict(category='setuid', location='walk limit reached'))
-    return dict(entries=entries, accounts=accounts or {}, modules=modules or [], setuid=setuid, gaps=gaps,
+    return dict(entries=entries, accounts=accounts or {}, modules=modules or [], module_taints=taints,
+                module_signing=signing, setuid=setuid, gaps=gaps,
                 all_homes=bool(all_homes), homes={name: accounts[name]['home'] for name, _ in homes})
 
 
@@ -636,7 +703,7 @@ def _finding(change, category, location, severity, detail=None):
     return item
 
 
-def _compare_entry(key, old, new):
+def _compare_entry(key, old, new, entries=None):
     category, location = key.split(':', 1)
     severity = SEVERITY[category]
     if old is None:
@@ -648,6 +715,8 @@ def _compare_entry(key, old, new):
         if new.get('signs'):
             detail['signs'] = new['signs']
             severity = max(severity, _worst(new['signs']), key=RANK.__getitem__)
+        elif snap := _snap_entry(location, new, entries or {}):
+            severity, detail['snap'] = 'LOW', snap
         return _finding('added', category, location, severity, detail)
     if new is None:
         return _finding('removed', category, location, severity)
@@ -671,6 +740,19 @@ def _compare_entry(key, old, new):
         detail['signs'] = new['signs']
         severity = max(severity, _worst(new['signs']), key=RANK.__getitem__)
     return _finding('changed', category, location, severity, detail)
+
+
+def _snap_entry(location, entry, entries):
+    """What a snap refresh adds: a snap revision's mount unit, or a link that enables one of those. A link counts only
+    where its unit is one too, as recorded now: enabling any other mount unit named snap-… is not a snap refresh."""
+    if entry.get('snap'):
+        return f"{entry['snap']}: the mount unit snapd writes when it installs or refreshes a snap"
+    target = entry.get('target', '') if entry.get('kind') == 'link' else ''
+    if (location.startswith(SNAP_UNIT_FOLDER) and location.endswith('.wants/' + os.path.basename(target))
+            and target.startswith(SNAP_UNIT_FOLDER) and target.count('/') == 4 and target.endswith('.mount')
+            and (entries.get(f'systemd:{target}') or {}).get('snap')):
+        return f"enables the mount unit of {entries[f'systemd:{target}']['snap']}"
+    return None
 
 
 def _interactive(shell):
@@ -705,7 +787,7 @@ def compare(old, new):
         # (that is a gap, not a removal), and a baseline that never read them has nothing to compare with.
         keys = {key for key in keys if not _in_other_home(key)}
     for key in sorted(keys):
-        item = _compare_entry(key, old['entries'].get(key), new['entries'].get(key))
+        item = _compare_entry(key, old['entries'].get(key), new['entries'].get(key), new['entries'])
         if item:
             findings.append(item)
     for path in sorted(set(old['setuid']) | set(new['setuid'])):
@@ -719,8 +801,24 @@ def compare(old, new):
             findings.append(_finding('changed', 'setuid', path, 'HIGH', {
                 k: [before.get(k), after.get(k)] for k in ('mode', 'uid') if before.get(k) != after.get(k)}
                 | ({'content': 'changed'} if before.get('sha256') != after.get('sha256') else {})))
+    taints = new.get('module_taints') or {}
     for name in sorted(set(new['modules']) - set(old['modules'])):
-        findings.append(_finding('added', 'kernel_module', name, 'HIGH'))
+        taint = taints.get(name)
+        if taint is not None and not set(taint) & SUSPECT_TAINTS and new.get('module_signing'):
+            # The kernel's own driver, signature-checked: loaded on demand, as when a phone or adapter is plugged in.
+            findings.append(_finding('added', 'kernel_module', name, 'LOW', dict(
+                taint=taint or 'none', note="built with this kernel and signature-checked, as drivers the kernel "
+                                            "loads when a device is plugged in are")))
+        elif 'module_taints' not in new:
+            findings.append(_finding('added', 'kernel_module', name, 'HIGH'))
+        else:
+            detail = dict(taint='unreadable' if taint is None else taint or 'none')
+            named = [TAINT_NAMES[letter] for letter in taint or '' if letter in TAINT_NAMES]
+            if named:
+                detail['note'] = ', '.join(named)
+            if not new.get('module_signing'):
+                detail['signing'] = 'this kernel does not check module signatures'
+            findings.append(_finding('added', 'kernel_module', name, 'HIGH', detail))
     for name in sorted(set(old['accounts']) | set(new['accounts'])):
         before, after = old['accounts'].get(name), new['accounts'].get(name)
         if before is None:

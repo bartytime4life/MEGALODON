@@ -63,11 +63,38 @@ as a gap.
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
 | init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d` | T1037.004 | MEDIUM |
-| kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `/etc/modules-load.d`, `/etc/modprobe.d` | T1547.006 | HIGH (new module) |
+| kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `/etc/modules-load.d`, `/etc/modprobe.d` | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
 | setuid | setuid/setgid programs in `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/usr/local/*bin`, `/usr/lib`, `/usr/libexec`, `/opt` | T1548.001 | HIGH |
 | accounts | `/etc/passwd`: new accounts; a new UID 0; a login shell given to a service account | T1136.001 | MEDIUM; HIGH; CRITICAL for UID 0 |
 
 Removals are reported as LOW.
+
+A newly loaded module is LOW when the kernel itself vouches for it: its taint
+(`/sys/module/NAME/taint`) has none of `O` (built outside the kernel's tree),
+`E` (unsigned), `F` (loaded by force) or `P` (proprietary), and the kernel
+checks module signatures (`/sys/module/module/parameters/sig_enforce` exists).
+That is a driver built and signed with the kernel, loaded on demand: plugging
+in an iPhone loads `ipheth`, `cdc_ncm`, `cdc_ether`, `usbnet`, `mii` and
+`apple_mfi_fastcharge`. Every other new module is HIGH, with its taint in
+`detail`. That includes one whose taint cannot be read, and any module on a
+kernel that does not check signatures, where an unsigned module can claim to
+be the kernel's own. A rootkit module is out of tree, unsigned or forced, or
+needs the kernel's signing key, which Ubuntu discards after the build.
+
+A snap's revision mount unit is LOW too, as are the two links that enable
+it: a refresh swaps `snap-NAME-OLD.mount` for `snap-NAME-NEW.mount` for every
+snap it updates. A mount unit runs no program. The unit counts as snapd's
+only when all of these hold:
+
+- it is root's, and no other account can write it;
+- it mounts `/var/lib/snapd/snaps/NAME_REV.snap`, which exists, read-only as
+  `squashfs` at `/snap/NAME/REV`;
+- its file name is that folder's own unit name;
+- it has none of the settings snapd does not write.
+
+A unit that differs in any of these stays MEDIUM, or HIGH where it shows the
+signs below. A snap's service units (`snap.NAME.*.service`) run programs and
+stay MEDIUM when a refresh changes them.
 
 ## Signs of an intruder's entry
 

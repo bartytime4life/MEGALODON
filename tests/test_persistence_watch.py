@@ -171,3 +171,110 @@ def test_cli_exit_codes(tree, monkeypatch, capsys):
     capsys.readouterr()
     assert code("persistence", "check", "--manifest", str(manifest)) == 1
     assert json.loads(capsys.readouterr().out)["findings"][0]["category"] == "cron"
+
+
+def test_a_new_kernel_module_is_high_unless_the_kernel_vouches_for_it(tree):
+    """Plugging in a phone loads the kernel's own signed drivers (ipheth, cdc_ncm); a rootkit is out of tree,
+    unsigned or forced, which the kernel records in the module's taint."""
+    root, _, options, manifest = tree
+    put(root / "proc/modules", "ext4 1 0 - Live 0x0\n")
+    put(root / "sys/module/ext4/taint", "\n")
+    put(root / "sys/module/module/parameters/sig_enforce", "N\n")
+    pw.baseline(manifest, **options)
+    lines = {"ipheth": "", "cdc_ncm": "C", "hider": "OE", "forced": "F", "gone": None}
+    put(root / "proc/modules", "ext4 1 0 - Live 0x0\n" + "".join(f"{n} 1 0 - Live 0x0\n" for n in lines))
+    for name, taint in lines.items():
+        if taint is not None:
+            put(root / f"sys/module/{name}/taint", taint + "\n")
+    found = {f["location"]: f for f in pw.check(manifest, **options)["findings"] if f["category"] == "kernel_module"}
+    assert {n: found[n]["severity"] for n in lines} == dict(ipheth="LOW", cdc_ncm="LOW", hider="HIGH", forced="HIGH",
+                                                            gone="HIGH")
+    assert found["hider"]["detail"] == dict(taint="OE", note="out of tree, unsigned")
+    assert found["gone"]["detail"] == dict(taint="unreadable"), "a taint that cannot be read vouches for nothing"
+    assert "signature-checked" in found["ipheth"]["detail"]["note"]
+    (root / "sys/module/module/parameters/sig_enforce").unlink()
+    found = {f["location"]: f for f in pw.check(manifest, **options)["findings"] if f["category"] == "kernel_module"}
+    assert found["ipheth"]["severity"] == "HIGH", "without signature checks, no taint proves nothing"
+    assert found["ipheth"]["detail"] == dict(taint="none", signing="this kernel does not check module signatures")
+
+
+SNAP_UNIT = """[Unit]
+Description=Mount unit for {name}, revision {rev}
+After=snapd.mounts-pre.target
+Before=snapd.mounts.target
+Before=local-fs.target
+
+[Mount]
+What=/var/lib/snapd/snaps/{name}_{rev}.snap
+Where=/snap/{name}/{rev}
+Type=squashfs
+Options=nodev,ro,x-gdu.hide,x-gvfs-hide
+LazyUnmount=yes
+
+[Install]
+WantedBy=snapd.mounts.target
+WantedBy=multi-user.target
+"""
+
+
+def snap_mount(root, name, rev, text=None, snap=True):
+    unit = "snap-" + name.replace("-", "\\x2d") + f"-{rev}.mount"
+    put(root / "etc/systemd/system" / unit, text or SNAP_UNIT.format(name=name, rev=rev))
+    for wants in ("multi-user.target.wants", "snapd.mounts.target.wants"):
+        (root / "etc/systemd/system" / wants).mkdir(parents=True, exist_ok=True)
+        (root / "etc/systemd/system" / wants / unit).symlink_to(f"/etc/systemd/system/{unit}")
+    if snap:
+        put(root / f"var/lib/snapd/snaps/{name}_{rev}.snap", "squashfs\n")
+    return "/etc/systemd/system/" + unit
+
+
+def test_a_snap_refresh_s_mount_units_are_low_and_anything_else_in_their_place_is_not(tree, monkeypatch):
+    """Each refresh swaps a snap's revision mount unit and its two links: 6 MEDIUM findings per snap, every time.
+    Exactly what snapd writes is LOW; a unit that differs in any way stays MEDIUM."""
+    root, _, options, manifest = tree
+    monkeypatch.setattr(pw, "SNAP_OWNER", os.geteuid())     # root's on a real machine
+    old = snap_mount(root, "beekeeper-studio", 555)
+    pw.baseline(manifest, **options)
+    (root / old.lstrip("/")).unlink()
+    for wants in ("multi-user.target.wants", "snapd.mounts.target.wants"):
+        (root / "etc/systemd/system" / wants / Path(old).name).unlink()
+    new = snap_mount(root, "beekeeper-studio", 561)
+    found = check(manifest, options)
+    added = {k[2]: f for k, f in found.items() if k[0] == "added"}
+    assert added[new]["severity"] == "LOW" and "beekeeper-studio revision 561" in added[new]["detail"]["snap"]
+    assert {f["severity"] for f in added.values()} == {"LOW"} and len(added) == 3
+    assert {f["severity"] for k, f in found.items() if k[0] == "removed"} == {"LOW"}
+    pw.accept(manifest, **options)
+    forged = {
+        "runs a program": SNAP_UNIT.format(name="evil", rev=1) + "ExecStartPost=/tmp/x\n",
+        "mounts another file": SNAP_UNIT.format(name="evil", rev=1).replace("snaps/evil_1", "snaps/other_1"),
+        "is writable": None,
+        "has no snap file": None,
+        "belongs to another account": None,
+    }
+    for why, text in forged.items():
+        unit = snap_mount(root, "evil", 1, text, snap=why != "has no snap file")
+        if why == "is writable":
+            (root / unit.lstrip("/")).chmod(0o666)
+        if why == "belongs to another account":
+            monkeypatch.setattr(pw, "SNAP_OWNER", os.geteuid() + 1)
+        assert check(manifest, options)[("added", "systemd", unit)]["severity"] in ("MEDIUM", "HIGH"), why
+        (root / unit.lstrip("/")).unlink()
+        for wants in ("multi-user.target.wants", "snapd.mounts.target.wants"):
+            (root / "etc/systemd/system" / wants / Path(unit).name).unlink()
+        (root / "var/lib/snapd/snaps/evil_1.snap").unlink(missing_ok=True)
+
+
+def test_enabling_another_mount_named_snap_is_not_a_snap_refresh(tree, monkeypatch):
+    """A link is LOW only when its unit is a snap revision's mount itself: a recorded, unchanged snap-data.mount that
+    mounts a disk is reported only through its new link, which must keep its weight."""
+    root, _, options, manifest = tree
+    monkeypatch.setattr(pw, "SNAP_OWNER", os.geteuid())
+    put(root / "etc/systemd/system/snap-data.mount", "[Mount]\nWhat=/dev/sdb1\nWhere=/snap/data\nType=ext4\n")
+    pw.baseline(manifest, **options)
+    link = root / "etc/systemd/system/multi-user.target.wants/snap-data.mount"
+    link.parent.mkdir(parents=True)
+    link.symlink_to("/etc/systemd/system/snap-data.mount")
+    found = check(manifest, options)
+    assert found[("added", "systemd", "/etc/systemd/system/multi-user.target.wants/snap-data.mount")]["severity"] \
+        == "MEDIUM"
