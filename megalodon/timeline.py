@@ -203,6 +203,8 @@ def summarize(identifier, items):
     """One incident at a glance: when, how bad, which checks saw it, what it involved and what was done."""
     findings = [e for e in items if e['kind'] == 'finding']
     times = [t for t in (_parse(e.get('at')) for e in items) if t]
+    # It began when its first finding happened, which can be before the response engine read it; never after.
+    times += [t for t in (_happened_at(e) for e in findings) if t]
     entities = {}
     for event in findings:
         for key in _entity_keys(event.get('entities')):
@@ -267,12 +269,31 @@ def show(incident=None, *, entity=None, **paths):
 
 # ------------------------------------------------------------------ text and HTML
 
+def _count(number, noun):
+    return f'{number} {noun}' + ('' if number == 1 else 's')
+
+
+def _happened_at(event):
+    """When a finding itself says it happened, a minute or more before the response engine read it: a detection
+    read hours late, or an old store read for the first time. None when that is not so, or cannot be read."""
+    observed, at = _parse(event.get('observed_at')), _parse(event.get('at'))
+    if observed is None or at is None:
+        return None
+    observed, at = (t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t in (observed, at))
+    return observed if (at - observed).total_seconds() >= 60 else None
+
+
+def _happened(event):
+    observed = _happened_at(event)
+    return f" (happened {observed.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')})" if observed else ''
+
+
 def _line(event):
     kind = event['kind']
     if kind == 'finding':
         names = ', '.join(sorted(_entity_keys(event.get('entities'))))[:160]
         return (f"{event['severity']:<8} {event.get('source') or '?'}: {event.get('rule_id')} - "
-                f"{event.get('summary', '')}" + (f"  [{names}]" if names else ''))
+                f"{event.get('summary', '')}{_happened(event)}" + (f"  [{names}]" if names else ''))
     if kind == 'decision':
         parts = [f"{a['action']} {a.get('target') or ''}".strip() + f" ({a['status']}"
                  + (f": {a['guard']}" if a.get('guard') else '') + ')' for a in event.get('actions', [])]
@@ -298,8 +319,8 @@ def text(result):
         for row in result['incidents']:
             where = f" on {', '.join(row['machines'])}" if row.get('machines') else ''
             lines.append(f"{row['incident']}  {row['severity']:<8} {row['first']} .. {row['last']}  "
-                         f"{row['findings']} findings from {', '.join(row['sources']) or '-'}{where}; "
-                         f"{row['actions_applied']} actions carried out"
+                         f"{_count(row['findings'], 'finding')} from {', '.join(row['sources']) or '-'}{where}; "
+                         f"{_count(row['actions_applied'], 'action')} carried out"
                          + (f"; joined by {', '.join(row['linked_by'][:4])}" if row.get('linked_by') else ''))
         return '\n'.join(lines) + '\n'
     for row in result['incidents']:
@@ -327,7 +348,7 @@ def page(result):
                    f"<td>{e(ev['kind'])}</td>"
                    f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev))}</td></tr>" for ev in result['events'])
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
-                    f"{r['findings']} findings from {e(', '.join(r['sources']))}; {r['actions_applied']} actions "
+                    f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
                     f"carried out</li>" for r in result['incidents'])
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

@@ -62,6 +62,11 @@ decisions by time, rule, playbook, action and target. An action that matches
 decisions in two incidents is left unassigned rather than guessed; it still
 shows with `--entity`.
 
+Each line is placed at the time the engine read it. A finding that says it
+happened a minute or more before that (one the engine read late, or an old
+detection store read for the first time) adds `(happened TIME)`, and its
+incident starts then, not when it was read.
+
 ## Limits
 
 * **Only what the engine saw.** A check that is not a response engine source,
