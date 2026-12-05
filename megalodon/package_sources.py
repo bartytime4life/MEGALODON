@@ -720,10 +720,12 @@ def snapshot(*, root='/', runner=None):
     # pip, npm, flatpak and snap: their sources and the settings that weaken them.
     from . import package_ecosystems
 
-    def add_source(manager, label, uri, suite, signed_by, set_in, trusts=()):
+    def add_source(manager, label, uri, suite, signed_by, set_in, trusts=(), expected=False):
         sid = _source_id(manager, dict(type=manager), uri, f'{label} {suite}')
         sources[sid] = dict(file=label, manager=manager, uri=uri, suite=suite, signed_by=signed_by, set_in=set_in,
                             keys=sorted(trusts))
+        if expected:
+            sources[sid]['expected'] = True
         for fingerprint in trusts:
             if sid not in keys[fingerprint]['used_by']:
                 keys[fingerprint]['used_by'].append(sid)
@@ -801,6 +803,8 @@ def compare(old, new):
                                              f"{entry['uri']}", path=entry['file']))
                 elif entry.get('set_in') == '(default)':
                     continue        # a tool's built-in default, not a setting: first seen after an upgrade
+                elif entry.get('expected'):
+                    continue        # a new project's lockfile, downloading from a registry already in use
                 else:
                     findings.append(_finding('PACKAGE_SOURCE_ADDED', f'source:{sid}',
                                              f"{entry['uri']} {entry['suite']} in {entry['file']}, signed by "

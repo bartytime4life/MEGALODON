@@ -189,7 +189,10 @@ reads.
   - **Recorded.** The hosts each lockfile downloads from, as sources labelled
     `npm lockfile PATH`. Lockfile versions 1, 2 and 3 are read, and yarn's
     `resolved` and `resolution` URLs. Git and file dependencies are not
-    hosts, and are skipped.
+    hosts, and are skipped. A new project whose lockfile downloads over
+    HTTPS from a registry it already uses (`registry.npmjs.org`, or one its
+    settings name) is recorded but not reported as `PACKAGE_SOURCE_ADDED`.
+    Cloning or creating a project adds no source.
   - **Foreign hosts.** A host that none of the project's registries names is
     `PACKAGE_LOCKFILE_FOREIGN_HOST`. The registries are the system's,
     account's and project's `.npmrc` and the environment, as for that

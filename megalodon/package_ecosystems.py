@@ -368,7 +368,8 @@ def _lockfile_report(path, hosts, registries, weaken, add_source):
     for (scheme, host), count in sorted(hosts.items()):
         uri = f'{scheme}://{host}/'
         packages = f"{count} package{'' if count == 1 else 's'}"
-        add_source('npm', label, uri, 'resolved', TLS_ONLY, path)
+        # A new project downloading from the registry it uses adds no source; one from elsewhere is reported below.
+        add_source('npm', label, uri, 'resolved', TLS_ONLY, path, expected=scheme == 'https' and host in known)
         if scheme == 'http':
             weaken('PACKAGE_TRANSPORT_WEAKENED', f'npm:lockfile {path}:plain:{host}',
                    f'{label} downloads {packages} from {uri} over an unencrypted connection: npm packages are '

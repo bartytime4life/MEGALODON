@@ -161,6 +161,25 @@ def test_a_new_lockfile_host_is_an_added_source_and_reported_at_once(root, tmp_p
          "source:npm npm https://npm.attacker.example/ npm lockfile /srv/web/package-lock.json resolved")]
 
 
+def test_a_new_project_downloading_from_the_registry_it_uses_adds_no_source(root, tmp_path):
+    # Seen on the owner's machine: every new npm project was "a package source was added", for registry.npmjs.org.
+    manifest = tmp_path / "packages.json"
+    place(root, "/srv/web/package-lock.json", lock({"a": "https://registry.npmjs.org/a/-/a-1.0.0.tgz"}))
+    ps.baseline(manifest, root=str(root))
+    place(root, "/srv/new-site/package-lock.json", lock({"a": "https://registry.npmjs.org/a/-/a-1.0.0.tgz",
+                                                          "y": "https://registry.yarnpkg.com/y/-/y-1.0.0.tgz"}))
+    report = ps.check(manifest, root=str(root))
+    assert found(report) == []
+    assert sources(ps.snapshot(root=str(root)), "/srv/new-site/") == [
+        ("npm lockfile /srv/new-site/package-lock.json", "resolved", "https://registry.npmjs.org/"),
+        ("npm lockfile /srv/new-site/package-lock.json", "resolved", "https://registry.yarnpkg.com/")], \
+        "still recorded, so a host the project's registry stops naming is judged then"
+    # Downloading from the same registry over plain HTTP is not the registry it uses.
+    place(root, "/srv/plain/package-lock.json", lock({"a": "http://registry.npmjs.org/a/-/a-1.0.0.tgz"}))
+    rules = [rule for _severity, rule, _subject in found(ps.check(manifest, root=str(root)))]
+    assert "PACKAGE_SOURCE_ADDED" in rules and "PACKAGE_TRANSPORT_WEAKENED" in rules
+
+
 def test_nothing_inside_node_modules_is_read(root):
     place(root, "/srv/web/node_modules/dep/package-lock.json", lock({"x": "https://inner.example/x.tgz"}))
     place(root, "/srv/web/node_modules/dep/pyproject.toml", '[tool.uv]\nindex-url = "https://inner.example/simple"\n')
