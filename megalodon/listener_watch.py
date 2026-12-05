@@ -45,7 +45,7 @@ import time
 
 from . import closed_connections, net_namespaces
 from .process_network import (TABLES, TCP_LISTEN, TEMPORARY, _endpoint, _loopback, _program_kind,
-                              _read_table, _short, _shown)
+                              _read_table, _short, _shown, appimage)
 
 SCHEMA = 'megalodon-listener-manifest-v1'
 REPORT_SCHEMA = 'megalodon-listener-check-v1'
@@ -196,6 +196,7 @@ def _program(proc):
         path, flags = path[:-len(' (deleted)')], ['deleted']
     if path and path.startswith('/memfd:'):
         flags.append('in_memory')
+    path = appimage(proc, path) or path
     if path and path.startswith(TEMPORARY):
         flags.append('temporary')
     shown = _short(path) if path else f'[{comm}]'

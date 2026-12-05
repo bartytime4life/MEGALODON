@@ -76,7 +76,9 @@ program that owns the port is:
 * a shell such as `sh` or `bash`;
 * a network relay tool such as `nc`, `ncat` or `socat`;
 * running from a temporary folder (`/tmp`, `/var/tmp`, `/dev/shm`), from
-  memory, or from a file that was deleted after it started.
+  memory, or from a file that was deleted after it started. An AppImage's
+  program is named by the AppImage file, not the folder in `/tmp` its
+  runtime mounts it at: see [egress watch](egress-watch.md).
 
 Otherwise a new listener is MEDIUM when other machines can reach it and LOW
 when it only listens on loopback. A script interpreter (Python, Node, Perl...)
