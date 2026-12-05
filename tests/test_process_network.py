@@ -3,6 +3,7 @@ import hashlib
 import ipaddress
 import json
 import os
+from pathlib import Path
 import socket
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import sys
 import pytest
 
 from megalodon import process_network
+from megalodon import process_network as pn
 from megalodon.process_network import MAX_PROGRAMS, SCHEMA, review, sockets
 
 NOW = '2026-10-18T08:00:00Z'
@@ -562,3 +564,48 @@ def test_an_allowed_program_is_read_once_across_passes_that_save_their_state_sor
         response_engine.collect(policy, state, datetime(2026, 11, 30, tzinfo=timezone.utc), root=tmp_path)
         state = json.loads(json.dumps(state, sort_keys=True))        # as `run` saves it and the next pass reads it
     assert len(reads) == 1 and len(state['program_hashes']) == 1
+
+
+def _appimage_proc(tmp_path, image, *, mount="/tmp/.mount_QIDIStGGGBeh", kind=None, environ=None):
+    """A process as /proc shows QIDI Studio's: its program in the runtime's mount of the AppImage file."""
+    proc = tmp_path / "proc" / "2781998"
+    proc.mkdir(parents=True)
+    (proc / "exe").symlink_to(f"{mount}/bin/qidi-studio")
+    name = Path(image).name
+    (proc / "mountinfo").write_text(
+        "48 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p5 rw\n"
+        f"1421 48 0:403 / {mount} ro,nosuid,nodev,relatime shared:6315 - {kind or 'fuse.' + name} {name} "
+        "ro,user_id=1000,group_id=1000\n")
+    (proc / "environ").write_bytes(environ if environ is not None else
+                                   b"ARGV0=" + str(image).encode() + b"\0APPDIR=" + mount.encode()
+                                   + b"\0APPIMAGE=" + str(image).encode() + b"\0HOME=/home/u\0")
+    (proc / "cmdline").write_bytes(f"{mount}/bin/qidi-studio\0".encode())
+    return proc
+
+
+def test_an_appimage_s_program_is_named_by_its_file_not_its_new_mount_folder(tmp_path):
+    from megalodon import egress_watch, listener_watch
+    image = tmp_path / "Downloads" / "QIDIStudio_v02.07.02.73_Ubuntu24.AppImage"
+    image.parent.mkdir()
+    image.write_bytes(b"\x7fELF")
+    proc = _appimage_proc(tmp_path, image)
+    named = f"{image}/bin/qidi-studio"
+    assert pn.appimage(proc, "/tmp/.mount_QIDIStGGGBeh/bin/qidi-studio") == named
+    assert egress_watch._proc_info(proc)["path"] == named, "the same program on every start"
+    assert listener_watch._program(proc)["path"] == named
+    assert pn.appimage(proc, "/tmp/x/bin/qidi-studio") is None, "not an AppImage's mount folder"
+    assert pn.appimage(proc, "/usr/bin/true") is None
+
+
+@pytest.mark.parametrize("case", ["other mount", "other type", "no APPIMAGE", "no file", "relative"])
+def test_only_the_runtime_s_own_mount_of_an_existing_file_names_an_appimage(tmp_path, case):
+    image = tmp_path / "App.AppImage"
+    image.write_bytes(b"\x7fELF")
+    kw = {"other mount": dict(mount="/tmp/.mount_Other1"), "other type": dict(kind="fuse.sshfs"),
+          "no APPIMAGE": dict(environ=b"HOME=/home/u\0"), "no file": {},
+          "relative": dict(environ=b"APPIMAGE=App.AppImage\0")}[case]
+    proc = _appimage_proc(tmp_path, image, **kw)
+    if case == "no file":
+        image.unlink()
+    # The program runs from /tmp/.mount_QIDIStGGGBeh: only that folder's mount counts.
+    assert pn.appimage(proc, "/tmp/.mount_QIDIStGGGBeh/bin/qidi-studio") is None

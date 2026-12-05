@@ -56,6 +56,49 @@ TABLES = (('tcp', 'ipv4', 'tcp', 4), ('tcp', 'ipv6', 'tcp6', 16),
           ('udp', 'ipv4', 'udp', 4), ('udp', 'ipv6', 'udp6', 16))
 TCP_ESTABLISHED, TCP_LISTEN = '01', '0A'
 TEMPORARY = ('/tmp/', '/var/tmp/', '/dev/shm/')
+# An AppImage's runtime mounts the file at /tmp/.mount_<name><random> (FUSE, read-only) and runs the program in it.
+APPIMAGE_MOUNT = re.compile(r'/tmp/\.mount_[^/]{1,64}(?=/)')
+MAX_ENVIRON = 128 * 1024
+
+
+def appimage(proc, path):
+    """`path` named by the AppImage it runs from: `/home/u/Downloads/App.AppImage/bin/app` for
+    `/tmp/.mount_AppXyz/bin/app`; None where it is not one.
+
+    The mount folder is new on every start, so the program would be new on every start, and it is in /tmp, where
+    dropped tools run: each start of an AppImage read as a dropped tool. The process's own `APPIMAGE` names the
+    file; that the FUSE mount at that folder, as the process sees it, is the runtime's own mount of that file (its
+    type is `fuse.` and the file's name) and that the file exists is checked here. An AppImage kept in /tmp is
+    named under /tmp, and stays a temporary folder's program. A tool that mounts a FUSE file system of its own to
+    look like one is named as the file it names: still a new program, wherever that file is."""
+    match = APPIMAGE_MOUNT.match(path or '')
+    if not match:
+        return None
+    mount = match.group(0)
+    try:
+        environ = Path(proc, 'environ').read_bytes()[:MAX_ENVIRON]
+        table = Path(proc, 'mountinfo').read_text('utf-8', 'replace')
+    except OSError:
+        return None
+    image = next((entry[len(b'APPIMAGE='):].decode('utf-8', 'replace') for entry in environ.split(b'\0')
+                  if entry.startswith(b'APPIMAGE=')), '')
+    if not image.startswith('/') or '\n' in image or '\0' in image or not os.path.isfile(image):
+        return None
+    kind = f'fuse.{_mount_escaped(os.path.basename(image))}'
+    for line in table.splitlines():
+        fields, _, tail = line.partition(' - ')
+        fields, tail = fields.split(), tail.split()
+        if len(fields) >= 5 and fields[4] == _mount_escaped(mount) and tail[:1] == [kind]:
+            return image + path[len(mount):]
+    return None
+
+
+def _mount_escaped(text):
+    """`text` as /proc/PID/mountinfo writes it: a backslash, a space, a tab or a newline as an octal escape."""
+    return (text.replace('\\', '\\134').replace(' ', '\\040').replace('\t', '\\011')
+            .replace('\n', '\\012'))
+
+
 # rule: (ATT&CK technique, detail)
 RULES = {
     'EXECUTABLE_DELETED': ('T1070.004', 'The program file was deleted or replaced after it started. Updates also do this; a '

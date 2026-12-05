@@ -32,7 +32,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
-from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table
+from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage
 
 SCHEMA = 'megalodon-egress-v1'
 REPORT_SCHEMA = 'megalodon-egress-report-v1'
@@ -151,6 +151,7 @@ def _proc_info(proc):
         return None
     deleted = path.endswith(' (deleted)')
     path = path.removesuffix(' (deleted)')
+    path = appimage(proc, path) or path       # the same program on every start, by the file it runs from
     try:
         with open(proc / 'cmdline', 'rb') as handle:
             argv = [a.decode('utf-8', 'replace') for a in handle.read(MAX_ARGV).split(b'\0') if a]

@@ -78,6 +78,16 @@ name (`python3 backup.py`) is placed in the process's working folder, and
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
 installed normally.
 
+An [AppImage](https://appimage.org/) runs from a folder its runtime mounts
+in `/tmp` (`/tmp/.mount_QIDIStGGGBeh`), new on every start. Its program is
+named by the AppImage file instead, as
+`/home/you/Downloads/QIDIStudio.AppImage/bin/qidi-studio`: the same program
+on every start, and not one run from a temporary folder unless the file is
+itself in one. This takes the process's own `APPIMAGE` setting, a file that
+exists, and the FUSE mount of that file at that folder, as the process sees
+it. The [credential watch](credential-watch.md) and the
+[listener watch](listener-watch.md) name it the same way.
+
 Outgoing means a TCP connection that is established or being opened, or a
 UDP socket connected to a remote address. A connection that arrived on a port
 this machine listens on is incoming and is left out. Connections to loopback,
