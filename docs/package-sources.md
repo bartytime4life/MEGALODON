@@ -159,7 +159,9 @@ reads.
 
   They are looked for in each account's home and in `/opt`, `/srv`,
   `/var/www` and `/app`, up to 6 folders deep and 20,000 folders in all.
-  Beyond that a gap is listed. Symbolic links are not followed. Hidden
+  All these places are walked together, shallowest folders first, so a home
+  full of projects leaves out only the deepest folders, never the other homes
+  or `/srv`. Beyond that a gap is listed, saying how deep the walk got. Symbolic links are not followed. Hidden
   folders are skipped, except `.venv` and `.virtualenvs`. Nothing inside a
   virtual environment, `node_modules` or `site-packages` is read. A home's
   own `.npmrc` is the account's, not a project's. On this project's test

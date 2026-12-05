@@ -473,7 +473,10 @@ def scan_files(root='/', *, search=SEARCH, budget=MAX_SECONDS):
                                          _severity('CREDENTIAL_FILE_EXPOSED', who), path=shown, readable_by=who))
 
     # Every other file in the folders searched and the web roots.
-    for start in dict.fromkeys([*web, *search]):
+    # Homes hold the most files: searched last, so a cut there does not leave out root's home, the service and
+    # backup folders or the temporary ones. A baseline's own order is kept for the rest.
+    starts = sorted(dict.fromkeys([*web, *search]), key=lambda start: start == '/home' or start.startswith('/home/'))
+    for start in starts:
         top = os.path.join(real, start.lstrip('/'))
         if not os.path.isdir(top) or os.path.islink(top):
             continue

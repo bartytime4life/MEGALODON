@@ -20,6 +20,7 @@ value winning. Accounts without settings of their own use the system ones and ar
 from __future__ import annotations
 
 import configparser
+from collections import deque
 import json
 import os
 import re
@@ -156,54 +157,56 @@ def _projects(root, homes, gaps):
     `account` is the account whose home holds it, or None. Symbolic links are not followed, hidden folders other
     than virtual environments are skipped, and nothing inside a virtual environment or node_modules is read."""
     found, budget, seen = dict(venvs=[], npm=[], requirements=[], python=[], lockfiles=[]), MAX_WALK_FOLDERS, set()
-    starts = [(home, account, True) for account, home in homes] + [(place, None, False) for place in PROJECT_PLACES]
-    for start, account, is_home in starts:
-        stack = [(start, 0)]
-        while stack:
-            folder, depth = stack.pop()
-            if folder in seen:
-                continue
-            seen.add(folder)
-            if budget <= 0:
-                gaps.append(f'more than {MAX_WALK_FOLDERS} folders under the homes and application folders: '
-                            'projects and virtual environments past them were not looked for')
-                return found
-            budget -= 1
+    # Every place is walked together, shallowest folders first: one home full of projects only leaves out the
+    # deepest folders, not the other homes and application folders after it.
+    queue = deque([(home, 0, account, True, home) for account, home in homes]
+                  + [(place, 0, None, False, place) for place in PROJECT_PLACES])
+    while queue:
+        folder, depth, account, is_home, start = queue.popleft()
+        if folder in seen:
+            continue
+        seen.add(folder)
+        if budget <= 0:
+            gaps.append(f'more than {MAX_WALK_FOLDERS} folders under the homes and application folders: '
+                        f'projects and virtual environments {depth} or more folders down were not all '
+                        'looked for')
+            return found
+        budget -= 1
+        try:
+            with os.scandir(os.path.join(root, folder.lstrip('/'))) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        names = {entry.name: entry for entry in entries}
+
+        def is_file(name):
+            entry = names.get(name)
             try:
-                with os.scandir(os.path.join(root, folder.lstrip('/'))) as listing:
-                    entries = sorted(listing, key=lambda entry: entry.name)
+                return entry is not None and entry.is_file(follow_symlinks=False)
+            except OSError:
+                return False
+        if is_file('pyvenv.cfg'):
+            if is_file('pip.conf'):
+                found['venvs'].append((folder, account))
+            continue                        # the environment's own packages: not projects
+        if is_file('.npmrc') and not (is_home and folder == start):    # a home's own .npmrc is the account's
+            found['npm'].append((folder, account))
+        found['requirements'] += [(f'{folder}/{e.name}', account) for e in entries
+                                  if REQUIREMENTS.fullmatch(e.name) and is_file(e.name)]
+        found['python'] += [(f'{folder}/{name}', account) for name in ('pyproject.toml', 'Pipfile')
+                            if is_file(name)]
+        found['lockfiles'] += [(folder, f'{folder}/{name}', account) for name in LOCKFILES if is_file(name)]
+        if depth >= MAX_WALK_DEPTH:
+            continue
+        for entry in entries:
+            name = entry.name
+            if name in SKIP_FOLDERS or (name.startswith('.') and name not in KEEP_HIDDEN):
+                continue
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    queue.append((f'{folder.rstrip("/")}/{name}', depth + 1, account, is_home, start))
             except OSError:
                 continue
-            names = {entry.name: entry for entry in entries}
-
-            def is_file(name):
-                entry = names.get(name)
-                try:
-                    return entry is not None and entry.is_file(follow_symlinks=False)
-                except OSError:
-                    return False
-            if is_file('pyvenv.cfg'):
-                if is_file('pip.conf'):
-                    found['venvs'].append((folder, account))
-                continue                        # the environment's own packages: not projects
-            if is_file('.npmrc') and not (is_home and folder == start):    # a home's own .npmrc is the account's
-                found['npm'].append((folder, account))
-            found['requirements'] += [(f'{folder}/{e.name}', account) for e in entries
-                                      if REQUIREMENTS.fullmatch(e.name) and is_file(e.name)]
-            found['python'] += [(f'{folder}/{name}', account) for name in ('pyproject.toml', 'Pipfile')
-                                if is_file(name)]
-            found['lockfiles'] += [(folder, f'{folder}/{name}', account) for name in LOCKFILES if is_file(name)]
-            if depth >= MAX_WALK_DEPTH:
-                continue
-            for entry in reversed(entries):
-                name = entry.name
-                if name in SKIP_FOLDERS or (name.startswith('.') and name not in KEEP_HIDDEN):
-                    continue
-                try:
-                    if entry.is_dir(follow_symlinks=False):
-                        stack.append((f'{folder.rstrip("/")}/{name}', depth + 1))
-                except OSError:
-                    continue
     return found
 
 

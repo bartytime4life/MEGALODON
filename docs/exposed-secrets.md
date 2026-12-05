@@ -135,6 +135,7 @@ not undo a copy someone already made.
 * **Root is needed** to search other accounts' home folders. Without it, the
   report says so.
 * **The search stops** after 500,000 files or two minutes, and the report
-  says so.
+  says so. Homes are searched last, so a cut there still leaves root's home,
+  the service, web and backup folders, and the temporary folders searched.
 * **Environment variables** are not read: only a process's owner and root
   can read them.

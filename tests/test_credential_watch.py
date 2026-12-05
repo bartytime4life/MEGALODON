@@ -94,6 +94,42 @@ def test_allow_list_is_owner_only_and_respected(home, tmp_path):
         cw._load_allow(allow)
 
 
+def test_an_app_helper_unpacked_to_a_new_temporary_folder_each_run_can_be_allowed(home, tmp_path):
+    node = "/usr/lib/chatgpt/resources/cua_node/bin/node"
+    reported = f"{node} /tmp/.tmp9JfGw3/trusted-worker.js"
+    assert cw.allow_as(reported) == f"{node} /tmp/*/trusted-worker.js"
+    assert cw.allow_as("/usr/bin/rsync") == "/usr/bin/rsync"
+    assert cw.allow_as(f"{node} /tmp/worker.js") == f"{node} /tmp/worker.js", "no folder to stand for"
+    allow = tmp_path / "allow.json"
+    cw.allow(allow, cw.allow_as(reported), "browser")
+    judge = cw.Judge(cw._load_allow(allow), own_pid=1)
+    state = str(home / ".config/google-chrome/Local State")
+    for moment, folder in enumerate((".tmp9JfGw3", ".tmpQ2zLx8")):
+        assert judge.judge(30 + moment, info(node, [node, f"/tmp/{folder}/trusted-worker.js"]), state, "browser",
+                           moment) == []
+    # Only that program, that file name, one folder deep, and that kind of credential.
+    for pid, (argv, kind) in enumerate((([node, "/tmp/.tmpA/other.js"], "browser"), ([node, "/tmp/a/b/trusted-worker.js"], "browser"),
+                       ([node, "/tmp/.tmpA/trusted-worker.js"], "ssh"),
+                       (["/usr/bin/node", "/tmp/.tmpA/trusted-worker.js"], "browser")), 40):
+        found = judge.judge(pid, info(argv[0], argv), state, kind, 100)
+        assert [f["rule_id"] for f in found] == ["CREDENTIAL_READ_BY_DROPPED_TOOL"], argv
+
+
+def test_a_star_names_a_temporary_folder_never_the_program(tmp_path):
+    allow = tmp_path / "allow.json"
+    for wild in ("/usr/bin/*", "/usr/lib/*/node /tmp/*/worker.js", "/usr/bin/node /home/u/*/worker.js", "*"):
+        with pytest.raises(cw.CredentialError, match="temporary folder"):
+            cw.allow(allow, wild)
+    # One written into the file by hand is ignored rather than trusted.
+    allow.write_text(json.dumps({"allow": [{"program": "/usr/bin/*", "category": "any"}]}))
+    allow.chmod(0o600)
+    judge = cw.Judge(cw._load_allow(allow), own_pid=1)
+    assert judge.patterns == []
+    assert judge.judge(20, info("/usr/bin/curl"), "/home/u/.ssh/id_ed25519", "ssh", 0)
+    for prefix in ("/var/tmp/", "/dev/shm/"):
+        assert cw.allow(allow, f"/usr/bin/node {prefix}*/w.js") >= 1
+
+
 def test_check_finds_credentials_held_open(home, tmp_path):
     root = tmp_path / "root"
     for pid, exe, opened in ((300, "/usr/bin/ssh", home / ".ssh/id_ed25519"),

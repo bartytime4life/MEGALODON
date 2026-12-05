@@ -303,6 +303,18 @@ def test_incidents_come_from_the_response_engine_with_their_choices(home):
     assert built["verdict"] == "act"
 
 
+def test_a_helper_run_from_a_new_temporary_folder_is_allowed_in_any_such_folder():
+    node = "/usr/lib/chatgpt/resources/cua_node/bin/node"
+    finding = dict(rule_id="CREDENTIAL_READ_BY_DROPPED_TOOL", severity="CRITICAL",
+                   program=f"{node} /tmp/.tmp9JfGw3/trusted-worker.js")
+    [allow] = [c for c in sr._choices("credentials", finding, finding["rule_id"], "") if c["choice"] == "expected"]
+    assert allow["argv"] == ["megalodon", "credentials", "allow", f"{node} /tmp/*/trusted-worker.js"]
+    assert "new temporary folder" in allow["note"]
+    finding["program"] = "/usr/bin/rsync"
+    [allow] = [c for c in sr._choices("credentials", finding, finding["rule_id"], "") if c["choice"] == "expected"]
+    assert allow["argv"][-1] == "/usr/bin/rsync" and "note" not in allow
+
+
 # ------------------------------------------------------------------ the command and the schedule
 
 def test_the_command_writes_a_private_page_and_prints_the_verdict(home, tmp_path, capsys):

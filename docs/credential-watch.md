@@ -46,7 +46,14 @@ megalodon credentials check
   records, after review, a program that may read credentials, such as a
   backup tool. The allow list is
   `~/.config/megalodon/credential-allow.json` (mode 600), and the
-  [tamper check](tamper-detection.md) watches it.
+  [tamper check](tamper-detection.md) watches it. Some apps unpack a helper
+  script to a new temporary folder each run, such as
+  `/usr/lib/chatgpt/resources/cua_node/bin/node /tmp/.tmp9JfGw3/trusted-worker.js`.
+  For those, a `*` may stand for that one folder name:
+  `allow '/usr/lib/chatgpt/resources/cua_node/bin/node /tmp/*/trusted-worker.js'`.
+  The program and the file name must still match, and a `*` anywhere else,
+  such as in the program, is refused. The [security report](security-report.md)
+  suggests this form when it fits.
 
 As root, every user's home is watched (UID 0 and 1000 and up). Otherwise,
 only your own is. A credential that is a symbolic link, such as a key linked

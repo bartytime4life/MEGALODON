@@ -35,6 +35,8 @@ REPORT_SCHEMA = 'megalodon-hardening-drift-report-v1'
 DEFAULT_MANIFEST = '~/.config/megalodon/hardening.json'
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_FILES = 2_000_000
+# Searched first, so a cut falls on bulk data in homes, not on the folders programs are run from.
+FIRST = ('usr', 'bin', 'sbin', 'lib', 'lib64', 'lib32', 'libx32', 'opt', 'etc', 'tmp', 'var', 'dev', 'root', 'srv')
 MAX_SECONDS = 120
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 ORDER = {'pass': 0, 'review': 1, 'fail': 2}
@@ -130,6 +132,10 @@ def file_capabilities(root='/', *, budget=MAX_SECONDS):
             entries = list(os.scandir(folder))
         except OSError:
             continue
+        if folder == real:
+            # The last pushed is searched first, and each folder to its end before the next.
+            entries.sort(key=lambda entry: FIRST.index(entry.name) if entry.name in FIRST else len(FIRST),
+                         reverse=True)
         for entry in entries:
             seen += 1
             if seen > MAX_FILES or time.monotonic() - started > budget:

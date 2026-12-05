@@ -50,8 +50,9 @@ fetched or installed:
 | `PACKAGE_LISTS_STALE` | MEDIUM | The package lists are a week or more old, so newer fixes are not known here |
 
 A browser or desktop app runs as dozens of processes of one program. Those
-that need the same restart, for the same replaced files and the same
-listening addresses, are one finding. Its subject is `program:PATH`, its
+that listen on the same addresses are one finding, even when each maps
+different replaced libraries, because one restart of the program fixes them
+all. Its `files` field joins every replaced file. Its subject is `program:PATH`, its
 `processes` field gives how many there are, and its evidence lists their
 process IDs (up to 64). A program that needs a restart in only one process
 keeps its own `process:PID` finding. A process that listens beyond this

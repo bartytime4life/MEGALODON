@@ -252,8 +252,16 @@ def _choices(check, finding, rule, where):
         out.append(_choice('expected', 'This program may connect out: allow it', 'megalodon', 'egress', 'allow',
                            program))
     elif check == 'credentials' and program:
-        out.append(_choice('expected', 'This program may read these: allow it', 'megalodon', 'credentials',
-                           'allow', program))
+        from .credential_watch import allow_as
+        allowed = allow_as(program)
+        if allowed == program:
+            out.append(_choice('expected', 'This program may read these: allow it', 'megalodon', 'credentials',
+                               'allow', program))
+        else:
+            out.append(_choice('expected', 'This program may read these: allow it', 'megalodon', 'credentials',
+                               'allow', allowed,
+                               note='It runs its script from a new temporary folder each time, so * stands for '
+                                    'that folder; the program and the file name must still match.'))
     elif check == 'vulns':
         label, fix = VULN_FIXES.get(rule, VULN_FIXES['SECURITY_UPDATES_PENDING'])
         out.append(dict(choice='fix', label=label, command=fix))       # yours to adapt: never run for you
