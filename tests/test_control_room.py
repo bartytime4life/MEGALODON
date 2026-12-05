@@ -31,13 +31,17 @@ def test_seven_workspaces_and_persistent_return():
 
 def test_packet_inspector_filters_and_selects_only_returned_metadata():
     from pathlib import Path
+    from megalodon.dashboard_assets import DASHBOARD_JS
 
     node = shutil.which('node')
     if not node:
         pytest.skip('Node is unavailable')
     source = Path(__file__).with_name('packet_inspector_browser.cjs')
+    # Exercise the actual shared helper, not a more permissive test substitute.
+    exact_keys = DASHBOARD_JS[DASHBOARD_JS.index('function referenceExactKeys('):
+                              DASHBOARD_JS.index('function validatedReferenceSources(')]
     validators = ROOM_JS[ROOM_JS.index('const roomEventFields'):ROOM_JS.index('function validateTraffic')]
-    result = subprocess.run([node, str(source)], input=validators+PACKET_INSPECTOR_JS,
+    result = subprocess.run([node, str(source)], input=exact_keys+validators+PACKET_INSPECTOR_JS,
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 

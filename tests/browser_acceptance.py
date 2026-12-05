@@ -315,6 +315,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             packets = page.locator("#room-activity-table tbody button")
             await expect(packets).to_have_count(2)
             await packets.first.press("Enter")
+            passed("packet selection produces no uncaught page error", not errors)
             await expect(page.locator("#room-packet-details-title")).to_be_focused()
             await expect(page.locator("#room-packet-fields")).to_contain_text("198.51.100.20:53")
             await expect(page.locator("#room-packet-fields")).to_contain_text("Completed · source exhausted")

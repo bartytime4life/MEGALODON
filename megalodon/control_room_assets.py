@@ -409,7 +409,10 @@ function validRoomPacket(e) {
       || typeof e.byte_count!=='string' || !/^(0|[1-9][0-9]{0,18})$/.test(e.byte_count) || BigInt(e.byte_count)>9223372036854775807n);
 }
 function validRoomCapture(capture) {
-  return referenceExactKeys(capture,['producer','segment','run_id','interface','interface_received','dropped','skipped'])
+  // A legacy or unavailable projection has no managed capture receipt. The
+  // shared exact-key helper expects an object, so refuse other values first.
+  return capture!==null && typeof capture==='object' && !Array.isArray(capture)
+    && referenceExactKeys(capture,['producer','segment','run_id','interface','interface_received','dropped','skipped'])
     && capture.producer==='tshark' && typeof capture.segment==='string' && /^[a-f0-9]{32}$/.test(capture.segment)
     && roomId(capture.run_id) && typeof capture.interface==='string' && /^[A-Za-z0-9_.:@-]{1,15}$/.test(capture.interface)
     && (capture.interface_received===null)===(capture.dropped===null)

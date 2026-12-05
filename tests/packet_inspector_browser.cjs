@@ -20,9 +20,8 @@ function byId(id) {
 function roomEndpoint(address, port) {
   return port === null ? address : `${address.includes(':') ? '['+address+']' : address}:${port}`;
 }
-const referenceExactKeys = (value, keys) => value!==null && typeof value==='object' && !Array.isArray(value)
-  && Object.keys(value).length===keys.length && keys.every(key=>Object.hasOwn(value,key));
-const context = vm.createContext({textNode,byId,document,roomEndpoint,referenceExactKeys});
+// The Python harness supplies the production exact-key helper in the script.
+const context = vm.createContext({textNode,byId,document,roomEndpoint});
 vm.runInContext(fs.readFileSync(0,'utf8').replace('__RULE_CATALOG__','{"rules":[]}'),context);
 
 const packet = (id, fields) => ({
@@ -119,6 +118,9 @@ render('rows.map(row=> row.id === "1" ? {...row,run_id:"8"} : row)');
 assert.equal(noticeWrites,written,'unchanged poll does not repeat the selection announcement');
 context.capture = {producer:'tshark',segment:'a'.repeat(32),run_id:'7',interface:'eth0',
   interface_received:null,dropped:null,skipped:null};
+for (const expression of ['null','undefined','[]','{}','42','"not a receipt"','true']) {
+  assert.equal(vm.runInContext(`validRoomCapture(${expression})`,context),false,`invalid receipt ${expression} must be false, not throw`);
+}
 assert.equal(vm.runInContext('validRoomCapture(capture)',context),true);
 assert.equal(vm.runInContext('validRoomCapture({...capture,dropped:2})',context),false);
 render('rows.map(row=>({...row,run_status:"running",termination_reason:null}))',false,'{...capture}');
