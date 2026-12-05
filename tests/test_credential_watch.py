@@ -66,6 +66,22 @@ def test_expected_readers_impostors_dropped_tools_and_sweeps(home):
     assert judge.judge(1, info("/tmp/x"), key, "ssh", 6) == [], "MEGALODON's own process"
 
 
+def test_an_installed_virus_scanner_reads_every_kind_without_a_finding(home):
+    """`clamscan -r /home` opens keys, browser stores and keyrings one after another: not a sweep."""
+    judge = cw.Judge(own_pid=1)
+    files = [(str(home / ".ssh/id_ed25519"), "ssh"), (str(home / ".config/gh/hosts.yml"), "cloud"),
+             (str(home / ".config/google-chrome/Default/Login Data"), "browser"),
+             (str(home / ".local/share/keyrings/login.keyring"), "keyring")]
+    for moment, (path, kind) in enumerate(files):
+        assert judge.judge(20, info("/usr/bin/clamscan", ["clamscan", "-r", "/home"]), path, kind, moment) == []
+        assert judge.judge(21, info("/usr/sbin/clamd"), path, kind, moment) == []
+    # One copied elsewhere or run from a temporary folder is not a scanner.
+    elsewhere = [f["rule_id"] for path, kind in files[:2]
+                 for f in judge.judge(22, info("/home/u/clamscan"), path, kind, 9)]
+    assert elsewhere == ["CREDENTIAL_READ", "CREDENTIAL_SWEEP", "CREDENTIAL_READ"]
+    assert judge.judge(23, info("/tmp/.x/clamscan"), *files[0], 10)[0]["rule_id"] == "CREDENTIAL_READ_BY_DROPPED_TOOL"
+
+
 def test_allow_list_is_owner_only_and_respected(home, tmp_path):
     allow = tmp_path / "allow.json"
     assert cw.allow(allow, "/usr/bin/rsync", "any") == 1 and oct(allow.stat().st_mode & 0o777) == "0o600"

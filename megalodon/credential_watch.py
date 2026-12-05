@@ -86,6 +86,10 @@ CATEGORIES = {
                  'vsftpd', 'dovecot', 'pam_timestamp_check', 'shadowconfig', 'pwconv', 'grpconv'}),
 }
 _SUFFIX_SKIP = ('.pub', '-cert.pub')
+# Virus scanners open every file to scan it, credentials included, and keep or send nothing of them: expected readers
+# of every kind, under the same rule as the others (installed where packages put programs, never run from a
+# temporary folder). A nightly `clamscan -r /home` was otherwise a CRITICAL sweep.
+SCANNERS = frozenset({'clamscan', 'clamdscan', 'clamd', 'clamonacc'})
 
 RULES = {
     'CREDENTIAL_SWEEP': ('CRITICAL', ['T1555', 'T1552.001', 'T1539'],
@@ -250,7 +254,7 @@ class Judge:
         if (identity, category) in self.allowed or (identity, 'any') in self.allowed:
             return []
         dropped = _dropped(info)
-        if not dropped and _installed(info) and _names(info) & CATEGORIES[category]['readers']:
+        if not dropped and _installed(info) and _names(info) & (CATEGORIES[category]['readers'] | SCANNERS):
             return []                  # an expected reader, installed where packages put programs
         found = []
         key = (pid, info['start'])
