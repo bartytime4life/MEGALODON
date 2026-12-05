@@ -388,6 +388,13 @@ def _live_states(system, runner=None):
     return {check: states.get(unit, {}).get('active') or 'unknown' for check, unit in installed.items()}
 
 
+def _run_as(system, check, *words):
+    """A check's command as this account types it: with sudo when only root can run that check."""
+    from . import schedule
+    root_only = any(job.name == check and job.root_only for job in schedule.JOBS)
+    return command(*(['sudo'] if root_only and not system else []), 'megalodon', check, *words)
+
+
 def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PER_CHECK):
     info = CHECKS[check]
     view = dict(check=check, title=info['title'], group=info['group'], why=info['why'],
@@ -426,7 +433,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
         return view
     if record is None:
         view.update(status='never_run', status_text='Has not run yet',
-                    next=command('megalodon', check, 'check'))
+                    next=_run_as(system, check, 'check'))
         return view
     if record.get('error'):
         view.update(status='error', status_text=f'Its last result cannot be trusted: {clean(record["error"])}')
@@ -472,7 +479,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
             problem = (f'Its last run found what follows, then failed: {clean(reason, 300)}' if reason
                        else 'Its last run found what follows, then failed')
         view.update(problem=problem if not stopped else f'{view["problem"]}; {problem[0].lower()}{problem[1:]}',
-                    next=command('megalodon', check, first.group(1)) if first else command('megalodon', check, 'check'))
+                    next=_run_as(system, check, first.group(1) if first else 'check'))
         if not findings:
             view.update(status='error', status_text=view['problem'])
             return view

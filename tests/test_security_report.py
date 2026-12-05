@@ -942,6 +942,15 @@ def test_moved_findings_do_not_push_out_newer_ones(home, monkeypatch):
     assert any(f["where"] == "tcp/0.0.0.0:9999" for f in view(build(every=True), "listeners")["findings"])
 
 
+def test_a_check_only_root_can_run_is_typed_with_sudo(home):
+    results.keep("ebpf", dict(error="x"), 2, now=AT,
+                 reason="no eBPF baseline at /home/u/.config/megalodon/ebpf.json; run megalodon ebpf baseline")
+    report = build()
+    assert view(report, "ebpf")["next"] == "sudo megalodon ebpf baseline", "eBPF programs are listed by root only"
+    assert view(report, "vulns")["next"] == "megalodon vulns check"
+    assert any(s["command"] == "sudo megalodon ebpf baseline" for s in report["next_steps"])
+
+
 def test_a_search_cut_at_its_limit_is_not_sent_to_run_again(home):
     # Run again, the search is cut at the same limit: the gap is listed under its check, with no step to take.
     keep("hardening", [], gaps=["only part of the file system was searched for file capabilities "
