@@ -443,7 +443,8 @@ def check(root='/', *, allow_path=None, now=None):
         if found:
             findings.append(found)
     if unreadable:
-        gaps.append(f'{unreadable} processes\' programs could not be read'
+        gaps.append((f'{unreadable} processes\' programs' if unreadable > 1 else '1 process\'s program')
+                    + ' could not be read'
                     + ('; run as root to see every process' if os.geteuid() else ''))
     return dict(schema=SCHEMA, checked_at=now, processes_reviewed=reviewed, findings=findings, gaps=gaps)
 

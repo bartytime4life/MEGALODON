@@ -57,8 +57,9 @@ on every pass.
   Every local file system is searched for files that carry the
   `security.capability` attribute. The root file system is always searched,
   including an overlay root as in containers. The search skips kernel views,
-  container image layers, and network and FUSE mounts; skipped mounts are
-  listed as a gap. It stops after two million files or
+  container image layers, and network and FUSE mounts. Skipped network and
+  FUSE mounts are listed as a gap; the kernel's own views (`/proc`, `/sys`,
+  cgroups and the like) hold no such files and are not. It stops after two million files or
   two minutes and reports a gap if it did. The folders programs run from
   (`/usr`, `/bin`, `/sbin`, the library folders, `/opt` and `/etc`) are
   searched first, then the temporary folders, `/var` and root's home, so a
