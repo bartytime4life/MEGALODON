@@ -35,7 +35,10 @@ sudo megalodon ebpf accept
   It exits 1 on findings and 2 on an error. Programs that were unloaded
   are listed under `removed`.
 * **`accept`** records the current programs after review, for example after
-  installing a tracing or networking tool that uses eBPF.
+  installing a tracing or networking tool that uses eBPF. Where the
+  [tamper check](tamper-detection.md) is set up, run `tamper accept` after
+  it: the tamper check keeps this baseline too, and reports the accept as a
+  changed baseline until it is recorded.
 
 Programs are listed through the kernel's own `bpf()` interface, which needs
 root. No program is loaded, attached or changed. The holders come from each

@@ -203,8 +203,10 @@ restart() {   # restart SCOPE CLEAN: write its units again and restart its watch
         fi
     done
     if has_job "$scope" ebpf; then
-        echo "  if its eBPF check then reports programs loaded by MEGALODON's own watches, record them:"
+        echo "  if its eBPF check then reports programs loaded by MEGALODON's own watches, record them, then"
+        echo "  record that with tamper accept (the tamper check keeps the eBPF baseline too):"
         echo "    $(prefix "$scope")${LAUNCHER[$scope]} ebpf accept"
+        has_job "$scope" tamper && echo "    $(prefix "$scope")${LAUNCHER[$scope]} tamper accept"
     fi
 }
 

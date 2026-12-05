@@ -138,6 +138,8 @@ def test_an_update_checks_tamper_first_then_restarts_root_s_jobs_and_records_the
     assert without_sudo(calls) == [*BEFORE, *INSTALL, *ACCEPT, 'installer install']
     assert f'Done: every copy found is on {pc.latest[:8]}.' in result.stdout
     assert 'ebpf accept' in result.stdout, 'the eBPF accept is named, not run: the watches load their tracers later'
+    named = result.stdout[result.stdout.index('ebpf accept'):]
+    assert 'tamper accept' in named, 'after the eBPF accept: the tamper check keeps its baseline'
     result, calls = pc.run()
     assert result.returncode == 0 and calls == [], 'nothing to do once every copy is current'
     assert result.stdout.count('up to date') == 2
