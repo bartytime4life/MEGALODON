@@ -71,8 +71,12 @@ def _log(path, entry):
 def review(report, *, ask=input, say=print, run=None, log=DEFAULT_LOG, now=None):
     """Go through `report`'s findings with the person at the terminal. Returns what was chosen and done."""
     run = run or (lambda argv: subprocess.run(argv, check=False).returncode)
-    todo = items(report)
     done = []
+    if report.get('root_schedule'):
+        # Root's checks keep their results where this account cannot read them: their review is root's.
+        say(f'{report["headline"]} Go through them as root: {report["root_schedule"]["command"].replace(" report", " review")}')
+        return done
+    todo = items(report)
     if not todo:
         say(f'{report["headline"]} There is nothing to go through.')
         return done

@@ -147,3 +147,18 @@ def _no_web_server_logs():
     web_review.WEB_SERVERS = ()
     yield
     web_review.WEB_SERVERS = before
+
+
+@pytest.fixture(autouse=True)
+def _no_host_system_units(tmp_path_factory, monkeypatch):
+    """Give root's systemd unit folder an empty stand-in.
+
+    The security report reads root's MEGALODON units to tell an account whose
+    checks root runs where its results are. On a machine with that schedule
+    installed, the real ``/etc/systemd/system`` would change every report a test
+    builds. Tests that need units set ``schedule.unit_dir`` themselves.
+    """
+    from megalodon import schedule
+    empty = tmp_path_factory.mktemp('system-units')
+    user = schedule.unit_dir
+    monkeypatch.setattr(schedule, 'unit_dir', lambda system: empty if system else user(False))

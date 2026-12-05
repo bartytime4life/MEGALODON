@@ -945,3 +945,33 @@ def test_checks_that_could_not_run_come_before_ones_that_could_not_look_everywhe
     gaps = sum(1 for text in texts if "could not look at everything" in text)
     assert len(texts) == sr.MAX_STEPS and report["more_steps"] == len(partial) - gaps > 0
     assert f"…and {report['more_steps']} more" in sr.text(report) and "more:" in sr.page(report)
+
+
+def test_an_account_whose_checks_root_runs_is_sent_to_root_s_report(home, tmp_path, monkeypatch, capsys):
+    """Root keeps its results in its own home: this account's report would show every check as never run or out of
+    date and ask for a second schedule. It names root's report instead, with the command root's units run."""
+    from megalodon import guided_review, schedule
+    system_units, user_units = tmp_path / "system", tmp_path / "user"
+    system_units.mkdir()
+    user_units.mkdir()
+    monkeypatch.setattr(schedule, "unit_dir", lambda system: system_units if system else user_units)
+    keep("persistence", [dict(rule_id="X", severity="HIGH")], at="2026-11-20T08:00:00Z")
+    launcher = "/usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon"
+    for job in ("persistence", "tamper"):
+        (system_units / f"megalodon-{job}.service").write_text(
+            f"{schedule.MARKER}\n[Service]\nExecStart={launcher} {job} check --alert\n")
+    report = build()
+    command = f"sudo {launcher} report"
+    assert report["verdict"] == "elsewhere" and report["root_schedule"] == dict(jobs=["persistence", "tamper"],
+                                                                                command=command)
+    assert report["next_steps"] == [dict(text="See the report of root's checks", command=command)]
+    shown = sr.text(report)
+    assert command in shown and "HIGH" not in shown and "Has not run yet" not in shown, shown
+    page = sr.page(report)
+    assert sr._e(command) in page and "no findings" not in page and "How you are protected" not in page
+    said = []
+    assert guided_review.review(report, ask=lambda _: "q", say=said.append) == []
+    assert said[-1].endswith(f"sudo {launcher} review")
+    (user_units / "megalodon-egress.service").write_text(schedule.MARKER)
+    assert build()["root_schedule"] is None, "an account with checks of its own reads its own report"
+    assert sr.build(now=NOW, system=True)["root_schedule"] is None

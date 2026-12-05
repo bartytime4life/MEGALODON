@@ -753,6 +753,46 @@ def _incidents(hours, now):
 MAX_STEPS = 12   # the next steps shown; the rest are under each check
 
 
+def _marked_units(system):
+    from . import schedule
+    try:
+        units = sorted(schedule.unit_dir(system).glob(f'{schedule.PREFIX}*.service'))[:200]
+    except OSError:
+        return []
+    found = []
+    for unit in units:
+        try:
+            text = unit.read_text(encoding='utf-8', errors='replace')[:20000]
+        except OSError:
+            continue
+        if schedule.MARKER in text:
+            found.append((unit.name[len(schedule.PREFIX):-len('.service')], text))
+    return found
+
+
+def _root_schedule(system):
+    """Root's checks, where this account has none of its own: {jobs, command for root's report}; else None.
+
+    Root keeps its results in its own home, which this account cannot read, so this account's report would show
+    every check as never run or out of date and ask for a second schedule. Root's units can be read by anyone."""
+    if system or _marked_units(False):
+        return None
+    units = _marked_units(True)
+    if not units:
+        return None
+    launcher = None
+    for line in units[0][1].splitlines():
+        if line.startswith('ExecStart='):
+            words = line[len('ExecStart='):].split()
+            for index, word in enumerate(words):
+                if '=' not in word and (word == 'megalodon' or word.endswith('/megalodon')):
+                    launcher = words[:index + 1]
+                    break
+            break
+    command = 'sudo ' + (' '.join(shlex.quote(w) for w in launcher) if launcher else 'megalodon') + ' report'
+    return dict(jobs=sorted(name for name, _ in units), command=clean(command, 400))
+
+
 def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=False):
     now = now or datetime.now(timezone.utc)
     from . import schedule
@@ -782,6 +822,11 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
                                      'everywhere.')
     else:
         verdict, headline = 'clear', 'All clear: every check ran and found nothing.'
+    root = _root_schedule(system)
+    if root:
+        verdict = 'elsewhere'
+        headline = (f"Root runs this machine's checks ({len(root['jobs'])} jobs) and keeps their results where this "
+                    "account cannot read them: root's report has them.")
     steps = []
     for check in sorted((c for c in checks if c['findings']), key=lambda c: RANK.index(c['findings'][0]['severity'])):
         first = check['findings'][0]
@@ -807,8 +852,11 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
         shown = '; '.join(check['gaps'][:3]) + ('…' if len(check['gaps']) > 3 else '')
         steps.append(dict(text=f'{check["title"]}: could not look at everything: {shown}',
                           command=check.get('next') or command('megalodon', check['check'], 'check')))
+    if root:
+        # This account's own results are older ones, and its setup is root's: only root's report says how things are.
+        steps = [dict(text="See the report of root's checks", command=root['command'])]
     return dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
-                host=clean(os.uname().nodename, 80), account='root' if system else 'user',
+                host=clean(os.uname().nodename, 80), account='root' if system else 'user', root_schedule=root,
                 verdict=verdict, headline=headline, counts=counts, next_steps=steps[:MAX_STEPS],
                 more_steps=max(0, len(steps) - MAX_STEPS),
                 checks=checks, incidents=incidents, incident_gap=incident_gap, setup=setup,
@@ -821,11 +869,17 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
 
 # ------------------------------------------------------------------ text
 
+ELSEWHERE = ("This account has no checks of its own; its older results are left out (`--format json` keeps them). "
+             "Root's report:")
+
+
 def text(report):
     marks = dict(clean='ok', findings='!!', error='XX', never_run='--', watching='ok')
     # Status words shown on the page.
     out = [f'MEGALODON security report for {report["host"]} — {report["generated_at"]}', '',
            report['headline'], '']
+    if report.get('root_schedule'):
+        return '\n'.join(out + [ELSEWHERE, '', f'  {report["root_schedule"]["command"]}', '']) + '\n'
     counts = ', '.join(f'{n} {level.lower()}' for level, n in report['counts'].items() if n) or 'no findings'
     cov = report['coverage']
     out.append(f'Findings: {counts}. Checks: {cov["ran"]} of {cov["checks"]} are running or have results'
@@ -887,7 +941,7 @@ font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px
 h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.1rem;margin:32px 0 12px}p{margin:6px 0}.soft{color:var(--soft)}
 .verdict{border-radius:12px;padding:18px 20px;margin:16px 0;background:var(--card);border:1px solid var(--line);
 border-left:6px solid var(--ok)}.verdict.act{border-left-color:var(--crit)}.verdict.review{border-left-color:var(--med)}
-.verdict.gaps{border-left-color:var(--high)}.verdict strong{font-size:1.15rem}
+.verdict.gaps{border-left-color:var(--high)}.verdict.elsewhere{border-left-color:var(--low)}.verdict strong{font-size:1.15rem}
 .counts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pill{border-radius:999px;padding:2px 10px;font-size:.85rem;
 border:1px solid var(--line)}.CRITICAL{color:var(--crit)}.HIGH{color:var(--high)}.MEDIUM{color:var(--med)}
 .LOW,.INFO{color:var(--low)}ol{padding-left:22px}li{margin:6px 0}
@@ -914,8 +968,14 @@ def _choice_html(choice):
 
 
 def page(report):
+    if report.get('root_schedule'):
+        # As in the text: this account's older results and root's setup would read as how things are now.
+        report = dict(report, checks=[], incidents=[], incident_gap=None, setup=[],
+                      counts={level: 0 for level in report['counts']})
     counts = ''.join(f'<span class="pill {level}">{n} {level.lower()}</span>'
                      for level, n in report['counts'].items() if n) or '<span class="pill">no findings</span>'
+    if report.get('root_schedule'):
+        counts = ''
     steps = ''.join(f'<li>{_e(step["text"])}<br><code>{_e(step["command"])}</code></li>'
                     for step in report['next_steps'])
     groups = []
@@ -943,7 +1003,8 @@ def page(report):
                          f'</strong> — {_e(check["status_text"])}</span></summary><div class="body">'
                          f'<p class="soft">{_e(check["why"])}</p>{run}{nxt}{extra}{"".join(findings)}</div>'
                          f'</details></div>')
-        groups.append(f'<h2>{_e(group)}</h2>' + ''.join(cards))
+        if cards:
+            groups.append(f'<h2>{_e(group)}</h2>' + ''.join(cards))
     incidents = ''
     if report['incidents'] or report['incident_gap']:
         rows = ''.join(
@@ -966,17 +1027,19 @@ def page(report):
             f'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
             f'<title>Security report — {_e(report["host"])}</title><style>{PAGE_STYLE}</style></head><body><main>'
             f'<h1>Security report</h1><p class="soft">{_e(report["host"])} · {_e(report["generated_at"])} UTC · '
-            f'{cov["ran"]} of {cov["checks"]} checks running or with results</p>'
+            + (f'{cov["ran"]} of {cov["checks"]} checks running or with results' if report['setup'] else
+               "root's checks") + '</p>'
             f'<div class="verdict {report["verdict"]}"><strong>{_e(report["headline"])}</strong>'
             f'<div class="counts">{counts}</div></div>'
             + (f'<h2>What to do next</h2><ol>{steps}</ol>' if steps else '')
             + (f'<p class="soft">…and {report["more_steps"]} more: each check below says what it needs.</p>'
                if report.get('more_steps') else '')
             + ''.join(groups) + incidents
-            + f'<h2>How you are protected</h2><div class="card"><table>{setup}</table></div>'
-            f'<footer>Nothing in this report was carried out. Each command is yours to run, or not. Everything a '
-            f'finding names can be chosen by an attacker: read commands before running them.</footer>'
-            f'</main></body></html>\n')
+            + (f'<h2>How you are protected</h2><div class="card"><table>{setup}</table></div>' if setup else
+               f'<p class="soft">{_e(ELSEWHERE)}</p>')
+            + '<footer>Nothing in this report was carried out. Each command is yours to run, or not. Everything a '
+            'finding names can be chosen by an attacker: read commands before running them.</footer>'
+            '</main></body></html>\n')
 
 
 def write(path, content):

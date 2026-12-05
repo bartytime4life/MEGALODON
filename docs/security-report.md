@@ -175,7 +175,13 @@ Read a command before you run it all the same.
   cannot report it. The scheduled jobs keep it current.
 * **One account's view.** Results are kept in the home of the account that
   ran the check. Run the report as the account the schedule runs as (root
-  for the full schedule).
+  for the full schedule). When root runs this machine's checks and your
+  account has none of its own, your report says so and gives one step: the
+  command for root's report, with the launcher root's jobs run
+  (`sudo /usr/bin/env PYTHONPATH=/opt/megalodon ... -m megalodon report`).
+  It does not list your account's older results, which `--format json` still
+  has, or ask you to set up a second schedule; `megalodon review` points you
+  to root's review.
 * **Most live watches report through incidents.** The credential, ancestry,
   egress, device and container watches' findings are in the incidents,
   decided by the response engine, not listed per check.
