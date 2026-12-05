@@ -703,7 +703,7 @@ def _finding(change, category, location, severity, detail=None):
     return item
 
 
-def _compare_entry(key, old, new):
+def _compare_entry(key, old, new, entries=None):
     category, location = key.split(':', 1)
     severity = SEVERITY[category]
     if old is None:
@@ -715,8 +715,8 @@ def _compare_entry(key, old, new):
         if new.get('signs'):
             detail['signs'] = new['signs']
             severity = max(severity, _worst(new['signs']), key=RANK.__getitem__)
-        elif _snap_entry(location, new):
-            severity, detail['snap'] = 'LOW', _snap_entry(location, new)
+        elif snap := _snap_entry(location, new, entries or {}):
+            severity, detail['snap'] = 'LOW', snap
         return _finding('added', category, location, severity, detail)
     if new is None:
         return _finding('removed', category, location, severity)
@@ -742,15 +742,16 @@ def _compare_entry(key, old, new):
     return _finding('changed', category, location, severity, detail)
 
 
-def _snap_entry(location, entry):
-    """What a snap refresh adds: a snap revision's mount unit, or a link that enables one of those."""
+def _snap_entry(location, entry, entries):
+    """What a snap refresh adds: a snap revision's mount unit, or a link that enables one of those. A link counts only
+    where its unit is one too, as recorded now: enabling any other mount unit named snap-… is not a snap refresh."""
     if entry.get('snap'):
         return f"{entry['snap']}: the mount unit snapd writes when it installs or refreshes a snap"
     target = entry.get('target', '') if entry.get('kind') == 'link' else ''
     if (location.startswith(SNAP_UNIT_FOLDER) and location.endswith('.wants/' + os.path.basename(target))
             and target.startswith(SNAP_UNIT_FOLDER) and target.count('/') == 4 and target.endswith('.mount')
-            and os.path.basename(target).startswith('snap-')):
-        return 'enables a snap mount unit; the unit itself is reported on its own'
+            and (entries.get(f'systemd:{target}') or {}).get('snap')):
+        return f"enables the mount unit of {entries[f'systemd:{target}']['snap']}"
     return None
 
 
@@ -786,7 +787,7 @@ def compare(old, new):
         # (that is a gap, not a removal), and a baseline that never read them has nothing to compare with.
         keys = {key for key in keys if not _in_other_home(key)}
     for key in sorted(keys):
-        item = _compare_entry(key, old['entries'].get(key), new['entries'].get(key))
+        item = _compare_entry(key, old['entries'].get(key), new['entries'].get(key), new['entries'])
         if item:
             findings.append(item)
     for path in sorted(set(old['setuid']) | set(new['setuid'])):

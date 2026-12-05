@@ -263,3 +263,18 @@ def test_a_snap_refresh_s_mount_units_are_low_and_anything_else_in_their_place_i
         for wants in ("multi-user.target.wants", "snapd.mounts.target.wants"):
             (root / "etc/systemd/system" / wants / Path(unit).name).unlink()
         (root / "var/lib/snapd/snaps/evil_1.snap").unlink(missing_ok=True)
+
+
+def test_enabling_another_mount_named_snap_is_not_a_snap_refresh(tree, monkeypatch):
+    """A link is LOW only when its unit is a snap revision's mount itself: a recorded, unchanged snap-data.mount that
+    mounts a disk is reported only through its new link, which must keep its weight."""
+    root, _, options, manifest = tree
+    monkeypatch.setattr(pw, "SNAP_OWNER", os.geteuid())
+    put(root / "etc/systemd/system/snap-data.mount", "[Mount]\nWhat=/dev/sdb1\nWhere=/snap/data\nType=ext4\n")
+    pw.baseline(manifest, **options)
+    link = root / "etc/systemd/system/multi-user.target.wants/snap-data.mount"
+    link.parent.mkdir(parents=True)
+    link.symlink_to("/etc/systemd/system/snap-data.mount")
+    found = check(manifest, options)
+    assert found[("added", "systemd", "/etc/systemd/system/multi-user.target.wants/snap-data.mount")]["severity"] \
+        == "MEDIUM"
