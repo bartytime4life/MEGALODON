@@ -110,6 +110,11 @@ def test_a_check_that_could_not_run_says_why(home, monkeypatch, capsys):
     # Only the check's own baseline command, and only as the line's last words, not one a path could name.
     results.keep("binaries", None, 2, now=AT, reason="/srv/; run megalodon boot baseline/x could not be read")
     assert view(build(), "binaries")["next"] == "megalodon binaries check"
+    from megalodon import schedule
+    # Its job not scheduled yet: the row of jobs that wait for a baseline says it, with the one command for all.
+    assert not any(step["command"] == "megalodon hardening baseline" for step in build()["next_steps"])
+    assert any("hardening" in step["text"] and "need" in step["text"] for step in build()["next_steps"])
+    monkeypatch.setattr(schedule, "plan", lambda **_: dict(jobs=[]))
     assert any(step["command"] == "megalodon hardening baseline" for step in build()["next_steps"])
     keep("hardening", [])
     assert "reason" not in results.latest()["hardening"], "a run that worked has no reason"
@@ -1067,7 +1072,7 @@ def test_jobs_set_up_by_hand_are_not_sent_to_take_baselines(home, monkeypatch):
                       ("persistence", "heartbeat", "timeline-push", "evidence-push", "commands")])
     monkeypatch.setattr(schedule, "plan", lambda **_: plan)
     rows = {row["item"]: row for row in build()["setup"]}
-    assert rows["baselines"]["text"] == "1 scheduled jobs need a baseline first: persistence"
+    assert rows["baselines"]["text"] == "1 scheduled job needs a baseline first: persistence"
     assert "take-baselines" in rows["baselines"]["fix"]
     assert rows["job_setup"]["text"].startswith("Not set up yet, so not running: commands — ")
     assert rows["job_setup"]["fix"].startswith("megalodon commands init --key-file ")
@@ -1077,6 +1082,26 @@ def test_jobs_set_up_by_hand_are_not_sent_to_take_baselines(home, monkeypatch):
     assert any("commands init" in c for c in steps)
     plan["jobs"] = []
     assert {row["item"]: row for row in build()["setup"]}["baselines"]["ok"] is True
+
+
+def test_a_job_waiting_for_its_baseline_or_setup_is_one_step(home, monkeypatch):
+    """Devil's report said `egress learn` twice and named webroot's and the devices' baselines twice: once in the
+    row of jobs that wait, and again as each check that could not run. The row says it, once."""
+    from megalodon import schedule
+    monkeypatch.setattr(schedule, "has_systemd", lambda: True)
+    plan = dict(jobs=[dict(job=name, baseline="x") for name in ("webroot", "packages", "egress")])
+    monkeypatch.setattr(schedule, "plan", lambda **_: plan)
+    results.keep("webroot", None, 2, now=AT, reason="no web-root baseline at /x; run megalodon webroot baseline")
+    results.keep("egress", None, 2, now=AT, reason="no egress baseline at /x; run megalodon egress learn")
+    results.keep("boot", None, 2, now=AT, reason="the boot log could not be read")
+    report = build()
+    said = [s["text"] for s in report["next_steps"]]
+    assert sum("webroot" in t or "Web server files" in t for t in said) == 1, said
+    assert sum("egress" in t or "Programs connecting out" in t for t in said) == 1, said
+    assert not any("where software comes from" in t for t in said), "packages is in the row of jobs that wait"
+    assert any(t.startswith("How the machine starts: Could not run") for t in said), "a check that broke still is"
+    assert "1 check has not run yet" not in " ".join(said) or "checks have not run" not in " ".join(said)
+    assert view(report, "webroot")["status"] == "error", "the check itself still says it could not run"
 
 
 @pytest.mark.parametrize("folder", ["/opt/megalodon", "/opt/MEGALODON checkout", "/opt/it's 100%", "/opt/a\\b$x"])
