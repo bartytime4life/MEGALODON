@@ -142,3 +142,18 @@ def test_the_response_engine_is_told_which_processes_showed_a_flag(root):
                if p["executable"] == "/usr/bin/bash")
     assert row["flags"] == ["STDIO_SHELL_ON_NETWORK"] and row["processes"] == 2
     assert row["flag_processes"] == {"STDIO_SHELL_ON_NETWORK": ["100@5551"]}
+
+
+def test_root_not_given_an_account_reviews_every_account_s_processes(root, monkeypatch):
+    # The response engine runs as root: a reverse shell in the owner's own account must be seen from there.
+    process(root, 100, "/usr/bin/bash", {0: "socket:501", 1: "socket:501", 2: "socket:501"})
+    monkeypatch.setattr(process_network.os, "getuid", lambda: 4242)       # some other account than the shell's
+    monkeypatch.setattr(process_network.os, "geteuid", lambda: 4242)
+    alone = process_network.review(root, now=NOW)
+    assert "/usr/bin/bash" not in flags(alone), "an account sees only its own processes"
+    assert any("not visible without privilege" in gap for gap in alone["gaps"])
+    monkeypatch.setattr(process_network.os, "geteuid", lambda: 0)
+    every = process_network.review(root, now=NOW)
+    assert flags(every)["/usr/bin/bash"] == ["STDIO_SHELL_ON_NETWORK"]
+    assert not any("not visible without privilege" in gap for gap in every["gaps"])
+    assert "/usr/bin/bash" not in flags(process_network.review(root, uid=4242, now=NOW)), "a named account is kept"
