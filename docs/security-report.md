@@ -83,7 +83,23 @@ The report reads saved results and local setup status. It runs no watch checks o
   running, while another is, is reported too: see
   [which log is watched](host-tripwires.md#which-log-is-watched).
   Without systemd the schedule is crontab lines you add yourself; the report
-  cannot see them, and says so.
+  cannot see them, and says so. A job set up by hand rather than from a
+  baseline is named with its own command: the heartbeat and the pushes to the
+  fleet collector wait for `heartbeat init` and the address of your monitor,
+  the command log for `commands init` and a key kept off the machine.
+  `schedule install --take-baselines` sets up neither.
+* **Commands you can type as they are**: in root's report, each `megalodon`
+  command is given as root's scheduled jobs run it, with `sudo` when you ran
+  the report with `sudo`. For a copy of MEGALODON kept in a folder, that is
+  `sudo /usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m
+  megalodon ...`. A bare `megalodon` typed at your own prompt would run as you,
+  on your own results. `megalodon review` run as root runs a choice with
+  root's copy, without a second `sudo`.
+* **A finding seen again and again is listed once**: one with the same
+  severity, rule and place is shown once, with how many times it was found
+  ("tcp:5193 (7 times)"), so the findings after it are not pushed off the
+  list. The counts still count each one, and the check's own output lists
+  each.
 * **Whatever form a finding takes**: suspicious entries a persistence baseline
   recorded without review are findings too, and a check that exited with
   findings this report cannot list is shown as such, never as nothing found.
@@ -175,7 +191,13 @@ Read a command before you run it all the same.
   cannot report it. The scheduled jobs keep it current.
 * **One account's view.** Results are kept in the home of the account that
   ran the check. Run the report as the account the schedule runs as (root
-  for the full schedule).
+  for the full schedule). When root runs this machine's checks and your
+  account has none of its own, your report says so and gives one step: the
+  command for root's report, with the launcher root's jobs run
+  (`sudo /usr/bin/env PYTHONPATH=/opt/megalodon ... -m megalodon report`).
+  It does not list your account's older results, which `--format json` still
+  has, or ask you to set up a second schedule; `megalodon review` points you
+  to root's review.
 * **Most live watches report through incidents.** The credential, ancestry,
   egress, device and container watches' findings are in the incidents,
   decided by the response engine, not listed per check.

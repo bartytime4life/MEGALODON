@@ -945,3 +945,110 @@ def test_checks_that_could_not_run_come_before_ones_that_could_not_look_everywhe
     gaps = sum(1 for text in texts if "could not look at everything" in text)
     assert len(texts) == sr.MAX_STEPS and report["more_steps"] == len(partial) - gaps > 0
     assert f"…and {report['more_steps']} more" in sr.text(report) and "more:" in sr.page(report)
+
+
+def test_an_account_whose_checks_root_runs_is_sent_to_root_s_report(home, tmp_path, monkeypatch, capsys):
+    """Root keeps its results in its own home: this account's report would show every check as never run or out of
+    date and ask for a second schedule. It names root's report instead, with the command root's units run."""
+    from megalodon import guided_review, schedule
+    system_units, user_units = tmp_path / "system", tmp_path / "user"
+    system_units.mkdir()
+    user_units.mkdir()
+    monkeypatch.setattr(schedule, "unit_dir", lambda system: system_units if system else user_units)
+    keep("persistence", [dict(rule_id="X", severity="HIGH")], at="2026-11-20T08:00:00Z")
+    launcher = "/usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon"
+    for job in ("persistence", "tamper"):
+        (system_units / f"megalodon-{job}.service").write_text(
+            f"{schedule.MARKER}\n[Service]\nExecStart={launcher} {job} check --alert\n")
+    report = build()
+    command = f"sudo {launcher} report"
+    assert report["verdict"] == "elsewhere" and report["root_schedule"] == dict(jobs=["persistence", "tamper"],
+                                                                                command=command)
+    assert report["next_steps"] == [dict(text="See the report of root's checks", command=command)]
+    shown = sr.text(report)
+    assert command in shown and "HIGH" not in shown and "Has not run yet" not in shown, shown
+    page = sr.page(report)
+    assert sr._e(command) in page and "no findings" not in page and "How you are protected" not in page
+    said = []
+    assert guided_review.review(report, ask=lambda _: "q", say=said.append) == []
+    assert said[-1].endswith(f"sudo {launcher} review")
+    (user_units / "megalodon-egress.service").write_text(schedule.MARKER)
+    assert build()["root_schedule"] is None, "an account with checks of its own reads its own report"
+    assert sr.build(now=NOW, system=True)["root_schedule"] is None
+
+
+def test_root_s_report_types_its_commands_as_root_s_units_run_it(home, tmp_path, monkeypatch):
+    """Typed by the operator, a bare `megalodon listeners check` runs as the operator, on the operator's results, or
+    not at all where root's copy runs from a folder: root's report gives each command as its units run it."""
+    from megalodon import schedule
+    units = tmp_path / "system"
+    units.mkdir()
+    monkeypatch.setattr(schedule, "unit_dir", lambda system: units)
+    # Run with sudo: `schedule._typed` adds it (its own test covers when).
+    monkeypatch.setattr(schedule, "_typed", lambda program, system: f"sudo {program}" if system else program)
+    launcher = "/usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon"
+    (units / "megalodon-persistence.service").write_text(
+        f"{schedule.MARKER}\n[Service]\nExecStart={launcher} persistence check --alert\n")
+    keep("listeners", [dict(rule_id="NEW_LISTENER", severity="HIGH", subject=f"tcp:{5000 + i}")
+                        for i in range(sr.SHOWN_PER_CHECK + 2)])
+    report = sr.build(now=NOW, system=True)
+    commands = [c["command"] for c in report["next_steps"]]
+    for check in report["checks"]:
+        commands += [x["command"] for f in check["findings"] for x in f["choices"]]
+    commands += [row["fix"] for row in report["setup"] if row.get("fix")]
+    assert not [c for c in commands if c.startswith(("megalodon ", "sudo megalodon "))], commands
+    assert len([c for c in commands if c.startswith(f"sudo {launcher} ")]) > 5, commands
+    assert report["all_findings"] == f"sudo {launcher} report --all"
+    assert f"…and 2 more: sudo {launcher} report --all" in sr.text(report)
+    view_ = view(report, "listeners")
+    assert view_["findings"][0]["choices"][-1]["argv"][0] in ("megalodon", "sudo"), "review resolves argv itself"
+    monkeypatch.setattr(schedule, "_typed", lambda program, system: program)
+    assert sr.build(now=NOW, system=True)["all_findings"] == f"{launcher} report --all", "root at its own prompt"
+    assert build()["all_findings"] == "megalodon report --all", "an account's own report is as before"
+
+
+def test_a_finding_seen_again_and_again_is_listed_once_with_how_often(home):
+    keep("listeners", [dict(rule_id="NEW_LISTENER", severity="MEDIUM", subject="tcp:5193", detail=f"pid {i}")
+                       for i in range(7)] + [dict(rule_id="NEW_LISTENER", severity="MEDIUM", subject="tcp:5194")])
+    check = view(build(), "listeners")
+    shown = [(f["where"], f.get("repeats")) for f in check["findings"]]
+    assert shown == [("tcp:5193", 7), ("tcp:5194", None)], shown
+    assert check["finding_count"] == 8 and check["severities"]["MEDIUM"] == 8, "every finding still counts"
+    text = sr.text(build())
+    assert "NEW_LISTENER — tcp:5193 (7 times)" in text and text.count("tcp:5193") == 1
+    assert "(7 times)" in sr.page(build())
+    assert check["not_kept"] == 0 and check["more"] == 0, "seven kept findings, one line: nothing went unkept"
+    assert "counted but not kept" not in text
+
+
+def test_jobs_set_up_by_hand_are_not_sent_to_take_baselines(home, monkeypatch):
+    """heartbeat and the pushes wait for a monitor's address, the command log for a key kept off the machine:
+    `schedule install --take-baselines` sets up neither, so each is given its own command."""
+    from megalodon import schedule
+    monkeypatch.setattr(schedule, "has_systemd", lambda: True)
+    plan = dict(jobs=[dict(job=name, baseline="x") for name in
+                      ("persistence", "heartbeat", "timeline-push", "evidence-push", "commands")])
+    monkeypatch.setattr(schedule, "plan", lambda **_: plan)
+    rows = {row["item"]: row for row in build()["setup"]}
+    assert rows["baselines"]["text"] == "1 scheduled jobs need a baseline first: persistence"
+    assert "take-baselines" in rows["baselines"]["fix"]
+    assert rows["job_setup"]["text"].startswith("Not set up yet, so not running: commands — ")
+    assert rows["job_setup"]["fix"].startswith("megalodon commands init --key-file ")
+    assert rows["heartbeat"]["text"].endswith("heartbeat, timeline-push, evidence-push wait for it, and do not run "
+                                              "until it is set up")
+    steps = [s["command"] for s in build()["next_steps"]]
+    assert any("commands init" in c for c in steps)
+    plan["jobs"] = []
+    assert {row["item"]: row for row in build()["setup"]}["baselines"]["ok"] is True
+
+
+@pytest.mark.parametrize("folder", ["/opt/megalodon", "/opt/MEGALODON checkout", "/opt/it's 100%", "/opt/a\\b$x"])
+def test_root_s_launcher_is_read_back_as_the_units_run_it(folder):
+    """`schedule` quotes each word and doubles `\\`, `%` and `$` for systemd: read back, each argument is whole."""
+    from megalodon import schedule
+    launcher = ["/usr/bin/env", f"PYTHONPATH={folder}", "/usr/bin/python3", "-s", "-P", "-m", "megalodon"]
+    job = next(j for j in schedule.JOBS if j.name == "persistence")
+    unit = f"{schedule.MARKER}\n[Service]\nExecStart={schedule._unit_exec(job, launcher)}\n"
+    typed = sr._unit_program([("persistence", unit)])
+    import shlex
+    assert shlex.split(typed) == launcher, typed

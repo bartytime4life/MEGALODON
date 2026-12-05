@@ -130,10 +130,15 @@ small reader started at once from a hidden temporary folder were all
 | wallet | Bitcoin, Electrum, Ethereum keystores, Exodus, Atomic | the wallets themselves |
 | system | `/etc/shadow`, `/etc/gshadow`, their backups, `/etc/security/opasswd`, SSH host keys | `sshd`, `login`, `passwd`, `su`, `sudo`, PAM helpers, account tools, `cron`, display managers, `dpkg` |
 
+The ClamAV virus scanners (`clamscan`, `clamdscan`, `clamd`, `clamonacc`)
+are expected readers of every kind: they open every file to scan it, and keep
+or send nothing of it. Without this, a scan of the home folders was reported
+as a CRITICAL sweep.
+
 An expected reader counts only when the program (and its script, for an
 interpreter) is installed where packages put programs: `/usr`, `/bin`,
-`/sbin`, `/lib`, `/opt` or `/snap`. A program called `ssh` in a home folder
-or `/tmp` is not `ssh`.
+`/sbin`, `/lib`, `/opt` or `/snap`. A program called `ssh` (or `clamscan`) in
+a home folder or `/tmp` is not `ssh`.
 
 ## What is reported
 
