@@ -540,11 +540,9 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
 
 
 def _ago(seconds):
-    if seconds < 3600:
-        return f'{int(seconds // 60)} minutes'
-    if seconds < 172800:
-        return f'{int(seconds // 3600)} hours'
-    return f'{int(seconds // 86400)} days'
+    number, unit = ((int(seconds // 60), 'minute') if seconds < 3600 else
+                    (int(seconds // 3600), 'hour') if seconds < 172800 else (int(seconds // 86400), 'day'))
+    return f'{number} {unit}' + ('' if number == 1 else 's')
 
 
 # ------------------------------------------------------------------ how the protection is set up

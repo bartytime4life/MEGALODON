@@ -55,6 +55,10 @@ SKIP = ('/proc', '/sys', '/run', '/var/lib/docker', '/var/lib/containers', '/var
 LOCAL = frozenset({'overlay', 'ext2', 'ext3', 'ext4', 'xfs', 'btrfs', 'f2fs', 'jfs', 'reiserfs', 'zfs', 'bcachefs',
                    'tmpfs',
                    'vfat', 'exfat', 'ntfs', 'ntfs3'})
+# The kernel's own views: they hold no files with capabilities, and leaving them out is no gap.
+KERNEL = frozenset({'proc', 'sysfs', 'devtmpfs', 'devpts', 'cgroup', 'cgroup2', 'mqueue', 'securityfs', 'debugfs',
+                    'tracefs', 'configfs', 'bpf', 'pstore', 'hugetlbfs', 'efivarfs', 'fusectl', 'binfmt_misc',
+                    'nsfs', 'rpc_pipefs'})
 
 RULES = {
     'FILE_CAPABILITY_BACKDOOR': ('CRITICAL', ['T1548'],
@@ -113,7 +117,10 @@ def file_capabilities(root='/', *, budget=MAX_SECONDS):
     found, gaps, seen = {}, [], 0
     real = os.path.realpath(root)
     # The root file system is always searched, whatever it is; other network and FUSE mounts are not.
-    remote = {point for point, kind in _mounts(root).items() if kind not in LOCAL and point != '/'}
+    mounts = _mounts(root)
+    remote = {point for point, kind in mounts.items() if kind not in LOCAL | KERNEL and point != '/'}
+    # Wherever the kernel's views are mounted (a host's /proc seen from a container), they are left out unwalked.
+    kernel = {point for point, kind in mounts.items() if kind in KERNEL and point != '/'}
     skipped = set()
     started = time.monotonic()
     stack = [real]
@@ -123,10 +130,10 @@ def file_capabilities(root='/', *, budget=MAX_SECONDS):
         if shown == '/dev':
             stack.append(os.path.join(folder, 'shm'))      # of /dev, only shared memory holds files
             continue
+        if shown in kernel or any(shown == s or shown.startswith(s + '/') for s in SKIP):
+            continue                # never searched, by design: not a gap
         if shown in remote:
             skipped.add(shown)
-            continue
-        if any(shown == s or shown.startswith(s + '/') for s in SKIP):
             continue
         try:
             entries = list(os.scandir(folder))
@@ -156,7 +163,8 @@ def file_capabilities(root='/', *, budget=MAX_SECONDS):
                 path = '/' + os.path.relpath(entry.path, real)
                 found[path] = dict(caps=decoded[0], effective=decoded[1])
     if skipped:
-        gaps.append(f'{len(skipped)} network or FUSE mounts were not searched for file capabilities: '
+        gaps.append(f'{len(skipped)} network or FUSE mount{"s were" if len(skipped) > 1 else " was"} not searched '
+                    'for file capabilities: '
                     + ', '.join(sorted(skipped)[:8]))
     return found, gaps
 

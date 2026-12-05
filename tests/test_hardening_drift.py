@@ -183,7 +183,41 @@ def test_an_overlay_root_is_searched_and_network_mounts_are_a_gap(root, tmp_path
     os.setxattr(root / "mnt/share/far", "security.capability", cap_value(SETUID))
     caps, gaps = hd.file_capabilities(str(root), budget=30)
     assert sorted(caps) == ["/usr/bin/tool"], "the overlay root is searched, the network share is not"
-    assert gaps == ["1 network or FUSE mounts were not searched for file capabilities: /mnt/share"]
+    assert gaps == ["1 network or FUSE mount was not searched for file capabilities: /mnt/share"]
+
+
+def test_the_kernel_s_own_views_are_never_a_gap(root):
+    """A container's report said /proc and /sys were network or FUSE mounts left out: they are left out by design,
+    and the kernel's other views (cgroups, debugfs) hold no files with capabilities either."""
+    (root / "proc/self").mkdir(parents=True, exist_ok=True)
+    (root / "proc/self/mountinfo").write_text(
+        "1 0 0:50 / / rw - overlay overlay rw\n"
+        "2 1 0:4 / /proc rw - proc proc rw\n"
+        "3 1 0:5 / /sys rw - sysfs sysfs rw\n"
+        "4 1 0:6 / /cgroups rw - cgroup2 cgroup2 rw\n"
+        "5 1 0:7 / /mnt/far rw - fuse.sshfs host:/ rw\n"
+        "6 1 0:8 / /mnt/auto rw - autofs systemd-1 rw\n")
+    for folder in ("cgroups", "mnt/far", "mnt/auto"):
+        (root / folder).mkdir(parents=True)
+    _caps, gaps = hd.file_capabilities(str(root), budget=30)
+    assert gaps == ["2 network or FUSE mounts were not searched for file capabilities: /mnt/auto, /mnt/far"]
+
+
+def test_a_kernel_view_mounted_elsewhere_is_not_walked(root, monkeypatch):
+    """Codex on #1091: a cgroup tree or a host's /proc mounted outside the fixed list was walked, spending the
+    search's budget, so a capability on a file found later was missed."""
+    (root / "proc/self").mkdir(parents=True, exist_ok=True)
+    (root / "proc/self/mountinfo").write_text("1 0 0:50 / / rw - overlay overlay rw\n"
+                                              "2 1 0:6 / /cgroups rw - cgroup2 cgroup2 rw\n")
+    for index in range(50):
+        (root / f"cgroups/slice{index}").mkdir(parents=True)
+        (root / f"cgroups/slice{index}/cgroup.procs").write_text("")
+    walked = []
+    real_scandir = hd.os.scandir
+    monkeypatch.setattr(hd.os, "scandir", lambda folder: walked.append(str(folder)) or real_scandir(folder))
+    _caps, gaps = hd.file_capabilities(str(root), budget=30)
+    assert not any("/cgroups" in folder for folder in walked), "pruned, not walked"
+    assert gaps == []
 
 
 def test_a_permitted_capability_switched_on_is_reported(root, tmp_path):

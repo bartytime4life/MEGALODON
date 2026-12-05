@@ -1063,6 +1063,11 @@ def test_a_finding_seen_again_and_again_is_listed_once_with_how_often(home):
     assert "counted but not kept" not in text
 
 
+def test_ages_read_in_the_singular_for_one():
+    assert [sr._ago(s) for s in (60, 3600, 5400, 7200, 172800, 59)] == [
+        "1 minute", "1 hour", "1 hour", "2 hours", "2 days", "0 minutes"]
+
+
 def test_jobs_set_up_by_hand_are_not_sent_to_take_baselines(home, monkeypatch):
     """heartbeat and the pushes wait for a monitor's address, the command log for a key kept off the machine:
     `schedule install --take-baselines` sets up neither, so each is given its own command."""
