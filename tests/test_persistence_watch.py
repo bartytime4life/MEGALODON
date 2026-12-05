@@ -171,3 +171,28 @@ def test_cli_exit_codes(tree, monkeypatch, capsys):
     capsys.readouterr()
     assert code("persistence", "check", "--manifest", str(manifest)) == 1
     assert json.loads(capsys.readouterr().out)["findings"][0]["category"] == "cron"
+
+
+def test_a_new_kernel_module_is_high_unless_the_kernel_vouches_for_it(tree):
+    """Plugging in a phone loads the kernel's own signed drivers (ipheth, cdc_ncm); a rootkit is out of tree,
+    unsigned or forced, which the kernel records in the module's taint."""
+    root, _, options, manifest = tree
+    put(root / "proc/modules", "ext4 1 0 - Live 0x0\n")
+    put(root / "sys/module/ext4/taint", "\n")
+    put(root / "sys/module/module/parameters/sig_enforce", "N\n")
+    pw.baseline(manifest, **options)
+    lines = {"ipheth": "", "cdc_ncm": "C", "hider": "OE", "forced": "F", "gone": None}
+    put(root / "proc/modules", "ext4 1 0 - Live 0x0\n" + "".join(f"{n} 1 0 - Live 0x0\n" for n in lines))
+    for name, taint in lines.items():
+        if taint is not None:
+            put(root / f"sys/module/{name}/taint", taint + "\n")
+    found = {f["location"]: f for f in pw.check(manifest, **options)["findings"] if f["category"] == "kernel_module"}
+    assert {n: found[n]["severity"] for n in lines} == dict(ipheth="LOW", cdc_ncm="LOW", hider="HIGH", forced="HIGH",
+                                                            gone="HIGH")
+    assert found["hider"]["detail"] == dict(taint="OE", note="out of tree, unsigned")
+    assert found["gone"]["detail"] == dict(taint="unreadable"), "a taint that cannot be read vouches for nothing"
+    assert "signature-checked" in found["ipheth"]["detail"]["note"]
+    (root / "sys/module/module/parameters/sig_enforce").unlink()
+    found = {f["location"]: f for f in pw.check(manifest, **options)["findings"] if f["category"] == "kernel_module"}
+    assert found["ipheth"]["severity"] == "HIGH", "without signature checks, no taint proves nothing"
+    assert found["ipheth"]["detail"] == dict(taint="none", signing="this kernel does not check module signatures")

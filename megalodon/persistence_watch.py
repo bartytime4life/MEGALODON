@@ -464,6 +464,28 @@ def _modules(root):
     return sorted({line.split()[0] for line in text.splitlines() if line.split()})[:MAX_ENTRIES]
 
 
+# A kernel names each module's taint in /sys/module/NAME/taint: O out of tree, E unsigned, F loaded by force,
+# P proprietary. Empty is a module built with the kernel that passed its signature check, where the kernel checks them.
+SUSPECT_TAINTS = set('OEFP')
+TAINT_NAMES = dict(O='out of tree', E='unsigned', F='loaded by force', P='proprietary', C='staging driver')
+MODULE_NAME = re.compile(r'[A-Za-z0-9_-]{1,64}')
+
+
+def _module_taints(root, names):
+    """{module: its taint letters ('' for none), or None where they cannot be read}, and whether this kernel checks
+    module signatures: without that, an unsigned module claiming to be the kernel's own shows no taint."""
+    signing = os.path.exists(_expand('/sys/module/module/parameters/sig_enforce', root, ''))
+    taints = {}
+    for name in names:
+        try:
+            text = (Path(_expand(f'/sys/module/{name}/taint', root, '')).read_text(encoding='ascii').strip()
+                    if MODULE_NAME.fullmatch(name) else None)
+        except (OSError, UnicodeDecodeError):
+            text = None
+        taints[name] = text if text is None or re.fullmatch(r'[A-Z]{0,26}', text) else None
+    return taints, signing
+
+
 def _setuid(root, directories):
     found, walked = {}, 0
     for directory in directories:
@@ -531,10 +553,12 @@ def snapshot(*, root='/', home=None, setuid_dirs=SETUID_DIRS, all_homes=None):
     modules = _modules(root)
     if modules is None:
         gaps.append(dict(category='kernel_module', location='/proc/modules'))
+    taints, signing = _module_taints(root, modules or [])
     setuid, truncated = _setuid(root, setuid_dirs)
     if truncated:
         gaps.append(dict(category='setuid', location='walk limit reached'))
-    return dict(entries=entries, accounts=accounts or {}, modules=modules or [], setuid=setuid, gaps=gaps,
+    return dict(entries=entries, accounts=accounts or {}, modules=modules or [], module_taints=taints,
+                module_signing=signing, setuid=setuid, gaps=gaps,
                 all_homes=bool(all_homes), homes={name: accounts[name]['home'] for name, _ in homes})
 
 
@@ -719,8 +743,24 @@ def compare(old, new):
             findings.append(_finding('changed', 'setuid', path, 'HIGH', {
                 k: [before.get(k), after.get(k)] for k in ('mode', 'uid') if before.get(k) != after.get(k)}
                 | ({'content': 'changed'} if before.get('sha256') != after.get('sha256') else {})))
+    taints = new.get('module_taints') or {}
     for name in sorted(set(new['modules']) - set(old['modules'])):
-        findings.append(_finding('added', 'kernel_module', name, 'HIGH'))
+        taint = taints.get(name)
+        if taint is not None and not set(taint) & SUSPECT_TAINTS and new.get('module_signing'):
+            # The kernel's own driver, signature-checked: loaded on demand, as when a phone or adapter is plugged in.
+            findings.append(_finding('added', 'kernel_module', name, 'LOW', dict(
+                taint=taint or 'none', note="built with this kernel and signature-checked, as drivers the kernel "
+                                            "loads when a device is plugged in are")))
+        elif 'module_taints' not in new:
+            findings.append(_finding('added', 'kernel_module', name, 'HIGH'))
+        else:
+            detail = dict(taint='unreadable' if taint is None else taint or 'none')
+            named = [TAINT_NAMES[letter] for letter in taint or '' if letter in TAINT_NAMES]
+            if named:
+                detail['note'] = ', '.join(named)
+            if not new.get('module_signing'):
+                detail['signing'] = 'this kernel does not check module signatures'
+            findings.append(_finding('added', 'kernel_module', name, 'HIGH', detail))
     for name in sorted(set(old['accounts']) | set(new['accounts'])):
         before, after = old['accounts'].get(name), new['accounts'].get(name)
         if before is None:
