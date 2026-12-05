@@ -52,6 +52,11 @@ def command(*parts):
                     for index, part in enumerate(parts))
 
 
+# Gaps a run leaves at its own limits (files, folders, seconds), and gaps only root can close.
+LIMIT_GAP = re.compile(r'^only part of |^more than \d|; only the first \d+ were read')
+ROOT_GAP = re.compile(r'\b(as root|needs? root|without root)\b')
+
+
 def _choice(kind, label, *parts, note=None):
     """One choice: the command shown (shell-quoted) and the same command as arguments, which `megalodon review`
     runs without a shell when you confirm it. A choice with no arguments is yours to adapt and run."""
@@ -946,9 +951,15 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
             steps.append(dict(text=f'{check["title"]}: {check["status_text"]}',
                               command=check.get('next') or command('megalodon', check['check'], 'check')))
     for check in unseen:
-        shown = '; '.join(check['gaps'][:3]) + ('…' if len(check['gaps']) > 3 else '')
+        # A search cut at its limit is cut again on the next run: it stays listed under its check, with no step.
+        gaps = [gap for gap in check['gaps'] if not LIMIT_GAP.search(gap)]
+        if not gaps:
+            continue
+        shown = '; '.join(gaps[:3]) + ('…' if len(gaps) > 3 else '')
+        as_root = not system and any(ROOT_GAP.search(gap) for gap in gaps)
         steps.append(dict(text=f'{check["title"]}: could not look at everything: {shown}',
-                          command=check.get('next') or command('megalodon', check['check'], 'check')))
+                          command=check.get('next') or command(*(['sudo'] if as_root else []), 'megalodon',
+                                                               check['check'], 'check')))
     if root:
         # This account's own results are older ones, and its setup is root's: only root's report says how things are.
         steps = [dict(text="See the report of root's checks", command=root['command'])]

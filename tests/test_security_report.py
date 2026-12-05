@@ -942,6 +942,22 @@ def test_moved_findings_do_not_push_out_newer_ones(home, monkeypatch):
     assert any(f["where"] == "tcp/0.0.0.0:9999" for f in view(build(every=True), "listeners")["findings"])
 
 
+def test_a_search_cut_at_its_limit_is_not_sent_to_run_again(home):
+    # Run again, the search is cut at the same limit: the gap is listed under its check, with no step to take.
+    keep("hardening", [], gaps=["only part of the file system was searched for file capabilities "
+                                "(2000000 files in 9 s)"])
+    keep("secrets", [], gaps=["only part of the folders were searched (500000 files in 10 s)"])
+    keep("packages", [], gaps=["more than 20000 folders under the homes and application folders: projects and "
+                               "virtual environments 4 or more folders down were not all looked for"])
+    keep("vulns", [], gaps=["12 processes could not be read; run as root to see every service"])
+    report = build()
+    texts = [step["text"] for step in report["next_steps"] if "could not look at everything" in step["text"]]
+    assert len(texts) == 1 and texts[0].startswith(sr.CHECKS["vulns"]["title"]), texts
+    [step] = [s for s in report["next_steps"] if s["text"] == texts[0]]
+    assert step["command"] == "sudo megalodon vulns check", "only root sees every process"
+    assert view(report, "hardening")["gaps"] and "Could not see: only part of the file system" in sr.text(report)
+
+
 def test_checks_that_could_not_run_come_before_ones_that_could_not_look_everywhere(home):
     """The next steps are cut at 12: a check that saw nothing outranks one that saw most of what it looks at, and
     the report says how many were left out."""

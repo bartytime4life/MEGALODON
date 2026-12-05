@@ -6,7 +6,9 @@ verdict, the reported coverage and the timestamp of each check.
 
 - **a verdict**: act now, review, parts not running (or not looked at), or all clear;
 - **what to do next**, most important first, each step with its command: findings, then setup that is missing,
-  checks that could not run or never ran, and last the checks that ran but could not look everywhere. Up to 12
+  checks that could not run or never ran, and last the checks that ran but could not look everywhere (with
+  `sudo` when only root can see the rest). A search cut at its own limit of files, folders or seconds is cut
+  again on the next run, so it is listed under its check with no step. Up to 12
   are listed, and the report says how many more there are; each check below says what it needs;
 - **every check**, grouped as break-ins and backdoors, tampering and
   integrity, and weak spots, with what it watches and what it last found;
