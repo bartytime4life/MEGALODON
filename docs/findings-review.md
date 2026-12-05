@@ -41,7 +41,10 @@ and 12 after it. Each neighbor has the same recording segment, run, interface,
 protocol, and pair of endpoints and ports. The view supports stored TCP and
 UDP packets with a recorded interface. A missing reverse direction is shown
 as **Reply unknown**. Matching endpoints can recur within the window, and
-capture coverage remains unknown even when the recording run completed.
+capture coverage remains unverified even when the ingestion run completed.
+The conversation repeats the coverage explanation from the linked packet,
+including whether the managed session reported drops or skipped metadata rows.
+These are session-wide measurements, not counts for the displayed conversation.
 
 ## Which program used a repeating connection?
 
