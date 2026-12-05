@@ -505,12 +505,13 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
             view['severities'][_severity(finding.get('severity'))] += 1
         for level, count in seen_unkept.items():
             view['severities'][level] += count
+    kept = len(view['findings'])        # findings kept, each one: what was counted but not kept is measured by it
     view['findings'] = _grouped(view['findings'])
-    kept = len(view['findings'])
+    listed = len(view['findings'])      # lines, a repeated finding once
     view['findings'] = view['findings'][:shown] if shown else view['findings']
     # Every finding counts; only the first are listed. Say how many more are kept (`report --all` lists them), and
     # how many were counted but not kept (a very large result keeps its first findings, a watch its latest).
-    view['more'] = kept - len(view['findings'])
+    view['more'] = listed - len(view['findings'])
     view['not_kept'] = max(0, view.get('finding_count', 0) - kept)
     return view
 
@@ -813,12 +814,22 @@ def _unit_program(units):
     for _, text in units[:1]:
         for line in text.splitlines():
             if line.startswith('ExecStart='):
-                words = line[len('ExecStart='):].split()
+                words = _unit_words(line[len('ExecStart='):])
                 for index, word in enumerate(words):
                     if '=' not in word and (word == 'megalodon' or word.endswith('/megalodon')):
-                        return ' '.join(shlex.quote(w) for w in words[:index + 1])
+                        return shlex.join(words[:index + 1])
                 break
     return 'megalodon'
+
+
+def _unit_words(value):
+    """The arguments of an `ExecStart` as `schedule` writes it: shell-quoted words, with each `\\`, `%` and (past
+    the program) `$` doubled for systemd. A path with a space or a quote is one argument again; [] if unreadable."""
+    try:
+        words = shlex.split(value.replace('\\\\', '\\'))
+    except ValueError:
+        return []
+    return [word.replace('%%', '%').replace('$$', '$') for word in words]
 
 
 def _typed_program(system):

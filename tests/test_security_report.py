@@ -1017,6 +1017,8 @@ def test_a_finding_seen_again_and_again_is_listed_once_with_how_often(home):
     text = sr.text(build())
     assert "NEW_LISTENER — tcp:5193 (7 times)" in text and text.count("tcp:5193") == 1
     assert "(7 times)" in sr.page(build())
+    assert check["not_kept"] == 0 and check["more"] == 0, "seven kept findings, one line: nothing went unkept"
+    assert "counted but not kept" not in text
 
 
 def test_jobs_set_up_by_hand_are_not_sent_to_take_baselines(home, monkeypatch):
@@ -1038,3 +1040,15 @@ def test_jobs_set_up_by_hand_are_not_sent_to_take_baselines(home, monkeypatch):
     assert any("commands init" in c for c in steps)
     plan["jobs"] = []
     assert {row["item"]: row for row in build()["setup"]}["baselines"]["ok"] is True
+
+
+@pytest.mark.parametrize("folder", ["/opt/megalodon", "/opt/MEGALODON checkout", "/opt/it's 100%", "/opt/a\\b$x"])
+def test_root_s_launcher_is_read_back_as_the_units_run_it(folder):
+    """`schedule` quotes each word and doubles `\\`, `%` and `$` for systemd: read back, each argument is whole."""
+    from megalodon import schedule
+    launcher = ["/usr/bin/env", f"PYTHONPATH={folder}", "/usr/bin/python3", "-s", "-P", "-m", "megalodon"]
+    job = next(j for j in schedule.JOBS if j.name == "persistence")
+    unit = f"{schedule.MARKER}\n[Service]\nExecStart={schedule._unit_exec(job, launcher)}\n"
+    typed = sr._unit_program([("persistence", unit)])
+    import shlex
+    assert shlex.split(typed) == launcher, typed
