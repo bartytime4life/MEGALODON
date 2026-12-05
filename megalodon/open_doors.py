@@ -23,6 +23,8 @@ listener baseline records such a door as normal, once it is there.
   any account here can use it to become root.
 * ``OPEN_MODEL_SERVER`` (MEDIUM): an Ollama server reachable from beyond this
   machine with no login: anyone can use, add or delete its models.
+* ``OPEN_DEV_SERVER`` (MEDIUM): a Vite development server reachable from
+  beyond this machine: it hands the project's files to anyone.
 * ``REMOTE_CONTROL_UNVERIFIED`` (MEDIUM): a libvirt remote-control port whose
   login this check cannot confirm: it did not say, and neither do its settings.
 
@@ -30,7 +32,7 @@ Each service is recognised by its program, how it was started and its port,
 then asked one harmless question over this machine's own connection: the list
 of notebook kernels, the engine's version, the debugger's version, a Redis
 PING, the start of a VNC handshake, libvirt's list of the logins it takes, the
-settings Open WebUI shows its sign-in page. Nothing is changed, logged into or run:
+settings Open WebUI shows its sign-in page, the script a Vite dev server serves. Nothing is changed, logged into or run:
 a door that asks for a login is closed, and is not reported. Answers are not
 kept, only whether the door was open. Command lines are read to recognise a
 service, and are never stored or printed.
@@ -84,6 +86,10 @@ RULES = {
                                                   'it.'),
     'OPEN_MODEL_SERVER': ('MEDIUM', ['T1190'], 'An AI model server reachable from the network answers without a '
                                                'login: anyone can use, add or delete its models.'),
+    'OPEN_DEV_SERVER': ('MEDIUM', ['T1190', 'T1005'], "A development server reachable from the network hands this "
+                                                     "project's files to anyone who reaches it, with no login. It is "
+                                                     "made for this machine only, and Vite's has had flaws that let a "
+                                                     "stranger read any file its account can read."),
     'REMOTE_CONTROL_UNVERIFIED': ('MEDIUM', ['T1021'], "A remote-control port is reachable from the network and "
                                                        "its login could not be confirmed: it did not say, and neither do its settings."),
 }
@@ -101,6 +107,8 @@ SERVICES = {
                 names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server'),
                 runner=False),
     'ollama': dict(rule='OPEN_MODEL_SERVER', ports=(11434,), names=('ollama',), runner=False),
+    # Vite's dev server takes 5173, or the next free port; it runs as node, so it is known by its command.
+    'vite': dict(rule='OPEN_DEV_SERVER', ports=range(5173, 5200), names=(), runner=False),
     'libvirt': dict(rule='REMOTE_CONTROL_UNVERIFIED', ports=(16509, 16514), names=('libvirtd', 'virtproxyd'),
                     runner=False),
 }
@@ -252,6 +260,9 @@ def recognise(listener):
             found.append(('jupyter', 'started'))
         if any(_DEBUG_FLAG.match(a) for a in args):
             found.append(('debugger', 'started'))
+        # npm run dev: node .../node_modules/.bin/vite, or node .../vite/bin/vite.js.
+        if any(os.path.basename(a) == 'vite' or a.endswith('/vite/bin/vite.js') for a in args[:3]):
+            found.append(('vite', 'started'))
         # Its image: python3 -m uvicorn open_webui.main:app; a pip install: open-webui serve.
         if 'open_webui.main:app' in args or any(os.path.basename(a) == 'open-webui' for a in args[:2]):
             found.append(('open_webui', 'started'))
@@ -393,7 +404,7 @@ class Open(str):
         return door
 
 
-def _get(host, port, path, tls=False):
+def _get(host, port, path, tls=False, raw=False):
     """(status, parsed JSON or None) of one GET, or None when nothing answered as HTTP.
 
     With `tls`, over TLS with no client certificate and no check of the server's: only whether it lets a stranger in
@@ -406,7 +417,7 @@ def _get(host, port, path, tls=False):
     match, and TLS 1.3 tells the two apart. If TLS 1.3 then says nothing, or isn't spoken, the 1.2 refusal stands.
     """
     if not tls:
-        return _get_once(_connection(http.client.HTTPConnection, host, port), host, port, path, False)
+        return _get_once(_connection(http.client.HTTPConnection, host, port), host, port, path, False, raw)
     refused_in_1_2 = None
     for newest in (ssl.TLSVersion.TLSv1_2, None):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -415,7 +426,7 @@ def _get(host, port, path, tls=False):
         if newest is not None:
             context.maximum_version = newest
         answer = _get_once(_connection(http.client.HTTPSConnection, host, port, context=context), host, port, path,
-                           True)
+                           True, raw)
         if answer == 'handshake failed':
             if newest is None:
                 return 'certificate required'
@@ -475,7 +486,7 @@ def _connection(kind, host, port, **options):
     return connection
 
 
-def _get_once(connection, host, port, path, tls):
+def _get_once(connection, host, port, path, tls, raw=False):
     deadline = _Deadline(lambda: connection.sock)
     try:
         with deadline:
@@ -499,6 +510,8 @@ def _get_once(connection, host, port, path, tls):
         connection.close()
     if deadline.passed:
         return None
+    if raw:
+        return response.status, body
     try:
         parsed = json.loads(body.decode('utf-8'))
     except (UnicodeDecodeError, ValueError, RecursionError):
@@ -590,6 +603,19 @@ def ask_ollama(host, port, base='/'):
         return 'no_answer'
     status, parsed = answer
     if status == 200 and isinstance(parsed, dict) and 'models' in parsed:
+        return 'open'
+    return 'closed' if status in (401, 403) else 'no_answer'
+
+
+def ask_vite(host, port, base='/'):
+    # The script every page of a Vite dev server loads, served to any visitor; a built site has no such path.
+    answer = _get(host, port, '/@vite/client', raw=True)
+    if answer is None or answer[0] == 400:
+        answer = _get(host, port, '/@vite/client', tls=True, raw=True)      # vite --https
+    if answer is None or answer == 'certificate required':
+        return 'closed' if answer else 'no_answer'
+    status, body = answer
+    if status == 200 and b'[vite]' in body:
         return 'open'
     return 'closed' if status in (401, 403) else 'no_answer'
 
@@ -701,7 +727,7 @@ def ask_libvirt(host, port, base='/'):
 
 
 QUESTIONS = dict(jupyter=ask_jupyter, docker=ask_docker, debugger=ask_debugger, open_webui=ask_open_webui,
-                 ollama=ask_ollama, redis=ask_redis, vnc=ask_vnc, libvirt=ask_libvirt)
+                 ollama=ask_ollama, redis=ask_redis, vnc=ask_vnc, libvirt=ask_libvirt, vite=ask_vite)
 
 
 def _libvirt_tls_port(root, daemon, holder):
