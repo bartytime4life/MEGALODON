@@ -14,9 +14,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 
 from . import security_report as sr
 
@@ -29,7 +27,7 @@ def items(report):
     found = []
     for check in report['checks']:
         for finding in check['findings']:
-            where = f' — {finding["where"]}' if finding['where'] else ''
+            where = (f' — {finding["where"]}' if finding['where'] else '') + sr._times(finding)
             found.append(dict(severity=finding['severity'], heading=f'{check["title"]}: {finding["rule_id"]}{where}',
                               meaning=finding['meaning'], detail=finding['detail'], choices=finding['choices'],
                               record=dict(check=check['check'], rule_id=finding['rule_id'], where=finding['where'])))
@@ -47,16 +45,20 @@ def items(report):
 
 
 def _launcher():
-    found = shutil.which('megalodon')
-    return [found] if found else [sys.executable, '-m', 'megalodon']
+    """This installation's command, as the schedule's units run it. As root, never a `megalodon` found on the
+    path, which may be another copy than the one running; and where it runs from a folder, with that folder named
+    (`env PYTHONPATH=...`), since `sudo` drops the PYTHONPATH it was started with."""
+    from . import schedule
+    return schedule._launcher(os.geteuid() == 0)
 
 
 def resolve(argv):
-    """The arguments to run: `megalodon` as this installation's command, so the choice runs this version."""
+    """The arguments to run: `megalodon` as this installation's command, so the choice runs this version. Run as
+    root, a choice's `sudo` is left out: it would only lose the environment."""
     if argv[:1] == ['megalodon']:
         return _launcher() + argv[1:]
     if argv[:2] == ['sudo', 'megalodon']:
-        return ['sudo'] + _launcher() + argv[2:]
+        return ([] if os.geteuid() == 0 else ['sudo']) + _launcher() + argv[2:]
     return list(argv)
 
 
@@ -119,7 +121,7 @@ def review(report, *, ask=input, say=print, run=None, log=DEFAULT_LOG, now=None)
     for check in report['checks']:
         if check.get('more'):
             say(f'{check["title"]}: {check["more"]} more finding(s) were not listed here; all of them: '
-                f'{sr.ALL_FINDINGS}')
+                f'{report.get("all_findings", sr.ALL_FINDINGS)}')
     ran = sum(1 for entry in done if entry.get('ran'))
     say(f'{len(done)} choice(s) made, {ran} command(s) run. Run `megalodon report` again to see where things '
         'stand.')

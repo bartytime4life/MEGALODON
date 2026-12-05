@@ -505,6 +505,7 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
             view['severities'][_severity(finding.get('severity'))] += 1
         for level, count in seen_unkept.items():
             view['severities'][level] += count
+    view['findings'] = _grouped(view['findings'])
     kept = len(view['findings'])
     view['findings'] = view['findings'][:shown] if shown else view['findings']
     # Every finding counts; only the first are listed. Say how many more are kept (`report --all` lists them), and
@@ -550,11 +551,27 @@ def _setup(system):
     except Exception as exc:        # noqa: BLE001 — the report says what it could not read
         rows.append(dict(item='baselines', ok=False, text=f'Could not read the schedule plan: {clean(exc)}'))
     else:
-        rows.append(dict(item='baselines', ok=not missing,
-                         text=('Every scheduled job has what it needs' if not missing else
-                               f'{len(missing)} scheduled jobs need a baseline or setting up first: ' +
-                               ', '.join(name for name, _ in missing[:8]) + ('…' if len(missing) > 8 else '')),
-                         fix=None if not missing else _install_command()))
+        if not missing:
+            rows.append(dict(item='baselines', ok=True, text='Every scheduled job has what it needs', fix=None))
+    jobs = {job.name: job for job in schedule.JOBS}
+    # A baseline `schedule install --take-baselines` takes; a job set up another way (a monitor's address, a key
+    # kept off the machine) waits for that, which no baseline does: each is said with its own command.
+    baselines = [name for name, _ in missing if jobs[name].baseline]
+    on_heartbeat = [name for name, _ in missing if not jobs[name].baseline
+                    and (jobs[name].setup or '').startswith('megalodon heartbeat init')]
+    by_setup = {}
+    for name, _ in missing:
+        if name not in baselines and name not in on_heartbeat:
+            by_setup.setdefault(jobs[name].setup or '', []).append(name)
+    if baselines:
+        rows.append(dict(item='baselines', ok=False,
+                         text=f'{len(baselines)} scheduled jobs need a baseline first: ' +
+                              ', '.join(baselines[:8]) + ('…' if len(baselines) > 8 else ''),
+                         fix=_install_command()))
+    for setup, names in by_setup.items():
+        rows.append(dict(item='job_setup', ok=False, fix=setup or None,
+                         text=f'Not set up yet, so not running: {", ".join(names)}'
+                              + (f' — {SETUP_NEEDS[names[0]]}' if names[0] in SETUP_NEEDS else '')))
     rows.append(_alerts())
     response, digest = _response()
     rows.append(response)
@@ -562,8 +579,15 @@ def _setup(system):
     if web_log:
         rows.append(web_log)
     rows.append(_enforcement(digest))
-    rows.append(_heartbeat())
+    heartbeat = _heartbeat()
+    if on_heartbeat and heartbeat['ok'] is False:
+        heartbeat['text'] += f'; {", ".join(on_heartbeat)} wait for it, and do not run until it is set up'
+    rows.append(heartbeat)
     return rows
+
+
+# What a job set up by hand needs, where its setup command does not say.
+SETUP_NEEDS = dict(commands='its signed log needs a first key, printed once and kept off this machine')
 
 
 def _install_command():
@@ -780,17 +804,71 @@ def _root_schedule(system):
     units = _marked_units(True)
     if not units:
         return None
-    launcher = None
-    for line in units[0][1].splitlines():
-        if line.startswith('ExecStart='):
-            words = line[len('ExecStart='):].split()
-            for index, word in enumerate(words):
-                if '=' not in word and (word == 'megalodon' or word.endswith('/megalodon')):
-                    launcher = words[:index + 1]
-                    break
-            break
-    command = 'sudo ' + (' '.join(shlex.quote(w) for w in launcher) if launcher else 'megalodon') + ' report'
-    return dict(jobs=sorted(name for name, _ in units), command=clean(command, 400))
+    return dict(jobs=sorted(name for name, _ in units), command=clean(f'sudo {_unit_program(units)} report', 400))
+
+
+def _unit_program(units):
+    """The program root's units run, as typed: the words of the first `ExecStart` up to `megalodon`, as in
+    `/usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon`; plain `megalodon` if none."""
+    for _, text in units[:1]:
+        for line in text.splitlines():
+            if line.startswith('ExecStart='):
+                words = line[len('ExecStart='):].split()
+                for index, word in enumerate(words):
+                    if '=' not in word and (word == 'megalodon' or word.endswith('/megalodon')):
+                        return ' '.join(shlex.quote(w) for w in words[:index + 1])
+                break
+    return 'megalodon'
+
+
+def _typed_program(system):
+    """How this report's `megalodon` commands are typed. In root's report, as root's units run it, with sudo
+    where the report was itself run with sudo: a bare `megalodon` typed by the operator runs as the operator, on
+    the operator's own results, and may not be installed at all where root's copy runs from a folder."""
+    if not system:
+        return 'megalodon'
+    from . import schedule
+    return schedule._typed(_unit_program(_marked_units(True)), True)
+
+
+TYPED_KEYS = ('command', 'fix', 'next')
+
+
+def _retype(value, program):
+    """Every command in the report with `megalodon` (and `sudo megalodon`) typed as `program`."""
+    if isinstance(value, dict):
+        return {key: (_retype_command(item, program) if key in TYPED_KEYS and isinstance(item, str)
+                      else _retype(item, program)) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_retype(item, program) for item in value]
+    return value
+
+
+def _retype_command(text, program):
+    for start in ('sudo megalodon ', 'megalodon '):
+        if text.startswith(start):
+            return clean(program + text[len(start) - 1:], 600)
+    return text
+
+
+def _grouped(findings):
+    """Findings alike in all a reader is shown (severity, rule, where) as one, with how often it was found: a watch
+    that saw a port opened seven times lists it once, and the findings after it are not pushed off the list. The
+    first one's detail is kept; the check's own output has each."""
+    out, seen = [], {}
+    for finding in findings:
+        key = (finding['severity'], finding['rule_id'], finding['where'])
+        if finding['where'] and key in seen:
+            first = out[seen[key]]
+            first['repeats'] = first.get('repeats', 1) + 1
+        else:
+            seen[key] = len(out)
+            out.append(finding)
+    return out
+
+
+def _times(finding):
+    return f' ({finding["repeats"]} times)' if finding.get('repeats') else ''
 
 
 def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=False):
@@ -855,7 +933,8 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     if root:
         # This account's own results are older ones, and its setup is root's: only root's report says how things are.
         steps = [dict(text="See the report of root's checks", command=root['command'])]
-    return dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
+    program = _typed_program(system)
+    built = dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 host=clean(os.uname().nodename, 80), account='root' if system else 'user', root_schedule=root,
                 verdict=verdict, headline=headline, counts=counts, next_steps=steps[:MAX_STEPS],
                 more_steps=max(0, len(steps) - MAX_STEPS),
@@ -864,7 +943,12 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
                               ran=sum(1 for c in checks if c['status'] in ('clean', 'findings', 'watching')),
                               never_run=sum(1 for c in checks if c['status'] == 'never_run'),
                               errors=sum(1 for c in checks if c['status'] == 'error' or c.get('problem')),
-                              stale=sum(1 for c in checks if c.get('stale'))))
+                              stale=sum(1 for c in checks if c.get('stale'))),
+                 all_findings=ALL_FINDINGS)
+    if program != 'megalodon':
+        built = _retype(built, program)
+        built['all_findings'] = _retype_command(ALL_FINDINGS, program)
+    return built
 
 
 # ------------------------------------------------------------------ text
@@ -897,13 +981,13 @@ def text(report):
             out.append(f'  [{marks.get(check["status"], "??")}] {check["title"]}: {check["status_text"]}')
             for finding in check['findings']:
                 where = f' — {finding["where"]}' if finding['where'] else ''
-                out.append(f'       {finding["severity"]:<8} {finding["rule_id"]}{where}')
+                out.append(f'       {finding["severity"]:<8} {finding["rule_id"]}{where}{_times(finding)}')
                 if finding['meaning']:
                     out.append(f'                {finding["meaning"]}')
                 for choice in finding['choices']:
                     out.append(f'                · {choice["label"]}: {choice["command"]}')
             if check.get('more'):
-                out.append(f'       …and {check["more"]} more: {ALL_FINDINGS}')
+                out.append(f'       …and {check["more"]} more: {report.get("all_findings", ALL_FINDINGS)}')
             if check.get('not_kept'):
                 out.append(f'       …and {check["not_kept"]} more that were counted but not kept')
             if check.get('gaps'):
@@ -984,14 +1068,14 @@ def page(report):
         for check in (c for c in report['checks'] if c['group'] == group):
             findings = []
             for f in check['findings']:
-                where = f' — <code>{_e(f["where"])}</code>' if f['where'] else ''
+                where = (f' — <code>{_e(f["where"])}</code>' if f['where'] else '') + _e(_times(f))
                 meaning = f'<p>{_e(f["meaning"])}</p>' if f['meaning'] else ''
                 detail = f'<p class="soft">{_e(f["detail"])}</p>' if f['detail'] else ''
                 findings.append(f'<div class="finding"><span class="sev {f["severity"]}">{f["severity"]}</span> '
                                 f'{_e(f["rule_id"])}{where}{meaning}{detail}'
                                 + ''.join(_choice_html(c) for c in f['choices']) + '</div>')
             if check.get('more'):
-                findings.append(f'<p class="soft">…and {check["more"]} more: <code>{_e(ALL_FINDINGS)}</code></p>')
+                findings.append(f'<p class="soft">…and {check["more"]} more: <code>{_e(report.get("all_findings", ALL_FINDINGS))}</code></p>')
             if check.get('not_kept'):
                 findings.append(f'<p class="soft">…and {check["not_kept"]} more that were counted but not kept</p>')
             extra = (f'<p class="soft">Could not see: {_e("; ".join(check["gaps"]))}</p>' if check['gaps'] else '')

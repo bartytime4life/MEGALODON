@@ -57,6 +57,7 @@ def test_a_confirmed_choice_runs_its_arguments_without_a_shell(home, tmp_path, m
 
 def test_sudo_keeps_sudo_and_runs_this_installation(monkeypatch):
     monkeypatch.setattr(gr, "_launcher", lambda: [sys.executable, "-m", "megalodon"])
+    monkeypatch.setattr(gr.os, "geteuid", lambda: 1000)
     assert gr.resolve(["sudo", "megalodon", "evidence", "collect"]) == [
         "sudo", sys.executable, "-m", "megalodon", "evidence", "collect"]
     assert gr.resolve(["systemctl", "status"]) == ["systemctl", "status"]
@@ -133,3 +134,16 @@ def test_findings_beyond_those_listed_are_pointed_to(home, tmp_path):  # noqa: F
     _done, said, _ran, _asked = go(build(), ["q"], tmp_path)
     assert any("5 more finding(s) were not listed here; all of them: megalodon report --all" in line
                for line in said)
+
+
+def test_as_root_a_choice_runs_root_s_copy_without_a_second_sudo(monkeypatch):
+    """Root's copy runs from a folder (`env PYTHONPATH=/opt/megalodon ...`): `sudo` would drop that, and a
+    `megalodon` on the path may be another copy."""
+    from megalodon import schedule
+    monkeypatch.setattr(gr.os, "geteuid", lambda: 0)
+    asked = []
+    monkeypatch.setattr(schedule, "_launcher",
+                        lambda system: asked.append(system) or ["/usr/bin/env", "PYTHONPATH=/opt/m", "py", "-m", "megalodon"])
+    assert gr.resolve(["sudo", "megalodon", "evidence", "collect"]) == [
+        "/usr/bin/env", "PYTHONPATH=/opt/m", "py", "-m", "megalodon", "evidence", "collect"]
+    assert gr.resolve(["megalodon", "listeners", "accept"])[-2:] == ["listeners", "accept"] and asked == [True, True]
