@@ -117,7 +117,10 @@ def file_capabilities(root='/', *, budget=MAX_SECONDS):
     found, gaps, seen = {}, [], 0
     real = os.path.realpath(root)
     # The root file system is always searched, whatever it is; other network and FUSE mounts are not.
-    remote = {point for point, kind in _mounts(root).items() if kind not in LOCAL | KERNEL and point != '/'}
+    mounts = _mounts(root)
+    remote = {point for point, kind in mounts.items() if kind not in LOCAL | KERNEL and point != '/'}
+    # Wherever the kernel's views are mounted (a host's /proc seen from a container), they are left out unwalked.
+    kernel = {point for point, kind in mounts.items() if kind in KERNEL and point != '/'}
     skipped = set()
     started = time.monotonic()
     stack = [real]
@@ -127,7 +130,7 @@ def file_capabilities(root='/', *, budget=MAX_SECONDS):
         if shown == '/dev':
             stack.append(os.path.join(folder, 'shm'))      # of /dev, only shared memory holds files
             continue
-        if any(shown == s or shown.startswith(s + '/') for s in SKIP):
+        if shown in kernel or any(shown == s or shown.startswith(s + '/') for s in SKIP):
             continue                # never searched, by design: not a gap
         if shown in remote:
             skipped.add(shown)

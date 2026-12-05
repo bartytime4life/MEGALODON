@@ -203,6 +203,23 @@ def test_the_kernel_s_own_views_are_never_a_gap(root):
     assert gaps == ["2 network or FUSE mounts were not searched for file capabilities: /mnt/auto, /mnt/far"]
 
 
+def test_a_kernel_view_mounted_elsewhere_is_not_walked(root, monkeypatch):
+    """Codex on #1091: a cgroup tree or a host's /proc mounted outside the fixed list was walked, spending the
+    search's budget, so a capability on a file found later was missed."""
+    (root / "proc/self").mkdir(parents=True, exist_ok=True)
+    (root / "proc/self/mountinfo").write_text("1 0 0:50 / / rw - overlay overlay rw\n"
+                                              "2 1 0:6 / /cgroups rw - cgroup2 cgroup2 rw\n")
+    for index in range(50):
+        (root / f"cgroups/slice{index}").mkdir(parents=True)
+        (root / f"cgroups/slice{index}/cgroup.procs").write_text("")
+    walked = []
+    real_scandir = hd.os.scandir
+    monkeypatch.setattr(hd.os, "scandir", lambda folder: walked.append(str(folder)) or real_scandir(folder))
+    _caps, gaps = hd.file_capabilities(str(root), budget=30)
+    assert not any("/cgroups" in folder for folder in walked), "pruned, not walked"
+    assert gaps == []
+
+
 def test_a_permitted_capability_switched_on_is_reported(root, tmp_path):
     probe = root / "usr/bin/tool"
     if not _can_set_capabilities(probe):
