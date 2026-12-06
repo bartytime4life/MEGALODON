@@ -66,6 +66,7 @@ COOLDOWN_SECONDS = 3600
 WEB_SERVERS = (("nginx", "/var/log/nginx/access.log"), ("apache2", "/var/log/apache2/access.log"),
                ("httpd", "/var/log/httpd/access_log"))
 
+EARLIEST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
 _LINE = re.compile(
@@ -99,9 +100,12 @@ def _when(match: re.Match[str]) -> datetime | None:
         offset = timedelta(hours=int(zone[1:3]), minutes=int(zone[3:5]))
         when = datetime(int(match["year"]), month, int(match["day"]), hours, minutes, seconds,
                         tzinfo=timezone(offset if zone[0] == "+" else -offset))
-    except ValueError:
+        # A time in the first or last hours of the calendar can fall outside it once put in UTC.
+        when = when.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         return None
-    return when.astimezone(timezone.utc)
+    # No server logged a request before 1970; near the calendar's start the windows would fall outside it.
+    return when if when >= EARLIEST else None
 
 
 def _raw_path(target: str) -> str:

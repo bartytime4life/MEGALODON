@@ -116,6 +116,15 @@ def test_iso_and_journalctl_timestamps_and_ipv6_mapped():
     assert report["window"]["start"].startswith("2026-11-17T22:40:00.123456")
 
 
+@pytest.mark.parametrize("stamp", ["0001-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00", "1969-12-31T23:59:59Z"])
+def test_a_time_before_1970_is_an_invalid_timestamp_not_the_end_of_the_review(stamp):
+    """Near the calendar's start, a window reaching back from the line falls outside it; no log is that old."""
+    lines = [f"{stamp} web sshd[{i}]: Failed password for root from {ATTACKER} port 1 ssh2" for i in range(12)]
+    report, _ = run(lines + [f"2026-11-17T22:4{i}:00Z web sshd[{i}]: Failed password for root from {ATTACKER} "
+                             "port 1 ssh2" for i in range(6)])
+    assert report["input"]["invalid_timestamps"] == 12 and rules(report) == ["AUTH_FAILURE_BURST"]
+
+
 def test_classic_year_rolls_back_across_new_year():
     _, reviewer = review([b"Dec 31 23:59:59 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2\n"],
                          source="t", reference=datetime(2027, 1, 1, 0, 5, tzinfo=UTC), zone=UTC)
