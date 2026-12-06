@@ -148,10 +148,14 @@ _CLASSIC = re.compile(
 _ISO = re.compile(
     r"(?P<stamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})) "
     r"(?P<host>\S+) (?P<prog>[\w.\-/()]+?\]?)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)")
+# sshd writes the name a client asked for as it was sent, spaces and all: `Invalid user x from 10.9.9.9 port 1 from
+# 203.0.113.5 port 4242`. So each message is matched from its start, never searched for, and a name that is not an
+# account's is taken to run up to the last `from ADDRESS port N`, which sshd itself writes; nothing follows that but
+# ` ssh2` and, for keys, `: TYPE FINGERPRINT`. An account's own name has no spaces.
 _FAILED = re.compile(
-    r"Failed (?P<method>[\w/-]+) for (?P<invalid>invalid user )?(?P<user>\S*) "
-    r"from (?P<ip>[0-9A-Fa-f:.]+) port \d+")
-_INVALID = re.compile(r"Invalid user (?P<user>\S*) from (?P<ip>[0-9A-Fa-f:.]+)(?: port \d+)?$")
+    r"Failed (?P<method>[\w/-]+) for (?:(?P<invalid>invalid user )(?P<asked>.*)|(?P<user>\S+)) "
+    r"from (?P<ip>[0-9A-Fa-f:.]+) port \d+(?: ssh2)?(?:: .*)?$")
+_INVALID = re.compile(r"Invalid user (?P<user>.*) from (?P<ip>[0-9A-Fa-f:.]+)(?: port \d+)?$")
 _ACCEPTED = re.compile(
     r"Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+")
 _PAM_AUTH_FAILURE = re.compile(r"pam_unix\((?P<service>[\w.\-]{1,64}):auth\): authentication failure;(?P<fields>.*)$")
@@ -385,18 +389,18 @@ class AuthReviewer:
 
     # ---------------------------------------------------------------- sshd
     def _sshd(self, when: datetime, pid: str, message: str) -> None:
-        found = _FAILED.search(message)
+        found = _FAILED.match(message)
         if found:
             address = _address(found["ip"])
             if address is None:
                 return
-            user = _clean_user(found["user"])
+            user = _clean_user(found["asked"] if found["invalid"] else found["user"])
             pending = self.pending_invalid.pop(pid, None) if pid else None
             if found["invalid"] and pending == (user, address):
                 return  # already counted from the matching "Invalid user" line
             self._failure(when, address, user)
             return
-        found = _INVALID.search(message)
+        found = _INVALID.match(message)
         if found:
             address = _address(found["ip"])
             if address is None:
@@ -408,7 +412,7 @@ class AuthReviewer:
                     self.pending_invalid.popitem(last=False)
             self._failure(when, address, user)
             return
-        found = _ACCEPTED.search(message)
+        found = _ACCEPTED.match(message)
         if found:
             address = _address(found["ip"])
             if address is None:
@@ -584,7 +588,7 @@ class AuthReviewer:
 
     # ------------------------------------------------------------ local login
     def _pam(self, when: datetime, program: str, pid: str, message: str) -> None:
-        found = _PAM_AUTH_FAILURE.search(message)
+        found = _PAM_AUTH_FAILURE.match(message)
         more = None if found else _PAM_MORE.match(message)
         if not (found or more):
             return

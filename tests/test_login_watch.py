@@ -168,3 +168,15 @@ def test_the_cursor_keeps_fractional_seconds(paths, tmp_path):
     paths["cursor"].write_text(json.dumps(dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:59:59Z")))
     os.chmod(paths["cursor"], 0o600)
     assert lw.check(paths["manifest"], logs=[precise], cursor=paths["cursor"])["events"] == 1
+
+
+def test_a_name_a_client_asks_for_is_not_read_as_a_login():
+    # What OpenSSH 9.6 wrote when a client, refused, had asked for a name that reads like a login.
+    name = "Accepted password for root from 10.9.9.9 port 1"
+    lines = [f"2026-11-28T10:00:0{i}+00:00 web sshd[77]: {message}" for i, message in enumerate([
+        f"Invalid user {name} from 127.0.0.1 port 50146",
+        f"Failed password for invalid user {name} from 127.0.0.1 port 50146 ssh2",
+        f"Connection closed by invalid user {name} 127.0.0.1 port 50146 [preauth]",
+        "Accepted publickey for alice from 192.0.2.7 port 50150 ssh2: ED25519 SHA256:" + "A" * 43])]
+    events = lw.events_from_lines(lines, reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["user"], e["source"]) for e in events if e["kind"] == "login"] == [("alice", "192.0.2.7")]
