@@ -108,6 +108,22 @@ def test_allow_names_a_full_path_and_needs_a_learned_baseline(host, tmp_path):
     assert set(ew.read(manifest)["programs"]) >= {"/opt/vendor/agent", "[container] /usr/bin/curl"}
 
 
+def test_an_allowed_port_is_one_a_connection_can_use(host, tmp_path):
+    """`--port tcp/70000` and `tcp/0` were kept as allowed ports no connection can have; `tcp/0443` was kept as
+    written and never matched tcp/443; a port such as `tcp/²` was kept, and in a destination stopped allow with a
+    traceback."""
+    manifest = tmp_path / "egress.json"
+    ew.learn(manifest, root=str(host))
+    for port in ("tcp/0", "tcp/70000", "udp/-1", "tcp/²", "tcp/", "TCP/443"):
+        with pytest.raises(ew.EgressError, match="a port is written"):
+            ew.allow(manifest, "/opt/vendor/agent", port=port)
+    assert "/opt/vendor/agent" not in ew.read(manifest)["programs"]
+    assert ew.allow(manifest, "/opt/vendor/agent", port="tcp/0443")["ports"] == ["tcp/443"]
+    assert ew.allow(manifest, "/opt/vendor/agent", port="udp/65535")["ports"] == ["tcp/443", "udp/65535"]
+    with pytest.raises(ew.EgressError, match="a destination is written"):
+        ew.allow(manifest, destination="tcp/²@203.0.113.0/24")
+
+
 def test_allow_and_a_watch_that_reloads_the_baseline(host, tmp_path):
     manifest = tmp_path / "egress.json"
     ew.learn(manifest, root=str(host))
