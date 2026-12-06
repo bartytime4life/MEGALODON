@@ -2171,6 +2171,10 @@ def _webroot(args: argparse.Namespace) -> int:
     from . import webroot_watch as watch
 
     manifest = args.manifest or Path(watch.DEFAULT_MANIFEST).expanduser()
+    for root in args.roots or ():
+        if not watch.roots([root]):
+            print(f"megalodon: --root {root} is not a folder here", file=sys.stderr)
+            return 2
     if args.webroot_command == "watch":
         return _webroot_watch(args, manifest)
     try:

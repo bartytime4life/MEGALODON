@@ -213,7 +213,12 @@ def examine(path, info=None):
 def snapshot(web_roots=None):
     files, gaps, walked = {}, [], 0
     chosen = roots(web_roots)
-    if not chosen:
+    # A root named on the command line, or kept in the baseline, that is not a folder here (mistyped, or gone
+    # since) is a gap: the other roots alone would read as all of it, unchanged.
+    for pattern in web_roots or ():
+        if not roots([pattern]):
+            gaps.append(f'{pattern} was not searched: no folder is there')
+    if not chosen and not web_roots:
         gaps.append('no web root folder exists; pass --root for this server\'s document roots')
     for root in chosen:
         stack = [(root, 0)]
