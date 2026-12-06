@@ -69,6 +69,15 @@ fresh environment in the new checkout; retain the previous environment until
 its replacement is qualified. The separate multi-copy updater below has a
 broader scope and may need OS authorization; it is **not** invoked by the HUD.
 
+For installed revisions with native maintenance actions, right-click the
+MEGALODON application icon and choose **Update**. The
+[local maintenance workflow](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation)
+starts the private manager in a terminal, requests an independently reviewed
+full GitHub commit SHA and confirmation, and stages the exact source without
+touching existing checkouts. The equivalent terminal command is
+`"$HOME/.local/bin/megalodon-manage" maintenance update`. An older release
+must first be upgraded using the reviewed-source installer above.
+
 ### Windows core evaluation
 
 Native desktop support remains unproved. Use a separately reviewed newer

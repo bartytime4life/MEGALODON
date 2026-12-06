@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from megalodon import execution_boundary, install_lifecycle, local_install
+from megalodon import desktop_maintenance, execution_boundary, install_lifecycle, local_install
 
 
 def fresh_boundary():
@@ -86,7 +86,7 @@ class Stage0InstallerTests(unittest.TestCase):
         self.boundary = fresh_boundary()
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
-        for module in (local_install, install_lifecycle):
+        for module in (local_install, install_lifecycle, desktop_maintenance):
             self.stack.enter_context(patch.object(module, 'execution_boundary', self.boundary, create=True))
 
     def test_selected_public_apis_deny_before_preflight(self):
@@ -103,7 +103,8 @@ class Stage0InstallerTests(unittest.TestCase):
         arguments = [[], ['--help'], ['unknown'], ['INSTALL'],
                      ['install', '--source', '/synthetic/not-read'], ['repair'],
                      ['uninstall'], ['status', '--json'], ['password', 'set'],
-                     ['password', 'clear'], ['password', 'status'], [None]]
+                     ['password', 'clear'], ['password', 'status'],
+                     ['maintenance', 'update'], ['maintenance', 'uninstall', '--from-menu'], [None]]
         with patch.object(local_install, 'build_parser', side_effect=AssertionError('parser reached')):
             for argv in arguments:
                 with self.subTest(argv=argv), effect_tripwires(), redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
@@ -141,6 +142,14 @@ class Stage0InstallerTests(unittest.TestCase):
         with effect_tripwires():
             self.assertEqual(self.boundary.status()['mode'], 'stage0_offline')
             self.assertFalse(self.boundary.status()['acceptance_authority'])
+
+    def test_desktop_maintenance_denies_before_prompt_or_preflight(self):
+        self.boundary.select_stage0()
+        with patch.object(builtins, 'input', side_effect=AssertionError('prompt reached')):
+            for action in ('update', 'uninstall'):
+                with self.subTest(action=action), effect_tripwires(), redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(desktop_maintenance.run_interactive(action, from_menu=True), 2)
+                    self.assertEqual(err.getvalue().strip(), 'STAGE0_OFFLINE_EFFECT_DENIED')
 
     def test_ordinary_cli_dispatch_preserves_arguments_and_marks_admission(self):
         result = {'version': 'synthetic'}

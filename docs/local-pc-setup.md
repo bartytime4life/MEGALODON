@@ -226,6 +226,43 @@ untracked files occupying managed artifact names are refused.
 
 ### Check, repair, upgrade, or remove the installation
 
+On installed Linux revisions that include the desktop maintenance actions,
+right-click the **MEGALODON** application icon and choose **Update** or
+**Uninstall**. Desktop launchers that support application actions open a
+separate terminal running the existing private manager. The HUD itself does
+not execute maintenance commands or register a browser-to-command handler.
+If your desktop does not display those actions, use the equivalent command
+for the action you intend to take. **Update:**
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance update
+```
+
+**Uninstall (standard desktop removal only):**
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance uninstall
+```
+
+Choose only one. Both begin by identifying the ready managed installation.
+Update asks for the full SHA of a separately reviewed GitHub commit, then for
+explicit confirmation. It fetches just that commit from the fixed official
+repository to a temporary directory inside the existing private application
+directory, checks its identity, and uses the existing release installer. The
+build may download dependencies; a running managed HUD may restart. It does
+not change either of your source checkouts or update separately scheduled jobs.
+It does not establish that the selected commit is signed or approved.
+
+Uninstall requires the local terminal confirmation after identifying the
+selected desktop release. It uses the existing manifest-checked ordinary
+uninstall and retains settings and saved evidence; it is not a full PC purge.
+Closing or declining the prompt before authorization changes nothing. The
+actions refuse noninteractive invocation, root, an unready installation, and
+a changed installed target. Read the result before closing the window.
+
+Older installed releases will not have the new actions or `maintenance`
+subcommand; use the existing reviewed-source update instructions first.
+
 ```bash
 ~/.local/bin/megalodon-manage status
 ~/.local/bin/megalodon-manage status --json

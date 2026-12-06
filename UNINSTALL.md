@@ -27,6 +27,15 @@ If the manager is missing, use `./scripts/install-local.sh uninstall` from a
 reviewed checkout. If removal refuses changed files or service identity, stop
 and investigate; do not force-delete them. The checkout itself is separate.
 
+For installed revisions with native maintenance actions, right-click the
+MEGALODON application icon and choose **Uninstall**. This starts the same
+managed removal workflow in an interactive terminal only after explicit
+confirmation. If the launcher does not expose actions, the equivalent is
+`"$HOME/.local/bin/megalodon-manage" maintenance uninstall`. See the
+[desktop maintenance guide](docs/local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
+If the installed manager does not support `maintenance`, use the standard
+commands above instead; do not install another package manager to remove it.
+
 ## Complete Linux removal — inventory and review
 
 From a reviewed checkout:
