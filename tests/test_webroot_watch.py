@@ -152,7 +152,8 @@ def test_a_script_replaced_by_a_link_and_new_links_are_reported(site, tmp_path):
     report = ww.check(manifest)
     assert rules(report) == [("WEB_LINK_ADDED", "kit"), ("WEB_SCRIPT_REPLACED_BY_LINK", "index.php"),
                              ("WEB_SHELL_PATTERN", "index.php")]
-    assert report["removed"] == [] and "not followed" in report["gaps"][0]
+    assert report["removed"] == [] and report["gaps"] == [
+        "1 link to folders was recorded but not followed; its contents are not checked"]
     ww.accept(manifest)
     assert ww.check(manifest)["findings"] == []
     (elsewhere / "shell.php").write_text(OBFUSCATED)                 # the link's target changes

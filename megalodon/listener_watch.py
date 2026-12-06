@@ -178,7 +178,8 @@ def _owners(root, inodes):
     if links > MAX_FD_LINKS:
         gaps.append('too many open files to map every socket to its program')
     if unreadable and os.geteuid() != 0:
-        gaps.append(f'{unreadable} processes of other accounts are not visible; run as root to see every owner')
+        gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} of other accounts '
+                    f'{"is" if unreadable == 1 else "are"} not visible; run as root to see every owner')
     return owners, gaps
 
 

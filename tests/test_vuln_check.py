@@ -181,3 +181,13 @@ def test_an_exposed_process_is_never_merged_with_its_programs_others(host, monke
     assert ("FIX_NOT_RUNNING", "program:/usr/sbin/nginx") in found
     workers = next(f for f in report["findings"] if f["subject"] == "program:/usr/sbin/nginx")
     assert workers["processes"] == 3 and len(workers["evidence"]["processes"]) == 2, "evidence is bounded"
+
+
+def test_one_unreadable_process_is_said_as_one(host, monkeypatch):
+    (host / "proc/303").mkdir()                                          # another account's: no map to read
+    monkeypatch.setattr(vc.os, "geteuid", lambda: 1000)
+    assert vc.check(str(host), run=runner(""), release="6.1.0-10-amd64")["gaps"] == [
+        "1 process could not be read; run as root to see every service"]
+    (host / "proc/304").mkdir()
+    assert vc.check(str(host), run=runner(""), release="6.1.0-10-amd64")["gaps"] == [
+        "2 processes could not be read; run as root to see every service"]

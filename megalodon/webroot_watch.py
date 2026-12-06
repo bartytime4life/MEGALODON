@@ -250,10 +250,12 @@ def snapshot(web_roots=None):
                 break
     folders = sum(1 for f in files.values() if f.get('target_kind') == 'folder')
     if folders:
-        gaps.append(f'{folders} links to folders were recorded but not followed; their contents are not checked')
+        gaps.append(f'{folders} link{"s" * (folders != 1)} to folders {"was" if folders == 1 else "were"} recorded '
+                    f'but not followed; {"its" if folders == 1 else "their"} contents are not checked')
     unreadable = sum(1 for f in files.values() if f.get('unreadable'))
     if unreadable:
-        gaps.append(f'{unreadable} scripts could not be read; run as root or as the web server\'s owner')
+        gaps.append(f'{unreadable} script{"s" * (unreadable != 1)} could not be read; run as root or as the web '
+                    'server\'s owner')
     return dict(roots=chosen, files=files, gaps=gaps)
 
 

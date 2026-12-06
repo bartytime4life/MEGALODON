@@ -274,7 +274,8 @@ def test_hash_bounds_are_reported(tmp_path, monkeypatch, setting, value, status)
     monkeypatch.setattr(process_network, setting, value)
     result = review(tmp_path, uid=UID, now=lambda: NOW)
     assert result['programs'][0]['hash_status'] == status and result['programs'][0]['sha256'] is None
-    assert any('were not hashed in this review' in gap for gap in result['gaps']) == (status == 'deferred')
+    assert any(gap.startswith('1 executable was not hashed in this review') for gap in result['gaps']) == (
+        status == 'deferred')
 
 
 def test_unreadable_and_changing_executables_are_not_hashed(tmp_path, monkeypatch):

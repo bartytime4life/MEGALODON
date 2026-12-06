@@ -287,3 +287,13 @@ def test_a_real_dropped_program_holding_an_outgoing_range_udp_port_is_found(tmp_
     assert f"udp:{held['plain'][1]}" not in listeners, "an ordinary program's outgoing-range UDP socket is a client"
     found = listeners[f"udp:{held['dropped'][1]}"]
     assert [p["path"] for p in found["programs"]] == [str(dropped)] and "temporary" in found["programs"][0]["flags"]
+
+
+def test_one_hidden_process_is_said_as_one(tmp_path, monkeypatch):
+    (tmp_path / "proc/400").mkdir(parents=True)                         # another account's: no fd folder to list
+    monkeypatch.setattr(lw.os, "geteuid", lambda: 1000)
+    assert lw._owners(str(tmp_path), set())[1] == [
+        "1 process of other accounts is not visible; run as root to see every owner"]
+    (tmp_path / "proc/401").mkdir()
+    assert lw._owners(str(tmp_path), set())[1] == [
+        "2 processes of other accounts are not visible; run as root to see every owner"]

@@ -98,6 +98,12 @@ def _start_at(handle):
         return None
 
 
+def _refused():
+    """Why a read was refused: a user other than root is not allowed it; root was refused by the kernel itself."""
+    return '; run as root' if os.geteuid() else ('; the kernel refused it even to root: the process may be protected '
+                                                 'from tracing, or this machine may be a container')
+
+
 def regions(pid, root='/', handle=None):
     """[{start, end, perms, offset, inode, path}] from /proc/<pid>/maps."""
     own = handle is None
@@ -108,7 +114,7 @@ def regions(pid, root='/', handle=None):
         if own:
             os.close(handle)
     if text is None:
-        raise MemoryCaptureError(f'the memory map of process {pid} cannot be read; run as root')
+        raise MemoryCaptureError(f'the memory map of process {pid} cannot be read' + _refused())
     lines = text.splitlines()
     out = []
     for line in lines[:MAX_REGIONS]:
@@ -183,7 +189,7 @@ def inspect(pid, root='/'):
     finally:
         os.close(handle)
     gaps = [] if memory is not None else [f'the memory of process {pid} cannot be read; ELF images were not looked for'
-                                          + ('; run as root' if os.geteuid() else '')]
+                                          + _refused()]
     shown, findings, probes, unread, skipped = [], [], 0, 0, 0
     try:
         for region in found:
@@ -204,11 +210,11 @@ def inspect(pid, root='/'):
         if memory is not None:
             os.close(memory)
     if unread:
-        gaps.append(f'{unread} executable regions of process {pid} could not be read; they were not looked at for '
-                    'ELF images')
+        gaps.append(f'{unread} executable region{"s" * (unread != 1)} of process {pid} could not be read; '
+                    f'{"they were" if unread != 1 else "it was"} not looked at for ELF images')
     if skipped:
-        gaps.append(f'process {pid} has more than {MAX_PROBES} executable anonymous regions; {skipped} were not looked '
-                    'at for ELF images')
+        gaps.append(f'process {pid} has more than {MAX_PROBES} executable anonymous region{"s" * (MAX_PROBES != 1)}; '
+                    f'{skipped} {"were" if skipped != 1 else "was"} not looked at for ELF images')
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
     return dict(schema=REPORT_SCHEMA, action='inspect', process=process, regions=shown, findings=findings, gaps=gaps)
 
@@ -256,7 +262,7 @@ def sweep(root='/'):
         findings += report['findings']
         unreadable += bool(report['gaps'])
     if unreadable:
-        gaps.append(f'{unreadable} processes could not be read in full' + ('; run as root' if os.geteuid() else ''))
+        gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} could not be read in full' + _refused())
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
     return dict(schema=REPORT_SCHEMA, action='sweep', checked_at=_now().strftime('%Y-%m-%dT%H:%M:%SZ'),
                 processes=seen, findings=findings, gaps=gaps,
@@ -278,8 +284,7 @@ def capture(pid, *, start=None, output=None, everything=False, command_line=Fals
         found = regions(pid, root, handle)
         memory = _open_memory(handle)
         if memory is None:
-            raise MemoryCaptureError(f'the memory of process {pid} cannot be read'
-                                     + ('; run as root' if os.geteuid() else ''))
+            raise MemoryCaptureError(f'the memory of process {pid} cannot be read' + _refused())
         # Checked again with the memory open: the handle cannot have moved to another process, but the process
         # could have exited, and then nothing below would be its memory.
         if _start_at(handle) != process['start']:

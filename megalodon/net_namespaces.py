@@ -73,7 +73,8 @@ def namespaces(root='/'):
         found[space] = dict(id=space, net=f'proc/{pid}/net', own=False, pid=pid,
                             container=f'{runtime[0]}:{runtime[1]}' if runtime else None)
     if hidden and os.geteuid() != 0:
-        gaps.append(f"{hidden} processes' network namespaces could not be seen: run as root to read every one")
+        gaps.append(f"{hidden} process{'es' * (hidden != 1)}' network namespace{'s' * (hidden != 1)} could not be "
+                    "seen: run as root to read every one")
     if not found:
         found[None] = dict(id=None, net='proc/net', own=True, pid=None, container=None)
     return list(found.values()), gaps
