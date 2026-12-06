@@ -129,9 +129,17 @@ def read_state(path=DEFAULT_STATE):
         state = json.loads(_private_read(path, 'command log state'))
     except ValueError:
         raise CommandLogError('the command log state is not valid JSON') from None
-    if type(state) is not dict or state.get('schema') != STATE_SCHEMA or type(state.get('next')) is not int:
+    if type(state) is not dict or state.get('schema') != STATE_SCHEMA or type(state.get('next')) is not int or \
+            any(type(state.get(key)) is not str for key in ('key', 'key_id', 'last_mac')) or not _hex(state['key']):
         raise CommandLogError('the command log state has an unsupported format')
     return state
+
+
+def _hex(text):
+    try:
+        return bool(bytes.fromhex(text))
+    except ValueError:
+        return False
 
 
 def head(path=DEFAULT_STATE):
