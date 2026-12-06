@@ -43,7 +43,9 @@ All three map to ATT&CK T1486 (Data Encrypted for Impact).
   encrypted-looking, even if the rest is plain, as a document or database with
   its head encrypted is. A text file larger than 64 KiB is also sampled in
   its middle and at its end (32 KiB each): a ciphertext-like block in any
-  sample makes it encrypted-looking. On this project's test machine, the
+  sample makes it encrypted-looking. Text is UTF-8 in any script: a sample
+  that ends partway through a character, as one of Japanese or Chinese text
+  often does, is still text. On this project's test machine, the
   block rules changed the judgement of none of 90,003 files (after adding
   signatures for `ar` archives, LLVM bitcode, Java modules and Apple icons).
 * **What counts toward the alarm.** An encrypted-looking write counts when:
