@@ -1017,11 +1017,40 @@ ELSEWHERE = ("This account has no checks of its own; its older results are left 
              "Root's report:")
 
 
+def _scope_lines(report):
+    """Display reported evidence boundaries; never promote metadata to protection."""
+    scope = report.get('account_scope')
+    account = report.get('account')
+    if (not isinstance(scope, dict) or scope.get('schema') != 'megalodon-account-scope-v1'
+            or account not in ('user', 'root') or scope.get('reported_account') != account
+            or scope.get('user_view') != ('included' if account == 'user' else 'not_in_report')
+            or scope.get('root_view') != ('included' if account == 'root' else 'not_in_report')):
+        return ['Account scope metadata unavailable or inconsistent.',
+                'System-wide protection: unverified.']
+    lines = ['User-account report; root-account results are not included.' if account == 'user'
+             else 'Root-account report; separate user-account results are not included.',
+             'System-wide protection: unverified.']
+    markers = scope.get('system_unit_markers')
+    count = markers.get('count') if isinstance(markers, dict) else None
+    if (isinstance(markers, dict) and markers.get('status') == 'observed'
+            and type(count) is int and 0 < count <= 200):
+        lines.append(f'System service-file markers observed: {count}. Configuration evidence only, not execution.')
+    else:
+        lines.append('System service-file markers: unknown. This does not establish absence of protection.')
+    if report.get('root_schedule') and account == 'user':
+        checks = report.get('checks')
+        if isinstance(checks, list):
+            categories = sum(isinstance(check, dict) and check.get('status') == 'findings' for check in checks)
+            lines.append(f'User-account finding categories retained in JSON: {categories}; may be historical.')
+        lines.append('This view does not display the saved user-account finding details.')
+    return lines
+
+
 def text(report):
     marks = dict(clean='ok', findings='!!', error='XX', never_run='--', watching='ok')
     # Status words shown on the page.
     out = [f'MEGALODON security report for {report["host"]} — {report["generated_at"]}', '',
-           report['headline'], '']
+           report['headline'], '', 'Account evidence:', *_scope_lines(report), '']
     if report.get('root_schedule'):
         return '\n'.join(out + [ELSEWHERE, '', f'  {report["root_schedule"]["command"]}', '']) + '\n'
     counts = ', '.join(f'{n} {level.lower()}' for level, n in report['counts'].items() if n) or 'no findings'
@@ -1112,6 +1141,8 @@ def _choice_html(choice):
 
 
 def page(report):
+    scope_html = ('<section class="card body" aria-label="Account evidence"><strong>Account evidence</strong>'
+                  + ''.join(f'<p>{_e(line)}</p>' for line in _scope_lines(report)) + '</section>')
     if report.get('root_schedule'):
         # As in the text: this account's older results and root's setup would read as how things are now.
         report = dict(report, checks=[], incidents=[], incident_gap=None, setup=[],
@@ -1175,6 +1206,7 @@ def page(report):
                "root's checks") + '</p>'
             f'<div class="verdict {report["verdict"]}"><strong>{_e(report["headline"])}</strong>'
             f'<div class="counts">{counts}</div></div>'
+            + scope_html
             + (f'<h2>What to do next</h2><ol>{steps}</ol>' if steps else '')
             + (f'<p class="soft">…and {report["more_steps"]} more: each check below says what it needs.</p>'
                if report.get('more_steps') else '')
