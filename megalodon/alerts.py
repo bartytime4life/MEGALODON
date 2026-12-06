@@ -183,28 +183,29 @@ def parse_settings(raw):
                          max_per_minute=raw.get('max_per_minute', 10), destinations=tuple(destinations))
 
 
-def read_secret(path):
-    """One line from an owner-private regular file; never a link, FIFO or shared file."""
+def read_secret(path, what='alert secret file'):
+    """One line from an owner-private regular file; never a link, FIFO or shared file. `what` names the file in
+    errors: the same reader takes heartbeat and command log keys, which are not alert secrets."""
     path = os.path.expanduser(path)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError as exc:
-        raise AlertConfigError(f'alert secret file {path} cannot be opened ({exc.strerror})') from None
+        raise AlertConfigError(f'{what} {path} cannot be opened ({exc.strerror})') from None
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
-            raise AlertConfigError(f'alert secret file {path} is not a regular file')
+            raise AlertConfigError(f'{what} {path} is not a regular file')
         if info.st_uid != os.geteuid() or info.st_mode & 0o077:
-            raise AlertConfigError(f'alert secret file {path} must be owned by you with mode 600')
+            raise AlertConfigError(f'{what} {path} must be owned by you with mode 600')
         data = os.read(fd, MAX_SECRET_BYTES + 1)
     finally:
         os.close(fd)
     try:
         lines = [line.strip() for line in data.decode('utf-8').splitlines() if line.strip()]
     except UnicodeDecodeError:
-        raise AlertConfigError(f'alert secret file {path} is not UTF-8 text') from None
+        raise AlertConfigError(f'{what} {path} is not UTF-8 text') from None
     if len(data) > MAX_SECRET_BYTES or len(lines) != 1 or any(ord(c) < 33 or ord(c) == 127 for c in lines[0]):
-        raise AlertConfigError(f'alert secret file {path} must hold exactly one line with no spaces')
+        raise AlertConfigError(f'{what} {path} must hold exactly one line with no spaces')
     return lines[0]
 
 

@@ -225,7 +225,8 @@ def listeners(root='/'):
             if target.startswith('socket:[') and target[8:-1].isdigit() and int(target[8:-1]) in tcp:
                 holders.setdefault(int(target[8:-1]), []).append(int(entry.name))
     if unreadable and os.geteuid():
-        gaps.append(f'{unreadable} processes of other accounts are not visible; run as root to see every '
+        gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} of other accounts '
+                    f'{"is" if unreadable == 1 else "are"} not visible; run as root to see every '
                     "listener's program")
     if links > MAX_FD_LINKS:
         gaps.append('too many open files to map every listener to its program')

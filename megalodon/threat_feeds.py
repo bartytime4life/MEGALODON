@@ -212,7 +212,8 @@ def fetch(source, previous=None, *, timeout=TIMEOUT_SECONDS):
     request = urllib.request.Request(source.url, headers=headers)
     if source.token_file:
         # Unredirected: urllib never copies these onto a redirect, whatever the header name.
-        request.add_unredirected_header(source.header_name.capitalize(), read_secret(source.token_file))
+        request.add_unredirected_header(source.header_name.capitalize(),
+                                        read_secret(source.token_file, 'feed token file'))
     opener = urllib.request.build_opener(_Redirect())
     try:
         with opener.open(request, timeout=timeout) as response:

@@ -363,7 +363,8 @@ def check(*, root='/', home_dirs=None, allow_path=DEFAULT_ALLOW):
                     findings += judge.judge(int(entry.name), _proc_info(base / entry.name), shown, category,
                                             time.monotonic())
     if unreadable and os.geteuid():
-        gaps.append(f'{unreadable} processes of other accounts could not be read; run as root to see every process')
+        gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} of other accounts could not be read; run as root '
+                    'to see every process')
     findings.sort(key=lambda f: (('CRITICAL', 'HIGH', 'MEDIUM', 'LOW').index(f['severity']), f['path']))
     return dict(schema=SCHEMA, action='check', checked_at=_now(), findings=findings, gaps=gaps,
                 note='Only files held open right now are seen; `watch` sees every open as it happens.')

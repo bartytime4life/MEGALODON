@@ -330,9 +330,18 @@ def read(path):
         value = json.loads(raw)
     except ValueError:
         raise EgressError('egress baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('programs')) is not dict:
+    # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('programs')) is not dict or \
+            not all(type(entry) is dict and _strings(entry.get('ports')) and _strings(entry.get('networks'))
+                    for entry in value['programs'].values()) or \
+            not _strings(value.get('destinations', [])):
         raise EgressError('egress baseline has an unsupported format')
     return value
+
+
+def _strings(value):
+    return type(value) is list and all(type(item) is str for item in value)
 
 
 def record(baseline, connection):

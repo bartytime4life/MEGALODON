@@ -455,7 +455,11 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise BinaryIntegrityError('program baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict:
+    # Each program must have what the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict or \
+            not all(type(entry) is dict and type(entry.get('sha256')) is str and 'size' in entry
+                    for entry in value['files'].values()):
         raise BinaryIntegrityError('program baseline has an unsupported format')
     return value
 

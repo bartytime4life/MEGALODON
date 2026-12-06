@@ -278,7 +278,8 @@ def check(root='/', *, run=_run, release=None):
     procs, unreadable = processes(root)
     exposed = listeners(root)
     if unreadable and os.geteuid():
-        gaps.append(f'{unreadable} processes could not be read; run as root to see every service')
+        gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} could not be read; run as root to see every '
+                    'service')
     restart = {}
     for pid, info in sorted(procs.items()):
         packages = {owner.get(p) or owner.get(_usr_merged(p)) for p in info['files'] | {info['program']}} - {None}

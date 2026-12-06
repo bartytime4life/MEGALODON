@@ -126,7 +126,11 @@ is refused, because two would sign different lines with the same key.
   - starting over with a new key.
 
   Pass the last sequence they saw to `verify --expect-sequence`, and a log
-  that ends earlier is reported as cut.
+  that ends earlier is reported as cut. Run on the machine, `verify` also
+  compares the log with the recorder's own state: the recorder saves each line
+  before its state, so a log that ends before the state's last line was cut,
+  even with no expected end given. An intruder can rewrite that state too;
+  only the end carried off the machine cannot be.
 * **The lines themselves can leave too.** `megalodon evidence push` copies
   each line to the fleet collector within minutes, and the collector keeps the
   first copy of each. Deleting or rewriting the log on the machine then loses
@@ -141,7 +145,7 @@ is refused, because two would sign different lines with the same key.
 | --- | --- | --- |
 | `COMMAND_LOG_FORGED` | CRITICAL | A line does not match its signature, does not follow the line before it, or is not a signed record at all: it was changed, inserted, reordered, spliced or overwritten |
 | `COMMAND_LOG_GAP` | HIGH | Lines are missing from the middle: they were removed |
-| `COMMAND_LOG_TRUNCATED` | HIGH | The log ends before `--expect-sequence`: its end was cut off |
+| `COMMAND_LOG_TRUNCATED` | HIGH | The log ends before `--expect-sequence`, or before the last line the recorder's state on this machine says it wrote: its end was cut off |
 | `COMMAND_LOG_STOPPED_UNCLEANLY` | MEDIUM | The recorder started again without having stopped: it crashed or was killed, and programs in between are not recorded |
 | `COMMAND_LOG_EVENTS_LOST` | MEDIUM | The kernel dropped process events on a busy machine, or with `--trace-execs` had no room for some records: some programs were not recorded |
 

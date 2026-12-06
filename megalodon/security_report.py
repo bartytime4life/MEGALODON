@@ -686,7 +686,7 @@ def _heartbeat():
         return dict(item='heartbeat', ok=False, text='No heartbeat: if MEGALODON is stopped, no one is told',
                     fix='megalodon heartbeat init --url https://your-monitor.example/ping')
     try:
-        tamper._read(path, tamper.HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration')
+        tamper.heartbeat_settings(path, '')
     except (tamper.TamperError, OSError) as exc:
         return dict(item='heartbeat', ok=False, text=f'The heartbeat cannot be sent: {clean(exc)}',
                     fix='megalodon heartbeat init --replace --url https://your-monitor.example/ping')

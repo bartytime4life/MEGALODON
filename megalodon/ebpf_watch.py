@@ -254,7 +254,11 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise EbpfError('eBPF baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('programs')) is not dict:
+    # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    pinned = value.get('pinned', []) if type(value) is dict else None
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('programs')) is not dict or \
+            type(pinned) is not list or not all(type(path) is str for path in pinned):
         raise EbpfError('eBPF baseline has an unsupported format')
     return value
 

@@ -195,8 +195,7 @@ def push(*, config=None, cursor_path=DEFAULT_CURSOR, log=command_log.DEFAULT_LOG
          url=None, send=None, now=None, budget=DEFAULT_BUDGET, dry_run=False):
     """Send command log lines and evidence bundles not yet sent, signed with this machine's heartbeat key."""
     from . import tamper
-    settings = tamper._read(config or tamper.DEFAULT_HEARTBEAT, tamper.HEARTBEAT_SCHEMA + '-config',
-                            'heartbeat configuration')
+    settings = tamper.heartbeat_settings(config or tamper.DEFAULT_HEARTBEAT, '')
     send = send or globals()['send']
     urls = tamper.destinations(settings)
 

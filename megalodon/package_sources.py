@@ -851,8 +851,14 @@ def _load(path):
         value = json.loads(raw)
     except ValueError:
         raise PackageSourcesError('package sources baseline is not valid JSON') from None
+    # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
     if type(value) is not dict or value.get('schema') != SCHEMA or any(
-            type(value.get(k)) is not dict for k in ('sources', 'keys', 'hooks', 'weakenings', 'writable')):
+            type(value.get(k)) is not dict for k in ('sources', 'keys', 'hooks', 'weakenings', 'writable')) or \
+            type(value.get('root', '/')) is not str or \
+            not all(type(entry) is dict for entry in value['keys'].values()) or \
+            not all(type(entry) is dict and all(k in entry for k in ('file', 'suite', 'manager'))
+                    for entry in value['sources'].values()):
         raise PackageSourcesError('package sources baseline has an unsupported format')
     return value
 

@@ -2574,14 +2574,23 @@ def _commands(args: argparse.Namespace) -> int:
             print(json.dumps(dict(recorded=count), sort_keys=True))
             return 0
         if args.commands_command == "verify":
-            result = cl.verify(read_secret(str(args.key_file)), log=paths["log"], expect_sequence=args.expect_sequence,
-                               from_sequence=args.from_sequence)
+            result = cl.verify(read_secret(str(args.key_file), "key file"), log=paths["log"],
+                               expect_sequence=args.expect_sequence,
+                               from_sequence=args.from_sequence, state=paths["state"])
             print(json.dumps(result, indent=2, sort_keys=True))
             return 1 if result["findings"] else 0
+        unset = ("megalodon: no command log is set up here; start one with `megalodon commands init --key-file FILE`, "
+                 "and keep that file off this machine")
         if args.commands_command == "status":
-            print(json.dumps(cl.head(paths["state"]) or dict(error="no command log is set up here"), indent=2,
-                             sort_keys=True))
+            found = cl.head(paths["state"])
+            if found is None:
+                print(unset, file=sys.stderr)
+                return 2
+            print(json.dumps(found, indent=2, sort_keys=True))
             return 0
+        if cl.head(paths["state"]) is None and not cl.log_files(paths["log"]):
+            print(unset, file=sys.stderr)
+            return 2
         rows = cl.show(log=paths["log"], since=args.since, uid=args.uid, contains=args.contains, limit=args.limit)
     except (cl.CommandLogError, AlertConfigError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
@@ -2589,6 +2598,9 @@ def _commands(args: argparse.Namespace) -> int:
     if args.format == "json":
         print(json.dumps(rows, indent=2, sort_keys=True))
     else:
+        if not rows:
+            print("No recorded program matches." if args.since or args.uid is not None or args.contains else
+                  "No program is recorded yet: `megalodon commands record` records them.")
         for row in rows:
             who = f"uid {row['uid']}" + (f" (login {row['login_uid']})" if row["login_uid"] not in (None, row["uid"])
                                           else "")
@@ -2952,7 +2964,7 @@ def _heartbeat(args: argparse.Namespace) -> int:
                 result["destinations"] = delivered
             print(json.dumps(result, sort_keys=True))
             return 0 if all(200 <= d.get("status", 0) < 300 for d in delivered) else 2
-        key = read_secret(str(args.key_file))
+        key = read_secret(str(args.key_file), "key file")
         if args.input:
             with open(args.input, encoding="utf-8", errors="replace") as stream:
                 lines = stream.read().splitlines()
@@ -3063,7 +3075,8 @@ def _fleet(args: argparse.Namespace) -> int:
     data = args.data or Path(fleet.DEFAULT_DATA).expanduser()
     try:
         if args.fleet_command == "enroll":
-            result = fleet.enroll(args.machine, read_secret(str(args.key_file)), sensor=args.sensor, data=data,
+            result = fleet.enroll(args.machine, read_secret(str(args.key_file), "key file"), sensor=args.sensor,
+                                  data=data,
                                   replace=args.replace)
         elif args.fleet_command == "remove":
             result = fleet.remove(args.machine, data=data)
@@ -3096,7 +3109,7 @@ def _fleet(args: argparse.Namespace) -> int:
                 raise fleet.FleetError("--key-file is for --verify")
             try:
                 if args.verify:
-                    key = read_secret(str(args.key_file)) if args.key_file else None
+                    key = read_secret(str(args.key_file), "key file") if args.key_file else None
                     if key is not None and not args.machine:
                         raise fleet.FleetError("a command log key belongs to one machine: name it")
                     checked = [shipping.verify(data, n, key_hex=key, from_sequence=args.from_sequence)

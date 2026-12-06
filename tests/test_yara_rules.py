@@ -61,6 +61,9 @@ def test_unsafe_folders_and_files_are_refused_not_skipped(tmp_path):
     link.symlink_to(folder(tmp_path, {'a.yar': 'rule A {condition:true}'}))
     with pytest.raises(yara_rules.RulesError, match='real directory'):
         yara_rules.load(link)
+    (tmp_path / 'rules.yar').write_text('rule A {condition:true}')
+    with pytest.raises(yara_rules.RulesError, match=r'rules\.yar is not a folder'):
+        yara_rules.load(tmp_path / 'rules.yar')
     shared = tmp_path / 'shared'
     shared.mkdir()
     shared.chmod(0o777)
@@ -473,3 +476,11 @@ def test_cli_check_reports_folder_state(tmp_path, capsys):
     assert result['files'] == 1 and result['namespaces'] == ['shells'] and len(result['digest']) == 64
     (path / 'bad.yar').symlink_to(path / 'shells.yar')
     assert code('yara', 'check', '--dir', str(path)) == 2
+
+
+def test_a_named_folder_that_is_not_there_is_refused_the_default_is_not(tmp_path, capsys):
+    from megalodon.cli import main
+    with pytest.raises(SystemExit) as exit_:
+        main(['yara', 'check', '--dir', str(tmp_path / 'yara-rulez')])
+    assert exit_.value.code == 2 and 'yara-rulez does not exist' in capsys.readouterr().err
+    assert yara_rules.check(home=tmp_path)['compile'] == 'not_configured', 'no rules yet is not a mistake'

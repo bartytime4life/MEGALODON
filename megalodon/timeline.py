@@ -235,7 +235,15 @@ def incidents(*, hours=168, now=None, **paths):
     rows = [r for r in rows if r['last'] and _parse(r['last']) >= cutoff]
     rows.sort(key=lambda r: r['last'], reverse=True)
     rows.sort(key=lambda r: RANK.index(r['severity']))
-    return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows)
+    # With no observation log, ledger or pass state, the engine has never run here: no incidents is not the
+    # all-clear it would read as, since only the engine gathers findings into incidents. A pass that found
+    # nothing writes only its state.
+    ledger = Path(paths.get('ledger') or engine.DEFAULT_LEDGER).expanduser()
+    state = Path(engine.DEFAULT_STATE)
+    written = (ledger, Path(paths.get('observations') or engine.observations_path(ledger)).expanduser(),
+               state.expanduser(), ledger.with_name(state.name))
+    recording = any(p.exists() or p.with_name(p.name + '.1').exists() for p in written)
+    return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows, recording=recording)
 
 
 def entity_key(entity):
@@ -326,6 +334,9 @@ def _line(event):
 def text(result):
     lines = []
     if result['action'] == 'list':
+        if not result['incidents'] and not result.get('recording', True):
+            return ('No incidents are recorded: the response engine has not run on this machine, and only it '
+                    'gathers findings into incidents. Set it up with `megalodon respond init`.\n')
         if not result['incidents']:
             return f"No incidents in the last {_count(result['hours'], 'hour')}.\n"
         for row in result['incidents']:
@@ -484,8 +495,7 @@ def push(*, config=None, cursor_path=DEFAULT_CURSOR, ledger=engine.DEFAULT_LEDGE
     With more than one heartbeat destination, each collector is sent what it has not had yet, from its own push
     record, and a collector that is down catches up later without holding the others back."""
     from . import tamper
-    settings = tamper._read(config or tamper.DEFAULT_HEARTBEAT, tamper.HEARTBEAT_SCHEMA + '-config',
-                            'heartbeat configuration')
+    settings = tamper.heartbeat_settings(config or tamper.DEFAULT_HEARTBEAT, '')
     urls = tamper.destinations(settings)
     options = dict(ledger=ledger, journal=journal, send=send, now=now, dry_run=dry_run)
     if url is not None or len(urls) == 1:

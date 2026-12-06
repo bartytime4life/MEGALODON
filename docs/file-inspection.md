@@ -79,7 +79,9 @@ megalodon yara check
 
 `check` reports the rule files, their combined digest and, when the runtime is
 ready, whether the rules compile inside the sandbox (exit 1 when configured
-rules cannot be used). The HUD then shows **YARA · your rules** beside the other
+rules cannot be used). With no rules folder yet, `check` says `not_configured`;
+a folder named with `--dir` that is not there is refused (exit 2), so a typing
+mistake is not read as having no rules. The HUD then shows **YARA · your rules** beside the other
 tools and a **Your YARA rule matched** clue that lists each matching
 `namespace / rule` and its tags.
 

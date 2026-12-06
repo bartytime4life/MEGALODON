@@ -222,7 +222,8 @@ def processes(root='/', *, command_lines=False, budget=None, copies=None):
         found.append(item)
     gaps = []
     if unreadable and os.geteuid() != 0:
-        gaps.append(f'{unreadable} processes of other accounts were not readable; run as root to cover them')
+        gaps.append(f'{unreadable} process{"es" * (unreadable != 1)} of other accounts '
+                    f'{"was" if unreadable == 1 else "were"} not readable; run as root to cover them')
     return found, gaps
 
 

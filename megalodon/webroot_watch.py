@@ -250,10 +250,12 @@ def snapshot(web_roots=None):
                 break
     folders = sum(1 for f in files.values() if f.get('target_kind') == 'folder')
     if folders:
-        gaps.append(f'{folders} links to folders were recorded but not followed; their contents are not checked')
+        gaps.append(f'{folders} link{"s" * (folders != 1)} to folders {"was" if folders == 1 else "were"} recorded '
+                    f'but not followed; {"its" if folders == 1 else "their"} contents are not checked')
     unreadable = sum(1 for f in files.values() if f.get('unreadable'))
     if unreadable:
-        gaps.append(f'{unreadable} scripts could not be read; run as root or as the web server\'s owner')
+        gaps.append(f'{unreadable} script{"s" * (unreadable != 1)} could not be read; run as root or as the web '
+                    'server\'s owner')
     return dict(roots=chosen, files=files, gaps=gaps)
 
 
@@ -295,9 +297,17 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise WebrootError('web-root baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict:
+    # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict or \
+            not all(type(entry) is dict for entry in value['files'].values()) or \
+            not _strings(value.get('roots') or []):
         raise WebrootError('web-root baseline has an unsupported format')
     return value
+
+
+def _strings(value):
+    return type(value) is list and all(type(item) is str for item in value)
 
 
 def _finding(rule, path, entry, detail):

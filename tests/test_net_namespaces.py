@@ -171,4 +171,7 @@ def test_without_root_other_accounts_namespaces_are_a_gap(machine, monkeypatch):
     monkeypatch.setattr(nn.os, "geteuid", lambda: 1000)
     spaces, gaps = nn.namespaces(str(machine))
     assert [s["id"] for s in spaces] == [HOST_NS]
-    assert gaps == ["1 processes' network namespaces could not be seen: run as root to read every one"]
+    assert gaps == ["1 process' network namespace could not be seen: run as root to read every one"]
+    os.remove(machine / "proc/101/ns/net")
+    assert nn.namespaces(str(machine))[1] == ["2 processes' network namespaces could not be seen: run as root to read "
+                                              "every one"]

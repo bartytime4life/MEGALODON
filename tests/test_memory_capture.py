@@ -117,10 +117,21 @@ def test_unread_and_unprobed_regions_are_gaps(root, monkeypatch):
     maps = root / "proc/300/maps"
     maps.write_text(maps.read_text() + "00010000-00011000 r-xp 00000000 00:00 0 \n")     # past the end of mem
     report = mc.inspect(300, root=str(root))
-    assert any("1 executable regions of process 300 could not be read" in gap for gap in report["gaps"])
+    assert "1 executable region of process 300 could not be read; it was not looked at for ELF images" in report["gaps"]
     monkeypatch.setattr(mc, "MAX_PROBES", 1)
     report = mc.inspect(300, root=str(root))
-    assert any("more than 1 executable anonymous regions; 1 were not looked at" in gap for gap in report["gaps"])
+    assert any("more than 1 executable anonymous region; 1 was not looked at" in gap for gap in report["gaps"])
+
+
+def test_root_is_not_told_to_run_as_root(root, monkeypatch):
+    monkeypatch.setattr(mc, "_read_at", lambda handle, name, limit=0: None)
+    for uid, said in ((1000, "; run as root"), (0, "; the kernel refused it even to root")):
+        monkeypatch.setattr(mc.os, "geteuid", lambda uid=uid: uid)
+        with pytest.raises(mc.MemoryCaptureError, match=f"^the memory map of process 300 cannot be read{said}"):
+            mc.inspect(300, root=str(root))
+    swept = mc.sweep(root=str(root))
+    assert swept["gaps"] == ["1 process could not be read in full; the kernel refused it even to root: the process may "
+                             "be protected from tracing, or this machine may be a container"]
 
 
 def test_an_execute_only_image_is_saved(root, tmp_path):

@@ -618,11 +618,13 @@ def review(root='/', *, uid=None, now=_now, with_pids=False, large=frozenset(), 
     if len(rows) > MAX_PROGRAMS:
         gaps.append(f'{len(rows)} programs hold network sockets; only the first {MAX_PROGRAMS} are listed.')
     if vanished:
-        gaps.append(f'{vanished} processes of this account exited or could not be read during the scan.')
+        gaps.append(f'{vanished} process{"es" * (vanished != 1)} of this account exited or could not be read during '
+                    'the scan.')
     if deferred:
         reason = {'busy': 'an earlier executable read has not finished',
                   'time': f'the {MAX_HASH_SECONDS} s hashing limit was reached'}.get(hash_limit, f'the {MAX_HASH_REVIEW // 1048576} MiB read limit was reached')
-        gaps.append(f'{deferred} executables were not hashed in this review ({reason}); a later review continues.')
+        gaps.append(f'{deferred} executable{"s" * (deferred != 1)} {"was" if deferred == 1 else "were"} not hashed in '
+                    f'this review ({reason}); a later review continues.')
     gaps.append('Loopback-only sockets are left out.' if every else
                 'Processes of other accounts and of root are not visible without privilege, and loopback-only sockets '
                 'are left out.')

@@ -1,0 +1,164 @@
+"""A baseline changed by hand or by someone else is refused as one, not with a traceback in the middle of a check.
+
+Each loader is given a baseline with the right schema in which one part has the wrong type, as the comparison
+would read it, and must refuse it with its own error. The same baseline undamaged still loads.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+
+import pytest
+
+from megalodon import binary_integrity as bn
+from megalodon import boot_integrity as bi
+from megalodon import container_watch as cw
+from megalodon import ebpf_watch as ew
+from megalodon import egress_watch as eg
+from megalodon import exposed_secrets as es
+from megalodon import hardening_drift as hd
+from megalodon import listener_watch as lw
+from megalodon import log_integrity as li
+from megalodon import login_watch as lg
+from megalodon import package_sources as ps
+from megalodon import persistence_watch as pw
+from megalodon import tamper as tm
+from megalodon import webroot_watch as ww
+
+LOG = dict(kind="file", device=65024, inode=8763, size=62224, uid=0, mode="0o644", head="5b61", head_bytes=4096,
+           piece_bytes=1048576, pieces=["7c98"])
+LISTENER = dict(protocol="tcp", port=22, scope="all", addresses=["0.0.0.0:22"], addresses_complete=True,
+                owners_known=True, programs=[dict(path="/usr/sbin/sshd", kind="service")])
+SOURCE = dict(manager="apt", file="/etc/apt/sources.list", suite="noble", uri="http://archive.ubuntu.com/ubuntu",
+              signed_by="(any trusted key)", keys=[])
+ENTRY = dict(category="cron", kind="file", lines=2, mode="0o644", sha256="d4df", size=201, uid=0,
+             keys=[dict(fingerprint="SHA256:abc")])
+SCRIPT = dict(kind="script", indicators=[], mode="0o644", mtime_ns=1, sha256="9399", size=14, uid=0)
+PROGRAM = dict(first_seen="2026-12-06T20:06:30Z", networks=["160.79.104.0/24"], ports=["tcp/443"])
+PROFILE = dict(networks=["10.0.0.0/24"], methods=["publickey"], keys=["SHA256:abc"], hours=[0] * 10 + [1] + [0] * 13,
+               logins=1, remote=True)
+HEARTBEAT = dict(schema=tm.HEARTBEAT_SCHEMA + "-config", url="https://collector.example/heartbeat",
+                 urls=["https://collector.example/heartbeat"], key="ab" * 32, sensor="host")
+ACCOUNT = dict(uid=42, gid=65534, home="/nonexistent", shell="/usr/sbin/nologin")
+
+CASES = {
+    "boot": (bi._read, bi.BootError,
+             dict(schema=bi.SCHEMA, files={"/boot/vmlinuz": dict(sha256="ab", mtime=1.0)}, root="/",
+                  kernel=dict(cmdline="quiet", lockdown="none"), esp=[], weakening={"/etc/default/grub": []}, gaps=[]),
+             [(("kernel",), "x"), (("kernel",), None), (("root",), 7), (("kernel", "cmdline"), 7),
+              (("files", "/boot/vmlinuz"), "x"), (("weakening", "/etc/default/grub"), None)]),
+    "hardening": (hd._read, hd.HardeningError,
+                  dict(schema=hd.SCHEMA, root="/", checks={"aslr": dict(state="pass", observed="2", title="ASLR")},
+                       capabilities={"/usr/bin/ping": dict(caps=["NET_RAW"], effective=True)}, folders={},
+                       programs={}, relative={}),
+                  [(("capabilities",), "x"), (("capabilities",), None), (("root",), None), (("checks", "aslr"), "x"),
+                   (("checks", "aslr"), 7), (("capabilities", "/usr/bin/ping"), None),
+                   (("capabilities", "/usr/bin/ping", "caps"), 7)]),
+    "logwatch": (li._read, li.LogIntegrityError,
+                 dict(schema=li.SCHEMA, logs={"/var/log/auth.log": LOG}, journals={}, gaps=[]),
+                 [(("logs",), None), (("logs",), "x"), (("journals",), 7), (("logs", "/var/log/auth.log"), "x"),
+                  (("logs", "/var/log/auth.log", "size"), None), (("logs", "/var/log/auth.log", "mode"), "rw-")]),
+    "listeners": (lw._read, lw.ListenerError,
+                  dict(schema=lw.SCHEMA, listeners={"tcp:22": LISTENER}),
+                  [(("listeners", "tcp:22"), "x"), (("listeners", "tcp:22"), {}),
+                   (("listeners", "tcp:22", "addresses"), "x"),
+                   (("listeners", "tcp:22", "addresses"), ["not-an-address:22"]),
+                   (("listeners", "tcp:22", "programs"), None), (("listeners", "tcp:22", "scope"), "everywhere")]),
+    "containers": (cw._read, cw.ContainerError,
+                   dict(schema=cw.SCHEMA, root="/", containers={"docker:1": dict(risks=["privileged"])},
+                        hooks={"core_pattern": "core"}, groups={"docker": ["alice"]}, primary_groups={}),
+                   [(("hooks",), "x"), (("hooks",), 7), (("root",), None), (("groups",), []),
+                    (("groups", "docker"), None), (("containers", "docker:1"), "x"),
+                    (("containers", "docker:1", "risks"), [["privileged"]])]),
+    "packages": (ps._load, ps.PackageSourcesError,
+                 dict(schema=ps.SCHEMA, root="/", sources={"apt:1": SOURCE}, keys={"153F": dict(scope="all")},
+                      hooks={}, weakenings={}, writable={}),
+                 [(("root",), None), (("root",), 7), (("keys", "153F"), "x"), (("keys", "153F"), []),
+                  (("sources", "apt:1"), 7), (("sources", "apt:1"), {})]),
+    "persistence": (pw._read, pw.PersistenceError,
+                    dict(schema=pw.SCHEMA, entries={"cron:/etc/cron.d/x": ENTRY}, setuid={"/bin/chage": ENTRY},
+                         modules=["ext4"], accounts={"_apt": ACCOUNT}, all_homes=True, gaps=[]),
+                    [(("accounts",), "x"), (("accounts",), None), (("accounts", "_apt"), 7),
+                     (("accounts", "_apt"), {}), (("entries",), None), (("entries", "cron:/etc/cron.d/x"), "x"),
+                     (("entries", "cron:/etc/cron.d/x", "keys"), "x"),
+                     (("entries", "cron:/etc/cron.d/x", "keys"), [dict(fingerprint=[1])]), (("modules",), None),
+                     (("modules",), [["ext4"]]), (("setuid",), 7), (("setuid", "/bin/chage"), [])]),
+    "tamper": (tm._baseline, tm.TamperError,
+               dict(schema=tm.SCHEMA, code={"__init__.py": "6943"}, configs={"boot.json": "4921"}, units={},
+                    package="/usr/lib/megalodon", config_dir="/root/.config/megalodon",
+                    unit_dir="/etc/systemd/system", system=True),
+               [(("code",), "x"), (("code",), None), (("configs",), 7), (("units",), None),
+                (("config_dir",), None), (("config_dir",), 7), (("package",), 7), (("system",), "yes")]),
+    "secrets": (es._load, es.SecretsError,
+                dict(schema=es.SCHEMA, root="/", search=["/etc"], accepted=["a1b2"]),
+                [(("root",), None), (("root",), 7), (("search",), 7), (("search",), [7]), (("accepted",), [["a"]])]),
+    "webroot": (ww._read, ww.WebrootError,
+                dict(schema=ww.SCHEMA, files={"/var/www/index.php": SCRIPT}, roots=["/var/www"], gaps=[]),
+                [(("roots",), 7), (("roots",), [7]), (("files", "/var/www/index.php"), "x"),
+                 (("files", "/var/www/index.php"), [])]),
+    "egress": (eg.read, eg.EgressError,
+               dict(schema=eg.SCHEMA, programs={"/usr/bin/curl": PROGRAM}, destinations=["tcp/443@10.0.0.0/8"]),
+               [(("programs", "/usr/bin/curl"), "x"), (("programs", "/usr/bin/curl"), {}),
+                (("programs", "/usr/bin/curl", "ports"), None), (("programs", "/usr/bin/curl", "networks"), 7),
+                (("destinations",), 7), (("destinations",), [7])]),
+    "ebpf": (ew._read, ew.EbpfError,
+             dict(schema=ew.SCHEMA, programs={}, pinned=["/sys/fs/bpf/x"], unprivileged_bpf_disabled="2"),
+             [(("pinned",), None), (("pinned",), 7), (("pinned",), [["x"]])]),
+    "binaries": (bn._read, bn.BinaryIntegrityError,
+                 dict(schema=bn.SCHEMA, files={"/usr/bin/ls": dict(sha256="9399", size=14)}, user=0),
+                 [(("files", "/usr/bin/ls"), "x"), (("files", "/usr/bin/ls"), 7), (("files", "/usr/bin/ls"), {}),
+                  (("files", "/usr/bin/ls", "sha256"), None)]),
+    "logins": (lg._baseline, lg.LoginError,
+               dict(schema=lg.SCHEMA, users={"root": PROFILE}, sudo={"alice": ["root"]}, su={}),
+               [(("users",), None), (("sudo",), 7), (("sudo", "alice"), "root"), (("users", "root"), "x"),
+                (("users", "root", "hours"), []), (("users", "root", "hours"), "x" * 24),
+                (("users", "root", "keys"), None), (("users", "root", "networks"), 7),
+                (("users", "root", "logins"), None), (("users", "root", "remote"), "yes")]),
+    "heartbeat": (tm.heartbeat_settings, tm.TamperError, HEARTBEAT,
+                  [(("key",), 7), (("key",), "zz"), (("key",), ""), (("url",), 7), (("url",), ""), (("sensor",), 7)]),
+    "heartbeat sequence": (tm._sender_state, tm.TamperError, dict(schema=tm.HEARTBEAT_SCHEMA + "-sequence", sequence=4),
+                           [(("sequence",), "4"), (("sequence",), None)]),
+}
+
+
+def damaged(good, where, value):
+    """good with the part at the keys `where` set to value."""
+    bad = copy.deepcopy(good)
+    target = bad
+    for key in where[:-1]:
+        target = target[key]
+    target[where[-1]] = value
+    return bad
+
+
+def write(path, value):
+    path.write_text(json.dumps(value))
+    os.chmod(path, 0o600)
+    return path
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_a_damaged_baseline_is_refused_as_one(name, tmp_path):
+    load, error, good, damages = CASES[name]
+    assert load(write(tmp_path / "good.json", good)) == good
+    for where, value in damages:
+        with pytest.raises(error, match="unsupported format"):
+            load(write(tmp_path / "bad.json", damaged(good, where, value)))
+
+
+
+def test_a_heartbeat_config_without_a_key_is_refused_as_one(tmp_path):
+    settings = {k: v for k, v in HEARTBEAT.items() if k != "key"}
+    with pytest.raises(tm.TamperError, match="unsupported format"):
+        tm.heartbeat_settings(write(tmp_path / "heartbeat.json", settings))
+
+
+@pytest.mark.parametrize("cursor", [{}, {"last": 7}, {"last": None}])
+def test_a_damaged_login_cursor_is_refused_as_one(cursor, tmp_path):
+    baseline = write(tmp_path / "logins.json", dict(schema=lg.SCHEMA, users={}, sudo={}, su={}))
+    path = write(tmp_path / "cursor.json", dict(schema=lg.SCHEMA + "-cursor", **cursor))
+    log = tmp_path / "auth.log"
+    log.write_text("")
+    with pytest.raises(lg.LoginError, match="unreadable time"):
+        lg.check(baseline, logs=[str(log)], cursor=path)
