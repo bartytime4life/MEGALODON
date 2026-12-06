@@ -70,8 +70,10 @@ WEB_SERVERS = (("nginx", "/var/log/nginx/access.log"), ("apache2", "/var/log/apa
 EARLIEST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
+# The third field is the name a client sent in a Basic `Authorization` header, which nginx logs for any request, spaces
+# and all: it runs up to the time. It cannot hold that time, since a Basic name ends at its first colon.
 _LINE = re.compile(
-    r'(?P<ip>[0-9A-Fa-f:.]+) \S+ \S+ '
+    r'(?P<ip>[0-9A-Fa-f:.]+) \S+ .+? '
     r'\[(?P<day>\d{2})/(?P<mon>[A-Z][a-z]{2})/(?P<year>\d{4}):(?P<hms>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\] '
     r'"(?P<method>[A-Z]{1,16}) (?P<target>[^ "]{1,4096})(?: [^"]*)?"'
     r'(?: (?P<status>[1-5]\d{2})(?= |$))?')
