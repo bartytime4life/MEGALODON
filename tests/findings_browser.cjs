@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
- const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
+ const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
  class Clock extends Date{static now(){return current;}}
  const window={MegalodonCaution:{invalidate(){if(caution)caution.cancelled=true;},async open(o){caution=o;return confirm;}}};
@@ -12,6 +12,35 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
  if(initialHandoff)get('workspace-findings').hidden=true;
  vm.runInNewContext(code,context);await settle();
+ if(reviewHistory){
+  const filter=get('fw-review-filter'),note=get('fw-review-history-note'),selectedNote=get('fw-review-selection-note'),list=get('fw-list');
+  const rows=()=>list.querySelectorAll('button'),choose=value=>{filter.value=value;filter.events.change();};
+  assert.equal(rows().length,4);assert.match(note.textContent,/3 of 4 returned observations have an assessment/);
+  assert.match(text(rows()[0]),/No assessment returned/);assert.match(text(rows()[1]),/Expected activity/);
+  const before=requests.length;choose('reviewed');assert.equal(rows().length,3);assert.equal(requests.length,before,'filter is display-only');
+  assert.equal(get('fw-case-title').textContent,fixture.items[0].title);assert.equal(selectedNote.hidden,false);
+  choose('investigate');assert.equal(rows().length,1);assert.equal(rows()[0].dataset.finding,fixture.items[2].id);
+  await rows()[0].events.click();await settle();assert.equal(get('fw-case-title').textContent,fixture.items[2].title);
+  assert.ok(requests.at(-1).path.includes('selected='+encodeURIComponent(fixture.items[2].id)));assert.equal(selectedNote.hidden,true);
+  const search=get('fw-search');search.value=fixture.items[1].id;search.events.input();assert.equal(rows().length,0);
+  assert.match(text(list),/No returned records match the review filter and search/);assert.equal(selectedNote.hidden,false);
+  assert.equal(get('fw-case-title').textContent,fixture.items[2].title);
+  search.value='';search.events.input();assert.equal(rows().length,1);
+  rows()[0].focus();feed.items[2].review_state='expected';await poll();assert.equal(rows().length,0);
+  assert.equal(document.activeElement,filter,'focus returns to the filter when an assessed row no longer matches');
+  assert.equal(get('fw-case-title').textContent,fixture.items[2].title);assert.equal(selectedNote.hidden,false);
+  choose('invalid');assert.equal(filter.value,'investigate');assert.equal(rows().length,0);
+  choose('expected');assert.equal(rows().length,2);assert.equal(selectedNote.hidden,true);
+  fail=true;await poll();assert.match(note.textContent,/Last returned page.*stale/);
+  fail=false;await poll();assert.match(note.textContent,/3 of 4 returned observations/);
+  choose('unreviewed');assert.equal(rows().length,1);
+  const start=requests.length;await click('fw-next');assert.equal(filter.value,'unreviewed');
+  assert.equal(get('fw-case-title').textContent,'Choose a finding','paging under a review filter does not select an unrelated observation');
+  assert.ok(requests.slice(start).every(r=>!new URL('http://fixture'+r.path).searchParams.has('selected')));
+  assert.equal(rows().length,1);await rows()[0].events.click();await settle();assert.equal(get('fw-case-title').textContent,fixture.items[0].title);
+  choose('all');assert.equal(rows().length,4);assert.equal(posts().length,0);
+  return;
+ }
  if(investigation){
   const panel=get('fw-investigation'),events=get('fw-investigation-events'),scope=get('fw-investigation-scope'),coverage=get('fw-investigation-coverage');
   const packet=get('fw-investigation-packet'),conversation=get('fw-investigation-conversation'),linked=get('fw-linked-packet'),sequence=get('fw-conversation');
@@ -64,7 +93,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  if(contextPanel){
   const panel=get('fw-evidence-context'),reference=get('fw-evidence-context-reference'),status=get('fw-evidence-context-status'),assessment=get('fw-evidence-context-assessment');
   assert.equal(panel.hidden,false);assert.match(get('fw-evidence-context-recorded').textContent,/Fixed detector · medium recorded severity/);
-  assert.match(status.textContent,/No local knowledge context supplied/);assert.match(assessment.textContent,/Not reviewed/);
+  assert.match(status.textContent,/No local knowledge context supplied/);assert.match(assessment.textContent,/No assessment returned/);
   const good={state:'available',reference:{id:'d3fend@synthetic:reference',source:'d3fend',edition:'synthetic',identifier:'reference',title:'Synthetic defensive reference',url:'https://example.invalid/reference',context_only:true}};
   feed.selected.reference_context=good;await poll();
   assert.equal(panel.hidden,false);assert.match(text(reference),/Synthetic defensive reference/);assert.match(status.textContent,/Relevance to this event is unverified/);
@@ -255,7 +284,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(open(ref,null,receipt),false);
   assert.equal(open('detector:'+'b'.repeat(32)+':7',original,receipt),false);
   assert.equal(open(ref,original,null),false);
+  get('fw-review-filter').value='reviewed';get('fw-review-filter').events.change();
+  assert.equal(get('fw-list').querySelectorAll('button').length,0);
   assert.equal(open(ref,original,receipt),true);await settle();
+  assert.equal(get('fw-review-filter').value,'all','exact handoff resets the display-only review filter');
   assert.match(handoffStatus.textContent,/Exact packet and finding matched/);
   assert.equal(get('fw-case-title').textContent,fixture.items[0].title);
   assert.equal(document.activeElement,get('fw-case-title'));

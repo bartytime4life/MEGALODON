@@ -69,6 +69,18 @@ def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(
                 html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff, investigation=investigation)
 
 
+def test_review_history_filters_returned_assessments_without_changing_or_copying_evidence():
+    fixture = findings_fixture()
+    fixture['items'][1]['review_state'] = 'expected'
+    fixture['items'] += [
+        dict(fixture['items'][1], id='pattern:'+'c'*32, title='Previously reviewed for investigation', review_state='investigate'),
+        dict(fixture['items'][1], id='pattern:'+'d'*32, title='Previously reviewed incorrect match', review_state='incorrect'),
+    ]
+    fixture['page'].update(returned=4, candidate_count=5)
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=fixture, reviewHistory=True)
+
+
 def test_evidence_context_distinguishes_recorded_facts_knowledge_and_authority():
     exact_keys = DASHBOARD_JS[DASHBOARD_JS.index('function referenceExactKeys('):
                               DASHBOARD_JS.index('function validatedReferenceSources(')]
