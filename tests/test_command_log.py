@@ -221,6 +221,25 @@ def test_one_recorder_at_a_time(log):
     assert cl.verify(log["key"], log=log["log"])["findings"] == []
 
 
+def test_a_line_numbered_far_ahead_is_reported_not_stepped_to(log, monkeypatch):
+    """Each line is checked with the key stepped forward to its number, and the number is in the log, where an
+    intruder can write any: one line numbered 10**30 would have kept verify stepping for ever."""
+    original = log["log"].read_text()
+    rewrite(log["log"], lambda lines: lines[:4] + [dict(lines[4], seq=10**30), dict(lines[5], seq=10**30 + 1)])
+    report = cl.verify(log["key"], log=log["log"])
+    assert rules(report) == [("COMMAND_LOG_FORGED", f"lines:{10**30}-")]
+    assert (report["verified"], report["last"]) == (4, 4), "the lines before it are checked, and the end is theirs"
+    assert "and the 1 lines after it were not checked" in report["findings"][0]["detail"]
+    assert rules(cl.verify(log["key"], log=log["log"], expect_sequence=7)) == [
+        ("COMMAND_LOG_FORGED", f"lines:{10**30}-"), ("COMMAND_LOG_TRUNCATED", "lines:5-7")]
+    # Below the limit, missing lines are stepped across and the lines after them checked, as before.
+    monkeypatch.setattr(cl, "MAX_LINES_SKIPPED", 2)
+    for kept, expected in ((4, [("COMMAND_LOG_GAP", "lines:5-6")]), (3, [("COMMAND_LOG_FORGED", "lines:7-")])):
+        log["log"].write_text(original)
+        rewrite(log["log"], lambda lines, kept=kept: lines[:kept] + lines[6:])
+        assert rules(cl.verify(log["key"], log=log["log"])) == expected
+
+
 def test_lines_that_are_not_records_fail_verification(log):
     log["log"].write_text("not json\n")
     report = cl.verify(log["key"], log=log["log"])
