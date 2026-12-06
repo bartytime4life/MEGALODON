@@ -279,7 +279,11 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise ResultError(f'{path} is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA:
+    result = value.get('result') if type(value) is dict else None
+    # The parts the report counts and lists: a record changed by hand or by someone else is that check's error,
+    # not a traceback that ends the whole report.
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('findings', 0)) is not int or \
+            (type(result) is dict and any(type(result.get(key, [])) is not list for key in ('findings', 'suspicious'))):
         raise ResultError(f'{path} has an unsupported format')
     return value
 
