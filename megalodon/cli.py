@@ -58,6 +58,11 @@ MAX_HOURS = 1_000_000
 MAX_GAP = 366 * 24 * 3600
 
 
+def _count(number: int, noun: str) -> str:
+    """'1 finding', '2 findings': an alert's summary counts what it lists."""
+    return f"{number} {noun}" + ("" if number == 1 else "s")
+
+
 def _bounded_cli_integer(name: str, minimum: int, maximum: int):
     def parse(value: str) -> int:
         candidate = value.strip()
@@ -1872,7 +1877,7 @@ def _logwatch(args: argparse.Namespace) -> int:
             listed = "; ".join(f"{f['rule_id']} {f['log']}" for f in findings[:5])
             dispatcher.submit([HostNotice(
                 findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} log integrity findings: {listed}", (log_integrity.TECHNIQUE,),
+                f"{_count(len(findings), 'log integrity finding')}: {listed}", (log_integrity.TECHNIQUE,),
                 "A system log was deleted, cut short, replaced or rewritten since the baseline.")])
     return 1 if findings else 0
 
@@ -1928,7 +1933,7 @@ def _persistence(args: argparse.Namespace) -> int:
             listed = "; ".join(f"{f['change']} {f['category']} {f['location']}" for f in findings[:5])
             dispatcher.submit([HostNotice(
                 "PERSISTENCE_CHANGE", top["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} persistence changes since the baseline: {listed}",
+                f"{_count(len(findings), 'persistence change')} since the baseline: {listed}",
                 tuple(sorted({f['technique'] for f in findings}))[:8],
                 "A place attackers use to survive reboots changed since the reviewed baseline.")])
     return 1 if findings or result.get("suspicious") else 0
@@ -1967,7 +1972,7 @@ def _listeners(args: argparse.Namespace) -> int:
                 for f in findings[:5])
             dispatcher.submit([HostNotice(
                 top["rule_id"], top["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} listener changes since the baseline: {listed}",
+                f"{_count(len(findings), 'listener change')} since the baseline: {listed}",
                 tuple(sorted({t for f in findings for t in f['techniques']}))[:8],
                 "A program started listening for connections, took over a port, or became reachable more widely.")])
     return 1 if findings else 0
@@ -2198,7 +2203,7 @@ def _webroot(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} web-root findings: {listed}", ("T1505.003",),
+                                          f"{_count(len(findings), 'web-root finding')}: {listed}", ("T1505.003",),
                                           "A server-side script was added, changed or hidden under a web root.")])
     # A baseline that finds a web shell already in place still records it, and says so with exit 1.
     return 1 if findings else 0
@@ -2354,7 +2359,7 @@ def _ebpf(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} eBPF findings: {listed}",
+                                          f"{_count(len(findings), 'eBPF finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "New, changed or hidden eBPF programs are loaded in the kernel.")])
     return 1 if findings else 0
@@ -2405,7 +2410,7 @@ def _hardening(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} hardening findings: {listed}",
+                                          f"{_count(len(findings), 'hardening finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A protection got weaker, or a new way to root appeared.")])
     return 1 if findings else 0
@@ -2438,7 +2443,7 @@ def _packages(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} package source findings: {listed}",
+                                          f"{_count(len(findings), 'package source finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A signing key, package source or package manager hook changed, or "
                                           "signature checks were weakened.")])
@@ -2483,7 +2488,7 @@ def _secrets(args: argparse.Namespace) -> int:
             # The details name places and kinds of secrets, never their values.
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} exposed secrets: {listed}",
+                                          f"{_count(len(findings), 'exposed secret')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A key, token or password can be read by people it was not meant for.")])
     return 1 if findings else 0
@@ -2620,7 +2625,7 @@ def _containers(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} container findings: {listed}",
+                                          f"{_count(len(findings), 'container finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A container escaped or gained a way out to the host.")])
     return 1 if findings else 0
@@ -2703,7 +2708,7 @@ def _boot(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} boot integrity findings: {listed}",
+                                          f"{_count(len(findings), 'boot integrity finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "The kernel, initramfs, bootloader or a boot-time protection changed.")])
     return 1 if findings else 0
@@ -2820,7 +2825,7 @@ def _tamper_alert(args, findings, summary):
     if dispatcher is not None:
         listed = "; ".join(f["detail"] for f in findings[:5])
         dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                      f"{len(findings)} findings: {listed}", ("T1562.001",), summary)],
+                                      f"{_count(len(findings), 'finding')}: {listed}", ("T1562.001",), summary)],
                           any_severity=True)
     return True
 
@@ -2986,7 +2991,7 @@ def _vulns(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} findings: {listed}",
+                                          f"{_count(len(findings), 'finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "Security fixes are waiting, or not in effect yet.")])
     return 1 if findings else 0
@@ -3021,7 +3026,7 @@ def _doors(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} open doors: {listed}",
+                                          f"{_count(len(findings), 'open door')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A network service lets anyone in with no password.")])
     return 1 if findings else 0
@@ -3182,7 +3187,7 @@ def _rootkit(args: argparse.Namespace) -> int:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(
                 findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} rootkit cross-check findings: {listed}",
+                f"{_count(len(findings), 'rootkit cross-check finding')}: {listed}",
                 tuple(sorted({t for f in findings for t in f["techniques"]})),
                 "One view of the system hides something another view still sees, as rootkits do.")])
     return 1 if findings else 0
@@ -3221,7 +3226,7 @@ def _binaries(args: argparse.Namespace) -> int:
             listed = "; ".join(f"{f['rule_id']} {f['path']}" for f in findings[:5])
             dispatcher.submit([HostNotice(
                 top["rule_id"], top["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} program integrity findings: {listed}",
+                f"{_count(len(findings), 'program integrity finding')}: {listed}",
                 tuple(sorted({t for f in findings for t in f['techniques']}))[:8],
                 "A system program or library no longer matches its package or the reviewed baseline.")])
     return 1 if findings else 0

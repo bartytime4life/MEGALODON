@@ -14,6 +14,7 @@ import tempfile
 from threading import Timer
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -992,3 +993,19 @@ def test_the_widest_windows_are_still_taken(capsys):
     assert parser.parse_args(["report", "--hours", "8784"]).hours == 8784
     from megalodon import timeline as tl
     assert tl.text(dict(action="list", hours=1, incidents=[])) == "No incidents in the last 1 hour.\n"
+
+
+def test_an_alert_with_one_finding_says_one_finding(tmp_path, monkeypatch, capsys):
+    """Every check's alert said "1 hardening findings: ...", "1 exposed secrets: ..." on the phone it reached."""
+    from megalodon import cli, hardening_drift as hd
+    monkeypatch.setenv("HOME", str(tmp_path))
+    sent = []
+    monkeypatch.setattr(cli, "_alert_dispatcher", lambda args: SimpleNamespace(submit=sent.extend))
+    found = dict(rule_id="CAPABILITY_ADDED", severity="HIGH", detail="/usr/bin/x gained cap_setuid",
+                 techniques=["T1548"])
+    for count, said in ((1, "1 hardening finding: "), (2, "2 hardening findings: ")):
+        monkeypatch.setattr(hd, "check", lambda manifest: dict(findings=[found] * count, gaps=[]))
+        with pytest.raises(SystemExit):
+            main(["hardening", "check", "--alert", "--manifest", str(tmp_path / "h.json")])
+        assert sent.pop().message.startswith(said)
+    assert cli._count(1, "exposed secret") == "1 exposed secret" and cli._count(0, "open door") == "0 open doors"
