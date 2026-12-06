@@ -1,0 +1,111 @@
+# Install MEGALODON
+
+[Repository](README.md) · [Updates](docs/updating.md) · [Uninstall](UNINSTALL.md) · [Releases](https://github.com/bartytime4life/MEGALODON/releases)
+
+Start with **one reviewed copy** in an ordinary user-owned local directory.
+The native desktop reference is Linux. Windows and macOS instructions below are
+for synthetic core evaluation only; installation does not confer platform
+acceptance. Neither a source archive nor a CI artifact is an approved release.
+
+## Before you start
+
+- Use the official repository, choose an independently reviewed commit/tag,
+  and compare the checkout identity with that selection. A moving branch or
+  checksum from the same untrusted download is not independent authentication.
+- Keep the checkout and its environment together; avoid shared or cloud-synced
+  storage and do not overwrite an existing checkout.
+- Have Python 3.11+ with pip, venv and SQLite. The documented evaluation lanes
+  use CPython 3.13 on Windows and 3.12 on macOS.
+- No account, subscription, capture driver, AI model, or companion tool is
+  required for the core evaluation. Do not elevate, disable OS protections,
+  or bypass publisher warnings.
+
+Choose **Code → Download ZIP** on the reviewed GitHub commit, extract into a
+new local folder, or use Git to create a new checkout and verify its commit.
+A ZIP needs independent review of its identity/contents before execution.
+The [Releases page](https://github.com/bartytime4life/MEGALODON/releases) is the
+only planned public binary distribution location; no native asset is promised.
+
+## Linux reference desktop
+
+From the root of your reviewed checkout, as your ordinary desktop user:
+
+```bash
+./scripts/install-local.sh install
+```
+
+Open **MEGALODON** from the application menu, or double-click
+**Start-MEGALODON.sh** and choose Run in Terminal. The latter installs if
+needed and opens the workspace. Installation may retrieve Python build
+requirements and the optional location reader. It does not grant capture
+permissions, install companion tools, enable login startup or run the HUD.
+To inspect the result without opening the workspace:
+
+```bash
+./scripts/install-local.sh status
+```
+
+See [local PC setup](docs/local-pc-setup.md) for prerequisites, diagnostics and
+explicit optional integrations, and [installer lifecycle evidence](docs/installer-lifecycle-evidence.md)
+for the tested scope and exclusions.
+
+## Windows core evaluation
+
+Use the [Windows baseline and ACL checks](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
+first. In PowerShell, from the reviewed checkout, use a new `.venv` only:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+if (Test-Path -LiteralPath '.venv') { throw 'Existing .venv; stop.' }
+py -3.13 -m venv .venv
+if ($LASTEXITCODE -ne 0) { throw 'Environment creation failed.' }
+& .\.venv\Scripts\python.exe -m pip install .
+if ($LASTEXITCODE -ne 0) { throw 'Installation failed.' }
+& .\.venv\Scripts\python.exe -m pip check
+if ($LASTEXITCODE -ne 0) { throw 'Dependency check failed.' }
+& .\.venv\Scripts\python.exe -m megalodon --help
+if ($LASTEXITCODE -ne 0) { throw 'Core check failed.' }
+```
+
+This does not install a native Windows desktop application. Use the
+[Windows acceptance contract](docs/windows-core-acceptance.md) for the
+permitted synthetic evaluation scope; no native driver, service or firewall
+translation is included.
+
+## macOS core evaluation
+
+On an ordinary account in a private local checkout, after reading the
+[macOS acceptance contract](docs/macos-core-acceptance.md):
+
+```bash
+(
+  set -eu
+  umask 077
+  test ! -e .venv && test ! -L .venv
+  python3.12 -m venv .venv
+  .venv/bin/python -m pip install .
+  .venv/bin/python -m pip check
+  .venv/bin/python -m megalodon --help
+)
+```
+
+Apple Silicon and Intel are separate qualification targets. This installs
+only the Python core, not a notarized app bundle, launch agent or capture tool.
+Use the acceptance contract for the synthetic evaluation scope.
+
+## Installation troubleshooting
+
+Stop on any error. Check the chosen Python version and available disk space;
+do not run a failed installer as Administrator/root or modify the system
+Python to make it work. A prior private environment or installation should
+be reviewed before retrying. Linux desktop repair is
+`./scripts/install-local.sh repair`. For updates, use the
+[method matching the existing installation](docs/updating.md), rather than
+creating duplicate copies. Full removal instructions are [here](UNINSTALL.md).
+
+## Public installer acceptance
+
+Native distribution requires exact-source builds, target-OS installation,
+upgrade and removal receipts, appropriate signatures and integrity evidence,
+and the existing independent [release gates](docs/ubuntu-release-evidence.md).
+Until those are met, candidate artifacts are not public stable installers.

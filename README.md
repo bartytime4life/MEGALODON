@@ -35,6 +35,24 @@ The program is never launched or unpacked; results give no safety verdict.
   <a href="docs/documentation-map.md"><strong>Every document</strong></a>
 </p>
 
+## Get MEGALODON
+
+Choose your operating system before downloading. **Linux is the reference
+desktop platform; Windows and macOS are core evaluation targets, not supported
+native desktop releases.** No public native installer has been accepted.
+
+| Platform | Start here |
+| --- | --- |
+| Ubuntu / Linux | [Install or open the Linux desktop app](INSTALL.md#linux-reference-desktop) |
+| Windows | [Windows core evaluation (PowerShell)](INSTALL.md#windows-core-evaluation) |
+| macOS | [macOS core evaluation (Terminal)](INSTALL.md#macos-core-evaluation) |
+
+**[Installation guide](INSTALL.md)** · **[Release downloads](https://github.com/bartytime4life/MEGALODON/releases)** · **[Update MEGALODON](docs/updating.md)** · **[Uninstall MEGALODON](UNINSTALL.md)**
+
+Native installers, when accepted, belong on the Releases page. An empty page
+means there is no approved release artifact; use the reviewed-source path
+instead. A GitHub source ZIP is not a signed executable installer.
+
 ## Understand what happened
 
 ![Packet review workflow from Live network or Findings, with separate saved-capture inspection in Wireshark desktop.](assets/docs/packet-review-workflow.png)

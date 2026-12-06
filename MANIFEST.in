@@ -3,6 +3,8 @@ include .gitattributes
 include LICENSE
 recursive-include LICENSES *.txt
 include Start-MEGALODON.sh
+include INSTALL.md
+include UNINSTALL.md
 include .github/dependabot.yml
 include .github/scripts/sync-wiki.sh
 include constraints/ci.txt
