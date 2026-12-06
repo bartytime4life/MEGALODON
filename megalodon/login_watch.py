@@ -88,7 +88,7 @@ def _cursor_time(text):
     for layout in ('%Y-%m-%dT%H:%M:%S.%fZ', '%Y-%m-%dT%H:%M:%SZ'):
         try:
             return datetime.strptime(text, layout).replace(tzinfo=timezone.utc)
-        except ValueError:
+        except (TypeError, ValueError):
             continue
     raise LoginError(f'login cursor has an unreadable time: {text!r}')
 
@@ -234,6 +234,29 @@ def _read(path, schema, what, hint=''):
     return value
 
 
+def _baseline(path, hint=''):
+    """The login baseline, refused as such where a part the check or learn reads has the wrong type: one changed by
+    hand or by someone else stops them with this message, not a traceback."""
+    value = _read(path, SCHEMA, 'login baseline', hint)
+    if any(type(value.get(key)) is not dict for key in ('users', 'sudo', 'su')) or \
+            not all(_kept(entry) for entry in value['users'].values()) or \
+            not all(_strings(targets) for key in ('sudo', 'su') for targets in value[key].values()):
+        raise LoginError(f'login baseline {Path(path).expanduser()} has an unsupported format')
+    return value
+
+
+def _strings(value):
+    return type(value) is list and all(type(item) is str for item in value)
+
+
+def _kept(entry):
+    """Whether one account's profile has the parts the check reads, each of its type."""
+    return (type(entry) is dict and all(_strings(entry.get(key)) for key in ('networks', 'methods', 'keys'))
+            and type(entry.get('hours')) is list and len(entry['hours']) == 24
+            and all(type(count) is int for count in entry['hours'])
+            and type(entry.get('logins')) is int and type(entry.get('remote', False)) is bool)
+
+
 def _empty():
     return dict(schema=SCHEMA, users={}, sudo={}, su={})
 
@@ -264,7 +287,7 @@ def record(baseline, event):
 
 def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
     path = Path(manifest).expanduser()
-    baseline = _read(path, SCHEMA, 'login baseline') if path.exists() else _empty()
+    baseline = _baseline(path) if path.exists() else _empty()
     events = read_events(logs)
     for event in events:
         record(baseline, event)
@@ -357,11 +380,11 @@ def judge(baseline, event):
 
 def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False):
     """Findings for events after the cursor (all with every=True); the cursor then moves to the last event."""
-    baseline = _read(manifest, SCHEMA, 'login baseline', '; run megalodon logins learn')
+    baseline = _baseline(manifest, '; run megalodon logins learn')
     events = read_events(logs)
     since = None
     if cursor and not every and Path(cursor).expanduser().exists():
-        since = _cursor_time(_read(cursor, SCHEMA + '-cursor', 'login cursor')['last'])
+        since = _cursor_time(_read(cursor, SCHEMA + '-cursor', 'login cursor').get('last'))
     fresh = [e for e in events if since is None or e['when'] > since]
     findings = []
     for event in fresh:

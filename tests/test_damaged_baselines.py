@@ -20,6 +20,7 @@ from megalodon import exposed_secrets as es
 from megalodon import hardening_drift as hd
 from megalodon import listener_watch as lw
 from megalodon import log_integrity as li
+from megalodon import login_watch as lg
 from megalodon import package_sources as ps
 from megalodon import persistence_watch as pw
 from megalodon import tamper as tm
@@ -35,6 +36,8 @@ ENTRY = dict(category="cron", kind="file", lines=2, mode="0o644", sha256="d4df",
              keys=[dict(fingerprint="SHA256:abc")])
 SCRIPT = dict(kind="script", indicators=[], mode="0o644", mtime_ns=1, sha256="9399", size=14, uid=0)
 PROGRAM = dict(first_seen="2026-12-06T20:06:30Z", networks=["160.79.104.0/24"], ports=["tcp/443"])
+PROFILE = dict(networks=["10.0.0.0/24"], methods=["publickey"], keys=["SHA256:abc"], hours=[0] * 10 + [1] + [0] * 13,
+               logins=1, remote=True)
 HEARTBEAT = dict(schema=tm.HEARTBEAT_SCHEMA + "-config", url="https://collector.example/heartbeat",
                  urls=["https://collector.example/heartbeat"], key="ab" * 32, sensor="host")
 ACCOUNT = dict(uid=42, gid=65534, home="/nonexistent", shell="/usr/sbin/nologin")
@@ -106,6 +109,12 @@ CASES = {
                  dict(schema=bn.SCHEMA, files={"/usr/bin/ls": dict(sha256="9399", size=14)}, user=0),
                  [(("files", "/usr/bin/ls"), "x"), (("files", "/usr/bin/ls"), 7), (("files", "/usr/bin/ls"), {}),
                   (("files", "/usr/bin/ls", "sha256"), None)]),
+    "logins": (lg._baseline, lg.LoginError,
+               dict(schema=lg.SCHEMA, users={"root": PROFILE}, sudo={"alice": ["root"]}, su={}),
+               [(("users",), None), (("sudo",), 7), (("sudo", "alice"), "root"), (("users", "root"), "x"),
+                (("users", "root", "hours"), []), (("users", "root", "hours"), "x" * 24),
+                (("users", "root", "keys"), None), (("users", "root", "networks"), 7),
+                (("users", "root", "logins"), None), (("users", "root", "remote"), "yes")]),
     "heartbeat": (tm.heartbeat_settings, tm.TamperError, HEARTBEAT,
                   [(("key",), 7), (("key",), "zz"), (("key",), ""), (("url",), 7), (("url",), ""), (("sensor",), 7)]),
     "heartbeat sequence": (tm._sender_state, tm.TamperError, dict(schema=tm.HEARTBEAT_SCHEMA + "-sequence", sequence=4),
@@ -143,3 +152,13 @@ def test_a_heartbeat_config_without_a_key_is_refused_as_one(tmp_path):
     settings = {k: v for k, v in HEARTBEAT.items() if k != "key"}
     with pytest.raises(tm.TamperError, match="unsupported format"):
         tm.heartbeat_settings(write(tmp_path / "heartbeat.json", settings))
+
+
+@pytest.mark.parametrize("cursor", [{}, {"last": 7}, {"last": None}])
+def test_a_damaged_login_cursor_is_refused_as_one(cursor, tmp_path):
+    baseline = write(tmp_path / "logins.json", dict(schema=lg.SCHEMA, users={}, sudo={}, su={}))
+    path = write(tmp_path / "cursor.json", dict(schema=lg.SCHEMA + "-cursor", **cursor))
+    log = tmp_path / "auth.log"
+    log.write_text("")
+    with pytest.raises(lg.LoginError, match="unreadable time"):
+        lg.check(baseline, logs=[str(log)], cursor=path)
