@@ -112,7 +112,8 @@ elsewhere are left to you, since deployments add and change them.
   found, not a copy of the file. It also looks at every file every 15
   minutes, as `check` from a timer would, so a link's target outside the
   web roots, whose changes make no event, and folders past its limit of
-  65,536 are still covered. A shell's commands are also seen, if a
+  65,536 watched at once (a deleted folder's watch is freed for the next)
+  are still covered. A shell's commands are also seen, if a
   service runs them, by the [process ancestry watch](process-ancestry.md).
 * **Code in a database** (stored templates, plugin code kept in SQL) is not
   read.

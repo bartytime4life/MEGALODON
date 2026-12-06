@@ -144,6 +144,29 @@ def test_moved_out_of_the_web_root_counts_as_deleted(site, tmp_path):  # noqa: F
         watcher.close()
 
 
+@linux
+def test_folders_made_and_deleted_while_watching_do_not_use_up_the_folder_limit(site, tmp_path):  # noqa: F811
+    manifest = tmp_path / "webroot.json"
+    ww.baseline(manifest, web_roots=[str(site)])
+    found, warned = [], []
+    watcher = ww.Watcher(manifest, found.append, warn=warned.append)
+    try:
+        watcher.max_folders = watcher.watched + 2
+        cache = site / "html/wp-content/uploads/2026"
+        for i in range(4):                     # a cache plugin's folders: made, watched, deleted
+            (cache / f"page{i}").mkdir()
+            settle(watcher)
+            (cache / f"page{i}").rmdir()
+            settle(watcher)
+        (cache / "late").mkdir()
+        settle(watcher)
+        (cache / "late/cache.php").write_text(SHELL_CALL)
+        assert ("SCRIPT_IN_UPLOAD_FOLDER", "cache.php") in rules(settle(watcher)), "the new folder is watched"
+        assert warned == []
+    finally:
+        watcher.close()
+
+
 def test_dropped_events_lead_to_a_full_look_once(site, tmp_path):  # noqa: F811
     from megalodon.ransomware_watch import IN_Q_OVERFLOW
 
