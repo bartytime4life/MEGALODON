@@ -30,21 +30,27 @@ def _disclosure(title: str, body: str, *, element_id: str = "") -> str:
 
 
 def update_handoff(platform: str) -> str:
-    """One explicit platform-specific documentation handoff, never an updater."""
+    """Fixed platform-specific maintenance guides, never maintenance execution."""
     routes = {
-        "linux": ("Linux", "#linux-application-only"),
-        "win32": ("Windows core evaluation", "#windows-core-evaluation"),
-        "darwin": ("macOS core evaluation", "#macos-core-evaluation"),
+        "linux": ("Linux", "#choose-the-installation-you-are-updating", "#linux-desktop--standard-removal"),
+        "win32": ("Windows core evaluation", "#windows-core-evaluation", "#windows-core-evaluation"),
+        "darwin": ("macOS core evaluation", "#macos-core-evaluation", "#macos-core-evaluation"),
     }
-    label, anchor = routes.get(platform, ("Unknown platform", ""))
-    url = "https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md" + anchor
+    label, update_anchor, uninstall_anchor = routes.get(platform, ("Unknown platform", "", ""))
+    base = "https://github.com/bartytime4life/MEGALODON/blob/main/"
+    update_url = base + "docs/updating.md" + update_anchor
+    uninstall_url = base + "UNINSTALL.md" + uninstall_anchor
     return (
         '<section class="settings-update" aria-labelledby="settings-update-title">'
-        '<div><h3 id="settings-update-title">Software updates</h3>'
+        '<div><h3 id="settings-update-title">Software maintenance</h3>'
         f'<p>{label} · Review the instructions for this installation. '
+        'Uninstall starts with review, not deletion. '
         'Nothing is downloaded or run by the HUD.</p></div>'
-        f'<a id="update-megalodon" class="setup-primary" href="{url}" '
-        'target="_blank" rel="noopener noreferrer">Update MEGALODON ↗</a></section>'
+        '<nav class="settings-maintenance-actions" aria-label="MEGALODON maintenance guides">'
+        f'<a id="update-megalodon" class="setup-primary" href="{update_url}" '
+        'target="_blank" rel="noopener noreferrer">Update MEGALODON ↗</a>'
+        f'<a id="uninstall-megalodon" href="{uninstall_url}" '
+        'target="_blank" rel="noopener noreferrer">Uninstall MEGALODON ↗</a></nav></section>'
     )
 
 
@@ -167,8 +173,10 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .settings-update > div { min-width:0; flex:1 1 230px; }
 #workspace-setup .settings-update h3 { margin:0 0 6px; font-size:1rem; }
 #workspace-setup .settings-update p { margin:0; color:var(--settings-muted); font-size:.84rem; line-height:1.5; }
-#workspace-setup #update-megalodon { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; text-decoration:none; border-radius:4px; }
-#workspace-setup #update-megalodon:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
+#workspace-setup .settings-maintenance-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#workspace-setup .settings-maintenance-actions a { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; text-decoration:none; border-radius:4px; }
+#workspace-setup #uninstall-megalodon { border:1px solid var(--settings-line); color:inherit; }
+#workspace-setup .settings-maintenance-actions a:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
 
 #workspace-setup .settings-category { display:block; animation:settings-enter .15s ease-out; }
 #workspace-setup .settings-category-heading { margin:0 0 26px; }

@@ -78,6 +78,17 @@ If Python is missing or startup fails, use [software downloads](software-downloa
 and [startup troubleshooting](local-pc-setup.md#troubleshooting). The browser
 interface becomes available after the local server starts.
 
+### Update or uninstall MEGALODON itself
+
+Open **Setup → Overview → Software maintenance**. Choose
+**Update MEGALODON** to open the [update guide](updating.md), or
+**Uninstall MEGALODON** to open the [removal guide](../UNINSTALL.md).
+Both links open the instructions matching the server's operating system in a
+new tab. They start a documented review, not an automatic install or removal.
+Identify the intended installation and close active work before following the
+guide. Ordinary Linux desktop removal retains settings and saved evidence;
+separate installations and complete removal require their own review.
+
 ## 2. Check this computer
 
 Open **Setup → Overview → This computer**, then select **Check now**. Expand
