@@ -458,25 +458,31 @@ def check(manifest_path: str) -> dict[str, Any]:
 def rearm(manifest_path: str) -> dict[str, Any]:
     """After review, reset access times and record the files' current state."""
     manifest = load_manifest(manifest_path)
-    rearmed, missing = [], []
+    # Every canary is looked at before any is touched: arming changes a file's metadata change time, so arming
+    # some and then refusing would leave each of them reported as modified against the unchanged manifest.
+    # A file at a canary's path that is not the planted one (another inode) is not a canary: rearming it would
+    # take, say, ransomware's rewritten copy for the bait.
+    missing = []
     for entry in manifest["canaries"]:
-        path = entry["path"]
         try:
-            info = os.stat(path, follow_symlinks=False)
+            info = os.stat(entry["path"], follow_symlinks=False)
         except FileNotFoundError:
-            missing.append(path)
+            missing.append(entry["path"])
             continue
-        if not stat.S_ISREG(info.st_mode):
-            missing.append(path)
-            continue
-        info = _arm(path)
-        entry["identity"] = _identity(info)
-        entry["sha256"] = _hash_without_access(path)
-        rearmed.append(path)
+        if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (
+                entry["identity"]["device"], entry["identity"]["inode"]):
+            missing.append(entry["path"])
     if missing:
         raise ValidationError(
             "re-plant before rearming; missing or replaced canaries: " + ", ".join(missing)
         )
+    rearmed = []
+    for entry in manifest["canaries"]:
+        path = entry["path"]
+        info = _arm(path)
+        entry["identity"] = _identity(info)
+        entry["sha256"] = _hash_without_access(path)
+        rearmed.append(path)
     manifest["rearmed_at"] = _now()
     _write_manifest(manifest_path, manifest, replace=True)
     return {"schema": "megalodon-canary-rearm-v1", "rearmed": rearmed,

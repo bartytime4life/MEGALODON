@@ -200,6 +200,10 @@ read updates the access time, and `check` sees that.
 `plant` tests the target filesystem and reports `read_detection`. On
 `noatime` mounts reads cannot be detected, but removal and change still are.
 After you review a read, run `rearm` so the next read is detected again.
+`rearm` checks every canary before it touches any. If one is missing, or
+another file now sits at its path, it refuses and leaves all of them as they
+were, so the next `check` still reports only what really happened. Plant again
+instead.
 
 Backup, file indexing and antivirus tools also read files. Exclude the bait
 directory from them, or expect benign `CANARY_READ` trips. A trip shows that

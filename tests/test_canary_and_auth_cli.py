@@ -91,6 +91,23 @@ def test_rearm_clears_a_reviewed_read_and_refuses_missing_files(planted):
         canary.rearm(str(manifest))
 
 
+def test_a_refused_rearm_leaves_the_other_canaries_as_they_were(planted):
+    bait, manifest, _ = planted
+    (bait / "wallet-recovery.txt").unlink()
+    with pytest.raises(ValidationError, match="re-plant"):
+        canary.rearm(str(manifest))
+    assert kinds(canary.check(str(manifest))) == [("wallet-recovery.txt", "CANARY_REMOVED")]
+
+
+def test_rearm_refuses_a_file_that_replaced_a_canary(planted):
+    bait, manifest, _ = planted
+    (bait / "copy.tmp").write_text("ransomware's copy")
+    (bait / "copy.tmp").rename(bait / "cloud-credentials.bak")       # written beside it, then renamed over it
+    with pytest.raises(ValidationError, match=r"replaced canaries: .*cloud-credentials\.bak"):
+        canary.rearm(str(manifest))
+    assert kinds(canary.check(str(manifest))) == [("cloud-credentials.bak", "CANARY_REMOVED")]
+
+
 def test_plant_refuses_unsafe_or_ambiguous_requests(tmp_path):
     bait = tmp_path / "bait"
     bait.mkdir()
