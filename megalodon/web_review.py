@@ -33,6 +33,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import ipaddress
 import os
+import posixpath
 import re
 import stat
 import sys
@@ -113,8 +114,15 @@ def _raw_path(target: str) -> str:
 
 
 def _page(target: str) -> str:
-    """The path a request asked for: of an absolute URI too, without its query, percent-decoded, in lower case."""
-    return unquote(_raw_path(target)).casefold()
+    """The page a request asked for, as the server reads it: of an absolute URI too, without its query,
+    percent-decoded, with repeated slashes as one and `.` and `..` resolved, in lower case.
+
+    nginx and Apache serve `//page`, `/./page` and `/x/../page` as `/page` (and log them as asked): a URL joined
+    from a base ending in `/` and a path starting with one asks for a lure's page too."""
+    path = unquote(_raw_path(target))
+    if path.startswith("/"):
+        path = posixpath.normpath(re.sub("/{2,}", "/", path))
+    return path.casefold()
 
 
 class WebReviewer:
