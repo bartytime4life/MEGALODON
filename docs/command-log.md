@@ -31,7 +31,9 @@ sudo megalodon commands show --since 2026-11-19T12:00 --uid 1000
   service once `init` has been run.
 * **`verify`** checks every line against the key. Run it where the key is: off
   the machine, on a copy of the log. It exits 1 on findings.
-* **`show`** lists what was recorded, filtered by time, account (`--uid`
+* **`show`** lists what was recorded, filtered by time (`--since`, a date or
+  time in UTC unless it names a zone, such as `2026-11-19T14:00+02:00`; a word
+  such as `yesterday` is refused), account (`--uid`
   matches the account a program ran as or the one it logged in as) and text.
   `show` reads; it does not check. Use `verify` for that.
 * **`status`** prints the last line written and the key's fingerprint.

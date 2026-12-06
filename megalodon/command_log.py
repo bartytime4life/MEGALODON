@@ -609,8 +609,21 @@ def verify(key_hex, *, log=DEFAULT_LOG, expect_sequence=None, from_sequence=1):
                      'machine (--expect-sequence).')
 
 
+def _since(text):
+    """A time to list from, as the log writes times (UTC). One without a zone is taken as UTC."""
+    try:
+        moment = datetime.fromisoformat(text.strip())
+    except ValueError:
+        raise CommandLogError(f'--since {text!r} is not a time: give one such as 2026-11-19T12:00 (UTC), '
+                              '2026-11-19, or 2026-11-19T14:00+02:00') from None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return _iso(moment.astimezone(timezone.utc))
+
+
 def show(*, log=DEFAULT_LOG, since=None, uid=None, contains=None, limit=500):
     """Recorded programs, newest last, filtered by time, account and text. Not a check: use verify for that."""
+    since = _since(since) if since else None
     rows = []
     for entry in entries(log):
         if entry.get('kind') != 'exec' or entry.get('gone'):

@@ -560,7 +560,7 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--from-sequence", type=int, default=1,
                          help="start here: rotated files before this line were moved off the machine on purpose")
     command = commands_sub.add_parser("show", help="list recorded programs (does not verify: use verify)")
-    command.add_argument("--since", help="only from this time on, such as 2026-11-19T12:00")
+    command.add_argument("--since", help="only from this time on, such as 2026-11-19T12:00 (UTC unless it names a zone)")
     command.add_argument("--uid", type=int, help="only this account, as it ran or as it logged in")
     command.add_argument("--contains", help="only commands containing this text")
     command.add_argument("--limit", type=_bounded_cli_integer("limit", 1, 10_000_000), default=500, help="the newest N (default 500)")
