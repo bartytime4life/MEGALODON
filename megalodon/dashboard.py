@@ -1393,7 +1393,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.findings_read_lock.release()
 
     def _findings_action(self) -> None:
-        from .findings_review import validate_action, FindingsBusy
+        from .findings_review import validate_action, FindingsBusy, FindingsReviewBlocked
         provider = self.findings_review
         tokens = self.headers.get_all('X-Megalodon-Findings-Token', [])
         if (provider is None or not _tool_management_user() or len(tokens) != 1
@@ -1424,6 +1424,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             value = provider.action(body)
         except FindingsBusy:
             self._send_json({'error': 'A selected-finding review is already running'}, status=409)
+            return
+        except FindingsReviewBlocked as exc:
+            self._send_json({'error': str(exc), 'error_code': exc.code}, status=503)
             return
         except (ValueError, OSError, sqlite3.Error, KeyError, TypeError):
             self._send_json({'error': 'Selected context or impact preview changed. Refresh before acting.'}, status=422)

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from megalodon.dashboard import DashboardHandler
-from megalodon.findings_review import FindingsBusy, REVIEW_FILTERS
+from megalodon.findings_review import FindingsBusy, FindingsReviewBlocked, REVIEW_FILTERS
 
 
 @pytest.fixture
@@ -103,6 +103,16 @@ def test_review_filter_is_a_single_bounded_read_parameter(api):
     assert api.calls == []
     assert api.request('GET', '/api/findings?review=unexpected')[0] == 422
     assert all(call[0] == 'read' for call in api.calls)
+
+
+def test_blocked_selected_review_surfaces_fixed_release_reason(api):
+    api.provider.action = lambda body: (_ for _ in ()).throw(
+        FindingsReviewBlocked('OWNER_MODEL_BINDING_NOT_RECORDED'))
+    status, result = api.request('POST', body=dict(action='analyze', finding_id='pattern:'+'a'*32,
+                                                    context_sha256='b'*64))
+    assert status == 503
+    assert result['error_code'] == 'OWNER_MODEL_BINDING_NOT_RECORDED'
+    assert 'UNBOUND' in result['error']
 
 
 def test_concurrent_read_and_busy_review_have_explicit_states(api):

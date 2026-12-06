@@ -19,7 +19,7 @@ import sqlite3
 from threading import Event, RLock, Thread
 import time
 
-from . import ai_provider
+from . import ai_provider, local_model_runtime
 from .connection_program import cadence_detail
 from .dashboard_traffic import PROTOCOLS
 from .evidence_storage import epoch, utc
@@ -50,6 +50,28 @@ HEX = re.compile(r'[a-f0-9]{64}')
 
 class FindingsBusy(ValueError):
     pass
+
+
+_REVIEW_BLOCK_MESSAGES = {
+    'DISABLED': 'Local AI is disabled in saved settings. Saving settings does not authorize a model binding.',
+    'OWNER_MODEL_BINDING_NOT_RECORDED': ai_provider.RELEASE_HOLD_MESSAGE,
+    'REVIEW_UNAVAILABLE': 'Local AI review admission is unavailable. No review was queued.',
+}
+
+
+def selected_review_block(settings):
+    """Pure precheck; None is not proof of runtime readiness."""
+    if settings.enabled is not True:
+        return 'DISABLED'
+    failure = local_model_runtime.binding_failure()
+    return failure if failure in _REVIEW_BLOCK_MESSAGES else 'REVIEW_UNAVAILABLE' if failure is not None else None
+
+
+class FindingsReviewBlocked(ValueError):
+    def __init__(self, code):
+        self.code = code if code in _REVIEW_BLOCK_MESSAGES else 'REVIEW_UNAVAILABLE'
+        super().__init__(_REVIEW_BLOCK_MESSAGES[self.code])
+
 
 
 def digest(value):
@@ -809,7 +831,9 @@ class FindingsReview(RetainedEvidenceReader):
             job = dict(self.job)
         settings = self.configuration.settings.ai
         return dict(schema=SCHEMA, generated_at=utc(now), state=state, token=self.token, scope=scope,
-            model=dict(name=settings.model, digest=settings.model_digest, settings_sha256=self._settings_identity()),
+            model=dict(name=settings.model, digest=settings.model_digest, settings_sha256=self._settings_identity(),
+                       review_block=selected_review_block(settings),
+                       release_hold=ai_provider.release_hold_message() is not None),
             items=[deepcopy(r['finding']) for r in records[offset:offset+limit]],
             page=dict(limit=limit, returned=len(records[offset:offset+limit]), next_cursor=next_cursor,
                       candidate_count=candidate_count, truncated=bool(truncated or next_cursor)), gaps=gaps,
@@ -869,11 +893,19 @@ class FindingsReview(RetainedEvidenceReader):
                 if self.job['state'] == 'running':
                     ai_provider.cancel_current(owner=self.job['id'])
         elif action == 'analyze':
+            # Refuse the current release hold before resolving evidence,
+            # saving a running receipt or constructing a worker.
+            block = selected_review_block(self.configuration.settings.ai)
+            if block is not None:
+                raise FindingsReviewBlocked(block)
             record = self._binding(body)
             with self.lock:
                 if self.job['state'] == 'running':
                     raise FindingsBusy('A selected-finding review is already running')
                 settings = self.configuration.settings.ai
+                block = selected_review_block(settings)
+                if block is not None:
+                    raise FindingsReviewBlocked(block)
                 rule = record['facts'].get('rule')
                 rule = rule if rule in CONTEXT else 'OBSERVED_ACTIVITY'
                 opening = dict(state='running', explanation=None, alternative=None, missing=None, citations=[], references=[],

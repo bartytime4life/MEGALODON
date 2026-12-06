@@ -129,8 +129,14 @@ to fill a gap in yesterday's alert.
 
 ## Ask for another perspective
 
-The current evaluation release keeps local-model execution `UNBOUND`. Saved
-model choices, model-list reachability and staged-file checks remain separate
+The current evaluation release keeps local-model execution `UNBOUND`.
+The Findings panel now explicitly reports the release hold, disables **Ask local AI**,
+and links to the separate Setup diagnostic. A direct selected-review request
+is refused before resolving the finding, saving a running receipt or starting
+a worker. Existing recorded facts and operator assessments remain available.
+A returned model choice or a previously saved review is not runtime acceptance.
+
+Saved model choices, model-list reachability and staged-file checks remain separate
 from permission to generate an explanation. Recorded Findings facts and coverage
 remain useful without AI; the workflow below requires an admitted runtime.
 
