@@ -829,6 +829,20 @@ def _root_schedule(system):
     return dict(jobs=sorted(name for name, _ in units), command=clean(f'sudo {_unit_program(units)} report', 400))
 
 
+def _account_scope(system, root_schedule):
+    """Describe report scope without treating unit markers as protection or reading other accounts' results."""
+    reported = 'root' if system else 'user'
+    # root_schedule is a legacy presentation decision. It is absent when both kinds
+    # of units exist, so independently retain bounded system-unit metadata in that case.
+    count = len(root_schedule['jobs']) if root_schedule else len(_marked_units(True))
+    return dict(schema='megalodon-account-scope-v1', reported_account=reported,
+                user_view='included' if reported == 'user' else 'not_in_report',
+                root_view='included' if reported == 'root' else 'not_in_report',
+                system_unit_markers=dict(status='observed' if count else 'unknown',
+                                         count=count or None),
+                system_protection='unverified')
+
+
 def _unit_program(units):
     """The program root's units run, as typed: the words of the first `ExecStart` up to `megalodon`, as in
     `/usr/bin/env PYTHONPATH=/opt/megalodon /usr/bin/python3 -s -P -m megalodon`; plain `megalodon` if none."""
@@ -981,6 +995,7 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     program = _typed_program(system)
     built = dict(schema=SCHEMA, generated_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'),
                 host=clean(os.uname().nodename, 80), account='root' if system else 'user', root_schedule=root,
+                account_scope=_account_scope(system, root),
                 verdict=verdict, headline=headline, counts=counts, next_steps=steps[:MAX_STEPS],
                 more_steps=max(0, len(steps) - MAX_STEPS),
                 checks=checks, incidents=incidents, incident_gap=incident_gap, setup=setup,
