@@ -1012,6 +1012,14 @@ integration boundary.
 
 ## Installation and first run
 
+**Downloaded source on Windows or macOS?** The reviewed checkout now has
+guided, ordinary-user **core evaluation** entry files:
+`Start-MEGALODON-Evaluation.cmd` (Windows x64) and
+`Start-MEGALODON-Evaluation.command` (macOS Intel/Apple Silicon).
+These do not install a native desktop application. Read
+[the source evaluation setup guide](docs/source-evaluation-setup.md) first.
+
+
 For a **new checkout**, use the pinned, failure-checked
 [Linux recipe](docs/platform-baseline.md#4-l1-linux-installation-and-validation)
 or [Windows evaluation recipe](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation).
