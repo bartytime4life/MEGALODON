@@ -179,3 +179,10 @@ def test_silence_rules_and_refusals(tmp_path, monkeypatch, capsys):
     assert exit_.value.code == 1
     assert json.loads(capsys.readouterr().out)["summary"]["silent"] == 1
     assert fleet.remove("web-1", data=data)["removed"] and fleet.status(data=data)["machines"] == []
+
+
+def test_a_machine_name_that_is_refused_says_why(tmp_path):
+    for name in ("x" * 254, ".hidden", "-x", "a b", ""):
+        with pytest.raises(fleet.FleetError, match=r"starts with a letter or digit.*up to 253 characters"):
+            fleet.enroll(name, "0" * 64, data=tmp_path / "fleet")
+    assert fleet.enroll("x" * 253, "0" * 64, data=tmp_path / "fleet")["alert_token"]

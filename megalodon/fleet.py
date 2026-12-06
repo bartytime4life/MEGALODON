@@ -120,7 +120,8 @@ def _save(data, registry):
 def enroll(name, heartbeat_key, *, sensor=None, data=DEFAULT_DATA, replace=False):
     """Record a machine with the key its `heartbeat init` printed; returns a new token for its alerts."""
     if not _NAME.fullmatch(name or ''):
-        raise FleetError('a machine name is letters, digits, dots, hyphens and underscores')
+        raise FleetError('a machine name starts with a letter or digit, then letters, digits, dots, hyphens and '
+                         'underscores, up to 253 characters')
     if not re.fullmatch(r'[0-9a-f]{64}', heartbeat_key or ''):
         raise FleetError('the heartbeat key is the 64 hexadecimal characters `megalodon heartbeat init` printed')
     registry = machines(data)
