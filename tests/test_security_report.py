@@ -1015,8 +1015,24 @@ def test_an_account_whose_checks_root_runs_is_sent_to_root_s_report(home, tmp_pa
     assert guided_review.review(report, ask=lambda _: "q", say=said.append) == []
     assert said[-1].endswith(f"sudo {launcher} review")
     (user_units / "megalodon-egress.service").write_text(schedule.MARKER)
-    assert build()["root_schedule"] is None, "an account with checks of its own reads its own report"
-    assert sr.build(now=NOW, system=True)["root_schedule"] is None
+    mixed = build()
+    assert mixed["root_schedule"] is None, "an account with checks of its own reads its own report"
+    assert mixed["account_scope"] == dict(schema="megalodon-account-scope-v1", reported_account="user",
+                                         user_view="included", root_view="not_in_report",
+                                         system_unit_markers=dict(status="observed", count=2),
+                                         system_protection="unverified")
+    root_report = sr.build(now=NOW, system=True)
+    assert root_report["root_schedule"] is None
+    assert root_report["account_scope"]["root_view"] == "included"
+    assert root_report["account_scope"]["user_view"] == "not_in_report"
+
+
+def test_account_scope_never_treats_missing_unit_markers_as_absent_protection(monkeypatch):
+    monkeypatch.setattr(sr, "_marked_units", lambda system: [])
+    scope = sr._account_scope(False, None)
+    assert scope["system_unit_markers"] == dict(status="unknown", count=None)
+    assert scope["root_view"] == "not_in_report"
+    assert scope["system_protection"] == "unverified"
 
 
 def test_root_s_report_types_its_commands_as_root_s_units_run_it(home, tmp_path, monkeypatch):
