@@ -285,3 +285,9 @@ def test_the_scheduled_watch_answers_at_once():
     assert "ExecStart=megalodon ransomware watch --respond" in text and "Restart=on-failure" in text
     enforce = next(j for j in schedule.JOBS if j.name == "enforce")
     assert job.writable == enforce.writable, "it may carry out what the enforce job would"
+
+
+def test_a_folder_to_watch_that_is_not_there_is_said_plainly(tmp_path):
+    with pytest.raises(rw.WatchError) as error:
+        rw.Watcher([tmp_path / "srv"], rw.RansomwareDetector(), None)
+    assert str(error.value) == f"{tmp_path / 'srv'} is not a folder", "not prefixed with [Errno 20]"

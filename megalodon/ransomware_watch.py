@@ -423,7 +423,7 @@ class Watcher:
         self.roots = [os.path.realpath(r) for r in roots]
         for root in self.roots:
             if not os.path.isdir(root):
-                raise WatchError(errno.ENOTDIR, f'{root} is not a folder')
+                raise WatchError(f'{root} is not a folder')
         self.detector, self.emit = detector, emit
         self.max_dirs, self.suspects_fn = max_dirs, suspects_fn
         self.clock = clock
