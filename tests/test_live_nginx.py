@@ -174,12 +174,15 @@ def _decide(tmp_path, manifest, log):
     for name in ("process_review", "rootkit_check"):
         text = text.replace(f"{name} = true", f"{name} = false")
     keep = {"canary_manifest": str(manifest), "web_log": str(log), "auth_log": ""}
-    lines = []
+    lines, inside = [], False
     for raw_line in text.splitlines():
+        if raw_line.startswith("["):
+            # Only the sources: [response.source_minutes] names some of them too, with minutes for values.
+            inside = raw_line.strip() == "[response.sources]"
         name = raw_line.split("=")[0].strip()
-        if name in keep:
+        if inside and name in keep:
             line = f"{name} = {json.dumps(keep[name])}"
-        elif name.endswith(("_manifest", "_file", "_db")):
+        elif inside and name.endswith(("_manifest", "_file", "_db")):
             line = f'{name} = ""'
         else:
             line = raw_line

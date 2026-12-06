@@ -69,7 +69,11 @@ def test_the_access_log_formats_are_read():
 
 @pytest.mark.parametrize("target", [PAGE, PAGE + "?check=placeholder", PAGE + "/", PAGE.upper(),
                                     "https://placeholder.example" + PAGE + "?check=placeholder",
-                                    PAGE.replace("ops", "%6Fps"), PAGE + "/more"])
+                                    PAGE.replace("ops", "%6Fps"), PAGE + "/more",
+                                    # Served as the page by nginx and Apache, which merge slashes and resolve dots:
+                                    # a base URL ending in / joined to the page gives the first.
+                                    "/" + PAGE, "///" + PAGE[1:], "/." + PAGE, "/placeholder/.." + PAGE,
+                                    "/%2e" + PAGE, "https://placeholder.example/" + PAGE])
 def test_a_request_for_a_lures_page_is_reported_however_it_is_written(target):
     reviewer = web_review.WebReviewer([PAGE])
     reviewer._request(NOW, ATTACKER, "GET", target)
@@ -79,7 +83,7 @@ def test_a_request_for_a_lures_page_is_reported_however_it_is_written(target):
 
 
 @pytest.mark.parametrize("target", ["/", "/placeholder", PAGE + "x", "/ops-k3x9qe7m2", "/placeholder" + PAGE,
-                                    "/placeholder?next=" + PAGE])
+                                    "/placeholder?next=" + PAGE, PAGE + "/../placeholder", "/placeholder//" + PAGE])
 def test_no_other_request_is_reported(target):
     reviewer = web_review.WebReviewer([PAGE])
     reviewer._request(NOW, ATTACKER, "GET", target)
