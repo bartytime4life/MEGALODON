@@ -109,7 +109,15 @@ also reads, passively, the two places the machine says which name it means:
 * **DNS answers** (UDP from port 53, on every interface, including the local
   resolver's on loopback). Each address is mapped to the name that was looked
   up, for as long as the answer's time to live: at least a minute, at most a
-  day.
+  day. An answer counts only if this machine was seen asking for it: a query
+  for that name, to that server, from that port, with that transaction ID,
+  in the last 30 seconds. Each query takes one answer. Only queries this
+  machine sends are kept: queries sent to it are someone else's. Anyone can send a
+  packet from port 53. Without this check, an unasked answer could give an
+  address a false name, or push out the name it was really looked up as
+  (an address keeps at most four names). The listener counts answers
+  nobody asked for. A program on this machine can still ask a server it
+  runs itself, and that server's answers count.
 * **The server name in each TLS ClientHello** a program sends. This is kept
   for that one connection (the address, the port and this machine's port) for
   an hour, and shown first. Another program reaching the same address and port

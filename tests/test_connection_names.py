@@ -21,13 +21,24 @@ def label(name):
     return b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0"
 
 
-def dns_answer(name, records, *, flags=0x8180):
+def dns_answer(name, records, *, flags=0x8180, ident=7):
     """A response for `name` whose answers are (type, ttl, value) records, compressed the usual way."""
     answers = b""
     for kind, ttl, value in records:
         answers += struct.pack("!HHHIH", 0xC00C, kind, 1, ttl, len(value)) + value
-    return (struct.pack("!HHHHHH", 7, flags, 1, len(records), 0, 0) + label(name) + struct.pack("!HH", 1, 1)
+    return (struct.pack("!HHHHHH", ident, flags, 1, len(records), 0, 0) + label(name) + struct.pack("!HH", 1, 1)
             + answers)
+
+
+def dns_query(name, *, ident=7):
+    return struct.pack("!HHHHHH", ident, 0x0100, 1, 0, 0, 0) + label(name) + struct.pack("!HH", 1, 1)
+
+
+def told(names, records, *, server="192.0.2.53", port=40000, ident=7):
+    """Learn an answer the way the listener does: the question first, then its answer."""
+    question = (server, port, ident, records[0][1])
+    names.learn(("query", question))
+    return names.learn(("dns", records, question))
 
 
 def client_hello(name):
@@ -39,10 +50,15 @@ def client_hello(name):
     return b"\x16\x03\x01" + struct.pack("!H", len(handshake)) + handshake
 
 
-def ipv4_udp(source_port, payload):
-    udp = struct.pack("!HHHH", source_port, 40000, 8 + len(payload), 0) + payload
-    return struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, b"\x08\x08\x08\x08",
-                       b"\xc0\xa8\x01\x05") + udp
+def ipv4_udp(source_port, payload, *, port=40000, source="8.8.8.8", destination="192.168.1.5"):
+    udp = struct.pack("!HHHH", source_port, port, 8 + len(payload), 0) + payload
+    return struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, socket.inet_aton(source),
+                       socket.inet_aton(destination)) + udp
+
+
+def ipv4_query(name, *, ident=7, server="8.8.8.8", port=40000):
+    """The query this machine (192.168.1.5) sends from `port` to `server`."""
+    return ipv4_udp(port, dns_query(name, ident=ident), port=53, source="192.168.1.5", destination=server)
 
 
 def ipv6_tcp(destination, port, payload):
@@ -69,7 +85,9 @@ def test_client_hello_server_names():
     assert cn.parse_client_hello(client_hello("api.example.net")[:50]) is None
     assert cn.parse_client_hello(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n" + b"\0" * 40) is None
     assert cn.parse_packet(ipv4_udp(53, dns_answer("a.example", [(1, 120, b"\x5d\xb8\xd8\x22")]))) == \
-        ("dns", [("93.184.216.34", "a.example", 120)])
+        ("dns", [("93.184.216.34", "a.example", 120)], ("8.8.8.8", 40000, 7, "a.example"))
+    assert cn.parse_packet(ipv4_query("A.Example", ident=9)) == ("query", ("8.8.8.8", 40000, 9, "a.example"))
+    assert cn.parse_packet(ipv4_udp(53, dns_query("a.example"))) is None, "a question from port 53 is no answer"
     assert cn.parse_packet(ipv4_udp(5353, dns_answer("a.example", [(1, 120, b"\x5d\xb8\xd8\x22")]))) is None
     assert cn.parse_packet(ipv6_tcp("2001:db8::99", 443, client_hello("b.example"))) == \
         ("sni", "2001:db8::99", 443, 50000, "b.example")
@@ -89,14 +107,14 @@ def test_a_server_name_with_its_root_dot_is_the_same_name_and_still_on_the_watch
 def test_the_cache_prefers_the_name_asked_for_and_forgets_on_time():
     now = [100.0]
     names = cn.Names(clock=lambda: now[0])
-    names.learn(("dns", [("93.184.216.34", "updates.example.org", 60)]))
+    told(names, [("93.184.216.34", "updates.example.org", 60)])
     names.learn(("sni", "93.184.216.34", 443, 51000, "api.example.net"))
     assert names.lookup("93.184.216.34", 443, 51000) == ["api.example.net", "updates.example.org"]
     assert names.lookup("93.184.216.34", 8443) == ["updates.example.org"]
     now[0] += 61
     assert names.lookup("93.184.216.34", 8443) == [], "the answer's lifetime is over"
     for number in range(cn.MAX_NAMES + 3):
-        names.learn(("dns", [("93.184.216.35", f"n{number}.example", 300)]))
+        told(names, [("93.184.216.35", f"n{number}.example", 300)])
     assert len(names.lookup("93.184.216.35")) == cn.MAX_NAMES
 
 
@@ -105,10 +123,60 @@ def test_a_cut_short_record_is_ignored_and_never_stops_the_listener():
     assert cn.parse_dns(whole[:-1]) == [], "the A record's last byte is missing"
     names = cn.Names()
     listener = cn.Listener(names)
+    listener.handle(ipv4_query("a.example"))
     listener.handle(ipv4_udp(53, whole[:-1]))
     listener.handle(b"\x45" + b"\xff" * 30)                     # a header that claims more than it has
+    listener.handle(ipv4_query("a.example"))
     listener.handle(ipv4_udp(53, whole))
     assert names.lookup("93.184.216.34") == ["a.example"], "it kept going after the bad packets"
+
+
+def test_only_an_answer_to_a_question_this_machine_asked_names_an_address(monkeypatch):
+    """Anyone can send a packet from port 53. An answer nobody asked for, from a server that was not asked, to a
+    port that did not ask, under another transaction ID or name, a second answer or a late one, must neither name an
+    address nor push out the name it was looked up as."""
+    now = [100.0]
+    names = cn.Names(clock=lambda: now[0])
+    listener = cn.Listener(names)
+    c2 = socket.inet_aton("93.184.216.40")
+
+    def answer(name, *, ident=7, server="8.8.8.8", port=40000):
+        return ipv4_udp(53, dns_answer(name, [(1, 300, c2)], ident=ident), port=port, source=server)
+
+    listener.handle(ipv4_query("c2.bad-actor.example"))
+    for number in range(cn.MAX_NAMES):
+        listener.handle(answer(f"cover{number}.example"))                           # the name was not asked for
+        listener.handle(answer("c2.bad-actor.example", server="203.0.113.53"))     # nor was that server
+        listener.handle(answer("c2.bad-actor.example", ident=8))                   # nor under that ID
+        listener.handle(answer("c2.bad-actor.example", port=40001))                # nor from that port
+    assert names.lookup("93.184.216.40") == []
+    listener.handle(answer("c2.bad-actor.example"))
+    assert names.lookup("93.184.216.40") == ["c2.bad-actor.example"]
+    listener.handle(answer("c2.bad-actor.example"))                                # answered once already
+    listener.handle(ipv4_query("late.example", ident=11))
+    now[0] += cn.QUERY_SECONDS + 1
+    listener.handle(answer("late.example", ident=11))
+    assert names.lookup("93.184.216.40") == ["c2.bad-actor.example"], "nothing pushed out the name it was asked as"
+    assert listener.stats["unasked"] == 4 * cn.MAX_NAMES + 2 and listener.stats["dns"] == 1
+    assert listener.stats["query"] == 2
+
+    monkeypatch.setattr(cn, "MAX_QUERIES", 2)
+    for ident in (21, 22, 23):
+        listener.handle(ipv4_query("busy.example", ident=ident))
+    assert len(names.queries) == 2
+    listener.handle(answer("busy.example", ident=21))
+    assert names.lookup("93.184.216.40") == ["c2.bad-actor.example"], "the oldest question was let go"
+    listener.handle(answer("busy.example", ident=23))
+    assert names.lookup("93.184.216.40") == ["busy.example", "c2.bad-actor.example"]
+
+    # Queries sent to this machine are someone else's questions: a flood of them pushes out none of its own.
+    listener.handle(ipv4_query("mine.example", ident=31))
+    for ident in range(100, 140):
+        listener.handle(ipv4_udp(40000 + ident, dns_query(f"flood{ident}.example", ident=ident), port=53,
+                                 source="203.0.113.9", destination="192.168.1.5"), sent=False)
+    assert listener.stats["queries_received"] == 40
+    listener.handle(answer("mine.example", ident=31))
+    assert "mine.example" in names.lookup("93.184.216.40"), "its own question was still waiting"
 
 
 def test_a_server_name_belongs_to_one_connection():
@@ -124,11 +192,11 @@ def test_the_egress_watch_names_destinations_and_reports_watchlisted_and_generat
     manifest = tmp_path / "egress.json"
     ew.learn(manifest, root=str(host))
     names = cn.Names()
-    names.learn(("dns", [("151.101.1.69", "deb.example.org", 300)]))                  # the known package manager
+    told(names, [("151.101.1.69", "deb.example.org", 300)])                  # the known package manager
     add_connection(host, 822, ("93.184.215.71", 443), 221, "/usr/bin/python3", b"python3\0job.py\0")
     names.learn(("sni", "93.184.215.71", 443, 51822, "c2.bad-actor.example"))     # add_connection's local port
     add_connection(host, 823, ("93.184.215.72", 443), 222, "/usr/bin/curl", b"curl\0")
-    names.learn(("dns", [("93.184.215.72", "q8x7k2v9n4m3b6z1w5p0.example", 300)]))
+    told(names, [("93.184.215.72", "q8x7k2v9n4m3b6z1w5p0.example", 300)])
     watchlist = Watchlist(parse_lines(["bad-actor.example  # reported by the CERT"]))
     found = []
     watcher = ew.Watcher(manifest, found.append, root=str(host), names=names, watchlist=watchlist)
@@ -182,7 +250,7 @@ def test_live_capture_reads_only_dns_answers_and_client_hellos():
     # The capture sees every packet its filter passes on the machine, other programs' too, so keep what it passed
     # and judge only the packets of this test's own sockets. (Run's loop looks `handle` up on each packet.)
     passed, handle = [], listener.handle
-    listener.handle = lambda packet: (passed.append(bytes(packet)), handle(packet))
+    listener.handle = lambda packet, **how: (passed.append(bytes(packet)), handle(packet, **how))
     try:
         time.sleep(0.2)
         server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -192,8 +260,10 @@ def test_live_capture_reads_only_dns_answers_and_client_hellos():
             pytest.skip("port 53 is in use")
         client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         client.bind(("127.0.0.1", 0))
-        server.sendto(dns_answer("updates.example.org", [(1, 300, socket.inet_aton("93.184.216.34"))]),
-                      client.getsockname())
+        client.sendto(dns_query("updates.example.org"), server.getsockname())
+        _, asker = server.recvfrom(512)
+        server.sendto(dns_answer("updates.example.org", [(1, 300, socket.inet_aton("93.184.216.34"))]), asker)
+        server.sendto(dns_answer("spoofed.example", [(1, 300, socket.inet_aton("93.184.216.35"))]), asker)
         socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x" * 64, client.getsockname())   # not from 53
         listening = socket.socket()
         listening.bind(("127.0.0.1", 0))
@@ -207,14 +277,16 @@ def test_live_capture_reads_only_dns_answers_and_client_hellos():
         while time.monotonic() < deadline and not (names.lookup("93.184.216.34") and names.lookup(*mine)):
             time.sleep(0.05)
         assert names.lookup("93.184.216.34") == ["updates.example.org"]
+        assert names.lookup("93.184.216.35") == [], "an answer to no question asked"
         assert names.lookup(*mine) == ["api.example.net"]
         assert names.lookup("127.0.0.1", listening.getsockname()[1], plain.getsockname()[1]) == [], "not its name"
-        # Of this test's packets (the answer and the stray datagram to `client`; the handshakes, request and
-        # ClientHello on `listening`'s connections), the kernel filter passed only the answer and the ClientHello.
+        # Of this test's packets (the query from `client`, the answers and the stray datagram to it; the
+        # handshakes, request and ClientHello on `listening`'s connections), the kernel filter passed only the
+        # query, the answers and the ClientHello.
         udp_port, tcp_port = client.getsockname()[1], listening.getsockname()[1]
         ours = [p for p in list(passed) if (flow := _loopback_ports(p))
-                and ((flow[0] == 17 and flow[2] == udp_port) or (flow[0] == 6 and tcp_port in flow[1:]))]
+                and ((flow[0] == 17 and udp_port in flow[1:]) or (flow[0] == 6 and tcp_port in flow[1:]))]
         kinds = [(cn.parse_packet(p) or ("neither DNS nor a ClientHello",))[0] for p in ours]
-        assert sorted(set(kinds)) == ["dns", "sni"], kinds
+        assert sorted(set(kinds)) == ["dns", "query", "sni"], kinds
     finally:
         listener.stop.set()
