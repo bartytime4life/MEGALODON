@@ -202,6 +202,18 @@ Read a command before you run it all the same.
   It does not list your account's older results, which `--format json` still
   has, or ask you to set up a second schedule; `megalodon review` points you
   to root's review.
+  The JSON report includes an additive `account_scope` object (schema
+  `megalodon-account-scope-v1`). Its `reported_account` identifies the
+  account represented by the report, and `user_view` and `root_view` say
+  whether that account's rows are included in the JSON. Included does not
+  establish current or complete coverage. `system_unit_markers` reports a
+  count only when marked system unit files are observed; a missing count
+  means unknown, not that no system schedule exists. Unit markers do not
+  establish whether jobs are running, which account they execute as, or
+  whether their checks succeeded. `system_protection` remains
+  `unverified`. This metadata does not change the legacy verdict or
+  recommendations, consult another account's private results, or enable
+  any action.
 * **Most live watches report through incidents.** The credential, ancestry,
   egress, device and container watches' findings are in the incidents,
   decided by the response engine, not listed per check.
