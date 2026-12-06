@@ -1138,6 +1138,15 @@ def test_a_job_waiting_for_its_baseline_or_setup_is_one_step(home, monkeypatch):
     assert view(report, "webroot")["status"] == "error", "the check itself still says it could not run"
 
 
+def test_checks_not_run_yet_keep_their_names_as_written(home):
+    """"3 checks have not run yet (programs inside the kernel (ebpf), ...)": a title was lowered whole."""
+    for check in sr.CHECKS:
+        if check != "ebpf":
+            keep(check, [])
+    said = " ".join(s["text"] for s in build()["next_steps"])
+    assert "1 check has not run yet (programs inside the kernel (eBPF))" in said, said
+
+
 def test_the_response_policy_is_asked_for_once(home, monkeypatch):
     """The respond job waits for its policy as its baseline: the row of jobs that wait named it, and "The response
     engine has no policy" asked for `respond init` a second time."""

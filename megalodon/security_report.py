@@ -981,7 +981,7 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
     if never:
         steps.append(dict(text=(f'{len(never)} checks have not run yet (' if len(never) > 1
                                 else '1 check has not run yet (') +
-                               f'{", ".join(c["title"].lower() for c in never[:4])}{"…" if len(never) > 4 else ""}): '
+                               f'{", ".join(c["title"][:1].lower() + c["title"][1:] for c in never[:4])}{"…" if len(never) > 4 else ""}): '
                                + ('schedule them, or run one by hand' if len(never) > 1
                                   else 'schedule it, or run it by hand'),
                           command=_install_command()))
