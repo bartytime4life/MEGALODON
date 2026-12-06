@@ -13,6 +13,8 @@ import pytest
 
 from megalodon import boot_integrity as bi
 from megalodon import container_watch as cw
+from megalodon import ebpf_watch as ew
+from megalodon import egress_watch as eg
 from megalodon import exposed_secrets as es
 from megalodon import hardening_drift as hd
 from megalodon import listener_watch as lw
@@ -20,6 +22,7 @@ from megalodon import log_integrity as li
 from megalodon import package_sources as ps
 from megalodon import persistence_watch as pw
 from megalodon import tamper as tm
+from megalodon import webroot_watch as ww
 
 LOG = dict(kind="file", device=65024, inode=8763, size=62224, uid=0, mode="0o644", head="5b61", head_bytes=4096,
            piece_bytes=1048576, pieces=["7c98"])
@@ -29,6 +32,8 @@ SOURCE = dict(manager="apt", file="/etc/apt/sources.list", suite="noble", uri="h
               signed_by="(any trusted key)", keys=[])
 ENTRY = dict(category="cron", kind="file", lines=2, mode="0o644", sha256="d4df", size=201, uid=0,
              keys=[dict(fingerprint="SHA256:abc")])
+SCRIPT = dict(kind="script", indicators=[], mode="0o644", mtime_ns=1, sha256="9399", size=14, uid=0)
+PROGRAM = dict(first_seen="2026-12-06T20:06:30Z", networks=["160.79.104.0/24"], ports=["tcp/443"])
 ACCOUNT = dict(uid=42, gid=65534, home="/nonexistent", shell="/usr/sbin/nologin")
 
 CASES = {
@@ -82,6 +87,18 @@ CASES = {
     "secrets": (es._load, es.SecretsError,
                 dict(schema=es.SCHEMA, root="/", search=["/etc"], accepted=["a1b2"]),
                 [(("root",), None), (("root",), 7), (("search",), 7), (("search",), [7]), (("accepted",), [["a"]])]),
+    "webroot": (ww._read, ww.WebrootError,
+                dict(schema=ww.SCHEMA, files={"/var/www/index.php": SCRIPT}, roots=["/var/www"], gaps=[]),
+                [(("roots",), 7), (("roots",), [7]), (("files", "/var/www/index.php"), "x"),
+                 (("files", "/var/www/index.php"), [])]),
+    "egress": (eg.read, eg.EgressError,
+               dict(schema=eg.SCHEMA, programs={"/usr/bin/curl": PROGRAM}, destinations=["tcp/443@10.0.0.0/8"]),
+               [(("programs", "/usr/bin/curl"), "x"), (("programs", "/usr/bin/curl"), {}),
+                (("programs", "/usr/bin/curl", "ports"), None), (("programs", "/usr/bin/curl", "networks"), 7),
+                (("destinations",), 7), (("destinations",), [7])]),
+    "ebpf": (ew._read, ew.EbpfError,
+             dict(schema=ew.SCHEMA, programs={}, pinned=["/sys/fs/bpf/x"], unprivileged_bpf_disabled="2"),
+             [(("pinned",), None), (("pinned",), 7), (("pinned",), [["x"]])]),
 }
 
 

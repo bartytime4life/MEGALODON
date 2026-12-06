@@ -297,9 +297,17 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise WebrootError('web-root baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict:
+    # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict or \
+            not all(type(entry) is dict for entry in value['files'].values()) or \
+            not _strings(value.get('roots') or []):
         raise WebrootError('web-root baseline has an unsupported format')
     return value
+
+
+def _strings(value):
+    return type(value) is list and all(type(item) is str for item in value)
 
 
 def _finding(rule, path, entry, detail):
