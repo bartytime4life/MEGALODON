@@ -256,3 +256,11 @@ def test_a_large_journal_is_read_to_its_end(tmp_path):
     os.chmod(journal, 0o600)
     assert any(e.get("id") == "last" and e["incident"] == "aaaaaaaaaaaa"
                for e in tl.events(ledger=ledger, journal=journal))
+
+
+def test_no_incidents_from_an_engine_that_never_ran_is_not_the_all_clear(p, monkeypatch):
+    monkeypatch.setattr(re_, "DEFAULT_STATE", str(p["state"]))
+    said = tl.text(tl.incidents(now=T0, **recorded(p)))
+    assert said.startswith("No incidents are recorded: the response engine has not run on this machine")
+    run(p, [], 0)                                                      # a pass that found nothing
+    assert tl.text(tl.incidents(now=T0, **recorded(p))) == "No incidents in the last 168 hours.\n"

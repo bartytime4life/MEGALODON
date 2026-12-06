@@ -31,7 +31,9 @@ megalodon timeline show 3f9c2a --format html --output incident.html
 * **`list`** shows incidents with activity in the last `--hours` (168 by
   default), worst first. Each line gives when the incident started and ended,
   its worst severity, which checks saw it, and how many actions were carried
-  out.
+  out. Only the response engine gathers findings into incidents: when it has
+  never run here (`megalodon respond init`), `list` says so rather than "No
+  incidents", which would read as all clear.
 * **`show ID`** tells one incident, from first finding to last action. The
   start of an ID is enough. An incident that the engine later merged into
   another opens the one it became part of.
