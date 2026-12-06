@@ -23,14 +23,22 @@ FINDINGS_HTML = r'''
 <aside class="fw-queue" aria-labelledby="fw-queue-title"><details id="fw-feed" open><summary>Browse observations <span id="fw-feed-count"></span></summary><header><h3 id="fw-queue-title" tabindex="-1">Observation feed</h3><span id="fw-queue-count">—</span></header><label class="fw-search">Search returned page<input id="fw-search" type="search" placeholder="Subject, title, source or exact finding reference" maxlength="160" autocomplete="off"></label><div id="fw-list" class="fw-list" tabindex="0" role="region" aria-label="Scrollable observation feed"><p class="fw-empty">Loading the returned page…</p></div><div class="fw-page-options"><label>Rows per page<select id="fw-page-size"><option value="25">25</option><option value="50">50</option></select></label></div><nav class="fw-pagination" aria-label="Finding pages"><button type="button" id="fw-prev" disabled>← Previous</button><button type="button" id="fw-next" disabled>Next →</button></nav></details></aside>
 <div class="fw-case">
 <section class="fw-evidence" aria-labelledby="fw-case-title"><header><div class="fw-case-meta"><span id="fw-kind">SELECTED OBSERVATION</span><span id="fw-severity-label" class="fw-badge">Unknown severity</span></div><h3 id="fw-case-title" tabindex="-1">Choose a finding</h3><p id="fw-case-summary">Recorded facts remain useful when AI is unavailable.</p><p id="fw-packet-handoff-status" class="fw-meta" role="status" aria-live="polite"></p><p id="fw-case-source" class="fw-meta"></p></header><section id="fw-cadence" aria-label="Repeating connection" hidden></section><div id="fw-story" class="fw-story" aria-label="Recorded connection"></div><dl id="fw-metrics" class="fw-metrics"></dl><div id="fw-missing" class="fw-missing"></div>
+<section id="fw-investigation" class="fw-investigation" aria-labelledby="fw-investigation-title" hidden>
+<header><h4 id="fw-investigation-title">Investigation timeline</h4><span class="fw-investigation-badge">Returned evidence</span></header>
+<p id="fw-investigation-scope" class="fw-meta"></p>
+<ol id="fw-investigation-events" aria-label="Selected evidence milestones" role="list"></ol>
+<p id="fw-investigation-coverage" class="fw-meta"></p>
+<p class="fw-meta">Recorded times only. Equal timestamps do not establish order; timing alone does not prove causation. Spacing shows sequence, not elapsed time.</p>
+<div class="fw-investigation-actions"><button id="fw-investigation-packet" type="button" aria-controls="fw-linked-packet" hidden>Inspect linked packet ↓</button><button id="fw-investigation-conversation" type="button" aria-controls="fw-conversation" hidden>Open conversation sequence ↓</button></div>
+</section>
 <section id="fw-evidence-context" class="fw-evidence-context" aria-labelledby="fw-evidence-context-title" hidden>
 <h4 id="fw-evidence-context-title">Evidence context</h4><div class="fw-context-lanes">
 <div><h5>Recorded observation</h5><p id="fw-evidence-context-recorded"></p><p id="fw-evidence-context-refs" class="fw-meta"></p></div>
 <div><h5>Local knowledge · context only</h5><p id="fw-evidence-context-status" class="fw-meta"></p><dl id="fw-evidence-context-reference"></dl><a id="fw-evidence-context-library" href="#knowledge-setup">Open local reference library</a></div>
 <div><h5>Authorization and intent</h5><strong>Not established by this evidence</strong><p id="fw-evidence-context-assessment" class="fw-meta"></p><p class="fw-meta">A reference or assessment is not proof of authorization, identity or malicious intent.</p></div>
 </div></section>
-<details id="fw-linked-packet" class="packet-details" hidden><summary>Inspect linked packet</summary><dl id="fw-linked-packet-fields"></dl>
-<details id="fw-conversation" hidden><summary>Show conversation</summary><p id="fw-conversation-reply"></p><p id="fw-conversation-coverage" class="fw-meta"></p>
+<details id="fw-linked-packet" class="packet-details" hidden><summary id="fw-linked-packet-summary">Inspect linked packet</summary><dl id="fw-linked-packet-fields"></dl>
+<details id="fw-conversation" hidden><summary id="fw-conversation-summary">Show conversation</summary><p id="fw-conversation-reply"></p><p id="fw-conversation-coverage" class="fw-meta"></p>
 <section class="fw-conversation-visual" aria-label="Saved packet sequence">
 <div class="fw-conversation-endpoints"><div><span>Recorded source</span><strong id="fw-conversation-source"></strong></div><div><span>Recorded destination</span><strong id="fw-conversation-destination"></strong></div></div>
 <dl class="fw-conversation-counts"><div><dt>Returned packets</dt><dd id="fw-conversation-total"></dd></div><div><dt>Source to destination</dt><dd id="fw-conversation-forward"></dd></div><div><dt>Destination to source</dt><dd id="fw-conversation-reverse"></dd></div></dl>
@@ -93,6 +101,22 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 @media(max-width:760px){#findings-workbench{padding:4px 0 24px}#findings-workbench .fw-heading{margin-bottom:12px}#findings-workbench h2{font-size:1.65rem}#findings-workbench h2 span{display:none}#findings-workbench .fw-scope{padding:10px;gap:9px}#findings-workbench .fw-scope label{flex:1 1 40%}#findings-workbench .fw-scope button{flex:1 1 40%}.fw-status-line{display:block}.fw-scope-details{margin-top:4px}#findings-workbench .fw-overview{padding:13px 12px}#findings-workbench .fw-overview>header{align-items:start}.fw-source-key{max-width:48%;gap:4px 8px;justify-content:end}.fw-source-row{font-size:.6rem}#findings-workbench .fw-timeline{gap:5px}#findings-workbench .fw-timeline button.fw-bin{padding:9px 5px;min-height:55px;flex-direction:column;align-items:center;gap:5px}#findings-workbench .fw-bin strong{font-size:1rem}#findings-workbench .fw-bin span{font-size:.52rem;line-height:1.25}.fw-ribbon-footer{display:block}.fw-ribbon-footer p{text-align:left;max-width:none;margin-top:6px!important}.fw-axis{font-size:.6rem}#findings-workbench .fw-layout{grid-template-columns:1fr;gap:15px}#findings-workbench .fw-queue>header{padding:12px 12px 0}#findings-workbench .fw-search{padding:8px 10px 10px}#findings-workbench .fw-list{max-height:190px;padding:5px}#findings-workbench .fw-item{min-height:58px}.fw-item strong{font-size:.77rem;margin:4px 0}.fw-item time{font-size:.6rem}#findings-workbench .fw-case{gap:14px}#findings-workbench .fw-case>section{padding:17px}.fw-story{gap:6px;margin-top:18px}.fw-endpoint strong{font-size:.78rem}.fw-transport{font-size:.59rem;max-width:70px}.fw-facts{grid-template-columns:1fr}.fw-response-choice{align-items:stretch;flex-direction:column}.fw-response-choice>label{flex:auto}.fw-response-choice .fw-actions button{flex:1}.containment-caution{padding:21px}.caution-actions{flex-direction:column-reverse}.caution-actions button{width:100%}.caution-scope{flex-wrap:wrap}}
 @media(min-width:761px) and (max-width:1150px){#findings-workbench .fw-case>.fw-ai{grid-row:2}#findings-workbench .fw-case>.fw-overview{grid-row:3}#findings-workbench .fw-case>.fw-assessment{grid-row:4}#findings-workbench .fw-case>.fw-response{grid-row:5}}
 @media(max-width:760px){#findings-workbench .fw-queue #fw-feed>summary{display:flex;justify-content:space-between;gap:10px;padding:12px;font-size:.78rem;min-height:44px;color:#d1e8eb}#findings-workbench .fw-queue #fw-feed>summary span{font-size:.68rem;color:#a1c3ce}#findings-workbench .fw-case>.fw-ai{grid-row:2}#findings-workbench .fw-case>.fw-overview{grid-row:3}#findings-workbench .fw-case>.fw-assessment{grid-row:4}#findings-workbench .fw-case>.fw-response{grid-row:5}.fw-ribbon-footer>label{gap:6px!important}.fw-story{column-gap:14px}.fw-transport:before,.fw-transport:after{width:14px}}
+/* A compact chronology of selected evidence, not an inferred attack graph. */
+#fw-investigation { margin:.85rem 0; padding:.75rem; min-width:0; border:1px solid #4b717d; border-radius:8px; background:#102c39; }
+#fw-investigation header { display:flex; align-items:baseline; flex-wrap:wrap; gap:.35rem .65rem; }
+#fw-investigation h4 { margin:0; color:#e5f1f3; }
+.fw-investigation-badge { color:#bed4db; font-size:.7rem; border:1px solid #4b717d; border-radius:4px; padding:.12rem .35rem; }
+#fw-investigation-events { list-style:none; margin:.6rem 0; padding:0; display:grid; gap:.35rem; font-variant-numeric:tabular-nums; }
+#fw-investigation-events li { position:relative; min-width:0; margin:0 0 0 .4rem; padding:.45rem .55rem .45rem .85rem; border-left:2px solid #668b97; background:#142e3a; border-radius:0 5px 5px 0; overflow-wrap:anywhere; }
+#fw-investigation-events li::before { content:''; position:absolute; left:-.36rem; top:.68rem; width:.6rem; height:.6rem; background:#102c39; border:2px solid #a8dfe6; border-radius:50%; }
+#fw-investigation-events li[data-kind="finding"] { border-color:#e3bd83; }
+#fw-investigation-events li[data-kind="finding"]::before { border-color:#e3bd83; border-radius:2px; }
+#fw-investigation-events li[data-kind="linked"] { background:#1a3c4d; }
+.fw-investigation-event-label { display:block; color:#e2f1f3; font-size:.82rem; }
+.fw-investigation-time { display:block; margin-top:.15rem; color:#bed4db; font-size:.74rem; }
+.fw-investigation-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
+#fw-investigation .fw-investigation-actions button { min-height:44px; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:left; font-size:.78rem; }
+@media(max-width:400px){.fw-investigation-actions>button{flex:1 1 100%}}
 #fw-evidence-context { margin:.85rem 0; padding:.75rem; border:1px solid #4b717d; border-radius:8px; background:#102c39; }
 #fw-evidence-context h4 { margin:0 0 .5rem; color:#e5f1f3; }
 .fw-context-lanes { display:grid; grid-template-columns:minmax(0,1fr); gap:.5rem; }
@@ -305,6 +329,58 @@ FINDINGS_JS = r'''
    panel.hidden=!packet;
    if(focused&&visible())el('fw-case-title').focus({preventScroll:true});
  }
+ // Keep the overview bound to the same validated, fresh selected finding.
+ function investigationDetail(){return fresh()&&visible()&&S.detail?.finding.id===S.selected?S.detail:null;}
+ function investigationTimeKey(value){
+   const match=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/.exec(value);
+   return match&&(typeof roomStamp!=='function'||roomStamp(value))?match[1]+'.'+(match[2]||'').padEnd(6,'0'):null;
+ }
+ function investigationTimeline(){
+   const d=investigationDetail(),p=d?.linked_packet,v=d?.conversation;
+   const panel=el('fw-investigation'),events=el('fw-investigation-events'),scope=el('fw-investigation-scope'),coverage=el('fw-investigation-coverage');
+   const packetButton=el('fw-investigation-packet'),conversationButton=el('fw-investigation-conversation');
+   const key=JSON.stringify(d?[d.finding.id,d.finding.title,d.finding.observed_at,p,v,d.capture]:null);
+   if(S.investigationKey===key)return;
+   const focused=document.activeElement;
+   if(visible()&&((focused===packetButton&&!p)||(focused===conversationButton&&!v)||(S.investigationFinding&&S.investigationFinding!==d?.finding.id&&(focused===packetButton||focused===conversationButton))))el('fw-case-title').focus({preventScroll:true});
+   S.investigationKey=key;S.investigationFinding=d?.finding.id;
+   panel.hidden=!d;packetButton.hidden=!p;conversationButton.hidden=!v;events.replaceChildren();scope.textContent='';coverage.textContent='';
+   if(!d)return;
+   const milestones=[{kind:'finding',at:d.finding.observed_at,label:'Finding recorded',description:d.finding.title}];
+   if(p)milestones.push({kind:'linked',at:p.observed_at,label:'Linked packet recorded',description:'Record '+p.id});
+   if(v){
+     // Include only the boundaries of the returned sequence, and the anchor
+     // above. The existing conversation disclosure owns the detailed list.
+     const rows=[p,...v.records].sort((a,b)=>investigationTimeKey(a.observed_at).localeCompare(investigationTimeKey(b.observed_at))||(BigInt(a.id)<BigInt(b.id)?-1:BigInt(a.id)>BigInt(b.id)?1:0));
+     const first=rows[0],last=rows[rows.length-1];
+     if(first.id!==p.id)milestones.push({kind:'neighbor',at:first.observed_at,label:'Earliest returned packet',description:'Record '+first.id});
+     if(last.id!==p.id&&last.id!==first.id)milestones.push({kind:'neighbor',at:last.observed_at,label:'Latest returned packet',description:'Record '+last.id});
+     scope.textContent=rows.length+' returned packet'+(rows.length===1?'':'s')+' · one recording run · '+(v.truncated?'bounded selection capped':'bounded conversation window');
+     coverage.textContent=rows.length===1?'Only the linked packet was returned; other packets may be missing. ':'';
+     coverage.textContent+=(p.run_status==='running'?'Recording is still running. ':`Ingestion outcome: ${roomPacketOutcome(p)}. `)+roomPacketCoverageNote(p,d.capture);
+   }else if(p){
+     scope.textContent='Finding and linked packet only · conversation detail unavailable.';
+     coverage.textContent=(p.run_status==='running'?'Recording is still running. ':`Ingestion outcome: ${roomPacketOutcome(p)}. `)+roomPacketCoverageNote(p,d.capture);
+   }else{
+     scope.textContent=d.finding.kind==='detector'?'Linked packet unavailable · retained finding only.':'Retained finding only · no linked packet projection.';
+     coverage.textContent='Packet and conversation coverage not established.';
+   }
+   if(milestones.every(x=>investigationTimeKey(x.at)))milestones.sort((a,b)=>investigationTimeKey(a.at).localeCompare(investigationTimeKey(b.at)));
+   else scope.textContent+=' Timestamp format prevents exact ordering; displayed in evidence order.';
+   events.replaceChildren(...milestones.map(m=>{
+     const entry=node('li');entry.dataset.kind=m.kind;
+     const label=node('strong',m.label,'fw-investigation-event-label'),when=node('time',m.at.replace('T',' ').replace(/Z$/,' UTC'),'fw-investigation-time');when.dateTime=m.at;
+     entry.append(label,when,node('span',m.description,'fw-meta'));return entry;
+   }));
+ }
+ function openInvestigationPart(conversation){
+   const d=investigationDetail();
+   if(!d?.linked_packet||(conversation&&!d.conversation))return;
+   el('fw-linked-packet').open=true;
+   if(conversation)el('fw-conversation').open=true;
+   const target=el(conversation?'fw-conversation-summary':'fw-linked-packet-summary');
+   target.focus();target.scrollIntoView?.({block:'nearest',behavior:'auto'});
+ }
  function evidenceContext(){
    const d=fresh()&&visible()&&S.detail?.finding.id===S.selected?S.detail:null;
    const panel=el('fw-evidence-context'),ref=d?.reference_context;
@@ -328,7 +404,7 @@ FINDINGS_JS = r'''
    const assessments={unreviewed:'Not reviewed',expected:'Expected activity',investigate:'Investigate',incorrect:'Incorrect match'};
    assessment.textContent=`Operator assessment: ${assessments[d.finding.review_state]}. This does not authorize an action.`;
  }
- function controls(){linkedPacket();evidenceContext();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';el('fw-analyze').disabled=!okay||busy;const cancelFocused=document.activeElement===el('fw-cancel');el('fw-cancel').hidden=!busy;el('fw-cancel').disabled=!fresh()||S.pending||!visible();if(cancelFocused&&!busy&&!el('fw-analyze').disabled)el('fw-analyze').focus({preventScroll:true});for(const b of el('fw-feedback').querySelectorAll('button')){b.disabled=!okay;b.setAttribute('aria-pressed',String(S.detail?.finding.review_state===b.dataset.choice));}el('fw-target').disabled=!okay||S.detail.impact.targets.length===0;el('fw-preview').disabled=!okay||!selectedTarget()?.eligible||!S.feed.defense.audit_ready||S.feed.defense.job.state==='running';el('fw-apply').hidden=!S.plan;el('fw-apply').disabled=!planValid();el('fw-prev').disabled=S.pending||S.navigating||!S.history.length;el('fw-next').disabled=S.pending||S.navigating||S.feedPage!==JSON.stringify([S.scope,S.cursor,S.limit])||!S.feed?.page.next_cursor;for(const b of el('fw-blocks').querySelectorAll('button'))b.disabled=!canRelease(b.dataset.releaseIp);}
+ function controls(){linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';el('fw-analyze').disabled=!okay||busy;const cancelFocused=document.activeElement===el('fw-cancel');el('fw-cancel').hidden=!busy;el('fw-cancel').disabled=!fresh()||S.pending||!visible();if(cancelFocused&&!busy&&!el('fw-analyze').disabled)el('fw-analyze').focus({preventScroll:true});for(const b of el('fw-feedback').querySelectorAll('button')){b.disabled=!okay;b.setAttribute('aria-pressed',String(S.detail?.finding.review_state===b.dataset.choice));}el('fw-target').disabled=!okay||S.detail.impact.targets.length===0;el('fw-preview').disabled=!okay||!selectedTarget()?.eligible||!S.feed.defense.audit_ready||S.feed.defense.job.state==='running';el('fw-apply').hidden=!S.plan;el('fw-apply').disabled=!planValid();el('fw-prev').disabled=S.pending||S.navigating||!S.history.length;el('fw-next').disabled=S.pending||S.navigating||S.feedPage!==JSON.stringify([S.scope,S.cursor,S.limit])||!S.feed?.page.next_cursor;for(const b of el('fw-blocks').querySelectorAll('button'))b.disabled=!canRelease(b.dataset.releaseIp);}
  function scoped(){const s=S.feed.scope;el('fw-filter-summary').textContent=`${Math.round((Date.parse(s.end)-Date.parse(s.start))/3600000)}h · ${s.source==='all'?'All sources':kinds[s.source]} · ${s.severity==='all'?'all recorded severities':s.severity+' severity'}`;el('fw-window').textContent=`${utc(s.start)} → ${utc(s.end)} · ${s.source==='all'?'All source types':kinds[s.source]} · ${s.severity==='all'?'All recorded severities':s.severity+' severity'} · checked ${date(S.feed.generated_at)}`;el('fw-coverage').replaceChildren(...S.feed.gaps.map(g=>node('li',g)));const count=S.feed.page.returned;const pageNote=` · page ${S.page}${S.feed.page.next_cursor?' · more records available':''}`;setStatus(S.stale?'Connection lost · last returned evidence retained; actions paused':S.dirty?'Scope changed · choose Update view; actions paused':S.feed.state==='unavailable'?'Findings unavailable · source coverage is unknown':S.feed.state==='partial'?`${count} returned findings · partial source coverage${pageNote}`:S.feed.state==='empty'?'No matching records returned · missing data is not an all-clear':`${count} returned findings · bounded retained evidence${pageNote}`,S.stale?'stale':S.feed.state);}
  function groupPicker(){const rows=S.groups[S.cluster]||[],key=JSON.stringify(rows.map(r=>[r.id,r.title,r.subject]));if(key!==S.pickerKey){S.pickerKey=key;el('fw-observation').replaceChildren(...(rows.length?rows.map((r,index)=>{const option=node('option',`${index+1}. ${r.title} · ${r.subject||'Subject unknown'}`);option.value=r.id;return option;}):[node('option','No returned observations')]));}el('fw-observation').disabled=!rows.length;el('fw-observation').value=rows.some(r=>r.id===S.selected)?S.selected:S.packetHandoff?'':rows[0]?.id||'';el('fw-cluster-caption').textContent=`${rows.length} in group`;}
  function visuals(){const rows=S.feed.items,key=JSON.stringify([S.feed.scope,rows.map(r=>[r.id,r.observed_at])]);el('fw-chart-count').textContent=`${rows.length} observations · returned page only`;
@@ -412,6 +488,8 @@ FINDINGS_JS = r'''
  function draft(){S.dirty=true;invalidate();el('fw-start-label').hidden=el('fw-range').value!=='custom';el('fw-end-label').hidden=el('fw-range').value!=='custom';el('fw-start').required=el('fw-end').required=el('fw-range').value==='custom';if(S.feed)scoped();controls();}
  el('fw-scope').addEventListener('input',draft);el('fw-scope').addEventListener('change',draft);el('fw-scope').addEventListener('submit',async e=>{e.preventDefault();try{S.scope=newScope();S.cursor=null;S.history=[];S.page=1;clearPacketHandoff();S.selected=null;S.detail=null;S.dirty=false;S.stale=true;supersedeRead();invalidate();await read();}catch(error){setStatus(error.message,'unavailable');}});el('fw-search').addEventListener('input',()=>{S.query=el('fw-search').value.toLowerCase().trim();if(S.feed)queue();});
  el('fw-next').addEventListener('click',async()=>{if(el('fw-next').disabled)return;S.navigating=true;S.history.push(S.cursor);S.page++;S.cursor=S.feed.page.next_cursor;clearPacketHandoff();S.selected=null;S.detail=null;supersedeRead();invalidate();await read();el('fw-queue-title').setAttribute('tabindex','-1');el('fw-queue-title').focus({preventScroll:true});});el('fw-prev').addEventListener('click',async()=>{if(el('fw-prev').disabled)return;S.navigating=true;S.cursor=S.history.pop();S.page--;clearPacketHandoff();S.selected=null;S.detail=null;supersedeRead();invalidate();await read();el('fw-queue-title').focus({preventScroll:true});});
+ el('fw-investigation-packet').addEventListener('click',()=>openInvestigationPart(false));
+ el('fw-investigation-conversation').addEventListener('click',()=>openInvestigationPart(true));
  el('fw-explore').addEventListener('click',event=>{event.preventDefault();el('fw-overview-title').focus();el('fw-overview-title').scrollIntoView?.({block:'start',behavior:'auto'});});
  el('fw-page-size').addEventListener('change',async()=>{const value=Number(el('fw-page-size').value);if(![25,50].includes(value)||value===S.limit)return;S.limit=value;S.navigating=true;S.cursor=null;S.history=[];S.page=1;clearPacketHandoff();S.selected=null;S.detail=null;invalidate();supersedeRead();await read();});
  el('fw-observation').addEventListener('change',()=>{const value=el('fw-observation').value;if(S.groups[S.cluster]?.some(r=>r.id===value))select(value,true);});

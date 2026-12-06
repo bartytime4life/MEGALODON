@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
@@ -12,6 +12,55 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
  if(initialHandoff)get('workspace-findings').hidden=true;
  vm.runInNewContext(code,context);await settle();
+ if(investigation){
+  const panel=get('fw-investigation'),events=get('fw-investigation-events'),scope=get('fw-investigation-scope'),coverage=get('fw-investigation-coverage');
+  const packet=get('fw-investigation-packet'),conversation=get('fw-investigation-conversation'),linked=get('fw-linked-packet'),sequence=get('fw-conversation');
+  const kinds=()=>events.children.map(row=>row.dataset.kind);
+  assert.equal(panel.hidden,false);assert.deepEqual(kinds(),['finding','linked','neighbor']);
+  assert.match(text(events.children[0]),/Finding recorded.*Port scan threshold/);
+  assert.match(text(events.children[1]),/Linked packet recorded.*Record 23/);
+  assert.match(scope.textContent,/2 returned packets.*one recording run/);
+  assert.match(coverage.textContent,/Capture coverage is unknown/);
+  await click('fw-investigation-packet');assert.equal(linked.open,true);assert.equal(document.activeElement,get('fw-linked-packet-summary'));
+  await click('fw-investigation-conversation');assert.equal(linked.open,true);assert.equal(sequence.open,true);assert.equal(document.activeElement,get('fw-conversation-summary'));
+  const firstSecond=feed.items[0].observed_at.split('.')[0];
+  const at=us=>firstSecond.replace(/Z$/,'')+'.'+String(us).padStart(6,'0')+'Z';
+  feed.items[0].observed_at=at(11);feed.selected.linked_packet.observed_at=at(10);
+  feed.selected.conversation={...feed.selected.conversation,start:new Date(Date.parse(at(10))-15000).toISOString(),end:new Date(Date.parse(at(10))+15000).toISOString(),truncated:true,records:[
+    {id:'25',observed_at:at(12),byte_count:'60',direction:'reverse',tcp_flags:['ACK']},
+    {id:'22',observed_at:at(9),byte_count:'54',direction:'forward',tcp_flags:['SYN']},
+    {id:'24',observed_at:at(10),byte_count:'60',direction:'reverse',tcp_flags:['ACK']},
+  ]};
+  feed.selected.linked_packet.run_status='running';feed.selected.linked_packet.termination_reason=null;
+  feed.selected.capture={producer:'tshark',segment:'a'.repeat(32),run_id:'2',interface:'eth0',interface_received:null,dropped:null,skipped:null};
+  await poll();assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  assert.match(text(events.children[0]),/Earliest returned packet.*\.000009 UTC.*Record 22/);
+  assert.match(text(events.children[1]),/\.000010 UTC.*Record 23/);
+  assert.match(text(events.children[2]),/\.000011 UTC.*Port scan threshold/);
+  assert.match(text(events.children[3]),/Latest returned packet.*\.000012 UTC.*Record 25/);
+  assert.match(scope.textContent,/4 returned packets.*bounded selection capped/);assert.match(coverage.textContent,/still running.*counts are unknown/);
+  conversation.focus();
+  const original=structuredClone(feed);
+  feed.selected.linked_packet.run_status='completed';feed.selected.linked_packet.termination_reason='source_exhausted';
+  feed.selected.capture.interface_received=12;feed.selected.capture.dropped=2;feed.selected.capture.skipped=1;
+  await poll();assert.equal(document.activeElement,conversation);assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  assert.match(coverage.textContent,/Completed · source exhausted.*reported drops.*skipped 1 metadata row.*Full capture coverage remains unverified/);
+  feed.selected.conversation.records=[];await poll();assert.deepEqual(kinds(),['linked','finding']);assert.match(coverage.textContent,/Only the linked packet was returned/);
+  feed.selected.conversation=null;await poll();assert.equal(conversation.hidden,true);assert.equal(packet.hidden,false);assert.equal(document.activeElement,get('fw-case-title'));assert.match(scope.textContent,/conversation detail unavailable/);
+  feed.selected.linked_packet=null;delete feed.selected.capture;await poll();assert.deepEqual(kinds(),['finding']);assert.equal(packet.hidden,true);assert.match(scope.textContent,/Linked packet unavailable/);
+  feed=structuredClone(original);await poll();assert.equal(panel.hidden,false);
+  await poll();assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  const retained=events.children[0];await poll();assert.equal(events.children[0],retained,'unchanged timeline does not rebuild');
+  feed.selected.capture.segment='b'.repeat(32);await poll();assert.equal(panel.hidden,true);assert.equal(events.children.length,0);
+  feed=structuredClone(original);await poll();assert.equal(panel.hidden,false);
+  conversation.focus();fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(events.children.length,0);assert.equal(document.activeElement,get('fw-case-title'));
+  fail=false;await poll();assert.equal(panel.hidden,false);
+  feed.selected.linked_packet=null;feed.selected.conversation=null;delete feed.selected.capture;
+  await get('fw-list').querySelectorAll('button')[1].events.click();await settle();
+  assert.deepEqual(kinds(),['finding']);assert.match(scope.textContent,/no linked packet projection/);assert.doesNotMatch(text(events),/Record 23|Record 25/);
+  assert.equal(posts().length,0,'timeline does not request any action');
+  return;
+ }
  if(contextPanel){
   const panel=get('fw-evidence-context'),reference=get('fw-evidence-context-reference'),status=get('fw-evidence-context-status'),assessment=get('fw-evidence-context-assessment');
   assert.equal(panel.hidden,false);assert.match(get('fw-evidence-context-recorded').textContent,/Fixed detector · medium recorded severity/);
