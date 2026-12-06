@@ -94,6 +94,11 @@ def test_a_folder_hidden_from_its_listing_is_found(tmp_path, monkeypatch):
     assert [(f["rule_id"], f["expected"], f["listed"]) for f in found] == [("HIDDEN_DIRECTORY", 3, 2)]
     monkeypatch.setattr(rk, "_filesystems", lambda root: {"/": "btrfs"})
     assert rk.hidden_directories(str(tmp_path), directories=("/etc",))[0] == [], "btrfs does not count"
+    assert rk.hidden_directories(str(tmp_path), directories=("/etc",))[1] == [
+        "1 folder is on a filesystem that does not count subfolders and was not compared"]
+    (tmp_path / "srv").mkdir()
+    assert rk.hidden_directories(str(tmp_path), directories=("/etc", "/srv"))[1] == [
+        "2 folders are on filesystems that do not count subfolders and were not compared"]
 
 
 def test_preloaded_and_hidden_libraries(tmp_path, monkeypatch):

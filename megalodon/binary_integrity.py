@@ -368,9 +368,10 @@ def snapshot(*, root='/', all_libraries=False, owner_uid=0):
             findings.append(_finding('PROGRAM_WRITABLE', shown, dict(mode=oct(mode), uid=uid)))
         files[shown] = entry
     if unreadable:
-        gaps.append(f'{unreadable} programs could not be read; run as root to cover them')
+        gaps.append(f'{unreadable} program{"" if unreadable == 1 else "s"} could not be read; run as root to cover '
+                    f'{"it" if unreadable == 1 else "them"}')
     if skipped:
-        gaps.append(f'{skipped} programs were not hashed: the scan limit was reached')
+        gaps.append(f'{skipped} program{" was" if skipped == 1 else "s were"} not hashed: the scan limit was reached')
     packaged = sum(1 for e in files.values() if 'package' in e)
     return dict(files=files, findings=findings, gaps=gaps, packaged=packaged)
 
