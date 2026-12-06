@@ -48,8 +48,11 @@ the literal READY result and a still-matching tag, passes. Errors are fixed
 codes and bounded explanations. The app retains result state, selected model,
 compute choice, times and duration in memory for this launch. It does not retain
 raw output, update the operational response-observation cache, create a binding,
-claim loaded-byte identity, or write telemetry/audit records. Changing the model,
-digest, compute mode or enabled state invalidates this test result.
+claim loaded-byte identity, or write telemetry/audit records. The result applies
+only to matching model, digest, compute mode, enabled state and effective test
+deadline. Saving a different deadline clears the displayed result for that
+choice without starting another test. Saved limits above the five-minute test
+cap share the same effective deadline.
 
 **Passed means the fixed local response test completed.** It does not accept
 the model for live-analysis prompts, detector decisions, collector advice,
