@@ -139,6 +139,23 @@ def test_unreadable_locations_are_reported_as_gaps(tree):
     assert {"category": "sudoers", "location": "/etc/sudoers.d/*"} in gaps
 
 
+def test_a_location_with_more_entries_than_are_read_is_a_gap_not_passed_over(tree, monkeypatch):
+    # Only the first MAX_MATCHES entries of one location are read, by name. An entry added after them is not seen,
+    # so the check must say that location was only partly read, not report it clean.
+    _, home, options, manifest = tree
+    monkeypatch.setattr(pw, "MAX_MATCHES", 3)
+    for name in ("a", "b", "c"):
+        put(home / f".config/autostart/{name}.desktop", "[Desktop Entry]\nExec=/usr/bin/true\n")
+    baseline = pw.baseline(manifest, **options)
+    assert not [gap for gap in baseline["gaps"] if gap["category"] == "autostart"]
+    put(home / ".config/autostart/zz-implant.desktop", "[Desktop Entry]\nExec=/tmp/.x/implant\n")
+    report = pw.check(manifest, **options)
+    assert not report["findings"]                                  # unseen: it sorts after the entries read
+    assert [gap for gap in report["gaps"] if gap["category"] == "autostart"] == [dict(
+        category="autostart", location="~/.config/autostart/*",
+        reason="4 entries; only the first 3 by name were read")]
+
+
 def test_the_baseline_file_must_be_private(tree):
     _, _, options, manifest = tree
     pw.baseline(manifest, **options)

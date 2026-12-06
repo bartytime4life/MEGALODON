@@ -57,6 +57,7 @@ SETUID_DIRS = ('/usr/bin', '/usr/sbin', '/bin', '/sbin', '/usr/local/bin', '/usr
                '/usr/libexec', '/opt')
 _SHELLS_NOLOGIN = ('nologin', 'false', 'sync', 'shutdown', 'halt')
 MAX_HOMES = 2000
+MAX_MATCHES = 2000                              # matches read for one pattern, first by name
 # Account names as a home key (~NAME/): what useradd accepts, plus the $ of machine accounts.
 ACCOUNT_NAME = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}\$?')
 # Homes that are not homes: nothing an account keeps there is its own startup file.
@@ -571,7 +572,11 @@ def snapshot(*, root='/', home=None, setuid_dirs=SETUID_DIRS, all_homes=None):
             gaps.append(dict(category=category, location=shown))
             return
         matches = glob.glob(expanded) if any(ch in expanded for ch in '*?[') else [expanded]
-        for path in sorted(matches)[:2000]:
+        if len(matches) > MAX_MATCHES:
+            # What sorts after the limit is not read: a gap, so an entry added there is not passed over unseen.
+            gaps.append(dict(category=category, location=shown,
+                             reason=f'{len(matches)} entries; only the first {MAX_MATCHES} by name were read'))
+        for path in sorted(matches)[:MAX_MATCHES]:
             described = _describe(path, category, _display(path, root, folder))
             if described is None:
                 continue

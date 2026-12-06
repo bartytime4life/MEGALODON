@@ -192,7 +192,10 @@ and shared files are refused. Nothing on the system is changed or removed.
 * **Updates change things.** Package updates change units, PAM files and
   setuid programs too. Review the report, then run `accept`.
 * **Folder coverage.** Files are hashed up to 4 MiB. The setuid scan stops
-  after 400,000 files and says so. Persistence outside these folders, such as
+  after 400,000 files and says so. In one location, such as `/etc/cron.d/*`,
+  only the first 2,000 entries by name are read; a location with more is
+  listed under `gaps` with how many it held, since an entry added after the
+  first 2,000 is not seen. Persistence outside these folders, such as
   a modified program or browser extensions, is not covered. Use
   [host security](host-security.md) for file integrity.
 * **A root attacker can hide.** Someone with root can also edit the baseline,
