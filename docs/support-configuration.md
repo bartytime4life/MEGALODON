@@ -93,8 +93,11 @@ The selected Traffic packet also shows linked findings from the same bounded
 returned view. When a fresh matching managed recording receipt identifies the
 segment, the inspector includes the qualified finding reference for exact
 page search in Findings. Unmanaged, mismatched or stale evidence does not
-produce a qualified reference. Opening Findings does not select a case; no
-returned linked finding is not an all-clear.
+produce a qualified reference. Use **Open exact finding** on a fresh matching receipt to request that exact
+case in the existing Findings scope. The returned packet and segment must
+match; if the record expired, moved outside scope or changed, no other case
+is selected. Opening the separate Findings workspace link does not select a
+case; no returned linked finding is not an all-clear.
 
 Before each session TShark is asked to decode one built-in synthetic capture
 twice: once normally and once limited (`--only-protocols`, Wireshark 4.2 or

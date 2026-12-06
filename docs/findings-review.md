@@ -11,6 +11,11 @@ A complete qualified finding reference (such as the reference shown in the
 Traffic packet inspector for a matching managed recording receipt) matches only
 that exact finding ID on the current page. It does not search other pages or
 change the selected case. If absent, refine the scope or browse the pages.
+The packet inspector's **Open exact finding** control checks that the fresh
+returned packet, recording segment and selected finding still match in the
+current Findings scope. It does not widen the scope, substitute another
+case or perform a response action. Explicitly select a different observation
+or change scope to leave that linked review.
 Coverage labels describe the actual bounded read. An empty page is not proof of
 a quiet or safe network, and recorded severity is not an AI risk score.
 

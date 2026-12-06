@@ -21,7 +21,9 @@ function roomEndpoint(address, port) {
   return port === null ? address : `${address.includes(':') ? '['+address+']' : address}:${port}`;
 }
 // The Python harness supplies the production exact-key helper in the script.
-const context = vm.createContext({textNode,byId,document,roomEndpoint});
+const handoffs=[];
+const window={MegalodonFindings:{openPacketFinding(...args){handoffs.push(args);return true;}}};
+const context = vm.createContext({textNode,byId,document,roomEndpoint,window});
 vm.runInContext(fs.readFileSync(0,'utf8').replace('__RULE_CATALOG__','{"rules":[]}'),context);
 
 const packet = (id, fields) => ({
@@ -37,7 +39,7 @@ context.rows = [
   packet('4',{observed_at:'2026-12-04T09:59:00Z', protocol:'UDP', tcp_flags:[], dst_port:5353}),
   packet('5',{observed_at:'2026-12-04T09:58:00Z', tcp_flags:['RST']}),
 ];
-const render = (expression='rows', stale=false, capture='null', findings='[]') => vm.runInContext(`renderRoomActivity(${expression},${stale},false,${capture},${findings})`,context);
+const render = (expression='rows', stale=false, capture='null', findings='[]', generatedAt='null') => vm.runInContext(`renderRoomActivity(${expression},${stale},false,${capture},${findings},${generatedAt})`,context);
 const table = () => byId('room-activity-table').children[0];
 const inspectButtons = () => table().children[1].children.map(row => row.children.at(-1).children[0]);
 const labels = () => inspectButtons().map(button => button.textContent);
@@ -257,3 +259,32 @@ assert.equal(guide.hidden,true);
 vm.runInContext('showRetainedPacketReferences()',context);
 assert.equal(relatedList().length,0);
 assert.equal(status.textContent,'');
+
+// A direct review may only use the current fresh, qualified Traffic view.
+context.freshStamp = new Date().toISOString();
+context.expiredStamp = new Date(Date.now()-301000).toISOString();
+render('rows',false,'{...capture}','linked','freshStamp');
+inspectButtons()[0].handlers.click();
+const reviewButton=()=>relatedList()[0]?.children.find(n=>n.tag==='button');
+const direct=reviewButton();assert(direct);
+assert.equal(direct.attrs['aria-label'],'Open exact finding detector:'+'a'.repeat(32)+':7');
+direct.handlers.click();
+assert.equal(handoffs.length,1);assert.equal(handoffs[0][0],'detector:'+'a'.repeat(32)+':7');
+assert.equal(handoffs[0][1].id,'1');assert.equal(handoffs[0][2].segment,'a'.repeat(32));
+// Polling a changed finding list replaces the button but retains exact focus.
+direct.focus();
+render('rows',false,'{...capture}','linked.concat({...linked[0],id:"9"})','freshStamp');
+assert.notEqual(reviewButton(),direct);assert.equal(document.activeElement,reviewButton());
+direct.handlers.click();assert.equal(handoffs.length,1,'detached control does not hand off');
+const activeReview=reviewButton();
+vm.runInContext('packetInspector.generatedAt=expiredStamp',context);
+activeReview.handlers.click();assert.equal(handoffs.length,1,'expiry is checked on activation');
+assert.match(notice.textContent,/no longer current/);
+render('rows',true,'{...capture}','linked','expiredStamp');
+assert.equal(reviewButton(),undefined);assert.equal(guide.hidden,true);
+render('rows',false,'{...capture}','linked','freshStamp');
+assert(reviewButton());
+const previousReview=reviewButton();
+render('rows',false,'{...capture,segment:"b".repeat(32)}','linked','freshStamp');
+assert.equal(relatedList().length,0);
+previousReview.handlers.click();assert.equal(handoffs.length,1,'rotation revokes direct controls');

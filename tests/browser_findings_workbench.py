@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from megalodon.dashboard_traffic import unavailable
 from test_dashboard_findings_ui import conversation_fixture, findings_fixture
 
 
@@ -23,7 +24,17 @@ async def exercise_findings_workbench(browser, port, password, passed):
     base['selected']['conversation'] = conversation_fixture(base['selected']['linked_packet'])
     base['selected']['capture'] = dict(producer='tshark', segment='a'*32, run_id='2', interface='eth0',
                                       interface_received=12, dropped=2, skipped=1)
-    scenario = dict(mode='available', signed_in=False, analyzed=False, capture_finished=False)
+    scenario = dict(mode='available', signed_in=False, analyzed=False, capture_finished=False, bridge=True)
+    traffic = unavailable()
+    anchor = dict(base['selected']['linked_packet'], run_status='running', termination_reason=None)
+    receipt = dict(base['selected']['capture'], interface_received=None, dropped=None, skipped=None)
+    traffic.update(status='available', reason='Synthetic bounded metadata for the linked-review journey.',
+                   quality='degraded', excluded_event_candidates=0,
+                   window=dict(start=anchor['observed_at'], end=anchor['observed_at']),
+                   events=[anchor], capture=receipt,
+                   findings=[dict(id='7', event_id=anchor['id'], detected_at=anchor['observed_at'],
+                                  rule_id='PORT_SCAN', severity='MEDIUM',
+                                  detector_version='unknown; not stored on historical finding', measurement=None)])
     context = await browser.new_context(viewport=dict(width=1440, height=1000),
         reduced_motion='reduce', service_workers='block')
     requests, violations, errors, captures = [], [], [], []
@@ -47,6 +58,9 @@ async def exercise_findings_workbench(browser, port, password, passed):
                         body=json.dumps(dict(schema='megalodon-findings-action-v1', defense=base['defense'])));return
             violations.append('unexpected Findings host action');await route.abort();return
         requests.append((target.path, method, None))
+        if target.path == '/api/traffic' and scenario['bridge']:
+            traffic['generated_at'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+            await route.fulfill(status=200, content_type='application/json', body=json.dumps(traffic));return
         if target.path != '/api/findings':
             await route.continue_();return
         if scenario['mode'] == 'failed':
@@ -97,11 +111,30 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await page.goto(origin+'/')
         await page.locator('#password').fill(password)
         await page.locator('#submit').click()
-        await page.locator('#workspace-tab-findings').click()
+        await page.locator('#workspace-tab-live').click()
+        await page.get_by_role('link', name='Inspect packets').press('Enter')
+        await page.locator('#room-activity-table tbody button').first.press('Enter')
+        await expect(page.locator('#room-packet-details-title')).to_be_focused()
+        direct = page.get_by_role('button', name='Open exact finding '+base['items'][0]['id'])
+        await expect(direct).to_be_visible()
+        await direct.press('Enter')
+        await expect(page.locator('#fw-packet-handoff-status')).to_contain_text('Exact packet and finding matched')
+        await expect(page.locator('#fw-case-title')).to_have_text(base['items'][0]['title'])
+        await expect(page.locator('#fw-case-title')).to_be_focused()
+        passed('native exact packet-to-finding handoff selects the matching case with keyboard focus')
+        scenario['mode'] = 'empty'
+        await expect(page.locator('#fw-packet-handoff-status')).to_contain_text('No other case was selected')
+        await expect(page.locator('#fw-linked-packet')).to_be_hidden()
+        await expect(page.locator('#fw-analyze')).to_be_disabled()
+        scenario['mode'] = 'available'
+        await expect(page.locator('#fw-packet-handoff-status')).to_contain_text('Exact packet and finding matched')
+        passed('native exact handoff refuses disappeared evidence without selecting another case')
+        scenario['bridge'] = False
         rows = page.locator('#fw-list button')
         await expect(rows).to_have_count(2)
         await expect(page.locator('#room-findings-table')).to_be_hidden()
         await rows.first.focus();await page.keyboard.press('Enter')
+        await expect(page.locator('#fw-packet-handoff-status')).to_be_empty()
         await expect(page.locator('#fw-case-title')).to_have_text(base['items'][0]['title'])
         await expect(page.locator('#fw-story')).to_contain_text('192.0.2.10')
         await expect(page.locator('#fw-story')).to_contain_text('1.1.1.1')
