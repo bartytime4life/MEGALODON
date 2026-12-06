@@ -1147,6 +1147,20 @@ def test_checks_not_run_yet_keep_their_names_as_written(home):
     assert "1 check has not run yet (programs inside the kernel (eBPF))" in said, said
 
 
+def test_a_check_waiting_for_its_baseline_is_run_by_taking_it(home, monkeypatch):
+    """The page said "Unusual logins: Has not run yet. Run it: megalodon logins check", which only says there is no
+    baseline and to run `logins learn`."""
+    from megalodon import schedule
+    monkeypatch.setattr(schedule, "has_systemd", lambda: True)
+    plan = dict(jobs=[dict(job=name, baseline="x") for name in ("logins", "webroot", "egress")])
+    monkeypatch.setattr(schedule, "plan", lambda **_: plan)
+    report = build()
+    assert view(report, "logins")["next"] == "megalodon logins learn"
+    assert view(report, "webroot")["next"] == "megalodon webroot baseline"
+    assert view(report, "egress")["next"] == "megalodon egress learn --minutes 60"
+    assert view(report, "vulns")["next"] == "megalodon vulns check", "not waiting: run it"
+
+
 def test_the_response_policy_is_asked_for_once(home, monkeypatch):
     """The respond job waits for its policy as its baseline: the row of jobs that wait named it, and "The response
     engine has no policy" asked for `respond init` a second time."""

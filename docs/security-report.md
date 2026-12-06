@@ -91,7 +91,9 @@ The report reads saved results and local setup status. It runs no watch checks o
   the command log for `commands init` and a key kept off the machine.
   `schedule install --take-baselines` sets up neither. Each job that waits
   is named in that line, and only there: its check, which could not run for
-  want of the same baseline, or has not run at all, is not a second next step.
+  want of the same baseline, or has not run at all, is not a second next step,
+  and its own "run it" is that baseline (`megalodon logins learn`), not a
+  check that would only ask for it.
 * **Commands you can type as they are**: in root's report, each `megalodon`
   command is given as root's scheduled jobs run it, with `sudo` when you ran
   the report with `sudo`. For a copy of MEGALODON kept in a folder, that is

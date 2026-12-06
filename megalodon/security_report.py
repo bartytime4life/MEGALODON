@@ -934,6 +934,14 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
               for name in CHECKS]
     incidents, incident_gap = _incidents(hours, now)
     setup = _setup(system)
+    # A check whose job waits for its baseline or setup is run by that first: `logins check` with no baseline only
+    # says to run `logins learn`.
+    jobs = {job.name: job for job in schedule.JOBS}
+    waiting = {name for row in setup if row['ok'] is False for name in row.get('jobs', ())}
+    for check in checks:
+        job = jobs.get(check['check'])
+        if check['status'] == 'never_run' and check['check'] in waiting and job and (job.baseline or job.setup):
+            check['next'] = _run_as(system, *job.baseline) if job.baseline else job.setup
     counts = {level: sum(c.get('severities', {}).get(level, 0) for c in checks) for level in RANK}
     broken = [c for c in checks if c['status'] in ('error', 'never_run') or c.get('stale') or c.get('problem')]
     # A check that ran but could not look somewhere (an unmounted partition, processes it could not read) did not
