@@ -555,6 +555,13 @@ def _artifact_contents(paths: InstallPaths) -> dict[str, bytes]:
         "Categories=System;Security;\n"
         "Keywords=network;security;evidence;local;\n"
         "StartupNotify=false\n"
+        "Actions=Update;Uninstall;\n"
+        "\n[Desktop Action Update]\n"
+        "Name=Update\n"
+        f"Exec={_desktop_exec(paths.manager_launcher)} maintenance update --from-menu\n"
+        "\n[Desktop Action Uninstall]\n"
+        "Name=Uninstall\n"
+        f"Exec={_desktop_exec(paths.manager_launcher)} maintenance uninstall --from-menu\n"
     ).encode("utf-8")
     icon = resources.files("megalodon.assets").joinpath("megalodon.svg").read_bytes()
     return {
@@ -932,6 +939,9 @@ def build_parser() -> argparse.ArgumentParser:
     status_parser.add_argument("--json", action="store_true", help="print the bounded status receipt as JSON")
     commands.add_parser("repair", help="restore missing managed launchers without changing data")
     commands.add_parser("uninstall", help="remove managed code and launchers while preserving data and settings")
+    maintenance = commands.add_parser("maintenance", help="interactively update or remove this desktop installation")
+    maintenance.add_argument("action", choices=("update", "uninstall"))
+    maintenance.add_argument("--from-menu", action="store_true", help="keep the terminal open after the result")
     password_parser = commands.add_parser("password", help="manage the local HUD sign-in password")
     password_commands = password_parser.add_subparsers(dest="password_command", required=True)
     password_commands.add_parser("set", help="privately enter a reusable HUD password")
@@ -948,6 +958,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     args = build_parser().parse_args(argv)
     try:
+        if args.command == "maintenance":
+            from .desktop_maintenance import run_interactive
+            return run_interactive(args.action, from_menu=args.from_menu)
         if args.command == "install":
             result = install(args.source, inspect_protected=args.inspect_protected)
             print(f"MEGALODON {result['version']} is installed for this user.")
