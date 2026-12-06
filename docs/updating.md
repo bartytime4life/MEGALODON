@@ -12,6 +12,44 @@ No public native installer is accepted; use a separately reviewed newer source
 commit. An update is not authorization to start other tools or change host
 protection.
 
+### First identify your Linux installation (no changes)
+
+`pipx` is optional, not a prerequisite for MEGALODON's Linux desktop
+installer. If Ubuntu reports `pipx: command not found`, that establishes
+only that pipx is unavailable in this shell; it does not establish how
+MEGALODON was installed. Do not install pipx or force-reinstall into another
+Python environment just to update an existing copy.
+
+Run these read-only checks as your ordinary user:
+
+```bash
+type -a megalodon
+find "$HOME" -maxdepth 5 -type f -path '*/bin/megalodon' 2>/dev/null
+if [ -x "$HOME/.local/bin/megalodon-manage" ]; then
+   "$HOME/.local/bin/megalodon-manage" status
+fi
+ if command -v pipx >/dev/null 2>&1; then
+   pipx list
+fi
+```
+
+A missing CLI or empty search is not proof that the desktop app is absent:
+the search is depth-limited and does not follow directory symlinks. A manager
+status identifies the private desktop release; a virtual environment path
+identifies a candidate interpreter, not necessarily the running app. If multiple
+copies are found, identify the intended one before changing anything.
+
+- **Private desktop release:** use the Linux application-only instructions below.
+- **Source checkout or virtual environment:** use a reviewed newer source checkout
+  and its own environment; do not substitute a global pip or pipx installation.
+- **Pipx:** only use pipx if its inventory confirms that it manages the intended
+  MEGALODON package; verify the recorded source before updating it.
+- **Scheduled checks:** inspect their separate installation identity below;
+  updating a desktop or CLI copy does not update them.
+
+If identity remains unclear, stop and retain the diagnostic output for support.
+Do not remove existing copies, settings, evidence or models to resolve uncertainty.
+
 ### Linux application only
 
 For the installed Linux desktop app, first obtain a newer reviewed checkout in
