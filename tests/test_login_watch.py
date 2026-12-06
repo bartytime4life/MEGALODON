@@ -183,4 +183,3 @@ def test_the_cursor_keeps_fractional_seconds(paths, tmp_path):
     paths["cursor"].write_text(json.dumps(dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:59:59Z")))
     os.chmod(paths["cursor"], 0o600)
     assert lw.check(paths["manifest"], logs=[precise], cursor=paths["cursor"])["events"] == 1
-
