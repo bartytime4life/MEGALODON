@@ -2574,7 +2574,8 @@ def _commands(args: argparse.Namespace) -> int:
             print(json.dumps(dict(recorded=count), sort_keys=True))
             return 0
         if args.commands_command == "verify":
-            result = cl.verify(read_secret(str(args.key_file)), log=paths["log"], expect_sequence=args.expect_sequence,
+            result = cl.verify(read_secret(str(args.key_file), "key file"), log=paths["log"],
+                               expect_sequence=args.expect_sequence,
                                from_sequence=args.from_sequence)
             print(json.dumps(result, indent=2, sort_keys=True))
             return 1 if result["findings"] else 0
@@ -2952,7 +2953,7 @@ def _heartbeat(args: argparse.Namespace) -> int:
                 result["destinations"] = delivered
             print(json.dumps(result, sort_keys=True))
             return 0 if all(200 <= d.get("status", 0) < 300 for d in delivered) else 2
-        key = read_secret(str(args.key_file))
+        key = read_secret(str(args.key_file), "key file")
         if args.input:
             with open(args.input, encoding="utf-8", errors="replace") as stream:
                 lines = stream.read().splitlines()
@@ -3063,7 +3064,8 @@ def _fleet(args: argparse.Namespace) -> int:
     data = args.data or Path(fleet.DEFAULT_DATA).expanduser()
     try:
         if args.fleet_command == "enroll":
-            result = fleet.enroll(args.machine, read_secret(str(args.key_file)), sensor=args.sensor, data=data,
+            result = fleet.enroll(args.machine, read_secret(str(args.key_file), "key file"), sensor=args.sensor,
+                                  data=data,
                                   replace=args.replace)
         elif args.fleet_command == "remove":
             result = fleet.remove(args.machine, data=data)
@@ -3096,7 +3098,7 @@ def _fleet(args: argparse.Namespace) -> int:
                 raise fleet.FleetError("--key-file is for --verify")
             try:
                 if args.verify:
-                    key = read_secret(str(args.key_file)) if args.key_file else None
+                    key = read_secret(str(args.key_file), "key file") if args.key_file else None
                     if key is not None and not args.machine:
                         raise fleet.FleetError("a command log key belongs to one machine: name it")
                     checked = [shipping.verify(data, n, key_hex=key, from_sequence=args.from_sequence)

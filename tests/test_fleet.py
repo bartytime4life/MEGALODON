@@ -186,3 +186,12 @@ def test_a_machine_name_that_is_refused_says_why(tmp_path):
         with pytest.raises(fleet.FleetError, match=r"starts with a letter or digit.*up to 253 characters"):
             fleet.enroll(name, "0" * 64, data=tmp_path / "fleet")
     assert fleet.enroll("x" * 253, "0" * 64, data=tmp_path / "fleet")["alert_token"]
+
+
+def test_a_missing_key_file_is_called_a_key_file(tmp_path, capsys):
+    from megalodon.cli import main
+    with pytest.raises(SystemExit) as exit_:
+        main(["fleet", "enroll", "web-1", "--key-file", str(tmp_path / "web-1.key"), "--data", str(tmp_path / "f")])
+    err = capsys.readouterr().err
+    assert exit_.value.code == 2 and f"key file {tmp_path / 'web-1.key'} cannot be opened" in err
+    assert "alert secret" not in err, "a heartbeat key is not an alert secret"
