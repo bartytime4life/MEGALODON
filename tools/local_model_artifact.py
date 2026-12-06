@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,28 +12,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from megalodon.model_artifact import ArtifactError, SCHEMA, observe_artifact
-from megalodon.model_evidence_io import EvidenceInputError, parse_evidence_json, read_evidence_bytes
+from megalodon.model_evidence_io import EvidenceInputError, parse_saved_model_selection, read_evidence_bytes
 
 
 def _saved_selection(path):
     """Read an explicitly supplied modern Setup profile as untrusted evidence."""
     try:
-        value = parse_evidence_json(read_evidence_bytes(path, maximum=1024))
+        return parse_saved_model_selection(read_evidence_bytes(path, maximum=1024))
     except EvidenceInputError:
         raise ArtifactError('SELECTION_FILE_INVALID') from None
-    fields = {'schema', 'model', 'model_digest', 'compute_mode'}
-    v1 = set(value) == fields and value['schema'] == 'megalodon-local-model-v1'
-    v2 = (set(value) == fields | {'timeout_seconds'}
-          and value['schema'] == 'megalodon-local-model-v2'
-          and type(value['timeout_seconds']) is int and 1 <= value['timeout_seconds'] <= 1800)
-    if (not (v1 or v2) or type(value['model']) is not str
-            or value['compute_mode'] not in ('cpu', 'auto')
-            or type(value['model_digest']) is not str
-            or re.fullmatch(r'[a-f0-9]{64}', value['model_digest']) is None):
-        raise ArtifactError('SELECTION_FILE_INVALID')
-    # The existing artifact reader validates the exact, non-latest model tag
-    # before opening any store or provider file. Preferences grant no authority.
-    return value['model'], value['model_digest']
 
 
 def main(argv=None):

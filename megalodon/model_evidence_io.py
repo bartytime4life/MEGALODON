@@ -12,6 +12,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import stat
 
 
@@ -248,3 +249,23 @@ def parse_evidence_json(raw: bytes) -> dict:
     except (ValueError, UnicodeError, OverflowError):
         raise EvidenceInputError("EVIDENCE_JSON_INVALID") from None
     return value
+
+
+def parse_saved_model_selection(raw: bytes) -> tuple[str, str]:
+    """Extract a modern Setup tag/digest as untrusted comparison evidence."""
+    if type(raw) is not bytes or not 1 <= len(raw) <= 1024:
+        raise EvidenceInputError("EVIDENCE_SIZE")
+    value = parse_evidence_json(raw)
+    fields = {"schema", "model", "model_digest", "compute_mode"}
+    v1 = set(value) == fields and value["schema"] == "megalodon-local-model-v1"
+    v2 = (set(value) == fields | {"timeout_seconds"}
+          and value["schema"] == "megalodon-local-model-v2"
+          and type(value["timeout_seconds"]) is int and 1 <= value["timeout_seconds"] <= 1800)
+    if (not (v1 or v2) or type(value["model"]) is not str
+            or value["compute_mode"] not in ("cpu", "auto")
+            or type(value["model_digest"]) is not str
+            or re.fullmatch(r"[a-f0-9]{64}", value["model_digest"]) is None):
+        raise EvidenceInputError("EVIDENCE_INVALID")
+    # Consumers compare against an independently structurally validated artifact
+    # or validate the exact local tag before touching the model store.
+    return value["model"], value["model_digest"]
