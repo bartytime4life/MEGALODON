@@ -32,6 +32,20 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+**Investigation timeline** gives a compact overview of the current selected
+finding's saved timestamps. It includes the finding, the exact linked packet
+when available, and the earliest/latest returned packet when distinct from the
+linked packet. At most four milestones are displayed; the existing conversation
+inspector holds the detailed bounded sequence. Equal timestamps do not establish
+order or causation, and spacing shows sequence rather than elapsed time.
+Receipt completion updates the coverage explanation (including unknown counts,
+reported drops and skipped metadata rows) without inventing a completion time.
+The timeline explicitly shows when a packet or conversation is unavailable.
+Its two buttons open the existing exact packet and conversation disclosures
+and move keyboard focus to their summaries; they request no additional data or
+response action. A stale or changed selection clears the old milestones. No new
+capture, source records, model use or backend routes are introduced.
+
 **Evidence context** separates the selected finding's recorded source and
 severity, one bounded local-library reference, and unknown authorization or
 intent. The reference uses the existing local rule-to-reference lookup
