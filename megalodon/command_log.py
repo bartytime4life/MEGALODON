@@ -43,6 +43,9 @@ MAX_CMDLINE_BYTES = 4 * MAX_ARGV_CHARS
 FLUSH_SECONDS = 1.0
 FLUSH_LINES = 256
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
+# The most lines `verify` steps the key across between two lines of the log: about 4 seconds of work. A line's number
+# is written in the log, where an intruder can write any number; stepping across one far ahead would never end.
+MAX_LINES_SKIPPED = 10_000_000
 
 RULES = {
     'COMMAND_LOG_FORGED': ('CRITICAL', 'A line of the command log does not match its signature: it was changed, '
@@ -573,6 +576,15 @@ def verify(key_hex, *, log=DEFAULT_LOG, expect_sequence=None, from_sequence=1, s
             findings.append(_finding('COMMAND_LOG_FORGED', f'line:{sequence}',
                                      f'line {sequence} appears again after line {expected - 1}'))
             continue
+        if sequence - expected > MAX_LINES_SKIPPED:
+            rest = sum(1 for e in lines if e['seq'] > sequence)
+            findings.append(_finding('COMMAND_LOG_FORGED', f'lines:{sequence}-',
+                                     f'line {sequence} follows line {expected - 1}: the {sequence - expected} lines '
+                                     f'missing between are more than the {MAX_LINES_SKIPPED} verify steps across, so '
+                                     + (f'it and the {rest} lines after it were' if rest else 'it was')
+                                     + ' not checked. If the lines before it were moved off this machine on purpose, '
+                                       'verify from it with --from-sequence'))
+            break
         if sequence > expected:
             findings.append(_finding('COMMAND_LOG_GAP', f'lines:{expected}-{sequence - 1}',
                                      f'lines {expected} to {sequence - 1} are missing',
