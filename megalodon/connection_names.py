@@ -35,6 +35,7 @@ QUERY_SECONDS = 30                                        # how long a question 
 MAX_QUERIES = 4096
 MAX_NAME = 253
 ETH_P_ALL = 0x0003
+ARPHRD_LOOPBACK = 772
 SO_ATTACH_FILTER = 26
 
 # Classic BPF over the network-layer packet (AF_PACKET, SOCK_DGRAM): accept UDP to or from port 53, and TCP whose
@@ -322,13 +323,15 @@ class Listener:
     def run(self, stop):
         while not stop.is_set():
             try:
-                packet = self.sock.recv(65535)
+                packet, address = self.sock.recvfrom(65535)
             except socket.timeout:
                 continue
             except OSError:
                 if stop.is_set():
                     break
                 continue
+            if address[2] == socket.PACKET_OUTGOING and address[3] == ARPHRD_LOOPBACK:
+                continue                  # loopback shows each packet twice: as sent, then as received
             self.handle(packet)
         self.sock.close()
 
