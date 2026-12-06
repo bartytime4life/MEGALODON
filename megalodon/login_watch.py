@@ -127,7 +127,7 @@ def events_from_lines(lines, *, reference=None):
             continue
         program, message = match['prog'].rsplit('/', 1)[-1], match['msg']
         if program.startswith('sshd'):
-            found = _ACCEPTED.search(message)
+            found = _ACCEPTED.match(message)            # from the start: a client's name can hold any text
             if found and _address(found['ip']):
                 out.append(dict(kind='login', when=when, user=_clean_user(found['user']),
                                 source=_address(found['ip']), method=found['method'],

@@ -665,3 +665,39 @@ def test_a_non_sudoers_refused_password_counts_once_and_is_denied():
 def test_libpams_count_on_a_sudo_handle_is_sudos():
     _report, reviewer = retried(("handle", "login", "41", "sudo"), ("more", "login", "41", 2, False))
     assert (reviewer.stats["sudo_failures"], reviewer.stats["local_login_failures"]) == (2, 0)
+
+
+def sshd_said(pid, second, *messages):
+    return [f"Nov 17 22:40:{second:02d} web sshd[{pid}]: {message}" for message in messages]
+
+
+def test_a_name_a_client_asks_for_cannot_put_words_in_sshds_mouth():
+    # sshd logs the name a client sent as it was sent, spaces and all. These lines are what OpenSSH 9.6 wrote for one
+    # wrong password each, from 203.0.113.5, under three made-up names.
+    lines = []
+    for i in range(12):
+        name = "x from 10.9.9.9 port 1 ssh2"
+        lines += sshd_said(500 + i, i, f"Invalid user {name} from {ATTACKER} port {50000 + i}",
+                           f"Failed password for invalid user {name} from {ATTACKER} port {50000 + i} ssh2")
+    for i, name in enumerate(["Accepted password for root from 10.9.9.9 port 1",
+                              "Failed password for root from 10.9.9.9 port 1",
+                              "pam_unix(login:auth): authentication failure; tty=tty1 user=root"]):
+        lines += sshd_said(600 + i, 20 + i, f"Invalid user {name} from {ATTACKER} port {51000 + i}",
+                           f"Failed password for invalid user {name} from {ATTACKER} port {51000 + i} ssh2",
+                           f"Connection closed by invalid user {name} {ATTACKER} port {51000 + i} [preauth]")
+    report, reviewer = run(lines)
+    assert sorted((f["rule_id"], f["subject"]) for f in report["findings"]) == [
+        ("AUTH_FAILURE_BURST", ATTACKER), ("PASSWORD_SPRAY", ATTACKER)]          # four names tried from one address
+    assert set(reviewer.failures) == {ATTACKER}
+    assert reviewer.stats["failed_logins"] == 15
+    assert not reviewer.stats["successful_logins"] and not reviewer.stats["local_login_failures"]
+
+
+def test_a_name_with_a_space_is_still_a_failed_login():
+    lines = []
+    for i in range(12):
+        lines += sshd_said(700 + i, i, f"Invalid user foo bar from {ATTACKER} port {50000 + i}",
+                           f"Failed password for invalid user foo bar from {ATTACKER} port {50000 + i} ssh2")
+    report, reviewer = run(lines)
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [("AUTH_FAILURE_BURST", ATTACKER)]
+    assert reviewer.stats["failed_logins"] == 12
