@@ -531,13 +531,18 @@ class Watcher:
         return out
 
     def handle(self, events):
-        from .ransomware_watch import (IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_ISDIR, IN_MOVED_FROM, IN_MOVED_TO,
-                                       IN_Q_OVERFLOW)
+        from .ransomware_watch import (IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_IGNORED, IN_ISDIR, IN_MOVED_FROM,
+                                       IN_MOVED_TO, IN_Q_OVERFLOW)
         out, overflowed, renamed = [], False, []
         for mask, cookie, folder, name in events:
             self.stats['events'] += 1
             if mask & IN_Q_OVERFLOW:
                 overflowed = True
+                continue
+            if mask & IN_IGNORED and folder is not None:
+                # The kernel dropped a folder's watch (the folder was deleted): it no longer counts toward the
+                # limit, or folders made and deleted over a long watch would use it up while few are watched.
+                self.watched = max(0, self.watched - 1)
                 continue
             if folder is None or not name:
                 continue

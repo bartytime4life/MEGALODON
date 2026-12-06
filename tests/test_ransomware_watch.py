@@ -294,6 +294,34 @@ def test_real_watch_follows_a_folder_rename(tmp_path):
     assert [f.rule_id for f in found] == ["RANSOMWARE_ENCRYPTION"]
 
 
+@linux
+def test_folders_made_and_deleted_while_watching_do_not_use_up_the_folder_limit(tmp_path):
+    d = RansomwareDetector(min_files=2, window_seconds=60)
+    found = []
+    watcher = rw.Watcher([tmp_path], d, found.append, max_dirs=3, suspects_fn=lambda roots: [])
+    stop = Event()
+    thread = Thread(target=watcher.run, args=(stop,), kwargs=dict(poll=0.05), daemon=True)
+    thread.start()
+    try:
+        for i in range(4):                     # build folders, caches: made, watched, deleted
+            (tmp_path / f"build{i}").mkdir()
+            time.sleep(0.2)
+            (tmp_path / f"build{i}").rmdir()
+            time.sleep(0.2)
+        (tmp_path / "late").mkdir()
+        time.sleep(0.3)
+        write(tmp_path / "late" / "HOW_TO_DECRYPT.txt", b"pay")
+        deadline = time.monotonic() + 5
+        while not found and time.monotonic() < deadline:
+            time.sleep(0.05)
+    finally:
+        stop.set()
+        thread.join(2)
+        watcher.close()
+    assert [f.rule_id for f in found] == ["RANSOM_NOTE"], "a folder made after the others were deleted is watched"
+    assert watcher.watched == 2 and not watcher.truncated
+
+
 def test_suspects_names_a_process_holding_watched_files(tmp_path):
     held = open(write(tmp_path / "victim.docx", b"x" * 10), "rb")
     try:

@@ -469,6 +469,11 @@ class Watcher:
                 if mask & IN_Q_OVERFLOW:
                     self.overflows += 1
                     continue
+                if mask & IN_IGNORED and folder is not None:
+                    # A deleted folder's watch is gone: it no longer counts toward the limit, or folders made and
+                    # deleted over a long watch would use it up while few are watched.
+                    self.watched = max(0, self.watched - 1)
+                    continue
                 if folder is None or not name:
                     continue
                 path = os.path.join(folder, name)
