@@ -327,3 +327,99 @@ def test_cli_failure_has_fixed_code_and_no_path_or_raw_text(store,entry):
     value = json.loads(result.stdout)
     assert value['error_code'] == 'MANIFEST_PIN_MISMATCH' and value['binding_status'] == 'UNBOUND'
     assert str(store[0]) not in result.stdout
+
+
+def selection_value(store, version=2):
+    value = {'schema': f'megalodon-local-model-v{version}',
+             'model': 'qwen2.5:7b-instruct-fp16',
+             'model_digest': digest(store[1].read_bytes()), 'compute_mode': 'auto'}
+    if version == 2:
+        value['timeout_seconds'] = 60
+    return value
+
+
+@pytest.mark.parametrize('entry', ['local_model_artifact.py', 'qwen_local_artifact.py'])
+@pytest.mark.parametrize('version', [1, 2])
+def test_cli_selection_file_matches_exact_saved_model_and_digest(store, entry, version):
+    selection = store[0].parent / 'qwen-profile.json'
+    selection.write_text(json.dumps(selection_value(store, version)))
+    original = selection.read_bytes()
+    root = Path(__file__).parents[1]
+    result = subprocess.run([sys.executable, '-B', str(root / 'tools' / entry),
+        '--store', str(store[0]), '--provider', str(store[2]),
+        '--selection-file', str(selection)], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0 and not result.stderr
+    value = json.loads(result.stdout)
+    assert value['model'] == 'qwen2.5:7b-instruct-fp16'
+    assert value['manifest_sha256'] == digest(store[1].read_bytes())
+    assert value['pin_comparisons']['manifest'] == 'matched'
+    assert value['binding_status'] == 'UNBOUND' and not any(value['authority'].values())
+    assert selection.read_bytes() == original
+    assert str(selection) not in result.stdout
+
+
+@pytest.mark.parametrize('change', [
+    {'schema': 'unknown'}, {'compute_mode': 'gpu'}, {'timeout_seconds': True},
+    {'timeout_seconds': 1801}, {'model': ['invalid']}, {'model_digest': 'bad'},
+    {'model_digest': 'A' * 64}, {'arbitrary_endpoint': 'private-untrusted-text'},
+])
+def test_cli_selection_invalid_profile_refuses_before_artifact_access(store, monkeypatch, capsys, change):
+    from tools import local_model_artifact as cli
+    selection = store[0].parent / 'qwen-profile.json'
+    value = selection_value(store)
+    value.update(change)
+    selection.write_text(json.dumps(value))
+    monkeypatch.setattr(cli, 'observe_artifact', lambda *a, **kw: pytest.fail('unexpected artifact access'))
+    assert cli.main(['--store', str(store[0]), '--provider', str(store[2]),
+                     '--selection-file', str(selection)]) == 2
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)['error_code'] == 'SELECTION_FILE_INVALID'
+    assert not captured.err and str(selection) not in captured.out and 'private-untrusted-text' not in captured.out
+
+
+@pytest.mark.parametrize('kind', ['duplicate', 'oversize', 'symlink', 'legacy', 'missing'])
+def test_cli_selection_rejects_unsafe_or_unsupported_input(store, monkeypatch, capsys, kind):
+    from tools import local_model_artifact as cli
+    selection = store[0].parent / 'qwen-profile.json'
+    if kind == 'duplicate':
+        selection.write_text('{"model":"a","model":"b"}')
+    elif kind == 'oversize':
+        selection.write_text(' ' * 1025)
+    elif kind == 'symlink':
+        target = selection.with_name('other.json')
+        target.write_text(json.dumps(selection_value(store)))
+        selection.symlink_to(target)
+    elif kind == 'legacy':
+        value = selection_value(store)
+        selection.write_text(json.dumps({k: value[k] for k in ('model', 'model_digest')}))
+    monkeypatch.setattr(cli, 'observe_artifact', lambda *a, **kw: pytest.fail('unexpected artifact access'))
+    assert cli.main(['--store', str(store[0]), '--selection-file', str(selection)]) == 2
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)['error_code'] == 'SELECTION_FILE_INVALID'
+    assert not captured.err and str(selection) not in captured.out
+
+
+def test_cli_selection_pin_cannot_be_overridden(store, monkeypatch, capsys):
+    from tools import local_model_artifact as cli
+    selection = store[0].parent / 'missing.json'
+    monkeypatch.setattr(cli, 'read_evidence_bytes', lambda *a, **kw: pytest.fail('unexpected selection read'))
+    monkeypatch.setattr(cli, 'observe_artifact', lambda *a, **kw: pytest.fail('unexpected artifact access'))
+    assert cli.main(['--store', str(store[0]), '--selection-file', str(selection),
+                     '--manifest-sha256', '0' * 64]) == 2
+    assert json.loads(capsys.readouterr().out)['error_code'] == 'SELECTION_MANIFEST_PIN_CONFLICT'
+
+
+def test_cli_selection_stale_digest_refuses_before_weight_read(store, monkeypatch, capsys):
+    from tools import local_model_artifact as cli
+    selection = store[0].parent / 'qwen-profile.json'
+    value = selection_value(store)
+    value['model_digest'] = '0' * 64
+    selection.write_text(json.dumps(value))
+    read = artifact._Reader.read
+    def guarded_read(self, directory, name, *args, **kwargs):
+        assert not name.startswith('sha256-'), 'unexpected component read'
+        return read(self, directory, name, *args, **kwargs)
+    monkeypatch.setattr(artifact._Reader, 'read', guarded_read)
+    assert cli.main(['--store', str(store[0]), '--provider', str(store[2]),
+                     '--selection-file', str(selection)]) == 2
+    assert json.loads(capsys.readouterr().out)['error_code'] == 'MANIFEST_PIN_MISMATCH'
