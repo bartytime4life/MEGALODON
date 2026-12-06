@@ -171,3 +171,34 @@ def test_a_merge_after_the_push_reaches_the_fleet(collector, tmp_path):
     shown = fleet.fleet_show(listed[0]["incident"], data=data)
     assert sorted(e["summary"] for e in shown["events"]) == ["both files", "file a", "file b"]
     assert all(e["kind"] != "merge" for e in shown["events"]), "a merge is applied, not told"
+
+
+def test_one_machines_misshapen_events_do_not_stop_the_fleet_views(collector, tmp_path):
+    """An enrolled machine signs what it sends, but a damaged or foreign sender's events must not stop the views of
+    every machine's incidents. A time without an offset is read as UTC, as each machine reads one."""
+    data, url, _view = collector
+    web, db = Machine(tmp_path, url, data, "web-1"), Machine(tmp_path, url, data, "db-1")
+    web.finds("w1", "egress", "OUTBOUND_FROM_TEMPORARY", "/tmp/x connects to 203.0.113.9", 0,
+              address=["203.0.113.9"], process=["/tmp/x"])
+    web.push()
+    plain = (T0 + timedelta(minutes=30)).strftime('%Y-%m-%dT%H:%M:%S')
+    good = dict(kind="finding", event_id="d-1", incident="d" * 12, at=plain, severity="HIGH", source="logins",
+                rule_id="LOGIN_NEW_SOURCE", summary="root from 203.0.113.9", entities={"address": ["203.0.113.9"]})
+    misshapen = [dict(good, event_id="d-2", entities=["203.0.113.9"]), dict(good, event_id="d-3", severity="loud"),
+                 dict(good, event_id="d-4", rule_id=7), dict(good, event_id="d-5", incident=["x"]),
+                 dict(good, event_id="d-6", kind="decision", actions=None), dict(good, event_id="d-7", kind=[]),
+                 dict(good, event_id="d-8", at=[7])]
+    settings = json.loads(db.config.read_text())
+    body = dict(schema=fleet.BATCH_SCHEMA, sensor="db-1", sequence=1, sent_at=plain, events=[good, *misshapen])
+    body["mac"] = tamper._sign(settings["key"], body)
+    assert fleet.receive_events(body, data=data) == (200, "ok")
+    stored = (data / "machines/db-1/events.jsonl").read_text().splitlines()
+    assert [json.loads(line)["event_id"] for line in stored] == ["d-1"], "only the event in the shape sent is kept"
+    # One stored before events were checked this closely is passed over when read.
+    with open(data / "machines/db-1/events.jsonl", "a") as stream:
+        stream.write(json.dumps(dict(misshapen[0], machine="db-1")) + "\n")
+    listed = fleet.fleet_timeline(data=data, now=T0 + timedelta(hours=3))["incidents"]
+    assert [r["machines"] for r in listed] == [["db-1", "web-1"]], "joined by the address, the plain time read as UTC"
+    shown = fleet.fleet_show(entity="address:203.0.113.9", data=data)
+    assert [e["machine"] for e in shown["events"] if e["kind"] == "finding"] == ["web-1", "db-1"]
+    assert "db-1" in tl.text(shown) and "db-1" in tl.page(shown)

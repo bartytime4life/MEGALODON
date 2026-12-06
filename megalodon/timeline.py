@@ -41,10 +41,12 @@ def _now():
 
 
 def _parse(text):
+    """A time, in UTC when it gives no offset, as `_happened_at` reads one,, or None."""
     try:
-        return datetime.fromisoformat(str(text).replace('Z', '+00:00'))
+        moment = datetime.fromisoformat(str(text).replace('Z', '+00:00'))
     except ValueError:
         return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 def _lines(path):
