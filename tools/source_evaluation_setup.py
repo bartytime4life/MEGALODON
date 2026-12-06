@@ -52,6 +52,8 @@ def preflight(source: Path, system: str) -> None:
         info.st_uid != os.getuid() or info.st_mode & 0o022
     ):
         raise ValueError("source must be owned by you and not shared for writing")
+    if not stat.S_ISDIR(_ordinary_path(source / "megalodon").st_mode):
+        raise ValueError("source package directory required")
     for path in (source / "pyproject.toml", source / "megalodon" / "__init__.py"):
         if not stat.S_ISREG(_ordinary_path(path).st_mode):
             raise ValueError("source file required")
@@ -132,7 +134,10 @@ def main(argv: list[str] | None = None) -> int:
         print("Core package installed and help checked. Native acceptance remains unproved.")
         print("Use the platform evaluation guide; retain this checkout for updates or removal.")
         return 0
-    except (OSError, ValueError, EOFError, KeyboardInterrupt, subprocess.SubprocessError) as exc:
+    except ValueError as exc:
+        print(f"Setup stopped: {exc}. Review the current .venv before retrying.", file=sys.stderr)
+        return 2
+    except (OSError, AttributeError, EOFError, KeyboardInterrupt, subprocess.SubprocessError) as exc:
         print(f"Setup stopped: {type(exc).__name__}. Review the error and current .venv before retrying.", file=sys.stderr)
         return 2
 

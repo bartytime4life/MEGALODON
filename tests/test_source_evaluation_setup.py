@@ -1,6 +1,5 @@
 """Pure and temporary-directory source setup controls; no installation."""
 import os
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
