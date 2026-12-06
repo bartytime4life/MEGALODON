@@ -4,6 +4,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 import os
+import shutil
+import socket
+import ssl
+import subprocess
+import time
 import urllib.error
 import urllib.request
 
@@ -190,6 +195,34 @@ def test_silence_rules_and_refusals(tmp_path, monkeypatch, capsys):
     assert exit_.value.code == 1
     assert json.loads(capsys.readouterr().out)["summary"]["silent"] == 1
     assert fleet.remove("web-1", data=data)["removed"] and fleet.status(data=data)["machines"] == []
+
+
+def test_a_client_that_connects_and_says_nothing_does_not_hold_up_the_others(tmp_path, monkeypatch):
+    # Off this machine the collector speaks TLS. A client that opened a connection and never began the handshake used
+    # to stop the listener in its accept: no machine's heartbeat or alert was taken until that client went away.
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is not installed to make a stand-in certificate")
+    certificate, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-keyout", str(key), "-out", str(certificate), "-days", "2", "-subj", "/CN=localhost",
+                    "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
+    monkeypatch.setattr(fleet.Handler, "timeout", 1)
+    httpd = fleet.server("127.0.0.1", 0, data=tmp_path / "fleet", certificate=certificate, private_key=key)
+    fleet.serve_in_background(httpd)
+    port = httpd.server_address[1]
+    try:
+        with socket.create_connection(("127.0.0.1", port)) as silent:
+            time.sleep(0.2)
+            context = ssl.create_default_context(cafile=str(certificate))
+            request = urllib.request.Request(f"https://127.0.0.1:{port}/heartbeat", data=b"{}", method="POST")
+            with pytest.raises(urllib.error.HTTPError) as answer:
+                urllib.request.urlopen(request, timeout=5, context=context)
+            assert answer.value.code == 400, "answered while the silent client is still connected"
+            silent.settimeout(5)
+            assert silent.recv(1) == b"", "and the silent client is let go once its time is up"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 def test_a_machine_name_that_is_refused_says_why(tmp_path):
