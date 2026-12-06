@@ -322,9 +322,22 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise ListenerError('listener baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('listeners')) is not dict:
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('listeners')) is not dict or \
+            not all(_kept(entry) for entry in value['listeners'].values()):
         raise ListenerError('listener baseline has an unsupported format')
     return value
+
+
+def _kept(entry):
+    """Whether one listener of a baseline has the parts the comparison reads, each of its type: a baseline changed by
+    hand or by someone else is refused as such, not with a traceback."""
+    try:
+        return (type(entry) is dict and entry.get('scope') in SCOPES and type(entry.get('addresses')) is list
+                and type(entry.get('programs')) is list
+                and all(type(p) is dict and type(p.get('path')) is str for p in entry['programs'])
+                and all(type(a) is str and _address(a) is not None for a in entry['addresses']))
+    except ValueError:
+        return False
 
 
 def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, **options):

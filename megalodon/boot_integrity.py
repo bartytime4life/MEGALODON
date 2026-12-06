@@ -326,7 +326,14 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise BootError('boot baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict:
+    # Each part, where it is kept, must have its type: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    shapes = dict(files=dict, kernel=dict, root=str, esp=list, weakening=dict, gaps=list)
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict or \
+            any(key in value and type(value[key]) is not kind for key, kind in shapes.items()) or \
+            not all(type(entry) is dict for entry in value['files'].values()) or \
+            not all(type(entry) is list for entry in value.get('weakening', {}).values()) or \
+            type(value.get('kernel', {}).get('cmdline')) not in (str, type(None)):
         raise BootError('boot baseline has an unsupported format')
     return value
 

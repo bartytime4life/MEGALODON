@@ -351,9 +351,28 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise LogIntegrityError('log baseline is not valid JSON') from None
-    if len(raw) > MAX_MANIFEST_BYTES or type(value) is not dict or value.get('schema') != SCHEMA:
+    # Each part, where it is kept, must have its type: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback. A baseline from before journals were read has none.
+    shapes = dict(logs=dict, journals=(dict, type(None)), gaps=list)
+    if len(raw) > MAX_MANIFEST_BYTES or type(value) is not dict or value.get('schema') != SCHEMA or \
+            any(key in value and not isinstance(value[key], kind) for key, kind in shapes.items()) or \
+            not all(_kept(entry) for entry in value.get('logs', {}).values()):
         raise LogIntegrityError('log baseline has an unsupported format')
     return value
+
+
+def _kept(entry):
+    """Whether one log of a baseline has the parts the comparison reads, each of its type."""
+    if type(entry) is not dict:
+        return False
+    if entry.get('kind') != 'file':
+        return True
+    if not all(type(entry.get(key)) is int for key in ('size', 'device', 'inode', 'uid')):
+        return False
+    try:
+        return type(entry.get('mode')) is str and int(entry['mode'], 8) >= 0
+    except ValueError:
+        return False
 
 
 def progress_path(manifest):
