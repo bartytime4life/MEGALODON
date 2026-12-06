@@ -41,7 +41,15 @@ def root(tmp_path, monkeypatch):
     os.chmod(base / "usr/bin/tool", 0o755)
     (base / "etc/environment").write_text('PATH="/usr/local/bin:/usr/bin:/opt/tools"\n')
     (base / "etc/sudoers").write_text('Defaults\tsecure_path="/usr/local/bin:/usr/bin"\n')
-    return base
+    yield base
+    # Run as root, the capabilities set here would stay on disk after the test: this machine's own hardening check
+    # would then report them, and a stand-in that leads to root is not left lying in /tmp.
+    for folder, _dirs, files in os.walk(base):
+        for name in files:
+            try:
+                os.removexattr(os.path.join(folder, name), "security.capability", follow_symlinks=False)
+            except OSError:
+                pass
 
 
 def rules(report):
