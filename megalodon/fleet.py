@@ -48,6 +48,7 @@ SCHEMA = 'megalodon-fleet-v1'
 REPORT_SCHEMA = 'megalodon-fleet-report-v1'
 DEFAULT_DATA = '~/.local/share/megalodon/fleet'
 MAX_BODY = 64 * 1024
+CONNECTION_SECONDS = 30            # how long one connection may stay silent: in its TLS handshake or a request
 MAX_FILE = 8 * 1024 * 1024
 MAX_MACHINES = 4096
 WINDOW_HOURS = 24
@@ -536,6 +537,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     data = DEFAULT_DATA
     max_gap = 900
     view = False                                   # a view listener answers GET and nothing else
+    timeout = CONNECTION_SECONDS
+
+    def handle(self):
+        # The TLS handshake runs here, in this connection's own thread and under its timeout, not in the listener's
+        # accept: there, one client that connected and sent nothing would hold up every machine's heartbeats.
+        if isinstance(self.connection, ssl.SSLSocket):
+            try:
+                self.connection.do_handshake()
+            except (OSError, ValueError):
+                return
+        super().handle()
 
     def log_message(self, format, *args):          # noqa: A002 - quiet; nothing secret is logged
         pass
@@ -635,7 +647,7 @@ def server(host='127.0.0.1', port=8650, *, data=DEFAULT_DATA, certificate=None, 
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(certificate, private_key)
-        httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+        httpd.socket = context.wrap_socket(httpd.socket, server_side=True, do_handshake_on_connect=False)
     return httpd
 
 
