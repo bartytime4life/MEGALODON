@@ -24,7 +24,12 @@ FINDINGS_HTML = r'''
 <div class="fw-case">
 <section class="fw-evidence" aria-labelledby="fw-case-title"><header><div class="fw-case-meta"><span id="fw-kind">SELECTED OBSERVATION</span><span id="fw-severity-label" class="fw-badge">Unknown severity</span></div><h3 id="fw-case-title" tabindex="-1">Choose a finding</h3><p id="fw-case-summary">Recorded facts remain useful when AI is unavailable.</p><p id="fw-case-source" class="fw-meta"></p></header><section id="fw-cadence" aria-label="Repeating connection" hidden></section><div id="fw-story" class="fw-story" aria-label="Recorded connection"></div><dl id="fw-metrics" class="fw-metrics"></dl><div id="fw-missing" class="fw-missing"></div>
 <details id="fw-linked-packet" class="packet-details" hidden><summary>Inspect linked packet</summary><dl id="fw-linked-packet-fields"></dl>
-<details id="fw-conversation" hidden><summary>Show conversation</summary><p id="fw-conversation-reply"></p><p id="fw-conversation-coverage" class="fw-meta"></p><ol id="fw-conversation-packets"></ol></details>
+<details id="fw-conversation" hidden><summary>Show conversation</summary><p id="fw-conversation-reply"></p><p id="fw-conversation-coverage" class="fw-meta"></p>
+<section class="fw-conversation-visual" aria-label="Saved packet sequence">
+<div class="fw-conversation-endpoints"><div><span>Recorded source</span><strong id="fw-conversation-source"></strong></div><div><span>Recorded destination</span><strong id="fw-conversation-destination"></strong></div></div>
+<dl class="fw-conversation-counts"><div><dt>Returned packets</dt><dd id="fw-conversation-total"></dd></div><div><dt>Source to destination</dt><dd id="fw-conversation-forward"></dd></div><div><dt>Destination to source</dt><dd id="fw-conversation-reverse"></dd></div></dl>
+<p class="fw-meta">Includes the linked packet. Chronological sequence: spacing shows order, not elapsed time. Offsets are relative to the linked packet, not measured response latency.</p>
+<ol id="fw-conversation-packets" aria-label="Returned packets in time order" role="list"></ol></section></details>
 <p id="fw-conversation-unavailable" class="fw-meta" hidden>Conversation detail is unavailable for this packet.</p></details>
 <p id="fw-linked-packet-unavailable" class="fw-meta" role="status" hidden>Linked packet detail is unavailable for this finding.</p><details id="fw-source-summary" class="fw-source-summary" hidden><summary>Read complete source summary</summary><p id="fw-source-summary-full"></p></details><details class="fw-trace"><summary>All facts &amp; evidence details</summary><p id="fw-basis"></p><dl id="fw-facts" class="fw-facts"></dl><h4>Evidence references</h4><ol id="fw-refs"></ol><h4>Coverage gaps</h4><ul id="fw-gaps"></ul><p id="fw-context" class="fw-mono"></p></details></section>
 <section class="fw-ai" aria-labelledby="fw-ai-title"><header><div><p class="eyebrow">LOCAL AI · ADVICE ONLY</p><h3 id="fw-ai-title" tabindex="-1">A second perspective</h3></div><span id="fw-ai-state" class="fw-badge">Not requested</span></header><div class="fw-ai-controls"><button id="fw-analyze" type="button" disabled>Ask local AI ↗</button><button id="fw-cancel" type="button" hidden disabled>Cancel review</button></div><p id="fw-ai-message" tabindex="-1" role="status" aria-live="polite">Ask about this observation’s exact evidence.</p><div id="fw-ai-result"></div><details class="fw-ai-technical"><summary>Model, citations &amp; sources</summary><p id="fw-model" class="fw-meta">Checking saved model…</p><div id="fw-ai-sources"></div></details><p class="fw-ai-boundary">Interpretation, never action authority.</p></section>
@@ -85,9 +90,33 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #fw-linked-packet { margin:.7rem 0; }
 #fw-linked-packet > summary,#fw-conversation > summary { min-height:44px; align-content:center; cursor:pointer; }
 #fw-conversation { margin-top:.7rem; border-top:1px solid #4b717d; }
-#fw-conversation-packets { display:grid; gap:.3rem; padding-left:1.55rem; font-variant-numeric:tabular-nums; }
-#fw-conversation-packets li { padding:.3rem .45rem; overflow-wrap:anywhere; }
-#fw-conversation-packets li[data-anchor="true"] { border-left:3px solid #a8dfe6; background:#1a3c4d; }
+/* Bounded sequence diagram; every directional cue also has a text label. */
+.fw-conversation-visual { min-width:0; font-variant-numeric:tabular-nums; }
+.fw-conversation-endpoints { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.fw-conversation-endpoints > div { min-width:0; padding:.6rem; background:#102c39; border:1px solid #4b717d; border-radius:6px; overflow-wrap:anywhere; }
+.fw-conversation-endpoints > div:last-child { text-align:right; }
+.fw-conversation-endpoints span { display:block; color:#bdd2d9; font-size:.72rem; }
+.fw-conversation-endpoints strong { display:block; font-size:.85rem; color:#e2f1f3; }
+.fw-conversation-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.35rem; margin:.65rem 0; }
+#fw-conversation .fw-conversation-counts > div { display:flex; flex-direction:column; gap:.2rem; min-width:0; padding:.5rem; background:#142e3a; border:1px solid #355464; border-radius:6px; }
+.fw-conversation-counts dt { font-size:.7rem; overflow-wrap:anywhere; }
+.fw-conversation-counts dd { font-size:1.2rem; font-weight:700; }
+#fw-conversation-packets { display:grid; gap:.5rem; padding:0; margin:.6rem 0; list-style:none; }
+#fw-conversation-packets li { min-width:0; padding:.55rem; overflow-wrap:anywhere; background:#102c39; border:1px solid #4b717d; border-radius:6px; }
+#fw-conversation-packets li[data-anchor="true"] { border:2px solid #a8dfe6; background:#1a3c4d; }
+.fw-conversation-time { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.2rem .55rem; color:#bdd2d9; font-size:.72rem; }
+.fw-conversation-time > * { min-width:0; overflow-wrap:anywhere; }
+.fw-conversation-offset { color:#e2f1f3; font-weight:600; }
+.fw-conversation-flow { display:flex; align-items:center; gap:.3rem; margin:.4rem 0; color:#a8dfe6; }
+#fw-conversation-packets li[data-direction="reverse"] .fw-conversation-flow { color:#e9c393; }
+.fw-conversation-dot { flex:0 0 8px; height:8px; border:1px solid currentColor; border-radius:50%; }
+.fw-conversation-arrow { display:flex; align-items:center; justify-content:center; gap:.2rem; flex:1; min-width:0; font-size:1.1rem; font-weight:700; line-height:1; }
+.fw-conversation-arrow::before,.fw-conversation-arrow::after { content:''; height:1px; background:currentColor; flex:1; }
+.fw-conversation-description { display:flex; flex-wrap:wrap; gap:.25rem .5rem; align-items:baseline; color:#e2f1f3; font-size:.8rem; }
+.fw-conversation-description strong { color:#a8dfe6; }
+#fw-conversation-packets li[data-direction="reverse"] .fw-conversation-description strong { color:#e9c393; }
+.fw-conversation-anchor { display:inline-block; font-size:.72rem; font-weight:700; color:#e7f4f6; border:1px solid #a8dfe6; border-radius:4px; padding:.1rem .35rem; }
+@media(max-width:400px){.fw-conversation-counts{grid-template-columns:1fr}.fw-conversation-endpoints>div{padding:.45rem}.fw-conversation-time{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){#findings-workbench *{transition:none!important;transform:none!important}.containment-caution::backdrop{backdrop-filter:none}}
 .containment-caution{color:#e6eef0;background:#0c202b;border:1px solid #bc8b5c;border-top:3px solid #e5b36e;border-radius:12px;padding:28px;width:min(600px,calc(100% - 28px));max-height:calc(100dvh - 40px);overflow:auto;box-shadow:0 24px 100px #0009}.containment-caution::backdrop{background:#020b12c9;backdrop-filter:blur(3px)}.containment-caution h2{font-size:1.6rem;line-height:1.25;margin:8px 0 18px}.containment-caution h3{font-size:.9rem;margin:22px 0 6px}.containment-caution p,.containment-caution li{font-size:.86rem;line-height:1.6;color:#c0d1d8}.containment-caution p.caution-ip{font:600 1.3rem ui-monospace,monospace;color:#f4d0a2;overflow-wrap:anywhere}.caution-scope{display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-block:1px solid #42535b;color:#e6c38e;font-size:.85rem}.caution-ack{display:flex!important;flex-direction:row!important;align-items:start;gap:12px;margin:20px 0;font-size:.9rem;line-height:1.6;color:#e8eef0}.caution-ack input{accent-color:#edbe80;width:20px!important;min-width:20px;min-height:20px!important;margin:3px 0}.caution-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}.caution-actions button{min-height:44px;font:600 .85rem system-ui,sans-serif;border:1px solid #59717b;border-radius:7px;color:#e4edef;background:#142e3a;padding:10px 16px;cursor:pointer}.caution-actions #caution-confirm{background:#e8b67b;color:#231a0e;border-color:#e8b67b}.caution-actions #caution-confirm:disabled{opacity:.4;cursor:default}.containment-caution :focus-visible{outline:2px solid #e8c58d;outline-offset:4px}
 
@@ -166,6 +195,20 @@ FINDINGS_JS = r'''
    if(flags.includes('FIN'))return `Close requested (${recorded})`;
    return recorded;
  }
+ function conversationMicros(stamp){
+   // The validated UTC timestamp preserves up to six fractional digits. Keep
+   // the sub-millisecond remainder instead of rounding with Date.parse alone.
+   const [second,fraction='']=stamp.slice(0,-1).split('.');
+   return BigInt(Date.parse(second+'Z'))*1000n+BigInt(fraction.padEnd(6,'0'));
+ }
+ function conversationOffset(stamp,anchor){
+   const delta=conversationMicros(stamp)-conversationMicros(anchor);
+   if(delta===0n)return '0 µs';
+   const sign=delta<0n?'−':'+',absolute=delta<0n?-delta:delta;
+   if(absolute<1000n)return `${sign}${absolute} µs`;
+   if(absolute<1000000n)return `${sign}${absolute/1000n}.${String(absolute%1000n).padStart(3,'0')} ms`;
+   return `${sign}${absolute/1000000n}.${String(absolute%1000000n).padStart(6,'0')} s`;
+ }
  function conversation(detail,key,changed){
    const anchor=detail?.linked_packet,view=detail?.conversation,panel=el('fw-conversation');
    if(changed||!view)panel.open=false;
@@ -179,9 +222,17 @@ FINDINGS_JS = r'''
    list.replaceChildren();
    reply.textContent='';
    coverage.textContent='';
+   const source=el('fw-conversation-source'),destination=el('fw-conversation-destination');
+   const total=el('fw-conversation-total'),forward=el('fw-conversation-forward'),back=el('fw-conversation-reverse');
+   for(const field of [source,destination,total,forward,back])field.textContent='';
    if(!view)return;
-   const reverse=view.records.some(row=>row.direction==='reverse');
-   reply.textContent=reverse?'Traffic observed in both directions.':'Reply unknown. No reverse packet is shown in this window.';
+   source.textContent=roomEndpoint(anchor.src_ip,anchor.src_port);
+   destination.textContent=roomEndpoint(anchor.dst_ip,anchor.dst_port);
+   const reverseCount=view.records.filter(row=>row.direction==='reverse').length;
+   total.textContent=String(view.records.length+1);
+   forward.textContent=String(view.records.length+1-reverseCount);
+   back.textContent=String(reverseCount);
+   reply.textContent=reverseCount>0?'Traffic observed in both directions.':'Reply unknown. No reverse packet is shown in this window.';
    const limited=view.truncated?' Only the nearest 12 matching packets on each side are shown.':'';
    const status=anchor.run_status==='running'?' This recording is still running.':` Ingestion outcome: ${roomPacketOutcome(anchor)}.`;
    coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} ${coverageNote} Matching endpoints can include more than one exchange.`;
@@ -190,10 +241,17 @@ FINDINGS_JS = r'''
    list.replaceChildren(...records.map(row=>{
      const linked=row.id===anchor.id;
      const direction=row.direction==='reverse'?'Destination to source':'Source to destination';
-     const time=row.observed_at.slice(11,23).replace('Z','');
      const label=conversationPacketLabel(anchor.protocol,row.tcp_flags);
-     const entry=node('li',`${time} UTC · ${linked?'Linked packet · ':''}${direction} · ${label} · ${row.byte_count} bytes`);
-     if(linked)entry.dataset.anchor='true';
+     const entry=node('li');entry.dataset.direction=row.direction;entry.dataset.record=row.id;
+     const when=node('div',undefined,'fw-conversation-time'),time=node('time',row.observed_at.replace('T',' ').replace(/Z$/,' UTC'));
+     time.dateTime=row.observed_at;
+     when.append(time,node('span',conversationOffset(row.observed_at,anchor.observed_at),'fw-conversation-offset'),node('span',`Record ${row.id}`));
+     const flow=node('div',undefined,'fw-conversation-flow');flow.setAttribute('aria-hidden','true');
+     flow.append(node('span',undefined,'fw-conversation-dot'),node('span',row.direction==='reverse'?'←':'→','fw-conversation-arrow'),node('span',undefined,'fw-conversation-dot'));
+     const description=node('div',undefined,'fw-conversation-description');
+     if(linked){entry.dataset.anchor='true';description.append(node('span','Linked packet','fw-conversation-anchor'));}
+     description.append(node('strong',direction),node('span',label),node('span',`${row.byte_count} reported bytes`));
+     entry.append(when,flow,description);
      return entry;
    }));
  }

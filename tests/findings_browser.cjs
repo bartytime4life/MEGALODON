@@ -41,9 +41,41 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(panel.open,true,'an unchanged linked packet stays open during polling');
   assert.equal(conversation.open,true,'an unchanged conversation stays open during polling');
   assert.equal(timeline.children[0].dataset.anchor,'true');
-  assert.match(timeline.children[1].textContent,/Destination to source.*ACK, SYN/);
+  assert.match(text(timeline.children[1]),/Destination to source.*ACK, SYN/);
+  assert.equal(timeline.children[0].dataset.direction,'forward');
+  assert.equal(timeline.children[1].dataset.direction,'reverse');
+  assert.match(text(timeline.children[0]),/0 µs.*Linked packet.*Source to destination/);
+  assert.match(text(timeline.children[1]),/\+1\.000000 s/);
+  assert.equal(get('fw-conversation-source').textContent,'192.0.2.10:40000');
+  assert.equal(get('fw-conversation-destination').textContent,'198.51.100.20:443');
+  assert.equal(get('fw-conversation-total').textContent,'2');
+  assert.equal(get('fw-conversation-forward').textContent,'1');
+  assert.equal(get('fw-conversation-reverse').textContent,'1');
   assert.match(get('fw-conversation-reply').textContent,/both directions/);
   assert.match(get('fw-conversation-coverage').textContent,/eth0.*Capture coverage is unknown/);
+  const beforeSequence=structuredClone(feed);
+  // Preserve exact UTC ordering and signed microseconds across midnight. Equal
+  // timestamps sort by qualified record ID, not by an invented elapsed time.
+  feed=structuredClone(fixture);
+  feed.selected.linked_packet.observed_at='2026-12-04T23:59:59.999999Z';
+  feed.selected.conversation={interface:'eth0',start:'2026-12-04T23:59:45.000000Z',end:'2026-12-05T00:00:14.999999Z',truncated:false,records:[
+    {id:'25',observed_at:'2026-12-05T00:00:00.000000Z',byte_count:'60',direction:'reverse',tcp_flags:['ACK']},
+    {id:'24',observed_at:'2026-12-04T23:59:59.999999Z',byte_count:'60',direction:'reverse',tcp_flags:['ACK']},
+    {id:'22',observed_at:'2026-12-04T23:59:59.999998Z',byte_count:'54',direction:'forward',tcp_flags:['SYN']},
+  ]};
+  await poll();
+  assert.deepEqual(timeline.children.map(row=>row.dataset.record),['22','23','24','25']);
+  assert.match(text(timeline.children[0]),/2026-12-04 23:59:59\.999998 UTC.*−1 µs/);
+  assert.match(text(timeline.children[1]),/0 µs.*Linked packet/);
+  assert.match(text(timeline.children[2]),/0 µs/);assert.equal(timeline.children[2].dataset.anchor,undefined);
+  assert.match(text(timeline.children[3]),/2026-12-05 00:00:00\.000000 UTC.*\+1 µs/);
+  assert.equal(get('fw-conversation-total').textContent,'4');
+  assert.equal(get('fw-conversation-forward').textContent,'2');
+  assert.equal(get('fw-conversation-reverse').textContent,'2');
+  feed.selected.conversation=null;await poll();
+  assert.equal(timeline.children.length,0);
+  for(const id of ['source','destination','total','forward','reverse'])assert.equal(get('fw-conversation-'+id).textContent,'','unavailable conversation clears visual evidence');
+  feed=beforeSequence;await poll();panel.open=true;conversation.open=true;
   feed.selected.linked_packet.run_status='running';
   feed.selected.linked_packet.termination_reason=null;
   await poll();
@@ -95,6 +127,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.selected.conversation.records=[];
   await poll();
   assert.match(get('fw-conversation-reply').textContent,/Reply unknown/);
+  assert.equal(get('fw-conversation-total').textContent,'1');
+  assert.equal(get('fw-conversation-forward').textContent,'1');
+  assert.equal(get('fw-conversation-reverse').textContent,'0');
   assert.equal(conversation.open,true,'updated rows do not close the disclosure');
   feed.selected.conversation=structuredClone(fixture.selected.conversation);
   feed.selected.conversation.records[0].id=fixture.selected.linked_packet.id;

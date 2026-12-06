@@ -121,6 +121,14 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await conversation.locator('summary').press('Enter')
         await expect(conversation.locator('[data-anchor="true"]')).to_be_visible()
         await expect(page.locator('#fw-conversation-packets')).to_contain_text('Destination to source')
+        await expect(page.locator('#fw-conversation-source')).to_have_text('192.0.2.10:40000')
+        await expect(page.locator('#fw-conversation-destination')).to_have_text('1.1.1.1:443')
+        await expect(page.locator('#fw-conversation-total')).to_have_text('2')
+        await expect(page.locator('#fw-conversation-forward')).to_have_text('1')
+        await expect(page.locator('#fw-conversation-reverse')).to_have_text('1')
+        await expect(conversation.locator('[data-anchor="true"]')).to_contain_text('0 µs')
+        await expect(conversation.locator('[data-direction="reverse"]')).to_contain_text('+1.000000 s')
+        passed('native visual conversation shows exact endpoints, directions, counts and offsets')
         await expect(page.locator('#fw-conversation-coverage')).to_contain_text('recording is still running')
         scenario['capture_finished'] = True
         await expect(page.get_by_text('2 dropped · 12 received', exact=True)).to_be_visible()
@@ -165,6 +173,13 @@ async def exercise_findings_workbench(browser, port, password, passed):
             output.mkdir(parents=True, exist_ok=True)
             path = output/f'active-findings-{width}.png'
             await page.screenshot(path=str(path), full_page=False, animations='disabled')
+            captures.append(dict(file=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), viewport=width))
+            await expect(conversation.locator('[data-anchor="true"]')).to_be_visible()
+            conversation_fits = await conversation.evaluate('''n =>
+                n.scrollWidth<=n.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1''')
+            passed('native conversation sequence fits viewport '+str(width), conversation_fits)
+            path = output/f'conversation-sequence-{width}.png'
+            await conversation.screenshot(path=str(path), animations='disabled')
             captures.append(dict(file=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), viewport=width))
 
         await page.evaluate('''() => {window.__findingCaution=window.MegalodonCaution.open({

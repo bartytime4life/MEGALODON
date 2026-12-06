@@ -49,6 +49,12 @@ capture coverage remains unverified even when the ingestion run completed.
 The conversation repeats the coverage explanation from the linked packet,
 including whether the managed session reported drops or skipped metadata rows.
 These are session-wide measurements, not counts for the displayed conversation.
+The visual sequence shows the two recorded endpoints, counts of returned
+packets in each direction (including the linked packet), explicit direction
+arrows, full UTC timestamps, record IDs and signed offsets from the linked
+packet. Equal timestamps retain record-ID order. Spacing represents sequence,
+not elapsed time; offsets are not round-trip measurements. A zero returned
+reverse count does not establish that no reply occurred.
 
 ## Which program used a repeating connection?
 
