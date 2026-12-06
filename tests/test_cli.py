@@ -965,6 +965,26 @@ def test_a_count_of_hours_lines_or_seconds_is_refused_outside_its_range(argv, ca
     assert exit_.value.code == 2 and "must be" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("command", [["listeners", "watch"], ["ancestry", "watch"], ["devices", "watch"],
+                                     ["egress", "watch"]])
+@pytest.mark.parametrize("value", ["-1", "0", "nan", "inf", "soon"])
+def test_a_watch_waits_a_real_number_of_seconds(command, value, capsys):
+    """A negative interval stopped the watch with a traceback when it first slept, nan and inf too, and 0 checked
+    without ever waiting."""
+    with pytest.raises(SystemExit) as exit_:
+        build_parser().parse_args([*command, "--interval", value])
+    assert exit_.value.code == 2 and "interval must be" in capsys.readouterr().err
+    assert build_parser().parse_args([*command, "--interval", "0.5"]).interval == 0.5
+
+
+def test_egress_learns_for_a_real_number_of_minutes(capsys):
+    for value in ("-5", "nan", "inf", "20000"):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(["egress", "learn", "--minutes", value])
+        assert "minutes must be" in capsys.readouterr().err
+    assert build_parser().parse_args(["egress", "learn", "--minutes", "90"]).minutes == 90
+
+
 def test_the_widest_windows_are_still_taken(capsys):
     parser = build_parser()
     assert parser.parse_args(["timeline", "list", "--hours", "1000000"]).hours == 1_000_000

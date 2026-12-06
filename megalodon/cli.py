@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import errno
 import json
+import math
 import logging
 import os
 from pathlib import Path
@@ -74,6 +75,21 @@ def _bounded_cli_integer(name: str, minimum: int, maximum: int):
             raise argparse.ArgumentTypeError(
                 f"{name} must be between {minimum} and {maximum}"
             )
+        return parsed
+
+    return parse
+
+
+def _bounded_cli_seconds(name: str, minimum: float, maximum: float):
+    """A finite number within [minimum, maximum]: `float` alone takes nan, inf and negatives, which a watch then
+    sleeps on (a traceback, or a loop that never waits)."""
+    def parse(value: str) -> float:
+        try:
+            parsed = float(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{name} must be a number") from None
+        if not math.isfinite(parsed) or not minimum <= parsed <= maximum:
+            raise argparse.ArgumentTypeError(f"{name} must be between {minimum:g} and {maximum:g}")
         return parsed
 
     return parse
@@ -284,7 +300,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "baseline":
             command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
         if name == "watch":
-            command.add_argument("--interval", type=float, default=10.0, help="seconds between checks (default 10)")
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=10.0, help="seconds between checks (default 10)")
         if name in ("check", "watch"):
             command.add_argument("--alert", action="store_true",
                                  help="also send findings to the [alerts] destinations in the settings file")
@@ -305,7 +321,7 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("program", help="the program it may start, e.g. /usr/bin/dash")
             continue
         if name == "watch":
-            command.add_argument("--interval", type=float, default=0.25,
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=0.25,
                                  help="seconds between /proc scans when not root (default 0.25)")
             command.add_argument("--respond", action="store_true", help=RESPOND_HELP)
             command.add_argument("--trace-execs", action="store_true",
@@ -330,7 +346,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "baseline":
             command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
         if name == "watch":
-            command.add_argument("--interval", type=float, default=2.0,
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=2.0,
                                  help="seconds between checks when no device event arrives (default 2)")
             command.add_argument("--poll", action="store_true",
                                  help="check every interval only, without listening for the kernel's device events")
@@ -376,7 +392,7 @@ def build_parser() -> argparse.ArgumentParser:
         command = egress_sub.add_parser(name, help=text)
         command.add_argument("--manifest", type=Path, help="baseline file (default ~/.config/megalodon/egress.json)")
         if name == "learn":
-            command.add_argument("--minutes", type=float, default=0, help="keep learning this long (default 0)")
+            command.add_argument("--minutes", type=_bounded_cli_seconds("minutes", 0, 7 * 24 * 60), default=0, help="keep learning this long (default 0)")
             command.add_argument("--include-private", action="store_true",
                                  help="also learn and watch connections to private (LAN) addresses")
         if name == "allow":
@@ -386,7 +402,7 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="instead, allow a port and network for connections too short to name their "
                                       "program, written tcp/443@203.0.113.0/24")
         if name == "watch":
-            command.add_argument("--interval", type=float, default=1.0, help="seconds between scans (default 1)")
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=1.0, help="seconds between scans (default 1)")
             command.add_argument("--no-names", action="store_true",
                                  help="do not read DNS answers and TLS server names to name destinations")
             command.add_argument("--watchlist", type=Path,
@@ -1981,9 +1997,6 @@ def _listeners_watch(args: argparse.Namespace, manifest: Path) -> int:
                 found["rule_id"], found["severity"], datetime.now(timezone.utc),
                 f"{found['rule_id']} {found['listener']} ({programs})", tuple(found["techniques"])[:8],
                 "A program started listening for connections, took over a port, or became reachable more widely.")])
-    if args.interval <= 0:
-        print("megalodon: --interval must be more than 0", file=sys.stderr)
-        return 2
     try:
         watcher = watch.Watcher(manifest, emit, interval=args.interval)
     except (watch.ListenerError, OSError) as exc:
