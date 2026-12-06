@@ -588,7 +588,9 @@ def _integer(table, name, default, low, high):
 def _playbook(raw, index):
     known = {'name', 'rules', 'min_severity', 'actions', 'block_minutes', 'require_corroboration', 'sources',
              'categories', 'suspend_minutes'}
-    if not isinstance(raw, dict) or set(raw) - known:
+    if not isinstance(raw, dict):
+        raise ResponseError(f'playbook {index} must be a table ([[response.playbook]])')
+    if set(raw) - known:
         raise ResponseError(f'playbook {index} has unsupported settings: {", ".join(sorted(set(raw) - known))}')
     name = raw.get('name')
     if not isinstance(name, str) or not 0 < len(name) <= 64:
@@ -597,7 +599,7 @@ def _playbook(raw, index):
     if not rules:
         raise ResponseError(f'playbook {name} must list at least one rule')
     severity = raw.get('min_severity', 'HIGH')
-    if severity not in RANK:
+    if not isinstance(severity, str) or severity not in RANK:
         raise ResponseError(f'playbook {name} min_severity must be LOW, MEDIUM, HIGH or CRITICAL')
     actions = _strings(raw.get('actions', []), f'playbook {name} actions', 16)
     unknown = [a for a in actions if a not in ACTIONS]

@@ -231,3 +231,13 @@ def test_a_damaged_fleet_registry_is_refused_as_one(damage, tmp_path):
     write(tmp_path / "machines.json", dict(schema=fl.SCHEMA, machines={"web1": good, "db1": damage}))
     with pytest.raises(fl.FleetError, match="unsupported format"):
         fl.machines(tmp_path)
+
+
+
+@pytest.mark.parametrize("playbook", [7, "reverse-shell", dict(name="reverse-shell", rules=["SHELL_HOLDS_SOCKET"],
+                                                               min_severity=["HIGH"], actions=["notify"])])
+def test_a_response_playbook_with_a_wrong_type_is_refused_as_one(playbook):
+    good = dict(name="reverse-shell", rules=["SHELL_HOLDS_SOCKET"], min_severity="HIGH", actions=["notify"])
+    assert re_._playbook(good, 1)
+    with pytest.raises(re_.ResponseError):
+        re_._playbook(playbook, 1)
