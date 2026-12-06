@@ -1,0 +1,97 @@
+# Native installation packaging: candidate evidence, not a release
+
+**Status: proposed / HOLD for public installation.** The PR-only native kit
+workflow builds an exact-source, dependency-free Python wheel with the existing
+hash-locked Linux build requirements, records its bytes and tree, and retains
+an unsigned evaluation kit as a short-lived Actions artifact. Four standard
+public-repository runner lanes retrieve that exact same-run artifact by ID
+with digest mismatch treated as an error, verify the externally pinned
+candidate manifest and closed file set, then build:
+
+| Lane | Candidate output (not a stable installer) |
+| --- | --- |
+| Ubuntu 24.04 x64 | Portable compressed archive |
+| Windows Server 2025 x64 | Per-user Inno Setup EXE, uninstaller in Installed Apps |
+| macOS 15 Apple Silicon | Read-only DMG containing the core wheel and instructions |
+| macOS 15 Intel | Separate read-only DMG containing the same core wheel and instructions |
+
+The setup program installs only the kit's three files and an instruction
+shortcut. It never executes a wheel, launches Python, installs drivers, creates
+a service, requests Administrator rights, or starts the HUD. The commit-specific
+Windows kit location prevents a newer candidate from replacing an older
+candidate's wheel by default. Removing the kit does not uninstall a separate
+core environment. The macOS disk image is **not** a .app bundle and does not
+contain a native HUD; the Linux archive is not a .deb or AppImage. Each kit has
+explicit offline core evaluation, update and uninstall instructions, with a
+new environment rather than a copied virtual environment.
+
+The container receipt binds output filename, bytes, SHA-256, source commit,
+input manifest digest and hosted runner. These are consistency checks, not
+signatures, independent source review or native installation results. No
+installer is run by the packaging workflow. Native containers are retained for
+14 days with `UNSIGNED` in the name. No Releases upload, signing credentials,
+notarization, OS security exception, app self-update, or production publication
+is introduced. Do not present candidate links on the main installation page
+as stable downloads.
+
+## Qualification checklist before a real public installer
+
+- [ ] Prove the target feature envelope: Linux reference, Windows 11 x64,
+  macOS Apple Silicon and Intel separately; Windows Arm64/Linux Arm64 are
+  further targets, not implied support. See the existing [Windows](windows-core-acceptance.md)
+  and [macOS](macos-core-acceptance.md) contracts.
+- [ ] Decide on architecture-specific runtime packaging. Python virtual
+  environments must be recreated at their destinations; do not relocate
+  a build machine's venv. Qualify bundled Python, license notices, dependencies,
+  platform assets, version metadata and deterministic source/manifest binding.
+- [ ] Establish a real Windows installer that installs an accepted core app,
+  ordinary per-user Start menu and removal, with no elevation or unattended
+  operation. Verify uninstall on Windows 11, not only a hosted Server build.
+- [ ] Establish a real macOS app bundle and drag-to-Applications disk image,
+  signing the code with the appropriate Developer ID and notarizing/stapling
+  the distributed container. Verify Gatekeeper on clean supported Macs.
+- [ ] For Linux, retain the proven private desktop installer; consider .deb or
+  AppImage only after reviewing package-manager ownership, system/user
+  boundaries, runtime compatibility, desktop integration and rollback.
+- [ ] Exercise fresh install, existing install detection, same-source repair,
+  cross-version upgrade and rollback, interrupted install, insufficient disk,
+  unsupported architecture/OS, untrusted or changed files, Unicode/spaces in
+  paths, non-admin use, and standard uninstall preserving data and preferences.
+- [ ] Verify explicit optional full removal separately: ownership receipts,
+  scope preview, backup and restore, protected shared dependencies,
+  unrecognized paths held for review, and post-removal inventory. No automatic
+  purge or guessing previous permissions.
+- [ ] Qualify update selection, version/architecture/channel matching, verified
+  signature and digest, downgrade refusal, interrupted download/retry,
+  preflight/data migration and rollback, and a separately confirmed native
+  package-manager/installer handoff. No runtime payload or downloaded command
+  is executable on the authority of a HUD click or model output.
+- [ ] Record exact commits, trees, artifact IDs and bytes, target OS/build/arch,
+  test and failure receipts, build-tool/dependency identity, SBOM and license
+  review. Independently verify a signed release packet under the existing
+  [release evidence boundary](ubuntu-release-evidence.md). Do not infer
+  publisher authenticity from a hash stored beside its file.
+- [ ] Obtain independent review and owner acceptance for publication. Only then
+  attach signed, architecture-labeled installers, checksums, provenance,
+  release notes and uninstall instructions to GitHub Releases. Preserve all
+  Stage 0, model, capture, host-action and platform support gates.
+
+## Research basis
+
+- [GitHub workflow artifacts](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)
+  are build/test outputs, distinct from accepted release assets.
+- [Standard hosted runner labels](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job)
+  distinguish Intel and Apple Silicon. Hosted images are mutable; record exact
+  image and tool versions, never treat a runner label as qualified hardware.
+- [Windows 2025 runner inventory](https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md)
+  lists Inno Setup; the build refuses if its compiler is unavailable instead of
+  silently installing a tool.
+- [Inno Setup privilege mode](https://jrsoftware.org/inno-setup/documentation/topic_setup_privilegesrequired.htm)
+  and [architecture identifiers](https://jrsoftware.org/inno-setup/documentation/topic_archidentifiers.htm)
+  support a per-user x64-only candidate.
+- [Apple distribution packaging](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+  and [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+  explain read-only disk images, appropriate signing and separate notarization.
+  No paid signing account or certificate is acquired here.
+- [Python virtual environments](https://docs.python.org/3/library/venv.html)
+  are not relocatable application bundles.
