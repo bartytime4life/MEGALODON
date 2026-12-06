@@ -262,6 +262,18 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   const requested=new URL('http://fixture'+requests.at(-1).path).searchParams;
   for(const field of ['start','end','source','severity']) assert.equal(requested.get(field),savedScope.get(field));
   assert.equal(requested.get('selected'),ref);
+  const returned=[];
+  window.MegalodonPackets={returnToPacket:(packet,segment)=>{returned.push({packet,segment});return true;}};
+  assert.equal(get('fw-return-packet').hidden,false);
+  await click('fw-return-packet');
+  assert.equal(returned.length,1);
+  assert.equal(returned[0].packet.id,original.id);
+  assert.equal(returned[0].segment,receipt.segment);
+  assert.equal(handoffStatus.textContent,'');
+  assert.equal(get('fw-return-packet').hidden,true);
+  await click('fw-return-packet');
+  assert.equal(returned.length,1,'a cleared handoff cannot return again');
+  assert.equal(open(ref,original,receipt),true);await settle();
   // Same finding ID with changed packet metadata cannot establish a different case.
   feed.selected.linked_packet.byte_count='99';await poll();
   assert.match(handoffStatus.textContent,/unavailable.*No other case was selected/);

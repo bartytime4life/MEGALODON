@@ -22,8 +22,10 @@ function roomEndpoint(address, port) {
 }
 // The Python harness supplies the production exact-key helper in the script.
 const handoffs=[];
+const navigations=[], revealed=[];
 const window={MegalodonFindings:{openPacketFinding(...args){handoffs.push(args);return true;}}};
-const context = vm.createContext({textNode,byId,document,roomEndpoint,window});
+const context = vm.createContext({textNode,byId,document,roomEndpoint,window,
+  navigateWorkspace:name=>navigations.push(name),revealTargetDisclosure:target=>revealed.push(target)});
 vm.runInContext(fs.readFileSync(0,'utf8').replace('__RULE_CATALOG__','{"rules":[]}'),context);
 
 const packet = (id, fields) => ({
@@ -321,3 +323,37 @@ const previousReview=reviewButton();
 render('rows',false,'{...capture,segment:"b".repeat(32)}','linked','freshStamp');
 assert.equal(relatedList().length,0);
 previousReview.handlers.click();assert.equal(handoffs.length,1,'rotation revokes direct controls');
+
+// The return journey checks the currently returned qualified packet,
+// including the original metadata, segment, current filters and freshness.
+const [, original, receipt]=handoffs[0];
+const back=window.MegalodonPackets.returnToPacket;
+assert.equal(back(original,receipt.segment),true);
+assert.equal(byId('room-packet-details').hidden,true,'a same-ID packet in a different segment is refused');
+assert.equal(document.activeElement,byId('room-packet-title'));
+assert.match(notice.textContent,/Original packet is unavailable/);
+render('rows',false,'{...capture}','linked','freshStamp');
+assert.equal(back(original,receipt.segment),true);
+assert.equal(byId('room-packet-details').hidden,false);
+assert.equal(document.activeElement,byId('room-packet-details-title'));
+assert.equal(navigations.at(-1),'live');
+assert.equal(revealed.at(-1),byId('room-packet-details-title'));
+assert.match(notice.textContent,/Returned to the exact saved packet/);
+search('not present');
+assert.equal(back(original,receipt.segment),true);
+assert.equal(byId('room-packet-details').hidden,true);
+assert.equal(byId('room-packet-search').value,'not present','return preserves the existing search');
+search('');
+render('rows',true,'{...capture}','linked','expiredStamp');
+assert.equal(back(original,receipt.segment),true);
+assert.equal(byId('room-packet-details').hidden,true,'stale return is refused');
+render('rows.map(row=>row.id==="1"?{...row,byte_count:"99"}:row)',false,'{...capture}','linked','freshStamp');
+assert.equal(back(original,receipt.segment),true);
+assert.equal(byId('room-packet-details').hidden,true,'changed metadata is refused');
+render('rows.filter(row=>row.id!=="1")',false,'{...capture}','[]','freshStamp');
+assert.equal(back(original,receipt.segment),true);
+assert.equal(byId('room-packet-details').hidden,true,'a packet outside the returned window is refused');
+render('rows',false,'{...capture}','linked','freshStamp');
+const running={...original,run_status:'running',termination_reason:null};
+assert.equal(back(running,receipt.segment),true);
+assert.equal(byId('room-packet-details').hidden,false,'the same recording may finish while reviewing its finding');

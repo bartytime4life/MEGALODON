@@ -123,6 +123,24 @@ function roomPacketHandoffFresh() {
   return !packetInspector.stale && roomStamp(stamp) && Date.now()-Date.parse(stamp)<=300000
     && Date.parse(stamp)-Date.now()<=60000;
 }
+function returnToRoomPacket(packet,segment) {
+  if (typeof navigateWorkspace!=='function' || typeof revealTargetDisclosure!=='function') return false;
+  navigateWorkspace('live');
+  const capture=packetInspector.capture;
+  const exact=roomPacketHandoffFresh() && validRoomPacket(packet) && validRoomCapture(capture)
+    && capture.segment===segment && roomCaptureMatches(packet,capture)
+    && packetInspector.events?.find(event=>packetInspector.buttons.has(event.id)
+      && roomCaptureMatches(event,capture) && (sameRoomPacket(packet,event)||packetRunFinished(packet,event)));
+  const title=byId(exact?'room-packet-details-title':'room-packet-title');
+  showRoomPacket(exact||null);
+  roomPacketSelectionNotice(exact?'Returned to the exact saved packet.':
+    'Original packet is unavailable in the current returned view. Review the current search, filters and recording.');
+  revealTargetDisclosure(title);
+  title.focus({preventScroll:true});
+  title.scrollIntoView?.({block:'start'});
+  return true;
+}
+window.MegalodonPackets={returnToPacket:returnToRoomPacket};
 function renderRoomPacketRelated(event) {
   // Both lists belong to the same validated, bounded Traffic projection. Do
   // not join by address, port, or an ID taken from another recording segment.
