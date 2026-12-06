@@ -51,6 +51,12 @@ def _ai_result_succeeded(result: object) -> bool:
     return type(result) is dict and result.get("state", result.get("execution_state")) in _AI_SUCCESS_STATES
 
 
+# Far enough back for any store (a century), and still a date: a larger window would reach before year 1.
+MAX_HOURS = 1_000_000
+# A year without a heartbeat.
+MAX_GAP = 366 * 24 * 3600
+
+
 def _bounded_cli_integer(name: str, minimum: int, maximum: int):
     def parse(value: str) -> int:
         candidate = value.strip()
@@ -493,13 +499,13 @@ def build_parser() -> argparse.ArgumentParser:
                         help="text for the terminal (default), html for a page to open, json for programs")
     report.add_argument("--output", type=Path,
                         help="write the report to this file, mode 600, instead of printing it")
-    report.add_argument("--hours", type=int, default=168, help="incidents of the last HOURS (default a week)")
+    report.add_argument("--hours", type=_bounded_cli_integer("hours", 1, 8784), default=168, help="incidents of the last HOURS (default a week)")
     report.add_argument("--all", action="store_true",
                         help="list every kept finding of each check, not only the first 25")
     review = sub.add_parser(
         "review", help="go through the report's findings one at a time and choose what to do; a command runs only "
                        "after you confirm it")
-    review.add_argument("--hours", type=int, default=168, help="incidents of the last HOURS (default a week)")
+    review.add_argument("--hours", type=_bounded_cli_integer("hours", 1, 8784), default=168, help="incidents of the last HOURS (default a week)")
     timeline = sub.add_parser(
         "timeline", help="each incident's findings, decisions and actions in order, from every check")
     timeline_sub = timeline.add_subparsers(dest="timeline_command", required=True)
@@ -516,7 +522,8 @@ def build_parser() -> argparse.ArgumentParser:
                        ("show", "one incident in order, or every incident that involved --entity")):
         command = timeline_sub.add_parser(name, help=text)
         if name == "list":
-            command.add_argument("--hours", type=int, default=168, help="how far back (default 168)")
+            command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                                 help="how far back (default 168)")
         else:
             command.add_argument("incident", nargs="?", help="incident ID, or the start of one")
             command.add_argument("--entity", help="KIND:VALUE, such as address:203.0.113.7, file:/tmp/x, "
@@ -556,7 +563,7 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--since", help="only from this time on, such as 2026-11-19T12:00")
     command.add_argument("--uid", type=int, help="only this account, as it ran or as it logged in")
     command.add_argument("--contains", help="only commands containing this text")
-    command.add_argument("--limit", type=int, default=500, help="the newest N (default 500)")
+    command.add_argument("--limit", type=_bounded_cli_integer("limit", 1, 10_000_000), default=500, help="the newest N (default 500)")
     command.add_argument("--format", choices=("text", "json"), default="text")
     commands_sub.add_parser("status", help="the last line written and the key's fingerprint")
     for command in commands_sub.choices.values():
@@ -683,7 +690,7 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--input", type=Path, help="received heartbeats as JSON lines (default: standard input)")
     command.add_argument("--key-file", type=Path, required=True,
                          help="mode-600 file holding the key that `heartbeat init` printed")
-    command.add_argument("--max-gap", type=int, default=900, help="seconds without a heartbeat before it is silent "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 1, MAX_GAP), default=900, help="seconds without a heartbeat before it is silent "
                                                                   "(default 900)")
     command.add_argument("--sensor", help="only heartbeats from this sensor name")
     command.add_argument("--alert", action="store_true", help="also send findings to this machine's alerts")
@@ -744,23 +751,25 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--private-key", type=Path, help="TLS private key")
     command.add_argument("--plain-http", action="store_true",
                          help="listen off loopback without TLS (only behind a TLS proxy on the same network)")
-    command.add_argument("--max-gap", type=int, default=900, help="seconds without a heartbeat before a machine "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 1, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
                                                                   "is silent (default 900)")
     command.add_argument("--view", default="127.0.0.1:8651",
                          help="loopback address:port for the view, / and /status (default 127.0.0.1:8651; "
                               "'off' for none)")
     command = fleet_sub.add_parser("status", help="every machine's heartbeats and recent alerts (exit 1 if any "
                                                   "needs attention)")
-    command.add_argument("--max-gap", type=int, default=900, help="seconds without a heartbeat before a machine "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 1, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
                                                                   "is silent (default 900)")
-    command.add_argument("--hours", type=int, default=24, help="alerts from this many hours (default 24)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=24,
+                         help="alerts from this many hours (default 24)")
     command.add_argument("--alert", action="store_true", help="also send heartbeat findings to this machine's alerts")
     command.add_argument("--config", type=Path, help="settings file for --alert")
     command = fleet_sub.add_parser("timeline", help="incidents across every machine, joined by shared addresses; "
                                                     "give an ID or --entity to tell one")
     command.add_argument("incident", nargs="?", help="a fleet incident ID, or the start of one")
     command.add_argument("--entity", help="KIND:VALUE, such as address:203.0.113.7")
-    command.add_argument("--hours", type=int, default=168, help="for the list: how far back (default 168)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="for the list: how far back (default 168)")
     command.add_argument("--format", choices=("text", "json", "html"), default="text")
     command.add_argument("--output", type=Path, help="write the result to this file (mode 600)")
     command = fleet_sub.add_parser("evidence", help="what each machine's evidence push delivered; with --verify, "
@@ -804,7 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
                                                    "(exit 1 on findings)")
     command.add_argument("--skip-ports", action="store_true",
                          help="do not test ports (the port test briefly binds every free port)")
-    command.add_argument("--max-pid", type=int, help="highest process ID to probe (default: the kernel's pid_max)")
+    command.add_argument("--max-pid", type=_bounded_cli_integer("max-pid", 1, 4_194_304), help="highest process ID to probe (default: the kernel's pid_max)")
     command.add_argument("--alert", action="store_true",
                          help="also send findings to the [alerts] destinations in the settings file")
     command.add_argument("--config", type=Path,
@@ -4179,9 +4188,6 @@ def _run_and_keep(args) -> int:
 
 def _report(args: argparse.Namespace) -> int:
     from . import security_report as sr
-    if not 1 <= args.hours <= 24 * 366:
-        print("megalodon: --hours must be between 1 and 8784", file=sys.stderr)
-        return 2
     try:
         report = sr.build(hours=args.hours, every=args.all)
         content = (sr.page(report) if args.format == "html" else
@@ -4203,9 +4209,6 @@ def _review(args: argparse.Namespace) -> int:
     if not sys.stdin.isatty():
         print("megalodon: review asks you what to do about each finding: run it in a terminal. "
               "`megalodon report` prints the same choices.", file=sys.stderr)
-        return 2
-    if not 1 <= args.hours <= 24 * 366:
-        print("megalodon: --hours must be between 1 and 8784", file=sys.stderr)
         return 2
     try:
         guided_review.review(sr.build(hours=args.hours))

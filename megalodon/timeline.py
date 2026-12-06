@@ -315,7 +315,7 @@ def text(result):
     lines = []
     if result['action'] == 'list':
         if not result['incidents']:
-            return f"No incidents in the last {result['hours']} hours.\n"
+            return f"No incidents in the last {_count(result['hours'], 'hour')}.\n"
         for row in result['incidents']:
             where = f" on {', '.join(row['machines'])}" if row.get('machines') else ''
             lines.append(f"{row['incident']}  {row['severity']:<8} {row['first']} .. {row['last']}  "
@@ -383,7 +383,7 @@ def list_page(result):
 <style>body{{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#fff;color:#111}}
 table{{border-collapse:collapse;width:100%}}td{{border-bottom:1px solid #ddd;padding:4px 6px}}
 a{{color:#0645ad}}@media (prefers-color-scheme: dark){{body{{background:#111;color:#eee}}td{{border-color:#333}}
-a{{color:#8ab4f8}}}}</style></head><body><h1>Fleet incidents, last {result.get('hours')} hours</h1>
+a{{color:#8ab4f8}}}}</style></head><body><h1>Fleet incidents, last {_count(result.get('hours'), 'hour')}</h1>
 <table><tr><td><b>Incident</b></td><td><b>Severity</b></td><td><b>First</b></td><td><b>Last</b></td>
 <td><b>Machines</b></td><td><b>Seen by</b></td><td><b>Findings</b></td><td><b>Actions</b></td>
 <td><b>Joined by</b></td></tr>{rows}</table></body></html>

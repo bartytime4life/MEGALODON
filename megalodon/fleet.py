@@ -481,7 +481,7 @@ def page(report):
             '@media(prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th{background:#161b22}'
             'td,th{border-color:#30363d}}</style></head><body>'
             f'<h1>MEGALODON fleet</h1><p>{e(summary)} &middot; checked {e(report["checked_at"])} &middot; '
-            f'alerts from the last {report["window_hours"]} hours</p>'
+            f'alerts from the last {report["window_hours"]} hour{"" if report["window_hours"] == 1 else "s"}</p>'
             '<table><tr><th>Machine</th><th>State</th><th>Last heartbeat</th><th>Heartbeat findings</th>'
             '<th>Alerts</th><th>Latest</th></tr>' + ''.join(rows) + '</table></body></html>')
 

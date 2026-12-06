@@ -16,6 +16,8 @@ import time
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from megalodon import __version__
 from megalodon.cli import build_parser, main
 from megalodon.dashboard import serve
@@ -939,3 +941,34 @@ assert not (loaded := runtime.intersection(sys.modules)), sorted(loaded)
             with Store(Path(directory) / "events.db") as store:
                 with self.assertRaises(ValueError):
                     serve(store, "127.0.0.1", 8787, enabled=False)
+
+
+@pytest.mark.parametrize("argv", [
+    ["timeline", "list", "--hours", "0"],
+    ["timeline", "list", "--hours", "-5"],
+    ["timeline", "list", "--hours", "99999999999999999999"],
+    ["fleet", "timeline", "--hours", "0"],
+    ["fleet", "status", "--hours", "0"],
+    ["fleet", "status", "--max-gap", "-1"],
+    ["fleet", "serve", "--max-gap", "0"],
+    ["heartbeat", "monitor", "--key-file", "k", "--max-gap", "0"],
+    ["commands", "show", "--limit", "0"],
+    ["rootkit", "check", "--max-pid", "0"],
+    ["report", "--hours", "8785"],
+    ["review", "--hours", "0"],
+])
+def test_a_count_of_hours_lines_or_seconds_is_refused_outside_its_range(argv, capsys):
+    """`timeline list --hours` past a date stopped with a traceback; zero or less read as nothing (`commands show
+    --limit 0` listed every line) or as every machine silent, and `rootkit check --max-pid 0` probed no process."""
+    with pytest.raises(SystemExit) as exit_:
+        build_parser().parse_args(argv)
+    assert exit_.value.code == 2 and "must be" in capsys.readouterr().err
+
+
+def test_the_widest_windows_are_still_taken(capsys):
+    parser = build_parser()
+    assert parser.parse_args(["timeline", "list", "--hours", "1000000"]).hours == 1_000_000
+    assert parser.parse_args(["fleet", "status", "--max-gap", "60"]).max_gap == 60
+    assert parser.parse_args(["report", "--hours", "8784"]).hours == 8784
+    from megalodon import timeline as tl
+    assert tl.text(dict(action="list", hours=1, incidents=[])) == "No incidents in the last 1 hour.\n"
