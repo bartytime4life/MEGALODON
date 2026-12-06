@@ -234,6 +234,10 @@ def allow_as(program):
 def allow(path, program, category='any'):
     if category != 'any' and category not in CATEGORIES:
         raise CredentialError(f'category must be any or one of {", ".join(CATEGORIES)}')
+    if not program.startswith('/'):
+        # A reader is matched by its full path, as `credentials check` reports it: a bare name matches nothing.
+        raise CredentialError(f'{program!r} is not a full path: name the program as `megalodon credentials check` '
+                              'reports it, such as /usr/bin/ssh, or "/usr/bin/node /opt/app/sync.js" for a script')
     if '*' in program and not _wild_ok(program):
         raise CredentialError('a * may only stand for the temporary folder a script runs from, e.g. '
                               '"/usr/lib/app/node /tmp/*/worker.js"; the program and the script\'s own file name '

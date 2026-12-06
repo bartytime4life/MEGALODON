@@ -44,7 +44,9 @@ megalodon credentials check
   exits 1 on findings. The response engine runs it on every pass.
 * **`allow PROGRAM [--category ssh|browser|cloud|keyring|wallet|system|any]`**
   records, after review, a program that may read credentials, such as a
-  backup tool. The allow list is
+  backup tool. Name it by its full path, as `check` reports it
+  (`/usr/bin/ssh`, or `"/usr/bin/node /opt/app/sync.js"` for a script): a
+  bare name such as `firefox` would never match, so it is refused. The allow list is
   `~/.config/megalodon/credential-allow.json` (mode 600), and the
   [tamper check](tamper-detection.md) watches it. Some apps unpack a helper
   script to a new temporary folder each run, such as
