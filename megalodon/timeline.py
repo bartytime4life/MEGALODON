@@ -238,12 +238,24 @@ def incidents(*, hours=168, now=None, **paths):
     return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows)
 
 
+def entity_key(entity):
+    """KIND:VALUE as the timeline keys it (a peer is the address it is), or TimelineError naming the kinds."""
+    kind, colon, value = entity.partition(':')
+    kind = kind.strip().lower()
+    kinds = sorted(set(engine.ENTITY_KINDS) - {'peer'})
+    if not colon or not value or kind not in engine.ENTITY_KINDS:
+        raise TimelineError(f'an entity is KIND:VALUE, such as address:203.0.113.7 or file:/tmp/x; '
+                            f'KIND is one of {", ".join(kinds)}')
+    return f"{'address' if kind == 'peer' else kind}:{value}"
+
+
 def show(incident=None, *, entity=None, **paths):
     """The events of one incident, or of every incident that involved one entity."""
     if not incident and not entity:
         raise TimelineError('give an incident ID, or --entity KIND:VALUE such as address:203.0.113.7')
-    if entity and ':' not in entity:
-        raise TimelineError('an entity is KIND:VALUE, such as address:203.0.113.7 or file:/tmp/x')
+    if incident and entity:
+        raise TimelineError('give an incident ID or --entity, not both')
+    entity = entity_key(entity) if entity else None
     every, final = _load(**paths)
     if incident:
         incident = final(incident)        # an incident merged into another is told as part of it

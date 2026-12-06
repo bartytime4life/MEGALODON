@@ -38,7 +38,10 @@ megalodon timeline show 3f9c2a --format html --output incident.html
 * **`show --entity KIND:VALUE`** follows one address, process, file, port,
   account or domain name (`name:`, for watchlisted and generated-looking
   names) across every incident that involved it. A peer address counts as
-  the address it is.
+  the address it is. KIND is one of `account`, `address`, `device`, `file`,
+  `name`, `namespace_address`, `persistence`, `port`, `process` and
+  `process_id`; any other is refused with that list rather than finding
+  nothing. Give an incident ID or `--entity`, not both.
 * **`--format`** is `text` (the default), `json`, or, for `show`, `html`. The
   HTML page is static: it has no scripts and loads nothing from elsewhere.
 * **`--output FILE`** writes the result mode 600. A timeline names addresses,

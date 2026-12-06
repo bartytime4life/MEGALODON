@@ -156,6 +156,14 @@ def test_an_entity_across_incidents_html_and_the_cli(p, tmp_path, capsys):
     assert "<script" not in page and "&lt;script&gt;" in page and "default-src 'none'" in page
     with pytest.raises(tl.TimelineError, match="KIND:VALUE"):
         tl.show(entity="192.0.2.50", **recorded(p))
+    # A misspelt kind, or no value, said only that nothing involved it; now it names the kinds.
+    for wrong in ("adress:192.0.2.50", "ip:192.0.2.50", "address:"):
+        with pytest.raises(tl.TimelineError, match="KIND is one of account, address, device"):
+            tl.show(entity=wrong, **recorded(p))
+    assert len(tl.show(entity="ADDRESS:192.0.2.50", **recorded(p))["incidents"]) == 2, "a kind in capitals"
+    assert len(tl.show(entity="peer:192.0.2.50", **recorded(p))["incidents"]) == 2, "a peer is its address"
+    with pytest.raises(tl.TimelineError, match="not both"):
+        tl.show(shown["incidents"][0]["incident"], entity="address:192.0.2.50", **recorded(p))
     with pytest.raises(tl.TimelineError, match="no incident"):
         tl.show("ffffffffffff", **recorded(p))
     from megalodon.cli import main
