@@ -97,9 +97,22 @@ def machines(data=DEFAULT_DATA):
         value = json.loads(raw)
     except ValueError:
         raise FleetError(f'{path} is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('machines')) is not dict:
+    # Each machine with the parts the collector reads for every heartbeat, alert and push: a registry changed by
+    # hand or by someone else is refused with this message, not a traceback in `status` or in the collector.
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('machines')) is not dict or \
+            not all(_kept(machine) for machine in value['machines'].values()):
         raise FleetError(f'{path} has an unsupported format')
     return value['machines']
+
+
+def _kept(machine):
+    if type(machine) is not dict or any(type(machine.get(key)) is not str
+                                        for key in ('heartbeat_key', 'sensor', 'alert_token_sha256')):
+        return False
+    try:
+        return bool(bytes.fromhex(machine['heartbeat_key']))
+    except ValueError:
+        return False
 
 
 def _save(data, registry):
