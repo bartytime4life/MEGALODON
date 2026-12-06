@@ -2576,13 +2576,21 @@ def _commands(args: argparse.Namespace) -> int:
         if args.commands_command == "verify":
             result = cl.verify(read_secret(str(args.key_file), "key file"), log=paths["log"],
                                expect_sequence=args.expect_sequence,
-                               from_sequence=args.from_sequence)
+                               from_sequence=args.from_sequence, state=paths["state"])
             print(json.dumps(result, indent=2, sort_keys=True))
             return 1 if result["findings"] else 0
+        unset = ("megalodon: no command log is set up here; start one with `megalodon commands init --key-file FILE`, "
+                 "and keep that file off this machine")
         if args.commands_command == "status":
-            print(json.dumps(cl.head(paths["state"]) or dict(error="no command log is set up here"), indent=2,
-                             sort_keys=True))
+            found = cl.head(paths["state"])
+            if found is None:
+                print(unset, file=sys.stderr)
+                return 2
+            print(json.dumps(found, indent=2, sort_keys=True))
             return 0
+        if cl.head(paths["state"]) is None and not cl.log_files(paths["log"]):
+            print(unset, file=sys.stderr)
+            return 2
         rows = cl.show(log=paths["log"], since=args.since, uid=args.uid, contains=args.contains, limit=args.limit)
     except (cl.CommandLogError, AlertConfigError, OSError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
@@ -2590,6 +2598,9 @@ def _commands(args: argparse.Namespace) -> int:
     if args.format == "json":
         print(json.dumps(rows, indent=2, sort_keys=True))
     else:
+        if not rows:
+            print("No recorded program matches." if args.since or args.uid is not None or args.contains else
+                  "No program is recorded yet: `megalodon commands record` records them.")
         for row in rows:
             who = f"uid {row['uid']}" + (f" (login {row['login_uid']})" if row["login_uid"] not in (None, row["uid"])
                                           else "")

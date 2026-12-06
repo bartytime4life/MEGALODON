@@ -532,8 +532,12 @@ def _finding(rule, subject, detail, **extra):
                 techniques=['T1070.003', 'T1070'], **extra)
 
 
-def verify(key_hex, *, log=DEFAULT_LOG, expect_sequence=None, from_sequence=1):
-    """Check every line against the key from init: signatures, order, gaps, restarts and the expected end."""
+def verify(key_hex, *, log=DEFAULT_LOG, expect_sequence=None, from_sequence=1, state=None):
+    """Check every line against the key from init: signatures, order, gaps, restarts and the expected end.
+
+    With `state`, the recorder's own state on this machine is a second expected end: the recorder writes and
+    syncs each line before it saves the state, so a log that ends before the state's last line was cut. An intruder
+    can rewrite the state too; --expect-sequence, carried off the machine, is the end that cannot be."""
     try:
         seed = bytes.fromhex(key_hex.strip())
     except ValueError:
@@ -599,6 +603,11 @@ def verify(key_hex, *, log=DEFAULT_LOG, expect_sequence=None, from_sequence=1):
         findings.append(_finding('COMMAND_LOG_TRUNCATED', f'lines:{last + 1}-{expect_sequence}',
                                  f'the log ends at line {last}, but line {expect_sequence} was written',
                                  first=last + 1, last=expect_sequence))
+    recorded = (head(state) or {}).get('sequence') if state is not None else None
+    if isinstance(recorded, int) and last < recorded and (expect_sequence is None or recorded > expect_sequence):
+        findings.append(_finding('COMMAND_LOG_TRUNCATED', f'lines:{last + 1}-{recorded}',
+                                 f'the log ends at line {last}, but the recorder on this machine wrote line '
+                                 f'{recorded}', first=last + 1, last=recorded))
     findings.sort(key=lambda f: RANK.index(f['severity']))
     return dict(schema=REPORT_SCHEMA, action='verify', lines=len(lines), verified=verified, unreadable=unreadable,
                 first=lines[0]['seq'] if lines else None, last=last if lines else None,

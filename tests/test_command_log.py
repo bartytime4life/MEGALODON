@@ -245,3 +245,23 @@ def test_rotation_keeps_every_file_and_a_chosen_start(log, monkeypatch):
     assert rules(cl.verify(log["key"], log=log["log"])) == [("COMMAND_LOG_GAP", "lines:1-7")]
     report = cl.verify(log["key"], log=log["log"], from_sequence=8)
     assert report["findings"] == [] and report["first"] == 8
+
+
+def test_a_log_cut_before_the_recorders_last_line_is_reported(log, tmp_path, capsys):
+    assert cl.verify(log["key"], log=log["log"], state=log["state"])["findings"] == [], "a whole log is clean"
+    rewrite(log["log"], lambda lines: lines[:5])                       # the last two lines are gone
+    assert rules(cl.verify(log["key"], log=log["log"], state=log["state"])) == [
+        ("COMMAND_LOG_TRUNCATED", "lines:6-7")]
+    assert rules(cl.verify(log["key"], log=log["log"], state=log["state"], expect_sequence=7)) == [
+        ("COMMAND_LOG_TRUNCATED", "lines:6-7")], "said once, from the end carried off the machine"
+    os.remove(log["log"])                                              # the whole log is gone
+    found = cl.verify(log["key"], log=log["log"], state=log["state"])
+    assert rules(found) == [("COMMAND_LOG_TRUNCATED", "lines:1-7")] and found["lines"] == 0
+    fresh = dict(state=tmp_path / "fresh.json", log=tmp_path / "fresh.jsonl")
+    started = cl.init(**fresh)["key"]
+    assert cl.verify(started, **fresh)["findings"] == [], "a log not written to yet is not cut"
+    from megalodon.cli import main
+    for command in ("status", "show"):
+        with pytest.raises(SystemExit) as exit_:
+            main(["commands", command, "--state", str(tmp_path / "none.json"), "--log", str(tmp_path / "none.jsonl")])
+        assert exit_.value.code == 2 and "no command log is set up here" in capsys.readouterr().err
