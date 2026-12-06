@@ -13,6 +13,8 @@ import pytest
 
 from megalodon import hud_autostart, hud_reopen, local_install
 
+pytestmark = pytest.mark.usefixtures('installer_fixture_ancestry')
+
 
 @pytest.fixture
 def installed_launcher(tmp_path):

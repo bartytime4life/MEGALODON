@@ -6,6 +6,39 @@ tests keep their synthetic release builder; this separate rehearsal calls the
 unchanged real builder three times, creating private virtual environments and
 installing the core package from the exact clean candidate commit and tree.
 
+## Synthetic installer tests on restricted test hosts
+
+The installer deliberately refuses directory ancestry owned by anyone other
+than root or the current user. Some restricted test hosts map `/tmp` or its
+ancestors to a foreign UID. On those hosts the fixture-based tests can stop at
+that correct preflight refusal before reaching the upgrade, rollback, service
+and uninstall behaviors they are intended to exercise. This is distinct from
+an installer defect.
+
+On an ordinary Linux test host, run the three suites without any special flag:
+
+```bash
+python -m pytest tests/test_local_install.py tests/test_install_upgrade.py tests/test_hud_autostart.py
+```
+
+If an isolated test host's foreign temporary ancestry blocks those synthetic
+tests, an explicit test-only run is available:
+
+```bash
+python -m pytest --synthetic-installer-ancestry tests/test_local_install.py tests/test_install_upgrade.py tests/test_hud_autostart.py
+```
+
+This option is confined to the marked fixture-based test modules. It simulates
+only the owner observation of an unchanged pre-existing ancestor of a private
+pytest temporary directory. It does not change OS ownership or permissions,
+the installer validator, fixture creation, symlink checks, mode checks, or
+foreign-owner refusal within the fixture. The output labels the run synthetic.
+Do not use this result as native installation qualification or alter a real
+computer's ownership to make the installer proceed. The separate native
+lifecycle workflow must continue using real filesystem metadata.
+
+## Native rehearsal inputs and scope
+
 Build requirements are downloaded using the existing
 `constraints/build-linux-cp312.txt` wheel hashes. The collector checks the exact
 wheel set and bytes before and after the rehearsal. Installer subprocesses use

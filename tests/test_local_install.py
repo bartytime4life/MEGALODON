@@ -15,6 +15,8 @@ import pytest
 
 from megalodon import __version__, hud_autostart, install_lifecycle, local_install
 
+pytestmark = pytest.mark.usefixtures('installer_fixture_ancestry')
+
 
 def test_chosen_hud_password_is_private_rotatable_and_resettable(layout):
     first = "synthetic private phrase 123"
@@ -195,6 +197,43 @@ def test_installation_directories_reject_symlinked_ancestors_and_writable_public
     safe_leaf.chmod(0o755)
     with pytest.raises(local_install.InstallError, match="ancestry is group- or world-writable"):
         local_install._owned_directory(safe_leaf, private=False)
+
+
+def test_installation_refuses_foreign_owner_inside_fixture(tmp_path, monkeypatch):
+    foreign = tmp_path / 'foreign-owner'
+    foreign.mkdir(mode=0o700)
+    real_lstat = Path.lstat
+    other_uid = 12345 if os.geteuid() != 12345 else 12346
+
+    def observed(path, *args, **kwargs):
+        info = real_lstat(path, *args, **kwargs)
+        if path == foreign:
+            return SimpleNamespace(st_mode=info.st_mode, st_uid=other_uid)
+        return info
+
+    monkeypatch.setattr(Path, 'lstat', observed)
+    # A real foreign external ancestor must still refuse in native mode. In
+    # synthetic fixture mode (or on a normal host), the inner owner is reached.
+    expected = next((parent for parent in reversed(foreign.parents)
+                     if parent != parent.parent and parent.lstat().st_uid not in {0, os.geteuid()}), foreign)
+    with pytest.raises(local_install.InstallError, match='untrusted owner') as refusal:
+        local_install._owned_directory(foreign / 'app', private=True)
+    assert str(refusal.value) == f'installation directory ancestry has an untrusted owner: {expected}'
+    assert not (foreign / 'app').exists()
+
+
+def test_fixture_ancestry_preserves_real_modes_and_fixture_owner(tmp_path, request):
+    actual = os.lstat(tmp_path)
+    observed = tmp_path.lstat()
+    assert (actual.st_uid, actual.st_mode) == (observed.st_uid, observed.st_mode)
+    simulate = request.config.getoption('--synthetic-installer-ancestry')
+    for parent in tmp_path.parents:
+        actual = os.lstat(parent)
+        observed = parent.lstat()
+        assert (actual.st_mode, actual.st_dev, actual.st_ino) == (observed.st_mode, observed.st_dev, observed.st_ino)
+        expected_uid = (0 if simulate and parent != parent.parent and stat.S_ISDIR(actual.st_mode)
+                        and actual.st_uid not in {0, os.geteuid()} else actual.st_uid)
+        assert observed.st_uid == expected_uid
 
 
 def test_desktop_exec_quotes_spaces_dollars_and_field_codes():

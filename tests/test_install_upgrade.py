@@ -4,6 +4,8 @@ import pytest
 from megalodon import local_install, install_lifecycle
 from test_local_install import layout, source, release_factory
 
+pytestmark = pytest.mark.usefixtures('installer_fixture_ancestry')
+
 
 def test_supported_extra_survives_replacement(layout):
     target=layout.releases/'old/venv/lib/python3.12/site-packages/scapy-2.6.1.dist-info'
