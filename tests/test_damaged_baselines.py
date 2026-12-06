@@ -20,6 +20,7 @@ from megalodon import egress_watch as eg
 from megalodon import enforcement as en
 from megalodon import evidence_shipping as sh
 from megalodon import exposed_secrets as es
+from megalodon import fleet as fl
 from megalodon import hardening_drift as hd
 from megalodon import listener_watch as lw
 from megalodon import log_integrity as li
@@ -218,3 +219,15 @@ def test_a_damaged_check_result_is_that_checks_error_not_the_reports_end(damage,
     assert rs.latest(folder=tmp_path)["egress"] == good
     write(tmp_path / "egress.json", dict(good, **damage))
     assert "unsupported format" in rs.latest(folder=tmp_path)["egress"]["error"]
+
+
+@pytest.mark.parametrize("damage", ["x", {}, dict(sensor="web1", alert_token_sha256="5d19"),
+                                    dict(heartbeat_key="zz", sensor="web1", alert_token_sha256="5d19"),
+                                    dict(heartbeat_key="ab" * 32, sensor=7, alert_token_sha256="5d19")])
+def test_a_damaged_fleet_registry_is_refused_as_one(damage, tmp_path):
+    good = dict(heartbeat_key="ab" * 32, sensor="web1", alert_token_sha256="5d19", enrolled_at=AT)
+    write(tmp_path / "machines.json", dict(schema=fl.SCHEMA, machines={"web1": good}))
+    assert fl.machines(tmp_path) == {"web1": good}
+    write(tmp_path / "machines.json", dict(schema=fl.SCHEMA, machines={"web1": good, "db1": damage}))
+    with pytest.raises(fl.FleetError, match="unsupported format"):
+        fl.machines(tmp_path)
