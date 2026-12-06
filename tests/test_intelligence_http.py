@@ -90,7 +90,7 @@ def test_ambiguous_headers(local_api,extra):
     assert not local_api.calls
 
 
-@pytest.mark.parametrize('body',[b'{"action":"update","action":"rollback"}',b'{"x":NaN}',b'[]',b'null'])
+@pytest.mark.parametrize('body',[b'{"action":"update","action":"rollback"}',b'{"x":NaN}',b'[]',b'null',b'['*2000])
 def test_invalid_requests(local_api,body):
     assert local_api.request('POST','/api/knowledge',body)[0]==422
     assert not local_api.calls

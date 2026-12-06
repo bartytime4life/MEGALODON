@@ -270,7 +270,7 @@ def receive_events(body, *, data=DEFAULT_DATA, now=None):
             return 409, 'this batch, or a later one, was already received'
         received = _iso(now or _now())
         for event in body['events']:
-            if type(event) is dict and event.get('kind') in EVENT_KINDS and isinstance(event.get('event_id'), str):
+            if _event_kept(event):
                 _append(data, name, 'events', dict(event, machine=name, received_at=received))
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         handle, temporary = tempfile.mkstemp(prefix='.sequence-', dir=path.parent)
@@ -279,6 +279,31 @@ def receive_events(body, *, data=DEFAULT_DATA, now=None):
         os.chmod(temporary, 0o600)
         os.replace(temporary, path)
     return 200, 'ok'
+
+
+# Fields of a timeline event that the fleet views sort, join, look up or print as text.
+_EVENT_TEXT = ('incident', 'at', 'observed_at', 'source', 'rule_id', 'summary', 'key', 'playbook', 'action', 'status',
+               'reason', 'undo_of', 'merged', 'id')
+
+
+def _event_kept(event):
+    """Whether a received event has the shape `timeline push` sends. One enrolled machine sends its own events, so
+    one that sends another shape (damaged, or not MEGALODON's) must not stop the views of every machine's."""
+    from .timeline import RANK as LEVELS
+    if type(event) is not dict or not isinstance(event.get('kind'), str) or event['kind'] not in EVENT_KINDS \
+            or not isinstance(event.get('event_id'), str):
+        return False
+    if any(event.get(field) is not None and type(event[field]) is not str for field in _EVENT_TEXT):
+        return False
+    if ('severity' in event or event['kind'] in ('finding', 'decision')) and event.get('severity') not in LEVELS:
+        return False
+    entities, actions, evidence = event.get('entities'), event.get('actions'), event.get('evidence')
+    return ((entities is None or (type(entities) is dict and all(
+                type(values) is list and all(type(value) is str for value in values) for values in entities.values())))
+            and ('actions' not in event or (type(actions) is list and all(
+                type(a) is dict and 'action' in a and 'status' in a
+                and (a['action'] is None or type(a['action']) is str) for a in actions)))
+            and (evidence is None or (type(evidence) is list and all(type(b) is str for b in evidence))))
 
 
 # ------------------------------------------------------------------ the timeline across machines
@@ -292,8 +317,10 @@ def fleet_events(*, data=DEFAULT_DATA):
                 event = json.loads(line)
             except ValueError:
                 continue
-            key = (name, event.get('event_id'))
-            if type(event) is dict and key not in seen:
+            if not _event_kept(event):
+                continue                            # received before events were checked this closely
+            key = (name, event['event_id'])
+            if key not in seen:
                 seen.add(key)
                 out.append(dict(event, machine=name))
     out.sort(key=lambda e: str(e.get('at') or ''))
@@ -301,10 +328,12 @@ def fleet_events(*, data=DEFAULT_DATA):
 
 
 def _parse(text):
+    """A time, in UTC when it gives no offset (as `timeline._happened_at` reads one), or None."""
     try:
-        return datetime.fromisoformat(str(text).replace('Z', '+00:00'))
+        moment = datetime.fromisoformat(str(text).replace('Z', '+00:00'))
     except ValueError:
         return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 # Program and file paths that link incidents on different machines: a dropped tool's own place. Ordinary paths, such
@@ -570,7 +599,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._reply(413, dict(error=f'at most {limit} bytes'))
         try:
             body = json.loads(self.rfile.read(length))
-        except ValueError:
+        except (ValueError, RecursionError):
+            # Anyone can post here: JSON nested past Python's limit is refused like any other that does not parse.
             return self._reply(400, dict(error='not JSON'))
         try:
             if self.path == '/heartbeat':

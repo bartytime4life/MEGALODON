@@ -117,6 +117,17 @@ def test_forged_unknown_and_oversized_posts(collector, tmp_path):
     assert post(url + "/nowhere", alert) == 404
 
 
+def test_json_nested_past_pythons_limit_is_refused_not_dropped(collector):
+    """Anyone can reach the receiver: a body that only nests deeply gets a refusal, not a closed connection."""
+    _data, url, _view = collector
+    for path in ("/heartbeat", "/events", "/evidence", "/alert"):
+        request = urllib.request.Request(url + path, data=b"[" * 50000, method="POST",
+                                         headers={"Content-Type": "application/json"})
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(request, timeout=5)
+        assert refused.value.code == 400 and json.loads(refused.value.read()) == dict(error="not JSON")
+
+
 def test_the_view_is_refused_off_this_machine(collector, tmp_path, monkeypatch):
     _data, _url, view = collector
     monkeypatch.setattr(fleet.Handler, "_local", lambda self: False)

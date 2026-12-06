@@ -1417,7 +1417,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             body = json.loads(raw.decode(), object_pairs_hook=_strict_pairs,
                               parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Non-finite value')))
             validate_action(body)
-        except (ValueError, OSError, UnicodeError, TypeError):
+        except (ValueError, OSError, UnicodeError, TypeError, RecursionError):
             self._send_json({'error': 'Unsupported findings action'}, status=400)
             return
         try:
@@ -1451,7 +1451,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.connection.settimeout(2)
             body = json.loads(self.rfile.read(int(lengths[0])).decode("utf-8"),object_pairs_hook=_strict_pairs)
             validate_request(body)
-        except (ValueError, OSError):
+        except (ValueError, OSError, RecursionError):
             self._send_json({"error": "unsupported defense request"}, status=400)
             return
         try:
