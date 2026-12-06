@@ -67,6 +67,13 @@ PACKET_INSPECTOR_CSS = """
 .packet-details h4 { margin:0; }
 .packet-details dl { display:grid; gap:.5rem; margin:.7rem 0 0; }
 .packet-details dl div { display:grid; grid-template-columns:minmax(6rem,1fr) minmax(0,2fr); gap:.5rem; }
+/* One shared status treatment for Traffic and Findings; text carries meaning. */
+.packet-details dl .packet-quality-summary { grid-template-columns:minmax(0,1fr); gap:.2rem; padding:.6rem; min-width:0; border:1px solid #587181; border-radius:6px; background:#142e3a; }
+.packet-quality-summary dt { font-size:.75rem; font-weight:600; }
+.packet-quality-summary dd { font-weight:700; color:#e2f1f3; }
+.packet-quality-summary[data-quality="limited"] { border-color:#d2a873; }
+.packet-quality-summary[data-quality="limited"] dd { color:#f2d2a6; }
+.packet-quality-summary[data-quality="stale"] { border-style:dashed; }
 .packet-details dt { color:#bad0da; }
 .packet-details dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .packet-related { border-top:1px solid #4b717d; margin-top:1rem; padding-top:.75rem; }
@@ -167,8 +174,14 @@ function renderRoomPacketRelated(event) {
 function renderRoomPacketFields(fields, event, capture=null, stale=false) {
   fields.replaceChildren();
   if (!event) return;
-  const managed = capture && roomCaptureMatches(event,capture);
+  const managed = validRoomCapture(capture) && roomCaptureMatches(event,capture);
+  const quality = roomPacketEvidenceQuality(event,capture,stale);
+  const status = textNode('div',undefined,'packet-quality-summary');
+  status.setAttribute('data-quality',quality.state);
+  status.append(textNode('dt','Evidence quality'),textNode('dd',quality.label));
+  fields.append(status);
   const values = [
+    ['Evidence basis', 'Saved packet metadata · native protocol dissection not established in this view'],
     ['Observed (UTC)', event.observed_at],
     ['Source', roomEndpoint(event.src_ip, event.src_port)],
     ['Destination', roomEndpoint(event.dst_ip, event.dst_port)],
@@ -194,6 +207,23 @@ function renderRoomPacketFields(fields, event, capture=null, stale=false) {
     fields.append(field);
   }
 }
+function roomPacketEvidenceQuality(event, capture, stale=false) {
+  // Categorical observation of receipt limitations, not a confidence score.
+  // Zero losses in a matched receipt never establish complete capture coverage.
+  if (stale) return {state:'stale',label:'Stale snapshot · current evidence unverified'};
+  if (!validRoomCapture(capture) || !roomCaptureMatches(event,capture))
+    return {state:'unknown',label:'No matched managed receipt · coverage unknown'};
+  if (capture.dropped>0 && capture.skipped>0)
+    return {state:'limited',label:'Packet drops and skipped metadata reported'};
+  if (capture.dropped>0) return {state:'limited',label:'Packet drops reported'};
+  if (capture.skipped>0) return {state:'limited',label:'Metadata rows skipped'};
+  if (event.run_status==='failed') return {state:'limited',label:'Ingestion failed · coverage unverified'};
+  if (event.run_status==='incomplete') return {state:'limited',label:'Ingestion incomplete · coverage unverified'};
+  if (event.run_status==='running') return {state:'pending',label:'Recording running · final receipt pending'};
+  if (capture.dropped===null || capture.skipped===null)
+    return {state:'unknown',label:'Receipt counters unknown · coverage unverified'};
+  return {state:'bounded',label:'No drops or skipped metadata reported · full coverage unverified'};
+}
 function roomPacketOutcome(event) {
   // Only the closed, validated receipt outcomes; a finished ingestion is not
   // a claim of full capture coverage or a successful protocol exchange.
@@ -207,7 +237,7 @@ function roomPacketOutcome(event) {
   }
 }
 function roomPacketCoverageNote(event, capture) {
-  if (!roomCaptureMatches(event,capture)) return 'Capture coverage is unknown. No matched managed recording receipt.';
+  if (!validRoomCapture(capture) || !roomCaptureMatches(event,capture)) return 'Capture coverage is unknown. No matched managed recording receipt.';
   const drops = capture.dropped === null ? 'Reported drop and received counts are unknown.'
     : capture.dropped > 0 ? 'The capture session reported drops.' : 'No drops reported.';
   const skipped = capture.skipped === null ? 'Skipped metadata count is unknown.'

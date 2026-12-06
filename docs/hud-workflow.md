@@ -48,6 +48,16 @@ time range. If a retained history page shows evidence references, use **Return
 to latest** for packet inspection. For protocol dissection or packet bytes, open
 the capture in the [Wireshark desktop workflow](support-configuration.md#review-a-capture-in-wireshark).
 
+Both Traffic and the linked packet in Findings show the same **Evidence quality**
+status at the top of the selected packet fields. The text distinguishes stale
+evidence, an unmatched managed receipt, a running recording, unknown receipt
+counters, reported packet drops, skipped metadata, incomplete/failed ingestion,
+and no reported drops or skips. The raw session counters and ingestion outcome
+remain separately visible. Zero reported losses do not establish complete
+capture coverage; counts span recording segments and are not conversation
+counts. The view presents saved packet metadata, not verified native protocol
+dissection. This is a categorical status, not a risk or confidence score.
+
 **Findings** opens an observation feed and the selected source-bound evidence.
 Use [Inspect linked packet and Show conversation](findings-review.md) when a
 qualified record is available.
