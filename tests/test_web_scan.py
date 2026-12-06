@@ -363,6 +363,18 @@ def test_a_path_scan_in_the_access_log_is_recorded_once_and_no_action_is_planned
     assert json.loads(Path(engine["state"]).read_text())["web_cursor"]["at"] == signal["observed_at"]
 
 
+@pytest.mark.parametrize("stamp", ["31/Dec/9999:23:59:59 -1400", "01/Jan/0001:00:00:00 +0100",
+                                   "01/Jan/0001:00:05:00 +0000"])
+def test_a_time_past_the_calendars_ends_is_one_unread_line_not_the_end_of_the_pass(engine, stamp):
+    """Whoever can write the log (on Debian the web server's own account owns it) can add a line whose time, put
+    in UTC, falls outside the years a time can have: the line is not read, and the rest of the log and pass are."""
+    scanned(engine, extra=[f'{ATTACKER} - - [{stamp}] "GET /x HTTP/1.1" 404 0 "-" "-"\n'])
+    assert not [gap for gap in run(engine)["gaps"] if gap.startswith("web:")]
+    assert len(observed(engine)) == 1
+    report, _ = web_review.review([Path(engine["log"]).read_bytes().splitlines()[-1]], source="placeholder")
+    assert (report["input"]["requests"], report["input"]["invalid_timestamps"]) == (0, 1)
+
+
 @pytest.mark.parametrize("web_scan", [False, None])
 def test_without_web_scan_and_without_a_lure_the_log_is_not_read(engine, monkeypatch, web_scan):
     engine["policy"].write_text(only_web(engine["default"], web_scan=web_scan))

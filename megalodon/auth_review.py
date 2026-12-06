@@ -58,6 +58,7 @@ SCHEMA = "megalodon-auth-review-v1"
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 4096
 MAX_TRACKED_KEYS = 50_000
+EARLIEST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 # A sudo try's PAM refusals and classic sudo's own summary of it: sudo waits at most 5 minutes for each of its 3
 # prompts by default.
 SUDO_PENDING_SECONDS = 900
@@ -277,7 +278,8 @@ class _Clock:
             stamp = datetime.fromisoformat(text)
         except ValueError:
             return None
-        return stamp if stamp.tzinfo is not None else None
+        # No log line was written before 1970; near the calendar's start the windows would fall outside it.
+        return stamp if stamp.tzinfo is not None and stamp >= EARLIEST else None
 
 
 class AuthReviewer:
