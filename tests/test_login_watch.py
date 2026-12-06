@@ -168,3 +168,18 @@ def test_the_cursor_keeps_fractional_seconds(paths, tmp_path):
     paths["cursor"].write_text(json.dumps(dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:59:59Z")))
     os.chmod(paths["cursor"], 0o600)
     assert lw.check(paths["manifest"], logs=[precise], cursor=paths["cursor"])["events"] == 1
+
+
+def test_a_command_that_reads_like_a_refusal_is_still_a_use_of_sudo():
+    # sudo writes why it refused before TTY=. The folder and the command come after, and the user chose them.
+    stamp = "2026-11-28T10:0{}:00+00:00 host sudo:      eve : "
+    lines = [stamp.format(0) + "TTY=pts/2 ; PWD=/tmp ; USER=root ; COMMAND=/bin/sh -c id # 3 incorrect password "
+                               "attempts",
+             stamp.format(1) + "TTY=pts/2 ; PWD=/tmp/user NOT in sudoers ; USER=root ; COMMAND=/usr/bin/id",
+             stamp.format(2) + "3 incorrect password attempts ; TTY=pts/2 ; PWD=/ ; USER=root ; COMMAND=/bin/sh",
+             stamp.format(3) + "user NOT in sudoers ; TTY=pts/2 ; PWD=/ ; USER=root ; COMMAND=/bin/sh",
+             stamp.format(4) + "command not allowed ; TTY=pts/2 ; PWD=/ ; USER=root ; COMMAND=/bin/sh"]
+    events = lw.events_from_lines(lines, reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["kind"], e["user"], e["target"], e["command"]) for e in events] == [
+        ("sudo", "eve", "root", "/bin/sh -c id # 3 incorrect password attempts"),
+        ("sudo", "eve", "root", "/usr/bin/id")]
