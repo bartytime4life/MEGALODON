@@ -90,6 +90,24 @@ def test_a_script_is_its_own_program_and_temporary_programs_are_never_learned(ho
         ("OUTBOUND_FROM_TEMPORARY", "/usr/bin/python3.12 /tmp/stage2.py", 443)]
 
 
+def test_allow_names_a_full_path_and_needs_a_learned_baseline(host, tmp_path):
+    """`egress allow firefox` said it worked and matched nothing; on a machine that had not learned, it wrote a
+    baseline of one program, so egress read as set up and every other program was new to it."""
+    manifest = tmp_path / "egress.json"
+    with pytest.raises(ew.EgressError, match="egress learn first"):
+        ew.allow(manifest, "/opt/vendor/agent")
+    with pytest.raises(ew.EgressError, match="egress learn first"):
+        ew.allow(manifest, destination="tcp/443@203.0.113.0/24")
+    assert not manifest.exists()
+    ew.learn(manifest, root=str(host))
+    for bare in ("firefox", "relative/agent", "[container] curl", ""):
+        with pytest.raises(ew.EgressError):
+            ew.allow(manifest, bare)
+    for named in ("/opt/vendor/agent", "/usr/bin/node /opt/app/agent.js", "[container] /usr/bin/curl"):
+        assert ew.allow(manifest, named)["program"] == named
+    assert set(ew.read(manifest)["programs"]) >= {"/opt/vendor/agent", "[container] /usr/bin/curl"}
+
+
 def test_allow_and_a_watch_that_reloads_the_baseline(host, tmp_path):
     manifest = tmp_path / "egress.json"
     ew.learn(manifest, root=str(host))
