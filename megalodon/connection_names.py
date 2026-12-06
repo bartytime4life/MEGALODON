@@ -163,7 +163,11 @@ def parse_client_hello(data):
                     return None
                 size = struct.unpack_from('!H', data, offset + 3)[0]
                 name = data[offset + 5:offset + 5 + size].decode('ascii').lower()
-                return name if 0 < len(name) <= MAX_NAME and len(name) == size else None
+                if len(name) != size:
+                    return None
+                # A client may send the fully qualified name, root dot and all; it names the same server.
+                name = name.removesuffix('.')
+                return name if 0 < len(name) <= MAX_NAME else None
             offset += length
     except (IndexError, struct.error, UnicodeDecodeError):
         return None
