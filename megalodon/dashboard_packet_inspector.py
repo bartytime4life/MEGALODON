@@ -30,6 +30,7 @@ PACKET_INSPECTOR_HTML = """
         <h4 id="room-packet-details-title" tabindex="-1">Packet details</h4>
         <button type="button" id="room-packet-return">Back to packet list</button>
       </div>
+      <a class="packet-evidence-guide" href="#packet-evidence-glossary">Understand packet evidence terms →</a>
       <dl id="room-packet-fields"></dl>
       <section class="packet-related" aria-labelledby="room-packet-related-title">
         <h5 id="room-packet-related-title">Related findings in this view</h5>
@@ -74,6 +75,7 @@ PACKET_INSPECTOR_CSS = """
 .packet-quality-summary[data-quality="limited"] { border-color:#d2a873; }
 .packet-quality-summary[data-quality="limited"] dd { color:#f2d2a6; }
 .packet-quality-summary[data-quality="stale"] { border-style:dashed; }
+.packet-evidence-guide { display:inline-block; min-height:44px; align-content:center; overflow-wrap:anywhere; max-width:100%; margin-top:.35rem; }
 .packet-details dt { color:#bad0da; }
 .packet-details dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .packet-related { border-top:1px solid #4b717d; margin-top:1rem; padding-top:.75rem; }

@@ -23,6 +23,8 @@ from .tool_heartbeat import LIGHTS as _HEARTBEAT_LIGHTS
 from .tool_installer import JOB_STATES as _JOB_STATES
 
 GLOSSARY_ANCHOR_ID = "status-glossary"
+PACKET_EVIDENCE_ANCHOR_ID = "packet-evidence-glossary"
+_PACKET_EVIDENCE_HEADING = "Reading packet evidence"
 
 # Each group: (heading, "where it appears", source vocabulary or None,
 # tuple of (raw value or None, visible label, plain-English meaning)).
@@ -99,6 +101,41 @@ _GROUPS: tuple[tuple[str, str, frozenset[str] | None, tuple[tuple[str | None, st
         ),
     ),
     (
+        _PACKET_EVIDENCE_HEADING, "Traffic, Findings", None,
+        (
+            (None, "Saved packet metadata",
+             "The view contains saved record fields, such as endpoints, time and reported bytes. "
+             "It does not establish native protocol dissection or display packet contents."),
+            (None, "Stale snapshot · current evidence unverified",
+             "These are last-returned records. Their current availability and the recording's current state are not established."),
+            (None, "No matched managed receipt · coverage unknown",
+             "The saved record has no matching managed recording receipt in this view. Session counts cannot be attached to it."),
+            (None, "Recording running · final receipt pending",
+             "The recording has not provided a terminal ingestion outcome. Counts may change or remain unknown."),
+            (None, "Receipt counters unknown · coverage unverified",
+             "At least one required receipt counter is unavailable. Unknown is not zero."),
+            (None, "Packet drops reported",
+             "The recording session reports lost packets. The count covers the session across its segments, not this packet or conversation."),
+            (None, "Metadata rows skipped",
+             "MEGALODON reports skipped metadata rows during the session. This does not establish that the capture interface dropped packets."),
+            (None, "Packet drops and skipped metadata reported",
+             "Both limitations were reported. They measure different things; do not combine them into one loss rate."),
+            (None, "Ingestion failed · coverage unverified",
+             "A recorded ingestion error or interruption ended the run. Retained records do not establish what was missed."),
+            (None, "Ingestion incomplete · coverage unverified",
+             "The ingestion run reached its recorded limit. The retained records do not establish complete coverage."),
+            (None, "No drops or skipped metadata reported · full coverage unverified",
+             "The matched receipt reports zero for both counts. That is not proof that all network traffic was visible or retained."),
+            (None, "Bounded conversation",
+             "Only returned packets matching the recorded run, segment, interface and endpoints are shown within the selected time window. "
+             "An absent reply remains unknown; timestamp order does not prove cause or intent."),
+            (None, "Recorded finding severity",
+             "A label saved with an observation, not a safety score or proof of malicious activity."),
+            (None, "Local knowledge · context only",
+             "A general reference can help interpret terms. It does not establish relevance to the event, identity, intent or permission to act."),
+        ),
+    ),
+    (
         "Traffic availability & quality", "Traffic", None,
         (
             (None, "Available / Unavailable", "Whether any qualified metadata exists for the current window."),
@@ -150,8 +187,9 @@ def _render_group(heading: str, where: str, terms: tuple[tuple[str | None, str, 
         f"<div><dt>{_escape(label)}</dt><dd>{_escape(meaning)}</dd></div>"
         for _value, label, meaning in terms
     )
+    anchor = f' id="{PACKET_EVIDENCE_ANCHOR_ID}" tabindex="-1"' if heading == _PACKET_EVIDENCE_HEADING else ""
     return (
-        f'<div class="status-glossary-group"><h4>{_escape(heading)} '
+        f'<div class="status-glossary-group"><h4{anchor}>{_escape(heading)} '
         f'<span class="status-glossary-where">— {_escape(where)}</span></h4><dl>{rows}</dl></div>'
     )
 
