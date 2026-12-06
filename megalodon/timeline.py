@@ -495,8 +495,7 @@ def push(*, config=None, cursor_path=DEFAULT_CURSOR, ledger=engine.DEFAULT_LEDGE
     With more than one heartbeat destination, each collector is sent what it has not had yet, from its own push
     record, and a collector that is down catches up later without holding the others back."""
     from . import tamper
-    settings = tamper._read(config or tamper.DEFAULT_HEARTBEAT, tamper.HEARTBEAT_SCHEMA + '-config',
-                            'heartbeat configuration')
+    settings = tamper.heartbeat_settings(config or tamper.DEFAULT_HEARTBEAT, '')
     urls = tamper.destinations(settings)
     options = dict(ledger=ledger, journal=journal, send=send, now=now, dry_run=dry_run)
     if url is not None or len(urls) == 1:

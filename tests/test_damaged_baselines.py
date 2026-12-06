@@ -11,6 +11,7 @@ import os
 
 import pytest
 
+from megalodon import binary_integrity as bn
 from megalodon import boot_integrity as bi
 from megalodon import container_watch as cw
 from megalodon import ebpf_watch as ew
@@ -34,6 +35,8 @@ ENTRY = dict(category="cron", kind="file", lines=2, mode="0o644", sha256="d4df",
              keys=[dict(fingerprint="SHA256:abc")])
 SCRIPT = dict(kind="script", indicators=[], mode="0o644", mtime_ns=1, sha256="9399", size=14, uid=0)
 PROGRAM = dict(first_seen="2026-12-06T20:06:30Z", networks=["160.79.104.0/24"], ports=["tcp/443"])
+HEARTBEAT = dict(schema=tm.HEARTBEAT_SCHEMA + "-config", url="https://collector.example/heartbeat",
+                 urls=["https://collector.example/heartbeat"], key="ab" * 32, sensor="host")
 ACCOUNT = dict(uid=42, gid=65534, home="/nonexistent", shell="/usr/sbin/nologin")
 
 CASES = {
@@ -99,6 +102,14 @@ CASES = {
     "ebpf": (ew._read, ew.EbpfError,
              dict(schema=ew.SCHEMA, programs={}, pinned=["/sys/fs/bpf/x"], unprivileged_bpf_disabled="2"),
              [(("pinned",), None), (("pinned",), 7), (("pinned",), [["x"]])]),
+    "binaries": (bn._read, bn.BinaryIntegrityError,
+                 dict(schema=bn.SCHEMA, files={"/usr/bin/ls": dict(sha256="9399", size=14)}, user=0),
+                 [(("files", "/usr/bin/ls"), "x"), (("files", "/usr/bin/ls"), 7), (("files", "/usr/bin/ls"), {}),
+                  (("files", "/usr/bin/ls", "sha256"), None)]),
+    "heartbeat": (tm.heartbeat_settings, tm.TamperError, HEARTBEAT,
+                  [(("key",), 7), (("key",), "zz"), (("key",), ""), (("url",), 7), (("url",), ""), (("sensor",), 7)]),
+    "heartbeat sequence": (tm._sender_state, tm.TamperError, dict(schema=tm.HEARTBEAT_SCHEMA + "-sequence", sequence=4),
+                           [(("sequence",), "4"), (("sequence",), None)]),
 }
 
 
@@ -126,3 +137,9 @@ def test_a_damaged_baseline_is_refused_as_one(name, tmp_path):
         with pytest.raises(error, match="unsupported format"):
             load(write(tmp_path / "bad.json", damaged(good, where, value)))
 
+
+
+def test_a_heartbeat_config_without_a_key_is_refused_as_one(tmp_path):
+    settings = {k: v for k, v in HEARTBEAT.items() if k != "key"}
+    with pytest.raises(tm.TamperError, match="unsupported format"):
+        tm.heartbeat_settings(write(tmp_path / "heartbeat.json", settings))

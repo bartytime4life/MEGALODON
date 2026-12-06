@@ -444,10 +444,26 @@ def destinations(settings):
 HEARTBEAT_HINT = '; run megalodon heartbeat init --url URL'
 
 
+def heartbeat_settings(config=DEFAULT_HEARTBEAT, hint=HEARTBEAT_HINT):
+    """The heartbeat configuration, refused as such where its destination or key has the wrong type or is not a
+    key: one changed by hand or by someone else stops the heartbeat with this message, not a traceback."""
+    path = Path(config).expanduser()
+    settings = _read(path, HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration', hint)
+    try:
+        key = bytes.fromhex(settings['key']) if type(settings.get('key')) is str else b''
+    except ValueError:
+        key = b''
+    if not key or type(settings.get('url')) is not str or not settings['url'] or \
+            type(settings.get('sensor', '')) is not str:
+        raise TamperError(f'heartbeat configuration {path} has an unsupported format; run megalodon heartbeat init '
+                          '--replace --url URL')
+    return settings
+
+
 def change_destinations(config=DEFAULT_HEARTBEAT, *, add=None, remove=None):
     """Add or remove a heartbeat destination, keeping the key, so the same key enrolls this machine anywhere."""
     path = Path(config).expanduser()
-    settings = _read(path, HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration', HEARTBEAT_HINT)
+    settings = heartbeat_settings(path)
     urls = destinations(settings)
     if add is not None:
         if add in urls:
@@ -500,11 +516,14 @@ def _sign(key, body):
 def _sender_state(path):
     path = Path(path).expanduser()
     try:
-        return _read(path, HEARTBEAT_SCHEMA + '-sequence', 'heartbeat sequence')
+        state = _read(path, HEARTBEAT_SCHEMA + '-sequence', 'heartbeat sequence')
     except TamperError:
         if path.exists():
             raise
         return dict(schema=HEARTBEAT_SCHEMA + '-sequence', sequence=0)
+    if type(state.get('sequence')) is not int:
+        raise TamperError(f'heartbeat sequence {path} has an unsupported format')
+    return state
 
 
 def _command_log_head(path):
@@ -517,7 +536,7 @@ def _command_log_head(path):
 def heartbeat(config=DEFAULT_HEARTBEAT, *, manifest=DEFAULT_MANIFEST, sequence_path=DEFAULT_SEQUENCE, now=None,
               runner=None, uptime=None, command_state=None, **options):
     """One signed heartbeat: sequence, time, state digest and the tamper check's findings."""
-    settings = _read(config, HEARTBEAT_SCHEMA + '-config', 'heartbeat configuration', HEARTBEAT_HINT)
+    settings = heartbeat_settings(config)
     sender = _sender_state(sequence_path)
     report = None
     if Path(manifest).expanduser().exists():
