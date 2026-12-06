@@ -32,6 +32,19 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+**Evidence context** separates the selected finding's recorded source and
+severity, one bounded local-library reference, and unknown authorization or
+intent. The reference uses the existing local rule-to-reference lookup
+(which may return a general library search result), without generating an
+explanation, downloading anything, or exposing an
+excerpt; its publisher, edition, identifier, title and source URL are metadata
+only. If the mapping, library or selected evidence is unavailable, the panel
+reports that explicitly or clears the selection. A reference is general
+knowledge—not an explanation of this event, a vendor assertion, or proof of
+malicious activity. The operator assessment remains separate and never grants
+response authority. External/vendor advisory admission requires a separate
+review; this view does not add any publisher to the admitted library.
+
 Use **Inspect linked packet** on a packet-detector finding to see the qualified
 packet already tied to that finding. Review its stored endpoints, flags,
 reported bytes and ingestion status directly in Findings. The link resolves

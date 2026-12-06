@@ -103,6 +103,68 @@ def review(service, detail):
     return selected(service, detail['finding']['id'])
 
 
+def synthetic_context_reference():
+    return dict(id='d3fend@synthetic:reference', source='d3fend', edition='synthetic',
+                identifier='reference', title='Synthetic defensive reference',
+                url='https://example.invalid/reference', context_only=True,
+                excerpt='Do not project this excerpt.')
+
+
+def test_reference_context_is_metadata_only_and_never_queries_unknown_rules():
+    review = object.__new__(FindingsReview)
+    calls = []
+    reference = synthetic_context_reference()
+    review.knowledge = SimpleNamespace(for_pattern=lambda rule: calls.append(rule) or [reference])
+    for rule in (None, [], 'UNMAPPED'):
+        assert review._reference_context(dict(facts=dict(rule=rule))) == dict(state='not_mapped', reference=None)
+    assert calls == []
+    assert review._reference_context(dict(facts=dict(rule='PORT_SCAN'))) == dict(
+        state='available', reference={k: v for k, v in reference.items() if k != 'excerpt'})
+    assert calls == ['PORT_SCAN']
+
+
+@pytest.mark.parametrize('value,state', [
+    ([], 'no_match'), (None, 'unavailable'),
+    ([{}], 'unavailable'),
+    ([dict(synthetic_context_reference(), context_only=False)], 'unavailable'),
+    ([dict(synthetic_context_reference(), source='unreviewed')], 'unavailable'),
+    ([dict(synthetic_context_reference(), title='x'*241)], 'unavailable'),
+    ([dict(synthetic_context_reference(), title='line\nfeed')], 'unavailable'),
+    ([dict(synthetic_context_reference(), url='http://example.invalid')], 'unavailable'),
+    ([synthetic_context_reference()]*4, 'unavailable'),
+])
+def test_reference_context_fails_closed_on_invalid_local_metadata(value, state):
+    review = object.__new__(FindingsReview)
+    review.knowledge = SimpleNamespace(for_pattern=lambda rule: value)
+    assert review._reference_context(dict(facts=dict(rule='PORT_SCAN'))) == dict(state=state, reference=None)
+
+
+def test_reference_context_missing_library_or_read_failure():
+    review = object.__new__(FindingsReview)
+    record = dict(facts=dict(rule='PORT_SCAN'))
+    review.knowledge = None
+    assert review._reference_context(record) == dict(state='unavailable', reference=None)
+
+    def failed(rule):
+        raise sqlite3.OperationalError('synthetic read failure')
+
+    review.knowledge = SimpleNamespace(for_pattern=failed)
+    assert review._reference_context(record) == dict(state='unavailable', reference=None)
+
+
+def test_selected_finding_reference_context_is_separate_from_facts_and_model(service):
+    packet(service)
+    before = selected(service)
+    service.knowledge.for_pattern = lambda rule: [synthetic_context_reference()]
+    after = selected(service, before['finding']['id'])
+    assert after['reference_context']['state'] == 'available'
+    assert 'excerpt' not in after['reference_context']['reference']
+    assert after['facts'] == before['facts']
+    assert after['context_sha256'] == before['context_sha256']
+    assert after['analysis']['state'] == 'not_requested'
+    assert service.model_calls == [] and service.defense.calls == []
+
+
 def test_selected_packet_uses_qualified_join_even_when_segments_reuse_ids():
     def source(dst_ip, flags, status, reason):
         db = sqlite3.connect(':memory:')

@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
@@ -12,6 +12,25 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
  if(initialHandoff)get('workspace-findings').hidden=true;
  vm.runInNewContext(code,context);await settle();
+ if(contextPanel){
+  const panel=get('fw-evidence-context'),reference=get('fw-evidence-context-reference'),status=get('fw-evidence-context-status'),assessment=get('fw-evidence-context-assessment');
+  assert.equal(panel.hidden,false);assert.match(get('fw-evidence-context-recorded').textContent,/Fixed detector · medium recorded severity/);
+  assert.match(status.textContent,/No local knowledge context supplied/);assert.match(assessment.textContent,/Not reviewed/);
+  const good={state:'available',reference:{id:'d3fend@synthetic:reference',source:'d3fend',edition:'synthetic',identifier:'reference',title:'Synthetic defensive reference',url:'https://example.invalid/reference',context_only:true}};
+  feed.selected.reference_context=good;await poll();
+  assert.equal(panel.hidden,false);assert.match(text(reference),/Synthetic defensive reference/);assert.match(status.textContent,/Relevance to this event is unverified/);
+  feed.items[0].review_state='expected';await poll();assert.match(assessment.textContent,/Expected activity.*does not authorize/);
+  for(const [state,message] of [['no_match','No mapped reference'],['not_mapped','no supported rule'],['unavailable','Local knowledge context unavailable']]){
+    feed.selected.reference_context={state,reference:null};await poll();assert.equal(panel.hidden,false);assert.ok(status.textContent.includes(message));assert.equal(reference.children.length,0);
+  }
+  feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);
+  get('fw-evidence-context-library').focus();
+  fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);assert.equal(document.activeElement,get('fw-case-title'));
+  fail=false;await poll();assert.equal(panel.hidden,false);
+  feed.selected.reference_context={state:'available',reference:{...good.reference,excerpt:'Not admitted'}};await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);
+  feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);assert.equal(posts().length,0);
+  return;
+ }
  if(initialHandoff){
   assert.equal(requests.length,0,'hidden Findings has not requested evidence yet');
   const packet=feed.selected.linked_packet, receipt={producer:'tshark',segment:'a'.repeat(32),run_id:'2',interface:'eth0',interface_received:12,dropped:0,skipped:0};

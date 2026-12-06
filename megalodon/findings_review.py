@@ -27,6 +27,7 @@ from .intelligence import SELECTED_EXPLANATION_CONTRACT, explain
 from .packet_qualification import QUALIFIED_RUN_SQL, hud_capture_projection, matches_hud_capture
 from .retained_history import RetainedEvidenceReader
 from .security_patterns import CONTEXT
+from .knowledge_sources import SOURCES
 from .validation import parse_flags
 
 SCHEMA = 'megalodon-findings-v1'
@@ -36,6 +37,7 @@ MAX_SEGMENTS = 128
 MAX_CANDIDATES = 4096
 MAX_REVIEWS = 128
 MAX_FACT_BYTES = 1800
+REFERENCE_CONTEXT_FIELDS = {"id": 160, "source": 32, "edition": 96, "identifier": 96, "title": 240, "url": 512}
 CONVERSATION_SECONDS = 15
 CONVERSATION_SIDE_CAP = 12
 KINDS = {'all', 'detector', 'sensor', 'pattern'}
@@ -650,6 +652,38 @@ class FindingsReview(RetainedEvidenceReader):
                          action_status='not_attempted', approval_required=True, context_sha256=identity)
         return projected
 
+    def _reference_context(self, record):
+        """One admitted local reference's metadata, separate from model output.
+
+        This is context only: do not include excerpts, perform a download,
+        reinterpret severity or infer authority from a library match.
+        """
+        rule = record['facts'].get('rule')
+        if type(rule) is not str or rule not in CONTEXT:
+            return dict(state='not_mapped', reference=None)
+        if self.knowledge is None:
+            return dict(state='unavailable', reference=None)
+        try:
+            rows = self.knowledge.for_pattern(rule)
+            if type(rows) is not list or len(rows) > 3:
+                raise ValueError('Invalid local reference projection')
+            if not rows:
+                return dict(state='no_match', reference=None)
+            row = rows[0]
+            if type(row) is not dict or row.get('context_only') is not True:
+                raise ValueError('Invalid context reference')
+            projected = {}
+            for key, maximum in REFERENCE_CONTEXT_FIELDS.items():
+                value = row.get(key)
+                if type(value) is not str or not 1 <= len(value) <= maximum or not value.isprintable():
+                    raise ValueError('Invalid reference metadata')
+                projected[key] = value
+            if projected['source'] not in SOURCES or not projected['url'].startswith('https://'):
+                raise ValueError('Invalid reference source')
+            return dict(state='available', reference=dict(projected, context_only=True))
+        except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, RecursionError):
+            return dict(state='unavailable', reference=None)
+
     def _references(self, rule):
         values = self.knowledge.for_pattern(rule)[:1] if self.knowledge is not None else []
         return [dict(r, excerpt=_text(r.get('excerpt'), 160, '')) for r in values]
@@ -750,7 +784,8 @@ class FindingsReview(RetainedEvidenceReader):
                                 selected['capture'] = current['capture']
                 if row['facts'].get('rule')=='REGULAR_INTERVAL' and row['finding']['kind']=='pattern':
                     selected['cadence_connection'] = cadence_detail(self.evidence, row)
-                selected.update(analysis=self._analysis(row), impact=self.impact(row))
+                selected.update(reference_context=self._reference_context(row),
+                                analysis=self._analysis(row), impact=self.impact(row))
             else:
                 message = 'The selected finding is no longer in this retained scope. Select a current row.'
         self._bind_completed_preview()
