@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from megalodon.dashboard import DashboardHandler
-from megalodon.findings_review import FindingsBusy
+from megalodon.findings_review import FindingsBusy, REVIEW_FILTERS
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ def api(monkeypatch):
     calls = []
     def snapshot(**query):
         calls.append(('read', query))
-        if set(query)-{'start', 'end', 'source', 'severity', 'limit', 'cursor', 'selected'}:
+        if set(query)-{'start', 'end', 'source', 'severity', 'review', 'limit', 'cursor', 'selected'} or query.get('review', 'all') not in REVIEW_FILTERS:
             raise ValueError('Unknown query')
         return dict(schema='megalodon-findings-v1', items=[])
     def action(body):
@@ -92,6 +92,16 @@ def test_get_requires_explicit_header_and_rejects_ambiguous_query(api):
     assert api.request('GET', '/api/findings?source=sensor&source=pattern')[0] == 422
     assert api.calls == []
     assert api.request('GET', '/api/findings?path=arbitrary')[0] == 422
+
+
+def test_review_filter_is_a_single_bounded_read_parameter(api):
+    assert api.request('GET', '/api/findings?review=reviewed&limit=1')[0] == 200
+    assert api.calls == [('read', dict(review='reviewed', limit='1'))]
+    api.calls.clear()
+    assert api.request('GET', '/api/findings?review=expected&review=incorrect')[0] == 422
+    assert api.calls == []
+    assert api.request('GET', '/api/findings?review=unexpected')[0] == 422
+    assert all(call[0] == 'read' for call in api.calls)
 
 
 def test_concurrent_read_and_busy_review_have_explicit_states(api):

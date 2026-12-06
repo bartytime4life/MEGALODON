@@ -42,6 +42,8 @@ CONVERSATION_SECONDS = 15
 CONVERSATION_SIDE_CAP = 12
 KINDS = {'all', 'detector', 'sensor', 'pattern'}
 SEVERITIES = ('critical', 'high', 'medium', 'low', 'unknown')
+REVIEWED_STATES = frozenset({'expected', 'investigate', 'incorrect'})
+REVIEW_FILTERS = REVIEWED_STATES | {'all', 'reviewed', 'unreviewed'}
 IDENTIFIER = re.compile(r'(?:detector|sensor):[a-f0-9]{32}:[1-9][0-9]{0,18}|pattern:[a-f0-9]{32}')
 HEX = re.compile(r'[a-f0-9]{64}')
 
@@ -210,7 +212,7 @@ def validate_action(body):
         raise ValueError('Choose a qualified finding')
     if 'context_sha256' in body and (type(body['context_sha256']) is not str or not HEX.fullmatch(body['context_sha256'])):
         raise ValueError('Choose an exact selected context')
-    if 'choice' in body and (type(body['choice']) is not str or body['choice'] not in {'expected', 'investigate', 'incorrect'}):
+    if 'choice' in body and (type(body['choice']) is not str or body['choice'] not in REVIEWED_STATES):
         raise ValueError('Choose a review assessment')
     if 'plan_id' in body and (type(body['plan_id']) is not str or not re.fullmatch(r'[a-f0-9]{32}', body['plan_id'])):
         raise ValueError('Choose an existing impact preview')
@@ -732,7 +734,7 @@ class FindingsReview(RetainedEvidenceReader):
             raise ValueError('Finding page expired or changed. Restart this time range.') from None
 
     def snapshot(self, **query):
-        if set(query)-{'start', 'end', 'source', 'severity', 'limit', 'cursor', 'selected'}:
+        if set(query)-{'start', 'end', 'source', 'severity', 'review', 'limit', 'cursor', 'selected'}:
             raise ValueError('Unsupported findings query')
         cursor = self._decode_cursor(query['cursor']) if query.get('cursor') else None
         now = self.clock()
@@ -744,6 +746,9 @@ class FindingsReview(RetainedEvidenceReader):
             raise ValueError('Choose an ordered UTC range of at most 31 days')
         source = query.get('source', cursor['scope']['source'] if cursor else 'all')
         severity = query.get('severity', cursor['scope']['severity'] if cursor else 'all')
+        review = query.get('review', cursor['scope'].get('review', 'all') if cursor else 'all')
+        if type(review) is not str or review not in REVIEW_FILTERS:
+            raise ValueError('Choose a known review assessment filter')
         if source not in KINDS or severity not in {'all', *SEVERITIES}:
             raise ValueError('Choose a known source and severity')
         limit = query.get('limit', '25')
@@ -751,13 +756,23 @@ class FindingsReview(RetainedEvidenceReader):
             raise ValueError('Choose 1–50 findings per page')
         limit = int(limit)
         scope = dict(start=utc(start), end=utc(end), source=source, severity=severity)
+        # Keep legacy unfiltered requests/cursors wire-compatible.
+        if review != 'all':
+            scope['review'] = review
         if cursor and scope != cursor['scope']:
             raise ValueError('Finding page scope changed. Restart this time range.')
         records, gaps, truncated = self._collect(start, end, source)
         candidate_count = len(records)
         if severity != 'all':
             records = [r for r in records if r['finding']['severity'] == severity]
-        listing = digest([[r['finding']['id'], r['context_sha256']] for r in records])
+        if review != 'all':
+            wanted = REVIEWED_STATES if review == 'reviewed' else {review}
+            records = [r for r in records if r['finding']['review_state'] in wanted]
+            # A retained assessment can change even when the facts and row
+            # membership do not. Do not mix pages of a changed review listing.
+            listing = digest([[r['finding']['id'], r['context_sha256'], r['finding']['review_state']] for r in records])
+        else:
+            listing = digest([[r['finding']['id'], r['context_sha256']] for r in records])
         if cursor and cursor['listing'] != listing:
             raise ValueError('Finding evidence changed. Restart this time range.')
         offset = cursor['offset'] if cursor else 0
