@@ -47,7 +47,12 @@ native desktop releases.** No public native installer has been accepted.
 | Windows | [Windows core evaluation (PowerShell)](INSTALL.md#windows-core-evaluation) |
 | macOS | [macOS core evaluation (Terminal)](INSTALL.md#macos-core-evaluation) |
 
-**[Installation guide](INSTALL.md)** · **[Release downloads](https://github.com/bartytime4life/MEGALODON/releases)** · **[Update MEGALODON](docs/updating.md)** · **[Uninstall MEGALODON](UNINSTALL.md)**
+**[Installation guide](INSTALL.md)** · **[Release downloads](https://github.com/bartytime4life/MEGALODON/releases)**
+
+**Already installed?** [Update MEGALODON](docs/updating.md) or
+[Uninstall MEGALODON](UNINSTALL.md) to begin the appropriate guided process.
+Both guides are also reachable in the app under **Setup → Overview → Software
+maintenance**. Opening either guide does not change your installation.
 
 Native installers, when accepted, belong on the Releases page. An empty page
 means there is no approved release artifact; use the reviewed-source path

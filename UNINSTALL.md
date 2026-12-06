@@ -2,12 +2,20 @@
 
 [Installation](INSTALL.md) · [Update](docs/updating.md) · [Full removal design](docs/full-uninstall-design.md)
 
-Removal belongs outside the HUD. Select the installation you actually have.
+To begin from the HUD, open **Setup → Overview → Software maintenance →
+Uninstall MEGALODON**. This opens the guide for the server's platform; it
+does not stop the HUD, execute removal, or delete anything. From the repository,
+choose **Uninstall MEGALODON** under **Get MEGALODON** in the README.
+
+Removal execution belongs outside the HUD. Select the installation you actually have.
 Close the HUD/foreground evaluation before uninstalling. Back up any evidence,
 configuration and records you intend to retain, and verify the backup before
 removing software. Do not delete another account's installation or shared tools.
 
 ## Linux desktop — standard removal
+
+This is for the installed private desktop app, not every MEGALODON copy on
+the computer. Close active work and verify your backups before removal.
 
 From a terminal as the same ordinary user who installed the application:
 
