@@ -58,7 +58,7 @@ def test_foreign_ambiguous_or_tokenless_request_cannot_act(endpoint,extra,omit,s
     assert endpoint[1]==[]
 
 
-@pytest.mark.parametrize('body',[b'{"action":"scan_files","action":"refresh_inventory"}',b'{"action":"scan_files","command":"id"}',b'null'])
+@pytest.mark.parametrize('body',[b'{"action":"scan_files","action":"refresh_inventory"}',b'{"action":"scan_files","command":"id"}',b'null',b'['*2000])
 def test_duplicate_and_arbitrary_fields_cannot_act(endpoint,body):
     assert request(endpoint,body=body)[0]==400 and endpoint[1]==[]
 

@@ -557,7 +557,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._reply(413, dict(error=f'at most {limit} bytes'))
         try:
             body = json.loads(self.rfile.read(length))
-        except ValueError:
+        except (ValueError, RecursionError):
+            # Anyone can post here: JSON nested past Python's limit is refused like any other that does not parse.
             return self._reply(400, dict(error='not JSON'))
         try:
             if self.path == '/heartbeat':

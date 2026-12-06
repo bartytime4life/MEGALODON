@@ -59,5 +59,5 @@ def action(handler):
                         parse_constant=lambda _:(_ for _ in ()).throw(ValueError('Non-finite value')))
         if type(body) is not dict:raise ValueError('Expected an object')
         handler._send_json(provider.action(body))
-    except (ValueError,OSError,sqlite3.Error,TypeError):
+    except (ValueError,OSError,sqlite3.Error,TypeError,RecursionError):
         handler._send_json({'error':'This action could not be completed. Refresh the status and review the current job or storage.'},status=422)

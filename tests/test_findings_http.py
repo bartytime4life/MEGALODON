@@ -75,6 +75,7 @@ def test_mutation_requires_exact_service_token_and_origin(api, omit, extra):
     {'action': 'apply_containment', 'plan_id': 'e'*32},
     {'action': 'apply_containment', 'plan_id': 'e'*32, 'acknowledge_disruption': 1},
     {'action': 'execute', 'command': 'anything'},
+    b'[' * 2000,                    # past the JSON nesting limit of Python 3.11
 ])
 def test_ambiguous_or_unacknowledged_action_cannot_reach_service(api, body):
     assert api.request('POST', body=body)[0] == 400
