@@ -69,6 +69,15 @@ def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(
                 html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff)
 
 
+def test_evidence_context_distinguishes_recorded_facts_knowledge_and_authority():
+    exact_keys = DASHBOARD_JS[DASHBOARD_JS.index('function referenceExactKeys('):
+                              DASHBOARD_JS.index('function validatedReferenceSources(')]
+    run_harness('findings_browser.cjs', code=exact_keys+FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=findings_fixture(), contextPanel=True)
+    assert 'Not established by this evidence' in FINDINGS_HTML
+    assert 'not proof of authorization, identity or malicious intent' in FINDINGS_HTML
+
+
 def test_dense_same_time_edge_bursts_and_long_review_remain_explorable():
     run_harness('findings_browser.cjs',code=FINDINGS_JS,html=FINDINGS_HTML,fixture=findings_fixture(),stress=True)
 

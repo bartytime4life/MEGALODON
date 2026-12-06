@@ -24,6 +24,9 @@ async def exercise_findings_workbench(browser, port, password, passed):
     base['selected']['conversation'] = conversation_fixture(base['selected']['linked_packet'])
     base['selected']['capture'] = dict(producer='tshark', segment='a'*32, run_id='2', interface='eth0',
                                       interface_received=12, dropped=2, skipped=1)
+    base['selected']['reference_context'] = dict(state='available', reference=dict(
+        id='d3fend@synthetic:reference', source='d3fend', edition='synthetic', identifier='reference',
+        title='Synthetic defensive reference', url='https://example.invalid/reference', context_only=True))
     scenario = dict(mode='available', signed_in=False, analyzed=False, capture_finished=False, bridge=True)
     traffic = unavailable()
     anchor = dict(base['selected']['linked_packet'], run_status='running', termination_reason=None)
@@ -79,6 +82,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
                 value['selected'].pop('linked_packet', None)
                 value['selected'].pop('conversation', None)
                 value['selected'].pop('capture', None)
+                value['selected']['reference_context'] = dict(state='not_mapped', reference=None)
                 value['selected']['facts'] = dict(rule='REGULAR_INTERVAL',recorded_evidence=dict(
                     port=443, protocol='TCP', unique_observations=5, median_interval_us=3000000))
                 value['selected']['cadence_connection'] = dict(destination='192.0.2.55', checked=5,
@@ -125,6 +129,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         scenario['mode'] = 'empty'
         await expect(page.locator('#fw-packet-handoff-status')).to_contain_text('No other case was selected')
         await expect(page.locator('#fw-linked-packet')).to_be_hidden()
+        await expect(page.locator('#fw-evidence-context')).to_be_hidden()
         await expect(page.locator('#fw-analyze')).to_be_disabled()
         scenario['mode'] = 'available'
         await expect(page.locator('#fw-packet-handoff-status')).to_contain_text('Exact packet and finding matched')
@@ -142,6 +147,15 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await page.locator('.fw-trace > summary').click()
         await expect(page.locator('#fw-refs')).to_contain_text(base['selected']['evidence_refs'][0])
         passed('native active Findings selects retained facts and qualified references with keyboard input')
+        evidence_context = page.locator('#fw-evidence-context')
+        await expect(evidence_context).to_be_visible()
+        await expect(evidence_context).to_contain_text('Fixed detector · medium recorded severity')
+        await expect(evidence_context).to_contain_text('Synthetic defensive reference')
+        await expect(evidence_context).to_contain_text('Relevance to this event is unverified')
+        await expect(evidence_context).to_contain_text('Not established by this evidence')
+        await expect(evidence_context.locator('a')).to_have_count(1)
+        await expect(evidence_context.locator('a')).to_have_attribute('href', '#knowledge-setup')
+        passed('native evidence context separates recorded facts, local knowledge and unknown authority')
         linked = page.locator('#fw-linked-packet')
         await expect(linked).to_be_visible()
         await linked.locator(':scope > summary').press('Enter')
@@ -211,6 +225,12 @@ async def exercise_findings_workbench(browser, port, password, passed):
             conversation_fits = await conversation.evaluate('''n =>
                 n.scrollWidth<=n.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1''')
             passed('native conversation sequence fits viewport '+str(width), conversation_fits)
+            context_fits = await evidence_context.evaluate('''n =>
+                n.scrollWidth<=n.clientWidth+1 && [...n.querySelectorAll('dd')].every(d=>d.scrollWidth<=d.clientWidth+1)''')
+            passed('native evidence context fits viewport '+str(width), context_fits)
+            evidence_path = output/f'evidence-context-{width}.png'
+            await evidence_context.screenshot(path=str(evidence_path), animations='disabled')
+            captures.append(dict(file=evidence_path.name, sha256=hashlib.sha256(evidence_path.read_bytes()).hexdigest(), viewport=width))
             path = output/f'conversation-sequence-{width}.png'
             await conversation.screenshot(path=str(path), animations='disabled')
             captures.append(dict(file=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), viewport=width))
@@ -227,6 +247,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         passed('native phone caution begins at its heading unchecked and Escape never confirms')
 
         await refresh('failed')
+        await expect(evidence_context).to_be_hidden()
         await expect(page.locator('#fw-status')).to_have_attribute('data-state', 'unavailable')
         await expect(page.locator('#fw-analyze')).to_be_disabled()
         await refresh('empty')
@@ -240,6 +261,8 @@ async def exercise_findings_workbench(browser, port, password, passed):
         passed('native failed and empty Findings stay explicit and recover through navigation')
         await rows.nth(1).click()
         await expect(linked).to_be_hidden()
+        await expect(evidence_context).to_contain_text('no supported rule-to-reference mapping')
+        await expect(page.locator('#fw-evidence-context-reference')).to_be_empty()
         await expect(page.locator('#fw-linked-packet-fields')).to_be_empty()
         await expect(page.locator('#fw-conversation-packets')).to_be_empty()
         card = page.locator('#fw-cadence')
