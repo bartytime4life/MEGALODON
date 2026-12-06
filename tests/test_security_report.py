@@ -1138,6 +1138,23 @@ def test_a_job_waiting_for_its_baseline_or_setup_is_one_step(home, monkeypatch):
     assert view(report, "webroot")["status"] == "error", "the check itself still says it could not run"
 
 
+def test_the_response_policy_is_asked_for_once(home, monkeypatch):
+    """The respond job waits for its policy as its baseline: the row of jobs that wait named it, and "The response
+    engine has no policy" asked for `respond init` a second time."""
+    from megalodon import schedule
+    monkeypatch.setattr(schedule, "has_systemd", lambda: True)
+    monkeypatch.setattr(schedule, "plan", lambda **_: dict(jobs=[dict(job="respond", baseline="x")]))
+    report = build()
+    said = [s["text"] for s in report["next_steps"]]
+    assert any(t.startswith("1 scheduled job needs a baseline first: respond") for t in said), said
+    assert not any("has no policy" in t for t in said), said
+    rows = {row["item"]: row for row in report["setup"]}
+    assert rows["response"]["ok"] is False and rows["response"]["text"] == "The response engine has no policy"
+    # Not waiting in the schedule (not installed for it), the policy is still its own step.
+    monkeypatch.setattr(schedule, "plan", lambda **_: dict(jobs=[]))
+    assert any("has no policy" in s["text"] for s in build()["next_steps"])
+
+
 @pytest.mark.parametrize("folder", ["/opt/megalodon", "/opt/MEGALODON checkout", "/opt/it's 100%", "/opt/a\\b$x"])
 def test_root_s_launcher_is_read_back_as_the_units_run_it(folder):
     """`schedule` quotes each word and doubles `\\`, `%` and `$` for systemd: read back, each argument is whole."""

@@ -597,6 +597,9 @@ def _setup(system):
                               + (f' — {SETUP_NEEDS[names[0]]}' if names[0] in SETUP_NEEDS else '')))
     rows.append(_alerts())
     response, digest = _response()
+    if 'respond' in baselines and response.get('fix') == 'megalodon respond init':
+        # The policy is the respond job's baseline: the row of jobs that wait already asks for it as a next step.
+        response = dict(response, said_by='baselines')
     rows.append(response)
     web_log = _web_log()
     if web_log:
@@ -967,7 +970,7 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
                                + (f' (its last run was {check["stale_for"]} ago)' if old else ''),
                           command=first['choices'][0]['command']))
     for row in setup:
-        if row['ok'] is False and row.get('fix'):
+        if row['ok'] is False and row.get('fix') and not row.get('said_by'):
             steps.append(dict(text=row['text'], command=row['fix']))
     if incident_gap:
         # The incidents are where the live watches report: unread, they may hide what the watches found.
