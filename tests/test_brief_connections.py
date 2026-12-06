@@ -85,6 +85,7 @@ def test_announcements_are_read_with_their_addresses_ports_and_byte_counts():
 def test_only_outgoing_connections_to_other_machines_are_kept():
     assert ew.heard(closed("93.184.215.14", 443))["program"] == ew.UNNAMED
     assert ew.heard(closed("93.184.215.14", 0)) is None, "a listener, or an unconnected socket"
+    assert ew.heard(closed("::ffff:93.184.215.14", 443))["address"] == "93.184.215.14", "a dual-stack socket's"
     assert ew.heard(closed("127.0.0.1", 8080)) is None and ew.heard(closed("::1", 8080)) is None
     assert ew.heard(closed("192.168.1.1", 53, protocol="udp")) is None, "the LAN is off by default"
     assert ew.heard(closed("192.168.1.1", 53, protocol="udp"), include_private=True)["scope"] == "private"

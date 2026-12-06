@@ -89,6 +89,13 @@ def _scope(address):
     return 'public' if address.is_global else 'private'
 
 
+def _plain(address):
+    """An IPv4-mapped IPv6 address (a dual-stack socket's, ::ffff:a.b.c.d) as the IPv4 address it reaches: the one
+    DNS answers and server names are kept under, that the watchlist and the firewall's IPv4 set hold, and that the
+    packets carry."""
+    return getattr(address, 'ipv4_mapped', None) or address
+
+
 def _network(address):
     mapped = getattr(address, 'ipv4_mapped', None)
     address = mapped or address
@@ -140,7 +147,7 @@ def connections(root='/', *, include_private=False, net='proc/net', listeners=No
             scope = _scope(remote[0])
             if scope is None or (scope == 'private' and not include_private):
                 continue
-            found[int(fields[9])] = (protocol, remote[0], remote[1], scope, local[1] if local else None)
+            found[int(fields[9])] = (protocol, _plain(remote[0]), remote[1], scope, local[1] if local else None)
     return found, gaps
 
 
@@ -489,7 +496,7 @@ def heard(closed, namespace=None, container=None, *, include_private=False, list
         return None
     if closed['protocol'] == 'tcp' and closed['local_port'] in listening:
         return None                         # accepted on a port listened on: it came in
-    return dict(protocol=closed['protocol'], address=str(closed['address']), port=closed['port'], scope=scope,
+    return dict(protocol=closed['protocol'], address=str(_plain(closed['address'])), port=closed['port'], scope=scope,
                 local_port=closed['local_port'], closed=True, sent=closed['sent'], received=closed['received'], namespace=namespace, container=container,
                 program=_kind(namespace, container) + UNNAMED, pid=None)
 
