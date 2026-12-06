@@ -132,6 +132,28 @@ The directory above is an example of a configured store, not a fallback or a
 discovered installation. Supply your actual absolute `OLLAMA_MODELS` path.
 The provider defaults to `/usr/local/bin/ollama`; `--provider` selects the
 executable file to hash, never execute. Python 3.11 or newer is required.
+
+To verify the exact model already selected in Setup without retyping the tag
+or digest, supply the saved profile explicitly instead of `--model`:
+
+```bash
+python3 -B tools/local_model_artifact.py \
+  --store /var/snap/ollama/common/models \
+  --selection-file "$HOME/.config/megalodon/qwen-profile.json"
+```
+
+Replace the example store with your actual configured directory. The verifier
+reads only the named, bounded regular profile file (modern v1/v2 format,
+at most 1 KiB, no links), then uses its model tag and saved digest as the
+manifest comparison pin. A missing, invalid, linked or legacy profile refuses
+as `SELECTION_FILE_INVALID`; a changed manifest refuses as
+`MANIFEST_PIN_MISMATCH` before any component reads. Do not combine
+`--selection-file` with `--model` or override its pin using
+`--manifest-sha256`. This is a comparison with a saved preference, not an
+independently authenticated publisher pin, a fresh Ollama catalog read, or
+proof that the profile remains selected after the observation. It neither
+changes the profile nor accepts or loads the model.
+
 The command reads files and prints a bounded JSON observation. It does not
 contact Ollama, load a model, update signatures, modify the selected model or
 enable Local AI. It refuses `:latest`, links, pipes, unsupported components,
