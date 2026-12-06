@@ -95,6 +95,10 @@ Use the acceptance contract for the synthetic evaluation scope.
 
 ## Installation troubleshooting
 
+The Linux desktop installer does not require pipx. If `pipx` is missing,
+first [identify the existing installation](docs/updating.md#first-identify-your-linux-installation-no-changes).
+Do not install another package manager or create a second copy merely to update.
+
 Stop on any error. Check the chosen Python version and available disk space;
 do not run a failed installer as Administrator/root or modify the system
 Python to make it work. A prior private environment or installation should
