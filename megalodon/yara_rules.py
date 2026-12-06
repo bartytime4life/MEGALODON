@@ -77,8 +77,10 @@ def load(directory=None, *, home=None):
         info = os.lstat(directory)
     except FileNotFoundError:
         return None
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+    if stat.S_ISLNK(info.st_mode):
         raise RulesError('The YARA rules folder must be a real directory, not a link.')
+    if not stat.S_ISDIR(info.st_mode):
+        raise RulesError(f'{directory} is not a folder: name the folder that holds your rule files.')
     if info.st_uid != os.geteuid() or info.st_mode & 0o022:
         raise RulesError('The YARA rules folder must be owned by you and not writable by others.')
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -169,6 +171,10 @@ def check(directory=None, *, home=None, runner=None, validator=None):
     from . import file_inspection_sandbox as sandbox
     from . import yara_runtime
     path = Path(directory) if directory is not None else rules_dir(home)
+    if directory is not None and not os.path.lexists(path):
+        # Only the default folder may be missing: that means no rules yet. A folder named here that is not there
+        # is a typing mistake, and reading it as "not configured" would hide that none of the rules are checked.
+        raise RulesError(f'{path} does not exist: name the folder that holds your rule files.')
     bundle = load(path)
     result = dict(folder=str(path), files=0, digest=None, namespaces=[], runtime='unavailable', compile=None)
     if bundle is None:
