@@ -643,9 +643,22 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise PersistenceError('persistence baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA:
+    # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    if type(value) is not dict or value.get('schema') != SCHEMA or \
+            any(type(value.get(key)) is not dict for key in ('entries', 'setuid', 'accounts')) or \
+            type(value.get('modules')) is not list or not all(type(name) is str for name in value['modules']) or \
+            not all(type(entry) is dict for entry in value['setuid'].values()) or \
+            not all(type(entry) is dict and 'uid' in entry and 'shell' in entry
+                    for entry in value['accounts'].values()) or \
+            not all(_entry_kept(entry) for entry in value['entries'].values()):
         raise PersistenceError('persistence baseline has an unsupported format')
     return value
+
+
+def _entry_kept(entry):
+    keys = entry.get('keys', []) if type(entry) is dict else None
+    return type(keys) is list and all(type(key) is dict and type(key.get('fingerprint')) is str for key in keys)
 
 
 def _worst(signs):

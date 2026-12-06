@@ -292,6 +292,18 @@ def _read(path, schema, what, hint=''):
     return value
 
 
+def _baseline(manifest):
+    """The tamper baseline, refused as such where a part the check reads has the wrong type: one changed by hand or
+    by someone else stops the check with this message, not a traceback."""
+    old = _read(manifest, SCHEMA, 'tamper baseline', '; run megalodon tamper baseline')
+    if any(type(old.get(key)) is not dict for key in ('code', 'configs', 'units')) or \
+            any(key in old and type(old[key]) is not str for key in ('config_dir',)) or \
+            any(type(old.get(key)) not in (str, type(None)) for key in ('package', 'unit_dir')) or \
+            type(old.get('system')) not in (bool, type(None)):
+        raise TamperError(f'tamper baseline {Path(manifest).expanduser()} has an unsupported format')
+    return old
+
+
 def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, **options):
     path = Path(manifest).expanduser()
     if path.exists() and not replace:
@@ -356,7 +368,7 @@ def compare(old, new, states=None):
 
 
 def check(manifest=DEFAULT_MANIFEST, *, runner=None, uptime=None, **options):
-    old = _read(manifest, SCHEMA, 'tamper baseline', '; run megalodon tamper baseline')
+    old = _baseline(manifest)
     options.setdefault('package', old.get('package'))
     options.setdefault('config_dir', old.get('config_dir', CONFIG_DIR))
     options.setdefault('unit_dir', old.get('unit_dir'))
@@ -379,7 +391,7 @@ def check(manifest=DEFAULT_MANIFEST, *, runner=None, uptime=None, **options):
 
 
 def accept(manifest=DEFAULT_MANIFEST, **options):
-    old = _read(manifest, SCHEMA, 'tamper baseline', '; run megalodon tamper baseline')
+    old = _baseline(manifest)
     for key in ('package', 'unit_dir', 'system'):
         options.setdefault(key, old.get(key))
     options.setdefault('config_dir', old.get('config_dir', CONFIG_DIR))

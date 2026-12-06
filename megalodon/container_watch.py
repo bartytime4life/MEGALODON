@@ -660,9 +660,20 @@ def _read(path):
         value = json.loads(raw)
     except ValueError:
         raise ContainerError('container baseline is not valid JSON') from None
-    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('containers')) is not dict:
+    # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
+    # with this message, not a traceback.
+    shapes = dict(containers=dict, hooks=dict, groups=dict, primary_groups=dict, root=str)
+    if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('containers')) is not dict or \
+            any(key in value and type(value[key]) is not kind for key, kind in shapes.items()) or \
+            not all(type(entry) is dict and _strings(entry.get('risks', []))
+                    for entry in value['containers'].values()) or \
+            not all(_strings(members) for members in value.get('groups', {}).values()):
         raise ContainerError('container baseline has an unsupported format')
     return value
+
+
+def _strings(value):
+    return type(value) is list and all(type(item) is str for item in value)
 
 
 def _finding(rule, subject, detail, **extra):
