@@ -3,6 +3,79 @@
 A PC can run MEGALODON from more than one place, and each is updated on its own. Updating the wrong one, or one of
 them only, leaves the others on old code: the desktop app on one version and the scheduled checks on another.
 
+## Choose the installation you are updating
+
+The HUD's **Setup → Overview → Update MEGALODON** opens only the relevant
+instructions for the OS running the HUD. It does not contact an update service,
+download a package, execute a command, or determine whether an update exists.
+No public native installer is accepted; use a separately reviewed newer source
+commit. An update is not authorization to start other tools or change host
+protection.
+
+### Linux application only
+
+For the installed Linux desktop app, first obtain a newer reviewed checkout in
+a private user-owned directory. Review its commit and tree and close active
+work. From its root, run as the ordinary user:
+
+```bash
+./scripts/install-local.sh status
+./scripts/install-local.sh install
+```
+
+The private release manager retains the previous selected release if its
+upgrade checks fail, and preserves settings and evidence. Open the existing
+application-menu entry afterward. This does not fetch the checkout or update
+separately configured schedules. If you run from source instead, prepare a
+fresh environment in the new checkout; retain the previous environment until
+its replacement is qualified. The separate multi-copy updater below has a
+broader scope and may need OS authorization; it is **not** invoked by the HUD.
+
+### Windows core evaluation
+
+Native desktop support remains unproved. Use a separately reviewed newer
+checkout in a new local directory, the
+[Windows ACL checks](platform-baseline.md#5-w1-windows-installation-and-evaluation),
+and an ordinary PowerShell session. Do not overwrite the existing environment.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+if (Test-Path -LiteralPath '.venv') { throw 'Existing .venv; stop.' }
+py -3.13 -m venv .venv
+if ($LASTEXITCODE -ne 0) { throw 'Environment creation failed.' }
+& .\.venv\Scripts\python.exe -m pip install .
+if ($LASTEXITCODE -ne 0) { throw 'Installation failed.' }
+& .\.venv\Scripts\python.exe -m pip check
+if ($LASTEXITCODE -ne 0) { throw 'Dependency check failed.' }
+& .\.venv\Scripts\python.exe -m megalodon --help
+if ($LASTEXITCODE -ne 0) { throw 'Core check failed.' }
+```
+
+Keep the old environment and evidence until the new synthetic core passes the
+[Windows evaluation contract](windows-core-acceptance.md). No driver, service,
+firewall change or native updater is provided.
+
+### macOS core evaluation
+
+Native desktop support remains unproved. From a separately reviewed newer
+checkout in a new private local directory:
+
+```bash
+(
+  set -eu
+  umask 077
+  test ! -e .venv && test ! -L .venv
+  python3.12 -m venv .venv
+  .venv/bin/python -m pip install .
+  .venv/bin/python -m pip check
+  .venv/bin/python -m megalodon --help
+)
+```
+
+Keep the old environment and evidence until the new synthetic core passes the
+[macOS evaluation contract](macos-core-acceptance.md). No notarized app or
+native updater is provided. Intel and Apple Silicon require separate evidence.
+
 ## The copies
 
 | Copy | What runs it | Where |

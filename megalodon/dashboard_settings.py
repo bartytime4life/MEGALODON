@@ -1,5 +1,6 @@
 """Focused Setup navigation, composed once without moving live controls."""
 import re
+import sys
 
 from .dashboard_operations import _take
 from .dashboard_router_compatibility import ROUTER_COMPATIBILITY_HTML, ROUTER_COMPATIBILITY_CSS, ROUTER_COMPATIBILITY_JS
@@ -26,6 +27,25 @@ def _inside(html: str) -> str:
 def _disclosure(title: str, body: str, *, element_id: str = "") -> str:
     identity = f' id="{element_id}"' if element_id else ""
     return f'<details class="settings-disclosure"{identity}><summary>{title}</summary>{body}</details>'
+
+
+def update_handoff(platform: str) -> str:
+    """One explicit platform-specific documentation handoff, never an updater."""
+    routes = {
+        "linux": ("Linux", "#linux-application-only"),
+        "win32": ("Windows core evaluation", "#windows-core-evaluation"),
+        "darwin": ("macOS core evaluation", "#macos-core-evaluation"),
+    }
+    label, anchor = routes.get(platform, ("Unknown platform", ""))
+    url = "https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md" + anchor
+    return (
+        '<section class="settings-update" aria-labelledby="settings-update-title">'
+        '<div><h3 id="settings-update-title">Software updates</h3>'
+        f'<p>{label} · Review the instructions for this installation. '
+        'Nothing is downloaded or run by the HUD.</p></div>'
+        f'<a id="update-megalodon" class="setup-primary" href="{url}" '
+        'target="_blank" rel="noopener noreferrer">Update MEGALODON ↗</a></section>'
+    )
 
 
 def compose_settings(html: str) -> str:
@@ -89,7 +109,7 @@ def compose_settings(html: str) -> str:
       <a href="#support-capture-title"><span>Traffic</span><strong id="settings-traffic-summary">Checking…</strong><small>Interface and capture</small><b aria-hidden="true">↗</b></a>
       <a href="#support-model-title"><span>Local AI</span><strong id="settings-model-summary">Checking…</strong><small id="settings-model-name">Saved model</small><b aria-hidden="true">↗</b></a>
       <a href="#apps-connections-title"><span>Apps</span><strong id="settings-apps-summary">Checking…</strong><small>Install and configure</small><b aria-hidden="true">↗</b></a>
-    </div>''' + startup + health
+    </div>''' + update_handoff(sys.platform) + startup + health
     traffic = ROUTER_COMPATIBILITY_HTML + capture + network_defense + _disclosure('Background sensors · Zeek and Suricata',
         _inside(services).split('<div class="support-tool-settings">', 1)[1].rsplit('</div>', 1)[0])
     traffic += _disclosure('Device discovery', network) + _disclosure('IP location data', geography)
@@ -143,6 +163,13 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .settings-nav a[aria-selected="true"] { color:#baf4e6; background:#16352f; border-color:#315b50; }
 #workspace-setup .settings-nav a:hover { color:#e2fff5; background:#112b35; }
 #workspace-setup .settings-content { min-width:0; max-width:1100px; }
+#workspace-setup .settings-update { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px; margin:16px 0; border:1px solid var(--settings-line); border-radius:6px; background:var(--settings-surface); }
+#workspace-setup .settings-update > div { min-width:0; flex:1 1 230px; }
+#workspace-setup .settings-update h3 { margin:0 0 6px; font-size:1rem; }
+#workspace-setup .settings-update p { margin:0; color:var(--settings-muted); font-size:.84rem; line-height:1.5; }
+#workspace-setup #update-megalodon { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; text-decoration:none; border-radius:4px; }
+#workspace-setup #update-megalodon:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
+
 #workspace-setup .settings-category { display:block; animation:settings-enter .15s ease-out; }
 #workspace-setup .settings-category-heading { margin:0 0 26px; }
 #workspace-setup .settings-category-heading h3 { margin:0 0 7px; font-size:1.35rem; font-weight:600; letter-spacing:-.025em; }
