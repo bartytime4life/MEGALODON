@@ -387,6 +387,16 @@ def test_a_text_file_encrypted_in_strips_is_encrypted(tmp_path):
     assert classify(path) == "text", "a strip between the samples is not seen: a documented limit"
 
 
+def test_text_in_a_script_of_three_byte_characters_is_text(tmp_path):
+    # The 8 KiB a file is first judged by ends inside a character: here, two bytes into one (8192 = 93 * 88 + 8).
+    notes = "四半期の報告と会議のメモです。来週の予定も書いてあります。\n".encode() * 2500
+    path = write(tmp_path / "notes.txt", notes)
+    assert classify(path) == "text"
+    middle = len(notes) // 2 - len(notes) // 2 % 4096
+    write(path, notes[:middle] + cipher(16_384) + notes[middle + 16_384:])
+    assert classify(path) == "encrypted", "encrypted in strips, like the same file in a Latin script"
+
+
 def test_partial_encryption_does_not_make_ordinary_files_look_encrypted(tmp_path):
     import base64
     assert classify(write(tmp_path / "a.csv", CSV)) == "text"
