@@ -75,6 +75,17 @@ def test_client_hello_server_names():
         ("sni", "2001:db8::99", 443, 50000, "b.example")
 
 
+def test_a_server_name_with_its_root_dot_is_the_same_name_and_still_on_the_watchlist():
+    """`c2.bad-actor.example.` is `c2.bad-actor.example`: a client that sends the root dot must not step past the
+    watchlist's `bad-actor.example`."""
+    assert cn.parse_client_hello(client_hello("C2.Bad-Actor.Example.")) == "c2.bad-actor.example"
+    assert cn.parse_client_hello(client_hello(".")) is None
+    watchlist = Watchlist(parse_lines(["bad-actor.example  # reported by the CERT"]))
+    for name in ("c2.bad-actor.example.", "C2.Bad-Actor.Example", "bad-actor.example."):
+        assert watchlist.match_domain(name) == ("bad-actor.example", "reported by the CERT"), name
+    assert watchlist.match_domain("bad-actor.example.org.") is None
+
+
 def test_the_cache_prefers_the_name_asked_for_and_forgets_on_time():
     now = [100.0]
     names = cn.Names(clock=lambda: now[0])

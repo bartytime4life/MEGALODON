@@ -181,7 +181,7 @@ class Watchlist:
         """Most specific domain indicator covering ``name`` (itself or a parent)."""
         if not self._domains:
             return None
-        labels = name.split(".")
+        labels = name.lower().removesuffix(".").split(".")
         for start in range(len(labels) - 1):
             candidate = ".".join(labels[start:])
             label = self._domains.get(candidate)
