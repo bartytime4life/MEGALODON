@@ -951,8 +951,8 @@ assert not (loaded := runtime.intersection(sys.modules)), sorted(loaded)
     ["fleet", "timeline", "--hours", "0"],
     ["fleet", "status", "--hours", "0"],
     ["fleet", "status", "--max-gap", "-1"],
-    ["fleet", "serve", "--max-gap", "0"],
-    ["heartbeat", "monitor", "--key-file", "k", "--max-gap", "0"],
+    ["fleet", "serve", "--max-gap", "-5"],
+    ["heartbeat", "monitor", "--key-file", "k", "--max-gap", "99999999999"],
     ["commands", "show", "--limit", "0"],
     ["rootkit", "check", "--max-pid", "0"],
     ["report", "--hours", "8785"],
@@ -990,6 +990,8 @@ def test_the_widest_windows_are_still_taken(capsys):
     parser = build_parser()
     assert parser.parse_args(["timeline", "list", "--hours", "1000000"]).hours == 1_000_000
     assert parser.parse_args(["fleet", "status", "--max-gap", "60"]).max_gap == 60
+    assert parser.parse_args(["heartbeat", "monitor", "--key-file", "k", "--max-gap", "0"]).max_gap == 0, \
+        "0: any gap is silence"
     assert parser.parse_args(["report", "--hours", "8784"]).hours == 8784
     from megalodon import timeline as tl
     assert tl.text(dict(action="list", hours=1, incidents=[])) == "No incidents in the last 1 hour.\n"

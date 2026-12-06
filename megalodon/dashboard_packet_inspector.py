@@ -142,7 +142,7 @@ function returnToRoomPacket(packet,segment) {
   title.scrollIntoView?.({block:'start'});
   return true;
 }
-window.MegalodonPackets={returnToPacket:returnToRoomPacket};
+if(typeof window!=='undefined')window.MegalodonPackets={returnToPacket:returnToRoomPacket};
 function renderRoomPacketRelated(event) {
   // Both lists belong to the same validated, bounded Traffic projection. Do
   // not join by address, port, or an ID taken from another recording segment.

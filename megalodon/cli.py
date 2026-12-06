@@ -711,7 +711,7 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--input", type=Path, help="received heartbeats as JSON lines (default: standard input)")
     command.add_argument("--key-file", type=Path, required=True,
                          help="mode-600 file holding the key that `heartbeat init` printed")
-    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 1, MAX_GAP), default=900, help="seconds without a heartbeat before it is silent "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 0, MAX_GAP), default=900, help="seconds without a heartbeat before it is silent "
                                                                   "(default 900)")
     command.add_argument("--sensor", help="only heartbeats from this sensor name")
     command.add_argument("--alert", action="store_true", help="also send findings to this machine's alerts")
@@ -772,14 +772,14 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--private-key", type=Path, help="TLS private key")
     command.add_argument("--plain-http", action="store_true",
                          help="listen off loopback without TLS (only behind a TLS proxy on the same network)")
-    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 1, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 0, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
                                                                   "is silent (default 900)")
     command.add_argument("--view", default="127.0.0.1:8651",
                          help="loopback address:port for the view, / and /status (default 127.0.0.1:8651; "
                               "'off' for none)")
     command = fleet_sub.add_parser("status", help="every machine's heartbeats and recent alerts (exit 1 if any "
                                                   "needs attention)")
-    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 1, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 0, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
                                                                   "is silent (default 900)")
     command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=24,
                          help="alerts from this many hours (default 24)")
