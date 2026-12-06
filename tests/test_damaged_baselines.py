@@ -13,6 +13,7 @@ import pytest
 
 from megalodon import binary_integrity as bn
 from megalodon import boot_integrity as bi
+from megalodon import command_log as cl
 from megalodon import container_watch as cw
 from megalodon import ebpf_watch as ew
 from megalodon import egress_watch as eg
@@ -115,6 +116,11 @@ CASES = {
                 (("users", "root", "hours"), []), (("users", "root", "hours"), "x" * 24),
                 (("users", "root", "keys"), None), (("users", "root", "networks"), 7),
                 (("users", "root", "logins"), None), (("users", "root", "remote"), "yes")]),
+    "command log state": (cl.read_state, cl.CommandLogError,
+                          dict(schema=cl.STATE_SCHEMA, next=3, key="ab" * 32, key_id="842fffad91f4533a",
+                               last_mac="00" * 32, log="/var/log/megalodon/commands.jsonl"),
+                          [(("next",), "3"), (("key",), None), (("key",), "zz"), (("key_id",), 7),
+                           (("last_mac",), None)]),
     "heartbeat": (tm.heartbeat_settings, tm.TamperError, HEARTBEAT,
                   [(("key",), 7), (("key",), "zz"), (("key",), ""), (("url",), 7), (("url",), ""), (("sensor",), 7)]),
     "heartbeat sequence": (tm._sender_state, tm.TamperError, dict(schema=tm.HEARTBEAT_SCHEMA + "-sequence", sequence=4),
@@ -146,6 +152,12 @@ def test_a_damaged_baseline_is_refused_as_one(name, tmp_path):
         with pytest.raises(error, match="unsupported format"):
             load(write(tmp_path / "bad.json", damaged(good, where, value)))
 
+
+
+def test_a_command_log_state_without_its_key_id_is_refused_as_one(tmp_path):
+    state = dict(schema=cl.STATE_SCHEMA, next=3, key="ab" * 32, last_mac="00" * 32)
+    with pytest.raises(cl.CommandLogError, match="unsupported format"):
+        cl.read_state(write(tmp_path / "state.json", state))
 
 
 def test_a_heartbeat_config_without_a_key_is_refused_as_one(tmp_path):
