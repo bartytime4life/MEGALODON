@@ -26,6 +26,7 @@ from megalodon import login_watch as lg
 from megalodon import package_sources as ps
 from megalodon import persistence_watch as pw
 from megalodon import response_engine as re_
+from megalodon import results as rs
 from megalodon import tamper as tm
 from megalodon import webroot_watch as ww
 
@@ -194,3 +195,14 @@ def test_a_damaged_login_cursor_is_refused_as_one(cursor, tmp_path):
     log.write_text("")
     with pytest.raises(lg.LoginError, match="unreadable time"):
         lg.check(baseline, logs=[str(log)], cursor=path)
+
+
+@pytest.mark.parametrize("damage", [dict(findings="x"), dict(findings=None), dict(result=dict(findings=None)),
+                                    dict(result=dict(findings=[], suspicious="x"))])
+def test_a_damaged_check_result_is_that_checks_error_not_the_reports_end(damage, tmp_path):
+    good = dict(schema=rs.SCHEMA, check="egress", at="2026-12-06T20:08:09Z", exit_code=1, ran=True, findings=1,
+                result=dict(findings=[dict(rule_id="OUTBOUND_NEW_PROGRAM", severity="MEDIUM")], gaps=[]))
+    write(tmp_path / "egress.json", good)
+    assert rs.latest(folder=tmp_path)["egress"] == good
+    write(tmp_path / "egress.json", dict(good, **damage))
+    assert "unsupported format" in rs.latest(folder=tmp_path)["egress"]["error"]
