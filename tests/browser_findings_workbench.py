@@ -15,6 +15,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
 
     origin = f'http://127.0.0.1:{port}'
     base = findings_fixture()
+    base['items'][1]['review_state'] = 'expected'
     base['selected']['facts'].update(src_ip='192.0.2.10', dst_ip='1.1.1.1',
         protocol='TCP', recorded_evidence=dict(count=100, window_seconds=10))
     base['selected']['linked_packet'] = dict(id='23', observed_at=base['items'][0]['observed_at'],
@@ -156,6 +157,23 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await page.locator('.fw-trace > summary').click()
         await expect(page.locator('#fw-refs')).to_contain_text(base['selected']['evidence_refs'][0])
         passed('native active Findings selects retained facts and qualified references with keyboard input')
+        history_filter = page.locator('#fw-review-filter')
+        await expect(page.locator('#fw-review-history-note')).to_contain_text('1 of 2 returned observations have an assessment')
+        await history_filter.select_option('reviewed')
+        await expect(rows).to_have_count(1)
+        await expect(rows.first).to_contain_text('Expected activity')
+        await expect(page.locator('#fw-review-selection-note')).to_be_visible()
+        history_panel = page.locator('.fw-history-filter')
+        passed('native desktop review filter fits its feed',
+               await history_panel.evaluate('n => n.scrollWidth <= n.clientWidth + 1'))
+        output.mkdir(parents=True, exist_ok=True)
+        history_path = output/'review-history-1440.png'
+        await history_panel.screenshot(path=str(history_path), animations='disabled')
+        captures.append(dict(file=history_path.name, sha256=hashlib.sha256(history_path.read_bytes()).hexdigest(), viewport=1440))
+        await expect(page.locator('#fw-case-title')).to_have_text(base['items'][0]['title'])
+        await history_filter.select_option('all')
+        await expect(rows).to_have_count(2)
+        passed('native review history filters only returned assessments without changing selection')
         evidence_context = page.locator('#fw-evidence-context')
         await expect(evidence_context).to_be_visible()
         await expect(evidence_context).to_contain_text('Fixed detector · medium recorded severity')
@@ -298,7 +316,20 @@ async def exercise_findings_workbench(browser, port, password, passed):
             await page.locator('#fw-feed > summary').click()
         await expect(rows).to_have_count(2)
         passed('native failed and empty Findings stay explicit and recover through navigation')
-        await rows.nth(1).click()
+        await history_filter.select_option('expected')
+        await expect(rows).to_have_count(1)
+        passed('native phone review filter fits its feed',
+               await history_panel.evaluate('n => n.scrollWidth <= n.clientWidth + 1'))
+        history_path = output/'review-history-375.png'
+        await history_panel.screenshot(path=str(history_path), animations='disabled')
+        captures.append(dict(file=history_path.name, sha256=hashlib.sha256(history_path.read_bytes()).hexdigest(), viewport=375))
+        await rows.first.press('Enter')
+        await expect(page.locator('#fw-case-title')).to_have_text(base['items'][1]['title'])
+        await expect(page.locator('#fw-case-title')).to_be_focused()
+        await expect(page.locator('#fw-evidence-context-assessment')).to_contain_text('Expected activity')
+        passed('native review history reopens the selected retained assessment with keyboard focus')
+        await history_filter.select_option('all')
+        await expect(rows).to_have_count(2)
         await expect(linked).to_be_hidden()
         await expect(evidence_context).to_contain_text('no supported rule-to-reference mapping')
         await expect(investigation).to_contain_text('no linked packet projection')
