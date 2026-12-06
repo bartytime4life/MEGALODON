@@ -61,6 +61,17 @@ def test_the_status_is_read_from_both_formats_and_a_line_without_one_is_still_a_
     assert report["findings"] == [] and report["lure_pages_watched"] == 0
 
 
+def test_a_name_with_spaces_in_a_basic_authorization_header_does_not_hide_the_request():
+    # nginx logs the name a client sends in a Basic Authorization header for any request, whether the site asks for
+    # one or not, up to its first colon. This is what nginx 1.24 wrote for `-u "a b [01/Jan/2026 ...:pw"`.
+    name = "a b [01/Jan/2026"
+    lines = [line(NOW + timedelta(seconds=n), ATTACKER, f"/missing-{n:04d}", 404).replace(" - - [", f" - {name} [")
+             .encode() for n in range(40)]
+    report, _ = web_review.review(lines, source="placeholder")
+    assert report["input"]["requests"] == 40 and report["input"]["unrecognized_lines"] == 0
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [(RULE, ATTACKER)]
+
+
 def test_forty_different_missing_pages_from_one_address_is_a_scan():
     reviewer = web_review.WebReviewer()
     ask(reviewer, 39)
