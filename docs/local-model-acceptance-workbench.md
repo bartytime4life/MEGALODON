@@ -69,6 +69,7 @@ Every optional argument names an already-existing local JSON file:
 | Argument | Existing contract or observation | Interpretation |
 | --- | --- | --- |
 | `--artifact` | [Offline artifact observation](qwen-runtime-unbound.md#verify-an-installed-models-files-before-binding) | A supplied `ARTIFACT_BYTES_VERIFIED` observation from a previous file check; the workbench does not rehash weights or the provider. |
+| `--selection-file` | Explicit saved Setup profile (modern v1/v2, at most 1 KiB) | Requires `--artifact`; compares only the saved tag and manifest digest to the supplied artifact observation. |
 | `--execution-spec` | [Pre-run execution specification](../contracts/local-model-execution-spec/v1/README.md) | Frozen candidate identity, request shape and proposed resource limits; no results or execution permission. |
 | `--identity` | [Ollama identity intake](ollama-identity-intake.md) | Structurally validated provider observation, not publisher authentication or loaded-byte proof. |
 | `--profile` | [Candidate profile](qwen-profile-lab.md) | A supplied profile and its declared observations; not a new benchmark. |
@@ -78,6 +79,18 @@ Every optional argument names an already-existing local JSON file:
 
 Pass only files actually available for the selected review. Omit missing inputs;
 do not fill them with guessed digests, benchmark values or approval statements.
+
+When an artifact receipt is being reviewed for the current saved model, pass
+both `--artifact` and `--selection-file` (for example the explicitly selected
+`$HOME/.config/megalodon/qwen-profile.json`). A different tag or digest returns
+`SELECTION_ARTIFACT_MISMATCH`; a selection without an artifact returns
+`SELECTION_ARTIFACT_REQUIRED`. Both refuse instead of treating a different
+artifact as the saved model. A match is recorded in the input inventory as
+`SAVED_SELECTION_ARTIFACT_MATCH_ONLY`, with the selection file's content hash.
+This compares separately read, untrusted records, not an atomic snapshot,
+publisher authentication, a provider catalog check, or model acceptance.
+The active release remains UNBOUND and every acceptance gate remains HOLD.
+
 Synthetic fixtures remain labelled synthetic. A placeholder with the right
 shape cannot establish that a real observation occurred.
 Retain failed or incomplete collector outputs as failure evidence; the

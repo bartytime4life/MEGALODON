@@ -20,7 +20,7 @@ from megalodon import ai_provider, local_model_runtime
 from tools import local_model_acceptance as cli
 from tools.local_model_binding import SCHEMA as BINDING_SCHEMA
 from test_local_model_readiness import evidence_files
-from test_model_artifact import observe, store as store
+from test_model_artifact import observe, selection_value, store as store
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -223,10 +223,67 @@ def test_existing_artifact_observation_is_reused_as_untrusted_preparation(capsys
     assert b"private-inert-weight-fixture" not in cli.canonical_json(result).encode()
 
 
+@pytest.mark.parametrize("version", [1, 2])
+def test_saved_selection_matches_only_the_supplied_artifact(capsys, tmp_path, store, version):
+    artifact = tmp_path / "artifact.json"
+    artifact.write_text(json.dumps(observe(store)), encoding="utf-8")
+    selection = tmp_path / "saved-profile.json"
+    selection.write_text(json.dumps(selection_value(store, version)), encoding="utf-8")
+    paths = {"binding": UNBOUND, "artifact": artifact, "selection_file": selection}
+    code, result = invoke(capsys, paths)
+    assert code == 0 and result["state"] == "PREPARATION_ONLY"
+    assert_held(result)
+    row = next(row for row in result["inputs"] if row["kind"] == "selection_file")
+    assert row == {"kind": "selection_file", "content_sha256": sha256(selection.read_bytes()).hexdigest(),
+                   "validation": "STRUCTURALLY_VALIDATED", "origin_authenticated": False,
+                   "cross_binding": "SAVED_SELECTION_ARTIFACT_MATCH_ONLY"}
+    assert invoke(capsys, paths) == (code, result)
+
+
+@pytest.mark.parametrize("change", [{"model_digest": "0" * 64}, {"model": "llama3.2:3b"}])
+def test_saved_selection_refuses_an_artifact_for_another_identity(capsys, tmp_path, store, change):
+    artifact = tmp_path / "artifact.json"
+    artifact.write_text(json.dumps(observe(store)), encoding="utf-8")
+    selection = tmp_path / "saved-profile.json"
+    value = selection_value(store)
+    value.update(change)
+    selection.write_text(json.dumps(value), encoding="utf-8")
+    code, result = invoke(capsys, {"binding": UNBOUND, "artifact": artifact, "selection_file": selection})
+    assert code == 2 and result["error_code"] == "SELECTION_ARTIFACT_MISMATCH"
+    assert result["input_kind"] == "selection_file" and result["state"] == "REFUSED"
+    assert_held(result)
+
+
+def test_saved_selection_requires_explicit_artifact_observation(capsys, tmp_path, store):
+    selection = tmp_path / "saved-profile.json"
+    selection.write_text(json.dumps(selection_value(store)), encoding="utf-8")
+    code, result = invoke(capsys, {"binding": UNBOUND, "selection_file": selection})
+    assert code == 2 and result["error_code"] == "SELECTION_ARTIFACT_REQUIRED"
+    assert_held(result)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "oversized"])
+def test_selection_file_enforces_its_narrow_input_budget(capsys, tmp_path, store, kind):
+    artifact = tmp_path / "artifact.json"
+    artifact.write_text(json.dumps(observe(store)), encoding="utf-8")
+    selection = tmp_path / "saved-profile.json"
+    if kind == "symlink":
+        selection.symlink_to(artifact)
+    else:
+        selection.write_text(" " * 1025, encoding="utf-8")
+    code, result = invoke(capsys, {"binding": UNBOUND, "artifact": artifact, "selection_file": selection})
+    assert code == 2 and result["input_kind"] == "selection_file"
+    assert_held(result)
+
+
 def test_cli_only_reads_named_evidence_and_trusted_schema_under_effect_sentinels(
-    capsys, tmp_path, monkeypatch,
+    capsys, tmp_path, monkeypatch, store,
 ):
     paths = evidence_files(tmp_path)
+    paths["artifact"] = tmp_path / "artifact.json"
+    paths["artifact"].write_text(json.dumps(observe(store)), encoding="utf-8")
+    paths["selection_file"] = tmp_path / "saved-profile.json"
+    paths["selection_file"].write_text(json.dumps(selection_value(store)), encoding="utf-8")
     named = {path.absolute() for path in paths.values()} | {BINDING_SCHEMA}
     before = {path: sha256(path.read_bytes()).hexdigest() for path in named}
     protected = [UNBOUND, ROOT / "megalodon/local_model_runtime.py", ROOT / "megalodon/execution_boundary.py"]
