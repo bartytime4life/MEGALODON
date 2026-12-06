@@ -137,11 +137,12 @@ const textNode=(tag,text='',cls='')=>Object.assign(element(tag),{textContent:tex
 const textOf=n=>n.textContent+' '+n.children.map(textOf).join(' ');
 const matching=(n,cls)=>[...(String(n.className||'').split(/\s+/).includes(cls)?[n]:[]),...n.children.flatMap(child=>matching(child,cls))];
 function response(value,status) {const bytes=new TextEncoder().encode(JSON.stringify(value));let sent=false;return {ok:status>=200&&status<300,status,body:{getReader:()=>({read:async()=>sent?{done:true}:{done:false,value:(sent=true,bytes)},cancel:async()=>{}})}};}
-const context={document,byId,textNode,Date,BigInt,AbortSignal,TextDecoder,TextEncoder,Uint8Array,payload,
+const context={document,window:{},byId,textNode,Date,BigInt,AbortSignal,TextDecoder,TextEncoder,Uint8Array,payload,
 referenceExactKeys:(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),
 knownSeverities:new Set(['LOW','MEDIUM','HIGH','CRITICAL']),
 fetch:async(path,options)=>{calls.push({path,options});throw Error('PRIVATE_FAILURE')}};
 vm.createContext(context);vm.runInContext(code,context,{timeout:1000});
+assert.equal(typeof context.window.MegalodonPackets.returnToPacket,'function');
 const run=code=>vm.runInContext(code,context,{timeout:1000});run('renderRoom()');
 assert.equal(matching(byId('room-traffic-grid'),'room-empty-plot').length,6);
 assert.equal(matching(byId('room-traffic-grid'),'room-direction-unknown').length,1);
