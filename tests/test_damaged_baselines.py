@@ -17,6 +17,7 @@ from megalodon import command_log as cl
 from megalodon import container_watch as cw
 from megalodon import ebpf_watch as ew
 from megalodon import egress_watch as eg
+from megalodon import enforcement as en
 from megalodon import exposed_secrets as es
 from megalodon import hardening_drift as hd
 from megalodon import listener_watch as lw
@@ -24,6 +25,7 @@ from megalodon import log_integrity as li
 from megalodon import login_watch as lg
 from megalodon import package_sources as ps
 from megalodon import persistence_watch as pw
+from megalodon import response_engine as re_
 from megalodon import tamper as tm
 from megalodon import webroot_watch as ww
 
@@ -39,6 +41,13 @@ SCRIPT = dict(kind="script", indicators=[], mode="0o644", mtime_ns=1, sha256="93
 PROGRAM = dict(first_seen="2026-12-06T20:06:30Z", networks=["160.79.104.0/24"], ports=["tcp/443"])
 PROFILE = dict(networks=["10.0.0.0/24"], methods=["publickey"], keys=["SHA256:abc"], hours=[0] * 10 + [1] + [0] * 13,
                logins=1, remote=True)
+AT = "2026-12-06T20:24:24Z"
+INCIDENT = dict(id="b79a8dcb8246", opened_at=AT, last_seen=AT, entities=["address:192.0.2.9"], sources=["network"],
+                signals=["network:1"])
+RESPONSE = dict(cursor=3, seen={"network:1": AT}, source_checked={"rootkit_check": AT}, incidents=[INCIDENT],
+                recent_actions=[dict(at=AT, action="notify", target="x")],
+                campaigns={"192.0.2.9": dict(attempts=[[AT, "AUTH_FAILURE", "auth", "ssh"]], raised_at=None)},
+                campaign_networks={}, web_cursor=dict(at=AT, keys=[], recent={}), program_hashes={})
 HEARTBEAT = dict(schema=tm.HEARTBEAT_SCHEMA + "-config", url="https://collector.example/heartbeat",
                  urls=["https://collector.example/heartbeat"], key="ab" * 32, sensor="host")
 ACCOUNT = dict(uid=42, gid=65534, home="/nonexistent", shell="/usr/sbin/nologin")
@@ -121,6 +130,17 @@ CASES = {
                                last_mac="00" * 32, log="/var/log/megalodon/commands.jsonl"),
                           [(("next",), "3"), (("key",), None), (("key",), "zz"), (("key_id",), 7),
                            (("last_mac",), None)]),
+    "response state": (re_._read_state, re_.ResponseError, RESPONSE,
+                       [(("seen", "network:1"), "x"), (("seen",), "x"), (("source_checked", "rootkit_check"), 7),
+                        (("incidents",), {}), (("incidents", 0), "x"), (("incidents", 0, "last_seen"), None),
+                        (("incidents", 0, "entities"), "x"), (("recent_actions",), None),
+                        (("recent_actions", 0), {}), (("campaigns",), "x"), (("campaigns", "192.0.2.9"), 7),
+                        (("campaigns", "192.0.2.9", "attempts"), [7]), (("campaign_networks",), []),
+                        (("web_cursor", "at"), "x"), (("web_cursor", "keys"), 7), (("web_cursor",), "x"),
+                        (("program_hashes",), 7)]),
+    "enforcement state": (en._state, en.EnforcementError, dict(offset=120, inode=688313, applied=["ab12"]),
+                          [(("offset",), "x"), (("offset",), -1), (("inode",), "x"), (("applied",), 7),
+                           (("applied",), [[1]])]),
     "heartbeat": (tm.heartbeat_settings, tm.TamperError, HEARTBEAT,
                   [(("key",), 7), (("key",), "zz"), (("key",), ""), (("url",), 7), (("url",), ""), (("sensor",), 7)]),
     "heartbeat sequence": (tm._sender_state, tm.TamperError, dict(schema=tm.HEARTBEAT_SCHEMA + "-sequence", sequence=4),

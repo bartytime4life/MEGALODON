@@ -669,9 +669,16 @@ def _state(path):
     if not target.exists():
         return dict(offset=0, inode=None, applied=[])
     try:
-        return json.loads(engine._private_file(target, 'enforcement state'))
+        state = json.loads(engine._private_file(target, 'enforcement state'))
     except ValueError:
         raise EnforcementError(f'{target} is not valid JSON') from None
+    # Where the last run stopped in the ledger, and what it already did: a state changed by hand or by someone else
+    # is refused with this message, not a traceback.
+    if type(state) is not dict or type(state.get('offset', 0)) is not int or state.get('offset', 0) < 0 or \
+            type(state.get('inode')) not in (int, type(None)) or type(state.get('applied', [])) is not list or \
+            not all(type(key) is str for key in state.get('applied', [])):
+        raise EnforcementError(f'{target} has an unsupported format')
+    return state
 
 
 def _complete_lines(path, offset):
