@@ -156,9 +156,19 @@ The [Defense contract](visual-operations-defense.md) defines the underlying acti
 
 `GET /api/findings` requires the explicit local-check header, admitted Host/session
 and a non-root local operator. It accepts only single-valued `start`, `end`,
-`source`, `severity`, `limit`, `cursor` and `selected` parameters. Reads have a
+`source`, `severity`, optional `review`, `limit`, `cursor` and `selected` parameters. Reads have a
 31-day range limit, up to 128 source segments and 4,096 candidates; the JSON
 response is capped at 256 KiB. Partial/truncated coverage remains explicit.
+The optional read-only `review` filter accepts `all` (the default),
+`reviewed`, `expected`, `investigate`, `incorrect` or `unreviewed`. It
+filters the already bounded candidate scope before pagination, does not search
+beyond existing collection limits, and does not count or restore expired
+reviews. The candidate count stays pre-filter; selected IDs must match the
+filtered scope. Filtered cursors bind the review filter and returned assessment
+states as well as source/fact identity, so changed assessments require a
+restart rather than mixing pages. Legacy unfiltered response scope is unchanged.
+No write, new store, collection or response authority is introduced.
+
 For a selected packet-detector finding, `selected.linked_packet` contains the
 qualified packet metadata or `null` when the detail is unavailable.
 When a linked packet is present, optional `selected.conversation` contains
