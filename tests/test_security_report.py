@@ -174,6 +174,19 @@ def test_a_result_far_older_than_its_schedule_is_out_of_date(home):
     assert not view(report, "binaries").get("stale")
 
 
+def test_an_old_result_with_findings_is_one_step(home):
+    """`vulns` with findings, last run three days ago, was two steps with one command: "Updates waiting: Security
+    updates are waiting" and "Updates waiting: 2 to review ... — but its last run was 3 days ago"."""
+    keep("hardening", [dict(rule_id="X", severity="HIGH", subject="s")],
+         at=(NOW - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    steps = [s for s in build()["next_steps"] if s["command"] == "megalodon hardening check"]
+    assert len(steps) == 1 and steps[0]["text"].endswith("(its last run was 3 days ago)")
+    # Fresh, it says nothing of its age.
+    keep("hardening", [dict(rule_id="X", severity="HIGH", subject="s")])
+    steps = [s for s in build()["next_steps"] if s["command"] == "megalodon hardening check"]
+    assert len(steps) == 1 and "last run" not in steps[0]["text"]
+
+
 @pytest.mark.parametrize("worst, verdict", [("CRITICAL", "act"), ("HIGH", "act"), ("MEDIUM", "review"),
                                             ("LOW", "review"), ("INFO", "review")])
 def test_the_verdict_follows_the_worst_finding(home, worst, verdict):

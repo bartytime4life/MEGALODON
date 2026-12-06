@@ -127,7 +127,8 @@ Each check is shown as:
 A report verdict of **all clear** describes the available configured scope. Unobserved systems, sources and time windows are outside it. The CLI returns 0 when it renders successfully even when the verdict calls for action.
 
 A check whose last run is more than three of its scheduled intervals old is
-marked out of date: its timer may have stopped.
+marked out of date: its timer may have stopped. One with findings is still one
+next step, what it found with how old that is, since its command runs it again.
 
 What a check found still counts when something else went wrong: a run that
 found something and then failed (an alert it could not send), or a live

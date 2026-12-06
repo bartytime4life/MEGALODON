@@ -509,7 +509,8 @@ def _check_view(check, record, now, live_state=None, system=True, shown=SHOWN_PE
     else:
         view.update(status='clean', status_text='Nothing found')
     if stale:
-        view.update(stale=True, status_text=view['status_text'] + f' — but its last run was {_ago(age)} ago')
+        view.update(stale=True, stale_for=_ago(age),
+                    status_text=view['status_text'] + f' — but its last run was {_ago(age)} ago')
     if view.get('problem'):
         view['status_text'] += f' — {view["problem"][0].lower()}{view["problem"][1:]}'
     # Counted before only the first are kept for the page: the totals count every finding read, and for a result
@@ -952,9 +953,18 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
         headline = (f"Root runs this machine's checks ({len(root['jobs'])} jobs) and keeps their results where this "
                     "account cannot read them: root's report has them.")
     steps = []
+    # A check with findings whose last run is old is one step: what it found, and how old that is. Its first choice
+    # is to run it again, the step out of date would add a second time.
+    said_stale = set()
     for check in sorted((c for c in checks if c['findings']), key=lambda c: RANK.index(c['findings'][0]['severity'])):
         first = check['findings'][0]
-        steps.append(dict(text=f'{check["title"]}: {first["meaning"] or first["rule_id"]}',
+        rerun = check.get('next') or command('megalodon', check['check'], 'check')
+        old = (check.get('stale') and check['status'] != 'error' and not check.get('problem')
+               and first['choices'][0]['command'] == rerun)
+        if old:
+            said_stale.add(check['check'])
+        steps.append(dict(text=f'{check["title"]}: {first["meaning"] or first["rule_id"]}'
+                               + (f' (its last run was {check["stale_for"]} ago)' if old else ''),
                           command=first['choices'][0]['command']))
     for row in setup:
         if row['ok'] is False and row.get('fix'):
@@ -976,6 +986,8 @@ def build(*, hours=168, now=None, system=None, folder=None, runner=None, every=F
         if (check['check'] in waiting and check['status'] == 'error' and not check.get('stale')
                 and (check.get('next') or '').rsplit(' ', 1)[-1] in ('baseline', 'learn')):
             continue        # it could not run for want of the baseline the row of jobs that wait asks for
+        if check['check'] in said_stale:
+            continue
         if check['status'] == 'error' or check.get('stale') or check.get('problem'):
             steps.append(dict(text=f'{check["title"]}: {check["status_text"]}',
                               command=check.get('next') or command('megalodon', check['check'], 'check')))
