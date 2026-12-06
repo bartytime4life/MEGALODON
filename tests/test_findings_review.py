@@ -497,6 +497,76 @@ def test_cancel_is_owner_bound_single_worker_and_does_not_cancel_other_ai(servic
     assert len(cancelled) == 1
 
 
+def synthetic_review_scope():
+    """Exercise the actual snapshot/cursor algorithm with inert retained records."""
+    value = object.__new__(FindingsReview)
+    value.clock = lambda: datetime(2026, 12, 6, 12, tzinfo=timezone.utc).timestamp()
+    value._cursor_key = b'synthetic-local-cursor-key'
+    value.lock = RLock()
+    value.token = 'a'*32
+    value.job = dict(state='idle')
+    value.evidence = SimpleNamespace(enabled=True)
+    value.configuration = SimpleNamespace(settings=Settings(ai=AISettings(enabled=False)))
+    value.defense = FakeDefense(value.clock)
+    value._settings_identity = lambda: 'b'*64
+    value._bind_completed_preview = lambda: None
+    value._valid = lambda row: True
+    value._reference_context = lambda row: dict(state='not_mapped', reference=None)
+    value._analysis = lambda row: dict(state='not_requested')
+    value.impact = lambda row: dict(targets=[])
+    records = [
+        dict(finding=dict(id='pattern:'+str(i)*32, kind='pattern', severity='medium',
+                          review_state=state, observed_at=utc(value.clock()-i)),
+             facts=dict(rule='SYNTHETIC'), context_sha256=str(i)*64, evidence_refs=[], gaps=[])
+        for i, state in enumerate(('unreviewed', 'expected', 'investigate', 'incorrect', 'expected'), 1)
+    ]
+    gaps = []
+    value._collect = lambda start, end, source: (deepcopy(records), list(gaps), bool(gaps))
+    return value, records, gaps
+
+
+def test_review_scope_filters_before_paging_and_preserves_exact_selection():
+    service, records, gaps = synthetic_review_scope()
+    first = service.snapshot(review='reviewed', limit='1')
+    assert first['scope']['review'] == 'reviewed'
+    assert first['page']['candidate_count'] == 5  # pre-filter bounded candidates
+    assert first['items'][0]['review_state'] == 'expected'
+    assert first['page']['next_cursor']
+    second = service.snapshot(cursor=first['page']['next_cursor'], limit='1')
+    assert second['scope'] == first['scope']
+    assert second['items'][0]['review_state'] == 'investigate'
+    selected_id = records[4]['finding']['id']
+    reopened = service.snapshot(review='expected', limit='1', selected=selected_id)
+    assert reopened['selected']['finding']['id'] == selected_id  # outside returned page
+    assert reopened['items'][0]['id'] != selected_id
+    refused = service.snapshot(review='incorrect', selected=selected_id)
+    assert refused['selected'] is None and 'no longer in this retained scope' in refused['selection_message']
+    assert service.snapshot(review='unreviewed')['items'][0]['review_state'] == 'unreviewed'
+    assert service.defense.calls == []
+    gaps.append('Synthetic unavailable source')
+    partial = service.snapshot(review='investigate', severity='critical')
+    assert partial['items'] == [] and partial['state'] == 'partial'
+    assert partial['gaps'] == gaps
+
+
+def test_review_scope_cursor_rejects_changed_filter_or_assessment_and_keeps_legacy_shape():
+    service, records, _ = synthetic_review_scope()
+    first = service.snapshot(review='reviewed', limit='1')
+    cursor = first['page']['next_cursor']
+    with pytest.raises(ValueError, match='scope'):
+        service.snapshot(review='expected', cursor=cursor)
+    records[1]['finding']['review_state'] = 'incorrect'  # same membership and facts
+    with pytest.raises(ValueError, match='evidence changed'):
+        service.snapshot(cursor=cursor)
+    legacy = service.snapshot(limit='1')
+    assert 'review' not in legacy['scope']
+    assert service.snapshot(review='all', limit='1')['scope'] == legacy['scope']
+    assert 'review' not in service.snapshot(cursor=legacy['page']['next_cursor'])['scope']
+    for invalid in ('', 'unknown', 'EXPECTED', None, []):
+        with pytest.raises(ValueError, match='assessment filter'):
+            service.snapshot(review=invalid)
+
+
 def test_cursor_is_scope_bound_and_changed_window_requires_restart(service):
     for n in range(3):
         service.evidence.append_records('findings', [dict(observed_at=utc(service.clock()-n), source='suricata-eve', data=dict(signature='Alert '+str(n), severity=2))])
@@ -545,8 +615,32 @@ def test_feedback_is_not_resolution_or_detector_configuration(service):
     detail = selected(service)
     service.action(dict(action='feedback', finding_id=detail['finding']['id'], context_sha256=detail['context_sha256'], choice='expected'))
     assert selected(service)['finding']['review_state'] == 'expected'
+    assert service.snapshot(review='reviewed')['items'][0]['review_state'] == 'expected'
+    assert service.snapshot(review='investigate')['items'] == []
+
     assert service.defense.calls == [] and service.model_calls == []
     assert ManagedDashboardReader(service.evidence).summary()['detections'] == 1
+
+
+def test_review_scope_restores_an_existing_assessment_without_replaying_work(service):
+    packet(service)
+    detail = selected(service)
+    identifier = detail['finding']['id']
+    service.action(dict(action='feedback', finding_id=identifier,
+                        context_sha256=detail['context_sha256'], choice='investigate'))
+    restarted = FindingsReview(
+        service.evidence, service.intelligence, service.knowledge, service.configuration, service.defense,
+        clock=service.clock, model=lambda *a, **k: pytest.fail('Restoration must never invoke a model'),
+    )
+    try:
+        restored = restarted.snapshot(review='investigate', selected=identifier)
+        assert restored['items'][0]['id'] == identifier
+        assert restored['selected']['finding']['review_state'] == 'investigate'
+        assert restarted.snapshot(review='expected')['items'] == []
+        assert restarted.job['state'] == 'idle'
+        assert service.defense.calls == []
+    finally:
+        restarted.close()
 
 
 def test_interrupted_review_restore_is_not_ready_or_automatically_replayed(service):

@@ -20,6 +20,18 @@ or change scope to leave that linked review.
 filters. The packet opens only if its qualified recording and metadata still
 match a fresh returned row. Otherwise the inspector clears the details and
 explains that the original packet is unavailable.
+**Review history · returned page** filters the current observation list by
+the assessment returned with each finding: any assessment, Investigate,
+Expected activity, Incorrect match, or No assessment returned. Select a row
+to reopen its exact retained case. Search and the assessment filter both
+apply only to the returned page; Previous/Next remain available for other
+pages. Filtering does not change the open case; paging with an active review
+filter leaves selection explicit. A missing assessment is not proof that a
+finding was never reviewed: recovery is bounded and context/source retention
+can invalidate assessments. The row timestamp remains the observation time,
+not a review time. This view uses existing retained assessment state, makes
+no new writes, and is not a complete or independent investigation archive.
+
 Coverage labels describe the actual bounded read. An empty page is not proof of
 a quiet or safe network, and recorded severity is not an AI risk score.
 
@@ -156,9 +168,19 @@ The [Defense contract](visual-operations-defense.md) defines the underlying acti
 
 `GET /api/findings` requires the explicit local-check header, admitted Host/session
 and a non-root local operator. It accepts only single-valued `start`, `end`,
-`source`, `severity`, `limit`, `cursor` and `selected` parameters. Reads have a
+`source`, `severity`, optional `review`, `limit`, `cursor` and `selected` parameters. Reads have a
 31-day range limit, up to 128 source segments and 4,096 candidates; the JSON
 response is capped at 256 KiB. Partial/truncated coverage remains explicit.
+The optional read-only `review` filter accepts `all` (the default),
+`reviewed`, `expected`, `investigate`, `incorrect` or `unreviewed`. It
+filters the already bounded candidate scope before pagination, does not search
+beyond existing collection limits, and does not count or restore expired
+reviews. The candidate count stays pre-filter; selected IDs must match the
+filtered scope. Filtered cursors bind the review filter and returned assessment
+states as well as source/fact identity, so changed assessments require a
+restart rather than mixing pages. Legacy unfiltered response scope is unchanged.
+No write, new store, collection or response authority is introduced.
+
 For a selected packet-detector finding, `selected.linked_packet` contains the
 qualified packet metadata or `null` when the detail is unavailable.
 When a linked packet is present, optional `selected.conversation` contains
