@@ -13,7 +13,7 @@ from megalodon import connection_names as cn
 from megalodon import egress_watch as ew
 from megalodon import response_engine as re_
 from megalodon.watchlist import Watchlist, parse_lines
-from test_egress_watch import add_connection, host  # noqa: F401
+from test_egress_watch import add_connection, host, stat_line  # noqa: F401
 from test_process_network import proc, row, tables  # noqa: F401
 
 
@@ -223,6 +223,30 @@ def test_the_egress_watch_names_destinations_and_reports_watchlisted_and_generat
     decision = json.loads((tmp_path / "ledger.jsonl").read_text().splitlines()[0])
     assert decision["playbook"] == "watchlisted-name"
     assert {a["action"] for a in decision["actions"]} >= {"suspend_process", "block_address"}
+
+
+def test_a_dual_stack_sockets_connection_is_named_and_judged_by_the_ipv4_address_it_reaches(host, tmp_path):
+    """A program on an IPv6 socket (Java's default) reaches an IPv4 server as ::ffff:a.b.c.d. The answer and the
+    server name are kept under a.b.c.d, as the packets carry it: the connection must be looked up, and reported,
+    under that address too."""
+    manifest = tmp_path / "egress.json"
+    ew.learn(manifest, root=str(host))
+    with open(host / "proc/net/tcp6", "a") as table:
+        table.write(row(("::ffff:192.168.1.5", 51822), ("::ffff:93.184.215.71", 443), "01", 822))
+    proc(host, 822, "/usr/bin/java", [822], cmdline=b"java\0-jar\0job.jar\0")
+    stat_line(host, 822, 9000)
+    names = cn.Names()
+    names.learn(("query", ("192.0.2.53", 40000, 7, "c2.bad-actor.example")))
+    names.learn(("dns", [("93.184.215.71", "c2.bad-actor.example", 300)], ("192.0.2.53", 40000, 7,
+                                                                          "c2.bad-actor.example")))
+    found = []
+    watcher = ew.Watcher(manifest, found.append, root=str(host), names=names,
+                         watchlist=Watchlist(parse_lines(["bad-actor.example  # reported by the CERT"])))
+    watcher.poll()
+    watcher.poll()
+    assert sorted((f["rule_id"], f["address"], f["names"]) for f in found) == [
+        ("NEW_OUTBOUND_PROGRAM", "93.184.215.71", ["c2.bad-actor.example"]),
+        ("OUTBOUND_TO_WATCHLISTED_NAME", "93.184.215.71", ["c2.bad-actor.example"])]
 
 
 def _loopback_ports(packet):
