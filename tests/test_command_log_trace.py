@@ -4,6 +4,7 @@ where eBPF raw tracepoints can be loaded (root, BTF, Linux 5.8+)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 import os
 from pathlib import Path
 import shutil
@@ -293,3 +294,18 @@ def test_a_running_process_adds_its_terminal():
         os.close(leader)
         os.close(follower)
     assert tty and entry['tty'] == tty
+
+
+def test_since_is_a_time_and_a_word_is_refused(tmp_path):
+    """`--since yesterday` compared the word with each line's time and listed nothing, as if nothing had run."""
+    log = tmp_path / 'commands.jsonl'
+    log.write_text(''.join(json.dumps(dict(seq=n, at=at, kind='exec', program=f'/usr/bin/p{n}', argv=[f'p{n}'])) + '\n'
+                           for n, at in ((1, '2026-11-19T11:59:00.000000Z'), (2, '2026-11-19T12:30:00.000000Z'))))
+    log.chmod(0o600)
+    assert [r['seq'] for r in cl.show(log=log)] == [1, 2]
+    assert [r['seq'] for r in cl.show(log=log, since='2026-11-19T12:00')] == [2]
+    assert [r['seq'] for r in cl.show(log=log, since='2026-11-19T14:00+02:00')] == [2], 'a zone is honoured'
+    assert [r['seq'] for r in cl.show(log=log, since='2026-11-19')] == [1, 2]
+    for word in ('yesterday', '19/11/2026', ''):
+        with pytest.raises(cl.CommandLogError, match='is not a time'):
+            cl.show(log=log, since=word or ' ')

@@ -30,7 +30,8 @@ megalodon webroot accept
   `~/.config/megalodon/webroot.json` (mode 600). The default roots are
   `/var/www`, `/srv/www`, `/srv/http`, `/usr/share/nginx/html` and Tomcat
   `webapps` folders. Pass `--root` (repeatable) for this server's own
-  document roots. A web shell already present would otherwise be recorded
+  document roots; one that is not a folder is refused, and a root the
+  baseline kept that is gone by a later `check` is a gap. A web shell already present would otherwise be recorded
   as normal, so `baseline` reports any it finds and exits 1.
 * **`check`** reports new and changed scripts, most severe first. It exits 1
   on findings and 2 on an error. Removed scripts are listed under `removed`

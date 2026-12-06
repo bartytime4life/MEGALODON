@@ -117,9 +117,11 @@ def test_an_app_helper_unpacked_to_a_new_temporary_folder_each_run_can_be_allowe
 
 def test_a_star_names_a_temporary_folder_never_the_program(tmp_path):
     allow = tmp_path / "allow.json"
-    for wild in ("/usr/bin/*", "/usr/lib/*/node /tmp/*/worker.js", "/usr/bin/node /home/u/*/worker.js", "*"):
+    for wild in ("/usr/bin/*", "/usr/lib/*/node /tmp/*/worker.js", "/usr/bin/node /home/u/*/worker.js", "/*"):
         with pytest.raises(cw.CredentialError, match="temporary folder"):
             cw.allow(allow, wild)
+    with pytest.raises(cw.CredentialError, match="full path"):
+        cw.allow(allow, "*")
     # One written into the file by hand is ignored rather than trusted.
     allow.write_text(json.dumps({"allow": [{"program": "/usr/bin/*", "category": "any"}]}))
     allow.chmod(0o600)
@@ -129,6 +131,16 @@ def test_a_star_names_a_temporary_folder_never_the_program(tmp_path):
     for prefix in ("/var/tmp/", "/dev/shm/"):
         assert cw.allow(allow, f"/usr/bin/node {prefix}*/w.js") >= 1
     assert cw.allow(allow, "/usr/bin/node /tmp/.tmp*/lib/w.js") >= 1, "part of the folder; deeper folders exact"
+
+
+def test_a_reader_is_allowed_by_its_full_path(tmp_path):
+    """`credentials allow firefox` said it worked and matched nothing: readers are matched by their full path."""
+    allow = tmp_path / "allow.json"
+    for bare in ("firefox", "bin/ssh", ""):
+        with pytest.raises(cw.CredentialError, match="full path"):
+            cw.allow(allow, bare)
+    assert not allow.exists()
+    assert cw.allow(allow, "/usr/lib/firefox/firefox") == 1
 
 
 @pytest.mark.parametrize("wild", ["/usr/bin/node /tmp/fixed/*.js", "/usr/bin/node /tmp/*/*.js",

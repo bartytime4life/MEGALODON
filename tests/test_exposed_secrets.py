@@ -247,3 +247,17 @@ def test_a_second_token_in_a_reviewed_file_is_new(root, tmp_path):
     found = sc.check(manifest)["findings"]
     assert [(f["rule_id"], f["kind"]) for f in found] == [("SECRET_IN_WEB_ROOT", "GitHub token")]
     assert found[0]["fingerprint"] != sc._fingerprint(GITHUB)
+
+
+def test_a_folder_named_for_the_scan_that_is_not_there_is_a_gap(root, tmp_path, capsys):
+    """`secrets scan --path /srv/aap` (mistyped) searched nothing and reported no finding and no gap: a clean
+    result. A default folder that is not there (no /var/lib/jenkins) is still nothing to say."""
+    put(root, "/srv/app/app.conf", f"token = {GITHUB}\n")
+    findings, gaps = sc.scan(root, search=("/srv/aap", "/srv/app"))
+    assert [f["rule_id"] for f in findings] == ["SECRET_IN_EXPOSED_FILE"]
+    assert any(g.startswith("/srv/aap was not searched") for g in gaps)
+    assert not any("was not searched" in g for g in sc.scan(root, search=("/etc", "/var/lib/jenkins"))[1])
+    from megalodon.cli import main
+    with pytest.raises(SystemExit) as exit_:
+        main(["secrets", "scan", "--path", str(tmp_path / "nowhere")])
+    assert exit_.value.code == 2 and "is not a folder" in capsys.readouterr().err

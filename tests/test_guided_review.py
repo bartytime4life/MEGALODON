@@ -132,8 +132,17 @@ def test_the_worst_comes_first_whatever_check_found_it(home, tmp_path):  # noqa:
 def test_findings_beyond_those_listed_are_pointed_to(home, tmp_path):  # noqa: F811
     keep("secrets", [dict(rule_id="SECRET_IN_WEB_ROOT", severity="HIGH", path=f"/var/www/{n}.env") for n in range(30)])
     _done, said, _ran, _asked = go(build(), ["q"], tmp_path)
-    assert any("5 more finding(s) were not listed here; all of them: megalodon report --all" in line
+    assert any("5 more findings were not listed here; all of them: megalodon report --all" in line
                for line in said)
+    assert said[-1].startswith("0 choices made, 0 commands run.")
+
+
+def test_one_more_finding_and_one_choice_are_said_as_one(home, tmp_path):  # noqa: F811
+    """The review ended "1 choice(s) made, 0 command(s) run", and pointed to "1 more finding(s)"."""
+    keep("secrets", [dict(rule_id="SECRET_IN_WEB_ROOT", severity="HIGH", path=f"/var/www/{n}.env") for n in range(26)])
+    _done, said, _ran, _asked = go(build(), ["1", "n", "q"], tmp_path)
+    assert any("1 more finding was not listed here" in line for line in said), said
+    assert said[-1].startswith("1 choice made, 0 commands run."), said[-1]
 
 
 def test_as_root_a_choice_runs_root_s_copy_without_a_second_sudo(monkeypatch):

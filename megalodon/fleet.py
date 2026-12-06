@@ -391,11 +391,12 @@ def fleet_timeline(*, data=DEFAULT_DATA, hours=168, now=None):
 
 def fleet_show(incident=None, *, entity=None, data=DEFAULT_DATA):
     """One fleet incident in order, or every event across machines that involved an entity."""
-    from .timeline import SCHEMA as TIMELINE_SCHEMA, TimelineError, _matches, summarize
+    from .timeline import SCHEMA as TIMELINE_SCHEMA, TimelineError, _matches, entity_key, summarize
     if not incident and not entity:
         raise TimelineError('give a fleet incident ID, or --entity KIND:VALUE such as address:203.0.113.7')
-    if entity and ':' not in entity:
-        raise TimelineError('an entity is KIND:VALUE, such as address:203.0.113.7 or file:/tmp/x')
+    if incident and entity:
+        raise TimelineError('give a fleet incident ID or --entity, not both')
+    entity = entity_key(entity) if entity else None
     groups = fleet_groups(data=data)
     if incident:
         chosen = [i for i in groups if i.startswith(incident)]
@@ -481,7 +482,7 @@ def page(report):
             '@media(prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th{background:#161b22}'
             'td,th{border-color:#30363d}}</style></head><body>'
             f'<h1>MEGALODON fleet</h1><p>{e(summary)} &middot; checked {e(report["checked_at"])} &middot; '
-            f'alerts from the last {report["window_hours"]} hours</p>'
+            f'alerts from the last {report["window_hours"]} hour{"" if report["window_hours"] == 1 else "s"}</p>'
             '<table><tr><th>Machine</th><th>State</th><th>Last heartbeat</th><th>Heartbeat findings</th>'
             '<th>Alerts</th><th>Latest</th></tr>' + ''.join(rows) + '</table></body></html>')
 

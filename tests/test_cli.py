@@ -14,7 +14,10 @@ import tempfile
 from threading import Timer
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
+
+import pytest
 
 from megalodon import __version__
 from megalodon.cli import build_parser, main
@@ -939,3 +942,72 @@ assert not (loaded := runtime.intersection(sys.modules)), sorted(loaded)
             with Store(Path(directory) / "events.db") as store:
                 with self.assertRaises(ValueError):
                     serve(store, "127.0.0.1", 8787, enabled=False)
+
+
+@pytest.mark.parametrize("argv", [
+    ["timeline", "list", "--hours", "0"],
+    ["timeline", "list", "--hours", "-5"],
+    ["timeline", "list", "--hours", "99999999999999999999"],
+    ["fleet", "timeline", "--hours", "0"],
+    ["fleet", "status", "--hours", "0"],
+    ["fleet", "status", "--max-gap", "-1"],
+    ["fleet", "serve", "--max-gap", "-5"],
+    ["heartbeat", "monitor", "--key-file", "k", "--max-gap", "99999999999"],
+    ["commands", "show", "--limit", "0"],
+    ["rootkit", "check", "--max-pid", "0"],
+    ["report", "--hours", "8785"],
+    ["review", "--hours", "0"],
+])
+def test_a_count_of_hours_lines_or_seconds_is_refused_outside_its_range(argv, capsys):
+    """`timeline list --hours` past a date stopped with a traceback; zero or less read as nothing (`commands show
+    --limit 0` listed every line) or as every machine silent, and `rootkit check --max-pid 0` probed no process."""
+    with pytest.raises(SystemExit) as exit_:
+        build_parser().parse_args(argv)
+    assert exit_.value.code == 2 and "must be" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", [["listeners", "watch"], ["ancestry", "watch"], ["devices", "watch"],
+                                     ["egress", "watch"]])
+@pytest.mark.parametrize("value", ["-1", "0", "nan", "inf", "soon"])
+def test_a_watch_waits_a_real_number_of_seconds(command, value, capsys):
+    """A negative interval stopped the watch with a traceback when it first slept, nan and inf too, and 0 checked
+    without ever waiting."""
+    with pytest.raises(SystemExit) as exit_:
+        build_parser().parse_args([*command, "--interval", value])
+    assert exit_.value.code == 2 and "interval must be" in capsys.readouterr().err
+    assert build_parser().parse_args([*command, "--interval", "0.5"]).interval == 0.5
+
+
+def test_egress_learns_for_a_real_number_of_minutes(capsys):
+    for value in ("-5", "nan", "inf", "20000"):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(["egress", "learn", "--minutes", value])
+        assert "minutes must be" in capsys.readouterr().err
+    assert build_parser().parse_args(["egress", "learn", "--minutes", "90"]).minutes == 90
+
+
+def test_the_widest_windows_are_still_taken(capsys):
+    parser = build_parser()
+    assert parser.parse_args(["timeline", "list", "--hours", "1000000"]).hours == 1_000_000
+    assert parser.parse_args(["fleet", "status", "--max-gap", "60"]).max_gap == 60
+    assert parser.parse_args(["heartbeat", "monitor", "--key-file", "k", "--max-gap", "0"]).max_gap == 0, \
+        "0: any gap is silence"
+    assert parser.parse_args(["report", "--hours", "8784"]).hours == 8784
+    from megalodon import timeline as tl
+    assert tl.text(dict(action="list", hours=1, incidents=[])) == "No incidents in the last 1 hour.\n"
+
+
+def test_an_alert_with_one_finding_says_one_finding(tmp_path, monkeypatch, capsys):
+    """Every check's alert said "1 hardening findings: ...", "1 exposed secrets: ..." on the phone it reached."""
+    from megalodon import cli, hardening_drift as hd
+    monkeypatch.setenv("HOME", str(tmp_path))
+    sent = []
+    monkeypatch.setattr(cli, "_alert_dispatcher", lambda args: SimpleNamespace(submit=sent.extend))
+    found = dict(rule_id="CAPABILITY_ADDED", severity="HIGH", detail="/usr/bin/x gained cap_setuid",
+                 techniques=["T1548"])
+    for count, said in ((1, "1 hardening finding: "), (2, "2 hardening findings: ")):
+        monkeypatch.setattr(hd, "check", lambda manifest: dict(findings=[found] * count, gaps=[]))
+        with pytest.raises(SystemExit):
+            main(["hardening", "check", "--alert", "--manifest", str(tmp_path / "h.json")])
+        assert sent.pop().message.startswith(said)
+    assert cli._count(1, "exposed secret") == "1 exposed secret" and cli._count(0, "open door") == "0 open doors"

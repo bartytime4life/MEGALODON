@@ -238,12 +238,24 @@ def incidents(*, hours=168, now=None, **paths):
     return dict(schema=SCHEMA, action='list', hours=hours, incidents=rows)
 
 
+def entity_key(entity):
+    """KIND:VALUE as the timeline keys it (a peer is the address it is), or TimelineError naming the kinds."""
+    kind, colon, value = entity.partition(':')
+    kind = kind.strip().lower()
+    kinds = sorted(set(engine.ENTITY_KINDS) - {'peer'})
+    if not colon or not value or kind not in engine.ENTITY_KINDS:
+        raise TimelineError(f'an entity is KIND:VALUE, such as address:203.0.113.7 or file:/tmp/x; '
+                            f'KIND is one of {", ".join(kinds)}')
+    return f"{'address' if kind == 'peer' else kind}:{value}"
+
+
 def show(incident=None, *, entity=None, **paths):
     """The events of one incident, or of every incident that involved one entity."""
     if not incident and not entity:
         raise TimelineError('give an incident ID, or --entity KIND:VALUE such as address:203.0.113.7')
-    if entity and ':' not in entity:
-        raise TimelineError('an entity is KIND:VALUE, such as address:203.0.113.7 or file:/tmp/x')
+    if incident and entity:
+        raise TimelineError('give an incident ID or --entity, not both')
+    entity = entity_key(entity) if entity else None
     every, final = _load(**paths)
     if incident:
         incident = final(incident)        # an incident merged into another is told as part of it
@@ -315,7 +327,7 @@ def text(result):
     lines = []
     if result['action'] == 'list':
         if not result['incidents']:
-            return f"No incidents in the last {result['hours']} hours.\n"
+            return f"No incidents in the last {_count(result['hours'], 'hour')}.\n"
         for row in result['incidents']:
             where = f" on {', '.join(row['machines'])}" if row.get('machines') else ''
             lines.append(f"{row['incident']}  {row['severity']:<8} {row['first']} .. {row['last']}  "
@@ -383,7 +395,7 @@ def list_page(result):
 <style>body{{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#fff;color:#111}}
 table{{border-collapse:collapse;width:100%}}td{{border-bottom:1px solid #ddd;padding:4px 6px}}
 a{{color:#0645ad}}@media (prefers-color-scheme: dark){{body{{background:#111;color:#eee}}td{{border-color:#333}}
-a{{color:#8ab4f8}}}}</style></head><body><h1>Fleet incidents, last {result.get('hours')} hours</h1>
+a{{color:#8ab4f8}}}}</style></head><body><h1>Fleet incidents, last {_count(result.get('hours'), 'hour')}</h1>
 <table><tr><td><b>Incident</b></td><td><b>Severity</b></td><td><b>First</b></td><td><b>Last</b></td>
 <td><b>Machines</b></td><td><b>Seen by</b></td><td><b>Findings</b></td><td><b>Actions</b></td>
 <td><b>Joined by</b></td></tr>{rows}</table></body></html>

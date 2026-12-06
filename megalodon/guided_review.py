@@ -37,7 +37,8 @@ def items(report):
                           meaning=' '.join(filter(None, [
                               incident.get('meaning'),
                               f'Findings from {", ".join(incident["checks"])} that the response engine joined into one '
-                              'story' + (f'; {incident["actions_applied"]} action(s) were carried out'
+                              'story' + (f'; {sr.count(incident["actions_applied"], "action")} '
+                                         f'{"was" if incident["actions_applied"] == 1 else "were"} carried out'
                                          if incident['actions_applied'] else '')])),
                           detail=None, choices=incident['choices'], record=dict(incident=incident['incident'])))
     found.sort(key=lambda item: sr.RANK.index(item['severity']))
@@ -120,9 +121,11 @@ def review(report, *, ask=input, say=print, run=None, log=DEFAULT_LOG, now=None)
     say('')
     for check in report['checks']:
         if check.get('more'):
-            say(f'{check["title"]}: {check["more"]} more finding(s) were not listed here; all of them: '
+            say(f'{check["title"]}: {check["more"]} more {"finding was" if check["more"] == 1 else "findings were"} '
+                'not listed here; all of them: '
                 f'{report.get("all_findings", sr.ALL_FINDINGS)}')
     ran = sum(1 for entry in done if entry.get('ran'))
-    say(f'{len(done)} choice(s) made, {ran} command(s) run. Run `megalodon report` again to see where things '
+    say(f'{sr.count(len(done), "choice")} made, {sr.count(ran, "command")} run. Run `megalodon report` again to see '
+        'where things '
         'stand.')
     return done

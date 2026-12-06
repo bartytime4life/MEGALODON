@@ -148,6 +148,7 @@ def test_watchlisted_names_are_reported_even_without_a_program():
 
 def test_allowed_destinations_are_quiet_and_badly_written_ones_refused(tmp_path):
     manifest = tmp_path / "egress.json"
+    ew._write(manifest, ew._empty())             # a learned baseline, here with nothing in it
     assert ew.allow(manifest, destination="tcp/8443@93.184.215.99")["destination"] == "tcp/8443@93.184.215.99/32"
     ew.allow(manifest, destination="[container] udp/53@0.0.0.0/0")
     value = ew.read(manifest)
@@ -175,6 +176,11 @@ def test_the_command_takes_a_program_or_a_destination(tmp_path, capsys):
     manifest = tmp_path / "egress.json"
     assert main(["egress", "allow", "--manifest", str(manifest)]) == 2
     assert main(["egress", "allow", "/opt/x", "--destination", "tcp/1@1.2.3.4", "--manifest", str(manifest)]) == 2
+    assert main(["egress", "allow", "--destination", "tcp/9@93.184.215.0/24", "--manifest", str(manifest)]) == 2, \
+        "nothing learned yet"
+    assert "egress learn first" in capsys.readouterr().err
+    ew._write(manifest, ew._empty())
+    assert main(["egress", "allow", "firefox", "--manifest", str(manifest)]) == 2, "not a full path"
     assert main(["egress", "allow", "--destination", "tcp/9@93.184.215.0/24", "--manifest", str(manifest)]) == 0
     assert ew.read(manifest)["destinations"] == ["tcp/9@93.184.215.0/24"]
 

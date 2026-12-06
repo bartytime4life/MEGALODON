@@ -67,6 +67,10 @@ def test_two_machines_one_attacker(collector, tmp_path):
     text = tl.text(shown)
     assert "machines: db-1, web-1 (joined by 203.0.113.9)" in text and "web-1" in text.split("\n\n", 1)[1]
     assert len(fleet.fleet_show(entity="address:203.0.113.9", data=data)["events"]) == 4
+    assert len(fleet.fleet_show(entity="Address:203.0.113.9", data=data)["events"]) == 4
+    from megalodon.timeline import TimelineError
+    with pytest.raises(TimelineError, match="KIND is one of"):
+        fleet.fleet_show(entity="ip:203.0.113.9", data=data)
     # The view, on its loopback listener only.
     page = get(view + "/timeline")
     assert f'href="/timeline/{joined["incident"]}"' in page and "<script" not in page

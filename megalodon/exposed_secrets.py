@@ -476,9 +476,14 @@ def scan_files(root='/', *, search=SEARCH, budget=MAX_SECONDS):
     # Homes hold the most files: searched last, so a cut there does not leave out root's home, the service and
     # backup folders or the temporary ones. A baseline's own order is kept for the rest.
     starts = sorted(dict.fromkeys([*web, *search]), key=lambda start: start == '/home' or start.startswith('/home/'))
+    # A default folder that is not there (no /var/lib/jenkins) is nothing to search; one named for this scan is a
+    # gap, so a mistyped or since-removed --path is never read as a clean result.
+    chosen = set(search) - set(SEARCH)
     for start in starts:
         top = os.path.join(real, start.lstrip('/'))
         if not os.path.isdir(top) or os.path.islink(top):
+            if start in chosen:
+                gaps.append(f'{start} was not searched: it is not a folder here (a link is not followed)')
             continue
         for folder, dirs, files in os.walk(top, followlinks=False):
             shown_folder = _shown_path(folder, real)

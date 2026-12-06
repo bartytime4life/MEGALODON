@@ -174,6 +174,19 @@ def test_a_result_far_older_than_its_schedule_is_out_of_date(home):
     assert not view(report, "binaries").get("stale")
 
 
+def test_an_old_result_with_findings_is_one_step(home):
+    """`vulns` with findings, last run three days ago, was two steps with one command: "Updates waiting: Security
+    updates are waiting" and "Updates waiting: 2 to review ... — but its last run was 3 days ago"."""
+    keep("hardening", [dict(rule_id="X", severity="HIGH", subject="s")],
+         at=(NOW - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    steps = [s for s in build()["next_steps"] if s["command"] == "megalodon hardening check"]
+    assert len(steps) == 1 and steps[0]["text"].endswith("(its last run was 3 days ago)")
+    # Fresh, it says nothing of its age.
+    keep("hardening", [dict(rule_id="X", severity="HIGH", subject="s")])
+    steps = [s for s in build()["next_steps"] if s["command"] == "megalodon hardening check"]
+    assert len(steps) == 1 and "last run" not in steps[0]["text"]
+
+
 @pytest.mark.parametrize("worst, verdict", [("CRITICAL", "act"), ("HIGH", "act"), ("MEDIUM", "review"),
                                             ("LOW", "review"), ("INFO", "review")])
 def test_the_verdict_follows_the_worst_finding(home, worst, verdict):
@@ -425,7 +438,7 @@ def _enforce_on(home, actions='["block_address"]', playbooks='["dropped-tool-pho
 def test_enforcement_that_is_on_is_reported_as_on(home):
     _enforce_on(home)
     row = {r["item"]: r for r in build()["setup"]}["enforcement"]
-    assert row["ok"] is True and row["text"].startswith("On for block_address in 1 playbook(s)")
+    assert row["ok"] is True and row["text"].startswith("On for block_address in 1 playbook; each can be undone")
 
 
 def test_enforcement_pinned_to_another_response_policy_does_nothing(home):
@@ -1125,6 +1138,46 @@ def test_a_job_waiting_for_its_baseline_or_setup_is_one_step(home, monkeypatch):
     assert view(report, "webroot")["status"] == "error", "the check itself still says it could not run"
 
 
+def test_checks_not_run_yet_keep_their_names_as_written(home):
+    """"3 checks have not run yet (programs inside the kernel (ebpf), ...)": a title was lowered whole."""
+    for check in sr.CHECKS:
+        if check != "ebpf":
+            keep(check, [])
+    said = " ".join(s["text"] for s in build()["next_steps"])
+    assert "1 check has not run yet (programs inside the kernel (eBPF))" in said, said
+
+
+def test_a_check_waiting_for_its_baseline_is_run_by_taking_it(home, monkeypatch):
+    """The page said "Unusual logins: Has not run yet. Run it: megalodon logins check", which only says there is no
+    baseline and to run `logins learn`."""
+    from megalodon import schedule
+    monkeypatch.setattr(schedule, "has_systemd", lambda: True)
+    plan = dict(jobs=[dict(job=name, baseline="x") for name in ("logins", "webroot", "egress")])
+    monkeypatch.setattr(schedule, "plan", lambda **_: plan)
+    report = build()
+    assert view(report, "logins")["next"] == "megalodon logins learn"
+    assert view(report, "webroot")["next"] == "megalodon webroot baseline"
+    assert view(report, "egress")["next"] == "megalodon egress learn --minutes 60"
+    assert view(report, "vulns")["next"] == "megalodon vulns check", "not waiting: run it"
+
+
+def test_the_response_policy_is_asked_for_once(home, monkeypatch):
+    """The respond job waits for its policy as its baseline: the row of jobs that wait named it, and "The response
+    engine has no policy" asked for `respond init` a second time."""
+    from megalodon import schedule
+    monkeypatch.setattr(schedule, "has_systemd", lambda: True)
+    monkeypatch.setattr(schedule, "plan", lambda **_: dict(jobs=[dict(job="respond", baseline="x")]))
+    report = build()
+    said = [s["text"] for s in report["next_steps"]]
+    assert any(t.startswith("1 scheduled job needs a baseline first: respond") for t in said), said
+    assert not any("has no policy" in t for t in said), said
+    rows = {row["item"]: row for row in report["setup"]}
+    assert rows["response"]["ok"] is False and rows["response"]["text"] == "The response engine has no policy"
+    # Not waiting in the schedule (not installed for it), the policy is still its own step.
+    monkeypatch.setattr(schedule, "plan", lambda **_: dict(jobs=[]))
+    assert any("has no policy" in s["text"] for s in build()["next_steps"])
+
+
 @pytest.mark.parametrize("folder", ["/opt/megalodon", "/opt/MEGALODON checkout", "/opt/it's 100%", "/opt/a\\b$x"])
 def test_root_s_launcher_is_read_back_as_the_units_run_it(folder):
     """`schedule` quotes each word and doubles `\\`, `%` and `$` for systemd: read back, each argument is whole."""
@@ -1135,3 +1188,8 @@ def test_root_s_launcher_is_read_back_as_the_units_run_it(folder):
     typed = sr._unit_program([("persistence", unit)])
     import shlex
     assert shlex.split(typed) == launcher, typed
+
+
+def test_counts_in_the_report_are_singular_for_one():
+    """"1 playbook(s)", "1 action(s) carried out", "Alerts go to 1 destination(s)"."""
+    assert [sr.count(n, "action") for n in (0, 1, 2)] == ["0 actions", "1 action", "2 actions"]

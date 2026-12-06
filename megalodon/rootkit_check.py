@@ -313,7 +313,9 @@ def hidden_directories(root='/', directories=DIRECTORIES):
                 found.append(_finding('HIDDEN_DIRECTORY', folder,
                                       f'{folder} has {again} subfolders by its link count but lists {recount}',
                                       expected=again, listed=recount))
-    return found, ([f'{skipped} folders are on filesystems that do not count subfolders and were not compared']
+    return found, (['1 folder is on a filesystem that does not count subfolders and was not compared'
+                    if skipped == 1 else
+                    f'{skipped} folders are on filesystems that do not count subfolders and were not compared']
                    if skipped else [])
 
 

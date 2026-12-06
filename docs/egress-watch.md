@@ -50,7 +50,10 @@ sudo megalodon egress check
 * **`check`** reviews the connections open now and exits 1 on findings. The
   response engine runs it on every pass.
 * **`allow PROGRAM [--port tcp/443]`** records a program you reviewed, on
-  any port or only on the one given.
+  any port or only on the one given. Name it by its full path, as `check`
+  reports it (`/usr/bin/curl`, or `"/usr/bin/node /opt/app/agent.js"` for a
+  script); a bare name such as `curl` is refused, since it would match
+  nothing. Both forms of `allow` need a learned baseline: run `learn` first.
 * **`allow --destination tcp/443@203.0.113.0/24`** records a port and network
   you reviewed, for connections too short to name their program. Start it
   with `[container] ` or `[namespace] ` for connections in other namespaces.

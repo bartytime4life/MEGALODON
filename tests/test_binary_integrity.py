@@ -222,3 +222,17 @@ def test_a_packaged_program_replaced_by_a_link_is_still_checked(system, tmp_path
     os.unlink(system.root / "usr/bin/ls")
     os.symlink("cat", system.root / "usr/bin/ls")
     assert ("PACKAGE_MISMATCH", "/usr/bin/ls", "CRITICAL") in rules(bi.verify(**system.options()))
+
+
+def test_one_program_left_out_is_counted_as_one(system, monkeypatch):
+    """A scan cut by its limit with one program left said "1 programs were not hashed"."""
+    real = bi._hash
+    calls = []
+
+    def limited(path, budget):
+        calls.append(path)
+        return "budget" if len(calls) == 1 else real(path, budget)
+    monkeypatch.setattr(bi, "_hash", limited)
+    assert bi.verify(**system.options())["gaps"] == ["1 program was not hashed: the scan limit was reached"]
+    monkeypatch.setattr(bi, "_hash", lambda path, budget: None)
+    assert bi.verify(**system.options())["gaps"] == ["5 programs could not be read; run as root to cover them"]

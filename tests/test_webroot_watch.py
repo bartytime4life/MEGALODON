@@ -87,7 +87,24 @@ def test_accept_and_large_files(site, tmp_path, monkeypatch):
 
 def test_no_web_root_is_a_gap(tmp_path):
     report = ww.baseline(tmp_path / "webroot.json", web_roots=[str(tmp_path / "absent")])
-    assert report["files"] == 0 and "no web root" in report["gaps"][0]
+    assert report["files"] == 0 and report["gaps"] == [f"{tmp_path / 'absent'} was not searched: no folder is there"]
+
+
+def test_a_named_root_that_is_not_there_is_a_gap_beside_one_that_is(site, tmp_path, capsys):
+    """A mistyped --root beside a real one was dropped without a word, and a root the baseline kept that is gone
+    since was too: the rest alone read as all of it, unchanged."""
+    manifest = tmp_path / "webroot.json"
+    report = ww.baseline(manifest, web_roots=[str(site), str(tmp_path / "wwww")])
+    assert report["roots"] == [str(site)] and report["gaps"] == [f"{tmp_path / 'wwww'} was not searched: no folder is there"]
+    other = tmp_path / "other"
+    other.mkdir()
+    ww.accept(manifest, web_roots=[str(site), str(other)])
+    other.rmdir()
+    assert ww.check(manifest)["gaps"] == [f"{other} was not searched: no folder is there"]
+    from megalodon.cli import main
+    with pytest.raises(SystemExit) as exit_:
+        main(["webroot", "check", "--manifest", str(manifest), "--root", str(tmp_path / "wwww")])
+    assert exit_.value.code == 2 and "is not a folder here" in capsys.readouterr().err
 
 
 def test_findings_reach_the_response_engine(site, tmp_path):

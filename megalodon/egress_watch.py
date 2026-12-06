@@ -439,7 +439,8 @@ def _parse_destination(text):
     kind = f'{kind}] ' if kind else ''
     where, _, network = rest.partition('@')
     protocol, _, port = where.partition('/')
-    if kind not in ('', '[container] ', '[namespace] ') or protocol not in ('tcp', 'udp') or not port.isdigit() \
+    if kind not in ('', '[container] ', '[namespace] ') or protocol not in ('tcp', 'udp') \
+            or not (port.isascii() and port.isdigit()) \
             or not 0 < int(port) < 65536:
         raise EgressError('a destination is written tcp/443@203.0.113.0/24, or [container] tcp/443@...')
     try:
@@ -615,7 +616,11 @@ def allow(manifest, program=None, port=None, destination=None):
     """After review: record a program, and optionally one of its ports ('tcp/443'), as normal; or a destination
     ('tcp/443@203.0.113.0/24'), for connections too short to name their program."""
     path = Path(manifest).expanduser()
-    baseline = read(path) if path.exists() else _empty()
+    if not path.exists():
+        # Allowing first would write a baseline of one program: egress would then read as set up, with every
+        # other program on this machine new to it.
+        raise EgressError(f'no egress baseline at {path}; run megalodon egress learn first')
+    baseline = read(path)
     if destination is not None:
         kind, protocol, number, network = _parse_destination(destination)
         text = f'{kind}{protocol}/{number}@{network}'
@@ -627,10 +632,17 @@ def allow(manifest, program=None, port=None, destination=None):
         return dict(manifest=str(path), destination=text)
     if not program:
         raise EgressError('name a program, or a destination with --destination')
+    named = program.removeprefix('[container] ').removeprefix('[namespace] ')
+    if not named.startswith('/'):
+        # A program is matched by its full path, as a check reports it: a bare name would never match.
+        raise EgressError(f'{program!r} is not a full path: name the program as `megalodon egress check` reports '
+                          'it, such as /usr/bin/curl, or "/usr/bin/node /opt/app/agent.js" for a script')
     entry = baseline['programs'].setdefault(program, dict(ports=[], networks=[], first_seen=_now()))
     if port:
-        if not (port.count('/') == 1 and port.split('/')[0] in ('tcp', 'udp') and port.split('/')[1].isdigit()):
-            raise EgressError('a port is written tcp/443 or udp/53')
+        protocol, _, number = port.partition('/')
+        if not (protocol in ('tcp', 'udp') and number.isascii() and number.isdigit() and 0 < int(number) < 65536):
+            raise EgressError('a port is written tcp/443 or udp/53, with a port from 1 to 65535')
+        port = f'{protocol}/{int(number)}'           # tcp/0443 is tcp/443, as connections are recorded
         entry['ports'] = sorted(set(entry['ports']) | {port})
     else:
         entry['any_port'] = True           # reviewed as normal wherever it connects

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import errno
 import json
+import math
 import logging
 import os
 from pathlib import Path
@@ -51,6 +52,17 @@ def _ai_result_succeeded(result: object) -> bool:
     return type(result) is dict and result.get("state", result.get("execution_state")) in _AI_SUCCESS_STATES
 
 
+# Far enough back for any store (a century), and still a date: a larger window would reach before year 1.
+MAX_HOURS = 1_000_000
+# A year without a heartbeat.
+MAX_GAP = 366 * 24 * 3600
+
+
+def _count(number: int, noun: str) -> str:
+    """'1 finding', '2 findings': an alert's summary counts what it lists."""
+    return f"{number} {noun}" + ("" if number == 1 else "s")
+
+
 def _bounded_cli_integer(name: str, minimum: int, maximum: int):
     def parse(value: str) -> int:
         candidate = value.strip()
@@ -68,6 +80,21 @@ def _bounded_cli_integer(name: str, minimum: int, maximum: int):
             raise argparse.ArgumentTypeError(
                 f"{name} must be between {minimum} and {maximum}"
             )
+        return parsed
+
+    return parse
+
+
+def _bounded_cli_seconds(name: str, minimum: float, maximum: float):
+    """A finite number within [minimum, maximum]: `float` alone takes nan, inf and negatives, which a watch then
+    sleeps on (a traceback, or a loop that never waits)."""
+    def parse(value: str) -> float:
+        try:
+            parsed = float(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{name} must be a number") from None
+        if not math.isfinite(parsed) or not minimum <= parsed <= maximum:
+            raise argparse.ArgumentTypeError(f"{name} must be between {minimum:g} and {maximum:g}")
         return parsed
 
     return parse
@@ -278,7 +305,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "baseline":
             command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
         if name == "watch":
-            command.add_argument("--interval", type=float, default=10.0, help="seconds between checks (default 10)")
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=10.0, help="seconds between checks (default 10)")
         if name in ("check", "watch"):
             command.add_argument("--alert", action="store_true",
                                  help="also send findings to the [alerts] destinations in the settings file")
@@ -299,7 +326,7 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("program", help="the program it may start, e.g. /usr/bin/dash")
             continue
         if name == "watch":
-            command.add_argument("--interval", type=float, default=0.25,
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=0.25,
                                  help="seconds between /proc scans when not root (default 0.25)")
             command.add_argument("--respond", action="store_true", help=RESPOND_HELP)
             command.add_argument("--trace-execs", action="store_true",
@@ -324,7 +351,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "baseline":
             command.add_argument("--replace", action="store_true", help="overwrite an existing baseline")
         if name == "watch":
-            command.add_argument("--interval", type=float, default=2.0,
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=2.0,
                                  help="seconds between checks when no device event arrives (default 2)")
             command.add_argument("--poll", action="store_true",
                                  help="check every interval only, without listening for the kernel's device events")
@@ -370,7 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
         command = egress_sub.add_parser(name, help=text)
         command.add_argument("--manifest", type=Path, help="baseline file (default ~/.config/megalodon/egress.json)")
         if name == "learn":
-            command.add_argument("--minutes", type=float, default=0, help="keep learning this long (default 0)")
+            command.add_argument("--minutes", type=_bounded_cli_seconds("minutes", 0, 7 * 24 * 60), default=0, help="keep learning this long (default 0)")
             command.add_argument("--include-private", action="store_true",
                                  help="also learn and watch connections to private (LAN) addresses")
         if name == "allow":
@@ -380,7 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="instead, allow a port and network for connections too short to name their "
                                       "program, written tcp/443@203.0.113.0/24")
         if name == "watch":
-            command.add_argument("--interval", type=float, default=1.0, help="seconds between scans (default 1)")
+            command.add_argument("--interval", type=_bounded_cli_seconds("interval", 0.05, 3600), default=1.0, help="seconds between scans (default 1)")
             command.add_argument("--no-names", action="store_true",
                                  help="do not read DNS answers and TLS server names to name destinations")
             command.add_argument("--watchlist", type=Path,
@@ -493,13 +520,13 @@ def build_parser() -> argparse.ArgumentParser:
                         help="text for the terminal (default), html for a page to open, json for programs")
     report.add_argument("--output", type=Path,
                         help="write the report to this file, mode 600, instead of printing it")
-    report.add_argument("--hours", type=int, default=168, help="incidents of the last HOURS (default a week)")
+    report.add_argument("--hours", type=_bounded_cli_integer("hours", 1, 8784), default=168, help="incidents of the last HOURS (default a week)")
     report.add_argument("--all", action="store_true",
                         help="list every kept finding of each check, not only the first 25")
     review = sub.add_parser(
         "review", help="go through the report's findings one at a time and choose what to do; a command runs only "
                        "after you confirm it")
-    review.add_argument("--hours", type=int, default=168, help="incidents of the last HOURS (default a week)")
+    review.add_argument("--hours", type=_bounded_cli_integer("hours", 1, 8784), default=168, help="incidents of the last HOURS (default a week)")
     timeline = sub.add_parser(
         "timeline", help="each incident's findings, decisions and actions in order, from every check")
     timeline_sub = timeline.add_subparsers(dest="timeline_command", required=True)
@@ -516,7 +543,8 @@ def build_parser() -> argparse.ArgumentParser:
                        ("show", "one incident in order, or every incident that involved --entity")):
         command = timeline_sub.add_parser(name, help=text)
         if name == "list":
-            command.add_argument("--hours", type=int, default=168, help="how far back (default 168)")
+            command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                                 help="how far back (default 168)")
         else:
             command.add_argument("incident", nargs="?", help="incident ID, or the start of one")
             command.add_argument("--entity", help="KIND:VALUE, such as address:203.0.113.7, file:/tmp/x, "
@@ -553,10 +581,10 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--from-sequence", type=int, default=1,
                          help="start here: rotated files before this line were moved off the machine on purpose")
     command = commands_sub.add_parser("show", help="list recorded programs (does not verify: use verify)")
-    command.add_argument("--since", help="only from this time on, such as 2026-11-19T12:00")
+    command.add_argument("--since", help="only from this time on, such as 2026-11-19T12:00 (UTC unless it names a zone)")
     command.add_argument("--uid", type=int, help="only this account, as it ran or as it logged in")
     command.add_argument("--contains", help="only commands containing this text")
-    command.add_argument("--limit", type=int, default=500, help="the newest N (default 500)")
+    command.add_argument("--limit", type=_bounded_cli_integer("limit", 1, 10_000_000), default=500, help="the newest N (default 500)")
     command.add_argument("--format", choices=("text", "json"), default="text")
     commands_sub.add_parser("status", help="the last line written and the key's fingerprint")
     for command in commands_sub.choices.values():
@@ -683,7 +711,7 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--input", type=Path, help="received heartbeats as JSON lines (default: standard input)")
     command.add_argument("--key-file", type=Path, required=True,
                          help="mode-600 file holding the key that `heartbeat init` printed")
-    command.add_argument("--max-gap", type=int, default=900, help="seconds without a heartbeat before it is silent "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 0, MAX_GAP), default=900, help="seconds without a heartbeat before it is silent "
                                                                   "(default 900)")
     command.add_argument("--sensor", help="only heartbeats from this sensor name")
     command.add_argument("--alert", action="store_true", help="also send findings to this machine's alerts")
@@ -744,23 +772,25 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--private-key", type=Path, help="TLS private key")
     command.add_argument("--plain-http", action="store_true",
                          help="listen off loopback without TLS (only behind a TLS proxy on the same network)")
-    command.add_argument("--max-gap", type=int, default=900, help="seconds without a heartbeat before a machine "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 0, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
                                                                   "is silent (default 900)")
     command.add_argument("--view", default="127.0.0.1:8651",
                          help="loopback address:port for the view, / and /status (default 127.0.0.1:8651; "
                               "'off' for none)")
     command = fleet_sub.add_parser("status", help="every machine's heartbeats and recent alerts (exit 1 if any "
                                                   "needs attention)")
-    command.add_argument("--max-gap", type=int, default=900, help="seconds without a heartbeat before a machine "
+    command.add_argument("--max-gap", type=_bounded_cli_integer("max-gap", 0, MAX_GAP), default=900, help="seconds without a heartbeat before a machine "
                                                                   "is silent (default 900)")
-    command.add_argument("--hours", type=int, default=24, help="alerts from this many hours (default 24)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=24,
+                         help="alerts from this many hours (default 24)")
     command.add_argument("--alert", action="store_true", help="also send heartbeat findings to this machine's alerts")
     command.add_argument("--config", type=Path, help="settings file for --alert")
     command = fleet_sub.add_parser("timeline", help="incidents across every machine, joined by shared addresses; "
                                                     "give an ID or --entity to tell one")
     command.add_argument("incident", nargs="?", help="a fleet incident ID, or the start of one")
     command.add_argument("--entity", help="KIND:VALUE, such as address:203.0.113.7")
-    command.add_argument("--hours", type=int, default=168, help="for the list: how far back (default 168)")
+    command.add_argument("--hours", type=_bounded_cli_integer("hours", 1, MAX_HOURS), default=168,
+                         help="for the list: how far back (default 168)")
     command.add_argument("--format", choices=("text", "json", "html"), default="text")
     command.add_argument("--output", type=Path, help="write the result to this file (mode 600)")
     command = fleet_sub.add_parser("evidence", help="what each machine's evidence push delivered; with --verify, "
@@ -804,7 +834,7 @@ def build_parser() -> argparse.ArgumentParser:
                                                    "(exit 1 on findings)")
     command.add_argument("--skip-ports", action="store_true",
                          help="do not test ports (the port test briefly binds every free port)")
-    command.add_argument("--max-pid", type=int, help="highest process ID to probe (default: the kernel's pid_max)")
+    command.add_argument("--max-pid", type=_bounded_cli_integer("max-pid", 1, 4_194_304), help="highest process ID to probe (default: the kernel's pid_max)")
     command.add_argument("--alert", action="store_true",
                          help="also send findings to the [alerts] destinations in the settings file")
     command.add_argument("--config", type=Path,
@@ -1847,7 +1877,7 @@ def _logwatch(args: argparse.Namespace) -> int:
             listed = "; ".join(f"{f['rule_id']} {f['log']}" for f in findings[:5])
             dispatcher.submit([HostNotice(
                 findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} log integrity findings: {listed}", (log_integrity.TECHNIQUE,),
+                f"{_count(len(findings), 'log integrity finding')}: {listed}", (log_integrity.TECHNIQUE,),
                 "A system log was deleted, cut short, replaced or rewritten since the baseline.")])
     return 1 if findings else 0
 
@@ -1903,7 +1933,7 @@ def _persistence(args: argparse.Namespace) -> int:
             listed = "; ".join(f"{f['change']} {f['category']} {f['location']}" for f in findings[:5])
             dispatcher.submit([HostNotice(
                 "PERSISTENCE_CHANGE", top["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} persistence changes since the baseline: {listed}",
+                f"{_count(len(findings), 'persistence change')} since the baseline: {listed}",
                 tuple(sorted({f['technique'] for f in findings}))[:8],
                 "A place attackers use to survive reboots changed since the reviewed baseline.")])
     return 1 if findings or result.get("suspicious") else 0
@@ -1942,7 +1972,7 @@ def _listeners(args: argparse.Namespace) -> int:
                 for f in findings[:5])
             dispatcher.submit([HostNotice(
                 top["rule_id"], top["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} listener changes since the baseline: {listed}",
+                f"{_count(len(findings), 'listener change')} since the baseline: {listed}",
                 tuple(sorted({t for f in findings for t in f['techniques']}))[:8],
                 "A program started listening for connections, took over a port, or became reachable more widely.")])
     return 1 if findings else 0
@@ -1972,9 +2002,6 @@ def _listeners_watch(args: argparse.Namespace, manifest: Path) -> int:
                 found["rule_id"], found["severity"], datetime.now(timezone.utc),
                 f"{found['rule_id']} {found['listener']} ({programs})", tuple(found["techniques"])[:8],
                 "A program started listening for connections, took over a port, or became reachable more widely.")])
-    if args.interval <= 0:
-        print("megalodon: --interval must be more than 0", file=sys.stderr)
-        return 2
     try:
         watcher = watch.Watcher(manifest, emit, interval=args.interval)
     except (watch.ListenerError, OSError) as exc:
@@ -2149,6 +2176,10 @@ def _webroot(args: argparse.Namespace) -> int:
     from . import webroot_watch as watch
 
     manifest = args.manifest or Path(watch.DEFAULT_MANIFEST).expanduser()
+    for root in args.roots or ():
+        if not watch.roots([root]):
+            print(f"megalodon: --root {root} is not a folder here", file=sys.stderr)
+            return 2
     if args.webroot_command == "watch":
         return _webroot_watch(args, manifest)
     try:
@@ -2172,7 +2203,7 @@ def _webroot(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} web-root findings: {listed}", ("T1505.003",),
+                                          f"{_count(len(findings), 'web-root finding')}: {listed}", ("T1505.003",),
                                           "A server-side script was added, changed or hidden under a web root.")])
     # A baseline that finds a web shell already in place still records it, and says so with exit 1.
     return 1 if findings else 0
@@ -2328,7 +2359,7 @@ def _ebpf(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} eBPF findings: {listed}",
+                                          f"{_count(len(findings), 'eBPF finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "New, changed or hidden eBPF programs are loaded in the kernel.")])
     return 1 if findings else 0
@@ -2379,7 +2410,7 @@ def _hardening(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} hardening findings: {listed}",
+                                          f"{_count(len(findings), 'hardening finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A protection got weaker, or a new way to root appeared.")])
     return 1 if findings else 0
@@ -2412,7 +2443,7 @@ def _packages(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} package source findings: {listed}",
+                                          f"{_count(len(findings), 'package source finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A signing key, package source or package manager hook changed, or "
                                           "signature checks were weakened.")])
@@ -2425,6 +2456,11 @@ def _secrets(args: argparse.Namespace) -> int:
     from . import exposed_secrets as sc
 
     search = tuple(os.path.abspath(p) for p in args.path) if getattr(args, "path", None) else sc.SEARCH
+    for folder in search if getattr(args, "path", None) else ():
+        if not os.path.isdir(folder) or os.path.islink(folder):
+            print(f"megalodon: --path {folder} is not a folder (a link is not followed: name the folder it "
+                  "points to)", file=sys.stderr)
+            return 2
     try:
         if args.secrets_command == "scan":
             findings, gaps = sc.scan(search=search)
@@ -2452,7 +2488,7 @@ def _secrets(args: argparse.Namespace) -> int:
             # The details name places and kinds of secrets, never their values.
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} exposed secrets: {listed}",
+                                          f"{_count(len(findings), 'exposed secret')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A key, token or password can be read by people it was not meant for.")])
     return 1 if findings else 0
@@ -2589,7 +2625,7 @@ def _containers(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} container findings: {listed}",
+                                          f"{_count(len(findings), 'container finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A container escaped or gained a way out to the host.")])
     return 1 if findings else 0
@@ -2672,7 +2708,7 @@ def _boot(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} boot integrity findings: {listed}",
+                                          f"{_count(len(findings), 'boot integrity finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "The kernel, initramfs, bootloader or a boot-time protection changed.")])
     return 1 if findings else 0
@@ -2789,7 +2825,7 @@ def _tamper_alert(args, findings, summary):
     if dispatcher is not None:
         listed = "; ".join(f["detail"] for f in findings[:5])
         dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                      f"{len(findings)} findings: {listed}", ("T1562.001",), summary)],
+                                      f"{_count(len(findings), 'finding')}: {listed}", ("T1562.001",), summary)],
                           any_severity=True)
     return True
 
@@ -2955,7 +2991,7 @@ def _vulns(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} findings: {listed}",
+                                          f"{_count(len(findings), 'finding')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "Security fixes are waiting, or not in effect yet.")])
     return 1 if findings else 0
@@ -2990,7 +3026,7 @@ def _doors(args: argparse.Namespace) -> int:
         if dispatcher is not None:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                          f"{len(findings)} open doors: {listed}",
+                                          f"{_count(len(findings), 'open door')}: {listed}",
                                           tuple(sorted({t for f in findings for t in f["techniques"]})),
                                           "A network service lets anyone in with no password.")])
     return 1 if findings else 0
@@ -3151,7 +3187,7 @@ def _rootkit(args: argparse.Namespace) -> int:
             listed = "; ".join(f["detail"] for f in findings[:5])
             dispatcher.submit([HostNotice(
                 findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} rootkit cross-check findings: {listed}",
+                f"{_count(len(findings), 'rootkit cross-check finding')}: {listed}",
                 tuple(sorted({t for f in findings for t in f["techniques"]})),
                 "One view of the system hides something another view still sees, as rootkits do.")])
     return 1 if findings else 0
@@ -3190,7 +3226,7 @@ def _binaries(args: argparse.Namespace) -> int:
             listed = "; ".join(f"{f['rule_id']} {f['path']}" for f in findings[:5])
             dispatcher.submit([HostNotice(
                 top["rule_id"], top["severity"], datetime.now(timezone.utc),
-                f"{len(findings)} program integrity findings: {listed}",
+                f"{_count(len(findings), 'program integrity finding')}: {listed}",
                 tuple(sorted({t for f in findings for t in f['techniques']}))[:8],
                 "A system program or library no longer matches its package or the reviewed baseline.")])
     return 1 if findings else 0
@@ -4179,9 +4215,6 @@ def _run_and_keep(args) -> int:
 
 def _report(args: argparse.Namespace) -> int:
     from . import security_report as sr
-    if not 1 <= args.hours <= 24 * 366:
-        print("megalodon: --hours must be between 1 and 8784", file=sys.stderr)
-        return 2
     try:
         report = sr.build(hours=args.hours, every=args.all)
         content = (sr.page(report) if args.format == "html" else
@@ -4203,9 +4236,6 @@ def _review(args: argparse.Namespace) -> int:
     if not sys.stdin.isatty():
         print("megalodon: review asks you what to do about each finding: run it in a terminal. "
               "`megalodon report` prints the same choices.", file=sys.stderr)
-        return 2
-    if not 1 <= args.hours <= 24 * 366:
-        print("megalodon: --hours must be between 1 and 8784", file=sys.stderr)
         return 2
     try:
         guided_review.review(sr.build(hours=args.hours))
