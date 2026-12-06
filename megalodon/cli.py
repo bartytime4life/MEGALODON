@@ -2447,6 +2447,11 @@ def _secrets(args: argparse.Namespace) -> int:
     from . import exposed_secrets as sc
 
     search = tuple(os.path.abspath(p) for p in args.path) if getattr(args, "path", None) else sc.SEARCH
+    for folder in search if getattr(args, "path", None) else ():
+        if not os.path.isdir(folder) or os.path.islink(folder):
+            print(f"megalodon: --path {folder} is not a folder (a link is not followed: name the folder it "
+                  "points to)", file=sys.stderr)
+            return 2
     try:
         if args.secrets_command == "scan":
             findings, gaps = sc.scan(search=search)

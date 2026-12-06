@@ -27,7 +27,9 @@ sudo megalodon secrets accept
 ```
 
 * **`scan`** reports every exposed secret now and records nothing. `--path`
-  searches a folder of your choice instead of the default ones.
+  searches a folder of your choice instead of the default ones. One that is
+  not a folder (mistyped, or a link) is refused, and a `check` whose baseline
+  named a folder that is gone since reports it as a gap, never as clean.
 * **`baseline`** scans, reports everything it finds, and records the findings
   in `~/.config/megalodon/secrets.json` (mode 600) as reviewed. An exposed
   secret is never recorded as normal without being reported.
