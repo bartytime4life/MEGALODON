@@ -23,7 +23,8 @@ MESSAGES = {
 
 
 def _key(settings):
-    return settings.model, settings.model_digest, settings.compute_mode, settings.enabled
+    return (settings.model, settings.model_digest, settings.compute_mode, settings.enabled,
+            min(settings.timeout_seconds, ai_provider.MODEL_TEST_MAX_SECONDS))
 
 
 def _stamp():
