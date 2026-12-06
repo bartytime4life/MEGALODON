@@ -44,6 +44,11 @@ const table = () => byId('room-activity-table').children[0];
 const inspectButtons = () => table().children[1].children.map(row => row.children.at(-1).children[0]);
 const labels = () => inspectButtons().map(button => button.textContent);
 const details = () => byId('room-packet-fields').children.map(row => row.children[1].textContent);
+const quality = () => {
+  const row=byId('room-packet-fields').children.find(r=>r.children[0].textContent==='Evidence quality');
+  assert.ok(row,'evidence quality row must be present');
+  return [row.attrs['data-quality'],row.children[1].textContent];
+};
 const notice = byId('room-packet-selection-status');
 let noticeText = notice.textContent, noticeWrites = 0;
 Object.defineProperty(notice,'textContent',{get:()=>noticeText,set:value=>{noticeText=value;noticeWrites++;}});
@@ -72,6 +77,8 @@ assert.equal(document.activeElement,byId('room-packet-details-title'));
 assert.equal(first.attrs['aria-pressed'],'true');
 assert(details().includes('SYN'));
 assert(details().includes('7 · completed'));
+assert.deepEqual(quality(),['unknown','No matched managed receipt · coverage unknown']);
+assert(details().includes('Saved packet metadata · native protocol dissection not established in this view'));
 
 const rendered = table();
 render('rows.map(row=>({...row,tcp_flags:[...row.tcp_flags]}))');
@@ -81,6 +88,7 @@ assert.equal(table(),rendered);
 assert.match(byId('room-packet-status').textContent,/^Stale view/);
 assert.equal(byId('room-packet-details').hidden,false);
 assert(details().includes('Stale · last returned metadata; current state unverified'));
+assert.deepEqual(quality(),['stale','Stale snapshot · current evidence unverified']);
 render('rows');
 assert(!details().some(value=>value.startsWith('Stale')),'recovery removes the stale detail label');
 assert.equal(document.activeElement,byId('room-packet-details-title'));
@@ -132,6 +140,7 @@ assert(details().includes('eth0'));
 assert(details().includes('Unknown'));
 assert(details().includes('7 · running'));
 assert(details().includes('Running · final receipt pending'));
+assert.deepEqual(quality(),['pending','Recording running · final receipt pending']);
 assert(details().some(value=>/Reported drop and received counts are unknown.*Skipped metadata count is unknown.*Full capture coverage remains unverified/.test(value)));
 Object.assign(context.capture,{interface_received:500,dropped:0,skipped:1});
 render('rows',false,'{...capture}');
@@ -146,10 +155,34 @@ render('rows',false,'{...capture,skipped:2}');
 assert.equal(table(),kept);
 assert(details().includes('0 dropped · 500 received'));
 assert(details().includes('Unknown · full capture coverage unverified'));
+assert.deepEqual(quality(),['limited','Metadata rows skipped']);
 assert(details().some(value=>/No drops reported.*skipped 2 metadata rows.*Session counts span recording segments/.test(value)));
 render('rows',false,'{...capture,dropped:2,skipped:0}');
 assert(details().includes('Incomplete · drops reported'));
+assert.deepEqual(quality(),['limited','Packet drops reported']);
 assert(details().some(value=>/reported drops.*No metadata rows reported skipped.*Full capture coverage remains unverified/.test(value)));
+// Counter states are independent; zero is not unknown and not full coverage.
+for(const [receipt,run,expected] of [
+  [{dropped:2,interface_received:500,skipped:3}, {}, ['limited','Packet drops and skipped metadata reported']],
+  [{dropped:0,interface_received:500,skipped:0}, {}, ['bounded','No drops or skipped metadata reported · full coverage unverified']],
+  [{dropped:null,interface_received:null,skipped:0}, {}, ['unknown','Receipt counters unknown · coverage unverified']],
+  [{dropped:0,interface_received:500,skipped:0}, {run_status:'failed',termination_reason:'interrupted'}, ['limited','Ingestion failed · coverage unverified']],
+  [{dropped:0,interface_received:500,skipped:0}, {run_status:'incomplete',termination_reason:'event_limit_reached'}, ['limited','Ingestion incomplete · coverage unverified']],
+]) {
+  context.qualityCase={...context.capture,...receipt};
+  context.qualityEvent={...context.rows[0],...run};
+  vm.runInContext('renderRoomPacketFields(byId("room-packet-fields"),qualityEvent,qualityCase)',context);
+  assert.deepEqual(quality(),expected);
+  assert(details().some(value=>/Full capture coverage remains unverified/.test(value)));
+  assert(details().includes('Saved packet metadata · native protocol dissection not established in this view'));
+}
+for(const receipt of [{...context.capture,run_id:'8'}, {...context.capture,skipped:undefined}]) {
+  context.qualityCase=receipt;
+  vm.runInContext('renderRoomPacketFields(byId("room-packet-fields"),rows[0],qualityCase)',context);
+  assert.deepEqual(quality(),['unknown','No matched managed receipt · coverage unknown']);
+  assert(!details().includes('TShark · managed HUD capture'));
+  assert(details().some(value=>/No matched managed recording receipt/.test(value)));
+}
 // Every valid terminal outcome preserves the selected packet and focus.
 for (const [outcome,reason,label] of [
   ['incomplete','event_limit_reached','Incomplete · configured event limit reached'],

@@ -319,6 +319,18 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             await expect(page.locator("#room-packet-details-title")).to_be_focused()
             await expect(page.locator("#room-packet-fields")).to_contain_text("198.51.100.20:53")
             await expect(page.locator("#room-packet-fields")).to_contain_text("Completed · source exhausted")
+            quality = page.locator("#room-packet-fields .packet-quality-summary")
+            await expect(quality).to_have_attribute("data-quality", "unknown")
+            await expect(quality).to_contain_text("No matched managed receipt · coverage unknown")
+            await expect(page.locator("#room-packet-fields")).to_contain_text(
+                "Saved packet metadata · native protocol dissection not established in this view")
+            for width, height in ((1440, 1000), (375, 812)):
+                await page.set_viewport_size({"width": width, "height": height})
+                await expect(quality).to_be_visible()
+                fits = await quality.evaluate("n => n.scrollWidth <= n.clientWidth + 1")
+                passed("native packet evidence quality fits viewport " + str(width), fits)
+            await page.set_viewport_size({"width": 1440, "height": 1000})
+
             await expect(page.locator("#room-packet-related-title")).to_be_visible()
             await expect(page.locator("#room-packet-related-guide")).to_be_hidden()
             await expect(page.locator("#room-packet-related-list code")).to_have_count(0)
