@@ -18,6 +18,7 @@ from megalodon import container_watch as cw
 from megalodon import ebpf_watch as ew
 from megalodon import egress_watch as eg
 from megalodon import enforcement as en
+from megalodon import evidence_shipping as sh
 from megalodon import exposed_secrets as es
 from megalodon import hardening_drift as hd
 from megalodon import listener_watch as lw
@@ -28,6 +29,7 @@ from megalodon import persistence_watch as pw
 from megalodon import response_engine as re_
 from megalodon import results as rs
 from megalodon import tamper as tm
+from megalodon import timeline as tl
 from megalodon import webroot_watch as ww
 
 LOG = dict(kind="file", device=65024, inode=8763, size=62224, uid=0, mode="0o644", head="5b61", head_bytes=4096,
@@ -142,6 +144,16 @@ CASES = {
     "enforcement state": (en._state, en.EnforcementError, dict(offset=120, inode=688313, applied=["ab12"]),
                           [(("offset",), "x"), (("offset",), -1), (("inode",), "x"), (("applied",), 7),
                            (("applied",), [[1]])]),
+    "timeline push record": (tl._cursor, tl.TimelineError, dict(last_at=AT, ids=["a1", "b2"]),
+                             [(("last_at",), None), (("ids",), None), (("ids",), [7])]),
+    "evidence push record": (sh._read_cursor, sh.ShippingError,
+                             dict(commands={"842fffad91f4533a": 2},
+                                  bundles={"b1": dict(manifest="ab", files={"f": 10})},
+                                  manifest_parts={"b2": dict(sha256="cd", have=1)}),
+                             [(("commands",), 7), (("commands", "842fffad91f4533a"), "2"), (("bundles",), "x"),
+                              (("bundles", "b1"), "x"), (("bundles", "b1", "files"), 7),
+                              (("bundles", "b1", "files", "f"), None), (("manifest_parts",), 7),
+                              (("manifest_parts", "b2"), "x")]),
     "heartbeat": (tm.heartbeat_settings, tm.TamperError, HEARTBEAT,
                   [(("key",), 7), (("key",), "zz"), (("key",), ""), (("url",), 7), (("url",), ""), (("sensor",), 7)]),
     "heartbeat sequence": (tm._sender_state, tm.TamperError, dict(schema=tm.HEARTBEAT_SCHEMA + "-sequence", sequence=4),

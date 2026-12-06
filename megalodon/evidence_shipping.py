@@ -95,10 +95,22 @@ def _read_cursor(path):
         value = json.loads(command_log._private_read(path, 'evidence push record'))
     except (ValueError, command_log.CommandLogError) as exc:
         raise ShippingError(f'{path}: {exc}') from None
-    if type(value) is not dict:
+    # What each collector already has: a record changed by hand or by someone else stops the push with this message,
+    # not a traceback.
+    if type(value) is not dict or not _kept(value):
         raise ShippingError(f'{path} has an unsupported format')
     return dict(commands=dict(value.get('commands') or {}), bundles=dict(value.get('bundles') or {}),
                 manifest_parts=dict(value.get('manifest_parts') or {}))
+
+
+def _kept(value):
+    """Whether each part of the push record has the type the push reads."""
+    commands, bundles, parts = (value.get(key) or {} for key in ('commands', 'bundles', 'manifest_parts'))
+    return (type(commands) is dict and all(type(line) is int for line in commands.values())
+            and type(bundles) is dict and all(
+                type(b) is dict and type(b.get('files', {})) is dict
+                and all(type(n) is int for n in b.get('files', {}).values()) for b in bundles.values())
+            and type(parts) is dict and all(type(p) is dict for p in parts.values()))
 
 
 def _write_private(path, value):
