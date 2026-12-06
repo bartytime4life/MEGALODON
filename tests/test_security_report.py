@@ -438,7 +438,7 @@ def _enforce_on(home, actions='["block_address"]', playbooks='["dropped-tool-pho
 def test_enforcement_that_is_on_is_reported_as_on(home):
     _enforce_on(home)
     row = {r["item"]: r for r in build()["setup"]}["enforcement"]
-    assert row["ok"] is True and row["text"].startswith("On for block_address in 1 playbook(s)")
+    assert row["ok"] is True and row["text"].startswith("On for block_address in 1 playbook; each can be undone")
 
 
 def test_enforcement_pinned_to_another_response_policy_does_nothing(home):
@@ -1188,3 +1188,8 @@ def test_root_s_launcher_is_read_back_as_the_units_run_it(folder):
     typed = sr._unit_program([("persistence", unit)])
     import shlex
     assert shlex.split(typed) == launcher, typed
+
+
+def test_counts_in_the_report_are_singular_for_one():
+    """"1 playbook(s)", "1 action(s) carried out", "Alerts go to 1 destination(s)"."""
+    assert [sr.count(n, "action") for n in (0, 1, 2)] == ["0 actions", "1 action", "2 actions"]

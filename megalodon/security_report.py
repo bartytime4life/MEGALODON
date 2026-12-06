@@ -46,6 +46,11 @@ def clean(value, limit=300):
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
+def count(number, noun):
+    """'1 action', '2 actions'."""
+    return f'{number} {noun}' + ('' if number == 1 else 's')
+
+
 def command(*parts):
     """A command a person may copy: every value cleaned and shell-quoted."""
     return ' '.join(part if index < 2 and re.fullmatch(r'[a-z-]+', part) else shlex.quote(clean(part, 500))
@@ -704,7 +709,7 @@ def _alerts():
     if not getattr(alerts, 'enabled', False) or not getattr(alerts, 'destinations', ()):
         return dict(item='alerts', ok=False, text='Alerts are off: findings stay on this machine',
                     fix='turn on [alerts] in ~/.config/megalodon/settings.toml, then: megalodon alerts test')
-    return dict(item='alerts', ok=True, text=f'Alerts go to {len(alerts.destinations)} destination(s)',
+    return dict(item='alerts', ok=True, text=f'Alerts go to {count(len(alerts.destinations), "destination")}',
                 fix='megalodon alerts test')
 
 
@@ -730,8 +735,8 @@ def _enforcement(response_digest=None):
                          'out. Review the response policy, then pin it again.',
                     fix='megalodon enforce init --replace')
     return dict(item='enforcement', ok=True,
-                text=f'On for {", ".join(sorted(policy["actions"]))} in {len(policy["playbooks"])} '
-                     f'playbook(s); each can be undone', fix='megalodon enforce list')
+                text=f'On for {", ".join(sorted(policy["actions"]))} in {count(len(policy["playbooks"]), "playbook")}'
+                     '; each can be undone', fix='megalodon enforce list')
 
 
 # ------------------------------------------------------------------ incidents
@@ -1109,7 +1114,7 @@ def text(report):
         if report['incident_gap']:
             out.append(f'  {report["incident_gap"]}')
         for item in report['incidents']:
-            done = f', {item["actions_applied"]} action(s) carried out' if item['actions_applied'] else ''
+            done = f', {count(item["actions_applied"], "action")} carried out' if item['actions_applied'] else ''
             out.append(f'  {item["severity"]:<8} {item["incident"]}: {", ".join(item["rules"])} '
                        f'(seen by {", ".join(item["checks"])}){done}')
             if item.get('meaning'):
@@ -1209,7 +1214,7 @@ def page(report):
             f'<div class="card"><div class="body" style="padding-top:12px"><span class="sev {i["severity"]}">'
             f'{i["severity"]}</span> <strong>{_e(", ".join(i["rules"]))}</strong> '
             f'<span class="soft">— seen by {_e(", ".join(i["checks"]))}, {_e(i["first"])} to {_e(i["last"])}'
-            + (f', {i["actions_applied"]} action(s) carried out' if i['actions_applied'] else '') + '</span>'
+            + (f', {count(i["actions_applied"], "action")} carried out' if i['actions_applied'] else '') + '</span>'
             + (f'<p>{_e(i["meaning"])}</p>' if i.get('meaning') else '')
             + ''.join(_choice_html(c) for c in i['choices']) + '</div></div>' for i in report['incidents'])
         gap = f'<p class="soft">{_e(report["incident_gap"])}</p>' if report['incident_gap'] else ''
