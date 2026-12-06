@@ -37,7 +37,8 @@ FINDINGS_HTML = r'''
 <div><h5>Local knowledge · context only</h5><p id="fw-evidence-context-status" class="fw-meta"></p><dl id="fw-evidence-context-reference"></dl><a id="fw-evidence-context-library" href="#knowledge-setup">Open local reference library</a></div>
 <div><h5>Authorization and intent</h5><strong>Not established by this evidence</strong><p id="fw-evidence-context-assessment" class="fw-meta"></p><p class="fw-meta">A reference or assessment is not proof of authorization, identity or malicious intent.</p></div>
 </div></section>
-<details id="fw-linked-packet" class="packet-details" hidden><summary id="fw-linked-packet-summary">Inspect linked packet</summary><dl id="fw-linked-packet-fields"></dl>
+<details id="fw-linked-packet" class="packet-details" hidden><summary id="fw-linked-packet-summary">Inspect linked packet</summary><a class="packet-evidence-guide" href="#packet-evidence-glossary">Understand packet evidence terms →</a>
+<dl id="fw-linked-packet-fields"></dl>
 <details id="fw-conversation" hidden><summary id="fw-conversation-summary">Show conversation</summary><p id="fw-conversation-reply"></p><p id="fw-conversation-coverage" class="fw-meta"></p>
 <section class="fw-conversation-visual" aria-label="Saved packet sequence">
 <div class="fw-conversation-endpoints"><div><span>Recorded source</span><strong id="fw-conversation-source"></strong></div><div><span>Recorded destination</span><strong id="fw-conversation-destination"></strong></div></div>

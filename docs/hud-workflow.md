@@ -57,6 +57,11 @@ remain separately visible. Zero reported losses do not establish complete
 capture coverage; counts span recording segments and are not conversation
 counts. The view presents saved packet metadata, not verified native protocol
 dissection. This is a categorical status, not a risk or confidence score.
+Choose **Understand packet evidence terms** in either packet inspector to open
+the built-in Help glossary at the matching definitions. The guidance is static
+project terminology, independent of public-reference updates and model execution;
+it never supplies new observations or proves a finding. Use the browser Back
+control to return to the previous workspace.
 
 **Findings** opens an observation feed and the selected source-bound evidence.
 Use [Inspect linked packet and Show conversation](findings-review.md) when a

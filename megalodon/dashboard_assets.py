@@ -758,7 +758,7 @@ const workspaceTargets = {
   ...Object.fromEntries(['core','tshark','zeek','suricata','scapy','nftables','clamav','osquery','qwen','nmap','lynis','aide'].map(id=>['setup-app-'+id,'setup'])),
   'support-host-security':'setup', 'support-config-clamav-title':'setup',
   ...Object.fromEntries(['zeek','suricata-setup','clamav-save','osquery','qwen-setup','nmap-save'].map(id=>['support-config-'+id,'setup'])),
-  'help-language': 'help', 'status-glossary': 'help', 'security-lab-title': 'help', 'host-protection-title': 'live'
+  'help-language': 'help', 'status-glossary': 'help', 'packet-evidence-glossary': 'help', 'security-lab-title': 'help', 'host-protection-title': 'live'
 };
 const state = {
   events: [],
