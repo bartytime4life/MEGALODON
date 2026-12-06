@@ -13,17 +13,24 @@ import pytest
 
 from megalodon import binary_integrity as bn
 from megalodon import boot_integrity as bi
+from megalodon import command_log as cl
 from megalodon import container_watch as cw
 from megalodon import ebpf_watch as ew
 from megalodon import egress_watch as eg
+from megalodon import enforcement as en
+from megalodon import evidence_shipping as sh
 from megalodon import exposed_secrets as es
+from megalodon import fleet as fl
 from megalodon import hardening_drift as hd
 from megalodon import listener_watch as lw
 from megalodon import log_integrity as li
 from megalodon import login_watch as lg
 from megalodon import package_sources as ps
 from megalodon import persistence_watch as pw
+from megalodon import response_engine as re_
+from megalodon import results as rs
 from megalodon import tamper as tm
+from megalodon import timeline as tl
 from megalodon import webroot_watch as ww
 
 LOG = dict(kind="file", device=65024, inode=8763, size=62224, uid=0, mode="0o644", head="5b61", head_bytes=4096,
@@ -38,6 +45,13 @@ SCRIPT = dict(kind="script", indicators=[], mode="0o644", mtime_ns=1, sha256="93
 PROGRAM = dict(first_seen="2026-12-06T20:06:30Z", networks=["160.79.104.0/24"], ports=["tcp/443"])
 PROFILE = dict(networks=["10.0.0.0/24"], methods=["publickey"], keys=["SHA256:abc"], hours=[0] * 10 + [1] + [0] * 13,
                logins=1, remote=True)
+AT = "2026-12-06T20:24:24Z"
+INCIDENT = dict(id="b79a8dcb8246", opened_at=AT, last_seen=AT, entities=["address:192.0.2.9"], sources=["network"],
+                signals=["network:1"])
+RESPONSE = dict(cursor=3, seen={"network:1": AT}, source_checked={"rootkit_check": AT}, incidents=[INCIDENT],
+                recent_actions=[dict(at=AT, action="notify", target="x")],
+                campaigns={"192.0.2.9": dict(attempts=[[AT, "AUTH_FAILURE", "auth", "ssh"]], raised_at=None)},
+                campaign_networks={}, web_cursor=dict(at=AT, keys=[], recent={}), program_hashes={})
 HEARTBEAT = dict(schema=tm.HEARTBEAT_SCHEMA + "-config", url="https://collector.example/heartbeat",
                  urls=["https://collector.example/heartbeat"], key="ab" * 32, sensor="host")
 ACCOUNT = dict(uid=42, gid=65534, home="/nonexistent", shell="/usr/sbin/nologin")
@@ -115,6 +129,32 @@ CASES = {
                 (("users", "root", "hours"), []), (("users", "root", "hours"), "x" * 24),
                 (("users", "root", "keys"), None), (("users", "root", "networks"), 7),
                 (("users", "root", "logins"), None), (("users", "root", "remote"), "yes")]),
+    "command log state": (cl.read_state, cl.CommandLogError,
+                          dict(schema=cl.STATE_SCHEMA, next=3, key="ab" * 32, key_id="842fffad91f4533a",
+                               last_mac="00" * 32, log="/var/log/megalodon/commands.jsonl"),
+                          [(("next",), "3"), (("key",), None), (("key",), "zz"), (("key_id",), 7),
+                           (("last_mac",), None)]),
+    "response state": (re_._read_state, re_.ResponseError, RESPONSE,
+                       [(("seen", "network:1"), "x"), (("seen",), "x"), (("source_checked", "rootkit_check"), 7),
+                        (("incidents",), {}), (("incidents", 0), "x"), (("incidents", 0, "last_seen"), None),
+                        (("incidents", 0, "entities"), "x"), (("recent_actions",), None),
+                        (("recent_actions", 0), {}), (("campaigns",), "x"), (("campaigns", "192.0.2.9"), 7),
+                        (("campaigns", "192.0.2.9", "attempts"), [7]), (("campaign_networks",), []),
+                        (("web_cursor", "at"), "x"), (("web_cursor", "keys"), 7), (("web_cursor",), "x"),
+                        (("program_hashes",), 7)]),
+    "enforcement state": (en._state, en.EnforcementError, dict(offset=120, inode=688313, applied=["ab12"]),
+                          [(("offset",), "x"), (("offset",), -1), (("inode",), "x"), (("applied",), 7),
+                           (("applied",), [[1]])]),
+    "timeline push record": (tl._cursor, tl.TimelineError, dict(last_at=AT, ids=["a1", "b2"]),
+                             [(("last_at",), None), (("ids",), None), (("ids",), [7])]),
+    "evidence push record": (sh._read_cursor, sh.ShippingError,
+                             dict(commands={"842fffad91f4533a": 2},
+                                  bundles={"b1": dict(manifest="ab", files={"f": 10})},
+                                  manifest_parts={"b2": dict(sha256="cd", have=1)}),
+                             [(("commands",), 7), (("commands", "842fffad91f4533a"), "2"), (("bundles",), "x"),
+                              (("bundles", "b1"), "x"), (("bundles", "b1", "files"), 7),
+                              (("bundles", "b1", "files", "f"), None), (("manifest_parts",), 7),
+                              (("manifest_parts", "b2"), "x")]),
     "heartbeat": (tm.heartbeat_settings, tm.TamperError, HEARTBEAT,
                   [(("key",), 7), (("key",), "zz"), (("key",), ""), (("url",), 7), (("url",), ""), (("sensor",), 7)]),
     "heartbeat sequence": (tm._sender_state, tm.TamperError, dict(schema=tm.HEARTBEAT_SCHEMA + "-sequence", sequence=4),
@@ -148,6 +188,12 @@ def test_a_damaged_baseline_is_refused_as_one(name, tmp_path):
 
 
 
+def test_a_command_log_state_without_its_key_id_is_refused_as_one(tmp_path):
+    state = dict(schema=cl.STATE_SCHEMA, next=3, key="ab" * 32, last_mac="00" * 32)
+    with pytest.raises(cl.CommandLogError, match="unsupported format"):
+        cl.read_state(write(tmp_path / "state.json", state))
+
+
 def test_a_heartbeat_config_without_a_key_is_refused_as_one(tmp_path):
     settings = {k: v for k, v in HEARTBEAT.items() if k != "key"}
     with pytest.raises(tm.TamperError, match="unsupported format"):
@@ -162,3 +208,36 @@ def test_a_damaged_login_cursor_is_refused_as_one(cursor, tmp_path):
     log.write_text("")
     with pytest.raises(lg.LoginError, match="unreadable time"):
         lg.check(baseline, logs=[str(log)], cursor=path)
+
+
+@pytest.mark.parametrize("damage", [dict(findings="x"), dict(findings=None), dict(result=dict(findings=None)),
+                                    dict(result=dict(findings=[], suspicious="x"))])
+def test_a_damaged_check_result_is_that_checks_error_not_the_reports_end(damage, tmp_path):
+    good = dict(schema=rs.SCHEMA, check="egress", at="2026-12-06T20:08:09Z", exit_code=1, ran=True, findings=1,
+                result=dict(findings=[dict(rule_id="OUTBOUND_NEW_PROGRAM", severity="MEDIUM")], gaps=[]))
+    write(tmp_path / "egress.json", good)
+    assert rs.latest(folder=tmp_path)["egress"] == good
+    write(tmp_path / "egress.json", dict(good, **damage))
+    assert "unsupported format" in rs.latest(folder=tmp_path)["egress"]["error"]
+
+
+@pytest.mark.parametrize("damage", ["x", {}, dict(sensor="web1", alert_token_sha256="5d19"),
+                                    dict(heartbeat_key="zz", sensor="web1", alert_token_sha256="5d19"),
+                                    dict(heartbeat_key="ab" * 32, sensor=7, alert_token_sha256="5d19")])
+def test_a_damaged_fleet_registry_is_refused_as_one(damage, tmp_path):
+    good = dict(heartbeat_key="ab" * 32, sensor="web1", alert_token_sha256="5d19", enrolled_at=AT)
+    write(tmp_path / "machines.json", dict(schema=fl.SCHEMA, machines={"web1": good}))
+    assert fl.machines(tmp_path) == {"web1": good}
+    write(tmp_path / "machines.json", dict(schema=fl.SCHEMA, machines={"web1": good, "db1": damage}))
+    with pytest.raises(fl.FleetError, match="unsupported format"):
+        fl.machines(tmp_path)
+
+
+
+@pytest.mark.parametrize("playbook", [7, "reverse-shell", dict(name="reverse-shell", rules=["SHELL_HOLDS_SOCKET"],
+                                                               min_severity=["HIGH"], actions=["notify"])])
+def test_a_response_playbook_with_a_wrong_type_is_refused_as_one(playbook):
+    good = dict(name="reverse-shell", rules=["SHELL_HOLDS_SOCKET"], min_severity="HIGH", actions=["notify"])
+    assert re_._playbook(good, 1)
+    with pytest.raises(re_.ResponseError):
+        re_._playbook(playbook, 1)

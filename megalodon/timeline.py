@@ -452,9 +452,15 @@ def _cursor(path):
     if not path.exists():
         return dict(last_at='', ids=[])
     try:
-        return json.loads(b''.join(_lines(path)))
+        value = json.loads(b''.join(_lines(path)))
     except ValueError:
         raise TimelineError(f'{path} is not valid JSON') from None
+    # Where the last push stopped: a record changed by hand or by someone else stops the push with this message,
+    # not a traceback.
+    if type(value) is not dict or type(value.get('last_at', '')) is not str or \
+            type(value.get('ids', [])) is not list or not all(type(i) is str for i in value.get('ids', [])):
+        raise TimelineError(f'{path} has an unsupported format')
+    return value
 
 
 def _events_url(settings, url=None):

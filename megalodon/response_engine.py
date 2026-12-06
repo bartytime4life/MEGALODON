@@ -588,7 +588,9 @@ def _integer(table, name, default, low, high):
 def _playbook(raw, index):
     known = {'name', 'rules', 'min_severity', 'actions', 'block_minutes', 'require_corroboration', 'sources',
              'categories', 'suspend_minutes'}
-    if not isinstance(raw, dict) or set(raw) - known:
+    if not isinstance(raw, dict):
+        raise ResponseError(f'playbook {index} must be a table ([[response.playbook]])')
+    if set(raw) - known:
         raise ResponseError(f'playbook {index} has unsupported settings: {", ".join(sorted(set(raw) - known))}')
     name = raw.get('name')
     if not isinstance(name, str) or not 0 < len(name) <= 64:
@@ -597,7 +599,7 @@ def _playbook(raw, index):
     if not rules:
         raise ResponseError(f'playbook {name} must list at least one rule')
     severity = raw.get('min_severity', 'HIGH')
-    if severity not in RANK:
+    if not isinstance(severity, str) or severity not in RANK:
         raise ResponseError(f'playbook {name} min_severity must be LOW, MEDIUM, HIGH or CRITICAL')
     actions = _strings(raw.get('actions', []), f'playbook {name} actions', 16)
     unknown = [a for a in actions if a not in ACTIONS]
@@ -1928,7 +1930,48 @@ def _read_state(path):
         value = json.loads(_private_file(path, 'response state', MAX_STATE_BYTES))
     except ValueError:
         raise ResponseError(f'response state {path} is not valid JSON') from None
-    return value if isinstance(value, dict) else {}
+    if not isinstance(value, dict):
+        return {}
+    if not _state_kept(value):
+        # A state changed by hand or by someone else stops the pass with this message, not a traceback.
+        raise ResponseError(f'response state {path} has an unsupported format; move it aside to start a new one '
+                            '(findings already decided may then be decided again)')
+    return value
+
+
+def _moment(text):
+    """Whether `text` is a time the pass can read back."""
+    try:
+        datetime.fromisoformat(text.replace('Z', '+00:00'))
+        return True
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def _state_kept(state):
+    """Whether each part of the response state that a pass reads has its type, and each of its times can be read."""
+    def times(book):
+        return type(book) is dict and all(_moment(at) for at in book.values())
+
+    def books(book):
+        return type(book) is dict and all(
+            type(entry) is dict and type(entry.get('attempts', [])) is list
+            and all(type(attempt) is list and len(attempt) >= 4 for attempt in entry.get('attempts', []))
+            for entry in book.values())
+
+    def cursor(value):
+        return value is None or (type(value) is dict and (not value.get('at') or _moment(value['at'])) and \
+            type(value.get('keys') or []) is list and type(value.get('recent') or {}) is dict)
+    return (all(times(state[key]) for key in ('seen', 'source_checked') if key in state)
+            and all(books(state[key]) for key in ('campaigns', 'campaign_networks') if key in state)
+            and all(cursor(state.get(key)) for key in ('auth_cursor', 'web_cursor'))
+            and type(state.get('incidents', [])) is list
+            and all(type(i) is dict and _moment(i.get('last_seen'))
+                    and all(type(i.get(key)) is list for key in ('entities', 'sources', 'signals'))
+                    for i in state.get('incidents', []))
+            and type(state.get('recent_actions', [])) is list
+            and all(type(r) is dict and _moment(r.get('at')) for r in state.get('recent_actions', []))
+            and type(state.get('program_hashes') or {}) is dict)
 
 
 class _StateLock:
