@@ -134,7 +134,8 @@ def events_from_lines(lines, *, reference=None):
                                 key=found['fingerprint'], via='ssh'))
         elif program == 'sudo':
             found = _SUDO.match(message)
-            if found and not any(word in found['rest'] for word in _FAILED_SUDO):
+            # sudo writes why it refused before TTY=; what follows, the folder and the command, the user chose.
+            if found and not any(word in found['rest'].split('TTY=', 1)[0] for word in _FAILED_SUDO):
                 out.append(dict(kind='sudo', when=when, user=_clean_user(found['user']),
                                 target=_clean_user(found['target']), command=found['command'][:256]))
         elif program in ('su', 'su-l'):
