@@ -126,6 +126,13 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(page.locator('#fw-case-title')).to_have_text(base['items'][0]['title'])
         await expect(page.locator('#fw-case-title')).to_be_focused()
         passed('native exact packet-to-finding handoff selects the matching case with keyboard focus')
+        await page.get_by_role('button', name='Return to saved packet').press('Enter')
+        await expect(page.locator('#room-packet-details')).to_be_visible()
+        await expect(page.locator('#room-packet-details-title')).to_be_focused()
+        await expect(page.locator('#room-packet-selection-status')).to_contain_text('Returned to the exact saved packet')
+        await direct.press('Enter')
+        await expect(page.locator('#fw-packet-handoff-status')).to_contain_text('Exact packet and finding matched')
+        passed('native exact packet and finding round trip restores packet inspection and focus')
         scenario['mode'] = 'empty'
         await expect(page.locator('#fw-packet-handoff-status')).to_contain_text('No other case was selected')
         await expect(page.locator('#fw-linked-packet')).to_be_hidden()

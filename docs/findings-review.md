@@ -16,6 +16,10 @@ returned packet, recording segment and selected finding still match in the
 current Findings scope. It does not widen the scope, substitute another
 case or perform a response action. Explicitly select a different observation
 or change scope to leave that linked review.
+**Return to saved packet** returns to the packet inspector with its existing
+filters. The packet opens only if its qualified recording and metadata still
+match a fresh returned row. Otherwise the inspector clears the details and
+explains that the original packet is unavailable.
 Coverage labels describe the actual bounded read. An empty page is not proof of
 a quiet or safe network, and recorded severity is not an AI risk score.
 
