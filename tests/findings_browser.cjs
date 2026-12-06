@@ -1,16 +1,30 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
  class Clock extends Date{static now(){return current;}}
  const window={MegalodonCaution:{invalidate(){if(caution)caution.cancelled=true;},async open(o){caution=o;return confirm;}}};
- const context={document,window,textNode:(tag,value)=>Object.assign(new E(tag),{textContent:String(value??'')}),
+ const context={document,window,navigateWorkspace:name=>{assert.equal(name,'findings');get('workspace-findings').hidden=false;},textNode:(tag,value)=>Object.assign(new E(tag),{textContent:String(value??'')}),
    referenceExactKeys:(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),URL,URLSearchParams,AbortController,Date:Clock,MutationObserver:class{constructor(fn){mutations.push(fn);}observe(){}},setTimeout(fn,ms){const id=++serial;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),fetch:async(path,opts)=>{requests.push({path,opts});if(fail)throw Error('Synthetic connection lost');if(opts.method==='POST'){const p=JSON.parse(opts.body);if(p.action==='plan_containment'){const plan={id:'e'.repeat(32),ip:p.target_ip,duration_seconds:300,expires_at:new Date(current+60000).toISOString(),effect:'Drop traffic on this PC.',impact:'All apps may lose connectivity.'};feed.defense.plans=[plan];feed.defense.job={state:'finished',action:p.action,request_id:'e'.repeat(32),result:plan,message:'Preview ready.'};}if(p.action==='feedback')feed.selected.finding.review_state=p.choice;if(p.action==='analyze'){feed.job.state='running';feed.selected.analysis.state='running';}if(p.action==='release_containment'){feed.defense.active=[];feed.defense.job={state:'finished',action:p.action,request_id:'9'.repeat(32),message:'Managed absence verified.',result:{ip:p.ip,present:false,verified:true}};}if(p.action==='apply_containment'&&postFail){feed.defense.active=[{ip:'1.1.1.1',state:'needs_review',verified:false,expires_at:new Date(current+300000).toISOString()}];throw Error('Synthetic response lost');}if(p.action==='cancel'){feed.job.state='cancelled';feed.selected.analysis.state='cancelled';}return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify({schema:'megalodon-findings-action-v1',job:feed.job,defense:feed.defense})};}const v=structuredClone(feed),q=new URL('http://fixture'+path).searchParams;if(q.get('selected')){const row=v.items.find(r=>r.id===q.get('selected'));if(row){v.selected.finding=row;if(row.kind==='pattern')v.selected.impact.targets[0]={...v.selected.impact.targets[0],ip:row.subject,eligible:false,reason:'Historical-only private target.'};}else v.selected=null;}else v.selected=null;for(const k of ['start','end','source','severity'])v.scope[k]=q.get(k);return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(v)};}};
  let getGate=null,activeGets=0,maxGets=0;const baseFetch=context.fetch;context.fetch=async(path,options)=>{if(options.method==='POST')return baseFetch(path,options);activeGets++;maxGets=Math.max(maxGets,activeGets);try{if(getGate)await getGate;return await baseFetch(path,options);}finally{activeGets--;}};
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
+ if(initialHandoff)get('workspace-findings').hidden=true;
  vm.runInNewContext(code,context);await settle();
+ if(initialHandoff){
+  assert.equal(requests.length,0,'hidden Findings has not requested evidence yet');
+  const packet=feed.selected.linked_packet, receipt={producer:'tshark',segment:'a'.repeat(32),run_id:'2',interface:'eth0',interface_received:12,dropped:0,skipped:0};
+  feed.selected.capture=receipt;
+  assert.equal(window.MegalodonFindings.openPacketFinding(feed.items[0].id,packet,receipt),true);
+  await settle();
+  assert.equal(get('workspace-findings').hidden,false);
+  assert.match(get('fw-packet-handoff-status').textContent,/Exact packet and finding matched/);
+  assert.equal(get('fw-case-title').textContent,fixture.items[0].title);
+  assert.equal(document.activeElement,get('fw-case-title'));
+  assert.equal(posts().length,0);
+  return;
+ }
  if(linked){
   const panel=get('fw-linked-packet'),fields=get('fw-linked-packet-fields');
   const conversation=get('fw-conversation'),timeline=get('fw-conversation-packets');
@@ -162,6 +176,58 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(panel.hidden,true);
   assert.equal(get('fw-linked-packet-unavailable').hidden,false);
   assert.equal(posts().length,0,'linked packet review uses the existing read only');
+  // Direct handoff uses the existing GET scope and verifies the exact returned anchor.
+  feed=structuredClone(fixture);
+  const original=structuredClone(feed.selected.linked_packet);
+  const receipt={producer:'tshark',segment:'a'.repeat(32),run_id:'2',interface:'eth0',interface_received:12,dropped:0,skipped:0};
+  feed.selected.capture=structuredClone(receipt);
+  const open=window.MegalodonFindings.openPacketFinding, ref=fixture.items[0].id;
+  const savedScope=new URL('http://fixture'+requests.at(-1).path).searchParams;
+  const handoffStatus=get('fw-packet-handoff-status');
+  assert.equal(open(ref,null,receipt),false);
+  assert.equal(open('detector:'+'b'.repeat(32)+':7',original,receipt),false);
+  assert.equal(open(ref,original,null),false);
+  assert.equal(open(ref,original,receipt),true);await settle();
+  assert.match(handoffStatus.textContent,/Exact packet and finding matched/);
+  assert.equal(get('fw-case-title').textContent,fixture.items[0].title);
+  assert.equal(document.activeElement,get('fw-case-title'));
+  const requested=new URL('http://fixture'+requests.at(-1).path).searchParams;
+  for(const field of ['start','end','source','severity']) assert.equal(requested.get(field),savedScope.get(field));
+  assert.equal(requested.get('selected'),ref);
+  // Same finding ID with changed packet metadata cannot establish a different case.
+  feed.selected.linked_packet.byte_count='99';await poll();
+  assert.match(handoffStatus.textContent,/unavailable.*No other case was selected/);
+  assert.equal(panel.hidden,true);assert.equal(fields.children.length,0);
+  assert.equal(get('fw-analyze').disabled,true);
+  feed.selected.linked_packet=structuredClone(original);delete feed.selected.capture;await poll();
+  assert.equal(panel.hidden,true,'missing returned capture provenance refuses handoff');
+  feed.selected.capture=structuredClone(receipt);await poll();
+  assert.match(handoffStatus.textContent,/Exact packet and finding matched/);
+  const missing='detector:'+'a'.repeat(32)+':999';
+  assert.equal(open(missing,original,receipt),true);await settle();await poll();
+  assert.match(handoffStatus.textContent,/No other case was selected/);
+  assert.equal(new URL('http://fixture'+requests.at(-1).path).searchParams.get('selected'),missing);
+  assert.equal(get('fw-case-title').textContent,'Choose a finding');
+  assert.equal(get('fw-analyze').disabled,true);
+  const running={...original,run_status:'running',termination_reason:null};
+  feed.selected.linked_packet=structuredClone(running);
+  feed.selected.capture={...receipt,interface_received:null,dropped:null,skipped:null};
+  assert.equal(open(ref,running,feed.selected.capture),true);await settle();
+  assert.match(handoffStatus.textContent,/Exact packet and finding matched/);
+  feed.selected.linked_packet=structuredClone(original);feed.selected.capture=structuredClone(receipt);await poll();
+  assert.match(handoffStatus.textContent,/Exact packet and finding matched/);
+  feed.selected.linked_packet=structuredClone(running);await poll();
+  assert.match(handoffStatus.textContent,/unavailable/,'terminal receipt cannot regress to running');
+  assert.equal(panel.hidden,true);
+  feed.selected.linked_packet=structuredClone(original);
+  await get('fw-list').querySelectorAll('button')[0].events.click();await settle();
+  assert.equal(handoffStatus.textContent,'','explicit manual selection leaves handoff mode');
+  assert.equal(panel.hidden,false);
+  get('fw-source').value='sensor';get('fw-scope').events.change();
+  const beforeDirty=requests.length;
+  assert.equal(open(ref,original,receipt),false,'unsubmitted scope is not silently overwritten');
+  assert.equal(requests.length,beforeDirty);
+  assert.equal(posts().length,0,'direct review never sends a POST');
   return;
  }
  if(cadence){

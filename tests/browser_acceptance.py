@@ -322,6 +322,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             await expect(page.locator("#room-packet-related-title")).to_be_visible()
             await expect(page.locator("#room-packet-related-guide")).to_be_hidden()
             await expect(page.locator("#room-packet-related-list code")).to_have_count(0)
+            await expect(page.locator("#room-packet-related-list button")).to_have_count(0)
             await page.locator("#room-packet-return").click()
             await expect(packets.first).to_be_focused()
             await packets.first.press("Enter")

@@ -47,7 +47,8 @@ def test_findings_scope_queue_ai_feedback_and_bound_containment_interactions():
     run_harness('findings_browser.cjs',code=FINDINGS_JS,html=FINDINGS_HTML,fixture=findings_fixture())
 
 
-def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail():
+@pytest.mark.parametrize("initial_handoff", [False, True])
+def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(initial_handoff):
     fixture = findings_fixture()
     fixture['selected']['linked_packet'] = dict(
         id='23', observed_at=fixture['items'][0]['observed_at'],
@@ -62,8 +63,10 @@ def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(
                                  PACKET_INSPECTOR_JS.index('function showRetainedPacketReferences')]
     time_key = PACKET_INSPECTOR_JS[PACKET_INSPECTOR_JS.index('function roomPacketTimeKey'):
                                    PACKET_INSPECTOR_JS.index('function renderRoomActivity')]
-    run_harness('findings_browser.cjs', code=validator+endpoint+fields+time_key+FINDINGS_JS,
-                html=FINDINGS_HTML, fixture=fixture, linked=True)
+    exact_keys = DASHBOARD_JS[DASHBOARD_JS.index('function referenceExactKeys('):
+                              DASHBOARD_JS.index('function validatedReferenceSources(')]
+    run_harness('findings_browser.cjs', code=exact_keys+validator+endpoint+fields+time_key+FINDINGS_JS,
+                html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff)
 
 
 def test_dense_same_time_edge_bursts_and_long_review_remain_explorable():
