@@ -192,11 +192,14 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(conversation.locator('[data-direction="reverse"]')).to_contain_text('+1.000000 s')
         passed('native visual conversation shows exact endpoints, directions, counts and offsets')
         await expect(page.locator('#fw-conversation-coverage')).to_contain_text('recording is still running')
-        await page.locator('#fw-investigation-conversation').focus()
+        # Keep the keyboard on the existing conversation summary across
+        # receipt completion. The synthetic timeline case separately checks
+        # preservation when the timeline button itself has focus.
+        await expect(conversation.locator('summary')).to_be_focused()
         scenario['capture_finished'] = True
         await expect(page.locator('#fw-investigation-coverage')).to_contain_text('Completed · source exhausted')
         await expect(page.locator('#fw-investigation-coverage')).to_contain_text('Full capture coverage remains unverified')
-        await expect(page.locator('#fw-investigation-conversation')).to_be_focused()
+        await expect(conversation.locator('summary')).to_be_focused()
         await expect(milestones).to_have_count(3)
         passed('native investigation timeline survives receipt completion without changing milestones or keyboard focus')
         await expect(page.get_by_text('2 dropped · 12 received', exact=True)).to_be_visible()
