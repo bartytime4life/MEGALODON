@@ -158,6 +158,15 @@ def test_only_an_answer_to_a_question_this_machine_asked_names_an_address(monkey
     listener.handle(answer("busy.example", ident=23))
     assert names.lookup("93.184.216.40") == ["busy.example", "c2.bad-actor.example"]
 
+    # Queries sent to this machine are someone else's questions: a flood of them pushes out none of its own.
+    listener.handle(ipv4_query("mine.example", ident=31))
+    for ident in range(100, 140):
+        listener.handle(ipv4_udp(40000 + ident, dns_query(f"flood{ident}.example", ident=ident), port=53,
+                                 source="203.0.113.9", destination="192.168.1.5"), sent=False)
+    assert listener.stats["queries_received"] == 40
+    listener.handle(answer("mine.example", ident=31))
+    assert "mine.example" in names.lookup("93.184.216.40"), "its own question was still waiting"
+
 
 def test_a_server_name_belongs_to_one_connection():
     names = cn.Names()
@@ -230,7 +239,7 @@ def test_live_capture_reads_only_dns_answers_and_client_hellos():
     # The capture sees every packet its filter passes on the machine, other programs' too, so keep what it passed
     # and judge only the packets of this test's own sockets. (Run's loop looks `handle` up on each packet.)
     passed, handle = [], listener.handle
-    listener.handle = lambda packet: (passed.append(bytes(packet)), handle(packet))
+    listener.handle = lambda packet, **how: (passed.append(bytes(packet)), handle(packet, **how))
     try:
         time.sleep(0.2)
         server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

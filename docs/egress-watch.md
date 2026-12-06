@@ -111,7 +111,8 @@ also reads, passively, the two places the machine says which name it means:
   up, for as long as the answer's time to live: at least a minute, at most a
   day. An answer counts only if this machine was seen asking for it: a query
   for that name, to that server, from that port, with that transaction ID,
-  in the last 30 seconds. Each query takes one answer. Anyone can send a
+  in the last 30 seconds. Each query takes one answer. Only queries this
+  machine sends are kept: queries sent to it are someone else's. Anyone can send a
   packet from port 53. Without this check, an unasked answer could give an
   address a false name, or push out the name it was really looked up as
   (an address keeps at most four names). The listener counts answers

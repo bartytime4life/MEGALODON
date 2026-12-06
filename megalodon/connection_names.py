@@ -286,7 +286,7 @@ class Listener:
 
     def __init__(self, names, *, open_socket=None):
         self.names, self.open_socket = names, open_socket or self._open
-        self.stats = dict(packets=0, query=0, dns=0, unasked=0, sni=0, malformed=0)
+        self.stats = dict(packets=0, query=0, queries_received=0, dns=0, unasked=0, sni=0, malformed=0)
         self.error = None
 
     @staticmethod
@@ -310,14 +310,19 @@ class Listener:
             return False
         return True
 
-    def handle(self, packet):
+    def handle(self, packet, *, sent=True):
+        """Read one packet; `sent` says this machine sent it, as the capture's packet type tells."""
         self.stats['packets'] += 1
         try:
             event = parse_packet(packet)
         except Exception:                                 # noqa: BLE001 - one odd packet must not stop the listener
             self.stats['malformed'] += 1
             return
-        if event:
+        if event and event[0] == 'query' and not sent:
+            # A query sent to this machine is someone else's question: kept, a flood of them would push out this
+            # machine's own, and their answers would then go unread.
+            self.stats['queries_received'] += 1
+        elif event:
             self.stats[event[0] if self.names.learn(event) else 'unasked'] += 1
 
     def run(self, stop):
@@ -330,9 +335,10 @@ class Listener:
                 if stop.is_set():
                     break
                 continue
-            if address[2] == socket.PACKET_OUTGOING and address[3] == ARPHRD_LOOPBACK:
-                continue                  # loopback shows each packet twice: as sent, then as received
-            self.handle(packet)
+            sent = address[2] == socket.PACKET_OUTGOING
+            if address[3] == ARPHRD_LOOPBACK and not sent:
+                continue          # loopback shows each packet twice, as sent and as received: read it as sent
+            self.handle(packet, sent=sent)
         self.sock.close()
 
 
