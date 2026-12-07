@@ -8,7 +8,7 @@ into a new private, local directory, source setup is available from that folder:
   [Windows owner/ACL checks](platform-baseline.md#5-w1-windows-installation-and-evaluation).
   Double-click `Start-MEGALODON-Evaluation.cmd` (or run it from Command
   Prompt as your ordinary non-elevated account).
-- **macOS:** install standard CPython 3.15, 3.14, 3.13 or 3.12 first (see
+- **macOS:** install standard CPython 3.15, 3.14, 3.13, 3.12 or 3.11 first (see
   [Choosing Python on a Mac](#choosing-python-on-a-mac)). Review the
   [macOS core acceptance](macos-core-acceptance.md). Open
   `Start-MEGALODON-Evaluation.command` from Finder; if the source archive
@@ -28,8 +28,8 @@ py -3.13 -I -B tools/source_evaluation_setup.py --check
 ```
 
 On macOS the Finder launcher looks for the Python.org 3.15, then 3.14, then
-3.13, then 3.12 framework and standard Apple Silicon/Intel Homebrew locations before
-consulting the Terminal PATH (`python3.15`, `python3.14`, `python3.13`, then `python3.12`). An explicitly selected `MEGALODON_PYTHON` must be an absolute
+3.13, then 3.12, then 3.11 framework and standard Apple Silicon/Intel Homebrew locations before
+consulting the Terminal PATH (`python3.15`, `python3.14`, `python3.13`, `python3.12`, then `python3.11`). An explicitly selected `MEGALODON_PYTHON` must be an absolute
 reviewed compatible interpreter; an invalid override stops instead of falling
 back. Nothing installs Homebrew, Rosetta, developer tools or Python on your
 behalf.
@@ -51,7 +51,7 @@ is refused; a failed partial environment is not deleted automatically.
 
 ### Choosing Python on a Mac
 
-The Mac lane is qualified with CPython **3.15**, **3.14**, **3.13** and **3.12**, each
+The Mac lane is qualified with CPython **3.15**, **3.14**, **3.13**, **3.12** and **3.11**, each
 on Apple Silicon and Intel as separate hosted CI rows. Other minor versions
 are refused.
 
@@ -59,11 +59,13 @@ are refused.
   installers for their bug-fix releases, and Homebrew offers `python@3.15`
   and `python@3.14`. The launcher tries 3.15 first. 3.15 is the newest
   qualification; so far only hosted CI rows back it.
-- **3.13** and **3.12:** now receive security fixes as source-only releases.
-  The last python.org macOS installers are **3.13.17** and **3.12.10**; later
-  security releases of those have no installer.
-  [Homebrew](https://docs.brew.sh/Installation) `python@3.13` and
-  `python@3.12` follow those security releases.
+- **3.13**, **3.12** and **3.11:** now receive security fixes as source-only
+  releases. The last python.org macOS installers are **3.13.17**, **3.12.10**
+  and **3.11.9**; later security releases of those have no installer.
+  [Homebrew](https://docs.brew.sh/Installation) `python@3.13`, `python@3.12`
+  and `python@3.11` follow those security releases. 3.11 is the oldest
+  qualified version and reaches end of life in October 2027; so far only
+  hosted CI rows back it on macOS.
 
 Choose deliberately and record which you used.
 

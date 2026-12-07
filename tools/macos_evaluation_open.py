@@ -13,7 +13,7 @@ import tempfile
 
 CONFIRM = "OPEN SYNTHETIC EVALUATION"
 # Same qualified Mac interpreters as tools/source_evaluation_setup.py.
-DARWIN_PYTHON_VERSIONS = ((3, 12), (3, 13), (3, 14), (3, 15))
+DARWIN_PYTHON_VERSIONS = ((3, 11), (3, 12), (3, 13), (3, 14), (3, 15))
 
 
 def commands(interpreter: str) -> tuple[list[str], list[str]]:
@@ -30,7 +30,7 @@ def _require_environment(source: Path) -> None:
     if (sys.platform != "darwin" or os.getuid() == 0 or os.geteuid() == 0
             or sys.version_info[:2] not in DARWIN_PYTHON_VERSIONS
             or platform.machine() not in {"arm64", "x86_64"}):
-        raise ValueError("Mac core evaluation requires an ordinary native Python 3.12, 3.13, 3.14 or 3.15 session")
+        raise ValueError("Mac core evaluation requires an ordinary native Python 3.11, 3.12, 3.13, 3.14 or 3.15 session")
     venv = source / ".venv"
     if source.resolve() != source or venv.is_symlink() or Path(sys.prefix).resolve() != venv:
         raise ValueError("use this reviewed checkout's own private evaluation environment")

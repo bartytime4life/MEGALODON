@@ -17,7 +17,7 @@ Already installed on Linux? [See the update and removal flow](docs/updating.md#l
 - Keep the checkout and its environment together; avoid shared or cloud-synced
   storage and do not overwrite an existing checkout.
 - Have Python 3.11+ with pip, venv and SQLite. The documented evaluation lanes
-  use CPython 3.13 on Windows and 3.15, 3.14, 3.13 or 3.12 on macOS.
+  use CPython 3.13 on Windows and 3.15, 3.14, 3.13, 3.12 or 3.11 on macOS.
 - No account, subscription, capture driver, AI model, or companion tool is
   required for the core evaluation. Do not elevate, disable OS protections,
   or bypass publisher warnings.
@@ -83,13 +83,14 @@ translation is included.
 
 [Mac software, OS readiness and limitations](docs/macos-install-readiness.md) · [Official Python downloads](https://www.python.org/downloads/macos/).
 
-For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.15, 3.14, 3.13 or 3.12, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).
+For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.15, 3.14, 3.13, 3.12 or 3.11, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).
 
 > [!NOTE]
-> Python 3.15, 3.14, 3.13 and 3.12 are qualified on macOS. Prefer 3.15 or 3.14:
+> Python 3.15, 3.14, 3.13, 3.12 and 3.11 are qualified on macOS. Prefer 3.15 or 3.14:
 > python.org still publishes macOS installers for both. python.org's last macOS installers for
-> 3.13 and 3.12 are 3.13.17 and 3.12.10; later security releases of those are
-> source-only, while Homebrew `python@3.13` and `python@3.12` track them.
+> 3.13, 3.12 and 3.11 are 3.13.17, 3.12.10 and 3.11.9; later security releases of
+> those are source-only, while Homebrew `python@3.13`, `python@3.12` and
+> `python@3.11` track them. Python 3.11 reaches end of life in October 2027.
 > On Apple Silicon use a native arm64 Python, not one running under Rosetta.
 > If Finder will not open the `.command` file from a downloaded ZIP, run
 > `bash ./Start-MEGALODON-Evaluation.command` in Terminal; do not bypass
@@ -103,7 +104,7 @@ For the manual route, use an ordinary account in a private local checkout after 
   set -eu
   umask 077
   test ! -e .venv && test ! -L .venv
-  python3.15 -m venv .venv   # or python3.14 / python3.13 / python3.12
+  python3.15 -m venv .venv   # or python3.14 / python3.13 / python3.12 / python3.11
   .venv/bin/python -m pip install .
   .venv/bin/python -m pip check
   .venv/bin/python -m megalodon --help
@@ -111,7 +112,7 @@ For the manual route, use an ordinary account in a private local checkout after 
 ```
 
 Apple Silicon and Intel are separate qualification targets, and so are
-Python 3.15, 3.14, 3.13 and 3.12 on each. This installs
+Python 3.15, 3.14, 3.13, 3.12 and 3.11 on each. This installs
 only the Python core, not a notarized app bundle, launch agent or capture tool.
 Use the acceptance contract for the synthetic evaluation scope.
 

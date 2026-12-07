@@ -19,9 +19,9 @@ SCHEMA = "macos-evaluation-readiness-v1"
 PREFIXES = ("/opt/homebrew/bin", "/usr/local/bin")
 TOOLS = (
     ("homebrew", "brew", (), ()),
-    # Any qualified interpreter (3.15, 3.14, 3.13 or 3.12) at its python.org or Homebrew location.
+    # Any qualified interpreter (3.15, 3.14, 3.13, 3.12 or 3.11) at its python.org or Homebrew location.
     ("python", None, tuple(
-        path for minor in ("3.15", "3.14", "3.13", "3.12") for path in (
+        path for minor in ("3.15", "3.14", "3.13", "3.12", "3.11") for path in (
             f"/Library/Frameworks/Python.framework/Versions/{minor}/bin/python{minor}",
             f"/opt/homebrew/opt/python@{minor}/bin/python{minor}",
             f"/usr/local/opt/python@{minor}/bin/python{minor}",
