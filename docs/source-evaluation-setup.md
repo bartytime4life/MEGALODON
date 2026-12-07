@@ -8,8 +8,8 @@ into a new private, local directory, source setup is available from that folder:
   [Windows owner/ACL checks](platform-baseline.md#5-w1-windows-installation-and-evaluation).
   Double-click `Start-MEGALODON-Evaluation.cmd` (or run it from Command
   Prompt as your ordinary non-elevated account).
-- **macOS:** install standard CPython 3.12 first (see
-  [Choosing Python 3.12 on a Mac](#choosing-python-312-on-a-mac)). Review the
+- **macOS:** install standard CPython 3.14 or 3.12 first (see
+  [Choosing Python on a Mac](#choosing-python-on-a-mac)). Review the
   [macOS core acceptance](macos-core-acceptance.md). Open
   `Start-MEGALODON-Evaluation.command` from Finder; if the source archive
   did not preserve executable mode, or Finder says Apple could not verify
@@ -27,9 +27,9 @@ py -3.13 -I -B tools/source_evaluation_setup.py --check
 ./Start-MEGALODON-Evaluation.command --check
 ```
 
-On macOS the Finder launcher looks for the Python.org 3.12 framework and
-standard Apple Silicon/Intel Homebrew locations before consulting the
-Terminal PATH. An explicitly selected `MEGALODON_PYTHON` must be an absolute
+On macOS the Finder launcher looks for the Python.org 3.14, then 3.12,
+framework and standard Apple Silicon/Intel Homebrew locations before
+consulting the Terminal PATH (`python3.14`, then `python3.12`). An explicitly selected `MEGALODON_PYTHON` must be an absolute
 reviewed compatible interpreter; an invalid override stops instead of falling
 back. Nothing installs Homebrew, Rosetta, developer tools or Python on your
 behalf.
@@ -49,14 +49,21 @@ is refused; a failed partial environment is not deleted automatically.
 
 ## macOS details
 
-### Choosing Python 3.12 on a Mac
+### Choosing Python on a Mac
 
-The Mac lane is qualified with CPython 3.12 only. Python 3.12 now receives
-security fixes as source-only releases: the last python.org macOS installer
-for 3.12 is **3.12.10** and later 3.12 security releases have no installer.
-[Homebrew](https://docs.brew.sh/Installation) `python@3.12` follows those
-security releases. Choose deliberately and record which you used; installing
-a newer Python minor version does not satisfy the qualified profile.
+The Mac lane is qualified with CPython **3.14** and **3.12**, each on Apple
+Silicon and Intel as separate hosted CI rows. Other minor versions, such as
+3.13, are refused.
+
+- **3.14 (recommended):** python.org still publishes macOS installers for
+  its bug-fix releases, and Homebrew offers `python@3.14`.
+- **3.12:** now receives security fixes as source-only releases. The last
+  python.org macOS installer for 3.12 is **3.12.10** and later 3.12 security
+  releases have no installer.
+  [Homebrew](https://docs.brew.sh/Installation) `python@3.12` follows those
+  security releases.
+
+Choose deliberately and record which you used.
 
 On Apple Silicon, use a native arm64 Python. Setup refuses a Python running
 under Rosetta translation (for example an Intel-only build or a Homebrew

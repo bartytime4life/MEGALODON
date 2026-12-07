@@ -19,9 +19,15 @@ SCHEMA = "macos-evaluation-readiness-v1"
 PREFIXES = ("/opt/homebrew/bin", "/usr/local/bin")
 TOOLS = (
     ("homebrew", "brew", (), ()),
-    ("python", "python3.12", ("/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12",
-                              "/opt/homebrew/opt/python@3.12/bin/python3.12",
-                              "/usr/local/opt/python@3.12/bin/python3.12"), ()),
+    # Either qualified interpreter (3.14 or 3.12) at its python.org or Homebrew location.
+    ("python", None, tuple(
+        path for minor in ("3.14", "3.12") for path in (
+            f"/Library/Frameworks/Python.framework/Versions/{minor}/bin/python{minor}",
+            f"/opt/homebrew/opt/python@{minor}/bin/python{minor}",
+            f"/usr/local/opt/python@{minor}/bin/python{minor}",
+            f"/opt/homebrew/bin/python{minor}",
+            f"/usr/local/bin/python{minor}",
+        )), ()),
     ("git", "git", ("/usr/bin/git",), ()),
     ("wireshark", None, (), ("/Applications/Wireshark.app",)),
     ("tshark", "tshark", ("/Applications/Wireshark.app/Contents/MacOS/tshark",), ()),

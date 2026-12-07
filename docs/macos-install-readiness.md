@@ -10,10 +10,10 @@ and [removal](../UNINSTALL.md#macos-core-evaluation).
 - Use a maintained macOS release and a reviewed checkout or approved
   evaluation artifact in a private local folder, not a mounted DMG, shared
   location or cloud-synced directory.
-- Use the documented native CPython 3.12 environment. Python.org and Homebrew
-  offer different distribution routes: python.org's last 3.12 macOS installer
-  is 3.12.10, while Homebrew `python@3.12` follows the later source-only
-  security releases. Select the architecture deliberately: a Python process
+- Use a documented native CPython 3.14 or 3.12 environment. Python.org and
+  Homebrew offer different distribution routes: python.org still publishes
+  3.14 macOS installers, but its last 3.12 macOS installer is 3.12.10, while
+  Homebrew `python@3.12` follows the later source-only security releases. Select the architecture deliberately: a Python process
   running under Rosetta is not proof of an Intel Mac, and guided setup refuses
   one.
 - Keep the checkout out of `/Volumes`, iCloud Drive and `~/Library/CloudStorage`
@@ -63,7 +63,7 @@ promoted by a Mac presence observation.
 
 | Software | Scope on macOS |
 | --- | --- |
-| [Python](https://www.python.org/downloads/macos/) | Required for the current guided core evaluation; reports running interpreter separately |
+| [Python](https://www.python.org/downloads/macos/) | 3.14 or 3.12 required for the current guided core evaluation; reports running interpreter separately |
 | [Homebrew](https://docs.brew.sh/Installation) | Optional; standard architecture-specific prefixes may differ from Terminal or Finder PATH |
 | [Git](https://git-scm.com/download/mac) | Optional for source checkouts; presence can be an OS shim |
 | [Wireshark](https://www.wireshark.org/download.html), [TShark](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html) | Separate viewer/CLI; Linux offline adapter and live capture remain unsupported; the core does not need ChmodBPF |
@@ -77,12 +77,12 @@ promoted by a Mac presence observation.
 
 | Area | Current disposition |
 | --- | --- |
-| `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; finds Python 3.12 on `PATH` or fixed python.org/Homebrew locations, refuses Rosetta-translated Python, mounted/external volumes and cloud-sync folders; hosted `--check` on both architectures |
+| `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; finds Python 3.14 or 3.12 at fixed python.org/Homebrew locations or on `PATH`, refuses Rosetta-translated Python, mounted/external volumes and cloud-sync folders; hosted `--check` on both architectures |
 | `Start-MEGALODON.sh`, `scripts/install-local.sh`, `scripts/update-megalodon.sh`, systemd launchers | Linux-specific: do not use on Mac |
 | Linux kernel host watches: `ancestry`, `commands`, `credentials`, `ebpf`, `egress`, `enforce`, `hardening`, `listeners`, `schedule` | Refuse on macOS with `megalodon: PLATFORM:LINUX_REQUIRED` (exit 2) before checking or saving anything; hosted check on both architectures |
 | Read-only dashboard store | Hosted M1 rows open the database the sample and JSONL runs wrote through the dashboard's read-only store and count every event; no listener or browser check |
 | `scripts/start-hud-data.sh`, companion setup, capture, host-monitoring and firewall tools | Linux integrations; no automatic native substitute |
-| Core package, storage, CLI synthetic samples, bounded JSONL replay | Hosted PR rows for Apple Silicon and Intel; owned-Mac receipts for each architecture still required |
+| Core package, storage, CLI synthetic samples, bounded JSONL replay | Hosted PR rows for Apple Silicon and Intel, each with Python 3.14 and 3.12; owned-Mac receipts for each architecture still required |
 | Read-only dashboard and Mac readiness panel | Hosted evaluation tests; same-host sign-in required for the new explicit check, not native same-account peer proof |
 | DMG, Finder/Dock icon, install/uninstall, upgrade and rollback | Candidate setup assistant is ad-hoc sealed and verified after the DMG round trip; no Developer ID signature or notarization; separate from native installed-PC acceptance |
 | TCC, SIP, Gatekeeper, App Translocation, managed-device policy | Do not bypass. Test a signed candidate on clean native Macs before public distribution |

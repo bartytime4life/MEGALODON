@@ -15,8 +15,16 @@ jobs:
         include:
           - runner: macos-latest
             architecture: arm64
+            python: '3.12'
           - runner: macos-15-intel
             architecture: x86_64
+            python: '3.12'
+          - runner: macos-latest
+            architecture: arm64
+            python: '3.14'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.14'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -28,18 +36,19 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - name: Inventory exact candidate and excluded M1 gates
         env:
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
           EXPECTED_ARCH: ${{ matrix.architecture }}
+          EXPECTED_PYTHON: ${{ matrix.python }}
         run: |
           set -euo pipefail
           test "$(git rev-parse --verify HEAD)" = "$EXPECTED_COMMIT"
           observed_tree="$(git rev-parse --verify 'HEAD^{tree}')"
           test "$(uname -s)" = Darwin
           test "$(uname -m)" = "$EXPECTED_ARCH"
-          python -c 'import os,platform; assert platform.machine()==os.environ["EXPECTED_ARCH"]'
+          python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and ".".join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
           # A translated process is not evidence for either architecture row.
           test "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 0
           {
@@ -604,7 +613,7 @@ jobs:
           import sys
           import tempfile
 
-          if sys.platform != "darwin" or sys.version_info[:2] != (3, 12):
+          if sys.platform != "darwin" or sys.version_info[:2] not in {(3, 12), (3, 14)}:
               raise SystemExit("MACOS_M1:UNEXPECTED_RUNNER")
 
           replay = Path(os.environ["GITHUB_WORKSPACE"]) / "examples" / "events.jsonl"

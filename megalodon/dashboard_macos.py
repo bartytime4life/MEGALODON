@@ -6,7 +6,7 @@ from .macos_readiness import TOOL_IDS
 # No direct installer payload URLs, commands, or operational control.
 CATALOG = (
     ("homebrew", "Homebrew", "Optional package manager; not required for the core.", "https://docs.brew.sh/Installation"),
-    ("python", "Python 3.12", "Required for the current guided Mac evaluation.", "https://www.python.org/downloads/macos/"),
+    ("python", "Python 3.14 or 3.12", "One is required for the current guided Mac evaluation.", "https://www.python.org/downloads/macos/"),
     ("git", "Git", "Optional for source checkouts. The Apple command may be a developer-tools shim.", "https://git-scm.com/download/mac"),
     ("wireshark", "Wireshark", "Separate desktop viewer for saved captures. No live capture permission is needed for the core.", "https://www.wireshark.org/download.html"),
     ("tshark", "TShark", "Separate CLI presence only; MEGALODON's native adapter is not accepted on Mac.", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),

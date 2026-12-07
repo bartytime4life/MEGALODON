@@ -168,14 +168,14 @@ firewall change or native updater is provided.
 ### macOS core evaluation
 
 Native desktop support remains unproved. From a separately reviewed newer
-checkout in a new private local directory:
+checkout in a new private local directory (Python 3.14 or 3.12):
 
 ```bash
 (
   set -eu
   umask 077
   test ! -e .venv && test ! -L .venv
-  python3.12 -m venv .venv
+  python3.14 -m venv .venv   # or python3.12
   .venv/bin/python -m pip install .
   .venv/bin/python -m pip check
   .venv/bin/python -m megalodon --help

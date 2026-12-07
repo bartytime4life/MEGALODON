@@ -67,7 +67,7 @@ offline adapter, no firewall backend.
 | Requirement | Note |
 | --- | --- |
 | macOS version | Track the two most recent major releases at time of evaluation; record the exact version tested (`sw_vers`) |
-| Python | 3.11 or newer, from python.org or Homebrew (`python@3.12`); record `python3 --version` and installation source |
+| Python | 3.14 or 3.12, from python.org or Homebrew (`python@3.14`, `python@3.12`); each minor version is a separate row; record `python3 --version` and installation source |
 | Architecture | Apple Silicon (arm64) and Intel (x86_64) are separate acceptance rows; a pass on one is not evidence for the other |
 | Dependencies | None beyond the core package; the `capture` and `test` extras are out of scope for M1 |
 
@@ -91,8 +91,8 @@ The caps exceed the finite 13- and 149-event sample lengths and the 3-event
 replay fixture by one so the terminal receipt can record `source_exhausted`
 rather than `event_limit_reached`. (Receipts below from before the demo sample
 grew record 114 events; they are kept as recorded.)
-The PR-only `macos-m1-sample` job runs as two separate rows, Apple Silicon
-(`macos-latest`) and Intel (`macos-15-intel`). Each row refuses a mismatched
+The PR-only `macos-m1-sample` job runs as four separate rows: Apple Silicon
+(`macos-latest`) and Intel (`macos-15-intel`), each with Python 3.14 and 3.12. Each row refuses a mismatched
 architecture or a Rosetta-translated process and records its exact candidate
 head/tree, hosted runner image, `sw_vers`, architecture, Python, and outcomes
 for the two built-in sample commands and the bounded JSONL replay above. It
