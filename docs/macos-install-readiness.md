@@ -79,6 +79,8 @@ promoted by a Mac presence observation.
 | --- | --- |
 | `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; finds Python 3.12 on `PATH` or fixed python.org/Homebrew locations, refuses Rosetta-translated Python, mounted/external volumes and cloud-sync folders; hosted `--check` on both architectures |
 | `Start-MEGALODON.sh`, `scripts/install-local.sh`, `scripts/update-megalodon.sh`, systemd launchers | Linux-specific: do not use on Mac |
+| Linux kernel host watches: `ancestry`, `commands`, `credentials`, `ebpf`, `egress`, `enforce`, `hardening`, `listeners`, `schedule` | Refuse on macOS with `megalodon: PLATFORM:LINUX_REQUIRED` (exit 2) before checking or saving anything; hosted check on both architectures |
+| Read-only dashboard store | Hosted M1 rows open the database the sample and JSONL runs wrote through the dashboard's read-only store and count every event; no listener or browser check |
 | `scripts/start-hud-data.sh`, companion setup, capture, host-monitoring and firewall tools | Linux integrations; no automatic native substitute |
 | Core package, storage, CLI synthetic samples, bounded JSONL replay | Hosted PR rows for Apple Silicon and Intel; owned-Mac receipts for each architecture still required |
 | Read-only dashboard and Mac readiness panel | Hosted evaluation tests; same-host sign-in required for the new explicit check, not native same-account peer proof |

@@ -4321,8 +4321,23 @@ def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
     raise SystemExit(_run_and_keep(args))
 
 
+# Host watches built on Linux kernel interfaces (/proc, netlink, eBPF, fanotify,
+# pidfd, xattrs, file capabilities, systemd). Elsewhere they would end in a
+# traceback or record an empty baseline that looks like a clean result, so they
+# refuse before running. The macOS and Windows core evaluations do not use them.
+LINUX_ONLY_COMMANDS = frozenset({
+    "ancestry", "commands", "credentials", "ebpf", "egress", "enforce",
+    "hardening", "listeners", "schedule",
+})
+
+
 def _dispatch(args: argparse.Namespace) -> int:
     """Run the chosen command; its exit code."""
+    if args.command in LINUX_ONLY_COMMANDS and not sys.platform.startswith("linux"):
+        print("megalodon: PLATFORM:LINUX_REQUIRED", file=sys.stderr)
+        print(f"megalodon: `{args.command}` reads Linux kernel interfaces and does not run on {sys.platform}; "
+              "nothing was checked or saved.", file=sys.stderr)
+        return 2
     if args.command == "stage0-status":
         print(json.dumps(execution_boundary.status(), sort_keys=True))
         code = 0

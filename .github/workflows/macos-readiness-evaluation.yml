@@ -11,6 +11,8 @@ on:
       - 'megalodon/dashboard_assets.py'
       - 'tests/test_macos_readiness.py'
       - 'tests/test_source_evaluation_setup.py'
+      - 'tests/test_linux_only_commands.py'
+      - 'megalodon/cli.py'
       - 'tools/source_evaluation_setup.py'
       - 'Start-MEGALODON-Evaluation.command'
 
@@ -66,7 +68,16 @@ jobs:
           python -m pip install -c constraints/ci.txt -e ".[test]"
           python -m pip check
           python -I -c 'from megalodon.dashboard_assets import INDEX_HTML; assert "Prepare your Mac" in INDEX_HTML'
-          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py
+          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py tests/test_linux_only_commands.py
+          # Linux kernel host watches must refuse natively before touching anything.
+          for family in ebpf listeners hardening; do
+            set +e
+            python -m megalodon "$family" baseline 2> "$RUNNER_TEMP/gate.err"
+            status=$?
+            set -e
+            test "$status" -eq 2
+            test "$(head -n 1 "$RUNNER_TEMP/gate.err")" = 'megalodon: PLATFORM:LINUX_REQUIRED'
+          done
           {
             echo 'Mac fixed-location metadata and synthetic loopback HTTP controls only.'
             echo 'No native installer, desktop browser, capture, companion, model, host permissions or release accepted.'
