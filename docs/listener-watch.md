@@ -78,12 +78,17 @@ program that owns the port is:
 * running from a temporary folder (`/tmp`, `/var/tmp`, `/dev/shm`), from
   memory, or from a file that was deleted after it started. An AppImage's
   program is named by the AppImage file, not the folder in `/tmp` its
-  runtime mounts it at: see [egress watch](egress-watch.md).
+  runtime mounts it at: see [egress watch](egress-watch.md);
+* an installed interpreter or shell running a script from a temporary folder,
+  such as `python3 /tmp/.x/bind.py`. The script is read from the command line,
+  a relative one from the process's working folder, as egress watch reads it,
+  and the finding names it.
 
 Otherwise a new listener is MEDIUM when other machines can reach it and LOW
 when it only listens on loopback. A script interpreter (Python, Node, Perl...)
-is noted in the finding's reasons, but it doesn't raise the severity on its
-own, because development servers are written in those languages too.
+running an installed script or a module is noted in the finding's reasons, but
+it doesn't raise the severity on its own, because development servers are
+written in those languages too.
 
 ## Containers and other network namespaces
 
@@ -122,8 +127,8 @@ traffic are never read or stored. Nothing is stopped, closed or changed.
 * **UDP services only.** An unconnected UDP socket on a port in the kernel's
   outgoing range (`ip_local_port_range`, usually 32768 to 60999) is treated
   as a client and skipped, unless a shell, a relay tool such as `nc` or
-  `socat`, or a program run from a temporary folder, from memory or from a
-  deleted file holds it: then it is reported like any other port. A UDP
+  `socat`, a program run from a temporary folder, from memory or from a
+  deleted file, or a script run from a temporary folder holds it: then it is reported like any other port. A UDP
   backdoor on such a port that runs as an ordinary installed program, or
   whose owner cannot be seen without root, is missed.
 * **Changes between checks.** `check` misses a listener that opens and
