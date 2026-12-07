@@ -566,3 +566,49 @@ def test_a_folder_name_that_is_not_utf8_keeps_the_relative_store(tmp_path, monke
     policy = tmp_path / "policy.toml"
     re_.write_default_policy(policy)
     assert re_.load_policy(policy).sources["audit_db"] == "data/megalodon.db"
+
+
+def ledger_disk_with_room(monkeypatch, path, room):
+    """The ledger's disk with `room` bytes left, as the kernel fills one: a write that does not fit writes what does
+    and raises nothing; only the next write fails with ENOSPC."""
+    import errno
+    real, left = os.write, [room]
+
+    def write(fd, data):
+        try:
+            target = os.readlink(f"/proc/self/fd/{fd}")
+        except OSError:
+            target = ""
+        if target != str(path) or left[0] is None:
+            return real(fd, data)
+        if left[0] <= 0:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        done = real(fd, bytes(data[:left[0]]))
+        left[0] -= done
+        return done
+    monkeypatch.setattr(os, "write", write)
+    return left
+
+
+def test_a_decision_cut_short_by_a_full_disk_never_hides_the_next_from_enforcement(tmp_path, monkeypatch):
+    from megalodon import enforcement
+    ledger = tmp_path / "ledger.jsonl"
+    re_._append_ledger(ledger, [dict(id="d1")])
+    room = ledger_disk_with_room(monkeypatch, ledger, 40)
+    with pytest.raises(OSError):
+        # The disk fills part way through d2: the pass fails, before its state is saved, and decides again.
+        re_._append_ledger(ledger, [dict(id="d2", note="x" * 100)])
+    assert ledger.read_bytes().endswith(b"\n"), "what was written of d2 is taken back"
+    room[0] = None
+    re_._append_ledger(ledger, [dict(id="d3")])
+    assert [d["id"] for d in enforcement._decisions(ledger, {})] == ["d1", "d3"]
+
+
+def test_a_decision_after_a_line_torn_by_a_crash_is_still_read(tmp_path):
+    from megalodon import enforcement
+    ledger = tmp_path / "ledger.jsonl"
+    re_._append_ledger(ledger, [dict(id="d1")])
+    with open(ledger, "ab") as stream:
+        stream.write(b'{"id":"d2","no')                      # the machine lost power mid-line
+    re_._append_ledger(ledger, [dict(id="d3")])
+    assert [d["id"] for d in enforcement._decisions(ledger, {})] == ["d1", "d3"]
