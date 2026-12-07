@@ -1989,6 +1989,11 @@ def _state_kept(state):
             and type(state.get('recent_actions', [])) is list
             and all(type(r) is dict and _moment(r.get('at')) for r in state.get('recent_actions', []))
             and type(state.get('program_hashes') or {}) is dict
+            and type(state.get('logins_cursor', '')) is str
+            and type(state.get('unwritten', [])) is list
+            and all(type(u) is dict and u.get('kind') in ('observations', 'ledger') and type(u.get('lines')) is list
+                    and all(type(line) is dict for line in u['lines']) for u in state.get('unwritten', [])))
+
 
 class _StateLock:
     """Held while one pass reads the state, decides, and writes the ledger and the state."""
