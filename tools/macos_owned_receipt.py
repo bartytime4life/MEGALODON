@@ -30,10 +30,18 @@ import sys
 import tempfile
 import time
 
-try:  # Run as a script, tools/ is on sys.path; imported in tests, it is a package.
-    from source_evaluation_setup import _environment as clean_environment
-except ImportError:
-    from tools.source_evaluation_setup import _environment as clean_environment
+
+def _load_clean_environment():
+    # `python -I` leaves this script's folder off sys.path; load guided setup's sanitizer by path.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "megalodon_source_evaluation_setup", Path(__file__).resolve().parent / "source_evaluation_setup.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module._environment
+
+
+clean_environment = _load_clean_environment()
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 SCHEMA = "megalodon.macos-owned-m1-receipt/v1"

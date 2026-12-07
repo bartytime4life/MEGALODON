@@ -153,3 +153,11 @@ def test_steps_ignore_pip_and_python_settings(monkeypatch, tmp_path):
     assert receipt._step(["python"], tmp_path, 1) is None
     assert "PIP_TARGET" not in seen and "PIP_PREFIX" not in seen and "PYTHONPATH" not in seen
     assert seen["PIP_CONFIG_FILE"] == receipt.os.devnull and seen["PYTHONNOUSERSITE"] == "1"
+
+
+def test_runs_as_an_isolated_script():
+    import subprocess
+    import sys
+    completed = subprocess.run([sys.executable, "-I", "-B", receipt.__file__, "--help"],
+                               capture_output=True, text=True, timeout=60, check=False)
+    assert completed.returncode == 0 and "--python" in completed.stdout
