@@ -2,6 +2,12 @@
 # Single reviewed checkout entry point for optional companion plans and actions.
 set -euo pipefail
 
+# Keep Linux-specific launch, maintenance and tool effects out of other OSes.
+if [[ "$(/usr/bin/uname -s)" != Linux ]]; then
+  echo 'MEGALODON: This entry point is Linux-only. On macOS use the reviewed Mac core evaluation guide: docs/source-evaluation-setup.md.' >&2
+  exit 2
+fi
+
 checkout_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd -- "$checkout_dir"
 

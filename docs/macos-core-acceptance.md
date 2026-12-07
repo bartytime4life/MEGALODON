@@ -18,6 +18,27 @@ main `README.md`, "Platform and environment choices", and
 that gap in the same order and with the same evidence bar as the existing
 Windows track, starting from the narrowest, lowest-risk surface.
 
+## Linux entry-point audit
+
+The root `Start-MEGALODON.sh` and the local desktop Python manager already
+refuse non-Linux installations. Every shell wrapper in `scripts/` now also
+refuses non-Linux before interpreter selection, source/network updates or
+service/tool work. This includes `configure-support-apps.sh`, `defense.sh`,
+`hud-autostart.sh`, `install-local.sh`, `manage-companion.sh`,
+`start-hud-data.sh`, `start-local.sh`, `start-support-apps.sh` and
+`update-megalodon.sh`. In particular, the multi-copy updater uses GNU
+utilities and Bash associative arrays; the macOS system Bash and BSD
+utilities are not a supported substitute. The separate
+`scripts/configure-suricata-offline.py` already requires an ordinary Linux
+user before reading or writing configuration. No launchd, privileged helper,
+Linux kernel interface or native firewall translation is added.
+
+Use [guided macOS core evaluation](source-evaluation-setup.md) instead of
+trying to run the Linux wrappers. The Mac dashboard does not offer a copied
+full-HUD relaunch command, and the direct `hud` CLI refuses on Darwin before
+configuration loading; use the separate read-only `dashboard` evaluation. This is an explicit supported-scope boundary,
+not a claim that every other Python tool is portable.
+
 ## Track overview
 
 | Stage | Scope | Status |

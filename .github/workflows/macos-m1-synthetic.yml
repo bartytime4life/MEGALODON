@@ -54,6 +54,17 @@ jobs:
             echo 'Not run: dashboard listener/browser, offline adapters, capture, firewall backend, and operator privacy review.'
             echo 'This hosted smoke result is one recorded runner environment, not M1 platform acceptance or a catalog promotion.'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Native Linux script refusal checks (help only)
+        run: |
+          set -euo pipefail
+          for entry in scripts/*.sh; do
+            bash -n "$entry"
+            code=0
+            /bin/bash "$entry" --help > "$RUNNER_TEMP/linux-script-check.txt" 2>&1 || code=$?
+            test "$code" = 2
+            grep -q 'Linux-only' "$RUNNER_TEMP/linux-script-check.txt"
+          done
+          echo 'All Linux operational shell wrappers refused the Mac help-only probe.' >> "$GITHUB_STEP_SUMMARY"
       - name: Install core package
         run: |
           set -euo pipefail
