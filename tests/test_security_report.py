@@ -937,6 +937,24 @@ def test_moving_earlier_watch_findings_opens_the_log_as_safely_as_the_report(hom
     assert out.returncode == 0 and out.stdout.strip() in ("ResultError", "OSError"), (out.stdout, out.stderr)
 
 
+def test_a_finding_after_one_a_full_disk_cut_short_is_still_reported(home, monkeypatch):
+    # A full disk writes what fits and raises nothing; the next finding must not be glued to that torn line and
+    # skipped with it when the log is read.
+    results.add_seen("listeners", _seen(1), now=AT)
+    path, real = results.seen_path("listeners"), os.write
+    monkeypatch.setattr(os, "write", lambda fd, data: real(fd, bytes(data[:len(data) // 2])))
+    with pytest.raises(OSError, match="disk is full"):
+        results.add_seen("listeners", _seen(2), now=AT)      # said, so the watch can warn it was not kept
+    monkeypatch.setattr(os, "write", real)
+    assert not path.read_bytes().endswith(b"\n"), "the second finding was cut short"
+    results.add_seen("listeners", _seen(3), now=AT)
+    log = results.seen("listeners")
+    assert [f["listener"] for f in log["findings"]] == ["tcp/0.0.0.0:1", "tcp/0.0.0.0:3"]
+    assert log["total"] == 2
+    results.add_seen("listeners", _seen(4), now=AT)
+    assert results.seen("listeners")["total"] == 3, "a whole log is appended to as before"
+
+
 def test_the_watch_log_is_read_only_a_little_past_its_bound(home, monkeypatch):
     results.add_seen("listeners", _seen(1), now=AT)
     line = (json.dumps(dict(at=AT, severity="LOW")) + "\n").encode()
