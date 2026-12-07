@@ -20,6 +20,13 @@ The supported application is a local Linux HUD. Use an ordinary user and owner-p
 
 Open **MEGALODON** from the application menu. To install and open in one step instead, run `./Start-MEGALODON.sh` from that checkout. Later launches reuse the installed workspace. [Linux prerequisites and first launch](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#linux-reference-desktop).
 
+**Older installed manager?** Check `"$HOME/.local/bin/megalodon-manage" --help`
+first. If `maintenance` is not listed, use the
+[one-time reviewed-source bootstrap](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#older-manager-one-time-reviewed-source-bootstrap)
+to update the installed desktop release without overwriting your existing checkout.
+A ready status or matching package version alone does not establish that the
+new maintenance commands are installed.
+
 **Update** from the installed application's right-click menu, or use the same terminal prompt. Enter a separately reviewed newer commit's full SHA, then confirm.
 
 ```bash
