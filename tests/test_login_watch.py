@@ -97,6 +97,42 @@ def test_a_command_that_reads_like_a_refusal_is_still_a_use_of_sudo():
         ("sudo", "eve", "root", "/usr/bin/id")]
 
 
+def test_sudo_without_a_terminal_is_judged_by_its_reason_not_its_command():
+    # With no terminal (cron, `ssh host sudo ...`) sudo writes no TTY=: a refusal's reason comes before PWD=. These
+    # lines are as sudo 1.9 writes them.
+    stamp = "2026-11-28T10:0{}:00+00:00 host sudo:      eve : "
+    lines = [stamp.format(0) + "PWD=/tmp ; USER=root ; COMMAND=/bin/sh -c 'id # 3 incorrect password attempts'",
+             stamp.format(1) + "PWD=/tmp/user NOT in sudoers ; USER=root ; COMMAND=/usr/bin/id",
+             stamp.format(2) + "PWD=/tmp/authentication failure ; USER=root ; COMMAND=/usr/bin/id",
+             stamp.format(3) + "user NOT in sudoers ; PWD=/ ; USER=root ; COMMAND=/bin/sh",
+             stamp.format(4) + "3 incorrect password attempts ; PWD=/ ; USER=root ; COMMAND=/bin/sh",
+             stamp.format(5) + "command not allowed ; PWD=/ ; USER=root ; COMMAND=/bin/sh"]
+    events = lw.events_from_lines(lines, reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["when"].minute, e["user"], e["target"], e["command"]) for e in events] == [
+        (0, "eve", "root", "/bin/sh -c 'id # 3 incorrect password attempts'"),
+        (1, "eve", "root", "/usr/bin/id"), (2, "eve", "root", "/usr/bin/id")]
+
+
+@pytest.mark.parametrize("line", [
+    # USER= and COMMAND= fields written in the command's arguments ...
+    "TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/sh -c id ; USER=www-data ; COMMAND=/bin/true",
+    "PWD=/home/alice ; USER=root ; COMMAND=/bin/echo 'x ; USER=www-data ; COMMAND=/bin/true'",
+    # ... or in the name of the folder it was run from
+    "TTY=pts/0 ; PWD=/tmp/a ; USER=www-data ; b ; USER=root ; COMMAND=/bin/sh",
+])
+def test_a_user_field_in_the_folder_or_command_does_not_hide_whom_sudo_ran_as(paths, tmp_path, line):
+    usual = "".join(f"2026-11-{day:02d}T09:20:00+00:00 host sudo:    alice : TTY=pts/0 ; PWD=/home/alice ; "
+                    "USER=www-data ; COMMAND=/usr/bin/systemctl reload nginx\n" for day in range(1, 10))
+    lw.learn(paths["manifest"], logs=[write(tmp_path / "usual.log", usual)], cursor=None)
+    new = write(tmp_path / "new.log", f"2026-11-28T10:00:00+00:00 host sudo:    alice : {line}\n")
+    findings = lw.check(paths["manifest"], logs=[new], cursor=None, every=True)["findings"]
+    assert [(f["rule_id"], f["user"]) for f in findings] == [("SUDO_NEW_TARGET", "alice")]
+    assert findings[0]["detail"] == "alice used sudo as root for the first time"
+    assert "root" in findings[0]["evidence"]["targets"]
+    # The command shown starts with the one sudo ran.
+    assert findings[0]["evidence"]["command"].startswith(("/bin/sh", "/bin/echo 'x"))
+
+
 def test_a_new_network_inside_the_lan_is_lower_severity(paths, tmp_path):
     lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
     lan = write(tmp_path / "lan.log", "2026-11-28T09:15:00+00:00 host sshd[30]: Accepted publickey for alice from "
