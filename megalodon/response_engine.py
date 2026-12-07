@@ -1972,7 +1972,10 @@ def _state_kept(state):
                     for i in state.get('incidents', []))
             and type(state.get('recent_actions', [])) is list
             and all(type(r) is dict and _moment(r.get('at')) for r in state.get('recent_actions', []))
-            and type(state.get('program_hashes') or {}) is dict)
+            and type(state.get('program_hashes') or {}) is dict
+            and type(state.get('unwritten', [])) is list
+            and all(type(u) is dict and u.get('kind') in ('observations', 'ledger') and type(u.get('lines')) is list
+                    and all(type(line) is dict for line in u['lines']) for u in state.get('unwritten', [])))
 
 
 class _StateLock:
@@ -1997,7 +2000,6 @@ def observations_path(ledger=DEFAULT_LEDGER):
 
 
 def _append_ledger(path, decisions):
-    """Append decisions whole; returns what `_take_back` needs to remove them again (None if nothing was added)."""
     path = Path(path).expanduser()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size > MAX_LEDGER_BYTES:
@@ -2007,9 +2009,9 @@ def _append_ledger(path, decisions):
         info = os.fstat(fd)
         if info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise ResponseError(f'response ledger {path} must be a mode-600 file owned by you')
-        data = b''.join(json.dumps(d, sort_keys=True, separators=(',', ':')).encode() + b'\n' for d in decisions)
+        data = _encoded(decisions)
         if not data:
-            return None
+            return
         if info.st_size and os.pread(fd, 1, info.st_size - 1) != b'\n':
             # A line torn by a crash stays a line of its own: a decision written onto it would never be read.
             data = b'\n' + data
@@ -2022,31 +2024,42 @@ def _append_ledger(path, decisions):
                 done += written
             os.fsync(fd)
         except OSError:
-            # A disk that fills part way writes what fits and raises nothing; only the next write fails. What was
-            # written is taken back: the pass fails before its state is saved, and the next pass decides again.
-            os.ftruncate(fd, info.st_size)
+            # A disk that fills part way writes what fits and raises nothing; only the next write fails. Only the line
+            # left torn is taken back: whole lines may already have been read, and the next pass writes the rest.
+            os.ftruncate(fd, info.st_size + data.rfind(b'\n', 0, done) + 1)
             raise
     finally:
         os.close(fd)
-    return path, info.st_dev, info.st_ino, info.st_size
 
 
-def _take_back(appended):
-    """Remove what one `_append_ledger` added, if the file it added to is still the one there."""
-    if appended is None:
-        return
-    path, device, inode, size = appended
+def _encoded(items):
+    return b''.join(json.dumps(d, sort_keys=True, separators=(',', ':')).encode() + b'\n' for d in items)
+
+
+def _ends_with(path, data):
+    """Whether the file at `path` ends with `data`."""
     try:
-        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
-    except OSError:
-        return
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return False
     try:
-        info = os.fstat(fd)
-        if (info.st_dev, info.st_ino) == (device, inode) and info.st_size >= size:
-            os.ftruncate(fd, size)
-            os.fsync(fd)
+        size = os.fstat(fd).st_size
+        return size >= len(data) and os.pread(fd, len(data), size - len(data)) == data
     finally:
         os.close(fd)
+
+
+def _finish_unwritten(state, ledger):
+    """Write the lines an earlier pass saved as about to be written but could not record as written.
+
+    Lines its file already ends with are not written again: lines carry their pass's time and only findings not
+    decided before, so a file that ends with some of them got those from that pass.
+    """
+    for item in state.pop('unwritten', []):
+        path = observations_path(ledger) if item['kind'] == 'observations' else Path(ledger).expanduser()
+        lines = item['lines']
+        written = next((count for count in range(len(lines), 0, -1) if _ends_with(path, _encoded(lines[:count]))), 0)
+        _append_ledger(path, lines[written:])
 
 
 def _summary(decisions, signals, gaps, policy, extra=None):
@@ -2083,6 +2096,7 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
     # state the last one wrote, so neither loses the other's incidents, seen findings or rate counts.
     with _StateLock(state_path):
         state = _read_state(state_path)
+        _finish_unwritten(state, ledger)
         # How far the network store and the logs were read, and when each slow check last ran.
         for cursor in ('cursor', 'managed_cursor', 'auth_cursor', 'web_cursor', 'source_checked', 'program_hashes'):
             if cursor in collected:
@@ -2091,22 +2105,18 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
         decisions = decide(policy, state, signals, now,
                            guards=Guards(policy, state, now, root=root, protected=protected), observations=observed,
                            incomplete_sources=incomplete_sources)
-        # A pass is kept whole or not at all. One that fails part way (a full disk) takes back what it wrote: its state
-        # is not saved, so the next pass decides the same signals again, and a decision left in the ledger would be
-        # carried out twice, under two decision times. The decisions are written last before the state, so that
-        # enforcement reads them only once what they stand on is written.
-        appended = []
-        try:
-            appended.append(_append_ledger(observations_path(ledger), observed))
-            appended.append(_append_ledger(ledger, decisions))
-            _atomic_write(Path(state_path).expanduser(), json.dumps(state, sort_keys=True).encode())
-        except BaseException:
-            for item in reversed(appended):
-                try:
-                    _take_back(item)
-                except OSError:
-                    pass
-            raise
+        # A pass that wrote its lines is never taken back: enforcement may already have read and carried out a decision,
+        # and it follows the ledger by its size. So the state, with what the pass decided, is saved first together
+        # with the lines it is about to write, and saved again once they are written. A pass stopped in between (a
+        # full disk) leaves its findings decided; the next pass writes whatever of its lines is still missing.
+        unwritten = [dict(kind=kind, lines=lines) for kind, lines in (('observations', observed), ('ledger', decisions))
+                     if lines]
+        state_file = Path(state_path).expanduser()
+        if unwritten:
+            _atomic_write(state_file, json.dumps(dict(state, unwritten=unwritten), sort_keys=True).encode())
+        _append_ledger(observations_path(ledger), observed)
+        _append_ledger(ledger, decisions)
+        _atomic_write(state_file, json.dumps(state, sort_keys=True).encode())
     return _summary(decisions, signals, gaps, policy, dict(deferred=collected.get('deferred', []),
                                                            allowed=collected.get('allowed', [])))
 

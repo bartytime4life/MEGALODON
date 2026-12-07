@@ -227,12 +227,14 @@ its findings were read from the segment it was made from.
    [target-specific support](#fresh-target-specific-support) described below.
 5. **Record.** Each decision is one ledger line with the finding, the
    incident, the playbook, each planned action and the policy's SHA-256.
-   `carried_out` is always `false`. A pass is kept whole or not at all. If a
-   full disk stops it part way, whether in its observation lines, its
-   decisions or its saved state, it takes back what it wrote and fails, so
-   the next pass decides again and no decision is left to be carried out
-   twice. A decision written after a line torn by a crash
-   starts on a line of its own, so enforcement still reads it.
+   `carried_out` is always `false`. A pass saves its state, with the lines
+   it is about to write, before it writes them, and saves it again once they
+   are written. If a full disk stops it part way, it fails with its findings
+   decided, and the next pass writes whichever of those lines are still
+   missing. A whole line is never taken back, since enforcement may already
+   have read it, and no finding is decided twice. A decision written after a
+   line torn by a crash starts on a line of its own, so enforcement still
+   reads it.
 
 The same finding is decided at most once a day.
 
