@@ -133,6 +133,24 @@ def test_a_user_field_in_the_folder_or_command_does_not_hide_whom_sudo_ran_as(pa
     assert findings[0]["evidence"]["command"].startswith(("/bin/sh", "/bin/echo 'x"))
 
 
+@pytest.mark.parametrize("folder,shown", [
+    # A COMMAND= field in the folder, before sudo's USER= field: the command is the one after USER=
+    ("/tmp/a ; COMMAND=decoy ; " + "d" * 300, "/usr/bin/id"),
+    # USER= and COMMAND= fields in the folder: each reading's command is kept from its start
+    ("/tmp/a ; USER=www-data ; COMMAND=decoy ; " + "d" * 300, "decoy ; "),
+], ids=["command field", "user and command fields"])
+def test_a_command_field_in_the_folder_does_not_hide_the_command_sudo_ran(paths, tmp_path, folder, shown):
+    usual = "".join(f"2026-11-{day:02d}T09:20:00+00:00 host sudo:    alice : TTY=pts/0 ; PWD=/home/alice ; "
+                    "USER=www-data ; COMMAND=/usr/bin/systemctl reload nginx\n" for day in range(1, 10))
+    lw.learn(paths["manifest"], logs=[write(tmp_path / "usual.log", usual)], cursor=None)
+    line = f"TTY=pts/0 ; PWD={folder} ; USER=root ; COMMAND=/usr/bin/id"
+    new = write(tmp_path / "new.log", f"2026-11-28T10:00:00+00:00 host sudo:    alice : {line}\n")
+    [found] = lw.check(paths["manifest"], logs=[new], cursor=None, every=True)["findings"]
+    assert (found["rule_id"], found["detail"]) == ("SUDO_NEW_TARGET", "alice used sudo as root for the first time")
+    assert found["evidence"]["command"].startswith(shown)
+    assert "/usr/bin/id" in [found["evidence"]["command"], *found["evidence"].get("commands", [])]
+
+
 def test_a_new_network_inside_the_lan_is_lower_severity(paths, tmp_path):
     lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
     lan = write(tmp_path / "lan.log", "2026-11-28T09:15:00+00:00 host sshd[30]: Accepted publickey for alice from "
