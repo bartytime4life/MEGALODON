@@ -44,6 +44,11 @@ installed programs. `--skip-program-verification` skips that check.
 After writing, every file is made read-only (400) and every folder unwritable
 (500), so the bundle is not changed by accident.
 
+A disk that fills during collection stops it with an error that names the file
+it could not write in full. That bundle is left incomplete and unsealed, and no
+digest is given for it. A cut-short file is never sealed, and its digest is
+never sent with `--alert`.
+
 ## What it never does
 
 It changes nothing on the machine. It starts no process, stops or signals

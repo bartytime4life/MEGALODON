@@ -332,7 +332,7 @@ def capture(pid, *, start=None, output=None, everything=False, command_line=Fals
                         break
                     if not chunk:
                         break
-                    os.write(fd, chunk)
+                    evidence._write_all(fd, chunk)
                     digest.update(chunk)
                     written += len(chunk)
                     offset += len(chunk)

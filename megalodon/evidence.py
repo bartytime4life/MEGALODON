@@ -257,7 +257,7 @@ def copy_programs(copies, folder, root='/'):
                     if written > allowance:
                         break
                     digest.update(chunk)
-                    os.write(out, chunk)
+                    _write_all(out, chunk)
             finally:
                 os.close(out)
         finally:
@@ -434,13 +434,23 @@ def reports(root='/', *, verify_programs=True):
 
 # ------------------------------------------------------------------ bundle
 
+def _write_all(fd, data):
+    """Write all of `data`: a disk that fills part way takes only some of it, and the rest must raise."""
+    view = memoryview(data)
+    while view:
+        view = view[os.write(fd, view):]
+
+
 def _write(folder, name, value):
     path = folder / name
     data = (json.dumps(value, indent=1, sort_keys=True, default=str) + '\n').encode()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
-        os.write(fd, data)
+        _write_all(fd, data)
         os.fsync(fd)
+    except OSError as exc:
+        raise EvidenceError(f'{path} could not be written ({exc.strerror or exc}); the bundle in {folder} is '
+                            'incomplete and has no digest to keep') from None
     finally:
         os.close(fd)
 

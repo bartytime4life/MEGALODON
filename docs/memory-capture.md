@@ -43,6 +43,8 @@ sudo megalodon memory capture PID --start START
     bundle is then made read-only, and the manifest's own SHA-256 is printed.
   - **`megalodon evidence verify BUNDLE`** checks it, as for any evidence
     bundle.
+  - **A full disk** stops the capture with an error. A region the disk cut
+    short is never sealed into a bundle.
   - **The command line** is saved only with `--with-command-line`, because it
     can hold passwords and tokens.
 
