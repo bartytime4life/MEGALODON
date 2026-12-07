@@ -211,6 +211,38 @@ def test_the_cli(log, tmp_path, capsys):
     assert len(second.read_text().strip()) == 64 and second.read_text().strip() not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("disk", ["key fits part", "key full", "state full"])
+def test_a_key_a_full_disk_cut_short_sets_nothing_up(log, tmp_path, monkeypatch, disk):
+    # The key file is the only key kept: a full disk writes what fits and raises nothing, or raises ENOSPC.
+    import errno
+    real, real_state, key_file = os.write, cl._write_state, tmp_path / "usb" / "key.txt"
+    key_file.parent.mkdir()
+
+    def write(fd, data):
+        if disk == "state full" or os.readlink(f"/proc/self/fd/{fd}") != str(key_file):
+            return real(fd, data)
+        if disk == "key full":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(fd, bytes(data[:20]))
+
+    def write_state(path, state):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(os, "write", write)
+    if disk == "state full":
+        monkeypatch.setattr(cl, "_write_state", write_state)
+    before = log["log"].read_bytes(), log["state"].read_bytes()
+    with pytest.raises(cl.CommandLogError, match=r"could not be (saved|written).*nothing was set up"):
+        cl.init(state=log["state"], log=log["log"], replace=True, key_file=key_file)
+    assert not key_file.exists(), "no key is left for a log that was not set up"
+    assert (log["log"].read_bytes(), log["state"].read_bytes()) == before, "the log and its key carry on"
+    assert list(tmp_path.glob("commands.jsonl.before-*")) == []
+    monkeypatch.setattr(os, "write", real)
+    monkeypatch.setattr(cl, "_write_state", real_state)
+    with cl.Recorder(state=log["state"], log=log["log"]) as recorder:
+        recorder.add("exec", pid=1, program="/bin/true", argv=["true"])
+    assert cl.verify(log["key"], log=log["log"])["findings"] == []
+
+
 def test_one_recorder_at_a_time(log):
     first = cl.Recorder(state=log["state"], log=log["log"])
     with pytest.raises(cl.CommandLogError, match="another command recorder is running"):
