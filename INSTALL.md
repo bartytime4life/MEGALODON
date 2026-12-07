@@ -85,6 +85,14 @@ translation is included.
 
 For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.12, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).
 
+> [!NOTE]
+> python.org's last macOS installer for Python 3.12 is 3.12.10; later 3.12
+> security releases are source-only, while Homebrew `python@3.12` tracks them.
+> On Apple Silicon use a native arm64 Python, not one running under Rosetta.
+> If Finder will not open the `.command` file from a downloaded ZIP, run
+> `bash ./Start-MEGALODON-Evaluation.command` in Terminal; do not bypass
+> Gatekeeper. [Mac details](docs/source-evaluation-setup.md#macos-details).
+
 For the manual route, use an ordinary account in a private local checkout after reading the
 [macOS acceptance contract](docs/macos-core-acceptance.md):
 

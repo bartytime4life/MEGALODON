@@ -11,8 +11,14 @@ and [removal](../UNINSTALL.md#macos-core-evaluation).
   evaluation artifact in a private local folder, not a mounted DMG, shared
   location or cloud-synced directory.
 - Use the documented native CPython 3.12 environment. Python.org and Homebrew
-  offer different distribution routes. Select the architecture deliberately:
-  a Python process running under Rosetta is not proof of an Intel Mac.
+  offer different distribution routes: python.org's last 3.12 macOS installer
+  is 3.12.10, while Homebrew `python@3.12` follows the later source-only
+  security releases. Select the architecture deliberately: a Python process
+  running under Rosetta is not proof of an Intel Mac, and guided setup refuses
+  one.
+- Keep the checkout out of `/Volumes`, iCloud Drive and `~/Library/CloudStorage`
+  sync folders; guided setup refuses those locations and notes `~/Desktop` and
+  `~/Documents`, which iCloud Desktop & Documents may sync.
 - Do not install Xcode, Homebrew, Rosetta or developer tools unless a separately
   chosen workflow requires them. The system Git command can exist as an Apple
   developer-tools shim; file presence does not prove Git is available.
@@ -71,12 +77,12 @@ promoted by a Mac presence observation.
 
 | Area | Current disposition |
 | --- | --- |
-| `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; native Python/profile and private path requirements |
+| `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; finds Python 3.12 on `PATH` or fixed python.org/Homebrew locations, refuses Rosetta-translated Python, mounted/external volumes and cloud-sync folders; hosted `--check` on both architectures |
 | `Start-MEGALODON.sh`, `scripts/install-local.sh`, `scripts/update-megalodon.sh`, systemd launchers | Linux-specific: do not use on Mac |
 | `scripts/start-hud-data.sh`, companion setup, capture, host-monitoring and firewall tools | Linux integrations; no automatic native substitute |
-| Core package, storage, CLI synthetic samples | Separate native Apple Silicon and Intel receipts required |
+| Core package, storage, CLI synthetic samples, bounded JSONL replay | Hosted PR rows for Apple Silicon and Intel; owned-Mac receipts for each architecture still required |
 | Read-only dashboard and Mac readiness panel | Hosted evaluation tests; same-host sign-in required for the new explicit check, not native same-account peer proof |
-| DMG, Finder/Dock icon, install/uninstall, upgrade and rollback | Candidate packaging is separate from native installed-PC acceptance |
+| DMG, Finder/Dock icon, install/uninstall, upgrade and rollback | Candidate setup assistant is ad-hoc sealed and verified after the DMG round trip; no Developer ID signature or notarization; separate from native installed-PC acceptance |
 | TCC, SIP, Gatekeeper, App Translocation, managed-device policy | Do not bypass. Test a signed candidate on clean native Macs before public distribution |
 | Native OS permissions, per-user locations, data migration, no automatic login items | Separate native desktop design and approval gates |
 

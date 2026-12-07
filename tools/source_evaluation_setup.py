@@ -4,6 +4,8 @@ This is not the Linux desktop installer or a native release. It only prepares
 a new checkout-local Python environment and checks CLI help.
 """
 import argparse
+import ctypes
+import errno
 import os
 from pathlib import Path
 import platform
@@ -24,12 +26,76 @@ def supported_profile(system: str, machine: str, version: tuple[int, int]) -> bo
 
 def elevated(system: str) -> bool:
     if system == "win32":
-        import ctypes
         # Inability to evaluate privilege must not allow setup.
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     if system == "darwin":
         return os.getuid() == 0 or os.geteuid() == 0
     return True
+
+
+def rosetta_translated(system: str) -> bool:
+    """True when this macOS process runs under Rosetta translation.
+
+    An x86_64 Python on Apple Silicon reports ``x86_64`` like an Intel Mac,
+    so the architecture alone cannot select the Intel profile. Apple documents
+    ``sysctl.proc_translated``; it is absent (ENOENT) on Intel Macs.
+    """
+    if system != "darwin":
+        return False
+    libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+    value = ctypes.c_int(0)
+    size = ctypes.c_size_t(ctypes.sizeof(value))
+    if libc.sysctlbyname(b"sysctl.proc_translated", ctypes.byref(value),
+                         ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
+        if ctypes.get_errno() == errno.ENOENT:
+            return False
+        # Inability to establish native execution must not allow setup.
+        raise ValueError("could not establish whether Python runs natively")
+    return value.value == 1
+
+
+# Locations where a macOS checkout is not private and local: mounted disk
+# images, external or network volumes, iCloud Drive and File Provider sync
+# folders (Dropbox, OneDrive, Google Drive, Box and similar).
+DARWIN_REFUSED_ROOTS = ("/Volumes",)
+DARWIN_REFUSED_HOME = (("Library", "Mobile Documents"), ("Library", "CloudStorage"))
+# These may be synced by iCloud "Desktop & Documents"; advise, do not refuse.
+DARWIN_ADVISORY_HOME = (("Desktop",), ("Documents",))
+
+
+def _within(path: Path, root: Path) -> bool:
+    # APFS is case-insensitive by default; compare folded components.
+    parts = [part.casefold() for part in path.parts]
+    prefix = [part.casefold() for part in root.parts]
+    return parts[:len(prefix)] == prefix
+
+
+def darwin_location(source: Path, home: Path) -> str | None:
+    """Refuse non-private Mac locations; return an advisory or None."""
+    for root in DARWIN_REFUSED_ROOTS:
+        if _within(source, Path(root)):
+            raise ValueError(
+                "source is on a mounted or external volume; copy it into a new "
+                "private folder in your home folder"
+            )
+    for parts in DARWIN_REFUSED_HOME:
+        if _within(source, home.joinpath(*parts)):
+            raise ValueError(
+                "source is in a cloud-synced folder; copy it into a new "
+                "private, non-synced folder in your home folder"
+            )
+    for parts in DARWIN_ADVISORY_HOME:
+        if _within(source, home.joinpath(*parts)):
+            return (
+                f"Note: {parts[0]} may be synced by iCloud Desktop & Documents. "
+                "If that is on, stop and use a non-synced folder instead."
+            )
+    return None
+
+
+def _darwin_home() -> Path:
+    import pwd  # POSIX only; HOME can be overridden, the account record cannot.
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
 
 
 def _ordinary_path(path: Path) -> os.stat_result:
@@ -52,6 +118,8 @@ def preflight(source: Path, system: str) -> None:
         info.st_uid != os.getuid() or info.st_mode & 0o022
     ):
         raise ValueError("source must be owned by you and not shared for writing")
+    if system == "darwin":
+        darwin_location(source, _darwin_home())
     if not stat.S_ISDIR(_ordinary_path(source / "megalodon").st_mode):
         raise ValueError("source package directory required")
     for path in (source / "pyproject.toml", source / "megalodon" / "__init__.py"):
@@ -114,10 +182,19 @@ def main(argv: list[str] | None = None) -> int:
     system = sys.platform
     try:
         if not supported_profile(system, platform.machine(), sys.version_info[:2]):
-            raise ValueError("use Windows x64 CPython 3.13 or macOS arm64/x64 CPython 3.12")
+            found = "{}.{} on {}/{}".format(*sys.version_info[:2], system, platform.machine())
+            raise ValueError(
+                f"found Python {found}; use Windows x64 CPython 3.13 or macOS arm64/x64 CPython 3.12"
+            )
+        if rosetta_translated(system):
+            raise ValueError(
+                "this Python runs under Rosetta translation; on Apple Silicon use a native arm64 Python 3.12"
+            )
         if elevated(system):
             raise ValueError("run as an ordinary, non-elevated user")
         preflight(source, system)
+        if system == "darwin" and (advice := darwin_location(source, _darwin_home())):
+            print(advice)
         print("Core evaluation prerequisites found; native desktop support is not established.")
         if args.check:
             return 0

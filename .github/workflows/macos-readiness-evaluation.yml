@@ -10,6 +10,7 @@ on:
       - 'megalodon/dashboard_settings.py'
       - 'megalodon/dashboard_assets.py'
       - 'tests/test_macos_readiness.py'
+      - 'tests/test_source_evaluation_setup.py'
       - 'tools/source_evaluation_setup.py'
       - 'Start-MEGALODON-Evaluation.command'
 
@@ -52,6 +53,10 @@ jobs:
           git rev-parse 'HEAD^{tree}'
           bash -n Start-MEGALODON-Evaluation.command
           python -I -B tools/source_evaluation_setup.py --check
+          # The real sysctl probe must report native execution on both rows.
+          python -I -B -c 'import sys; sys.path.insert(0, "tools"); import source_evaluation_setup as s; assert s.rosetta_translated("darwin") is False'
+          # The Finder launcher must reach the same check with the runner's Python 3.12.
+          bash ./Start-MEGALODON-Evaluation.command --check
           python -m compileall -q megalodon tools/source_evaluation_setup.py
       - name: Exercise Mac-specific code and local signed-in read-only request controls
         env:
@@ -61,7 +66,7 @@ jobs:
           python -m pip install -c constraints/ci.txt -e ".[test]"
           python -m pip check
           python -I -c 'from megalodon.dashboard_assets import INDEX_HTML; assert "Prepare your Mac" in INDEX_HTML'
-          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py
+          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py
           {
             echo 'Mac fixed-location metadata and synthetic loopback HTTP controls only.'
             echo 'No native installer, desktop browser, capture, companion, model, host permissions or release accepted.'

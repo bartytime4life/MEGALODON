@@ -57,6 +57,16 @@ then detach. No GUI session, Finder installation or third-party program is run
 by CI. This verifies packaging and custom native setup code, not installer
 trust, usability on a physical Mac, or a native HUD.
 
+After its final layout the bundle is sealed with an **ad-hoc** code
+signature (`codesign --sign -`). The Swift linker signs only the executable,
+which leaves `Info.plist` and the enclosed kit unsealed; macOS reports such a
+bundle as damaged. The ad-hoc seal binds every bundle byte, CI verifies it
+with `codesign --verify --strict` both before and after the DMG round trip,
+and the job summary records Gatekeeper's `spctl` assessment, which is expected
+to reject it. An ad-hoc seal has no publisher identity, is not a Developer ID
+signature or notarization, and grants no Gatekeeper trust, so the receipt
+still records `"signed": false` and artifact names keep `UNSIGNED`.
+
 The displayed app is an **unsigned evaluation assistant**, not a signed
 MEGALODON application release. A real native desktop bundle still requires
 release-specific runtime, native permissions, data migration, update/uninstall,
