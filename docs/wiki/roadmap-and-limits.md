@@ -4,7 +4,7 @@ The [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blo
 counts 36 named product outcomes and records the evidence needed for each.
 The December 2 weighted estimate below keeps its historical basis.
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## Implemented source, separate acceptance
 

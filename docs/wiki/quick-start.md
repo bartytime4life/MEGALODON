@@ -4,7 +4,7 @@ To inspect recorded packets from the current source HUD, use **Live network
 → Inspect packets**. See [the HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) for
 the returned-page filter and saved-capture path.
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > [See the interface first](visual-tour.md) · [Current scope and open gates](roadmap-and-limits.md). Commands below are run from the root of a reviewed checkout as your ordinary user.
 
@@ -12,15 +12,27 @@ The supported application is a local Linux HUD. Use an ordinary user and owner-p
 
 ## Install or open the Linux app
 
-From a reviewed checkout:
+**Install** from the root of a reviewed Linux checkout as your ordinary user.
 
 ```bash
-./Start-MEGALODON.sh
+./scripts/install-local.sh install
 ```
 
-The first run installs a private per-user application. Later runs open the existing workspace. The application-menu entry is **MEGALODON**. Normal installed launches start or reuse the user’s local HUD service; a machine without a user service manager uses a foreground fallback. Login autostart is a separate choice. Optional supporting tools are not installed by this entrypoint.
+Open **MEGALODON** from the application menu. To install and open in one step instead, run `./Start-MEGALODON.sh` from that checkout. Later launches reuse the installed workspace. [Linux prerequisites and first launch](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#linux-reference-desktop).
 
-Use `./Start-MEGALODON.sh --check` for installation checks. A reviewed newer checkout can be installed with `./Start-MEGALODON.sh --update`; consult [the local PC guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-pc-setup.md) before upgrading or changing an existing workspace. `./scripts/update-megalodon.sh` updates every copy on the PC at once: see [updating](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md).
+**Update** from the installed application's right-click menu, or use the same terminal prompt. Enter a separately reviewed newer commit's full SHA, then confirm.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance update
+```
+
+**Uninstall** from the same menu or start the prompt below. Close active work and verify backups first. The manager asks for confirmation. It preserves settings and saved evidence.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance uninstall
+```
+
+The HUD's **Setup → Overview → Software maintenance** opens these instructions. If an older manager lacks the actions or several copies are installed, use the [update guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) or [removal guide](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md). Windows and macOS users can start with [guided core evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md).
 
 ## Open a checkout
 

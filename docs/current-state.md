@@ -6,6 +6,17 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 6 status and evidence
+
+The [December 6 change log](documentation-refresh-2026-12-06.md) covers all 60 first-parent commits after the December 4 source cutoff through [`main@ea186ada`](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af). The first published the previous log. The other 59 changed the application, packaging, tests or guides.
+
+| In the application | Verified scope |
+| --- | --- |
+| Follow a saved packet to a matching finding and return to it. Inspect the directional conversation, receipt counters and evidence quality. | [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) used controlled records. Installed-PC capture quality depends on the recording and its receipt. |
+| Read account-specific evidence in reports and distinguish it from system schedule metadata. | The [report guide](security-report.md) defines the account boundary. Partial reads and unexamined sources remain visible. |
+| Start a Linux desktop update or uninstall from its application menu. | The [update guide](updating.md#linux-application-only) and [removal guide](../UNINSTALL.md#linux-desktop--standard-removal) identify the manager, confirmation and retention rules. Windows and macOS offer [core evaluation](source-evaluation-setup.md). |
+| Compare a saved model selection with an offline artifact receipt. | The [workbench](local-model-acceptance-workbench.md) prepares evidence. General Local AI remains [UNBOUND](qwen-runtime-unbound.md). |
+
 ## December 4 status and evidence
 
 The [December 4 refresh](documentation-refresh-2026-12-04.md) pins

@@ -1,11 +1,10 @@
 # MEGALODON Documentation Wiki
 
-[December 4 source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Cybersecurity coverage](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md).
+**Get started** · [Install on Linux](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#linux-reference-desktop) · [Update your copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Uninstall](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md) · [Evaluate on Windows or macOS](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md)
 
-For saved traffic, choose **Live network → Inspect packets**. Findings can
-open a qualified linked packet and its recorded conversation. [Visual tour](visual-tour.md).
+To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## A workspace you can inspect
 
@@ -31,8 +30,7 @@ separates this pass from the historical evidence below.
 MEGALODON brings bounded network metadata, private SQLite evidence, visual Linux
 investigation and separately scoped host workflows into one workspace. It is
 useful for investigating connections, understanding recorded findings, reviewing
-host changes and preparing evidence-led reports. Optional local AI explains
-bounded context; it cannot turn its own proposal into permission.
+host changes and preparing evidence-led reports. Model selection and the fixed Setup response test are available. General Local AI analysis is paused pending an accepted model binding.
 
 The current HUD opens on **Defense overview**, four cards for protecting this
 PC, monitoring the network, reviewing findings and Local AI. Under **Live
@@ -86,7 +84,7 @@ visible. [Architecture and exact thresholds](technical-deep-dive.md).
 | --- | --- | --- |
 | Network investigation | Guided HUD, connection context, atlas, own-account program/socket context, finding inspector and managed history | Sensor context is separate from admitted Findings; geography and observations are bounded |
 | Host review | Lynis/AIDE, hardening, persistence and passive gateway review | Differences and suggestions need operator interpretation |
-| Local AI | Installed-model selection, listener posture admission, bounded advice | Canonical Qwen acceptance remains UNBOUND; the HUD says general AI analysis is paused |
+| Local AI | Installed-model selection, offline artifact comparison and the fixed Setup response test | Canonical Qwen acceptance remains UNBOUND; the HUD says general AI analysis is paused |
 | Recovery evidence | Read-only readiness plus pinned backup/isolated-test receipts | No host restore, backup probing or malware causality |
 | Explicit defense | Separate protected Linux workflows and temporary containment | No automatic or permanent blocking; legacy CLI apply still refuses |
 | Reference Library | Manual IANA protocol, port and service lookup under Evidence | Context does not classify traffic or change stored records |

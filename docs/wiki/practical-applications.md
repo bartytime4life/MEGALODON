@@ -4,7 +4,7 @@ The December 4 source adds direct access to the [saved packet inspector](https:/
 and bounded [conversation context](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) when a
 finding has a qualified record.
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 MEGALODON is useful when a person needs to understand a local observation and
 retain the evidence behind a decision. These walkthroughs use implemented

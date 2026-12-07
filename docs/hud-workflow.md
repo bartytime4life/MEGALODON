@@ -3,8 +3,7 @@
 ![Saved packet review from Live network or Findings, with Wireshark desktop for saved capture bytes.](../assets/docs/packet-review-workflow.png)
 
 The [December 4 hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) exercised the packet inspector
-with controlled records. The [current state](current-state.md#december-4-status-and-evidence)
-records the separate installed-package observation.
+with controlled records. The [December 6 source run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) covers the later HUD. Read the [December 4 installed-package observation](current-state.md#december-4-status-and-evidence) for the copy inspected that day.
 
 The local **HUD** combines interface speeds, resources, storage coverage, the
 traffic globe, local topology and endpoint details. **Findings** and retained

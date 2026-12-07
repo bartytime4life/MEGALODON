@@ -1,11 +1,10 @@
 # Technical Deep Dive
 
-The [December 4 evidence refresh](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-04.md)
-pins the exact source. [Findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) explains the
+The packet inspector binds a saved selection to its recording and row. Returning from a related finding rechecks that identity before displaying the packet. [Findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) explains the
 segment, run, interface and endpoint constraints for a linked packet's bounded
 conversation.
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 **Historical November 11 source reading:** [`418fa54474f3f77d0758e94aab5735a516d8c43b`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b), November 11, 2026 (America/Chicago).
 These are implemented source boundaries. Regression tests and hosted results
