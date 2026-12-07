@@ -12,16 +12,19 @@ candidate manifest and closed file set, then build:
 | --- | --- |
 | Ubuntu 24.04 x64 | Portable compressed archive |
 | Windows Server 2025 x64 | Per-user Inno Setup EXE, uninstaller in Installed Apps |
-| macOS 15 Apple Silicon | Read-only DMG containing the core wheel and instructions |
-| macOS 15 Intel | Separate read-only DMG containing the same core wheel and instructions |
+| macOS 15 Apple Silicon | Read-only DMG with branded native setup assistant and enclosed core wheel |
+| macOS 15 Intel | Separate read-only DMG with Intel setup assistant and enclosed core wheel |
 
 The setup program installs only the kit's three files and an instruction
 shortcut. It never executes a wheel, launches Python, installs drivers, creates
 a service, requests Administrator rights, or starts the HUD. The commit-specific
 Windows kit location prevents a newer candidate from replacing an older
 candidate's wheel by default. Removing the kit does not uninstall a separate
-core environment. The macOS disk image is **not** a .app bundle and does not
-contain a native HUD; the Linux archive is not a .deb or AppImage. Each kit has
+core environment. The macOS disk image contains a native **setup assistant .app** with the
+MEGALODON icon and Applications shortcut, but does not contain or launch a
+native HUD. The assistant displays guidance and opens the enclosed files or
+Python publisher page only after an explicit click. The Linux archive is not
+a .deb or AppImage. Each kit has
 explicit offline core evaluation, update and uninstall instructions, with a
 new environment rather than a copied virtual environment.
 
@@ -33,6 +36,34 @@ installer is run by the packaging workflow. Native containers are retained for
 notarization, OS security exception, app self-update, or production publication
 is introduced. Do not present candidate links on the main installation page
 as stable downloads.
+
+## macOS candidate app
+
+The app uses native AppKit and bundles the exact three-file evaluation kit
+under Contents/Resources/CoreKit. Its Finder/Dock icon is derived directly
+from the existing Linux project SVG (source SHA-256
+`1bfa11fae29cb04c415c4c817d21c7e0bf639ff6fc385e6ddc6756ce102b8332`),
+rasterized to a transparent 1024×1024 PNG (SHA-256
+`19cbd718bfe10997728bb944f390c06402cba0cc5e1a8343554ff88e804a4802`),
+and converted with Apple `sips` and `iconutil`. No new artwork license,
+service, app privilege, or bundled Python is introduced.
+
+The hosted Mac builds compile one architecture-specific native executable,
+lint the bundle plist, check executable architecture and run its non-GUI
+self-test against the enclosed wheel and local manifest. The read-only DMG
+is mounted on the disposable runner to compare the executable, icon and plist
+bytes, verify the enclosed kit with the existing source-bound verifier, and
+then detach. No GUI session, Finder installation or third-party program is run
+by CI. This verifies packaging and custom native setup code, not installer
+trust, usability on a physical Mac, or a native HUD.
+
+The displayed app is an **unsigned evaluation assistant**, not a signed
+MEGALODON application release. A real native desktop bundle still requires
+release-specific runtime, native permissions, data migration, update/uninstall,
+clean Mac testing, Developer ID and notarization. Do not override Gatekeeper
+to run this candidate. The app does not request Full Disk Access or create
+login items. Deleting the setup assistant is separate from removing any
+manually prepared Python environment or saved data.
 
 ## Qualification checklist before a real public installer
 

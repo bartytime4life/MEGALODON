@@ -543,6 +543,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     event_limit: int = 50
     setup_evidence: bytes | None = None
     local_checks: LocalChecks | None = None
+    macos_checks = None
     heartbeat: Heartbeat | None = None
     installer: Installer | None = None
     tool_management_enabled: bool = False
@@ -826,6 +827,29 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if route.path == "/api/setup":
             self._send(200, "application/json; charset=utf-8", self.setup_evidence or setup_snapshot())
+            return
+        if route.path == "/api/macos-readiness":
+            if route.query:
+                self._send_json({"error": "unsupported query parameter"}, status=400)
+                return
+            if (sys.platform != "darwin" or not self._sign_in_enabled()
+                    or self.server.server_address[0] not in {"127.0.0.1", "::1"}
+                    or self.headers.get_all("X-Megalodon-Check", []) != ["1"]):
+                self._send_json({"error": "explicit signed-in macOS evaluation check required"}, status=403)
+                return
+            from .macos_readiness import MacCheckBusy
+            if self.macos_checks is None:
+                self._send_json({"error": "Mac check unavailable"}, status=403)
+                return
+            try:
+                payload = self.macos_checks.snapshot()
+            except MacCheckBusy:
+                self._send_json({"error": "Mac check in progress"}, status=429)
+                return
+            except (OSError, ValueError, TypeError, OverflowError):
+                self._send_json({"error": "Mac check unavailable"}, status=503)
+                return
+            self._send(200, "application/json; charset=utf-8", payload)
             return
         if route.path == "/api/local-checks":
             # An explicit same-origin fetch can set this header; cross-origin
@@ -2224,6 +2248,8 @@ def serve(
     http_read_password = secrets.token_urlsafe(9) if sign_in_enabled and http_password_verifier is None else None
     http_session_token = secrets.token_urlsafe(32) if sign_in_enabled else None
     setup_evidence = setup_snapshot(inspect_tools=inspect_tools, source_available=source_available)
+    from .macos_readiness import MacOSChecks
+    macos_checks = MacOSChecks() if sys.platform == "darwin" else None
     suricata_evidence = suricata_snapshot(suricata_db)
     # Capture inert command text once. HTTP input cannot choose an interpreter
     # or checkout, execute commands, or trigger filesystem discovery.
@@ -2253,6 +2279,7 @@ def serve(
             "event_limit": event_limit,
             "setup_evidence": setup_evidence,
             "local_checks": LocalChecks(store, source_available=source_available) if inspect_tools else None,
+            "macos_checks": macos_checks,
             "heartbeat": heartbeat,
             "installer": installer,
             "support_app_launcher": support_app_launcher,

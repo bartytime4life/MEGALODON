@@ -15,6 +15,8 @@ a stale hard-coded installer URL. Upstream availability on an OS does not mean
 the corresponding MEGALODON adapter supports it. Use the
 [platform baseline](platform-baseline.md) for installation and acceptance details.
 
+For macOS, use the separate [Mac preparation and readiness guide](macos-install-readiness.md). The Linux installation and companion controls below are not Mac support.
+
 ## Essentials
 
 | Software | Why you need it | Official source |
