@@ -1,0 +1,106 @@
+"""Safe Mac launcher contract; no real setup or dashboard is executed here."""
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from tools import macos_evaluation_open as opener
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_setup_help_is_inert_and_discloses_check():
+    result = subprocess.run(["bash", str(ROOT / "Start-MEGALODON-Evaluation.command"), "--help"],
+                            capture_output=True, text=True, check=True, timeout=5)
+    assert "CPython 3.12" in result.stdout and "--check" in result.stdout
+
+
+def test_source_open_uses_fixed_synthetic_and_read_only_routes():
+    sample, view = opener.commands("/private/reviewed path/.venv/bin/python")
+    assert sample[1:] == ["-I", "-m", "megalodon", "run", "--source", "sample", "--max-events", "14"]
+    assert view[1:] == ["-I", "-m", "megalodon", "dashboard", "--host", "127.0.0.1", "--port",
+                       "8797", "--require-sign-in", "--no-auto-companions"]
+
+
+@pytest.mark.parametrize("value", [None, {}, {"source": "sample", "status": "completed",
+                             "termination_reason": "source_exhausted", "processed": True}])
+def test_bad_receipt_refused(value):
+    assert not opener._valid_sample(value)
+
+
+def test_only_exact_sample_receipt_accepted():
+    assert opener._valid_sample({"source": "sample", "status": "completed",
+                                 "termination_reason": "source_exhausted", "processed": 13})
+
+
+def test_cancel_before_writes_or_commands(tmp_path, monkeypatch):
+    monkeypatch.setattr(opener, "_require_environment", Mock())
+    monkeypatch.setattr(opener.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(opener.sys, "stdout", SimpleNamespace(isatty=lambda: True, write=lambda _: None, flush=lambda: None))
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    monkeypatch.setattr(opener.subprocess, "run", Mock(side_effect=AssertionError("unexpected child")))
+    assert opener.run(tmp_path) == 0
+    assert not list(tmp_path.iterdir())
+    opener.subprocess.run.assert_not_called()
+
+
+def test_failed_sample_never_starts_dashboard_and_removes_only_disposable_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(opener, "_require_environment", Mock())
+    monkeypatch.setattr(opener.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(opener.sys, "stdout", SimpleNamespace(isatty=lambda: True, write=lambda _: None, flush=lambda: None))
+    monkeypatch.setattr("builtins.input", lambda _: opener.CONFIRM)
+    sentinel = tmp_path / "retained"
+    sentinel.write_bytes(b"existing")
+    called = Mock(return_value=SimpleNamespace(stdout=b"{}", returncode=0))
+    monkeypatch.setattr(opener.subprocess, "run", called)
+    with pytest.raises(ValueError):
+        opener.run(tmp_path)
+    assert called.call_count == 1
+    assert list(tmp_path.iterdir()) == [sentinel] and sentinel.read_bytes() == b"existing"
+
+
+def test_darwin_reader_uses_existing_verified_connect_and_keeps_read_only_parameters(tmp_path, monkeypatch):
+    import sqlite3
+    from megalodon import storage
+
+    reader = storage.DashboardStore.__new__(storage.DashboardStore)
+    reader.path = tmp_path / "audit.db"
+    reader._sqlite_path = Path("/dev/fd/42")
+    reader._database_descriptor = 42
+    reader._directory_descriptor = 43
+    reader._assert_path_identity = Mock()
+    reader._assert_directory_generation = Mock()
+    connection = sqlite3.connect(":memory:")
+    try:
+        connect = Mock(return_value=connection)
+        verify = Mock()
+        monkeypatch.setattr(storage.sys, "platform", "darwin")
+        monkeypatch.setattr(storage, "_connect_verified_sqlite", connect)
+        monkeypatch.setattr(storage, "_validate_connection_path", verify)
+        monkeypatch.setattr(storage, "_directory_generation", lambda fd: ("generation", fd))
+        for query in ("mode=ro&immutable=1&cache=private", "mode=ro&cache=private"):
+            assert reader._connect(query) is connection
+            assert connect.call_args.args == (
+                reader.path.as_uri() + "?" + query, reader.path, 42, 43, "DASHBOARD_STORE"
+            )
+            assert connect.call_args.kwargs["check_same_thread"] is False
+            verify.assert_called_with(connection, reader.path, "DASHBOARD_STORE", anchor=None)
+            reader._assert_directory_generation.assert_called_with(("generation", 43))
+        assert reader._assert_path_identity.call_count == 4
+    finally:
+        connection.close()
+
+
+def test_mac_numeric_loopback_bind_never_uses_reverse_dns(monkeypatch):
+    import socket
+    from megalodon import dashboard
+
+    monkeypatch.setattr(dashboard.sys, "platform", "darwin")
+    resolve = Mock(side_effect=AssertionError("numeric Mac loopback needs no reverse lookup"))
+    monkeypatch.setattr(socket, "getfqdn", resolve)
+    with dashboard.ThreadingHTTPServer(("127.0.0.1", 0), dashboard.DashboardHandler) as server:
+        assert server.server_name == "127.0.0.1"
+        assert server.server_port == server.server_address[1]
+    resolve.assert_not_called()

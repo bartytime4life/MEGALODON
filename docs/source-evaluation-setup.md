@@ -21,8 +21,15 @@ py -3.13 -I -B tools/source_evaluation_setup.py --check
 ```
 
 ```bash
-python3.12 -I -B tools/source_evaluation_setup.py --check
+./Start-MEGALODON-Evaluation.command --check
 ```
+
+On macOS the Finder launcher looks for the Python.org 3.12 framework and
+standard Apple Silicon/Intel Homebrew locations before consulting the
+Terminal PATH. An explicitly selected `MEGALODON_PYTHON` must be an absolute
+reviewed compatible interpreter; an invalid override stops instead of falling
+back. Nothing installs Homebrew, Rosetta, developer tools or Python on your
+behalf.
 
 Choose the command for your own operating system. It checks interpreter and
 architecture, ordinary-user mode, source markers and an absent target
@@ -36,6 +43,21 @@ from PyPI; user and environment pip destination overrides are cleared.
 It does not start the HUD or install drivers, capture tools, models,
 services or optional extras. Stop on a failure. A preexisting environment
 is refused; a failed partial environment is not deleted automatically.
+
+### Open the Mac core evaluation after setup
+
+After the private environment is installed, double-click
+`Open-MEGALODON-Evaluation.command` in the same reviewed checkout. Its
+confirmation creates only a fresh synthetic sample in its own temporary
+directory, validates the 13-event completion receipt, and starts the
+read-only local dashboard with sign-in and no automatic companions. Open the
+printed loopback address in your browser; the password stays in your terminal.
+Stop with Ctrl+C. The disposable synthetic directory is removed when the
+session ends; existing data and settings are untouched. If port 8797 is in use,
+this launcher stops rather than changing an existing session.
+
+This is not the Linux `hud` command or a native desktop installation. Native
+browser/installed-PC acceptance remains separate.
 
 For an upgrade, use a new reviewed checkout and a new environment; retain the
 previous environment and records until the replacement is qualified.
