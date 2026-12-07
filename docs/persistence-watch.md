@@ -115,7 +115,7 @@ own arguments. A file a command writes to or reads from
 
 | Sign | Severity | What it means |
 | --- | --- | --- |
-| `runs_from_temporary` | HIGH | A program is run from `/tmp`, `/var/tmp` or `/dev/shm`, or the entry is a link into one |
+| `runs_from_temporary` | HIGH | A program is run from `/tmp`, `/var/tmp` or `/dev/shm`, or the entry is a link into one; a path through `..` (`/usr/../tmp/x`) or a relative link (`../../../tmp/x`) counts where it leads |
 | `runs_from_hidden_folder` | HIGH | A program is run from a hidden folder in a system location, such as `/var/lib/.cache/agent` |
 | `download_into_shell` | HIGH | A download (`curl`, `wget`...) is piped into a shell or interpreter, or substituted where its output is run: as the command (also behind `nohup`, `env`, `sudo` or `VAR=value`), by `eval`, by `sh -c` or `sh -ec`, or through `source <(...)` or `sh <(...)`. A download stored in a variable or passed as an argument is not |
 | `decoded_into_shell` | HIGH | `base64 -d` (or base32) output is piped into a shell |
