@@ -66,7 +66,10 @@ The report reads saved results and local setup status. It runs no watch checks o
   check replaces that result: once, under a lock (`flock`, so on Linux), and
   listed in the order they were seen. That lock coordinates cooperating local processes. The log is only ever opened as a
   private regular file you own, never through a link or as a pipe; one that is not
-  is that check's error. The other watches pass what
+  is that check's error. A finding a full disk or a crash cut short is left
+  unreadable and skipped, and the next one starts a line of its own, so it is
+  still listed; the cut-short one is not, and the watch says on stderr that
+  it was not kept. The other watches pass what
   they find to the response engine, and it reaches the incidents.
 * **Incidents** of the last week (`--hours` to change), from the response
   engine's ledger and the enforcement journal, as `megalodon timeline` tells

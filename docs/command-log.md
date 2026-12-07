@@ -23,7 +23,11 @@ sudo megalodon commands show --since 2026-11-19T12:00 --uid 1000
 ```
 
 * **`init`** starts a log and writes its first key once, to `--key-file`, or
-  prints it. **Move the key off this machine and keep no copy here.** Whoever
+  prints it. If the key file cannot be written whole (on a full USB stick,
+  for instance) or the new state cannot be saved, the key file is removed
+  again and nothing is set up: with `--replace`, the old log and its key
+  carry on. **Move the key off this machine and keep no
+  copy here.** Whoever
   holds the key can check every line; on the machine, it would let an intruder
   sign lines of their own.
 * **`record`** writes one line for every program started, until it is

@@ -171,18 +171,34 @@ def init(*, state=DEFAULT_STATE, log=DEFAULT_LOG, replace=False, key_file=None):
                              os.O_CLOEXEC, 0o600)
         except FileExistsError:
             raise CommandLogError(f'{key_file} exists; the key is never written over another file') from None
-    log_path = Path(log).expanduser()
-    if replace and log_path.exists():
-        # The old log stays, under a name of its own; its key verifies it still.
-        log_path.rename(log_path.with_name(f'{log_path.name}.before-{int(time.time())}'))
     if key_fd is not None:
+        # Saved whole before anything is set up: a full disk writes what fits and raises nothing.
+        data = (seed.hex() + '\n').encode()
         try:
-            os.write(key_fd, (seed.hex() + '\n').encode())
+            if os.write(key_fd, data) != len(data):
+                raise OSError(errno.ENOSPC, 'No space left on device')
             os.fsync(key_fd)
+        except OSError as exc:
+            Path(key_file).expanduser().unlink(missing_ok=True)
+            raise CommandLogError(f'the key could not be saved to {key_file} ({exc.strerror or exc}); '
+                                  'nothing was set up') from None
         finally:
             os.close(key_fd)
-    _write_state(path, dict(schema=STATE_SCHEMA, key_id=_key_id(seed), next=1, key=seed.hex(), last_mac='0' * 64,
-                            created_at=_iso(), log=str(log_path)))
+    log_path, kept = Path(log).expanduser(), None
+    if replace and log_path.exists():
+        # The old log stays, under a name of its own; its key verifies it still.
+        kept = log_path.with_name(f'{log_path.name}.before-{int(time.time())}')
+        log_path.rename(kept)
+    try:
+        _write_state(path, dict(schema=STATE_SCHEMA, key_id=_key_id(seed), next=1, key=seed.hex(),
+                                last_mac='0' * 64, created_at=_iso(), log=str(log_path)))
+    except OSError as exc:
+        # The old state is left as it was: so is its log, or it would sign a new file whose first lines read missing.
+        if kept is not None and not log_path.exists():
+            kept.rename(log_path)
+        if key_file:
+            Path(key_file).expanduser().unlink(missing_ok=True)
+        raise CommandLogError(f'{path} could not be written ({exc.strerror or exc}); nothing was set up') from None
     return dict(key=f'written to {Path(key_file).expanduser()}' if key_file else seed.hex(), key_id=_key_id(seed),
                 state=str(path), log=str(log_path),
                 note='Store this key off this machine and do not keep a copy here: anyone holding it can rewrite '
