@@ -1997,6 +1997,7 @@ def observations_path(ledger=DEFAULT_LEDGER):
 
 
 def _append_ledger(path, decisions):
+    """Append decisions whole; returns what `_take_back` needs to remove them again (None if nothing was added)."""
     path = Path(path).expanduser()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size > MAX_LEDGER_BYTES:
@@ -2008,7 +2009,7 @@ def _append_ledger(path, decisions):
             raise ResponseError(f'response ledger {path} must be a mode-600 file owned by you')
         data = b''.join(json.dumps(d, sort_keys=True, separators=(',', ':')).encode() + b'\n' for d in decisions)
         if not data:
-            return
+            return None
         if info.st_size and os.pread(fd, 1, info.st_size - 1) != b'\n':
             # A line torn by a crash stays a line of its own: a decision written onto it would never be read.
             data = b'\n' + data
@@ -2025,6 +2026,25 @@ def _append_ledger(path, decisions):
             # written is taken back: the pass fails before its state is saved, and the next pass decides again.
             os.ftruncate(fd, info.st_size)
             raise
+    finally:
+        os.close(fd)
+    return path, info.st_dev, info.st_ino, info.st_size
+
+
+def _take_back(appended):
+    """Remove what one `_append_ledger` added, if the file it added to is still the one there."""
+    if appended is None:
+        return
+    path, device, inode, size = appended
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return
+    try:
+        info = os.fstat(fd)
+        if (info.st_dev, info.st_ino) == (device, inode) and info.st_size >= size:
+            os.ftruncate(fd, size)
+            os.fsync(fd)
     finally:
         os.close(fd)
 
@@ -2071,9 +2091,22 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
         decisions = decide(policy, state, signals, now,
                            guards=Guards(policy, state, now, root=root, protected=protected), observations=observed,
                            incomplete_sources=incomplete_sources)
-        _append_ledger(ledger, decisions)
-        _append_ledger(observations_path(ledger), observed)
-        _atomic_write(Path(state_path).expanduser(), json.dumps(state, sort_keys=True).encode())
+        # A pass is kept whole or not at all. One that fails part way (a full disk) takes back what it wrote: its state
+        # is not saved, so the next pass decides the same signals again, and a decision left in the ledger would be
+        # carried out twice, under two decision times. The decisions are written last before the state, so that
+        # enforcement reads them only once what they stand on is written.
+        appended = []
+        try:
+            appended.append(_append_ledger(observations_path(ledger), observed))
+            appended.append(_append_ledger(ledger, decisions))
+            _atomic_write(Path(state_path).expanduser(), json.dumps(state, sort_keys=True).encode())
+        except BaseException:
+            for item in reversed(appended):
+                try:
+                    _take_back(item)
+                except OSError:
+                    pass
+            raise
     return _summary(decisions, signals, gaps, policy, dict(deferred=collected.get('deferred', []),
                                                            allowed=collected.get('allowed', [])))
 

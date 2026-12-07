@@ -612,3 +612,31 @@ def test_a_decision_after_a_line_torn_by_a_crash_is_still_read(tmp_path):
         stream.write(b'{"id":"d2","no')                      # the machine lost power mid-line
     re_._append_ledger(ledger, [dict(id="d3")])
     assert [d["id"] for d in enforcement._decisions(ledger, {})] == ["d1", "d3"]
+
+
+@pytest.mark.parametrize("fails", ["observations", "state"])
+def test_a_pass_a_full_disk_stops_after_its_decisions_never_leaves_them_to_be_decided_twice(paths, monkeypatch,
+                                                                                              fails):
+    import errno
+    real_write, real_replace = os.write, os.replace
+    observations = re_.observations_path(paths["ledger"])
+
+    def write(fd, data):
+        if fails == "observations" and os.readlink(f"/proc/self/fd/{fd}") == str(observations):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_write(fd, data)
+
+    def replace(source, target):
+        if fails == "state" and str(target) == str(paths["state_path"]):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_replace(source, target)
+    monkeypatch.setattr(os, "write", write)
+    monkeypatch.setattr(os, "replace", replace)
+    with pytest.raises(OSError, match="No space"):
+        re_.run(signals=process_signal(), now=NOW, **paths)
+    assert not Path(paths["ledger"]).exists() or ledger(paths) == [], "nothing of the failed pass is left to act on"
+    monkeypatch.setattr(os, "write", real_write)
+    monkeypatch.setattr(os, "replace", real_replace)
+    re_.run(signals=process_signal(), now=NOW + timedelta(minutes=1), **paths)
+    assert len(ledger(paths)) == 1, "the next pass decides once, and enforcement has one decision to carry out"
+    assert len([line for line in observations.read_text().splitlines() if '"finding"' in line]) == 1
