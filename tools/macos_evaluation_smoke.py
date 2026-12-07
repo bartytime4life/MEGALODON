@@ -32,7 +32,14 @@ def read_until(master: int, selector: selectors.BaseSelector, buffer: bytearray,
         if match:
             return match
         remaining = deadline - time.monotonic()
-        require(remaining > 0, "MACOS_LAUNCHER:TERMINAL_TIMEOUT")
+        if remaining <= 0:
+            # Record only fixed output milestones, never the transcript/secret.
+            markers = (("sample", b"Preparing synthetic sample"),
+                       ("ready", b"Synthetic sample ready."),
+                       ("password_label", b"MEGALODON local dashboard sign-in password:"),
+                       ("listening", b"MEGALODON dashboard listening"))
+            observed = ",".join(name for name, marker in markers if marker in buffer) or "none"
+            raise RuntimeError("MACOS_LAUNCHER:TERMINAL_TIMEOUT:" + observed)
         for key, _ in selector.select(remaining):
             part = os.read(key.fd, 4096)
             if not part:
@@ -86,7 +93,7 @@ def main() -> None:
             read_until(master, selector, transcript, rb"Type OPEN SYNTHETIC EVALUATION to continue:")
             os.write(master, b"OPEN SYNTHETIC EVALUATION\n")
             match = read_until(master, selector, transcript,
-                               rb"MEGALODON local dashboard sign-in password: ([A-Za-z0-9_-]{8,32})\r?\n")
+                               rb"MEGALODON local dashboard sign-in password: ([A-Za-z0-9_-]{8,32})[\r\n]+")
             credential = "Basic " + base64.b64encode(b"megalodon:" + match.group(1)).decode("ascii")
             # Never print or retain the terminal credential/transcript.
             transcript.clear()
