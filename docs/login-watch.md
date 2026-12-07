@@ -64,8 +64,15 @@ need a text log.
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
 
 Failed `sudo` attempts are not uses of `sudo`; the auth review reports
-those. A refusal is told by the reason sudo writes before `TTY=`, not by
-words in the folder or the command, which the user chose.
+those. A refusal is told by the reason sudo writes before its first field
+(`TTY=`, or `PWD=` when there is no terminal, as from cron or
+`ssh host sudo ...`), not by words in the folder or the command, which the
+user chose.
+
+The folder and the command can also hold text that reads as sudo's own
+`USER=` field. A line that can be read as more than one user is weighed as
+each of them: `SUDO_NEW_TARGET` names any that is new, and the finding lists
+them all.
 
 ## Response
 

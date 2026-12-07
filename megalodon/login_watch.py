@@ -42,7 +42,12 @@ NO_LOGIN_SHELLS = ('/usr/sbin/nologin', '/sbin/nologin', '/bin/false', '/usr/bin
 _ACCEPTED = re.compile(
     r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+'
     r'(?: ssh2)?(?:: (?P<keytype>[\w-]+) (?P<fingerprint>SHA256:[A-Za-z0-9+/=]+))?')
-_SUDO = re.compile(r'^\s*(?P<user>[^\s:]+) : (?P<rest>.*\bUSER=(?P<target>[^\s;]+) ; .*\bCOMMAND=(?P<command>.*))$')
+_SUDO = re.compile(r'^\s*(?P<user>[^\s:]+) : (?P<rest>.*)$')
+# sudo writes its fields in order: a refusal's reason, then TTY= (only with a terminal), CHROOT=, PWD=, USER=, ...,
+# COMMAND=. Each starts the line or follows "; ".
+_FIELD = re.compile(r'(?:^|(?<=; ))(?:TTY|CHROOT|PWD|USER)=')
+_RUNAS = re.compile(r'(?:^|(?<=; ))USER=(?P<target>[^\s;]+) ; ')
+_COMMAND = re.compile(r'(?:^|(?<=; ))COMMAND=')
 _SU = re.compile(r'pam_unix\(su(?:-l)?:session\): session opened for user (?P<target>[^\s(]+)(?:\(uid=\d+\))? '
                  r'by (?P<user>[^\s(]*)')
 _FAILED_SUDO = ('incorrect password', 'NOT in sudoers', 'command not allowed', 'authentication failure')
@@ -134,16 +139,39 @@ def events_from_lines(lines, *, reference=None):
                                 key=found['fingerprint'], via='ssh'))
         elif program == 'sudo':
             found = _SUDO.match(message)
-            # sudo writes why it refused before TTY=; what follows, the folder and the command, the user chose.
-            if found and not any(word in found['rest'].split('TTY=', 1)[0] for word in _FAILED_SUDO):
-                out.append(dict(kind='sudo', when=when, user=_clean_user(found['user']),
-                                target=_clean_user(found['target']), command=found['command'][:256]))
+            use = _sudo_use(found['rest']) if found else None
+            if use:
+                targets, command = use
+                out.append(dict(kind='sudo', when=when, user=_clean_user(found['user']), target=targets[0],
+                                targets=targets, command=command[:256]))
         elif program in ('su', 'su-l'):
             found = _SU.search(message)
             if found and found['user']:
                 out.append(dict(kind='su', when=when, user=_clean_user(found['user']),
                                 target=_clean_user(found['target'])))
     return out
+
+
+def _sudo_use(rest):
+    """The users a use of sudo ran as and its command, from what follows "user : "; None for a refusal.
+
+    sudo writes why it refused before its first field: TTY=, or PWD= when there is no terminal (cron, `ssh host
+    sudo ...`). The folder and the command come after, and the user chose them: either can hold "; USER=x ; " or
+    "; COMMAND=". So every USER= field followed by a COMMAND= field is a user it may have run as, and the command is
+    everything after the first COMMAND= field, which holds the real one."""
+    start = _FIELD.search(rest)
+    if start is None or any(word in rest[:start.start()] for word in _FAILED_SUDO):
+        return None
+    fields = rest[start.start():]
+    command = _COMMAND.search(fields)
+    targets = []
+    for found in _RUNAS.finditer(fields):
+        target = _clean_user(found['target'])
+        if _COMMAND.search(fields, found.end()) and target not in targets:
+            targets.append(target)
+    if command is None or not targets:
+        return None
+    return targets, fields[command.end():]
 
 
 UTMP_FORMAT = '<h2xi32s4s32s256shhiii16s20x'
@@ -283,7 +311,8 @@ def record(baseline, event):
         entry['hours'][event['when'].hour] += 1
         entry['logins'] += 1
     elif event['kind'] in ('sudo', 'su'):
-        _add(baseline[event['kind']].setdefault(event['user'], []), event['target'])
+        for target in event.get('targets') or [event['target']]:
+            _add(baseline[event['kind']].setdefault(event['user'], []), target)
 
 
 def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
@@ -328,7 +357,9 @@ def _finding(rule, event, detail):
     return dict(rule_id=rule, severity=severity, techniques=techniques, user=event['user'],
                 src_ip=source, when=_iso(event['when']), detail=detail, summary=summary,
                 evidence={k: v for k, v in dict(method=event.get('method'), key=event.get('key'), via=event.get('via'),
-                                                target=event.get('target'), command=event.get('command')).items()
+                                                target=event.get('target'), command=event.get('command'),
+                                                targets=event['targets'] if len(event.get('targets') or ()) > 1
+                                                else None).items()
                           if v is not None})
 
 
@@ -366,12 +397,15 @@ def judge(baseline, event):
             found.append(_finding('LOGIN_UNUSUAL_HOUR', event, f'{user} logged in at {event["when"]:%H}:00, an hour '
                                                                'it never logs in'))
     elif event['kind'] == 'sudo':
+        # A line whose folder or command holds a USER= field can be read as more than one user: each is weighed.
         targets = baseline['sudo'].get(user)
+        named = event.get('targets') or [event['target']]
         if targets is None:
             found.append(_finding('SUDO_FIRST_USE', event, f'{user} used sudo for the first time, as '
-                                                           f'{event["target"]}: {event["command"]}'))
-        elif event['target'] not in targets:
-            found.append(_finding('SUDO_NEW_TARGET', event, f'{user} used sudo as {event["target"]} for the first '
+                                                           f'{" or ".join(named)}: {event["command"]}'))
+        elif any(target not in targets for target in named):
+            new = [target for target in named if target not in targets]
+            found.append(_finding('SUDO_NEW_TARGET', event, f'{user} used sudo as {" or ".join(new)} for the first '
                                                             'time'))
     elif event['kind'] == 'su':
         if event['target'] not in baseline['su'].get(user, []):
