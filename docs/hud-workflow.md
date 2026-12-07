@@ -1,9 +1,8 @@
 # Visual HUD and companion setup
 
-![Saved packet review from Live network or Findings, with Wireshark desktop for saved capture bytes.](../assets/docs/packet-review-workflow.png)
+![A qualified saved packet can open its exact finding. Returning rechecks the recording and packet row.](../assets/docs/packet-review-workflow.png)
 
-The [December 4 hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) exercised the packet inspector
-with controlled records. The [December 6 source run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) covers the later HUD. Read the [December 4 installed-package observation](current-state.md#december-4-status-and-evidence) for the copy inspected that day.
+The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364) exercised the packet inspector, source-bound conversation and investigation timeline on synthetic records. The [visual tour](wiki/visual-tour.md#the-recorded-investigation-timeline) shows the timeline at desktop and mobile widths.
 
 The local **HUD** combines interface speeds, resources, storage coverage, the
 traffic globe, local topology and endpoint details. **Findings** and retained

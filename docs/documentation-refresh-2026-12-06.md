@@ -4,6 +4,8 @@ The Linux desktop now offers a confirmed update or uninstall from its applicatio
 
 [Install](../INSTALL.md) · [Update](updating.md) · [Uninstall](../UNINSTALL.md) · [Follow a finding](findings-review.md) · [Browse all documentation](documentation-map.md)
 
+The [coverage chart and current Findings captures](wiki/visual-tour.md#the-recorded-investigation-timeline) were refreshed after this log, against [`819deb8e`](https://github.com/bartytime4life/MEGALODON/commit/819deb8e30d4cd7526e63b5be2de2990967d016a). The commit register below keeps its original cutoff.
+
 ## Since the last log
 
 The [December 4 log](documentation-refresh-2026-12-04.md) stopped at [`23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760). The source-to-source comparison covers **60 first-parent commits and 220 changed paths**. The first commit [published the December 4 log](https://github.com/bartytime4life/MEGALODON/pull/1078). Counting from its publication gives **59 subsequent commits and 185 changed paths**. [Full source comparison](https://github.com/bartytime4life/MEGALODON/compare/23157a2e205c5bdc8bf8b7bf7e2c779242a93760...ea186ada1f348a428f19aacb60ecd6bae772b5af) · [Changes after publication](https://github.com/bartytime4life/MEGALODON/compare/e45816423510ac5a6fb9117a0c165d20ca557cdb...ea186ada1f348a428f19aacb60ecd6bae772b5af).

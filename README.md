@@ -70,32 +70,18 @@ The program is never launched or unpacked; results give no safety verdict.
 
 ## Understand what happened
 
-![Packet review workflow from Live network or Findings, with separate saved-capture inspection in Wireshark desktop.](assets/docs/packet-review-workflow.png)
+![How to open an exact finding from a saved packet, recheck its recording on return, or inspect capture bytes in Wireshark desktop.](assets/docs/packet-review-workflow.png)
 
-Use **Live network → Inspect packets** to search saved packet metadata. Use a
-specific finding's **Inspect linked packet** action to follow the original
-record and, when qualified, view its bounded conversation. Open a saved
-capture in Wireshark desktop for full packet bytes and protocol dissection.
-[HUD steps](docs/hud-workflow.md) · [Findings evidence](docs/findings-review.md)
-· [Hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495)
+Choose **Live network → Inspect packets** and read **Evidence quality** alongside the receipt counters. **Open exact finding** follows a qualified match. **Return to saved packet** checks that the recording and row still match before reopening it. [HUD steps](docs/hud-workflow.md) · [Findings guide](docs/findings-review.md).
 
-### Historical Findings walkthrough
+### Inside a recorded investigation
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/workspace-reel.png">
-  <img src="assets/docs/workspace-reel.gif" alt="Historical synthetic desktop and mobile Findings views show the finding, linked event, ingestion receipt and distinct clocks. A moving editorial trace connects the labels; the interface itself is a still." width="1200">
+  <source media="(max-width: 600px)" srcset="assets/docs/investigation-timeline-390.png">
+  <img src="assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
 </picture>
 
-[Still image](assets/docs/workspace-reel.png). One 4.8-second play, then a static view.
-All labels remain visible. These are historical synthetic captures with editorial
-motion, not a live application recording.
-
-This is an **annotated still capture**, with moving emphasis—not a live demo.
-The underlying rendered interface comes from PR #654, candidate
-`424d957472ad121becec635171bc281bec2de995`,
-[run 39180659477](https://github.com/bartytime4life/MEGALODON/actions/runs/39180659477).
-It contains documentation-only addresses.
-[Visual tour and capture provenance](docs/wiki/visual-tour.md).
+This browser capture shows why the recording receipt matters. Two packets were returned, and the recording reports drops. The timeline still shows which packet was linked to the finding. [Desktop capture](assets/docs/investigation-timeline-1440.png) · [Mobile capture](assets/docs/investigation-timeline-390.png) · [Synthetic browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
 
 | See the situation | Inspect the evidence | Choose the next step |
 | --- | --- | --- |
@@ -106,12 +92,12 @@ It contains documentation-only addresses.
 
 The [December 6 change log](docs/documentation-refresh-2026-12-06.md) covers saved-packet investigations, account-scoped reports, offline model checks and desktop maintenance through [`ea186ada`](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af). It links every commit since the [December 4 log](docs/documentation-refresh-2026-12-04.md) and the checks behind each feature group.
 
-![Coverage of 36 scoped MEGALODON outcomes. 15 implemented, 15 partial or held, and 6 proposed.](assets/docs/cybersecurity-coverage.png)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/cybersecurity-coverage-mobile.png">
+  <img src="assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
+</picture>
 
-The [December 4 coverage ledger](docs/cybersecurity-coverage.md) explains each outcome in this chart.
-The chart describes the assessed scope. Current installed acceptance remains
-open for the packet inspector and native TShark. General Local AI is UNBOUND.
-Open Stage 0, Zeek and M06 issues retain their acceptance gates.
+The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at `819deb8e`, including the [rules-based Evidence assistant](docs/findings-review.md#ask-for-another-perspective). For example, **RS-01** covers packet-to-finding review, while **RC-02** still needs owner-installed recovery evidence. The [function totals](docs/cybersecurity-coverage.md#outcome-counts) are also available as text.
 
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |

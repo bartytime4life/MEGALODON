@@ -1,26 +1,24 @@
 # Documentation visual sources
 
-## December 4, 2026 visuals
+## December 6 coverage, packet review and Findings
 
-These static graphics accompany the [source and evidence refresh](../../docs/documentation-refresh-2026-12-04.md)
-at [`main@23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760).
-The [coverage ledger](../../docs/cybersecurity-coverage.tsv) supplies the pie
-chart counts. The workflow labels are from the [HUD](../../docs/hud-workflow.md)
-and [Findings](../../docs/findings-review.md) guides.
+The coverage and packet-review diagrams use source [`819deb8e`](https://github.com/bartytime4life/MEGALODON/commit/819deb8e30d4cd7526e63b5be2de2990967d016a). The [ledger](../../docs/cybersecurity-coverage.tsv) supplies every cell, status, count and percentage. The [packet-review guide](../../docs/hud-workflow.md) and [Findings guide](../../docs/findings-review.md) describe the controls shown.
 
-| Image | Basis | SHA-256 |
+| Asset | Basis | SHA-256 |
 | --- | --- | --- |
-| [cybersecurity-coverage.png](cybersecurity-coverage.png) | Pie chart of the 36 scoped outcomes | `0903c300500f184d28be59000d363fd117e40eea7d3dc68b893213f3db2e5515` |
-| [packet-review-workflow.png](packet-review-workflow.png) | Source-based diagram of two HUD routes and saved desktop capture review | `82d660982639c0e66ff5dddef2a4cb00b971645d3c8679f10c2abcf284a7a1a8` |
+| [cybersecurity-coverage.png](cybersecurity-coverage.png) | All 36 ledger IDs, grouped by function. Symbols repeat the status colors. | `d9e876bab39c4593141fad348f2b3a527f6bacf1779bae73176552b69242015f` |
+| [cybersecurity-coverage-mobile.png](cybersecurity-coverage-mobile.png) | Narrow-screen summary of the same ledger, with status counts for every function | `53ff58e2378795427f5a8ef76b2b17a90ce8d6cebd392656e2a02cb0e691e654` |
+| [packet-review-workflow.png](packet-review-workflow.png) | Source diagram of the two-way match between a saved packet and its exact finding | `36f0f90da349715b1224ea849d0c21c94fff67c49582aa464ba875fbbd7fb8bb` |
+| [investigation-timeline-1440.png](investigation-timeline-1440.png) | Actual 573 × 432 timeline element from a 1,440-pixel browser viewport | `cafa60e12d51bb2307acc3b6258432628779d141726c8e1dddbf29f7e48df8de` |
+| [investigation-timeline-390.png](investigation-timeline-390.png) | Actual 311 × 600 timeline element from a 390-pixel browser viewport | `ed784172c4137006ecd63a534074dacc65c7f03cd37cecde57fcf139c7e1e2ba` |
 
-Both are 1,440 × 780 PNGs. Reproduce the images and coverage tables with
-`python tools/render_security_coverage.py` using Pillow and the DejaVu Sans
-fonts. The refresh used Pillow 12.1.1. Add `--check` to compare the generated
-outputs on the same rendering stack. The adjacent Markdown provides text
-alternatives. The [Linux browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495)
-and its [synthetic Findings artifact](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495/artifacts/15870873329)
-are separate rendered evidence. Earlier screenshots and animation hashes below
-retain their original pins.
+Regenerate both chart layouts, the packet diagram and the coverage tables with `python tools/render_security_coverage.py` from the repository root. Verify them with `python tools/render_security_coverage.py --check`. This revision used Pillow 12.1.1 and local DejaVu Sans. To revise the coverage assessment, update the TSV evidence and review stamp together, then compare the classifications with the previous snapshot.
+
+The timeline PNGs are unchanged bytes from the [successful browser job](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364). The [Findings artifact](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/artifacts/16021015312) supplies the filenames, viewport widths and hashes in `manifest.json`. The UI used synthetic records. The recording’s reported drops and skipped metadata illustrate how the screen exposes uncertainty. The dimensions above describe the element captured inside each viewport.
+
+The [December 4 visual record](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/assets/docs/README.md) preserves the former pie chart, workflow diagram, renderer and digests at their publication revision.
+
+## Historical illustrations and captures
 
 These assets are public documentation material, with no live PC records,
 credentials, private paths or payloads. Image meaning is repeated in adjacent
@@ -30,8 +28,7 @@ These assets retain their original UI revisions. The November 11 guided HUD
 and six-category Setup at source
 [`418fa54`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b)
 are described in the [current operator guide](../../docs/gui-quick-start.md);
-they are not depicted by the older captures below. This refresh preserves
-all image/provenance bytes and adds no new browser-acceptance claim.
+they are not depicted by the older captures below. The following screenshots and their provenance belong to that earlier series.
 
 | Asset | Origin | Meaning and scope |
 | --- | --- | --- |

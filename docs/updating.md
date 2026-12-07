@@ -11,6 +11,23 @@ The app you open, a checkout you develop in, and a scheduled job can each run a 
 | Browser HUD | **Setup → Overview → Software maintenance → Update MEGALODON** opens the guide for the OS running the HUD |
 | Multiple working copies or scheduled jobs | Check the source and interpreter for each one before using the broader updater described below |
 
+### Linux desktop maintenance at a glance
+
+```mermaid
+flowchart TD
+    HUD["HUD · Setup → Software maintenance"] --> Guide["Read the platform guide"]
+    Menu["Linux application menu"] --> Choice{"Choose an action"}
+    Choice -->|Update| Pin["Enter the reviewed commit SHA"]
+    Pin --> ConfirmUpdate{"Confirm update?"}
+    ConfirmUpdate -->|Yes| Update["Stage, verify and install"]
+    Choice -->|Uninstall| ConfirmRemove{"Confirm removal?"}
+    ConfirmRemove -->|Yes| Remove["Remove the managed desktop app"]
+    ConfirmUpdate -->|No| Cancel["Cancel"]
+    ConfirmRemove -->|No| Cancel
+```
+
+The terminal commands under [Linux application only](#linux-application-only) and [standard removal](../UNINSTALL.md#linux-desktop--standard-removal) open the same prompts as the desktop menu. Standard removal retains settings and saved evidence. If the manager predates those actions, start with the identification steps below.
+
 ### First identify your Linux installation (no changes)
 
 `pipx` is optional, not a prerequisite for MEGALODON's Linux desktop

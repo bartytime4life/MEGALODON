@@ -17,6 +17,8 @@ The [December 6 change log](documentation-refresh-2026-12-06.md) covers all 60 f
 | Start a Linux desktop update or uninstall from its application menu. | The [update guide](updating.md#linux-application-only) and [removal guide](../UNINSTALL.md#linux-desktop--standard-removal) identify the manager, confirmation and retention rules. Windows and macOS offer [core evaluation](source-evaluation-setup.md). |
 | Compare a saved model selection with an offline artifact receipt. | The [workbench](local-model-acceptance-workbench.md) prepares evidence. General Local AI remains [UNBOUND](qwen-runtime-unbound.md). |
 
+The [December 6 coverage chart](cybersecurity-coverage.md) shows each of the 36 assessed outcomes by function and evidence-table ID. Read RS-01 for saved packet review and RC-02 for the scope of tested recovery.
+
 ## December 4 status and evidence
 
 The [December 4 refresh](documentation-refresh-2026-12-04.md) pins
@@ -29,7 +31,7 @@ links the hosted results, artifact metadata and installed-package observation.
 | Saved packet review | The **Inspect packets** shortcut and exact linked-packet and conversation views merged. The [Linux browser workflow](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) succeeded on synthetic evidence. |
 | Installed HUD and native TShark | The installed package visible to this session predates the packet inspector. The TShark version parser correction and temporary-file probe have their own evidence. Native current-installation acceptance stays unverified. |
 | Stage 0 and Local AI | Scoped Stage 0 controls and package parity strengthened. Issue #750 stays open and general generation remains UNBOUND. |
-| Coverage | [15 Has, 15 Partial / held, 6 Should have](cybersecurity-coverage.md) across 36 named outcomes. The December 2 weighted estimate below retains its original basis. |
+| Coverage | [15 Has, 15 Partial / held, 6 Should have](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/docs/cybersecurity-coverage.md) across 36 named outcomes. The December 2 weighted estimate below retains its original basis. |
 | Release and owner approval | The Releases collection was empty. The named main ruleset's observed settings and the earlier workflow startup failures are described in the refresh. Effective authorization and deployment require separate evidence. |
 
 ## December 3 owner-gate delivery follow-up
