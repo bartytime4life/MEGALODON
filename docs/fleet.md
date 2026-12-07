@@ -223,7 +223,11 @@ megalodon fleet timeline --entity address:203.0.113.9
   heartbeat key, so enrolling the machine is all it needs. The
   [scheduler](scheduling.md) runs it every five minutes. A heartbeat monitor
   that is not a fleet collector answers 404, and the push then sends nothing
-  and does not fail.
+  and does not fail. Records carry the time their pass or run began, and the
+  response pass, enforcement and the live watches write them side by side, so
+  one can be written after a later one was sent. The push keeps the identities
+  of what it sent within an hour of the latest, and sends a record it finds
+  there that it has not sent.
 * **The collector checks each batch.** It must be:
   - from an enrolled machine (else 403);
   - signed with that machine's key (else 401, and nothing is kept);
