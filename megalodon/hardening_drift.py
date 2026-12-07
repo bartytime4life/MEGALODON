@@ -512,6 +512,20 @@ def _finding(rule, subject, detail, severity=None, **extra):
                 summary=summary, **extra)
 
 
+def _writable_by(entry):
+    return entry.get('writable_by') if type(entry) is dict else None
+
+
+def _wider(before, now):
+    """Whether an account that could not write to a folder or program before can now: it was not writable by
+    another account, or a different account can write to it now. One writable by everyone can get no wider."""
+    return before is None or _writable_by(before) not in (now['writable_by'], 'everyone')
+
+
+def _before(entry):
+    return f" (before: {_writable_by(entry)})" if _writable_by(entry) else ''
+
+
 def compare(old, new):
     """Findings for what got weaker since `old`; with old None, only what is already a back door."""
     findings = []
@@ -543,16 +557,18 @@ def compare(old, new):
             findings.append(_finding('FILE_CAPABILITY_CHANGED', f'file:{path}', text, path=path, caps=entry['caps']))
     if not first:
         for folder, entry in sorted(new['folders'].items()):
-            if folder not in old['folders']:
+            if _wider(old['folders'].get(folder), entry):
                 findings.append(_finding('PATH_FOLDER_WRITABLE', f'file:{folder}',
-                                         f"{folder} can be written by {entry['writable_by']} "
+                                         f"{folder} can be written by {entry['writable_by']}"
+                                         f"{_before(old['folders'].get(folder))} "
                                          f"(on the search path through {entry['on_path']}, set in {entry['set_in']})",
                                          severity='CRITICAL' if entry['writable_by'] == 'everyone' else None,
                                          path=folder))
         for program, entry in sorted(new['programs'].items()):
-            if program not in old['programs']:
+            if _wider(old['programs'].get(program), entry):
                 findings.append(_finding('PROGRAM_WRITABLE', f'file:{program}',
-                                         f"{program} can be changed by {entry['writable_by']}",
+                                         f"{program} can be changed by {entry['writable_by']}"
+                                         f"{_before(old['programs'].get(program))}",
                                          severity='CRITICAL' if entry['writable_by'] == 'everyone' else None,
                                          path=program))
         for item, where in sorted(new['relative'].items()):

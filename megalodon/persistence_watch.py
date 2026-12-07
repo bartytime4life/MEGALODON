@@ -46,6 +46,8 @@ import shlex
 import stat
 import tempfile
 
+from .process_network import folded
+
 SCHEMA = 'megalodon-persistence-manifest-v1'
 REPORT_SCHEMA = 'megalodon-persistence-check-v1'
 MAX_FILE_BYTES = 4 * 1024 * 1024
@@ -272,10 +274,12 @@ def _signs(text, category, path):
         for word in _run_words(command):
             if not PLAIN_PATH.fullmatch(word):
                 continue  # A pattern, a variable or a quoted fragment, not a program it runs.
-            if word.startswith(TEMPORARY_FOLDERS):
+            program = folded(word)  # `/usr/../tmp/x` runs from /tmp
+            if program.startswith(TEMPORARY_FOLDERS):
                 found.append(dict(sign='runs_from_temporary', line=number))
-            elif word.startswith(SYSTEM_PREFIXES) and any(
-                    part.startswith('.') and part not in ('.', '..') for part in word.split('/')):
+            elif any(path.startswith(SYSTEM_PREFIXES) and any(
+                    part.startswith('.') and part not in ('.', '..') for part in path.split('/'))
+                     for path in (word, program)):
                 found.append(dict(sign='runs_from_hidden_folder', line=number))
         for sign, pattern in PATTERNS:
             if pattern.search(command):
@@ -372,21 +376,42 @@ def _display(path, root, home):
     return '/' + os.path.relpath(path, root) if root != '/' else path
 
 
+def _ssh_key(parts):
+    """(type, blob, comment) when `parts` begin with a key type and its base64 key, else None."""
+    if len(parts) < 2 or not parts[0].startswith(('ssh-', 'ecdsa-', 'sk-')):
+        return None
+    try:
+        return parts[0], base64.b64decode(parts[1], validate=True), ' '.join(parts[2:])
+    except ValueError:
+        return None
+
+
+def _past_options(line):
+    """The line after its options, as sshd skips them: up to the first space or tab outside double quotes, with
+    `\\"` an escaped quote. A word inside a quoted option (`command="echo ssh-rsa AAAA"`) is never the key."""
+    quoted, i = False, 0
+    while i < len(line) and (quoted or line[i] not in ' \t'):
+        if line[i] == '\\' and line[i + 1:i + 2] == '"':
+            i += 1
+        elif line[i] == '"':
+            quoted = not quoted
+        i += 1
+    return line[i:]
+
+
 def _ssh_keys(data):
-    """(type, SHA256 fingerprint, comment) for each key line; options are not kept."""
+    """(type, SHA256 fingerprint, comment) for each key line; options are not kept. A line is read as sshd reads it:
+    a key, or else options and then a key."""
     keys = []
-    for line in data.decode('utf-8', 'replace').splitlines():
-        parts = line.strip().split()
-        for i, part in enumerate(parts):
-            if part.startswith(('ssh-', 'ecdsa-', 'sk-')) and i + 1 < len(parts):
-                try:
-                    blob = base64.b64decode(parts[i + 1], validate=True)
-                except ValueError:
-                    break
-                fingerprint = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')
-                keys.append(dict(type=part, fingerprint='SHA256:' + fingerprint,
-                                 comment=' '.join(parts[i + 2:])[:80]))
-                break
+    for raw in data.decode('utf-8', 'replace').splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue    # sshd skips a comment: a key commented out is not one, and putting it back adds it
+        found = _ssh_key(line.split()) or _ssh_key(_past_options(line).split())
+        if found:
+            kind, blob, comment = found
+            fingerprint = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')
+            keys.append(dict(type=kind, fingerprint='SHA256:' + fingerprint, comment=comment[:80]))
     return keys
 
 
@@ -406,7 +431,11 @@ def _describe(path, category, shown=None):
             entry.update(kind='link', target=os.readlink(path)[:1024])
         except OSError:
             return 'unreadable'
-        if category in SIGN_CATEGORIES and entry['target'].startswith(TEMPORARY_FOLDERS):
+        # Where the link leads: a relative target (`../../../tmp/x.service`) from the link's own folder, as the
+        # system sees it (a home's key, ~/..., is not a folder).
+        folder = os.path.dirname(shown if shown and shown.startswith('/') else path)
+        leads = folded(os.path.join(folder, entry['target']))
+        if category in SIGN_CATEGORIES and leads.startswith(TEMPORARY_FOLDERS):
             entry['signs'] = [dict(sign='runs_from_temporary', line=0)]
         return entry
     if stat.S_ISDIR(info.st_mode):

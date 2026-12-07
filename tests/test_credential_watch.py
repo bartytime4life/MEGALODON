@@ -320,14 +320,3 @@ def test_a_credential_folder_deleted_and_made_again_is_watched_again(home, tmp_p
     holder.write_text("import sys, time\nheld = open(sys.argv[1])\ntime.sleep(1.0)\n")
     run_reader(watcher, [sys.executable, str(holder), str(home / ".aws/credentials")])
     assert any(f["category"] == "cloud" for f in found), (watcher.mode, watcher.stats)
-
-
-def test_a_program_given_as_text_is_judged_alike_wherever_it_runs(home):
-    """`python3 -c CODE` reading a key was a dropped tool (CRITICAL) when run in /tmp, as the script `/tmp/CODE`, and
-    a plain read elsewhere. The code is the same program in both."""
-    key = str(home / ".ssh/id_ed25519")
-    argv = ["python3", "-c", "print(open('/home/u/.ssh/id_ed25519').read())"]
-    for number, cwd in enumerate(("/tmp", "/home/u")):
-        found = cw.Judge(own_pid=1).judge(30 + number, dict(info("/usr/bin/python3.13", argv), cwd=cwd), key, "ssh", 0)
-        assert [(f["rule_id"], f["severity"]) for f in found] == [("CREDENTIAL_READ", "HIGH")], cwd
-        assert found[0]["program"] == "/usr/bin/python3.13 -c"

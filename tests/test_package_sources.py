@@ -172,6 +172,22 @@ def test_holes_already_there_are_reported_at_baseline(root, tmp_path):
     ], "the disabled repository, the vendor's '0' and 'yes' settings and the unused weak key are not reported"
 
 
+def test_a_package_folder_others_could_change_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
+    # The account's own group stands in for another one that may change the folder.
+    monkeypatch.setattr(ps, "TRUSTED_GID", os.getgid() + 1)
+    os.chmod(root / "etc/apt/sources.list.d", 0o775)
+    manifest = tmp_path / "packages.json"
+    assert rules(ps.baseline(manifest, root=str(root))) == [
+        ("HIGH", "PACKAGE_CONFIG_WRITABLE", "file:/etc/apt/sources.list.d")], "reported at baseline time, as before"
+    assert ps.check(manifest, root=str(root))["findings"] == []
+    os.chmod(root / "etc/apt/sources.list.d", 0o777)          # now anyone can add a source
+    report = ps.check(manifest, root=str(root))
+    assert rules(report) == [("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/etc/apt/sources.list.d")]
+    assert f"everyone (before: group {os.getgid()})" in report["findings"][0]["detail"]
+    os.chmod(root / "etc/apt/sources.list.d", 0o775)
+    assert ps.check(manifest, root=str(root))["findings"] == []
+
+
 def test_keys_sources_and_hooks_added_or_redirected(root, tmp_path):
     manifest = tmp_path / "packages.json"
     ps.baseline(manifest, root=str(root))

@@ -82,7 +82,11 @@ line (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`, `node --eval CODE`) is
 one program, `/usr/bin/python3 -c`, whatever the text and wherever it runs:
 the text is not a file. A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
-installed normally.
+installed normally. A path through `..` keeps its name as written, since `..`
+after a link leads wherever the link does, but counts as temporary when it
+ends in a temporary folder: `python3 /usr/lib/../../tmp/x.py` runs
+`/tmp/x.py`. A `..` inside a temporary folder is not followed back out of it,
+since a link planted there can lead anywhere.
 
 An [AppImage](https://appimage.org/) runs from a folder its runtime mounts
 in `/tmp` (`/tmp/.mount_QIDIStGGGBeh`), new on every start. Its program is
