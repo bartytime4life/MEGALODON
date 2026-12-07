@@ -941,8 +941,10 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
     history = entries(journal)
     # The journal, unlike the cursor, is written before a suspension can take effect. A restart after the
     # intent, the stop, or its applied record must never send SIGSTOP for that same decision a second time.
+    # Every other action is journaled once carried out (or tried): if the state that records it could not be saved
+    # afterwards (a full disk), the next run reads the same decisions again and must not carry it out twice.
     for entry in history:
-        if entry.get('action') == 'suspend_process' and entry.get('status') in ('pending', 'applied') \
+        if entry.get('status') in ('pending', 'applied', 'failed') and 'undo_of' not in entry \
                 and entry.get('decided_at') is not None and entry.get('signal_key') is not None:
             applied_keys.add(hashlib.sha256(json.dumps([entry['decided_at'], entry['signal_key'], entry['action'],
                                                        entry.get('target')]).encode()).hexdigest())
