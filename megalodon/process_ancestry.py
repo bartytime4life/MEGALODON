@@ -185,7 +185,9 @@ def _cgi_script(argv):
     if any(_CODE_OPTION.match(a) for a in argv[1:] if a.startswith('-') and not a.startswith('--')):
         return False
     operands = [a for a in argv[1:] if not a.startswith('-')]
-    return bool(operands) and operands[0].startswith(CGI_ROOTS) and bool(_PLAIN_PATH.fullmatch(operands[0]))
+    # `..` resolved first: /usr/lib/cgi-bin/../../../tmp/x.pl is not in a cgi-bin folder.
+    return bool(operands) and os.path.normpath(operands[0]).startswith(CGI_ROOTS) \
+        and bool(_PLAIN_PATH.fullmatch(operands[0]))
 
 
 def _load_allow(path):

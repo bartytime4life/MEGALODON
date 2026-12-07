@@ -151,7 +151,8 @@ line (up to 512 bytes), the service and the chain of parents.
 * **CGI scripts:** an interpreter that the web server starts directly on a
   script file under `/usr/lib/cgi-bin/` or another `cgi-bin` folder. Code
   given as text (`sh -c`, `perl -e`, `php -r`) never counts, even if it
-  starts with a CGI path.
+  starts with a CGI path, and neither does a path that leaves the folder
+  through `..`.
 * **Pairs in the allow list.**
 * **Your own shells.** A shell under `sshd` or a terminal is not under a
   service. `sshd` listens, but it is not an interpreter, so it is never an

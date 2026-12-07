@@ -90,6 +90,11 @@ def test_a_helper_named_by_a_path_outside_the_program_folders_is_not_excused(roo
     assert rules(anc.check(root, now=NOW)) == {330: ("SERVICE_SPAWNED_SHELL", "HIGH")}
 
 
+def test_a_script_that_leaves_the_cgi_folder_through_dotdot_is_not_excused(root):
+    proc(root, 350, 30, "/usr/bin/perl", ["/usr/bin/perl", "/usr/lib/cgi-bin/../../../tmp/evil.pl"])
+    assert rules(anc.check(root, now=NOW)) == {350: ("SERVICE_SPAWNED_SHELL", "HIGH")}
+
+
 @pytest.mark.parametrize("command", ["sendmail -t -i", "/usr/sbin/sendmail -t -i", "/usr/lib/sendmail -oi",
                                      "/usr/local/bin/msmtp -t", "/sbin/rotatelogs /var/log/a 86400",
                                      "/usr//sbin/sendmail -t"])
