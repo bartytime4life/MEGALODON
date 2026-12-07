@@ -338,10 +338,30 @@ def test_a_line_repeated_in_the_same_second_or_after_a_rotation_in_it_is_judged(
     assert report["events"] == 1 and rules(report) == [("LOGIN_NEW_ACCOUNT", "erin")]
 
 
+def test_a_response_state_with_the_count_an_earlier_version_kept_is_still_read(engine, tmp_path):
+    """bartytime4life/MEGALODON#1185 kept a count of the lines read in the last second. A state holding one is still
+    read: its second is taken as read, and the pass goes on to decide later logins."""
+    decided = engine()
+    state_path = tmp_path / "state.json"
+    state = json.loads(state_path.read_text())
+    assert type(state["logins_seen"]) is list
+    state_path.write_text(json.dumps({**state, "logins_seen": 1}))
+    with open(tmp_path / "auth.log", "a") as stream:
+        stream.write("2026-11-28T10:02:00+00:00 host sshd[24]: Accepted password for daemon from 45.33.32.9 port "
+                     "40004 ssh2\n")       # the same second, the same line: taken as read
+        stream.write("2026-11-28T10:03:00+00:00 host sshd[26]: Accepted publickey for bob from 93.184.216.12 port "
+                     "40006 ssh2\n")
+    later = engine(minute=4)
+    assert set(later[len(decided):]) == {"LOGIN_NEW_ACCOUNT"} and len(later) == 2 * len(decided)
+
+
 def test_a_cursor_written_before_the_count_was_kept_still_takes_its_second_as_read(paths, tmp_path):
     lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
     log = write(tmp_path / "live.log", SAME_SECOND)
     lw._write(paths["cursor"], dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:15:00.000000Z"))
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+    # Nor does the count bartytime4life/MEGALODON#1185 kept, in place of the digests.
+    lw._write(paths["cursor"], dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:15:00.000000Z", seen=0))
     assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
 
 

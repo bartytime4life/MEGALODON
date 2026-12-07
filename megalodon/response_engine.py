@@ -1997,7 +1997,9 @@ def _state_kept(state):
             and all(type(r) is dict and _moment(r.get('at')) for r in state.get('recent_actions', []))
             and type(state.get('program_hashes') or {}) is dict
             and type(state.get('logins_cursor', '')) is str
-            and type(state.get('logins_seen', [])) is list and all(type(m) is str for m in state.get('logins_seen', []))
+            # A count (the form written before the digests were kept) is read as no digests: its second is taken as read.
+            and (type(state.get('logins_seen')) is int
+                 or type(state.get('logins_seen', [])) is list and all(type(m) is str for m in state['logins_seen']))
             and type(state.get('unwritten', [])) is list
             and all(type(u) is dict and u.get('kind') in ('observations', 'ledger') and type(u.get('lines')) is list
                     and all(type(line) is dict for line in u['lines']) for u in state.get('unwritten', [])))
