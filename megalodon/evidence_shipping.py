@@ -449,10 +449,14 @@ def append_whole(path, raw, *, lines=True, sync=True):
 
     A disk that fills part way writes what fits and raises nothing; only the next write fails. What was written is
     then taken back and the error raised, so a retry starts clean instead of after a torn end. With `lines`, a file
-    that ends in a line torn by a crash gets a newline first: what is added is never joined to it and lost."""
+    that ends in a line torn by a crash gets a newline first: what is added is never joined to it and lost.
+
+    Appends to one file take turns (an exclusive lock on it, from its size to its last write or taking back): the
+    collector answers requests on threads, and taking back a failed append must never take another one with it."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
         size = os.fstat(fd).st_size
         if lines and size and os.pread(fd, 1, size - 1) != b'\n':
             raw = b'\n' + raw

@@ -473,3 +473,38 @@ def test_an_alert_after_a_line_a_full_disk_tore_is_still_shown(tmp_path, monkeyp
             continue
     assert kept == ["FIRST", "AFTER"]
 
+
+
+def test_a_failed_append_never_takes_back_a_line_another_request_added(tmp_path, monkeypatch):
+    # The collector serves requests on threads: one alert's write fails on a full disk while another alert for the
+    # same machine is added and acknowledged. Taking back the failed one must not take the other with it.
+    import errno
+    import threading
+    path, real = tmp_path / "alerts.jsonl", os.write
+    shipping.append_whole(path, b'{"n":0}\n', sync=False)
+    failing, added = threading.Event(), threading.Event()
+
+    def write(fd, data):
+        if threading.current_thread().name != "failing":
+            return real(fd, data)
+        real(fd, bytes(data[:3]))
+        failing.set()
+        added.wait(1)                       # the other request, if it is not kept out, is added meanwhile
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(os, "write", write)
+
+    def fail():
+        with pytest.raises(OSError):
+            shipping.append_whole(path, b'{"n":1}\n', sync=False)
+    first = threading.Thread(target=fail, name="failing")
+    first.start()
+    assert failing.wait(5)
+
+    def add():
+        shipping.append_whole(path, b'{"n":2}\n', sync=False)
+        added.set()
+    second = threading.Thread(target=add)
+    second.start()
+    first.join(5)
+    second.join(5)
+    assert path.read_bytes() == b'{"n":0}\n{"n":2}\n', "the acknowledged line is kept, the failed one taken back"
