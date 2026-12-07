@@ -195,3 +195,57 @@ def test_a_name_a_client_asks_for_is_not_read_as_a_login():
         "Accepted publickey for alice from 192.0.2.7 port 50150 ssh2: ED25519 SHA256:" + "A" * 43])]
     events = lw.events_from_lines(lines, reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
     assert [(e["user"], e["source"]) for e in events if e["kind"] == "login"] == [("alice", "192.0.2.7")]
+
+
+@pytest.fixture
+def engine(paths, tmp_path, monkeypatch):
+    """Response engine passes whose only source is the login check, reading one log of an unknown login."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "auth.log", "2026-11-28T10:02:00+00:00 host sshd[24]: Accepted password for daemon from "
+                "45.33.32.9 port 40004 ssh2\n")
+    real = lw.read_events
+    monkeypatch.setattr(lw, "read_events", lambda logs=None: real(logs or [log]))
+    policy_path = tmp_path / "policy.toml"
+    re_.write_default_policy(policy_path)
+    policy = re_.load_policy(policy_path)
+    policy = re_.Policy(**{**policy.__dict__, "sources": {
+        "audit_db": "", "process_review": False, "ancestry_allow_file": "", "rootkit_check": False,
+        "credential_allow_file": "", "logins_manifest": str(paths["manifest"])}})
+    monkeypatch.setattr(re_, "load_policy", lambda _path: policy)
+
+    def run(state="state.json", minute=3):
+        re_.run(policy_path=policy_path, ledger=tmp_path / "ledger.jsonl", state_path=tmp_path / state,
+                protected=set(), now=datetime(2026, 11, 28, 10, minute, tzinfo=timezone.utc))
+        return [d["signal"]["rule_id"] for d in map(json.loads, (tmp_path / "ledger.jsonl").read_text().splitlines())
+                if d["signal"]["source"] == "logins"] if (tmp_path / "ledger.jsonl").exists() else []
+    return run
+
+
+def test_a_login_a_failed_response_pass_read_is_still_decided(engine, monkeypatch):
+    import errno
+    real = re_._append_ledger
+
+    def full(path, lines):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(re_, "_append_ledger", full)
+    with pytest.raises(OSError):
+        engine()
+    monkeypatch.setattr(re_, "_append_ledger", real)
+    decided = engine(minute=4)
+    assert decided != [], "the next pass decides the login the failed pass read"
+    assert engine(minute=5) == decided, "and decides it once"
+
+
+def test_a_response_pass_with_another_state_leaves_the_logins_to_the_scheduled_pass(engine):
+    trial = engine(state="trial.json")
+    assert trial != []
+    assert len(engine()) == 2 * len(trial), "the scheduled pass decides the login too, from its own state"
+
+
+def test_logins_an_earlier_version_already_read_are_not_decided_again(engine, tmp_path):
+    folder = tmp_path / ".local" / "state" / "megalodon"
+    folder.mkdir(parents=True)
+    lw._write(folder / "respond-logins-cursor.json", dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T10:02:00Z"))
+    assert engine() == []
+    assert engine(minute=4) == []
