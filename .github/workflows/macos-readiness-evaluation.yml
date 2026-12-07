@@ -1,0 +1,68 @@
+name: macOS readiness evaluation
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-readiness-evaluation.yml'
+      - 'megalodon/macos_readiness.py'
+      - 'megalodon/dashboard_macos.py'
+      - 'megalodon/dashboard.py'
+      - 'megalodon/dashboard_settings.py'
+      - 'megalodon/dashboard_assets.py'
+      - 'tests/test_macos_readiness.py'
+      - 'tools/source_evaluation_setup.py'
+      - 'Start-MEGALODON-Evaluation.command'
+
+permissions:
+  contents: read
+
+jobs:
+  macos-readiness:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+          - runner: macos-15-intel
+            architecture: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Exact-source, native profile and source setup check
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and sys.version_info[:2]==(3,12)'
+          sw_vers
+          python -VV
+          git rev-parse 'HEAD^{tree}'
+          bash -n Start-MEGALODON-Evaluation.command
+          python -I -B tools/source_evaluation_setup.py --check
+          python -m compileall -q megalodon tools/source_evaluation_setup.py
+      - name: Exercise Mac-specific code and local signed-in read-only request controls
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: |
+          set -euo pipefail
+          python -m pip install -c constraints/ci.txt -e ".[test]"
+          python -m pip check
+          python -I -c 'from megalodon.dashboard_assets import INDEX_HTML; assert "Prepare your Mac" in INDEX_HTML'
+          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py
+          {
+            echo 'Mac fixed-location metadata and synthetic loopback HTTP controls only.'
+            echo 'No native installer, desktop browser, capture, companion, model, host permissions or release accepted.'
+          } >> "$GITHUB_STEP_SUMMARY"

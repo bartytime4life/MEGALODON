@@ -255,6 +255,7 @@ or source basis.
 | [Local-model containment acceptance plan (future gate)](local-model-containment-acceptance-plan.md) | `docs/local-model-containment-acceptance-plan.md` |
 | [Local PC readiness review — 2026-09-19](local-pc-readiness-review.md) | `docs/local-pc-readiness-review.md` |
 | [macOS core acceptance](macos-core-acceptance.md) | `docs/macos-core-acceptance.md` |
+| [Mac software, OS readiness and installation limitations](macos-install-readiness.md) | `docs/macos-install-readiness.md` |
 | [Incident-informed model containment review](model-containment-review.md) | `docs/model-containment-review.md` |
 | [Networking context for local AI reviews](network-review-context.md) | `docs/network-review-context.md` |
 | [Project gap review and action](project-gap-review.md) | `docs/project-gap-review.md` |

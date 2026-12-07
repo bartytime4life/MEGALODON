@@ -3,6 +3,7 @@ import re
 import sys
 
 from .dashboard_operations import _take
+from .dashboard_macos import macos_setup, MACOS_CSS, MACOS_JS
 from .dashboard_router_compatibility import ROUTER_COMPATIBILITY_HTML, ROUTER_COMPATIBILITY_CSS, ROUTER_COMPATIBILITY_JS
 
 
@@ -122,6 +123,10 @@ def compose_settings(html: str) -> str:
         _inside(services).split('<div class="support-tool-settings">', 1)[1].rsplit('</div>', 1)[0])
     traffic += _disclosure('Device discovery', network) + _disclosure('IP location data', geography)
     app_body = apps + management + collectors + _disclosure('Host security and threat context', security)
+    if sys.platform == 'darwin':
+        app_body = macos_setup(sys.platform) + '<div hidden>' + app_body + '</div>'
+        overview = overview.replace('Install and configure</small>', 'Mac setup and readiness</small>').replace('#apps-connections-title', '#macos-software-title')
+        overview = overview.replace(startup + health, '<p>Mac evaluation: use Setup → Apps for fixed-location checks. Linux collection controls are not accepted on macOS.</p><div hidden>' + startup + health + '</div>')
     advanced_body = _disclosure('Local sign-in', account) + launch + data + directories + results
     advanced_body += _disclosure('Software reference and publisher guides', software) + advanced
     groups = [
@@ -332,3 +337,7 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
  const original=window.megalodonAppsRefilter;window.megalodonAppsRefilter=()=>{original?.();apps();};apps();
 })();
 '''
+
+
+SETTINGS_CSS += MACOS_CSS
+SETTINGS_JS += MACOS_JS
