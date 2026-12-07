@@ -239,3 +239,30 @@ def test_a_missing_key_file_is_called_a_key_file(tmp_path, capsys):
     err = capsys.readouterr().err
     assert exit_.value.code == 2 and f"key file {tmp_path / 'web-1.key'} cannot be opened" in err
     assert "alert secret" not in err, "a heartbeat key is not an alert secret"
+
+
+def test_two_requests_that_find_a_file_full_together_lose_nothing(tmp_path, monkeypatch):
+    import threading
+    monkeypatch.setattr(fleet, "MAX_FILE", 200)
+    folder = tmp_path / "machines/web-1"
+    folder.mkdir(parents=True)
+    (folder / "alerts.1.jsonl").write_text('{"n":"older"}\n')
+    (folder / "alerts.jsonl").write_text('{"n":"kept"}\n' * 15)        # nearly full: the next line rotates it
+    real, moving, go = os.replace, threading.Event(), threading.Event()
+
+    def replace(source, target):
+        if not moving.is_set():
+            moving.set()
+            go.wait(1)          # the first request, part way through moving the full file aside
+        return real(source, target)
+    monkeypatch.setattr(os, "replace", replace)
+    first = threading.Thread(target=fleet._append, args=(tmp_path, "web-1", "alerts", {"n": "a"}))
+    first.start()
+    assert moving.wait(5)
+    second = threading.Thread(target=lambda: (fleet._append(tmp_path, "web-1", "alerts", {"n": "b"}), go.set()))
+    second.start()
+    first.join(5)
+    second.join(5)
+    lines = [json.loads(line)["n"] for name in ("alerts.1.jsonl", "alerts.jsonl")
+             for line in (folder / name).read_text().splitlines()]
+    assert lines.count("kept") == 15 and sorted(lines[15:]) == ["a", "b"], lines

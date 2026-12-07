@@ -58,6 +58,9 @@ EVENT_KINDS = frozenset({'finding', 'decision', 'action', 'undo', 'merge'})
 MAX_BATCH_EVENTS = 2000
 LINK_HOURS = 24
 _RECEIVING = threading.Lock()
+# Appends to a machine's files take turns: the collector answers on threads, and two requests that both found a
+# file full would each move it aside, the second over the first, losing everything it held.
+_APPENDING = threading.Lock()
 _NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,252}')
 
 
@@ -179,13 +182,14 @@ def _append(data, name, kind, value):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / f'{kind}.jsonl'
     line = (json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n').encode()
-    try:
-        if path.stat().st_size + len(line) > MAX_FILE:
-            os.replace(path, folder / f'{kind}.1.jsonl')       # keep the previous file, drop the one before
-    except FileNotFoundError:
-        pass
     from .evidence_shipping import append_whole
-    append_whole(path, line, sync=False)
+    with _APPENDING:
+        try:
+            if path.stat().st_size + len(line) > MAX_FILE:
+                os.replace(path, folder / f'{kind}.1.jsonl')       # keep the previous file, drop the one before
+        except FileNotFoundError:
+            pass
+        append_whole(path, line, sync=False)
 
 
 def _lines(data, name, kind):
