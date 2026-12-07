@@ -177,6 +177,45 @@ M2/M3, release, or deployment. M1 therefore remains incomplete. At that historic
 awaited maintainer disposition; it has since closed after #656, as recorded
 above. The unsupported platform catalog remains unchanged.
 
+### Owned-Mac receipts
+
+No owned-Mac receipt exists yet for any qualified Python; every receipt above
+is a hosted run. To record one on your own Mac, use an
+ordinary account, a clean reviewed checkout in a private local folder, and any
+qualified Python already installed. Nothing is installed outside temporary
+environments.
+
+```bash
+python3 -I -B tools/macos_owned_receipt.py --output ~/megalodon-owned-mac-receipt.json
+```
+
+The tool looks for each of Python 3.11 to 3.15 at the python.org and Homebrew
+locations, then on `PATH` (or use `--python /absolute/path`, repeated). For
+each one it creates a fresh environment outside the checkout and installs only
+the core package from a `git archive` copy of the exact commit. It then runs the
+three M1 sample commands above (13, 149 and 3 events, each `source_exhausted`)
+and a read-only dashboard store read of all 165 events.
+
+A Python running under Rosetta, or one built for the other architecture, is
+recorded as refused instead of run. Versions not installed are listed as
+missing.
+
+The JSON receipt records:
+
+- the commit and tree;
+- `sw_vers`, the Mac model and the architecture;
+- each interpreter's version, source (python.org, Homebrew or other) and process architecture;
+- each step's outcome.
+
+It records no host name, user name, home path or event content.
+
+The guided setup launcher, a dashboard listener or browser, the storage
+negative controls, adapters, capture and privacy review are not part of it.
+Apple Silicon and Intel need separate receipts. An owned-Mac receipt is
+evidence for that one Mac; it does not change the platform catalog. The M1
+hosted job runs this tool natively on each row to prove it, but a hosted run is
+not an owned-Mac receipt.
+
 ## M2 — offline TShark adapter
 
 Mirrors the Linux `megalodon.offline --source tshark` contract exactly:

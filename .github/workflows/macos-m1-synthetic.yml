@@ -711,6 +711,32 @@ jobs:
           if len(results) != len(cases) + 1 or any(row["status"] != "passed" for row in results):
               raise SystemExit("MACOS_M1:SAMPLE_CHECK_FAILED")
           PY
+      - name: Run the owned-Mac receipt tool on this runner's Python
+        env:
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+          EXPECTED_PYTHON: ${{ matrix.python }}
+        run: |
+          set -euo pipefail
+          # Proves tools/macos_owned_receipt.py natively; a hosted run is not an owned-Mac receipt.
+          python -I -B tools/macos_owned_receipt.py --python "$(command -v python)" \
+            --output "$RUNNER_TEMP/owned-mac-tool-receipt.json" > /dev/null
+          python -I - <<'PY'
+          import json, os
+          from pathlib import Path
+          receipt = json.loads(Path(os.environ["RUNNER_TEMP"], "owned-mac-tool-receipt.json").read_text(encoding="utf-8"))
+          (row,) = receipt["rows"]
+          cases = [result["case"] for result in row["results"]]
+          if (receipt["schema"] != "megalodon.macos-owned-m1-receipt/v1"
+                  or receipt["hardware"]["architecture"] != os.environ["EXPECTED_ARCH"]
+                  or row["minor"] != os.environ["EXPECTED_PYTHON"] or row["status"] != "passed"
+                  or row["translated"] is not False
+                  or cases != ["create-environment", "install-core", "dependency-check", "sample-13",
+                               "demo-threat-149", "jsonl-replay-3", "dashboard-store-read"]):
+              raise SystemExit("MACOS_OWNED_RECEIPT_TOOL:UNEXPECTED")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("Owned-Mac receipt tool: passed natively for Python " + row["python"]
+                            + "; this hosted run is not an owned-Mac receipt.\n")
+          PY
       - name: Report actual sample-command outcome
         if: always()
         run: |

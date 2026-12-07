@@ -19,6 +19,7 @@ try:
     import fcntl
 except ImportError:  # Windows: only the Linux-only watches take the lock
     fcntl = None
+import errno
 import hashlib
 import json
 import os
@@ -126,7 +127,7 @@ def identity(finding):
 
 
 def add_seen(check, found, *, folder=None, now=None):
-    """Append what a live watch just saw to its log (one line, O_APPEND: atomic, and nothing is read first)."""
+    """Append what a live watch just saw to its log (one line, O_APPEND: atomic; only the log's last byte is read)."""
     if check not in SEEN_CHECKS:
         raise ResultError(f'{check} is not a watch whose findings are kept')
     _folder(folder).mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -149,7 +150,7 @@ def _locked(check, folder=None):
 def _append_seen(check, entry, folder=None):
     # Nonblocking, so a pipe put in the log's place is refused (then by its type), not waited on.
     fd = os.open(seen_path(check, folder),
-                 os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
+                 os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
@@ -158,7 +159,14 @@ def _append_seen(check, entry, folder=None):
             return False
         if info.st_size >= _SEEN_FULL and 'finding' in entry:
             entry = dict(at=entry['at'], severity=str(entry['finding'].get('severity') or '').upper())
-        os.write(fd, (json.dumps(entry, sort_keys=True, default=str) + '\n').encode())
+        line = (json.dumps(entry, sort_keys=True, default=str) + '\n').encode()
+        if info.st_size and os.pread(fd, 1, info.st_size - 1) != b'\n':
+            # A line a full disk or a crash cut short is left as it is, and skipped when read: this finding starts
+            # a line of its own, not glued to that one and skipped with it.
+            line = b'\n' + line
+        if os.write(fd, line) < len(line):
+            # A full disk writes what fits and raises nothing: say so, as the next write would.
+            raise OSError(errno.ENOSPC, f'{check}-seen.jsonl: the disk is full; a finding was cut short')
         return True
     finally:
         os.close(fd)
