@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import fcntl
 from http.client import HTTPConnection
 import json
 import os
@@ -14,6 +15,7 @@ import signal
 import socket
 import subprocess
 import sys
+import termios
 import time
 
 LIMIT = 65536
@@ -54,6 +56,42 @@ def read_until(master: int, selector: selectors.BaseSelector, buffer: bytearray,
                 raise RuntimeError("MACOS_LAUNCHER:TERMINAL_CLOSED:" + phase + suffix)
             buffer.extend(part)
             require(len(buffer) <= LIMIT, "MACOS_LAUNCHER:TERMINAL_LIMIT")
+
+
+def stop_timeout(master: int, group: int) -> str:
+    """Name why the launcher outlived Ctrl+C: fixed markers, counts and states only."""
+    pending = bytearray(4)
+    try:
+        fcntl.ioctl(master, termios.FIONREAD, pending)
+        unread = int.from_bytes(pending, sys.byteorder)
+    except OSError:
+        unread = -1
+    # Read what is waiting, but never print or keep it beyond fixed markers.
+    tail = bytearray()
+    with selectors.DefaultSelector() as selector:
+        selector.register(master, selectors.EVENT_READ)
+        deadline = time.monotonic() + 2
+        while len(tail) < LIMIT and selector.select(max(0.0, deadline - time.monotonic())):
+            try:
+                part = os.read(master, 4096)
+            except OSError:
+                break
+            if not part:
+                break
+            tail.extend(part)
+    markers = (("dashboard_stopped", b"MEGALODON dashboard stopped."),
+               ("evaluation_stopped", b"Evaluation stopped"), ("traceback", b"Traceback"))
+    seen = ",".join(name for name, marker in markers if marker in tail) or "none"
+    tail.clear()
+    # Only this smoke's own process group; command names, no arguments or paths.
+    listing = subprocess.run(["/bin/ps", "-A", "-o", "pgid=,pid=,ppid=,stat=,wchan=,comm="],
+                             capture_output=True, text=True, timeout=10, check=False).stdout
+    states = []
+    for line in listing.splitlines():
+        fields = line.split(None, 5)
+        if len(fields) == 6 and fields[0] == str(group):
+            states.append("/".join((*fields[1:5], Path(fields[5]).name)))
+    return f"unread={unread}:markers={seen}:group=" + (";".join(states) or "none")
 
 
 def request(path: str, authorization: str | None = None) -> tuple[int, bytes]:
@@ -115,7 +153,10 @@ def main() -> None:
             require(status == 200 and b"MEGALODON" in body, "MACOS_LAUNCHER:HTML")
         # Only the new process group created above; no host service or PID search.
         os.killpg(child.pid, signal.SIGINT)
-        child.wait(timeout=15)
+        try:
+            child.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("MACOS_LAUNCHER:STOP_TIMEOUT:" + stop_timeout(master, child.pid)) from None
         require(child.returncode in {0, 130, -signal.SIGINT}, "MACOS_LAUNCHER:STOP")
     finally:
         if child is not None and child.poll() is None:
