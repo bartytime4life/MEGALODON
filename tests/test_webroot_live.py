@@ -371,3 +371,40 @@ def test_a_full_look_every_so_often_catches_what_no_event_shows(site, tmp_path):
     watcher.run(Turns(3))
     assert seen[:2] == [0, 0], "no event, and not yet time for a full look"
     assert rules(found) == [("WEB_LINK_CHANGED", "header.php"), ("WEB_SHELL_PATTERN", "header.php")]
+
+
+@linux
+def test_a_script_hard_linked_in_used_and_deleted_is_reported(site, tmp_path):  # noqa: F811
+    """`ln /tmp/s.php uploads/x.php` makes a file in one step: the kernel says it was created, and nothing was
+    written there, so no close-after-write event follows. It went unseen, and so did its deletion."""
+    clock = Clock()
+    watcher, _found, _ = watching(site, tmp_path, clock)
+    try:
+        assert watcher.rescan() == []
+        elsewhere = tmp_path / "s.php"
+        elsewhere.write_text(SHELL_CALL)
+        shell = site / "html/wp-content/uploads/2026/x.php"
+        os.link(elsewhere, shell)
+        elsewhere.unlink()                                 # the only name left is the one in the web root
+        assert rules(settle(watcher)) == [("SCRIPT_IN_UPLOAD_FOLDER", "x.php"), ("WEB_SHELL_PATTERN", "x.php")]
+        clock.now += 30
+        shell.unlink()
+        assert [f["rule_id"] for f in settle(watcher)] == ["WEB_SCRIPT_DROPPED_AND_REMOVED"]
+    finally:
+        watcher.close()
+
+
+@linux
+def test_a_script_being_written_is_judged_when_it_is_closed(site, tmp_path):  # noqa: F811
+    """Its creation alone is not judged while it is empty, so it is reported once, for what was written."""
+    watcher, found, _ = watching(site, tmp_path)
+    try:
+        assert watcher.rescan() == []
+        shell = site / "html/wp-content/uploads/2026/y.php"
+        with open(shell, "w") as stream:
+            assert settle(watcher) == [], "created, nothing written yet"
+            stream.write(SHELL_CALL)
+        assert rules(settle(watcher)) == [("SCRIPT_IN_UPLOAD_FOLDER", "y.php"), ("WEB_SHELL_PATTERN", "y.php")]
+        assert len({f["sha256"] for f in found}) == 1
+    finally:
+        watcher.close()
