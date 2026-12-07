@@ -7,6 +7,8 @@ The native desktop reference is Linux. Windows and macOS instructions below are
 for synthetic core evaluation only; installation does not confer platform
 acceptance. Neither a source archive nor a CI artifact is an approved release.
 
+Already installed on Linux? [See the update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
+
 ## Before you start
 
 - Use the official repository, choose an independently reviewed commit/tag,

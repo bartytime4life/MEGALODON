@@ -4,18 +4,16 @@
 
 To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## A workspace you can inspect
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b66b1d1458a1e1a564b4452f3ca46d4acc77374c/assets/docs/workspace-reel.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b66b1d1458a1e1a564b4452f3ca46d4acc77374c/assets/docs/workspace-reel.gif" alt="Original historical synthetic desktop and mobile Findings views, with a finite editorial trace under finding, linked event, ingestion receipt and distinct-clock labels." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-390.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/b66b1d1458a1e1a564b4452f3ca46d4acc77374c/assets/docs/workspace-reel.png). One 4.8-second play, then a static view.
-The screenshots are original PR #654 synthetic captures. Motion is editorial;
-it does not depict a running current-head application or a new interaction.
+This timeline comes from a synthetic saved investigation at `819deb8e`. The recording reports drops alongside the two returned packets. [Current visual tour](visual-tour.md#the-recorded-investigation-timeline) · [Browser evidence](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
 
 **Choose a question:** [trace a finding](investigation-journeys.md#1-what-does-this-finding-actually-show),
 [understand a connection](investigation-journeys.md#2-where-does-the-connection-picture-come-from),

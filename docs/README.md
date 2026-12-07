@@ -52,16 +52,13 @@ flowchart TD
     Admission --> Ledger["Private SQLite evidence"]
     Ledger --> Views["HUD, findings, history and reports"]
     Views --> Inspector["Finding, event and ingestion receipt"]
-    Ledger -. "bounded context" .-> Advice["Optional local model advice"]
-    Advice -. "untrusted explanation" .-> Views
+    Inspector --> Assistant["Evidence assistant · three fixed questions"]
+    Assistant --> Answer["Selected facts, references and gaps"]
     Operator["Explicit operator decision"] --> Workflow["Separate fixed Linux workflow"]
     Workflow --> Receipt["Outcome and readback"]
 ```
 
-The diagram describes separate interfaces; it does not authorize operation.
-Its advice path describes the bounded advisory contract. Operational generation
-currently remains [UNBOUND](qwen-runtime-unbound.md); explicit catalog/selection
-and the fixed no-telemetry READY diagnostic retain their separate preparation scope.
+The [Evidence assistant](findings-review.md#ask-for-another-perspective) reads the current returned finding. It answers with fixed rules and clears its readout when the selection changes or expires. General model-generated reviews remain [UNBOUND](qwen-runtime-unbound.md). The fixed Setup response test has its own scope.
 The metadata reader is read-only. Current Linux HUD controls include separately
 protected configuration and host workflows. Advice does not authorize them.
 An imported alert, cached reference match, or model explanation is not proof of
