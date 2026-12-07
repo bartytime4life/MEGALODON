@@ -403,6 +403,16 @@ def accept(manifest=DEFAULT_MANIFEST, *, web_roots=None):
     return dict(baseline(manifest, replace=True, web_roots=web_roots or old.get('roots') or None), action='accept')
 
 
+def _linked(path):
+    """Whether a file that just appeared was linked in, not written: it has another name, or its contents are older
+    than its link."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and (info.st_nlink > 1 or info.st_mtime_ns < info.st_ctime_ns)
+
+
 def _skipped(path, root_list):
     """Whether `path` is in a folder the snapshot does not walk (.git, node_modules...), or too deep."""
     root = next((r for r in root_list if path.startswith(r.rstrip('/') + '/')), None)
@@ -440,6 +450,8 @@ class Watcher:
             notify = _Inotify()
         self.notify, self.max_folders = notify, max_folders
         self.reported, self.appeared, self.moving, self.folders_moving = {}, OrderedDict(), {}, {}
+        # Files that appeared with no write closed on them yet, and the batch of events that showed each one.
+        self.created, self.batches = OrderedDict(), 0
         self.watched, self.overflows = 0, 0
         self.stats = dict(events=0, findings=0, dropped=0)
         for root in self.roots:
@@ -523,6 +535,9 @@ class Watcher:
             self.appeared[moved] = self.appeared.pop(path)
             if path in self.reported:
                 self.reported[moved] = self.reported.pop(path)
+        prefix = old.rstrip('/') + '/'
+        for path in [p for p in self.created if p.startswith(prefix)]:
+            self.created[new.rstrip('/') + path[len(old.rstrip('/')):]] = self.created.pop(path)
 
     def _folder_gone(self, folder):
         """A folder moved out of the web roots: the kernel sends one event for it, none for what it holds."""
@@ -532,6 +547,16 @@ class Watcher:
         prefix = folder.rstrip('/') + '/'
         for path in [p for p in self.reported if p.startswith(prefix)]:
             del self.reported[path]
+        return out
+
+    def _look_created(self):
+        """Look at the files that appeared and were not written and closed within one more batch of events."""
+        out, batch = [], self.batches
+        self.batches += 1
+        for path, seen in list(self.created.items()):
+            if seen < batch or len(self.created) > MAX_REMEMBERED:
+                del self.created[path]
+                out += self.look(path)
         return out
 
     def rescan(self):
@@ -577,6 +602,8 @@ class Watcher:
                     for inside in self._watch_tree(path):  # a folder moved in may already hold a script
                         out += self.look(inside)
                 continue
+            if mask & (IN_MOVED_FROM | IN_DELETE | IN_MOVED_TO | IN_CLOSE_WRITE):
+                self.created.pop(path, None)
             if mask & IN_MOVED_FROM:
                 self.moving[cookie] = path
             elif mask & IN_DELETE:
@@ -587,8 +614,14 @@ class Watcher:
                     self.appeared[path] = self.appeared.pop(old)
                     self.reported.pop(old, None)
                 out += self.look(path)
-            elif mask & IN_CLOSE_WRITE or (mask & IN_CREATE and (folder, name) not in closed and _arrived(path)):
                 out += self.look(path)
+            elif mask & IN_CREATE:
+                # A hard link brings a whole file in with no write, so no IN_CLOSE_WRITE ever follows it: one is
+                # looked at as it appears (above). A file made to be written gets one when its writer closes it; one
+                # not closed by the next batch is looked at then, so a link the test above cannot tell is still seen.
+                self.created[path] = self.batches
+                self.created.move_to_end(path)
+        out += self._look_created()
         # A move whose other half never came in this batch left the web roots.
         for cookie in list(self.moving):
             out += self.gone(self.moving.pop(cookie))

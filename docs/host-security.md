@@ -155,8 +155,10 @@ final symlink. Settings files are read to at most 64 KiB and the socket tables
 to at most 16 MiB; a cut-off read is never treated as complete. The SSH reader
 accepts space, tab or `=` separators, applies the first value of each keyword,
 follows `Include` only for paths that stay under `/etc/ssh`, refuses symlinked
-include files, and stops at the first `Match` block because conditional
-settings are not evaluated. At most 256 APT configuration files are read in
+include files, and skips `Match` blocks because conditional settings are not
+evaluated. A `Match` block runs to the end of its file: in `sshd_config` that
+ends the read, but one in an included file ends with that file, and the file
+that included it is read on, as sshd does. At most 256 APT configuration files are read in
 name order, ignoring `/* */`, `//` and `#` comments. Each check's note says
 when any of these limits applied, and the listener check sets
 `listeners_complete`.

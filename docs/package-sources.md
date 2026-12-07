@@ -239,7 +239,7 @@ reads.
 | Rule | Severity | When |
 | --- | --- | --- |
 | `PACKAGE_SIGNATURES_OFF` | CRITICAL | A source with `trusted=yes`, `APT::Get::AllowUnauthenticated`, or a dnf or yum source that does not check signatures. Reported at baseline time too. |
-| `PACKAGE_CONFIG_WRITABLE` | CRITICAL when everyone can write, HIGH otherwise | A source list, keyring, package manager setting or one of their folders can be changed by an ordinary account. Reported at baseline time too. |
+| `PACKAGE_CONFIG_WRITABLE` | CRITICAL when everyone can write, HIGH otherwise | A source list, keyring, package manager setting or one of their folders can be changed by an ordinary account, or by more of them than the baseline names: by everyone, or by another account. Reported at baseline time too. |
 | `PACKAGE_MANAGER_HOOK_ADDED` | CRITICAL when it runs from a temporary folder or fetches from the network, HIGH otherwise | A new command runs as root when packages are installed or the lists refresh |
 | `SIGNING_KEY_ADDED` | HIGH when apt trusts it for every source or a source names it, MEDIUM when nothing uses it yet | A new signing key, or a key moved to where apt trusts it for every source |
 | `PACKAGE_SOURCE_REDIRECTED` | HIGH | A source in the same file and suite now points at another server |

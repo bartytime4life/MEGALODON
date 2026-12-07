@@ -143,11 +143,16 @@ line (up to 512 bytes), the service and the chain of parents.
 * **`sh -c` running one mail or log helper** with no shell syntax at all:
   PHP's `mail()` (`sh -c "/usr/sbin/sendmail -t -i"`) and Apache's piped logs
   (`rotatelogs`, `cronolog`). Any `;`, `|`, `$(...)` or other shell syntax
-  makes it a finding.
+  makes it a finding. So does a helper named by a path outside the folders
+  packages install programs in (`/usr/sbin`, `/usr/bin`, `/usr/lib`,
+  `/usr/libexec`, `/usr/local/sbin`, `/usr/local/bin`, `/sbin`, `/bin`), or
+  by a relative path or one through `..`: a program called `sendmail`
+  dropped in `/tmp` or an upload folder is not PHP's `mail()`.
 * **CGI scripts:** an interpreter that the web server starts directly on a
   script file under `/usr/lib/cgi-bin/` or another `cgi-bin` folder. Code
   given as text (`sh -c`, `perl -e`, `php -r`) never counts, even if it
-  starts with a CGI path.
+  starts with a CGI path, and neither does a path through `..`, which can
+  leave the folder (a link planted in `/tmp` can lead one anywhere).
 * **Pairs in the allow list.**
 * **Your own shells.** A shell under `sshd` or a terminal is not under a
   service. `sshd` listens, but it is not an interpreter, so it is never an
