@@ -285,3 +285,40 @@ def test_logins_an_earlier_version_already_read_are_not_decided_again(engine, tm
     lw._write(folder / "respond-logins-cursor.json", dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T10:02:00Z"))
     assert engine() == []
     assert engine(minute=4) == []
+
+
+SAME_SECOND = "2026-11-28T09:15:00+00:00 host sudo:    alice : PWD=/home/alice ; USER=postgres ; COMMAND=/bin/psql\n"
+
+
+def test_a_line_written_later_in_the_second_the_last_check_stopped_at_is_judged(paths, tmp_path):
+    # Logs stamp whole seconds: a sudo written just after a login, in the same second, has the login's time.
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", f"2026-11-28T09:15:00+00:00 host sshd[2]: Accepted publickey for alice from "
+                                       f"93.184.216.10 port 50001 ssh2: ED25519 {KEY}\n")
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["findings"] == []
+    with open(log, "a") as stream:
+        stream.write(SAME_SECOND)
+    report = lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert report["events"] == 1 and rules(report) == [("SUDO_NEW_TARGET", "alice")]
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0, "judged once"
+    # Learning moves the cursor past every line it read, those of its last second included.
+    lw.learn(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+
+
+def test_a_cursor_written_before_the_count_was_kept_still_takes_its_second_as_read(paths, tmp_path):
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", SAME_SECOND)
+    lw._write(paths["cursor"], dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:15:00.000000Z"))
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+
+
+def test_a_response_pass_decides_a_line_written_later_in_the_second_it_stopped_at(engine, tmp_path):
+    decided = engine()
+    assert decided != []
+    with open(tmp_path / "auth.log", "a") as stream:
+        stream.write("2026-11-28T10:02:00+00:00 host sshd[25]: Accepted publickey for bob from 93.184.216.11 port "
+                     "40005 ssh2\n")
+    later = engine(minute=4)
+    assert len(later) > len(decided) and set(later[len(decided):]) == {"LOGIN_NEW_ACCOUNT"}
+    assert engine(minute=5) == later, "and decides it once"

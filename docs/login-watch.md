@@ -33,6 +33,9 @@ sudo megalodon logins check
 * **`check`** reports logins, `sudo` and `su` that do not fit the baseline,
   most severe first. It exits 1 on findings and 2 on an error. Each run
   judges only events after the previous run (`--all` judges every one).
+  Logs often stamp whole seconds, so the place where a run stopped records
+  how many lines it read in its last second: a line written later in that
+  second is still judged.
   With `--alert`, findings also go to the
   [off-machine alerts](off-machine-alerts.md).
 

@@ -315,6 +315,34 @@ def record(baseline, event):
             _add(baseline[event['kind']].setdefault(event['user'], []), target)
 
 
+def _seen(events):
+    """How many events were read at the time of the last one. Logs often stamp whole seconds, so a line written later
+    in the same second has the same time, and only its place tells it from those already read."""
+    return sum(1 for event in events if event['when'] == events[-1]['when'])
+
+
+def _cursor(events):
+    return dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when']), seen=_seen(events))
+
+
+def _after(events, since, seen):
+    """The events after the cursor: those later than ``since``, and those at ``since`` past the first ``seen``. With
+    no count (a cursor written before it was kept), every event at ``since`` is taken as read, as it was then."""
+    fresh, tied = [], 0
+    for event in events:
+        if since is None or event['when'] > since:
+            fresh.append(event)
+        elif event['when'] == since:
+            tied += 1
+            if seen is not None and tied > seen:
+                fresh.append(event)
+    return fresh
+
+
+def _count(value):
+    return value if type(value) is int and value >= 0 else None
+
+
 def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
     path = Path(manifest).expanduser()
     baseline = _baseline(path) if path.exists() else _empty()
@@ -324,7 +352,7 @@ def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
     baseline['recorded_at'] = _iso(_now())
     _write(path, baseline)
     if events and cursor:
-        _write(cursor, dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when'])))
+        _write(cursor, _cursor(events))
     return dict(schema=REPORT_SCHEMA, action='learn', manifest=str(path), events=len(events),
                 accounts=len(baseline['users']), sudo_users=len(baseline['sudo']))
 
@@ -413,27 +441,30 @@ def judge(baseline, event):
     return found
 
 
-def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None):
+def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None, seen=None):
     """Findings for events after the cursor (all with every=True); the cursor then moves to the last event.
 
-    A caller that keeps its own cursor passes it as `after` with no cursor file, and keeps the report's `last`.
+    A caller that keeps its own cursor passes it as `after` and `seen` with no cursor file, and keeps the report's
+    `last` and `seen`.
     """
     baseline = _baseline(manifest, '; run megalodon logins learn')
     events = read_events(logs)
     since = None
     if after is not None and not every:
-        since = _cursor_time(after)
+        since, seen = _cursor_time(after), _count(seen)
     elif cursor and not every and Path(cursor).expanduser().exists():
-        since = _cursor_time(_read(cursor, SCHEMA + '-cursor', 'login cursor').get('last'))
-    fresh = [e for e in events if since is None or e['when'] > since]
+        kept = _read(cursor, SCHEMA + '-cursor', 'login cursor')
+        since, seen = _cursor_time(kept.get('last')), _count(kept.get('seen'))
+    fresh = _after(events, since, seen)
     findings = []
     for event in fresh:
         findings += judge(baseline, event)
         # Judged once: a second login from the same new network in this run is not reported again.
         record(baseline, event)
     if events and cursor:
-        _write(cursor, dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when'])))
+        _write(cursor, _cursor(events))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['when']))
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_iso(_now()),
                 events=len(fresh), findings=findings, last=_cursor_text(events[-1]['when']) if events else after,
+                seen=_seen(events) if events else _count(seen),
                 note='Logins you recognize can be added with `megalodon logins learn` over the same log.')

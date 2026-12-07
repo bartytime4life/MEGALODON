@@ -1541,10 +1541,17 @@ def collect(policy, state, now, *, root='/'):
             try:
                 # Kept in the state and saved with the pass, as the other log cursors are: a pass that fails, or one
                 # run with another state, never moves the scheduled pass past logins it has not decided.
-                report = login_watch.check(manifest, cursor=None, after=state.get('logins_cursor') or _legacy_logins())
+                # `seen` counts the lines read at the cursor's time, which a later line in the same second shares.
+                kept = state.get('logins_cursor')
+                report = login_watch.check(manifest, cursor=None, after=kept or _legacy_logins(),
+                                           seen=state.get('logins_seen') if kept else None)
                 signals += login_signals(report)
                 if report.get('last'):
                     state['logins_cursor'] = report['last']
+                    if report.get('seen') is not None:
+                        state['logins_seen'] = report['seen']
+                    else:
+                        state.pop('logins_seen', None)
             except (login_watch.LoginError, ValueError, OSError) as exc:
                 gaps.append(f'logins: {exc}')
         else:
@@ -1990,6 +1997,7 @@ def _state_kept(state):
             and all(type(r) is dict and _moment(r.get('at')) for r in state.get('recent_actions', []))
             and type(state.get('program_hashes') or {}) is dict
             and type(state.get('logins_cursor', '')) is str
+            and type(state.get('logins_seen', 0)) is int
             and type(state.get('unwritten', [])) is list
             and all(type(u) is dict and u.get('kind') in ('observations', 'ledger') and type(u.get('lines')) is list
                     and all(type(line) is dict for line in u['lines']) for u in state.get('unwritten', [])))
@@ -2119,6 +2127,11 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
                        'program_hashes'):
             if cursor in collected:
                 state[cursor] = collected[cursor]
+        if 'logins_cursor' in collected:  # The count goes with the login cursor it was read at, or not at all.
+            if 'logins_seen' in collected:
+                state['logins_seen'] = collected['logins_seen']
+            else:
+                state.pop('logins_seen', None)
         observed = []
         decisions = decide(policy, state, signals, now,
                            guards=Guards(policy, state, now, root=root, protected=protected), observations=observed,
