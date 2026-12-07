@@ -43,7 +43,9 @@ All three map to ATT&CK T1486 (Data Encrypted for Impact).
   encrypted-looking, even if the rest is plain, as a document or database with
   its head encrypted is. A text file larger than 64 KiB is also sampled in
   its middle and at its end (32 KiB each): a ciphertext-like block in any
-  sample makes it encrypted-looking. On this project's test machine, the
+  sample makes it encrypted-looking. Text is UTF-8 in any script: a sample
+  that ends partway through a character, as one of Japanese or Chinese text
+  often does, is still text. On this project's test machine, the
   block rules changed the judgement of none of 90,003 files (after adding
   signatures for `ar` archives, LLVM bitcode, Java modules and Apple icons).
 * **What counts toward the alarm.** An encrypted-looking write counts when:
@@ -190,7 +192,8 @@ service recovery; see [recovery acceptance](enforcement-recovery-acceptance.md).
   threshold is reached: about `--min-files`, plus whatever is written while
   you respond. Keep offline or versioned backups.
 * **Coverage is what inotify sees.** Hidden folders (starting with `.`) are
-  skipped. At most 8,192 folders are watched; the start message says when that
+  skipped. At most 8,192 folders are watched at once (a deleted folder's
+  watch is freed for the next); the start message says when that
   limit cut coverage, and the kernel's `fs.inotify.max_user_watches` may need
   raising. Network shares only report changes made from this machine. Changes
   made while the watch is not running are not seen.

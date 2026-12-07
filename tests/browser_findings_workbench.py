@@ -28,7 +28,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
     base['selected']['reference_context'] = dict(state='available', reference=dict(
         id='d3fend@synthetic:reference', source='d3fend', edition='synthetic', identifier='reference',
         title='Synthetic defensive reference', url='https://example.invalid/reference', context_only=True))
-    scenario = dict(mode='available', signed_in=False, analyzed=False, capture_finished=False, bridge=True)
+    scenario = dict(mode='available', signed_in=False, analyzed=False, capture_finished=False, bridge=True, review_block=None)
     traffic = unavailable()
     anchor = dict(base['selected']['linked_packet'], run_status='running', termination_reason=None)
     receipt = dict(base['selected']['capture'], interface_received=None, dropped=None, skipped=None)
@@ -70,6 +70,8 @@ async def exercise_findings_workbench(browser, port, password, passed):
         if scenario['mode'] == 'failed':
             await route.fulfill(status=503, content_type='application/json', body='{}');return
         value, query = deepcopy(base), parse_qs(target.query)
+        value['model']['review_block'] = scenario['review_block']
+        value['model']['release_hold'] = scenario['review_block'] == 'OWNER_MODEL_BINDING_NOT_RECORDED'
         value['generated_at'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
         for key in ('start', 'end', 'source', 'severity'):
             if key in query:value['scope'][key] = query[key][0]
@@ -249,6 +251,16 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(rows).to_have_count(2)
         passed('native Findings search preserves the selected case and changes no evidence')
 
+        scenario['review_block'] = 'OWNER_MODEL_BINDING_NOT_RECORDED'
+        await expect(page.locator('#fw-ai-state')).to_have_text('Analysis paused')
+        await expect(page.locator('#fw-ai-message')).to_contain_text('OWNER_MODEL_BINDING_NOT_RECORDED')
+        await expect(page.locator('#fw-analyze')).to_be_disabled()
+        await expect(page.locator('#fw-ai-setup')).to_be_visible()
+        await expect(page.locator('#fw-case-title')).to_have_text(base['items'][0]['title'])
+        assert not any(method == 'POST' for _, method, _ in requests)
+        passed('native Findings release hold states the reason before any AI request')
+        scenario['review_block'] = None
+        await expect(page.locator('#fw-analyze')).to_be_enabled()
         await page.locator('#fw-analyze').click()
         await expect(page.locator('#fw-ai-result')).to_contain_text('100 TCP packets')
         await expect(page.locator('#fw-ai-result')).to_contain_text('Ordinary connection retries')

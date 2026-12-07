@@ -199,6 +199,7 @@ def test_malformed_tool_profile_requires_review_without_changes(tmp_path, monkey
     assert file.read_text() == profile
 
 
+@pytest.mark.usefixtures('installer_fixture_ancestry')
 def test_nested_manifest_and_service_drop_in_are_reported_for_review(private_tmp_path, monkeypatch):
     from megalodon import hud_autostart, local_install
     home = private_tmp_path / 'home'

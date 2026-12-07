@@ -33,6 +33,9 @@ that checkout's root as your ordinary desktop user:
 /usr/bin/clamscan --version
 ```
 
+`--update` reinstalls the reviewed checkout; it does not fetch a newer GitHub
+revision. For ordinary desktop maintenance, use the [update guide](updating.md#linux-application-only).
+
 If installation refuses or its status is not ready, stop and resolve that
 failure. A checkout update or passing CI does not establish an installed
 upgrade. Reopen the HUD and reload the browser before testing Sensors.

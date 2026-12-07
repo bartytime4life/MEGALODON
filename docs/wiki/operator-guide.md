@@ -5,11 +5,15 @@ choose **Inspect linked packet** and **Show conversation** when a compatible
 record is available. Open a saved capture in Wireshark desktop to read packet
 bytes. [HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) · [Findings scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 operator navigation basis: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). [Current state and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) distinguishes code, host operation and acceptance. Historical evidence retains its own source pins.
 
 The HUD combines evidence views with separately authorized local workflows. Read source, time, scope and action state before interpreting any display.
+
+## Manage the app
+
+In **Setup → Overview → Software maintenance**, choose a platform guide. On a managed Linux installation, right-click **MEGALODON** in the application menu to start **Update** or **Uninstall** in a terminal. For an older manager, first identify your copy. [Update instructions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Removal and retained data](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md).
 
 ## Find the right workspace
 

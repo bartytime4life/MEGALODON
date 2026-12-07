@@ -13,7 +13,7 @@ import pytest
 
 from megalodon.config import AISettings, Settings
 from megalodon.evidence_storage import EvidenceStorage, GIB, ManagedDashboardReader, utc
-from megalodon.findings_review import FindingsReview, FindingsBusy, validate_action
+from megalodon.findings_review import FindingsReview, FindingsBusy, FindingsReviewBlocked, selected_review_block, validate_action
 from megalodon.models import ActionRecord, DetectionResult, PacketEvent
 
 
@@ -48,7 +48,7 @@ class FakeDefense:
 
 
 @pytest.fixture
-def service(private_tmp_path):
+def service(private_tmp_path, synthetic_runtime_binding):
     clock = [datetime.now(timezone.utc).timestamp()]
     evidence = EvidenceStorage(Settings(db_path=private_tmp_path/'legacy.db'), home=private_tmp_path,
                                clock=lambda: clock[0], monotonic=lambda: clock[0])
@@ -497,6 +497,21 @@ def test_cancel_is_owner_bound_single_worker_and_does_not_cancel_other_ai(servic
     assert len(cancelled) == 1
 
 
+@pytest.mark.parametrize('enabled,code', [(True, 'OWNER_MODEL_BINDING_NOT_RECORDED'), (False, 'DISABLED')])
+def test_selected_review_release_hold_refuses_before_context_or_worker(enabled, code):
+    # No synthetic runtime binding: the canonical release fence remains active.
+    value = object.__new__(FindingsReview)
+    value.stop_event = Event()
+    value.configuration = SimpleNamespace(settings=Settings(ai=AISettings(enabled=enabled)))
+    def forbidden(*args, **kwargs):
+        pytest.fail('A blocked selected review must not resolve, persist or invoke a model')
+    value._binding = value._persist = value.model = forbidden
+    assert selected_review_block(value.configuration.settings.ai) == code
+    with pytest.raises(FindingsReviewBlocked) as failure:
+        value.action(dict(action='analyze', finding_id='pattern:'+'a'*32, context_sha256='b'*64))
+    assert failure.value.code == code
+
+
 def synthetic_review_scope():
     """Exercise the actual snapshot/cursor algorithm with inert retained records."""
     value = object.__new__(FindingsReview)
@@ -529,6 +544,8 @@ def test_review_scope_filters_before_paging_and_preserves_exact_selection():
     service, records, gaps = synthetic_review_scope()
     first = service.snapshot(review='reviewed', limit='1')
     assert first['scope']['review'] == 'reviewed'
+    assert first['model']['review_block'] == 'DISABLED'
+    assert first['model']['release_hold'] is True
     assert first['page']['candidate_count'] == 5  # pre-filter bounded candidates
     assert first['items'][0]['review_state'] == 'expected'
     assert first['page']['next_cursor']

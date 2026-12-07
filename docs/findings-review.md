@@ -1,10 +1,8 @@
 # Visual Findings review
 
-The [December 4 hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) exercised selected packet and
-conversation behavior on synthetic records. [Capture artifact](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495/artifacts/15870873329) ·
-[Evidence scope](documentation-refresh-2026-12-04.md#exact-source-evidence).
+Start in **Findings** with a saved observation, or reach it from a matching packet in **Live network → Inspect packets**. The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) exercised the review interface on controlled records. [Change log and evidence](documentation-refresh-2026-12-06.md).
 
-Open **Findings** to browse retained detector, sensor and pattern observations.
+The feed includes retained detector, sensor and pattern observations.
 Choose **Refine view** for the time range, source and recorded severity. The
 search box filters the returned page; Previous and Next browse additional pages.
 A complete qualified finding reference (such as the reference shown in the
@@ -129,8 +127,27 @@ to fill a gap in yesterday's alert.
 
 ## Ask for another perspective
 
-The current evaluation release keeps local-model execution `UNBOUND`. Saved
-model choices, model-list reachability and staged-file checks remain separate
+The **Evidence assistant** is always available for a current returned finding,
+including when Local AI is disabled or held. It answers three fixed questions
+using the selected record only: what was recorded, which retained references
+and linked packet detail were returned, and what remains unknown. It does not
+interpret severity as proof of intent or complete coverage. It clears its
+readout when the exact selection or freshness requirements are no longer met.
+
+This is a rules-based, read-only guide, **not a model-generated review**. It
+uses the already returned Findings data, makes no additional network requests,
+starts no collection or model, persists no new assessment, and grants no
+action authority. The separate Local AI panel below retains its own model
+status and acceptance rules.
+
+The current evaluation release keeps local-model execution `UNBOUND`.
+The Findings panel now explicitly reports the release hold, disables **Ask local AI**,
+and links to the separate Setup diagnostic. A direct selected-review request
+is refused before resolving the finding, saving a running receipt or starting
+a worker. Existing recorded facts and operator assessments remain available.
+A returned model choice or a previously saved review is not runtime acceptance.
+
+Saved model choices, model-list reachability and staged-file checks remain separate
 from permission to generate an explanation. Recorded Findings facts and coverage
 remain useful without AI; the workflow below requires an admitted runtime.
 

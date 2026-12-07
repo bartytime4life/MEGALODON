@@ -35,34 +35,53 @@ The program is never launched or unpacked; results give no safety verdict.
   <a href="docs/documentation-map.md"><strong>Every document</strong></a>
 </p>
 
+## Get MEGALODON
+
+| Choose your platform | Start here |
+| --- | --- |
+| **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
+| **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
+| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) |
+
+### Manage the Linux desktop
+
+**Install** from the root of a reviewed checkout as your ordinary user. Then open **MEGALODON** in the application menu.
+
+```bash
+./scripts/install-local.sh install
+```
+
+**Update** an installed desktop app. Right-click **MEGALODON → Update**, or start the same prompt from any directory. Have the full 40-character commit SHA of an independently reviewed newer revision ready.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance update
+```
+
+**Uninstall** the desktop app. Close active work and verify your backup. Right-click **MEGALODON → Uninstall**, or open the removal prompt below. Standard removal retains your settings and saved evidence.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance uninstall
+```
+
+> [!TIP]
+> The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes). If the installed manager does not recognize `maintenance`, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap), without overwriting your existing development work.
+
+[Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). Windows and macOS currently offer core evaluation. The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.
+
 ## Understand what happened
 
-![Packet review workflow from Live network or Findings, with separate saved-capture inspection in Wireshark desktop.](assets/docs/packet-review-workflow.png)
+![How to open an exact finding from a saved packet, recheck its recording on return, or inspect capture bytes in Wireshark desktop.](assets/docs/packet-review-workflow.png)
 
-Use **Live network → Inspect packets** to search saved packet metadata. Use a
-specific finding's **Inspect linked packet** action to follow the original
-record and, when qualified, view its bounded conversation. Open a saved
-capture in Wireshark desktop for full packet bytes and protocol dissection.
-[HUD steps](docs/hud-workflow.md) · [Findings evidence](docs/findings-review.md)
-· [Hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495)
+Choose **Live network → Inspect packets** and read **Evidence quality** alongside the receipt counters. **Open exact finding** follows a qualified match. **Return to saved packet** checks that the recording and row still match before reopening it. [HUD steps](docs/hud-workflow.md) · [Findings guide](docs/findings-review.md).
 
-### Historical Findings walkthrough
+### Inside a recorded investigation
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/workspace-reel.png">
-  <img src="assets/docs/workspace-reel.gif" alt="Historical synthetic desktop and mobile Findings views show the finding, linked event, ingestion receipt and distinct clocks. A moving editorial trace connects the labels; the interface itself is a still." width="1200">
+  <source media="(max-width: 600px)" srcset="assets/docs/investigation-timeline-390.png">
+  <img src="assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
 </picture>
 
-[Still image](assets/docs/workspace-reel.png). One 4.8-second play, then a static view.
-All labels remain visible. These are historical synthetic captures with editorial
-motion, not a live application recording.
-
-This is an **annotated still capture**, with moving emphasis—not a live demo.
-The underlying rendered interface comes from PR #654, candidate
-`424d957472ad121becec635171bc281bec2de995`,
-[run 39180659477](https://github.com/bartytime4life/MEGALODON/actions/runs/39180659477).
-It contains documentation-only addresses.
-[Visual tour and capture provenance](docs/wiki/visual-tour.md).
+This browser capture shows why the recording receipt matters. Two packets were returned, and the recording reports drops. The timeline still shows which packet was linked to the finding. [Desktop capture](assets/docs/investigation-timeline-1440.png) · [Mobile capture](assets/docs/investigation-timeline-390.png) · [Synthetic browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
 
 | See the situation | Inspect the evidence | Choose the next step |
 | --- | --- | --- |
@@ -71,16 +90,14 @@ It contains documentation-only addresses.
 
 ## What works today
 
-**Source basis** — [`main@23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760), December 4, 2026 (Central).
-[What changed since December 2](docs/documentation-refresh-2026-12-04.md) links
-each of the 59 merged commits, exact-source hosted runs and the evidence limits.
+The [December 6 change log](docs/documentation-refresh-2026-12-06.md) covers saved-packet investigations, account-scoped reports, offline model checks and desktop maintenance through [`ea186ada`](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af). It links every commit since the [December 4 log](docs/documentation-refresh-2026-12-04.md) and the checks behind each feature group.
 
-![Coverage of 36 scoped MEGALODON outcomes. 15 implemented, 15 partial or held, and 6 proposed.](assets/docs/cybersecurity-coverage.png)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/cybersecurity-coverage-mobile.png">
+  <img src="assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
+</picture>
 
-The [coverage ledger](docs/cybersecurity-coverage.md) explains each outcome.
-The chart describes the assessed scope. Current installed acceptance remains
-open for the packet inspector and native TShark. General Local AI is UNBOUND.
-Open Stage 0, Zeek and M06 issues retain their acceptance gates.
+The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at `819deb8e`, including the [rules-based Evidence assistant](docs/findings-review.md#ask-for-another-perspective). For example, **RS-01** covers packet-to-finding review, while **RC-02** still needs owner-installed recovery evidence. The [function totals](docs/cybersecurity-coverage.md#outcome-counts) are also available as text.
 
 | Capability | Implemented behavior | Meaningful boundary |
 | --- | --- | --- |
@@ -101,7 +118,7 @@ Open Stage 0, Zeek and M06 issues retain their acceptance gates.
 | [Hardening drift](docs/hardening-drift.md) | `megalodon hardening baseline/check/accept` reports hardening review checks that get weaker, file capabilities that lead to root (such as `cap_setuid` on a copy of Python), and folders or programs on root's search path that an ordinary account can write to | Reads settings and file attributes; walks local file systems for up to two minutes |
 | [Package sources](docs/package-sources.md) | `megalodon packages baseline/check/accept` reports apt, dnf, pip, npm, flatpak and snap sources whose signatures or certificates are not checked or checked less strictly, pip extra indexes (dependency confusion), including those in virtual environments, project `.npmrc` files, requirements files, `pyproject.toml` and `Pipfile`, lockfiles that download from a host no registry names, snaps installed with `--dangerous`, signing keys added or moved to where apt trusts them for every source, sources pointed at another server or key, package manager hooks added, and source lists or keyrings an ordinary account can change | Reads files; system, account, project and virtual-environment settings and lockfiles, not yarn's or pnpm's own settings; no key expiry or revocation |
 | [Exposed secrets](docs/exposed-secrets.md) | `megalodon secrets scan/baseline/check/accept` finds private keys and credential files other accounts can read, tokens in readable files and shell histories, passwords on command lines, and `.env` files, script copies, dumps and `.git` folders under web roots; it never shows a secret's value | Shapes, not proof; text up to 1 MiB; root to search every home folder |
-| [Security report](docs/security-report.md) | `megalodon report` puts the whole machine on one page in plain language: a verdict, what to do next, every check's latest result with what each finding means and your choices as exact commands (look closer, keep evidence, accept or allow, fix, contain, undo), the incidents, and how the protection is set up; text, a self-contained HTML page, or JSON, written every morning by the schedule; `megalodon review` goes through the findings one at a time and runs the command you pick, only after you confirm it | Runs no check itself: as fresh as each check's last run |
+| [Security report](docs/security-report.md) | Read the current account’s saved check results, findings and suggested next steps in text, HTML or JSON. The report distinguishes account evidence from observed system schedule metadata. | Each result carries the scope and freshness of the check that produced it. |
 | [Incident timeline](docs/incident-timeline.md) | `megalodon timeline list/show` tells each incident the response engine built as one story: findings from every check, the decisions made, and the actions enforcement carried out, refused or undid, with the evidence collected; `--entity` follows one address, process, file or account across incidents, and `--format html` exports a static page | Only what the engine saw; local to this machine |
 | [Command log](docs/command-log.md) | `megalodon commands init/record/verify/show` records every program the kernel starts (who, from which login, on which terminal, in which folder, with which arguments) in a log signed with a key that changes after every line; the first key is kept off the machine, so lines written before an intruder got root cannot be changed, removed or reordered without `verify` showing it, and the heartbeat carries the last line off the machine | Root; lines after a compromise can be forged; programs that exit within microseconds may be recorded without their arguments, unless recorded with `record --trace-execs` (eBPF) |
 | [Evidence off the machine](docs/evidence-shipping.md) | `megalodon evidence push` copies command log lines and evidence bundles to the fleet collector as they are written, signed with the heartbeat key; the collector keeps the first copy of each and reports a line or bundle sent again with other content, and `megalodon fleet evidence --verify` checks the copies with the command log key, up to the line the last heartbeat named | What was written after an intruder got root and before the next push (at most five minutes with the scheduler) |
@@ -282,7 +299,7 @@ it is not a promise of comprehensive malware elimination.
 Visuals contain public source constants and a historical synthetic capture.
 [Still images and provenance](assets/docs/README.md) are available for every animation.
 No private coordination content or workstation observations are used as public
-examples. [Current documentation scope and validation](docs/documentation-refresh-2026-11-11.md).
+examples. [Current documentation scope and validation](docs/documentation-refresh-2026-12-06.md).
 The [October 27](docs/documentation-refresh-2026-10-27.md) and
 [October 22](docs/documentation-polish-2026-10-22.md) records retain their dated meaning.
 
@@ -333,9 +350,10 @@ Normal launches start or reuse the local background service, then open the HUD
 in your browser. The launch terminal can close once the workspace opens. If
 your Linux session has no user service manager, the launcher uses a foreground
 HUD and explains that its terminal must remain open. To install a newer checkout,
-use `./Start-MEGALODON.sh --update`; `--check` only checks the installation.
-To bring every copy on the PC up to `main` (your checkout, the desktop app and the copy scheduled checks run), use
-`./scripts/update-megalodon.sh`; [updating](docs/updating.md) says which copy is which.
+use `./Start-MEGALODON.sh --update` from that reviewed checkout (it does not
+fetch GitHub); `--check` only checks the installation.
+For the desktop alone, use the [confirmed desktop update](docs/updating.md#linux-application-only).
+For an eligible checkout and separately scheduled checks, [review the multi-copy updater](docs/updating.md#update-them-all-at-once) and its preview first. It skips dirty and non-main working copies.
 
 The installer creates a private application environment, stable launchers, an
 application-menu entry, and an owner-private settings file. It refuses root and
@@ -401,9 +419,12 @@ Use the included manager for maintenance:
 
 ```bash
 ~/.local/bin/megalodon-manage status
+~/.local/bin/megalodon-manage --help
 ~/.local/bin/megalodon-manage repair
-~/.local/bin/megalodon-manage uninstall
 ```
+
+For removal, use the [confirmed desktop uninstall](UNINSTALL.md#linux-desktop--standard-removal).
+The removal guide also covers older managers and interrupted-uninstall recovery.
 
 Running the installer from a newer reviewed checkout upgrades the application
 only after the new private release passes an import check. A failed upgrade
@@ -555,7 +576,7 @@ record delivery state; they do not override the checked-in contracts.
 | Ubuntu 24.04 non-publishing release-evidence packet | [`docs/ubuntu-release-evidence.md`](docs/ubuntu-release-evidence.md) and [`contracts/release-evidence/v1`](contracts/release-evidence/v1/README.md) |
 | Per-event ingestion atomicity and orphan recovery | [`docs/ingestion-integrity.md`](docs/ingestion-integrity.md) |
 | Claim corrections and evidence scope | [`docs/evidence-alignment-review.md`](docs/evidence-alignment-review.md) |
-| Latest repository, Console, and telemetry reconciliation | [`docs/document-alignment-2026-09-21.md`](docs/document-alignment-2026-09-21.md) |
+| September 21 repository, Console, and telemetry reconciliation | [`docs/document-alignment-2026-09-21.md`](docs/document-alignment-2026-09-21.md) |
 | Retired hosted console | [`site/README.md`](site/README.md); former assets remain recoverable in Git |
 | Repository hygiene guard (tracked-file/secret-marker scan) | [`docs/repository-hygiene.md`](docs/repository-hygiene.md) |
 | Real-browser Linux dashboard acceptance evidence | [`docs/dashboard-browser-acceptance.md`](docs/dashboard-browser-acceptance.md) |
@@ -993,6 +1014,14 @@ integration boundary.
 
 
 ## Installation and first run
+
+**Downloaded source on Windows or macOS?** The reviewed checkout now has
+guided, ordinary-user **core evaluation** entry files:
+`Start-MEGALODON-Evaluation.cmd` (Windows x64) and
+`Start-MEGALODON-Evaluation.command` (macOS Intel/Apple Silicon).
+These do not install a native desktop application. Read
+[the source evaluation setup guide](docs/source-evaluation-setup.md) first.
+
 
 For a **new checkout**, use the pinned, failure-checked
 [Linux recipe](docs/platform-baseline.md#4-l1-linux-installation-and-validation)

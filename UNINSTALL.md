@@ -1,0 +1,111 @@
+# Uninstall MEGALODON
+
+[Installation](INSTALL.md) · [Update](docs/updating.md) · [Full removal design](docs/full-uninstall-design.md)
+
+To begin from the HUD, open **Setup → Overview → Software maintenance →
+Uninstall MEGALODON**. This opens the guide for the server's platform; it
+does not stop the HUD, execute removal, or delete anything. From the repository,
+choose **Uninstall MEGALODON** under **Get MEGALODON** in the README.
+
+Removal execution belongs outside the HUD. Select the installation you actually have.
+Close the HUD/foreground evaluation before uninstalling. Back up any evidence,
+configuration and records you intend to retain, and verify the backup before
+removing software. Do not delete another account's installation or shared tools.
+
+## Linux desktop — standard removal
+
+Check which copy the manager sees. Run this as the user who installed the app, from any directory.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" status
+"$HOME/.local/bin/megalodon-manage" --help
+```
+
+**Open the removal prompt.** Close active work and verify your backup. Right-click **MEGALODON → Uninstall** in the application menu, or run the equivalent command.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance uninstall
+```
+
+The prompt identifies the installation. Type `UNINSTALL MEGALODON` to confirm, or press Enter to cancel. Standard removal removes the managed releases, desktop launchers and managed HUD service. It retains settings and saved evidence. Source checkouts, separate schedules, companion tools and models have their own lifecycles.
+
+**Older manager without `maintenance`?** If its help does not list that command, you do not need to upgrade just to remove the application. Once you have checked status, closed work and verified your backup, the following command performs standard removal directly, without the newer typed confirmation prompt.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" uninstall
+```
+
+If the manager is missing, the reviewed checkout also supplies `./scripts/install-local.sh uninstall`. A refusal about modified files or service identity needs investigation before retrying. [Desktop maintenance details](docs/local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
+
+## Complete Linux removal — inventory and review
+
+From a reviewed checkout:
+
+```bash
+python3.12 -m megalodon.uninstall_audit --json
+python3.12 -m megalodon.uninstall_plan --include-saved-data
+```
+
+These commands are **read-only**, not a purge or an authorization. They name
+known locations and held entries; they cannot certify the whole computer is
+clean. Preserve the checkout until the inventory can be repeated after removal.
+The [full removal design](docs/full-uninstall-design.md) describes the separate
+scope and ownership gates for saved data, schedules, companion packages and
+historical host settings. There is no automatic full purge.
+
+A separately installed scheduled job, Python environment, source checkout,
+Wireshark/Zeek/Suricata installation, Ollama model, or firewall setting is not
+part of the ordinary desktop uninstall. Review each independently; never
+remove shared Python, Git, capture tools, models, or security protections just
+because MEGALODON uses them. A previous permission configuration is not known
+unless a before-state receipt exists.
+
+## Windows core evaluation
+
+Close the evaluation, enter the exact reviewed checkout, verify the interpreter
+is its own private environment, and review the installed package:
+
+```powershell
+& .\.venv\Scripts\python.exe -m pip show megalodon-defense
+```
+
+If that is the installation you intend to remove:
+
+```powershell
+& .\.venv\Scripts\python.exe -m pip uninstall megalodon-defense
+```
+
+Answer pip's confirmation after reviewing the listed package. This removes
+only that environment's package, not saved evidence, the checkout, or Python.
+A future native installer must also provide an ordinary Installed Apps removal.
+
+## macOS core evaluation
+
+Close the evaluation, enter its exact reviewed checkout, and verify the
+private interpreter and installed package:
+
+```bash
+.venv/bin/python -m pip show megalodon-defense
+```
+
+If that is the intended installation:
+
+```bash
+.venv/bin/python -m pip uninstall megalodon-defense
+```
+
+Answer pip's confirmation after review. This removes the package from this
+environment only. No supported native macOS app bundle is currently released.
+
+## After removal
+
+- Check the desktop menu / Installed Apps for the selected installation, where
+  applicable. Linux: repeat the bounded uninstall audit.
+- Check for separately configured MEGALODON scheduled jobs, without assuming
+  an empty desktop menu means all jobs have been removed.
+- Preserve retained files by default. If you choose complete removal, confirm
+  the exact owned paths, backups, and contents before manually deleting them.
+  Do not recursively delete a parent folder, unrecognized file, symlink or
+  shared environment.
+- Leave independently installed tools and models alone unless you separately
+  chose and reviewed their removal. Uninstall is not a secure erase.

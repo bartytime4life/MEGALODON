@@ -1,6 +1,7 @@
 """Test fixtures for paths that must pass owner-only ancestry checks."""
 import os
 from pathlib import Path
+import stat
 from tempfile import TemporaryDirectory
 import threading
 
@@ -8,6 +9,79 @@ import pytest
 
 # Longest wait for one leftover daemon thread; measured joins stay under 0.2 s.
 STRAY_THREAD_JOIN_SECONDS = 10
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        '--synthetic-installer-ancestry', action='store_true', default=False,
+        help='Exercise marked synthetic installer fixtures when the test host maps trusted temporary ancestors to foreign UIDs; not native acceptance.',
+    )
+
+
+def pytest_report_header(config):
+    if config.getoption('--synthetic-installer-ancestry'):
+        return 'Installer fixture ancestry: SYNTHETIC (not native installation evidence)'
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    if config.getoption('--synthetic-installer-ancestry'):
+        terminalreporter.write_line('Installer fixture ancestry: SYNTHETIC; native ownership qualification not performed.')
+
+
+class _FixtureAncestorStat:
+    """Change only the owner observation; preserve all remaining stat metadata."""
+
+    def __init__(self, actual):
+        self._actual = actual
+
+    @property
+    def st_uid(self):
+        return 0
+
+    def __getattr__(self, name):
+        return getattr(self._actual, name)
+
+
+@pytest.fixture
+def installer_fixture_ancestry(request):
+    """Opt-in, test-only ownership simulation for the pytest temp root above each fixture.
+
+    Never patch MEGALODON's validators. Only the observed UID of an exact,
+    pre-existing external ancestor may be simulated, and only while the same
+    inode/device/actual owner is observed. Fixture contents, symlinks, sticky
+    bits, modes, and live OS metadata remain unchanged.
+    """
+    if not request.config.getoption('--synthetic-installer-ancestry'):
+        yield
+        return
+    if os.name != 'posix' or not hasattr(os, 'geteuid'):
+        pytest.fail('synthetic installer ancestry requires a POSIX fixture host')
+    fixture = request.getfixturevalue('tmp_path')
+    real_lstat = Path.lstat
+    uid = os.geteuid()
+    info = real_lstat(fixture)
+    if (uid == 0 or fixture.resolve(strict=True) != fixture or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != uid or stat.S_IMODE(info.st_mode) & 0o077):
+        pytest.fail('synthetic ancestry requires an ordinary-user-owned private pytest fixture directory')
+    ancestors = {}
+    for parent in fixture.parents:
+        if parent == parent.parent:
+            continue
+        info = real_lstat(parent)
+        if stat.S_ISDIR(info.st_mode) and info.st_uid not in {0, uid}:
+            ancestors[parent] = (info.st_dev, info.st_ino, info.st_uid)
+
+    def observe(path, *args, **kwargs):
+        actual = real_lstat(path, *args, **kwargs)
+        identity = (actual.st_dev, actual.st_ino, actual.st_uid)
+        if ancestors.get(path) == identity and stat.S_ISDIR(actual.st_mode):
+            return _FixtureAncestorStat(actual)
+        return actual
+
+    with pytest.MonkeyPatch.context() as patch:
+        if ancestors:
+            patch.setattr(Path, 'lstat', observe)
+        yield
 
 
 @pytest.fixture(autouse=True)

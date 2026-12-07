@@ -147,6 +147,28 @@ def test_tracker_invalidates_result_when_selection_changes_and_sanitizes_errors(
     assert 'private' not in json.dumps(test.snapshot())
 
 
+@pytest.mark.parametrize('before,after,expected', [
+    (300, 30, 'idle'), (30, 300, 'idle'), (600, 30, 'idle'),
+    (600, 900, 'passed'), (300, 900, 'passed'),
+])
+def test_tracker_result_belongs_to_the_effective_response_limit(wire, before, after, expected):
+    settings, _, calls = wire
+    selected = [replace(settings, timeout_seconds=before)]
+    test = ModelTest(lambda: selected[0])
+    test.prepare(); test.run()
+    original = test.snapshot()
+    assert original['state'] == 'passed'
+    assert original['timeout_seconds'] == min(before, provider.MODEL_TEST_MAX_SECONDS)
+    call_count = len(calls)
+    selected[0] = replace(selected[0], timeout_seconds=after)
+    updated = test.snapshot()
+    assert updated['state'] == expected
+    assert updated['timeout_seconds'] == min(after, provider.MODEL_TEST_MAX_SECONDS)
+    if expected == 'idle':
+        assert updated['finished_at'] is None and updated['duration_ms'] is None
+    assert len(calls) == call_count, 'changing preferences must not start a test'
+
+
 def test_successful_explicit_catalog_is_connection_evidence_only(monkeypatch):
     model=ModelTelemetry(lambda:AISettings(enabled=True),choices=lambda:[])
     assert model.snapshot()['connection_state']=='unchecked'

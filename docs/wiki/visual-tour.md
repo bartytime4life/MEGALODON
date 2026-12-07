@@ -1,8 +1,32 @@
 # Visual Tour
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
-## A workspace you can inspect
+## Follow a saved packet
+
+![Traffic and Findings share a qualified saved packet. Return rechecks its identity, and Wireshark desktop opens the capture file.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/packet-review-workflow.png)
+
+Choose **Open exact finding** in Traffic when a qualified match is available. In Findings, choose **Return to saved packet** to resume the same review. [Packet review guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md).
+
+## The recorded investigation timeline
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-390.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
+</picture>
+
+The selected finding, linked packet and latest returned packet each have a recorded time. Read the receipt below them for dropped packets and skipped metadata. The browser used synthetic records. The captured element is 573 × 432 pixels in the desktop viewport and 311 × 600 pixels in the narrow viewport. [Desktop capture](https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-1440.png) · [Mobile capture](https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-390.png) · [Original capture manifest and images](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/artifacts/16021015312).
+
+## Coverage by function
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/cybersecurity-coverage-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/cybersecurity-coverage.png" alt="Coverage by cybersecurity function. Of 36 equally weighted outcomes, 15 are implemented, 15 partial or held, and 6 proposed." width="1200">
+</picture>
+
+Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md), or read the [text table](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md#outcome-counts) for totals by function.
+
+## Historical desktop and mobile walkthrough
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b66b1d1458a1e1a564b4452f3ca46d4acc77374c/assets/docs/workspace-reel.png">
@@ -19,7 +43,7 @@ or [review host changes](investigation-journeys.md#3-did-a-host-change-make-reco
 The [current source reading](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md)
 separates this pass from the historical evidence below.
 
-## Current navigation beyond these captures
+### Navigation added after those captures
 
 At source [`418fa54`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b),
 the HUD's **Your next step** panel precedes tool inventory, metrics and the
@@ -38,13 +62,6 @@ into **Overview**, **Traffic**, **Local AI**, **Apps**, **Storage** and **Advanc
 IANA lookups remain under **Evidence → Reference Library**. AI is optional,
 and **Local learning paused** stays distinct from saved reviews or a current
 model response. [Operator navigation](operator-guide.md).
-
-![Packet review from Live network or Findings, with separate saved-capture inspection in Wireshark desktop.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/main/assets/docs/packet-review-workflow.png)
-
-The workflow diagram reflects the source reviewed on December 4. The
-[exact-source browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) passed on synthetic evidence, with
-[a separate capture artifact](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495/artifacts/15870873329) listed for the Findings views.
-The older browser captures below retain their original provenance.
 
 ## Understand the signal. Inspect the evidence.
 

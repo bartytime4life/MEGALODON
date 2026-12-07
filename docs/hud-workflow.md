@@ -1,10 +1,8 @@
 # Visual HUD and companion setup
 
-![Saved packet review from Live network or Findings, with Wireshark desktop for saved capture bytes.](../assets/docs/packet-review-workflow.png)
+![A qualified saved packet can open its exact finding. Returning rechecks the recording and packet row.](../assets/docs/packet-review-workflow.png)
 
-The [December 4 hosted browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) exercised the packet inspector
-with controlled records. The [current state](current-state.md#december-4-status-and-evidence)
-records the separate installed-package observation.
+The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364) exercised the packet inspector, source-bound conversation and investigation timeline on synthetic records. The [visual tour](wiki/visual-tour.md#the-recorded-investigation-timeline) shows the timeline at desktop and mobile widths.
 
 The local **HUD** combines interface speeds, resources, storage coverage, the
 traffic globe, local topology and endpoint details. **Findings** and retained
@@ -158,9 +156,11 @@ simulation fails or its output is too large to review. After confirmation,
 the package manager may show a new plan; review it again before accepting.
 Removal uses no purge or autoremove.
 Generic removal is unavailable for private-prefix, vendor-repository,
-container, or ambiguous multi-role installations. Use
-`~/.local/bin/megalodon-manage uninstall` for the user-installed core; its
-data and settings are preserved. A stopped service or removed executable does
+container, or ambiguous multi-role installations. For the user-installed core,
+prefer `~/.local/bin/megalodon-manage maintenance uninstall` after reviewing
+the [desktop removal guide](../UNINSTALL.md#linux-desktop--standard-removal).
+Older managers and interrupted removal have a separate recovery path. Data
+and settings are preserved by standard desktop removal. A stopped service or removed executable does
 not prove the rest of a dependency tree was removed.
 
 ## Connection coverage and failure isolation

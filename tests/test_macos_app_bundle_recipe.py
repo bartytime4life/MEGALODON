@@ -1,0 +1,28 @@
+"""Reviewable packaging inputs use the original icon and no host authorities."""
+import hashlib
+from pathlib import Path
+import plistlib
+import struct
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGING = ROOT / "packaging/macos"
+
+
+def test_macos_setup_bundle_is_distinct_from_qualified_runtime():
+    data = plistlib.loads((PACKAGING / "Info.plist").read_bytes())
+    assert data["CFBundlePackageType"] == "APPL"
+    assert data["CFBundleExecutable"] == "MEGALODONSetup"
+    assert data["CFBundleDisplayName"] == "MEGALODON Core Evaluation"
+    assert data["CFBundleIconFile"] == "MEGALODON.icns"
+    assert data["LSMinimumSystemVersion"] == "15.0"
+    assert not any(key.endswith("UsageDescription") for key in data)
+
+
+def test_icon_matches_reviewed_source_asset_identity_and_png_geometry():
+    source = (ROOT / "megalodon/assets/megalodon.svg").read_bytes()
+    raster = (PACKAGING / "megalodon-icon.png").read_bytes()
+    assert hashlib.sha256(source).hexdigest() == "1bfa11fae29cb04c415c4c817d21c7e0bf639ff6fc385e6ddc6756ce102b8332"
+    assert hashlib.sha256(raster).hexdigest() == "19cbd718bfe10997728bb944f390c06402cba0cc5e1a8343554ff88e804a4802"
+    assert raster[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", raster[16:24]) == (1024, 1024)
+    assert raster[25] == 6  # RGBA

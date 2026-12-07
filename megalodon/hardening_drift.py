@@ -303,7 +303,8 @@ def _service_paths(root, read):
                     drop_ins.setdefault(name[:-2], {}).setdefault(conf, f'{folder}/{name}/{conf}')
     for name in sorted(units)[:MAX_UNITS]:
         files = [units[name]] + [path for _conf, path in sorted(drop_ins.get(name, {}).items())]
-        user, path, where, in_unit = None, None, None, True
+        # systemd applies EnvironmentFile= after Environment=, whatever their order, so a PATH from a file wins.
+        user, set_by = None, dict(environment=None, file=None)   # each: (path, where it was set, in the unit)
         for file in files:
             section = None
             for raw_line in read(file).splitlines():
@@ -320,20 +321,23 @@ def _service_paths(root, read):
                     user = 'dynamic'
                 elif key == 'Environment':
                     if not value:
-                        path = None                                   # an empty assignment resets the list
+                        set_by['environment'] = None                  # an empty assignment resets the list
                     for env_key, env_value in _assignments(value):
                         if env_key == 'PATH':
-                            path, where, in_unit = env_value, f'{file} Environment', True
-                elif key == 'EnvironmentFile' and value:
+                            set_by['environment'] = (env_value, f'{file} Environment', True)
+                elif key == 'EnvironmentFile':
+                    if not value:
+                        set_by['file'] = None                         # an empty assignment resets the list
                     env_file = value.lstrip('-')
                     if env_file.startswith('/'):
                         for env_line in read(env_file).splitlines():
                             match = re.match(r'\s*(?:export\s+)?PATH\s*=\s*(.*)$', env_line)
                             if match:
-                                path, where, in_unit = match.group(1).strip().strip('"\''), \
-                                    f'{env_file} (EnvironmentFile of {name})', False
-        if path is None or user not in (None, 'root', '0'):
+                                set_by['file'] = (match.group(1).strip().strip('"\''),
+                                                  f'{env_file} (EnvironmentFile of {name})', False)
+        if not (set_by['file'] or set_by['environment']) or user not in (None, 'root', '0'):
             continue                # the default path, or a service that does not run as root
+        path, where, in_unit = set_by['file'] or set_by['environment']
         # In a unit file, %h is the home of the account the service runs as: root's. A part with any other
         # specifier, or with one in an environment file, is not known for certain and is left out.
         parts = [part.replace('%h', '/root') if in_unit else part for part in path.split(':')]

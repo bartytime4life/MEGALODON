@@ -1,22 +1,19 @@
 # MEGALODON Documentation Wiki
 
-[December 4 source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Cybersecurity coverage](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md).
+**Get started** · [Install on Linux](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#linux-reference-desktop) · [Update your copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Uninstall](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md) · [Evaluate on Windows or macOS](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md)
 
-For saved traffic, choose **Live network → Inspect packets**. Findings can
-open a qualified linked packet and its recorded conversation. [Visual tour](visual-tour.md).
+To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## A workspace you can inspect
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b66b1d1458a1e1a564b4452f3ca46d4acc77374c/assets/docs/workspace-reel.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b66b1d1458a1e1a564b4452f3ca46d4acc77374c/assets/docs/workspace-reel.gif" alt="Original historical synthetic desktop and mobile Findings views, with a finite editorial trace under finding, linked event, ingestion receipt and distinct-clock labels." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-390.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2262e1878853fbdce4cf05cd46f4873cc5ab3d3f/assets/docs/investigation-timeline-1440.png" alt="Findings timeline with a recorded finding, its linked packet and the latest returned packet. The recording reports drops and one skipped metadata row." width="573">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/b66b1d1458a1e1a564b4452f3ca46d4acc77374c/assets/docs/workspace-reel.png). One 4.8-second play, then a static view.
-The screenshots are original PR #654 synthetic captures. Motion is editorial;
-it does not depict a running current-head application or a new interaction.
+This timeline comes from a synthetic saved investigation at `819deb8e`. The recording reports drops alongside the two returned packets. [Current visual tour](visual-tour.md#the-recorded-investigation-timeline) · [Browser evidence](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364).
 
 **Choose a question:** [trace a finding](investigation-journeys.md#1-what-does-this-finding-actually-show),
 [understand a connection](investigation-journeys.md#2-where-does-the-connection-picture-come-from),
@@ -31,8 +28,7 @@ separates this pass from the historical evidence below.
 MEGALODON brings bounded network metadata, private SQLite evidence, visual Linux
 investigation and separately scoped host workflows into one workspace. It is
 useful for investigating connections, understanding recorded findings, reviewing
-host changes and preparing evidence-led reports. Optional local AI explains
-bounded context; it cannot turn its own proposal into permission.
+host changes and preparing evidence-led reports. Model selection and the fixed Setup response test are available. General Local AI analysis is paused pending an accepted model binding.
 
 The current HUD opens on **Defense overview**, four cards for protecting this
 PC, monitoring the network, reviewing findings and Local AI. Under **Live
@@ -86,7 +82,7 @@ visible. [Architecture and exact thresholds](technical-deep-dive.md).
 | --- | --- | --- |
 | Network investigation | Guided HUD, connection context, atlas, own-account program/socket context, finding inspector and managed history | Sensor context is separate from admitted Findings; geography and observations are bounded |
 | Host review | Lynis/AIDE, hardening, persistence and passive gateway review | Differences and suggestions need operator interpretation |
-| Local AI | Installed-model selection, listener posture admission, bounded advice | Canonical Qwen acceptance remains UNBOUND; the HUD says general AI analysis is paused |
+| Local AI | Installed-model selection, offline artifact comparison and the fixed Setup response test | Canonical Qwen acceptance remains UNBOUND; the HUD says general AI analysis is paused |
 | Recovery evidence | Read-only readiness plus pinned backup/isolated-test receipts | No host restore, backup probing or malware causality |
 | Explicit defense | Separate protected Linux workflows and temporary containment | No automatic or permanent blocking; legacy CLI apply still refuses |
 | Reference Library | Manual IANA protocol, port and service lookup under Evidence | Context does not classify traffic or change stored records |

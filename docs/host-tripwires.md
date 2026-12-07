@@ -141,7 +141,8 @@ would follow the note too. Plant lures in decoy folders that only an intruder ha
 share, a web root's old admin folder, a home directory no one uses.
 
 Lures planted before pages were named have none; plant a lure again for the web log to watch one. The access log is
-read in nginx's and Apache's default formats (`combined` and `common`). Besides a lure's page, the same review
+read in nginx's and Apache's default formats (`combined` and `common`). The user field may hold spaces: nginx writes
+the name a client sends in a Basic `Authorization` header for any request, as sent. Besides a lure's page, the same review
 reports one address looking for pages that are not there: see [web log review](#web-log-review-web-review).
 
 **Behind a reverse proxy**, the address the server logs is the proxy's, unless the server is told to take the client's
@@ -199,6 +200,10 @@ read updates the access time, and `check` sees that.
 `plant` tests the target filesystem and reports `read_detection`. On
 `noatime` mounts reads cannot be detected, but removal and change still are.
 After you review a read, run `rearm` so the next read is detected again.
+`rearm` checks every canary before it touches any. If one is missing, or
+another file now sits at its path, it refuses and leaves all of them as they
+were, so the next `check` still reports only what really happened. Plant again
+instead.
 
 Backup, file indexing and antivirus tools also read files. Exclude the bait
 directory from them, or expect benign `CANARY_READ` trips. A trip shows that
@@ -269,7 +274,7 @@ connection to or from those addresses raises `IOC_MATCH` in the network view.
 - **Input formats:** classic syslog (`Nov 17 22:01:02 host sshd[1]: …`), high-precision ISO-8601 and `journalctl -o short-iso` (and `short-iso-precise`, which `--journal` reads).
 - **Classic timestamps:** these carry no year or zone, so this computer's local time and the current year are assumed (a December line read in January rolls back a year). Pass `--utc` when the log was written in UTC.
 - **Counting:** one connection that logs both `Invalid user X` and `Failed password for invalid user X` counts once. Repeated password guesses on one connection each count.
-- **Untrusted usernames:** attackers choose them, so they are bounded to 64 printable characters and only reported as data.
+- **Untrusted usernames:** attackers choose them, so they are bounded to 64 printable characters and only reported as data. sshd logs the name a client asked for as it was sent, spaces included, so a name can read like another message: `Invalid user Accepted password for root from 10.9.9.9 port 1 from 203.0.113.5 port 4242`. Each sshd and PAM message is read from its start, and the address is the one sshd writes after the name, at the end of the line; a name is never read as a login, a refusal or an address.
 - **Size and state limits:** input up to 64 MiB, lines up to 4 KiB (longer lines are counted and skipped), at most 50 000 tracked addresses, and at most 500 findings (`truncated` is set when the limit is hit).
 - **Blind spots:** logins outside the supplied log (rotated files, other hosts, services that do not log through syslog) are invisible. A quiet log does not establish that a host is safe.
 

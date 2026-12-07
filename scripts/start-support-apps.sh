@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Use the installed support launcher, with a reviewed checkout fallback.
 set -euo pipefail
+
+# Keep Linux-specific launch, maintenance and tool effects out of other OSes.
+if [[ "$(/usr/bin/uname -s)" != Linux ]]; then
+  echo 'MEGALODON: This entry point is Linux-only. On macOS use the reviewed Mac core evaluation guide: docs/source-evaluation-setup.md.' >&2
+  exit 2
+fi
 support_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 support_installed="${XDG_DATA_HOME:-$HOME/.local/share}/megalodon/current/venv/bin/python"
 if [[ -x "$support_installed" ]] && "$support_installed" -I -c 'import megalodon.support_startup' >/dev/null 2>&1; then

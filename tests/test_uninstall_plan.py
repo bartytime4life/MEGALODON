@@ -128,6 +128,7 @@ def test_real_reader_bounds_output_and_time_and_reaps_child(monkeypatch, script,
     assert children[0].poll() is not None
 
 
+@pytest.mark.usefixtures('installer_fixture_ancestry')
 def test_plan_preserves_data_by_default_and_reports_custom_locations(private_tmp_path, monkeypatch):
     home = private_tmp_path / 'home'
     home.mkdir()
@@ -220,6 +221,7 @@ def test_cli_rejects_apply_and_returns_nonzero_for_failed_preview(monkeypatch, c
     ('oversized', 'preserve_for_review'), ('unreadable', 'preserve_for_review'),
     ('absent', 'absent'),
 ])
+@pytest.mark.usefixtures('installer_fixture_ancestry')
 def test_service_preview_uses_same_identity_check_as_disable(private_tmp_path, monkeypatch, kind, disposition):
     home = private_tmp_path / 'home'
     home.mkdir(mode=0o700)
@@ -261,6 +263,7 @@ def test_service_preview_uses_same_identity_check_as_disable(private_tmp_path, m
         assert not unit.exists()
 
 
+@pytest.mark.usefixtures('installer_fixture_ancestry')
 def test_service_drop_in_is_listed_and_unit_needs_review(private_tmp_path, monkeypatch):
     home = private_tmp_path / 'home'
     home.mkdir(mode=0o700)
@@ -284,6 +287,7 @@ def test_service_drop_in_is_listed_and_unit_needs_review(private_tmp_path, monke
     assert override.exists()
 
 
+@pytest.mark.usefixtures('installer_fixture_ancestry')
 def test_nested_manifest_is_a_review_item_not_a_crash(private_tmp_path, monkeypatch, capsys):
     home = private_tmp_path / 'home'
     home.mkdir(mode=0o700)
