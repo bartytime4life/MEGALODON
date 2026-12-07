@@ -491,8 +491,19 @@ def cursor_for(cursor_path, index, url):
     return path.with_name(f'{path.stem}-{hashlib.sha256(url.encode()).hexdigest()[:12]}{path.suffix}')
 
 
+def delivery_error(exc):
+    """What a failed delivery says. A reply that is not HTTP is named by its kind: its text is whatever the other
+    end sent, not a message to repeat."""
+    import http.client
+    if isinstance(exc, http.client.HTTPException):
+        return f'not an HTTP answer ({type(exc).__name__})'
+    return str(exc)[:300] or type(exc).__name__
+
+
 def each_destination(urls, run, cursor_path):
-    """Run `run(url, cursor)` for each destination. A failure at one is recorded, and the rest still run."""
+    """Run `run(url, cursor)` for each destination. A failure at one is recorded, and the rest still run: a reply
+    that is not HTTP at all (an HTTPException, not an OSError) as well."""
+    import http.client
     import urllib.error
     results = []
     for index, url in enumerate(urls):
@@ -502,8 +513,8 @@ def each_destination(urls, run, cursor_path):
             result = dict(destination=url, sent=0, **(
                 dict(note='takes none (HTTP 404): not a fleet collector') if exc.code == 404
                 else dict(error=f'refused: HTTP {exc.code}')))
-        except (OSError, ValueError) as exc:
-            result = dict(destination=url, sent=0, error=str(exc)[:300])
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            result = dict(destination=url, sent=0, error=delivery_error(exc))
         results.append(result)
     return results
 
