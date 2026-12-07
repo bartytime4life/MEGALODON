@@ -77,6 +77,15 @@ def test_unbound_selected_review_shows_explicit_hold_and_keeps_recorded_facts():
                 fixture=fixture, aiBlocked=True)
 
 
+def test_read_only_evidence_assistant_works_without_model_and_clears_stale_context():
+    fixture = findings_fixture()
+    fixture['model'].update(review_block='OWNER_MODEL_BINDING_NOT_RECORDED', release_hold=True)
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=fixture, evidenceAssistant=True)
+    assert 'READ-ONLY · RULES-BASED' in FINDINGS_HTML
+    assert 'No AI inference, new collection or action.' in FINDINGS_HTML
+
+
 def test_review_history_filters_returned_assessments_without_changing_or_copying_evidence():
     fixture = findings_fixture()
     fixture['items'][1]['review_state'] = 'expected'

@@ -127,6 +127,19 @@ to fill a gap in yesterday's alert.
 
 ## Ask for another perspective
 
+The **Evidence assistant** is always available for a current returned finding,
+including when Local AI is disabled or held. It answers three fixed questions
+using the selected record only: what was recorded, which retained references
+and linked packet detail were returned, and what remains unknown. It does not
+interpret severity as proof of intent or complete coverage. It clears its
+readout when the exact selection or freshness requirements are no longer met.
+
+This is a rules-based, read-only guide, **not a model-generated review**. It
+uses the already returned Findings data, makes no additional network requests,
+starts no collection or model, persists no new assessment, and grants no
+action authority. The separate Local AI panel below retains its own model
+status and acceptance rules.
+
 The current evaluation release keeps local-model execution `UNBOUND`.
 The Findings panel now explicitly reports the release hold, disables **Ask local AI**,
 and links to the separate Setup diagnostic. A direct selected-review request
