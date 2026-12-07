@@ -284,3 +284,74 @@ def test_a_log_cut_before_the_recorders_last_line_is_reported(log, tmp_path, cap
         with pytest.raises(SystemExit) as exit_:
             main(["commands", command, "--state", str(tmp_path / "none.json"), "--log", str(tmp_path / "none.jsonl")])
         assert exit_.value.code == 2 and "no command log is set up here" in capsys.readouterr().err
+
+
+def disk_with_room(monkeypatch, path, room):
+    """The log's disk with `room` bytes left, as the kernel fills one: a write that does not fit writes what does and
+    raises nothing; only the next write fails with ENOSPC."""
+    import errno
+    real, left = os.write, [room]
+
+    def write(fd, data):
+        try:
+            target = os.readlink(f"/proc/self/fd/{fd}")
+        except OSError:
+            target = ""
+        if target != str(path) or left[0] is None:
+            return real(fd, data)
+        if left[0] <= 0:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        done = real(fd, bytes(data[:left[0]]))
+        left[0] -= done
+        return done
+    monkeypatch.setattr(os, "write", write)
+    return left
+
+
+def test_a_full_disk_leaves_no_torn_line_to_read_as_forged(log, monkeypatch):
+    recorder = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    for number in range(40):
+        recorder.add("exec", pid=2000 + number, uid=1000, program="/usr/bin/true", argv=["true", "x" * 60])
+    room = disk_with_room(monkeypatch, log["log"], 2000)
+    with pytest.raises(OSError):
+        recorder.flush()
+    text = Path(log["log"]).read_bytes()
+    assert text.endswith(b"\n"), "the end a full disk cut short is taken back"
+    kept = len(text.splitlines()) - 7
+    assert 0 < kept < 40 and len(recorder.pending) == 40 - kept, "lines written whole stay, the rest wait"
+    # Room again: the same recorder writes what waited, and the log is whole.
+    room[0] = None
+    recorder.flush()
+    recorder.close()
+    report = cl.verify(log["key"], log=log["log"], state=log["state"])
+    assert (report["lines"], report["verified"], report["findings"]) == (47, 47, [])
+
+
+def test_a_recorder_started_after_a_full_disk_catches_up_on_the_lines_written_whole(log, monkeypatch):
+    recorder = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    for number in range(40):
+        recorder.add("exec", pid=2000 + number, uid=1000, program="/usr/bin/true", argv=["true", "x" * 60])
+    room = disk_with_room(monkeypatch, log["log"], 2000)
+    with pytest.raises(OSError):
+        recorder.flush()
+    recorder.close()                              # the recorder stopped there, its waiting lines with it
+    room[0] = None
+    again = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    again.add("start", mode="given")
+    again.flush()
+    again.close()
+    report = cl.verify(log["key"], log=log["log"], state=log["state"])
+    assert report["verified"] == report["lines"] > 8 and (report["unreadable"], report["findings"]) == (0, [])
+
+
+def test_a_line_torn_by_a_crash_does_not_swallow_the_next(log):
+    with open(log["log"], "ab") as stream:
+        stream.write(b'{"at":"2026-11-19T12:00:09.000000Z","kind":"ex')    # the machine lost power mid-line
+    recorder = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    recorder.add("start", mode="given")
+    recorder.flush()
+    recorder.close()
+    report = cl.verify(log["key"], log=log["log"], state=log["state"])
+    # The torn bytes are reported as they are, and the line after them is read and verified.
+    assert report["unreadable"] == 1 and report["verified"] == report["lines"] == 8
+    assert [f["rule_id"] for f in report["findings"]] == ["COMMAND_LOG_FORGED"], "and no line is missing"
