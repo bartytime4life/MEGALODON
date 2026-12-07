@@ -127,7 +127,9 @@ out. After an undo, run `megalodon persistence accept` if the entry is wanted,
 or it is reported, and decided, again.
 
 `enforce list` shows applied actions and unresolved suspension intents that
-have not been undone.
+have not been undone. An address block whose `block_minutes` are up has
+ended by itself, so it is no longer listed, and `enforce undo` of it says so
+instead of failing on an element nftables has already dropped.
 
 For process suspensions, `enforce undo ID` releases that individual hold. If
 another active hold names the same exact process, the result names those IDs

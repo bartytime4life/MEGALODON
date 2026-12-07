@@ -308,8 +308,12 @@ class Executor:
             prefix = self._inside(undo['namespace'])
             if prefix is None:
                 return                        # the namespace is gone, and its block with it
-        self._command([*prefix, 'nft', 'delete', 'element', 'inet', 'megalodon', undo['set'],
-                       '{', undo.get('address', record['target']), '}'])
+        try:
+            self._command([*prefix, 'nft', 'delete', 'element', 'inet', 'megalodon', undo['set'],
+                           '{', undo.get('address', record['target']), '}'])
+        except EnforcementError:
+            if not _block_ended(record, _now()):
+                raise                         # otherwise its time ran out first: the kernel already dropped it
 
     # --- files
     @staticmethod
@@ -791,7 +795,7 @@ def run(*, policy_path=DEFAULT_POLICY, response_policy=engine.DEFAULT_POLICY, le
 def due(journal=DEFAULT_JOURNAL, now=None):
     """Paused processes whose suspend_minutes are up."""
     now = now or _now()
-    return [r for r in active(journal) if r['action'] == 'suspend_process' and r.get('until')
+    return [r for r in _unresolved(journal) if r['action'] == 'suspend_process' and r.get('until')
             and _parse(r['until']) <= now]
 
 
@@ -826,7 +830,7 @@ def _expire(journal, executor, now):
     for target, records in by_target.items():
         # Another decision paused the same process, for longer or until undone: this pause is over, the
         # process stays paused until that one ends too.
-        holding = [r['id'] for r in active(journal) if r['action'] == 'suspend_process'
+        holding = [r['id'] for r in _unresolved(journal) if r['action'] == 'suspend_process'
                    and r['target'] == target and r['id'] not in ending_ids]
         outcome = dict(status='undone', reason='expired')
         if holding:
@@ -1002,8 +1006,25 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
                 note='Undo any applied action with `megalodon enforce undo ID`.')
 
 
-def active(journal=DEFAULT_JOURNAL):
-    """Applied actions and uncertain suspension intents that have not been undone."""
+def _block_ended(record, now):
+    """Whether an address block's time is up: its nftables element expired by itself, with nothing to undo."""
+    until = (record.get('undo') or {}).get('until') if record.get('action') == 'block_address' else None
+    try:
+        return isinstance(until, str) and _parse(until) <= now
+    except ValueError:
+        return False
+
+
+def active(journal=DEFAULT_JOURNAL, now=None):
+    """Applied actions and uncertain suspension intents that have not been undone, nor ended by themselves."""
+    records = _unresolved(journal)
+    if any(r['action'] == 'block_address' for r in records):
+        now = now or _now()
+        records = [r for r in records if not _block_ended(r, now)]
+    return records
+
+
+def _unresolved(journal):
     records = entries(journal)
     undone = {r['undo_of'] for r in records if r.get('status') == 'undone'}
     actions = {}
@@ -1033,16 +1054,21 @@ def undo(identifier, *, journal=DEFAULT_JOURNAL, executor=None, now=None):
 
 
 def _undo(identifier, *, journal, executor, now):
-    pending = active(journal)
+    now = now or _now()
+    pending = active(journal, now)
     record = next((r for r in pending if r['id'] == identifier), None)
     if record is None:
+        ended = next((r for r in _unresolved(journal) if r['id'] == identifier), None)
+        if ended is not None:
+            raise EnforcementError(f'{identifier} blocked {ended["target"]} until {ended["undo"]["until"]}: the '
+                                   'block ended by itself then, so nothing is left to undo')
         raise EnforcementError(f'no applied, not yet undone action has the ID {identifier}')
     executor = executor or Executor()
     holding = [r['id'] for r in pending if record['action'] == r['action'] == 'suspend_process'
                and r['target'] == record['target'] and r['id'] != identifier]
     if not holding:
         getattr(executor, 'undo_' + record['action'])(record)
-    done = dict(schema=SCHEMA, id=secrets.token_hex(6), at=_iso(now or _now()), action=record['action'],
+    done = dict(schema=SCHEMA, id=secrets.token_hex(6), at=_iso(now), action=record['action'],
                 target=record['target'], status='undone', undo_of=identifier, incident=record.get('incident'))
     if holding:
         done['note'] = f'still paused by {", ".join(holding)}'
