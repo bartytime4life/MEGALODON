@@ -21,7 +21,7 @@ def test_only_mac_receives_catalog():
     assert "Check Mac software" in html and "Not seen does not mean not installed" in html
     assert tuple(row[0] for row in CATALOG) == mac.TOOL_IDS
     assert all(f'macos-presence-{key}"' in html and url in html for key, _, _, url in CATALOG)
-    assert html.count('rel="noopener noreferrer"') == len(CATALOG) + 2
+    assert html.count('rel="noopener noreferrer"') == len(CATALOG) + 4
     assert "innerHTML" not in MACOS_JS and "X-Megalodon-Check" in MACOS_JS
 
 
