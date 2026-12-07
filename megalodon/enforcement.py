@@ -296,7 +296,9 @@ class Executor:
         if self.run([*prefix, 'nft', 'list', 'table', 'inet', 'megalodon']).returncode != 0:
             self._command([*prefix, 'nft', '-f', '-'], NFTABLES_TABLE)
         self._command([*prefix, *plan.command])
-        undo = dict(set=plan.command[5], until=_iso(plan.expires_at))
+        # The element's timeout runs from when it was added, after the table and namespace steps above, which can
+        # take a while: the end is read from the clock now, a second up for the rounding, never before the kernel's.
+        undo = dict(set=plan.command[5], until=_iso(_now() + timedelta(seconds=int(minutes) * 60 + 1)))
         if namespace:
             undo.update(address=address, namespace=namespace)
         return undo

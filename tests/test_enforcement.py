@@ -239,6 +239,27 @@ def test_an_address_block_that_ended_by_itself_is_no_longer_listed_nor_undone(p,
         en.Executor(run=nft).undo_block_address(applied)
 
 
+def test_a_block_whose_table_was_slow_to_set_up_is_not_taken_as_ended_before_the_kernel_drops_it(monkeypatch):
+    moment = [en._now()]
+    monkeypatch.setattr(en, "_now", lambda: moment[0])
+
+    class Slow(Commands):
+        def __call__(self, argv, data=None):
+            if argv[:2] == ["nft", "-f"]:
+                moment[0] += timedelta(seconds=90)       # loading the table took a minute and a half
+            if argv[:2] == ["nft", "add"]:
+                self.added = moment[0]
+            return super().__call__(argv, data)
+
+    nft = Slow(missing=["table"])
+    target = "93.184.216.253"
+    undo = en.Executor(run=nft).block_address(target, dict(playbook="x", actions=[dict(target=target, minutes=1)]))
+    # The kernel drops the element a minute after it was added, not a minute after the block was planned.
+    assert en._parse(undo["until"]) >= nft.added + timedelta(minutes=1)
+    record = dict(action="block_address", target=target, undo=undo)
+    assert not en._block_ended(record, nft.added + timedelta(seconds=59)), "still in force: listed, and undone"
+
+
 def test_accounts_are_locked_with_their_expiry_and_root_never(tmp_path):
     commands = Commands()
     (tmp_path / "etc").mkdir()
