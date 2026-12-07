@@ -64,10 +64,13 @@ Since [#1017](https://github.com/bartytime4life/MEGALODON/pull/1017), merged Dec
 **Local AI control** panel in **Investigate** opens with the badge **Analysis
 paused**, and the **Local AI** card on **Defense overview** reads **General
 analysis paused**. The panel shows
-**General AI analysis is paused**, with the sentence "Choose and test an
-installed model in Setup. General analysis requires an approved model binding."
-and a link to model setup. Its check and question steps are hidden, and the
-panel does not fetch the operator token.
+**General AI analysis is paused**, names the release hold, and distinguishes
+the fixed READY diagnostic from model acceptance. It links to model Setup,
+the [acceptance workbench](local-model-acceptance-workbench.md) and the
+[proposed first useful assignment](local-ai-first-value.md). Its check and
+question steps are hidden, and the panel does not fetch the operator token.
+The pilot's offline scorer evaluates supplied synthetic help answers only;
+it cannot invoke a model or change the binding.
 
 Where the steps are shown, **Ask** needs a model check whose status reports a
 ready model with inference verified and no error. Editing the operator token,
