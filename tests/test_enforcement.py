@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import errno
 import hashlib
 import json
 import os
@@ -154,6 +155,67 @@ def test_a_file_is_quarantined_and_restored(p, tmp_path):
     en.undo(result["applied"][0]["id"], journal=p["journal"])
     assert hashlib.sha256(shell.read_bytes()).hexdigest() == digest and stat_mode(shell) == 0o640
     assert not kept.exists()
+
+
+def fills_at(monkeypatch, folder, room=65536):
+    """A disk under `folder` with `room` bytes free, as the kernel fills one: a write that does not fit writes what
+    does and raises nothing; only the next one fails with ENOSPC."""
+    real = os.write
+
+    def write(fd, data):
+        try:
+            path = os.readlink(f"/proc/self/fd/{fd}")
+        except OSError:
+            path = ""
+        if not path.startswith(str(folder)):
+            return real(fd, data)
+        left = room - sum(f.stat().st_size for f in Path(folder).rglob("*") if f.is_file())
+        if left <= 0:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(fd, bytes(data[:left]))
+    monkeypatch.setattr(os, "write", write)
+
+
+def test_a_file_is_never_removed_for_a_copy_cut_short_by_a_full_disk(p, tmp_path, monkeypatch):
+    shell = tmp_path / "uploads/shell.php"
+    shell.parent.mkdir()
+    shell.write_bytes(os.urandom(100 * 1024))
+    digest = hashlib.sha256(shell.read_bytes()).hexdigest()
+    enable(p, ["quarantine_file"], ["web-shell-file"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+                                                                    path=str(shell))])
+    decide(p, re_.path_signals(report, "webroot", "path"))
+    p["quarantine"].mkdir(parents=True)
+    with monkeypatch.context() as patch:
+        fills_at(patch, p["quarantine"])
+        result = enforce(p)
+    assert result["applied"] == [] and "could not be copied" in result["refused"][0]["reason"]
+    assert hashlib.sha256(shell.read_bytes()).hexdigest() == digest, "the file is still there, whole"
+    assert list(p["quarantine"].iterdir()) == [], "no part copy is left behind"
+
+
+def test_a_file_put_back_onto_a_full_disk_is_not_left_cut_short(p, tmp_path, monkeypatch):
+    shell = tmp_path / "uploads/shell.php"
+    shell.parent.mkdir()
+    shell.write_bytes(os.urandom(100 * 1024))
+    digest = hashlib.sha256(shell.read_bytes()).hexdigest()
+    enable(p, ["quarantine_file"], ["web-shell-file"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+                                                                    path=str(shell))])
+    decide(p, re_.path_signals(report, "webroot", "path"))
+    applied = enforce(p)["applied"][0]
+    kept = Path(applied["undo"]["kept"])
+    with monkeypatch.context() as patch:
+        fills_at(patch, shell.parent)
+        with pytest.raises(en.EnforcementError, match="could not be written back"):
+            en.undo(applied["id"], journal=p["journal"])
+    assert not shell.exists(), "no part of the file is left in its place"
+    os.chmod(kept, 0o600)
+    assert hashlib.sha256(kept.read_bytes()).hexdigest() == digest, "the quarantined copy is kept, whole"
+    os.chmod(kept, 0)
+    # With room again, the same undo puts the whole file back.
+    en.undo(applied["id"], journal=p["journal"])
+    assert hashlib.sha256(shell.read_bytes()).hexdigest() == digest and not kept.exists()
 
 
 def stat_mode(path):

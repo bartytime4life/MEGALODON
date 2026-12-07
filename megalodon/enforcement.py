@@ -196,6 +196,17 @@ def _start(pid, root='/'):
         raise ProcessIdentityUnavailable(f'cannot verify process {pid} start time: {exc}') from None
 
 
+def _write_all(fd, data):
+    """Write all of `data`. A write to a disk that fills part way writes less than asked and raises nothing; only
+    the next write raises, so a copy written once per chunk would end short with no error."""
+    remaining = memoryview(data)
+    while remaining:
+        written = os.write(fd, remaining)
+        if written <= 0:
+            raise OSError(errno.EIO, 'a write made no progress')
+        remaining = remaining[written:]
+
+
 class Executor:
     """What each action does to the machine, and how it is undone. Tests replace `run` (commands) only."""
 
@@ -360,14 +371,20 @@ class Executor:
                 folder.mkdir(mode=0o700, parents=True)
                 kept = folder / 'file'
                 digest = hashlib.sha256()
-                out = os.open(kept, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
                 try:
-                    for chunk in iter(lambda: os.read(fd, 1 << 20), b''):
-                        os.write(out, chunk)
-                        digest.update(chunk)
-                    os.fsync(out)
-                finally:
-                    os.close(out)
+                    out = os.open(kept, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+                    try:
+                        for chunk in iter(lambda: os.read(fd, 1 << 20), b''):
+                            _write_all(out, chunk)
+                            digest.update(chunk)
+                        os.fsync(out)
+                    finally:
+                        os.close(out)
+                except OSError as exc:
+                    # The file stays where it is: it is removed only once its whole copy is kept.
+                    shutil.rmtree(folder, ignore_errors=True)
+                    raise EnforcementError(f'{target} could not be copied to the quarantine, so it was left in '
+                                           f'place: {exc.strerror or exc}') from None
             finally:
                 os.close(fd)
             now = os.stat(name, dir_fd=parent, follow_symlinks=False)
@@ -427,10 +444,17 @@ class Executor:
             fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
                          dir_fd=parent)
             try:
-                os.write(fd, data)
+                _write_all(fd, data)
+                os.fsync(fd)
                 os.fchmod(fd, undo['mode'])
                 if os.geteuid() == 0:
                     os.fchown(fd, undo['uid'], undo['gid'])
+            except OSError as exc:
+                # A part of the file is not the file: it is taken away again, and the quarantined copy kept.
+                os.unlink(name, dir_fd=parent)
+                os.chmod(undo['kept'], 0)
+                raise EnforcementError(f'{target} could not be written back ({exc.strerror or exc}); the '
+                                       f'quarantined copy is left at {undo["kept"]}') from None
             finally:
                 os.close(fd)
         finally:
