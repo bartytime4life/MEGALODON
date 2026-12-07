@@ -62,6 +62,22 @@ APPIMAGE_MOUNT = re.compile(r'/tmp/\.mount_[^/]{1,64}(?=/)')
 MAX_ENVIRON = 128 * 1024
 
 
+def folded(path):
+    """An absolute path with `.` and `..` folded away where that is certain: `/usr/lib/../../tmp/x` is /tmp/x.
+    A `..` inside a temporary folder stays, since a link anyone can plant there may lead it anywhere: with /tmp/l
+    leading to /tmp/a/b, `/tmp/l/../../usr/x` is /tmp/usr/x, and it still reads as being in /tmp."""
+    parts = []
+    for part in path.split('/'):
+        if part in ('', '.'):
+            continue
+        if part == '..' and not ('/' + '/'.join(parts) + '/').startswith(TEMPORARY):
+            if parts:
+                parts.pop()
+            continue
+        parts.append(part)
+    return '/' + '/'.join(parts)
+
+
 def appimage(proc, path):
     """`path` named by the AppImage it runs from: `/home/u/Downloads/App.AppImage/bin/app` for
     `/tmp/.mount_AppXyz/bin/app`; None where it is not one.

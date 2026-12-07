@@ -32,7 +32,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
-from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage
+from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded
 
 SCHEMA = 'megalodon-egress-v1'
 REPORT_SCHEMA = 'megalodon-egress-report-v1'
@@ -188,9 +188,9 @@ def script(info):
         return None
     operand = operands[0]
     if operand.startswith('/'):
-        return os.path.normpath(operand)    # `/usr/lib/../../tmp/x.py` is a script in /tmp, and is named so
+        return folded(operand)    # `/usr/lib/../../tmp/x.py` is a script in /tmp, and is named so
     # `python3 backup.py` names a file in the working directory; without it, keep the name as given.
-    return os.path.normpath(os.path.join(info['cwd'], operand)) if info.get('cwd') else f'./{operand}'
+    return folded(os.path.join(info['cwd'], operand)) if info.get('cwd') else f'./{operand}'
 
 
 def identity(info):

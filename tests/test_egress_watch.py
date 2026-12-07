@@ -97,6 +97,13 @@ def test_a_temporary_script_named_through_dotdot_is_named_for_where_it_is():
     assert ew.script(run) == "/tmp/stage2.py"
     assert ew.script(dict(run, argv=["python3", "/opt/app/backup.py"])) == "/opt/app/backup.py"
     assert ew._temporary(dict(executable="/usr/bin/python3.12", deleted=False, script=ew.script(run)))
+    assert ew.script(dict(run, argv=["python3", "../../tmp/x.py"], cwd="/usr/lib")) == "/tmp/x.py"
+    # A `..` inside a temporary folder is kept: a link planted there (/tmp/l leading to /tmp/a/b) makes
+    # /tmp/l/../../usr/x.py the file /tmp/usr/x.py, so it must still read as temporary.
+    for argv, cwd in ((["python3", "/tmp/l/../../usr/x.py"], "/"), (["python3", "../../usr/x.py"], "/tmp/l")):
+        planted = ew.script(dict(run, argv=argv, cwd=cwd))
+        assert planted == "/tmp/l/../../usr/x.py"
+        assert ew._temporary(dict(executable="/usr/bin/python3.12", deleted=False, script=planted))
 
 def test_allow_names_a_full_path_and_needs_a_learned_baseline(host, tmp_path):
     """`egress allow firefox` said it worked and matched nothing; on a machine that had not learned, it wrote a

@@ -78,7 +78,8 @@ executable and the script it runs, so `python3 /opt/app/backup.py` and
 `python3 /tmp/stage2.py` are different programs. A script given by a relative
 name (`python3 backup.py`) is placed in the process's working folder, a path
 through `..` is read for where it ends (`python3 /usr/lib/../../tmp/x.py` runs
-`/tmp/x.py`), and `python3 -m module` counts the module. A script in a temporary folder makes
+`/tmp/x.py`; a `..` inside a temporary folder is kept, since a link planted
+there can lead it anywhere), and `python3 -m module` counts the module. A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
 installed normally.
 
