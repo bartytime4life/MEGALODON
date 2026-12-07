@@ -84,7 +84,10 @@ Each action is carried out once, and recorded in
 was done, to what, for which finding and incident, and what undoing it takes.
 The [incident timeline](incident-timeline.md) shows each one in its incident. A refused
 decision is reported with its reason. A failed one is recorded, and makes
-`run` exit 1. It is not tried again.
+`run` exit 1. It is not tried again. The record is what keeps it to once: a
+run that carried out an action but could not then save where it stopped (a
+full disk) reads the same decisions next time and skips each one it
+already recorded.
 
 One run or undo happens at a time. A run started while another is going, by
 hand or by the scheduler, waits for it, so no decision is carried out twice.

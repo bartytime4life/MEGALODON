@@ -446,3 +446,28 @@ def test_the_enforce_service_can_write_the_account_files():
     enforce_unit = schedule.units(jobs["enforce"], ["megalodon"], True)["megalodon-enforce.service"]
     assert "ProtectSystem=full" in enforce_unit and "ReadWritePaths=/etc\n" in enforce_unit
     assert "ReadWritePaths" not in schedule.units(jobs["hardening"], ["megalodon"], True)["megalodon-hardening.service"]
+
+
+def test_an_action_carried_out_is_not_carried_out_again_when_its_run_could_not_save_where_it_stopped(p, monkeypatch):
+    commands = Commands(missing=["table"])
+    enable(p, ["block_address"], ["dropped-tool-phoning-home"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
+        rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/x", address="93.184.216.250", port=443,
+        protocol="tcp", detail="a dropped tool", evidence=dict(processes=[]))])
+    decide(p, re_.egress_signals(report))
+    real = os.replace
+
+    def replace(source, target):
+        # The block is carried out and journaled; then the disk is full when the run saves where it stopped.
+        if str(target) == str(p["enforce_state"]):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(source, target)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", replace)
+        with pytest.raises(OSError, match="No space"):
+            enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
+    added = [argv for argv in commands.ran if argv[:3] == ["nft", "add", "element"]]
+    assert len(added) == 1 and [r["status"] for r in en.entries(p["journal"])] == ["applied"]
+    again = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
+    assert again["applied"] == [] and [argv for argv in commands.ran if argv[:3] == ["nft", "add", "element"]] == added
+    assert [r["status"] for r in en.entries(p["journal"])] == ["applied"], "one block, with one record to undo"
