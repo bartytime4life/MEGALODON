@@ -376,21 +376,42 @@ def _display(path, root, home):
     return '/' + os.path.relpath(path, root) if root != '/' else path
 
 
+def _ssh_key(parts):
+    """(type, blob, comment) when `parts` begin with a key type and its base64 key, else None."""
+    if len(parts) < 2 or not parts[0].startswith(('ssh-', 'ecdsa-', 'sk-')):
+        return None
+    try:
+        return parts[0], base64.b64decode(parts[1], validate=True), ' '.join(parts[2:])
+    except ValueError:
+        return None
+
+
+def _past_options(line):
+    """The line after its options, as sshd skips them: up to the first space or tab outside double quotes, with
+    `\\"` an escaped quote. A word inside a quoted option (`command="echo ssh-rsa AAAA"`) is never the key."""
+    quoted, i = False, 0
+    while i < len(line) and (quoted or line[i] not in ' \t'):
+        if line[i] == '\\' and line[i + 1:i + 2] == '"':
+            i += 1
+        elif line[i] == '"':
+            quoted = not quoted
+        i += 1
+    return line[i:]
+
+
 def _ssh_keys(data):
-    """(type, SHA256 fingerprint, comment) for each key line; options are not kept."""
+    """(type, SHA256 fingerprint, comment) for each key line; options are not kept. A line is read as sshd reads it:
+    a key, or else options and then a key."""
     keys = []
-    for line in data.decode('utf-8', 'replace').splitlines():
-        parts = line.strip().split()
-        for i, part in enumerate(parts):
-            if part.startswith(('ssh-', 'ecdsa-', 'sk-')) and i + 1 < len(parts):
-                try:
-                    blob = base64.b64decode(parts[i + 1], validate=True)
-                except ValueError:
-                    break
-                fingerprint = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')
-                keys.append(dict(type=part, fingerprint='SHA256:' + fingerprint,
-                                 comment=' '.join(parts[i + 2:])[:80]))
-                break
+    for raw in data.decode('utf-8', 'replace').splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue    # sshd skips a comment: a key commented out is not one, and putting it back adds it
+        found = _ssh_key(line.split()) or _ssh_key(_past_options(line).split())
+        if found:
+            kind, blob, comment = found
+            fingerprint = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')
+            keys.append(dict(type=kind, fingerprint='SHA256:' + fingerprint, comment=comment[:80]))
     return keys
 
 

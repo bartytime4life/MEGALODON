@@ -170,7 +170,10 @@ Only metadata is stored: a content digest, size, line count, mode, owner,
 the [signs](#signs-of-an-intruders-entry) found (name and line number) and,
 for links, the link target. Links are recorded, never followed. For SSH keys,
 the key type, a SHA-256 fingerprint and the comment are stored, so a report
-can name the new key. For accounts, the name, UID, GID, home folder and shell
+can name the new key. Each line is read as sshd reads it: a key, or options
+and then a key, where a quoted option (`command="..."`) is never mistaken for
+the key, and a line commented out with `#` holds no key, so putting it back
+adds one. For accounts, the name, UID, GID, home folder and shell
 are stored. File contents are never copied into the baseline or a report.
 
 Locations the current user cannot read, such as `/etc/sudoers.d` for an
