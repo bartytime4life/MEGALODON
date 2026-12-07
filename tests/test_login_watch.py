@@ -270,6 +270,38 @@ def test_a_line_written_later_in_the_second_the_last_check_stopped_at_is_judged(
     assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
 
 
+def _login(user, port):
+    return (f"2026-11-28T09:15:00+00:00 host sshd[{port}]: Accepted publickey for {user} from 93.184.216.10 port "
+            f"{port} ssh2: ED25519 {KEY}\n")
+
+
+def test_lines_of_one_second_are_told_apart_by_what_they_say_not_their_place(paths, tmp_path):
+    """Several logs are read together, sorted by time: a line appended to the first, in the second the last check
+    stopped at, comes before the second log's lines of that second. It is judged, and those are not again."""
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    first, second = write(tmp_path / "a.log", _login("bob", 40001)), write(tmp_path / "b.log", _login("carol", 40002))
+    report = lw.check(paths["manifest"], logs=[first, second], cursor=paths["cursor"])
+    assert rules(report) == [("LOGIN_NEW_ACCOUNT", "bob"), ("LOGIN_NEW_ACCOUNT", "carol")]
+    with open(first, "a") as stream:
+        stream.write(_login("dave", 40003))
+    report = lw.check(paths["manifest"], logs=[first, second], cursor=paths["cursor"])
+    assert report["events"] == 1 and rules(report) == [("LOGIN_NEW_ACCOUNT", "dave")]
+    assert lw.check(paths["manifest"], logs=[first, second], cursor=paths["cursor"])["events"] == 0
+
+
+def test_a_line_repeated_in_the_same_second_or_after_a_rotation_in_it_is_judged(paths, tmp_path):
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", SAME_SECOND)
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 1
+    with open(log, "a") as stream:
+        stream.write(SAME_SECOND)               # the same command again, in the same second: a second use
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 1
+    # The log is rotated within that second: the new file holds only the line written after the rotation.
+    log = write(tmp_path / "live.log", _login("erin", 40004))
+    report = lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert report["events"] == 1 and rules(report) == [("LOGIN_NEW_ACCOUNT", "erin")]
+
+
 def test_a_cursor_written_before_the_count_was_kept_still_takes_its_second_as_read(paths, tmp_path):
     lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
     log = write(tmp_path / "live.log", SAME_SECOND)

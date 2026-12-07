@@ -13,7 +13,9 @@ Read-only.
 """
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timezone
+import hashlib
 import ipaddress
 import json
 import os
@@ -286,10 +288,20 @@ def record(baseline, event):
         _add(baseline[event['kind']].setdefault(event['user'], []), event['target'])
 
 
+MAX_SEEN = 4096
+
+
+def _mark(event):
+    """A short digest of what an event says, which names it whichever log or place in a log it was read from."""
+    text = json.dumps(event, sort_keys=True, default=str, separators=(',', ':'))
+    return hashlib.sha256(text.encode('utf-8', 'surrogateescape')).hexdigest()[:16]
+
+
 def _seen(events):
-    """How many events were read at the time of the last one. Logs often stamp whole seconds, so a line written later
-    in the same second has the same time, and only its place tells it from those already read."""
-    return sum(1 for event in events if event['when'] == events[-1]['when'])
+    """The events read at the time of the last one, by their digests. Logs often stamp whole seconds, so a line
+    written later in the same second has the same time, and only what it says tells it from those already read:
+    not its place, which changes when several logs are read together and one of them grows."""
+    return sorted(_mark(event) for event in events if event['when'] == events[-1]['when'])[:MAX_SEEN]
 
 
 def _cursor(events):
@@ -297,21 +309,27 @@ def _cursor(events):
 
 
 def _after(events, since, seen):
-    """The events after the cursor: those later than ``since``, and those at ``since`` past the first ``seen``. With
-    no count (a cursor written before it was kept), every event at ``since`` is taken as read, as it was then."""
-    fresh, tied = [], 0
+    """The events after the cursor: those later than ``since``, and those at ``since`` not among ``seen`` (as many
+    times as each was read: two identical lines in one second are two events). With no record (a cursor written
+    before it was kept), every event at ``since`` is taken as read, as it was then."""
+    fresh, left = [], Counter(seen or ())
     for event in events:
         if since is None or event['when'] > since:
             fresh.append(event)
-        elif event['when'] == since:
-            tied += 1
-            if seen is not None and tied > seen:
+        elif event['when'] == since and seen is not None:
+            mark = _mark(event)
+            if left[mark]:
+                left[mark] -= 1
+            else:
                 fresh.append(event)
     return fresh
 
 
-def _count(value):
-    return value if type(value) is int and value >= 0 else None
+def _marks(value):
+    """The digests a cursor kept, or None when it kept none or they are not digests."""
+    if type(value) is list and len(value) <= MAX_SEEN and all(type(m) is str and len(m) == 16 for m in value):
+        return value
+    return None
 
 
 def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
@@ -417,10 +435,10 @@ def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=
     events = read_events(logs)
     since = None
     if after is not None and not every:
-        since, seen = _cursor_time(after), _count(seen)
+        since, seen = _cursor_time(after), _marks(seen)
     elif cursor and not every and Path(cursor).expanduser().exists():
         kept = _read(cursor, SCHEMA + '-cursor', 'login cursor')
-        since, seen = _cursor_time(kept.get('last')), _count(kept.get('seen'))
+        since, seen = _cursor_time(kept.get('last')), _marks(kept.get('seen'))
     fresh = _after(events, since, seen)
     findings = []
     for event in fresh:
@@ -432,5 +450,5 @@ def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['when']))
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_iso(_now()),
                 events=len(fresh), findings=findings, last=_cursor_text(events[-1]['when']) if events else after,
-                seen=_seen(events) if events else _count(seen),
+                seen=_seen(events) if events else _marks(seen),
                 note='Logins you recognize can be added with `megalodon logins learn` over the same log.')
