@@ -133,10 +133,31 @@ def test_receipt_tool_installs_nothing_outside_its_temporary_environment():
         assert forbidden not in text
 
 
-def test_export_commit_copies_the_committed_tree(tmp_path):
-    source = receipt.export_commit(tmp_path)
+def test_export_commit_copies_only_the_committed_tree(tmp_path, monkeypatch):
+    # A private repository: the suite also runs from packaged copies with no .git.
+    import subprocess
+    repository = tmp_path / "checkout"
+    (repository / "examples").mkdir(parents=True)
+    (repository / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+    (repository / "examples" / "events.jsonl").write_text("{}\n", encoding="utf-8")
+    git = ["git", "-C", str(repository), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+           "-c", "commit.gpgsign=false"]
+    for command in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "fixture"]):
+        subprocess.run(git + command, check=True, capture_output=True)
+    (repository / "uncommitted.txt").write_text("not exported", encoding="utf-8")
+    monkeypatch.setattr(receipt, "CHECKOUT", repository)
+    destination = tmp_path / "export"
+    destination.mkdir()
+    source = receipt.export_commit(destination)
     assert (source / "pyproject.toml").is_file() and (source / "examples" / "events.jsonl").is_file()
-    assert not (source / ".git").exists()
+    assert not (source / ".git").exists() and not (source / "uncommitted.txt").exists()
+
+
+def test_export_commit_refuses_outside_a_repository(tmp_path, monkeypatch):
+    monkeypatch.setattr(receipt, "CHECKOUT", tmp_path / "not-a-checkout")
+    (tmp_path / "not-a-checkout").mkdir()
+    with pytest.raises(ValueError):
+        receipt.export_commit(tmp_path)
 
 
 def test_steps_ignore_pip_and_python_settings(monkeypatch, tmp_path):
