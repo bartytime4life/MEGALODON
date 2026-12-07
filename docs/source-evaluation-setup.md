@@ -47,6 +47,42 @@ It does not start the HUD or install drivers, capture tools, models,
 services or optional extras. Stop on a failure. A preexisting environment
 is refused; a failed partial environment is not deleted automatically.
 
+## macOS details
+
+### Choosing Python 3.12 on a Mac
+
+The Mac lane is qualified with CPython 3.12 only. Python 3.12 now receives
+security fixes as source-only releases: the last python.org macOS installer
+for 3.12 is **3.12.10** and later 3.12 security releases have no installer.
+[Homebrew](https://docs.brew.sh/Installation) `python@3.12` follows those
+security releases. Choose deliberately and record which you used; installing
+a newer Python minor version does not satisfy the qualified profile.
+
+On Apple Silicon, use a native arm64 Python. Setup refuses a Python running
+under Rosetta translation (for example an Intel-only build or a Homebrew
+installed under `/usr/local` from a Rosetta Terminal) because it would
+report `x86_64` without being an Intel Mac.
+
+### Where the checkout may live
+
+On macOS, setup refuses a checkout on a mounted disk image or external
+volume (`/Volumes/…`), in iCloud Drive (`~/Library/Mobile Documents`) or in a
+File Provider sync folder such as Dropbox, OneDrive, Google Drive or Box
+(`~/Library/CloudStorage`). A checkout in `~/Desktop` or `~/Documents` is
+allowed with a printed note, because iCloud **Desktop & Documents** may sync
+those folders; if it is on, use a folder such as `~/megalodon-evaluation`.
+
+### Downloaded ZIP archives and Gatekeeper
+
+Files extracted from a downloaded ZIP carry Apple's quarantine attribute, so
+Finder may refuse to open `Start-MEGALODON-Evaluation.command` with "Apple
+could not verify…". That is expected for an unsigned script. Run it from
+Terminal with `bash` as shown above, after reviewing the checkout; a Git
+checkout is not quarantined. Do not remove the quarantine attribute, choose
+**Open Anyway** or change Gatekeeper settings for this evaluation.
+
+## Updates and removal
+
 For an upgrade, use a new reviewed checkout and a new environment; retain the
 previous environment and records until the replacement is qualified.
 For removal, close the evaluation and ask its own environment's pip to

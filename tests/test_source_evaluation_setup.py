@@ -173,7 +173,8 @@ def test_mac_launcher_searches_the_readiness_python_locations():
     for location in python_files:
         assert location in launcher
     assert "command -v python3.12" in launcher
-    assert 'exec "$python" -I -B tools/source_evaluation_setup.py "$@"' in launcher
+    assert 'exec "$python_path" -I -B tools/source_evaluation_setup.py "$@"' in launcher
+    assert launcher.rstrip().endswith('exec "$python_path" -I -B tools/source_evaluation_setup.py "$@"')
     assert "\r" not in launcher
     for forbidden in ("sudo", "xattr", "spctl", "curl", "brew install", "pip install"):
         assert forbidden not in launcher
