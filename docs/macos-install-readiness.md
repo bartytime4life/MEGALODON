@@ -60,6 +60,7 @@ promoted by a Mac presence observation.
 | [Python](https://www.python.org/downloads/macos/) | Required for the current guided core evaluation; reports running interpreter separately |
 | [Homebrew](https://docs.brew.sh/Installation) | Optional; standard architecture-specific prefixes may differ from Terminal or Finder PATH |
 | [Git](https://git-scm.com/download/mac) | Optional for source checkouts; presence can be an OS shim |
+| [Apple developer tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) | Optional Command Line Tools/Xcode locations; no toolchain selection or actual binary verification |
 | [Wireshark](https://www.wireshark.org/download.html), [TShark](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html) | Separate viewer/CLI; Linux offline adapter and live capture remain unsupported; the core does not need ChmodBPF |
 | [Ollama](https://ollama.com/download/mac) | Optional separate software; model selection, runtime qualification and authorization remain separate |
 | [Zeek](https://zeek.org/get-zeek/), [Suricata](https://suricata.io/download/) | Separate optional tools, no accepted Mac integration |
@@ -79,6 +80,8 @@ promoted by a Mac presence observation.
 | DMG, Finder/Dock icon, install/uninstall, upgrade and rollback | Candidate packaging is separate from native installed-PC acceptance |
 | TCC, SIP, Gatekeeper, App Translocation, managed-device policy | Do not bypass. Test a signed candidate on clean native Macs before public distribution |
 | Native OS permissions, per-user locations, data migration, no automatic login items | Separate native desktop design and approval gates |
+
+For the OS itself, use Apple's [Software Update guide](https://support.apple.com/en-us/108382) and [firewall guidance](https://support.apple.com/guide/mac-help/block-connections-to-your-mac-with-a-firewall-mh34041/mac). MEGALODON does not claim the current update, firewall or privacy setting state.
 
 Apple's [app security guidance](https://support.apple.com/en-us/102445),
 [privacy permissions explanation](https://support.apple.com/en-us/149699)
