@@ -17,7 +17,8 @@ from tools import source_evaluation_setup as setup
     ("darwin", "arm64", (3, 14), True),
     ("darwin", "x86_64", (3, 14), True),
     ("darwin", "arm64", (3, 11), False),
-    ("darwin", "arm64", (3, 13), False),
+    ("darwin", "arm64", (3, 13), True),
+    ("darwin", "x86_64", (3, 13), True),
     ("darwin", "arm64", (3, 15), False),
     ("win32", "AMD64", (3, 14), False),
     ("linux", "x86_64", (3, 12), False),
@@ -177,10 +178,11 @@ def test_mac_launcher_searches_the_readiness_python_locations():
     python_files = next(files for name, _, files, _ in TOOLS if name == "python")
     for location in python_files:
         assert location in launcher
-    assert 'for name in python3.14 python3.12' in launcher
-    assert "sys.version_info[:2] in {(3,12),(3,14)}" in launcher
-    # 3.14 locations are tried before 3.12 ones.
-    assert launcher.index("Versions/3.14/") < launcher.index("Versions/3.12/")
+    assert 'for name in python3.14 python3.13 python3.12' in launcher
+    assert "sys.version_info[:2] in {(3,12),(3,13),(3,14)}" in launcher
+    # Newest qualified locations are tried first.
+    assert (launcher.index("Versions/3.14/") < launcher.index("Versions/3.13/")
+            < launcher.index("Versions/3.12/"))
     assert 'exec "$python_path" -I -B tools/source_evaluation_setup.py "$@"' in launcher
     assert launcher.rstrip().endswith('exec "$python_path" -I -B tools/source_evaluation_setup.py "$@"')
     assert "\r" not in launcher
@@ -192,7 +194,7 @@ def test_mac_qualified_versions_agree_everywhere():
     from megalodon.macos_readiness import TOOLS
     from tools import macos_evaluation_open as opener
 
-    assert opener.DARWIN_PYTHON_VERSIONS == setup.DARWIN_PYTHON_VERSIONS == ((3, 12), (3, 14))
+    assert opener.DARWIN_PYTHON_VERSIONS == setup.DARWIN_PYTHON_VERSIONS == ((3, 12), (3, 13), (3, 14))
     python_files = next(files for name, _, files, _ in TOOLS if name == "python")
     for major, minor in setup.DARWIN_PYTHON_VERSIONS:
         assert any(path.endswith(f"/python{major}.{minor}") for path in python_files)

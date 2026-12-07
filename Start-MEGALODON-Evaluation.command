@@ -5,8 +5,8 @@ case "${1:-}" in
   --help|-h)
     printf '%s\n' 'MEGALODON Mac core evaluation setup (not a native release).' \
       'Double-click to prepare a private environment, or run with --check for prerequisites only.' \
-      'Uses CPython 3.14 or 3.12 for macOS (python.org or Homebrew).' \
-      'Optional MEGALODON_PYTHON must name an absolute reviewed CPython 3.14 or 3.12 executable.'
+      'Uses CPython 3.14, 3.13 or 3.12 for macOS (python.org or Homebrew).' \
+      'Optional MEGALODON_PYTHON must name an absolute reviewed CPython 3.14, 3.13 or 3.12 executable.'
     exit 0 ;;
   ''|--check) ;;
   *) echo 'Use --help or --check.' >&2; exit 2 ;;
@@ -18,7 +18,7 @@ esac
 cd -P -- "$(dirname -- "$0")"
 
 compatible() {
-  [ -x "$1" ] && "$1" -I -B -c 'import sys, sqlite3, venv, platform; assert sys.platform == "darwin" and sys.version_info[:2] in {(3,12),(3,14)} and platform.machine() in {"arm64","x86_64"}' >/dev/null 2>&1
+  [ -x "$1" ] && "$1" -I -B -c 'import sys, sqlite3, venv, platform; assert sys.platform == "darwin" and sys.version_info[:2] in {(3,12),(3,13),(3,14)} and platform.machine() in {"arm64","x86_64"}' >/dev/null 2>&1
 }
 python_path=""
 if [ -n "${MEGALODON_PYTHON:-}" ]; then
@@ -30,19 +30,23 @@ if [ -n "${MEGALODON_PYTHON:-}" ]; then
   python_path="$MEGALODON_PYTHON"
 else
   # Finder/Terminal PATH need not include Homebrew or the Python.org framework.
-  # Prefer 3.14, which still has python.org installers; 3.12 remains qualified.
+  # Prefer 3.14, which still has python.org installers; 3.13 and 3.12 remain qualified.
   for candidate in \
     /Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14 \
     /opt/homebrew/opt/python@3.14/bin/python3.14 \
     /usr/local/opt/python@3.14/bin/python3.14 \
     /opt/homebrew/bin/python3.14 /usr/local/bin/python3.14 \
+    /Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13 \
+    /opt/homebrew/opt/python@3.13/bin/python3.13 \
+    /usr/local/opt/python@3.13/bin/python3.13 \
+    /opt/homebrew/bin/python3.13 /usr/local/bin/python3.13 \
     /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 \
     /opt/homebrew/opt/python@3.12/bin/python3.12 \
     /usr/local/opt/python@3.12/bin/python3.12 \
     /opt/homebrew/bin/python3.12 /usr/local/bin/python3.12; do
     if compatible "$candidate"; then python_path="$candidate"; break; fi
   done
-  for name in python3.14 python3.12; do
+  for name in python3.14 python3.13 python3.12; do
     [ -z "$python_path" ] || break
     candidate="$(command -v "$name" || true)"
     case "$candidate" in
@@ -51,7 +55,7 @@ else
   done
 fi
 if [ -z "$python_path" ]; then
-  echo 'CPython 3.14 or 3.12 with SQLite and venv was not found. Review docs/source-evaluation-setup.md.' >&2
+  echo 'CPython 3.14, 3.13 or 3.12 with SQLite and venv was not found. Review docs/source-evaluation-setup.md.' >&2
   echo 'Official Python downloads: https://www.python.org/downloads/macos/' >&2
   exit 2
 fi

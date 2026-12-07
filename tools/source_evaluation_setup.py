@@ -15,10 +15,11 @@ import sys
 
 
 CONFIRMATION = "INSTALL CORE EVALUATION"
-# Qualified Mac interpreters: 3.12 (python.org installers end at 3.12.10;
-# Homebrew follows its source-only security releases) and 3.14, which still
-# has python.org installers. Keep in step with the launcher and readiness view.
-DARWIN_PYTHON_VERSIONS = ((3, 12), (3, 14))
+# Qualified Mac interpreters: 3.12 and 3.13 (python.org installers end at
+# 3.12.10 and 3.13.17; Homebrew follows their source-only security releases)
+# and 3.14, which still has python.org installers. Keep in step with the
+# launcher, the synthetic dashboard opener and the readiness view.
+DARWIN_PYTHON_VERSIONS = ((3, 12), (3, 13), (3, 14))
 
 
 def supported_profile(system: str, machine: str, version: tuple[int, int]) -> bool:
@@ -189,11 +190,11 @@ def main(argv: list[str] | None = None) -> int:
         if not supported_profile(system, platform.machine(), sys.version_info[:2]):
             found = "{}.{} on {}/{}".format(*sys.version_info[:2], system, platform.machine())
             raise ValueError(
-                f"found Python {found}; use Windows x64 CPython 3.13 or macOS arm64/x64 CPython 3.12 or 3.14"
+                f"found Python {found}; use Windows x64 CPython 3.13 or macOS arm64/x64 CPython 3.12, 3.13 or 3.14"
             )
         if rosetta_translated(system):
             raise ValueError(
-                "this Python runs under Rosetta translation; on Apple Silicon use a native arm64 Python 3.14 or 3.12"
+                "this Python runs under Rosetta translation; on Apple Silicon use a native arm64 Python 3.14, 3.13 or 3.12"
             )
         if elevated(system):
             raise ValueError("run as an ordinary, non-elevated user")
