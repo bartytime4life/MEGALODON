@@ -179,6 +179,27 @@ def test_command_lines(root):
         "process command lines are hidden from other users (hidepid); they were not checked"])
 
 
+@pytest.mark.parametrize("argv", [
+    ("curl", "-s", "-ume:" + PASSWORD, "file:///dev/stdin"),
+    ("curl", "-ume:" + PASSWORD, "https://api.internal:8443/v1"),
+    ("curl", "-u", "me:" + PASSWORD, "https://api.internal:8443/v1"),
+])
+def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
+    # curl's `-uuser:pass` holds the password itself, as getopt allows; the next argument is not it.
+    found = sc.command_line_secrets(list(argv))
+    assert [(kind, said) for kind, said, *_ in found] == [
+        ("password given with --user", f"password given with --user ({len(PASSWORD)} characters)")]
+
+
+@pytest.mark.parametrize("argv", [
+    # wget's `--user=name` holds the name; its password is given with --password, if at all.
+    ("wget", "--user=alice", "http://mirror.internal:8080/file"),
+    ("wget", "-q", "--user=alice", "http://127.0.0.1:18080/file", "-O", "/dev/null"),
+    ("curl", "-ualice", "https://api.internal:8443/v1"),
+])
+def test_a_user_name_alone_does_not_make_the_next_url_a_password(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
 def test_baseline_check_accept_and_no_value_in_any_report(root, tmp_path):
     manifest = tmp_path / "secrets.json"
     put(root, "/etc/app/app.conf", f"token = {GITHUB}\n")
