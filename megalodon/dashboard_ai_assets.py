@@ -13,8 +13,18 @@ AI_PANEL = """
     </summary>
     <div class="ai-binding-notice">
       <strong>General AI analysis is paused</strong>
-      <p>Choose and test an installed model in Setup. General analysis requires an approved model binding.</p>
-      <a href="#support-model-title">Open model setup →</a>
+      <p><strong>Release hold:</strong> no model has been accepted for general analysis (<code>OWNER_MODEL_BINDING_NOT_RECORDED</code>). Selecting a model or passing its READY test cannot remove this hold.</p>
+      <ol class="ai-readiness-list">
+        <li><strong>Connect and test.</strong> Setup can save your installed model and run the fixed READY diagnostic. This checks a reply, not acceptance.</li>
+        <li><strong>Prepare evidence.</strong> Verify the selected artifact and provider, review provenance and containment, and complete the required evaluation.</li>
+        <li><strong>Review and accept.</strong> Independent review, owner acceptance and a reviewed runtime admission implementation are still needed.</li>
+      </ol>
+      <p>First proposed AI assignment: explain product help in plain language using supplied, non-sensitive documentation. No live evidence or tool access is authorized by this pilot.</p>
+      <div class="ai-readiness-links">
+        <a href="#support-model-title">Open model setup →</a>
+        <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-model-acceptance-workbench.md" target="_blank" rel="noopener noreferrer">Acceptance workbench ↗</a>
+        <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md" target="_blank" rel="noopener noreferrer">First AI assignment and evaluation ↗</a>
+      </div>
     </div>
     <p class="ai-intro">Model output is advice. Tool selection passes through MEGALODON policy and every attempt gets an audit receipt. This HUD offers bounded reads and report snapshots; firewall application remains unavailable. (This panel's own states are explained in full below; other pages' statuses are in the <a href="#__GLOSSARY_ANCHOR__">status glossary</a>.)</p>
     <ol class="ai-steps">
@@ -110,6 +120,10 @@ AI_CSS = """
 .ai-control[data-binding-held="false"] > .ai-binding-notice { display:none; }
 .ai-binding-notice { margin:1rem; padding:1rem; border:1px solid #896e47; border-radius:8px; background:#23251f; }
 .ai-binding-notice p { margin:.4rem 0; color:#d8d7cb; line-height:1.5; }
+.ai-readiness-list { margin:.7rem 0; padding-inline-start:1.5rem; color:#d8d7cb; line-height:1.5; }
+.ai-readiness-list li + li { margin-top:.4rem; }
+.ai-readiness-links { display:flex; flex-wrap:wrap; column-gap:1.25rem; }
+.ai-binding-notice code { overflow-wrap:anywhere; }
 .ai-binding-notice a { display:inline-flex; align-items:center; min-height:44px; color:#a9ece5; text-underline-offset:3px; }
 .ai-steps { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(320px, 1.4fr); grid-template-areas: "token ask" "check ask"; align-items: start; gap: 12px; margin: 0; padding: 12px 20px 14px; list-style: none; }
 #ai-step-token { grid-area: token; }
@@ -214,7 +228,7 @@ let aiElapsedTimer = null;
 let aiPhase = 'idle';
 const AI_STATE_TEXT = {
   disabled: 'Local AI is turned off. Choose a local model in Setup, or run megalodon ai doctor --config config/settings.toml and set [ai] enabled = true (see docs/ai-control-plane.md).',
-  unbound: 'General AI analysis is paused. Choose and test an installed model in Setup. General analysis requires an approved model binding.',
+  unbound: 'General AI analysis is paused: the release has no accepted model binding. Setup can test a reply but cannot enable analysis.',
   ollama_unavailable: 'Ollama is not reachable on loopback. Start Ollama (ollama serve) and verify again.',
   model_missing: 'The selected local model is not installed in Ollama.',
   model_available: 'The model tag is present but has not completed a live inference check.',

@@ -26,6 +26,11 @@ def test_ai_panel_reflects_the_release_binding_and_links_to_model_setup():
     assert f'data-binding-held="{held}"' in AI_PANEL
     assert 'class="ai-binding-notice"' in AI_PANEL
     assert 'href="#support-model-title"' in AI_PANEL
+    assert "OWNER_MODEL_BINDING_NOT_RECORDED" in AI_PANEL
+    assert "passing its READY test cannot remove this hold" in AI_PANEL
+    assert "local-model-acceptance-workbench.md" in AI_PANEL
+    assert "local-ai-first-value.md" in AI_PANEL
+    assert "No live evidence or tool access is authorized" in AI_PANEL
 
 
 def test_browser_cancellation_is_scoped_bounded_and_truthful():
