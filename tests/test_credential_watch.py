@@ -332,3 +332,18 @@ def test_a_dropped_script_named_through_dotdot_from_a_program_folder_is_still_dr
         21, info("/usr/bin/python3.13", ["python3", f"/usr/lib/../../tmp/x/{name}"]), key, "ssh", 0)
     assert [(f["rule_id"], f["severity"]) for f in dotdot] == [(f["rule_id"], f["severity"]) for f in plain] == [
         ("CREDENTIAL_READ_BY_DROPPED_TOOL", "CRITICAL")]
+
+
+@pytest.mark.parametrize("program", ["/home/u/link/../../../usr/bin/aws", "/usr/lib/../../home/u/aws"])
+def test_a_reader_named_through_dotdot_is_not_taken_for_an_installed_one(home, program):
+    """A path through `..` is not read as installed. With /home/u/link leading to /tmp/a/b/c, the first runs
+    /tmp/usr/bin/aws; the second runs /home/u/aws. Neither is the installed `aws`, which may read its own file."""
+    aws = str(home / ".aws/credentials")
+    assert cw.Judge(own_pid=1).judge(11, info("/usr/bin/python3.12", ["aws", "/usr/bin/aws", "s3", "ls"]), aws,
+                                     "cloud", 0) == []
+    found = cw.Judge(own_pid=1).judge(12, info("/usr/bin/python3.12", ["aws", program, "s3", "ls"]), aws, "cloud", 0)
+    assert [f["rule_id"] for f in found] == ["CREDENTIAL_READ"]
+    assert program in found[0]["program"]
+    # The same, named from the working directory.
+    relative = dict(info("/usr/bin/python3.12", ["aws", "link/../../../usr/bin/aws"]), cwd="/home/u")
+    assert [f["rule_id"] for f in cw.Judge(own_pid=1).judge(13, relative, aws, "cloud", 0)] == ["CREDENTIAL_READ"]

@@ -76,12 +76,14 @@ With `--alert`, findings also go to the
 A program is its executable. For a script interpreter or shell, it is the
 executable and the script it runs, so `python3 /opt/app/backup.py` and
 `python3 /tmp/stage2.py` are different programs. A script given by a relative
-name (`python3 backup.py`) is placed in the process's working folder, a path
-through `..` is read for where it ends (`python3 /usr/lib/../../tmp/x.py` runs
-`/tmp/x.py`; a `..` inside a temporary folder is kept, since a link planted
-there can lead it anywhere), and `python3 -m module` counts the module. A script in a temporary folder makes
+name (`python3 backup.py`) is placed in the process's working folder, and
+`python3 -m module` counts the module. A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
-installed normally.
+installed normally. A path through `..` keeps its name as written, since `..`
+after a link leads wherever the link does, but counts as temporary when it
+ends in a temporary folder: `python3 /usr/lib/../../tmp/x.py` runs
+`/tmp/x.py`. A `..` inside a temporary folder is not followed back out of it,
+since a link planted there can lead anywhere.
 
 An [AppImage](https://appimage.org/) runs from a folder its runtime mounts
 in `/tmp` (`/tmp/.mount_QIDIStGGGBeh`), new on every start. Its program is

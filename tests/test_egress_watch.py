@@ -91,19 +91,27 @@ def test_a_script_is_its_own_program_and_temporary_programs_are_never_learned(ho
 
 
 
-def test_a_temporary_script_named_through_dotdot_is_named_for_where_it_is():
-    """`python3 /usr/lib/../../tmp/stage2.py` runs a script in /tmp; it read as a script in /usr/lib."""
+def test_a_temporary_script_named_through_dotdot_is_temporary_and_keeps_its_name():
+    """`python3 /usr/lib/../../tmp/stage2.py` runs a script in /tmp; it read as a script in /usr/lib. The name is
+    kept as written: `..` folded across a link (/home/u/link leading into /tmp) could name an installed file."""
     run = dict(path="/usr/bin/python3.12", argv=["python3", "/usr/lib/../../tmp/stage2.py"], cwd="/")
-    assert ew.script(run) == "/tmp/stage2.py"
-    assert ew.script(dict(run, argv=["python3", "/opt/app/backup.py"])) == "/opt/app/backup.py"
-    assert ew._temporary(dict(executable="/usr/bin/python3.12", deleted=False, script=ew.script(run)))
-    assert ew.script(dict(run, argv=["python3", "../../tmp/x.py"], cwd="/usr/lib")) == "/tmp/x.py"
-    # A `..` inside a temporary folder is kept: a link planted there (/tmp/l leading to /tmp/a/b) makes
-    # /tmp/l/../../usr/x.py the file /tmp/usr/x.py, so it must still read as temporary.
+
+    def temporary(script):
+        return ew._temporary(dict(executable="/usr/bin/python3.12", deleted=False, script=script))
+
+    assert ew.script(run) == "/usr/lib/../../tmp/stage2.py" and temporary(ew.script(run))
+    relative = ew.script(dict(run, argv=["python3", "../../tmp/x.py"], cwd="/usr/lib"))
+    assert relative == "/usr/lib/../../tmp/x.py" and temporary(relative)
+    linked = ew.script(dict(run, argv=["python3", "link/../../../usr/bin/x.py"], cwd="/home/u"))
+    assert linked == "/home/u/link/../../../usr/bin/x.py"
+    assert ew.script(dict(run, argv=["python3", "./backup.py"], cwd="/opt/app")) == "/opt/app/backup.py"
+    assert not temporary(ew.script(dict(run, argv=["python3", "/opt/app/backup.py"])))
+    # A `..` inside a temporary folder stays there: a link planted there (/tmp/l leading to /tmp/a/b) makes
+    # /tmp/l/../../usr/x.py the file /tmp/usr/x.py.
     for argv, cwd in ((["python3", "/tmp/l/../../usr/x.py"], "/"), (["python3", "../../usr/x.py"], "/tmp/l")):
         planted = ew.script(dict(run, argv=argv, cwd=cwd))
-        assert planted == "/tmp/l/../../usr/x.py"
-        assert ew._temporary(dict(executable="/usr/bin/python3.12", deleted=False, script=planted))
+        assert planted == "/tmp/l/../../usr/x.py" and temporary(planted)
+
 
 def test_allow_names_a_full_path_and_needs_a_learned_baseline(host, tmp_path):
     """`egress allow firefox` said it worked and matched nothing; on a machine that had not learned, it wrote a
