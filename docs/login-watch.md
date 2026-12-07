@@ -73,9 +73,11 @@ those. A refusal is told by the reason sudo writes before its first field
 user chose.
 
 The folder and the command can also hold text that reads as sudo's own
-`USER=` field. A line that can be read as more than one user is weighed as
-each of them: `SUDO_NEW_TARGET` names any that is new, and the finding lists
-them all.
+`USER=` and `COMMAND=` fields. Each `USER=` field with the first `COMMAND=`
+field after it is a way to read the line. A line that can be read as more than
+one user is weighed as each of them: `SUDO_NEW_TARGET` names any that is new,
+and the finding lists them all. A line read with more than one command lists
+each of them (`commands`), each kept from its own start.
 
 ## Response
 
