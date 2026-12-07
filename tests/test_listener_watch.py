@@ -42,7 +42,8 @@ def fake_proc(root, sockets, processes):
         proc = root / "proc" / str(pid)
         (proc / "fd").mkdir(parents=True)
         (proc / "comm").write_text(comm + "\n", encoding="utf-8")
-        os.symlink(exe, proc / "exe")
+        if exe:                                  # None: the executable's link cannot be read
+            os.symlink(exe, proc / "exe")
         if run:
             (proc / "cmdline").write_bytes(b"".join(a.encode() + b"\0" for a in run[0]))
         if len(run) > 1:
@@ -135,6 +136,34 @@ def test_an_installed_interpreter_running_an_installed_script_is_only_noted(tmp_
         found = lw.compare(old, new)[0][0]
         assert found["severity"] == "MEDIUM" and "flags" not in found["programs"][0], name
         assert found["detail"]["reasons"] == ["/usr/bin/python3.12 is a script interpreter"]
+
+
+@pytest.mark.parametrize("exe,argv", [("/usr/bin/python3.12", ["python3", "-c", "import socket; s = socket.socket()"]),
+                                      ("/usr/bin/python3.12", ["python3", "-Ic", "import socket"]),
+                                      ("/usr/bin/dash", ["sh", "-c", "nc -l 4444"]),
+                                      ("/usr/bin/bash", ["bash", "-lc", "exec serve"]),
+                                      ("/usr/bin/perl", ["perl", "-e", "use IO::Socket"]),
+                                      ("/usr/bin/node", ["node", "--eval", "require('net')"])])
+def test_a_program_given_as_text_in_a_temporary_folder_is_not_a_temporary_script(tmp_path, exe, argv):
+    """`python3 -c CODE` run with /tmp as its working folder names no file: CODE is not /tmp/CODE. It is judged as
+    the same command run anywhere else is."""
+    held = [("tcp", "0.0.0.0", 4444, "0A", 500), ("udp", "0.0.0.0", 45100, "07", 501)]
+    old = state(tmp_path, "old")
+    here, there = (state(tmp_path, cwd.strip("/") or "root", held, {500: (exe, argv[0], [500, 501], argv, cwd)})
+                   for cwd in ("/tmp", "/"))
+    assert "script" not in here["listeners"]["tcp:4444"]["programs"][0]
+    assert "temporary_script" not in here["listeners"]["tcp:4444"]["programs"][0].get("flags", [])
+    assert sorted(here["listeners"]) == sorted(there["listeners"])
+    assert [(f["rule_id"], f["severity"]) for f in lw.compare(old, here)[0]] == [
+        (f["rule_id"], f["severity"]) for f in lw.compare(old, there)[0]]
+
+
+def test_an_interpreter_whose_executable_cannot_be_read_is_still_listed(tmp_path):
+    """With /proc/PID/exe unreadable, the process name says python3; the snapshot went on without a script."""
+    new = state(tmp_path, "new", [("tcp", "0.0.0.0", 4444, "0A", 500)],
+                {500: (None, "python3", [500], ["python3", "/tmp/.x/bind.py"], "/")})
+    program = new["listeners"]["tcp:4444"]["programs"][0]
+    assert program["path"] == "[python3]" and program.get("kind") == "interpreter" and "script" not in program
 
 
 def test_a_temporary_script_holding_an_outgoing_range_udp_port_is_not_a_client(tmp_path):

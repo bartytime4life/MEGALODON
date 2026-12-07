@@ -37,6 +37,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import select
 import stat
 import sys
@@ -44,7 +45,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
-from .process_network import (TABLES, TCP_LISTEN, TEMPORARY, _endpoint, _loopback, _program_kind,
+from .process_network import (SHELLS, TABLES, TCP_LISTEN, TEMPORARY, _endpoint, _loopback, _program_kind,
                               _read_table, _short, _shown, appimage)
 
 SCHEMA = 'megalodon-listener-manifest-v1'
@@ -211,7 +212,8 @@ def _program(proc):
     item = dict(path=shown, name=comm)
     if kind:
         item['kind'] = kind
-    run = _script(proc, path) if kind in ('interpreter', 'shell') else None
+    # Without the executable's path, the script cannot be read as egress watch reads it.
+    run = _script(proc, path) if path and kind in ('interpreter', 'shell') else None
     if run and run.startswith(TEMPORARY):
         # `python3 /tmp/x.py`: the interpreter is installed, the script is not (as egress watch reads it).
         flags.append('temporary_script')
@@ -221,6 +223,28 @@ def _program(proc):
     return item
 
 
+# The options that give the program as text on the command line, not a file: `python3 -c CODE`, `sh -c CMD`,
+# `perl -e CODE`, `php -r CODE`, `node -e CODE`. The text is not a script, wherever the process runs.
+_INLINE = ((re.compile(r'python[0-9.]*'), 'c', ()), (re.compile(r'(?:perl|ruby|lua)[0-9.]*'), 'eE', ()),
+           (re.compile(r'php[0-9.]*'), 'r', ()), (re.compile(r'node|nodejs|bun'), 'ep', ('--eval', '--print')),
+           (re.compile(r'pwsh|powershell'), '', ('-c', '-command', '-commandwithargs', '-encodedcommand', '-e',
+                                                   '-ec')))
+
+
+def _inline(path, argv):
+    """Whether the command line gives the program as text (`-c CODE`) before naming any file."""
+    name = path.rsplit('/', 1)[-1]
+    letters, words = 'c', ()                    # every shell: `sh -c`, `bash -lc`
+    if name not in SHELLS:
+        letters, words = next(((l, w) for pattern, l, w in _INLINE if pattern.fullmatch(name)), ('', ()))
+    for arg in argv[1:]:
+        if not arg.startswith('-') or arg == '--':
+            return False
+        if arg.lower() in words or (not arg.startswith('--') and any(c in letters for c in arg[1:])):
+            return True
+    return False
+
+
 def _script(proc, path):
     """The script an interpreter or shell process runs, read from its command line and working folder."""
     from .egress_watch import MAX_ARGV, script
@@ -228,6 +252,8 @@ def _script(proc, path):
         with open(Path(proc, 'cmdline'), 'rb') as handle:
             argv = [a.decode('utf-8', 'replace') for a in handle.read(MAX_ARGV).split(b'\0') if a]
     except OSError:
+        return None
+    if _inline(path, argv):
         return None
     try:
         cwd = os.readlink(Path(proc, 'cwd'))

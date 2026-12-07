@@ -82,7 +82,9 @@ program that owns the port is:
 * an installed interpreter or shell running a script from a temporary folder,
   such as `python3 /tmp/.x/bind.py`. The script is read from the command line,
   a relative one from the process's working folder, as egress watch reads it,
-  and the finding names it.
+  and the finding names it. A program given as text on the command line
+  (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`) names no script, wherever
+  it runs.
 
 Otherwise a new listener is MEDIUM when other machines can reach it and LOW
 when it only listens on loopback. A script interpreter (Python, Node, Perl...)
