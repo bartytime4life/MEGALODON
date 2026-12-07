@@ -12,7 +12,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | --- | --- | --- |
 | See what works and what evidence is still needed | [December 6 status](current-state.md#december-6-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
-| Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
+| Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
 | Read everything since the previous log | [December 6 source changes and test evidence](documentation-refresh-2026-12-06.md) | [December 4 baseline](documentation-refresh-2026-12-04.md) |
 | Choose the next evidence task | [Defense overview and guided HUD](hud-workflow.md) | [Findings](findings-review.md), connection context or [Reports](efficient-recording-reports.md) |
 | Manage background startup | [Installed service and login startup](local-pc-setup.md#optional-start-the-installed-hud-at-login) | [Collector scope and saved preferences](background-tools.md) |

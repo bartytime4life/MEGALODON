@@ -81,6 +81,8 @@ translation is included.
 
 ## macOS core evaluation
 
+[Mac software, OS readiness and limitations](docs/macos-install-readiness.md) · [Official Python downloads](https://www.python.org/downloads/macos/).
+
 For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.12, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).
 
 For the manual route, use an ordinary account in a private local checkout after reading the
