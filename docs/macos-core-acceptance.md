@@ -35,7 +35,8 @@ Linux kernel interface or native firewall translation is added.
 
 Use [guided macOS core evaluation](source-evaluation-setup.md) instead of
 trying to run the Linux wrappers. The Mac dashboard does not offer a copied
-full-HUD relaunch command. This is an explicit supported-scope boundary,
+full-HUD relaunch command, and the direct `hud` CLI refuses on Darwin before
+configuration loading; use the separate read-only `dashboard` evaluation. This is an explicit supported-scope boundary,
 not a claim that every other Python tool is portable.
 
 ## Track overview

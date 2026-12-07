@@ -42,3 +42,15 @@ def test_native_mac_linux_scripts_refuse_with_help_only(script):
     result = subprocess.run(["/bin/bash", str(ROOT / "scripts" / script), "--help"],
                             capture_output=True, timeout=5, check=False)
     assert result.returncode == 2 and b"Linux-only" in result.stderr
+
+
+def test_direct_mac_full_hud_refuses_before_loading_configuration(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from megalodon import cli
+
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    load = Mock(side_effect=AssertionError("full HUD must not load settings"))
+    monkeypatch.setattr(cli, "_load", load)
+    assert cli._dashboard(SimpleNamespace(command="hud")) == 2
+    assert "full HUD is not accepted on macOS" in capsys.readouterr().err
+    load.assert_not_called()
