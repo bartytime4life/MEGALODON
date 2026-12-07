@@ -1999,7 +1999,8 @@ def _state_kept(state):
             and type(state.get('logins_cursor', '')) is str
             # A count (the form written before the digests were kept) is read as no digests: its second is taken as read.
             and (type(state.get('logins_seen')) is int
-                 or type(state.get('logins_seen', [])) is list and all(type(m) is str for m in state['logins_seen']))
+                 or (type(state.get('logins_seen', [])) is list
+                     and all(type(m) is str for m in state.get('logins_seen', []))))
             and type(state.get('unwritten', [])) is list
             and all(type(u) is dict and u.get('kind') in ('observations', 'ledger') and type(u.get('lines')) is list
                     and all(type(line) is dict for line in u['lines']) for u in state.get('unwritten', [])))
