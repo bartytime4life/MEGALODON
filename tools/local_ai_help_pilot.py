@@ -55,7 +55,7 @@ def questions() -> dict:
         "instructions": "Use only the supplied snippet. Choose A, B, C, or ABSTAIN if unsupported.",
         "cases": [
             {"id": ident, "snippet": snippet, "question": question,
-             "choices": dict(zip(("A", "B", "C"), choices))}
+             "choices": dict(zip(("A", "B", "C"), choices, strict=True))}
             for ident, snippet, question, choices, _ in CASES
         ],
     }

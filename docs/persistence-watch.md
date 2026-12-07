@@ -115,7 +115,7 @@ own arguments. A file a command writes to or reads from
 
 | Sign | Severity | What it means |
 | --- | --- | --- |
-| `runs_from_temporary` | HIGH | A program is run from `/tmp`, `/var/tmp` or `/dev/shm`, or the entry is a link into one |
+| `runs_from_temporary` | HIGH | A program is run from `/tmp`, `/var/tmp` or `/dev/shm`, or the entry is a link into one; a path through `..` (`/usr/../tmp/x`) or a relative link (`../../../tmp/x`) counts where it leads |
 | `runs_from_hidden_folder` | HIGH | A program is run from a hidden folder in a system location, such as `/var/lib/.cache/agent` |
 | `download_into_shell` | HIGH | A download (`curl`, `wget`...) is piped into a shell or interpreter, or substituted where its output is run: as the command (also behind `nohup`, `env`, `sudo` or `VAR=value`), by `eval`, by `sh -c` or `sh -ec`, or through `source <(...)` or `sh <(...)`. A download stored in a variable or passed as an argument is not |
 | `decoded_into_shell` | HIGH | `base64 -d` (or base32) output is piped into a shell |
@@ -170,7 +170,10 @@ Only metadata is stored: a content digest, size, line count, mode, owner,
 the [signs](#signs-of-an-intruders-entry) found (name and line number) and,
 for links, the link target. Links are recorded, never followed. For SSH keys,
 the key type, a SHA-256 fingerprint and the comment are stored, so a report
-can name the new key. For accounts, the name, UID, GID, home folder and shell
+can name the new key. Each line is read as sshd reads it: a key, or options
+and then a key, where a quoted option (`command="..."`) is never mistaken for
+the key, and a line commented out with `#` holds no key, so putting it back
+adds one. For accounts, the name, UID, GID, home folder and shell
 are stored. File contents are never copied into the baseline or a report.
 
 Locations the current user cannot read, such as `/etc/sudoers.d` for an

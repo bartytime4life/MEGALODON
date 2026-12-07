@@ -29,7 +29,7 @@ import stat
 import struct
 import tempfile
 
-from .egress_watch import _proc_info, script
+from .egress_watch import _proc_info, script, temporary_script
 from .process_network import TEMPORARY
 
 SCHEMA = 'megalodon-ebpf-watch-v1'
@@ -168,7 +168,7 @@ def _key(program):
 def _dropped(info):
     run = script(info) or ''
     return info['deleted'] or info['path'].startswith(TEMPORARY) or info['path'].startswith('/memfd:') \
-        or run.startswith(TEMPORARY)
+        or temporary_script(run)
 
 
 def snapshot(*, root='/', bpf=None):
