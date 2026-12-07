@@ -64,6 +64,10 @@ RECON = {'id', 'whoami', 'uname', 'hostname', 'ifconfig', 'netstat', 'ss', 'gete
          'groups', 'lsb_release', 'crontab'}
 # What services legitimately run through `sh -c`: PHP's mail(), Apache's piped logs.
 HELPERS = {'sendmail', 'rotatelogs', 'cronolog', 'logger', 'postdrop', 'msmtp', 'ssmtp'}
+# Where packages install those helpers. A helper named by its path counts only there: a program called `sendmail` that
+# a web shell dropped in /tmp or an upload folder is not PHP's mail().
+HELPER_FOLDERS = ('/usr/sbin/', '/usr/bin/', '/usr/lib/', '/usr/libexec/', '/usr/local/sbin/', '/usr/local/bin/',
+                  '/sbin/', '/bin/')
 CGI_ROOTS = ('/usr/lib/cgi-bin/', '/var/www/cgi-bin/', '/srv/www/cgi-bin/', '/var/www/html/cgi-bin/')
 _SHELL_SYNTAX = re.compile(r'[;&|`$()<>\n\\*?!{}\[\]#~]')
 
@@ -158,14 +162,21 @@ def read_proc(base, pid):
 
 
 def _allowed_helper(argv):
-    """`sh -c "sendmail -t -i"`: one helper program, no shell syntax at all."""
+    """`sh -c "sendmail -t -i"`: one helper program, no shell syntax at all, named alone or by its path in a folder
+    packages install programs in."""
     if len(argv) != 3 or argv[1] != '-c':
         return False
     command = argv[2]
     if _SHELL_SYNTAX.search(command):
         return False
     words = command.split()
-    return bool(words) and words[0].rsplit('/', 1)[-1] in HELPERS
+    if not words or words[0].rsplit('/', 1)[-1] not in HELPERS:
+        return False
+    program = words[0]
+    # No `..`: /usr/bin/../../tmp/sendmail leaves the folder, and through a link planted in /tmp, so can
+    # /tmp/l/../../usr/bin/sendmail. A package's helper is never named that way.
+    return '/' not in program or (os.path.normpath(program).startswith(HELPER_FOLDERS)
+                                  and '..' not in program.split('/'))
 
 
 _CODE_OPTION = re.compile(r'-[A-Za-z]*[ceEr]')     # sh -c, perl/ruby -e/-E, php -r: code given as text
@@ -177,7 +188,10 @@ def _cgi_script(argv):
     if any(_CODE_OPTION.match(a) for a in argv[1:] if a.startswith('-') and not a.startswith('--')):
         return False
     operands = [a for a in argv[1:] if not a.startswith('-')]
-    return bool(operands) and operands[0].startswith(CGI_ROOTS) and bool(_PLAIN_PATH.fullmatch(operands[0]))
+    # No `..`: /usr/lib/cgi-bin/../../../tmp/x.pl is not in a cgi-bin folder, nor, through a link planted in
+    # /tmp, is /tmp/l/../../usr/lib/cgi-bin/x.pl.
+    return bool(operands) and os.path.normpath(operands[0]).startswith(CGI_ROOTS) \
+        and '..' not in operands[0].split('/') and bool(_PLAIN_PATH.fullmatch(operands[0]))
 
 
 def _load_allow(path):
