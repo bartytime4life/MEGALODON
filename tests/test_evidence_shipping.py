@@ -408,3 +408,68 @@ def test_a_manifest_cannot_name_itself(collector, tmp_path):
     checked = shipping.verify(data, "web-1")
     assert rules(checked) == ["SHIPPED_EVIDENCE_CHANGED"] and checked["bundles"][0]["intact"] is False
     assert good.exists()
+
+
+def filling(monkeypatch, name, room):
+    """Writes to files called `name` as on a disk with `room` bytes left: a write that does not fit writes what does
+    and raises nothing; only the next write fails with ENOSPC."""
+    import errno
+    real, left = os.write, [room]
+
+    def write(fd, data):
+        try:
+            target = os.readlink(f"/proc/self/fd/{fd}")
+        except OSError:
+            target = ""
+        if Path(target).name != name or left[0] is None:
+            return real(fd, data)
+        if left[0] <= 0:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        done = real(fd, bytes(data[:left[0]]))
+        left[0] -= done
+        return done
+    monkeypatch.setattr(os, "write", write)
+    return left
+
+
+def test_a_full_collector_disk_never_leaves_its_copy_reading_as_forged(tmp_path, monkeypatch):
+    paths = dict(state=tmp_path / "s.json", log=tmp_path / "c.jsonl")
+    key = cl.init(**paths)["key"]
+    recorder = cl.Recorder(clock=Clock(), **paths)
+    for number in range(30):
+        recorder.add("exec", pid=3000 + number, uid=1000, program="/usr/bin/true", argv=["true", "x" * 80])
+    recorder.flush()
+    recorder.close()
+    lines = [json.loads(line) for line in paths["log"].read_text().splitlines()]
+    store = tmp_path / "data/machines/m1/shipped"
+    batch = dict(kind="commands", key_id=lines[0]["key_id"])
+    assert shipping._take_commands(store, dict(batch, lines=lines[:5]), "t1", shipping._Usage(store))["ok"]
+    room = filling(monkeypatch, "commands.jsonl", 3000)
+    with pytest.raises(OSError):
+        # The collector's disk fills part way: nothing of the batch is kept, so the machine sends it again.
+        shipping._take_commands(store, dict(batch, lines=lines[5:]), "t2", shipping._Usage(store))
+    room[0] = None
+    assert shipping._take_commands(store, dict(batch, lines=lines[5:]), "t3", shipping._Usage(store)) == \
+        dict(ok=True, last=30)
+    report = cl.verify(key, log=store / "commands" / lines[0]["key_id"] / "commands.jsonl")
+    assert (report["lines"], report["verified"], report["unreadable"], report["findings"]) == (30, 30, 0, [])
+
+
+def test_an_alert_after_a_line_a_full_disk_tore_is_still_shown(tmp_path, monkeypatch):
+    data = tmp_path / "fleet"
+    fleet._append(data, "m1", "alerts", dict(rule_id="FIRST", severity="HIGH"))
+    room = filling(monkeypatch, "alerts.jsonl", 20)
+    with pytest.raises(OSError):
+        fleet._append(data, "m1", "alerts", dict(rule_id="CUT_SHORT", severity="HIGH", message="x" * 100))
+    room[0] = None
+    with open(data / "machines/m1/alerts.jsonl", "ab") as stream:
+        stream.write(b'{"rule_id":"TORN_BY_A_CRASH"')
+    fleet._append(data, "m1", "alerts", dict(rule_id="AFTER", severity="HIGH"))
+    kept = []
+    for line in fleet._lines(data, "m1", "alerts"):
+        try:
+            kept.append(json.loads(line)["rule_id"])
+        except ValueError:
+            continue
+    assert kept == ["FIRST", "AFTER"]
+
