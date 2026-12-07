@@ -525,3 +525,66 @@ def test_a_failed_append_never_takes_back_a_line_another_request_added(tmp_path,
     first.join(5)
     second.join(5)
     assert path.read_bytes() == b'{"n":0}\n{"n":2}\n', "the acknowledged line is kept, the failed one taken back"
+
+
+def shipped_lines(tmp_path, count):
+    paths = dict(state=tmp_path / "s.json", log=tmp_path / "c.jsonl")
+    key = cl.init(**paths)["key"]
+    recorder = cl.Recorder(clock=Clock(), **paths)
+    for number in range(count):
+        recorder.add("exec", pid=3000 + number, uid=1000, program="/usr/bin/true", argv=["true", "x" * 80])
+    recorder.flush()
+    recorder.close()
+    return key, [json.loads(line) for line in paths["log"].read_text().splitlines()]
+
+
+def failing_once(monkeypatch, name):
+    """The collector's next private write of a file called `name` fails as on a full disk: a new file has no room."""
+    import errno
+    real, left = shipping._private_write, [1]
+
+    def write(path, raw, **kw):
+        if Path(path).name == name and left[0]:
+            left[0] -= 1
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(path, raw, **kw)
+    monkeypatch.setattr(shipping, "_private_write", write)
+
+
+@pytest.mark.parametrize("record", ["received.json", "usage.json"])
+def test_lines_kept_without_their_record_are_not_kept_twice(tmp_path, monkeypatch, record):
+    # The lines fit in the copy's last block, but the record of them needs a new file and the disk is full: the
+    # request fails, so the machine sends the lines again. They must not be in the copy twice, read as forged.
+    key, lines = shipped_lines(tmp_path, 10)
+    store = tmp_path / "data/machines/m1/shipped"
+    batch = dict(kind="commands", key_id=lines[0]["key_id"])
+    assert shipping._take_commands(store, dict(batch, lines=lines[:5]), "t1", shipping._Usage(store))["ok"]
+    failing_once(monkeypatch, record)
+    with pytest.raises(OSError):
+        shipping._take_commands(store, dict(batch, lines=lines[5:]), "t2", shipping._Usage(store))
+    assert shipping._take_commands(store, dict(batch, lines=lines[5:]), "t3", shipping._Usage(store)) == \
+        dict(ok=True, last=10)
+    copy = store / "commands" / lines[0]["key_id"] / "commands.jsonl"
+    report = cl.verify(key, log=copy)
+    assert (report["lines"], report["verified"], report["findings"]) == (10, 10, [])
+    assert shipping._Usage(store).value["bytes"] == copy.stat().st_size
+
+
+def test_a_rotation_not_recorded_never_overwrites_the_copy_it_made_first(tmp_path, monkeypatch):
+    # The copy rotates as the machine's log does. A rotation whose record could not be written was made again later
+    # under the first rotated file's name, over the lines that file held.
+    key, lines = shipped_lines(tmp_path, 15)
+    store = tmp_path / "data/machines/m1/shipped"
+    batch = dict(kind="commands", key_id=lines[0]["key_id"])
+    assert shipping._take_commands(store, dict(batch, lines=lines[:5]), "t1", shipping._Usage(store))["ok"]
+    folder = store / "commands" / lines[0]["key_id"]
+    monkeypatch.setattr(cl, "ROTATE_BYTES", (folder / "commands.jsonl").stat().st_size)
+    failing_once(monkeypatch, "received.json")
+    with pytest.raises(OSError):
+        shipping._take_commands(store, dict(batch, lines=lines[5:10]), "t2", shipping._Usage(store))
+    for number, part in enumerate((lines[5:10], lines[10:])):
+        assert shipping._take_commands(store, dict(batch, lines=part), f"t{3 + number}", shipping._Usage(store))["ok"]
+    assert sorted(p.name for p in folder.glob("commands.jsonl*")) == \
+        ["commands.jsonl", "commands.jsonl.000000000001", "commands.jsonl.000000000006"]
+    report = cl.verify(key, log=folder / "commands.jsonl")
+    assert (report["lines"], report["verified"], report["findings"]) == (15, 15, [])

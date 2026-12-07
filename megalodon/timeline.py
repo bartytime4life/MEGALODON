@@ -30,6 +30,10 @@ from . import response_engine as engine
 SCHEMA = 'megalodon-timeline-v1'
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO')
 MAX_EVENTS = 5000
+# Records are stamped with when their pass or run began and written when it ends, by writers that run side by side
+# (the response pass, enforcement, the live watches): one can be written after a later one was sent. A push keeps
+# the identities of what it sent this far back from the latest, and sends what it finds there that it has not sent.
+LATE = timedelta(hours=1)
 
 
 class TimelineError(ValueError):
@@ -479,21 +483,29 @@ def _merges(ledger):
             if r.get('kind') == 'merge' and isinstance(r.get('incident'), str) and isinstance(r.get('merged'), str)]
 
 
-def pending(cursor, *, ledger=engine.DEFAULT_LEDGER, journal=None):
-    """Events not yet sent, oldest first: those after the last one sent, by time and identity.
+def _late_floor(at):
+    """How far back from `at` a record can still be written: LATE before it, as records give times."""
+    moment = _parse(at)
+    return (moment - LATE).strftime('%Y-%m-%dT%H:%M:%SZ') if moment else at
+
+
+def _every(ledger, journal):
+    every = events(ledger=ledger, journal=journal) + _merges(ledger)
+    every.sort(key=lambda e: str(e.get('at') or ''))
+    return [dict(event, event_id=event_id(event)) for event in every]
+
+
+def pending(cursor, *, ledger=engine.DEFAULT_LEDGER, journal=None, every=None):
+    """Events not yet sent, oldest first: those after the last one sent, by time and identity, and those up to
+    LATE before it that were not sent (written after a later one was).
 
     Merges are sent too. An event already sent keeps the incident it was sent under, so the collector
     needs to hear when two incidents became one."""
     sent_at, sent = cursor.get('last_at', ''), set(cursor.get('ids', []))
-    out = []
-    every = events(ledger=ledger, journal=journal) + _merges(ledger)
-    every.sort(key=lambda e: str(e.get('at') or ''))
-    for event in every:
-        identity = event_id(event)
-        at = str(event.get('at') or '')
-        if at > sent_at or (at == sent_at and identity not in sent):
-            out.append(dict(event, event_id=identity))
-    return out
+    floor = _late_floor(sent_at)
+    every = _every(ledger, journal) if every is None else every
+    return [event for event in every if (at := str(event.get('at') or '')) > sent_at
+            or (at >= floor and event['event_id'] not in sent)]
 
 
 def push(*, config=None, cursor_path=DEFAULT_CURSOR, ledger=engine.DEFAULT_LEDGER, journal=None, url=None,
@@ -518,7 +530,9 @@ def push(*, config=None, cursor_path=DEFAULT_CURSOR, ledger=engine.DEFAULT_LEDGE
 def _push_one(settings, cursor_path, *, ledger, journal, send, now, dry_run):
     from . import tamper
     cursor = _cursor(cursor_path)
-    queue = pending(cursor, ledger=ledger, journal=journal)
+    every = _every(ledger, journal)
+    when = {event['event_id']: str(event.get('at') or '') for event in every}
+    queue = pending(cursor, every=every)
     sent, batches, skipped = 0, 0, 0
     send = send or tamper.send
     while queue and batches < MAX_BATCHES:
@@ -545,10 +559,10 @@ def _push_one(settings, cursor_path, *, ledger, journal, send, now, dry_run):
             continue
         send(settings, body)
         sent, batches = sent + len(batch), batches + 1
-        last = max(str(e.get('at') or '') for e in batch)
-        ids = [e['event_id'] for e in batch if str(e.get('at') or '') == last]
-        if last == cursor.get('last_at'):
-            ids = sorted(set(cursor.get('ids', [])) | set(ids))
+        # What was sent as far back as a record can still be written, so a late one is told from a sent one.
+        last = max([cursor.get('last_at', '')] + [str(e.get('at') or '') for e in batch])
+        floor = _late_floor(last)
+        ids = sorted(i for i in set(cursor.get('ids', [])) | {e['event_id'] for e in batch} if when.get(i, '') >= floor)
         cursor = dict(last_at=last, ids=ids)
         write_private(cursor_path, json.dumps(cursor, sort_keys=True))
     return dict(schema=SCHEMA, action='dry_run' if dry_run else 'push', url=settings['url'], sent=sent,
