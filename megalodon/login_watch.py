@@ -139,11 +139,14 @@ def events_from_lines(lines, *, reference=None):
                                 key=found['fingerprint'], via='ssh'))
         elif program == 'sudo':
             found = _SUDO.match(message)
-            use = _sudo_use(found['rest']) if found else None
-            if use:
-                targets, command = use
+            readings = _sudo_use(found['rest']) if found else None
+            if readings:
+                # Each reading's command is kept from its own start, so the real one is never cut off by another's.
+                targets = list(dict.fromkeys(target for target, _ in readings))
+                commands = list(dict.fromkeys(command[:256] for _, command in readings))
                 out.append(dict(kind='sudo', when=when, user=_clean_user(found['user']), target=targets[0],
-                                targets=targets, command=command[:256]))
+                                targets=targets, command=commands[0],
+                                **({'commands': commands} if len(commands) > 1 else {})))
         elif program in ('su', 'su-l'):
             found = _SU.search(message)
             if found and found['user']:
@@ -153,25 +156,22 @@ def events_from_lines(lines, *, reference=None):
 
 
 def _sudo_use(rest):
-    """The users a use of sudo ran as and its command, from what follows "user : "; None for a refusal.
+    """[(user it may have run as, command)] for a use of sudo, from what follows "user : "; None for a refusal.
 
     sudo writes why it refused before its first field: TTY=, or PWD= when there is no terminal (cron, `ssh host
     sudo ...`). The folder and the command come after, and the user chose them: either can hold "; USER=x ; " or
-    "; COMMAND=". So every USER= field followed by a COMMAND= field is a user it may have run as, and the command is
-    everything after the first COMMAND= field, which holds the real one."""
+    "; COMMAND=". So each USER= field and the first COMMAND= field after it is a way to read the line, and the real
+    one is among them: a plain line has one. A COMMAND= field before every USER= field is the folder's."""
     start = _FIELD.search(rest)
     if start is None or any(word in rest[:start.start()] for word in _FAILED_SUDO):
         return None
     fields = rest[start.start():]
-    command = _COMMAND.search(fields)
-    targets = []
+    readings = []
     for found in _RUNAS.finditer(fields):
-        target = _clean_user(found['target'])
-        if _COMMAND.search(fields, found.end()) and target not in targets:
-            targets.append(target)
-    if command is None or not targets:
-        return None
-    return targets, fields[command.end():]
+        command = _COMMAND.search(fields, found.end())
+        if command:
+            readings.append((_clean_user(found['target']), fields[command.end():]))
+    return readings or None
 
 
 UTMP_FORMAT = '<h2xi32s4s32s256shhiii16s20x'
@@ -387,7 +387,7 @@ def _finding(rule, event, detail):
                 evidence={k: v for k, v in dict(method=event.get('method'), key=event.get('key'), via=event.get('via'),
                                                 target=event.get('target'), command=event.get('command'),
                                                 targets=event['targets'] if len(event.get('targets') or ()) > 1
-                                                else None).items()
+                                                else None, commands=event.get('commands')).items()
                           if v is not None})
 
 
