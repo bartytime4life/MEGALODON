@@ -31,6 +31,12 @@ jobs:
           - runner: macos-15-intel
             architecture: x86_64
             python: '3.13'
+          - runner: macos-latest
+            architecture: arm64
+            python: '3.15'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.15'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -619,7 +625,7 @@ jobs:
           import sys
           import tempfile
 
-          if sys.platform != "darwin" or sys.version_info[:2] not in {(3, 12), (3, 13), (3, 14)}:
+          if sys.platform != "darwin" or sys.version_info[:2] not in {(3, 12), (3, 13), (3, 14), (3, 15)}:
               raise SystemExit("MACOS_M1:UNEXPECTED_RUNNER")
 
           replay = Path(os.environ["GITHUB_WORKSPACE"]) / "examples" / "events.jsonl"

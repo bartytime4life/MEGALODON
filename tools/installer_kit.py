@@ -73,8 +73,9 @@ requirements. In PowerShell in that new directory:
   if ($LASTEXITCODE -ne 0) {{ throw 'Core check failed.' }}
 
 Linux / macOS: read the relevant platform acceptance document. In a terminal
-in that new directory with Python 3.12 (macOS also qualifies Python 3.13 and
-3.14; there, python3.13 or python3.14 may replace python3.12 below):
+in that new directory with Python 3.12 (macOS also qualifies Python 3.13,
+3.14 and 3.15; there, python3.13, python3.14 or python3.15 may replace
+python3.12 below):
   (
     set -eu
     umask 077

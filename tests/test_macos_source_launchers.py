@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_setup_help_is_inert_and_discloses_check():
     result = subprocess.run(["bash", str(ROOT / "Start-MEGALODON-Evaluation.command"), "--help"],
                             capture_output=True, text=True, check=True, timeout=5)
-    assert "CPython 3.14, 3.13 or 3.12" in result.stdout and "--check" in result.stdout
+    assert "CPython 3.15, 3.14, 3.13 or 3.12" in result.stdout and "--check" in result.stdout
 
 
 def test_source_open_uses_fixed_synthetic_and_read_only_routes():
