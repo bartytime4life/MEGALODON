@@ -114,7 +114,11 @@ for the copy.
   a write takes only part of it. The collector then takes back what was
   written and answers with an error, so the machine sends the batch again and
   the copy has no torn line to read as forged. Its heartbeat, alert and
-  timeline files are written the same way.
+  timeline files are written the same way. Lines are kept only with the
+  collector's record of them: when that record cannot be written, the lines
+  (and a rotation of the copy made for them) are taken back too, so lines
+  sent again are never in the copy twice, and a rotated file is never
+  overwritten by a rotation made again under its name.
 * **One push at a time.** A second push while one runs is refused.
 
 ## Where the collector keeps it
