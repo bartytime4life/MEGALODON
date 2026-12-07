@@ -111,8 +111,8 @@ For the manual route, use an ordinary account in a private local checkout after 
 )
 ```
 
-Apple Silicon and Intel are separate qualification targets, and so are
-Python 3.15, 3.14, 3.13, 3.12 and 3.11 on each. This installs
+macOS 15 and macOS 26, Apple Silicon and Intel, are separate qualification
+targets, and so are Python 3.15, 3.14, 3.13, 3.12 and 3.11 on each. This installs
 only the Python core, not a notarized app bundle, launch agent or capture tool.
 Use the acceptance contract for the synthetic evaluation scope.
 

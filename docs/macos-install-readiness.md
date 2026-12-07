@@ -7,7 +7,7 @@ and [removal](../UNINSTALL.md#macos-core-evaluation).
 
 ## Prepare the Mac
 
-- Use a maintained macOS release and a reviewed checkout or approved
+- Use macOS 15 or macOS 26 (the qualified releases) and a reviewed checkout or approved
   evaluation artifact in a private local folder, not a mounted DMG, shared
   location or cloud-synced directory.
 - Use a documented native CPython 3.15, 3.14, 3.13, 3.12 or 3.11 environment. Python.org
@@ -79,12 +79,12 @@ promoted by a Mac presence observation.
 
 | Area | Current disposition |
 | --- | --- |
-| `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; finds Python 3.15, 3.14, 3.13, 3.12 or 3.11 at fixed python.org/Homebrew locations or on `PATH`, refuses Rosetta-translated Python, mounted/external volumes and cloud-sync folders; hosted `--check` on both architectures |
+| `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; finds Python 3.15, 3.14, 3.13, 3.12 or 3.11 at fixed python.org/Homebrew locations or on `PATH`, refuses Rosetta-translated Python, mounted/external volumes and cloud-sync folders; hosted `--check` on macOS 15 and 26, both architectures |
 | `Start-MEGALODON.sh`, `scripts/install-local.sh`, `scripts/update-megalodon.sh`, systemd launchers | Linux-specific: do not use on Mac |
-| Linux kernel host watches: `ancestry`, `commands`, `credentials`, `ebpf`, `egress`, `enforce`, `hardening`, `listeners`, `schedule` | Refuse on macOS with `megalodon: PLATFORM:LINUX_REQUIRED` (exit 2) before checking or saving anything; hosted check on both architectures |
+| Linux kernel host watches: `ancestry`, `commands`, `credentials`, `ebpf`, `egress`, `enforce`, `hardening`, `listeners`, `schedule` | Refuse on macOS with `megalodon: PLATFORM:LINUX_REQUIRED` (exit 2) before checking or saving anything; hosted check on macOS 15 and 26, both architectures |
 | Read-only dashboard store | Hosted M1 rows open the database the sample and JSONL runs wrote through the dashboard's read-only store and count every event; no listener or browser check |
 | `scripts/start-hud-data.sh`, companion setup, capture, host-monitoring and firewall tools | Linux integrations; no automatic native substitute |
-| Core package, storage, CLI synthetic samples, bounded JSONL replay | Hosted PR rows for Apple Silicon and Intel, each with Python 3.15, 3.14, 3.13, 3.12 and 3.11; owned-Mac receipts for each architecture still required |
+| Core package, storage, CLI synthetic samples, bounded JSONL replay | Hosted PR rows for macOS 15 and 26, Apple Silicon and Intel, each with Python 3.15, 3.14, 3.13, 3.12 and 3.11; owned-Mac receipts for each architecture still required |
 | Read-only dashboard and Mac readiness panel | Hosted evaluation tests; same-host sign-in required for the new explicit check, not native same-account peer proof |
 | DMG, Finder/Dock icon, install/uninstall, upgrade and rollback | Candidate setup assistant is ad-hoc sealed and verified after the DMG round trip; no Developer ID signature or notarization; separate from native installed-PC acceptance |
 | TCC, SIP, Gatekeeper, App Translocation, managed-device policy | Do not bypass. Test a signed candidate on clean native Macs before public distribution |
