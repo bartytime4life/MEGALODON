@@ -1,0 +1,125 @@
+name: macOS source launcher evidence
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-source-launcher-evidence.yml'
+      - 'Start-MEGALODON-Evaluation.command'
+      - 'Open-MEGALODON-Evaluation.command'
+      - 'tools/macos_evaluation_open.py'
+      - 'tools/macos_evaluation_smoke.py'
+      - 'tools/source_evaluation_setup.py'
+      - 'tests/test_macos_source_launchers.py'
+
+permissions:
+  contents: read
+
+jobs:
+  mac-source-launcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+          - runner: macos-15-intel
+            architecture: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Native Finder-entry prerequisite check
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          sw_vers
+          python -VV
+          git rev-parse 'HEAD^{tree}'
+          bash -n Start-MEGALODON-Evaluation.command
+          bash -n Open-MEGALODON-Evaluation.command
+          MEGALODON_PYTHON="$(command -v python)" ./Start-MEGALODON-Evaluation.command --check
+      - name: Install core into disposable checkout-local environment
+        run: |
+          set -euo pipefail
+          test ! -e .venv && test ! -L .venv
+          python -m venv .venv
+          .venv/bin/python -I -m pip install -c constraints/ci.txt --no-deps .
+          .venv/bin/python -I -m pip check
+      - name: Check native reader on its own disposable synthetic database
+        run: |
+          set -euo pipefail
+          .venv/bin/python -I - <<'PYMACREADER'
+          import json, pathlib, re, sqlite3, subprocess, sys, tempfile
+          from megalodon.dashboard_traffic import TrafficDashboardStore
+          from megalodon.storage import StorageSchemaError
+          with tempfile.TemporaryDirectory(prefix="mac-reader-fixture-") as directory:
+              root = pathlib.Path(directory)
+              child = subprocess.run([sys.executable, "-I", "-m", "megalodon", "run", "--source", "sample", "--max-events", "14"],
+                                     cwd=root, capture_output=True, check=True, timeout=60)
+              assert json.loads(child.stdout)["processed"] == 13
+              try:
+                  with TrafficDashboardStore(root / "data/megalodon.db") as reader:
+                      assert isinstance(reader.summary(), dict)
+              except StorageSchemaError as exc:
+                  chain = []
+                  current = exc
+                  while current is not None and len(chain) < 4:
+                      detail = str(current)
+                      if re.fullmatch(r"[A-Z_]+:[A-Z_]+", detail):
+                          chain.append(detail)
+                      elif isinstance(current, sqlite3.Error):
+                          chain.append(getattr(current, "sqlite_errorname", "SQLITE_UNKNOWN"))
+                      else:
+                          chain.append(type(current).__name__)
+                      current = current.__cause__
+                  raise SystemExit("MACOS_READER:" + "/".join(chain))
+              # A synthetic empty database still fails schema admission. Keep
+              # its bytes unchanged; this is not a live database repair.
+              wrong = root / "data/empty.db"
+              empty = sqlite3.connect(wrong)
+              try:
+                  empty.execute("PRAGMA user_version=0")
+              finally:
+                  empty.close()
+              wrong.chmod(0o600)
+              before = wrong.read_bytes()
+              try:
+                  TrafficDashboardStore(wrong)
+              except StorageSchemaError:
+                  pass
+              else:
+                  raise SystemExit("MACOS_READER:INCOMPATIBLE_ACCEPTED")
+              assert wrong.read_bytes() == before
+              # A signed-in CLI without a terminal must refuse. If native
+              # startup stalls before this refusal, report only bounded stack
+              # function identities from its own disposable child.
+              bootstrap = ("import faulthandler; faulthandler.dump_traceback_later(5); "
+                           "from megalodon.cli import entry; entry()")
+              args = [sys.executable, "-I", "-c", bootstrap, "dashboard", "--host", "127.0.0.1",
+                      "--port", "8797", "--require-sign-in", "--no-auto-companions"]
+              try:
+                  denied = subprocess.run(args, cwd=root, capture_output=True, timeout=15, check=False)
+              except subprocess.TimeoutExpired as exc:
+                  frames = re.findall(rb'File "[^"\n]*/([A-Za-z0-9_]+\.py)", line [0-9]+,? in ([A-Za-z0-9_<>]+)', exc.stderr or b"")
+                  names = ",".join((a + b":" + b).decode("ascii") for a,b in frames[:12])
+                  raise SystemExit("MACOS_READER:STARTUP_TIMEOUT:" + names)
+              if denied.returncode != 2 or b"dashboard sign-in requires an interactive terminal" not in denied.stderr:
+                  raise SystemExit("MACOS_READER:NONINTERACTIVE_SIGN_IN_NOT_REFUSED")
+          print("MACOS_READER:PRIVATE_SYNTHETIC_SUMMARY_PASSED")
+          PYMACREADER
+      - name: Exercise confirmed native launcher and read-only local dashboard
+        run: |
+          set -euo pipefail
+          python -I -B tools/macos_evaluation_smoke.py
+          echo 'Native shell and Python launcher, synthetic sample, signed-in loopback summary and HTML verified; no browser, real telemetry, full HUD, native desktop installation or release acceptance.' >> "$GITHUB_STEP_SUMMARY"

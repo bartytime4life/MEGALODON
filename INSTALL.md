@@ -112,6 +112,8 @@ Apple Silicon and Intel are separate qualification targets. This installs
 only the Python core, not a notarized app bundle, launch agent or capture tool.
 Use the acceptance contract for the synthetic evaluation scope.
 
+After the guided source setup, use `Open-MEGALODON-Evaluation.command` to open a fresh, confirmed synthetic read-only dashboard. [Mac guided setup and evaluation](docs/source-evaluation-setup.md#open-the-mac-core-evaluation-after-setup).
+
 ## Installation troubleshooting
 
 The Linux desktop installer does not require pipx. If `pipx` is missing,

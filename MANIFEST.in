@@ -3,6 +3,7 @@ include .gitattributes
 include LICENSE
 include Start-MEGALODON-Evaluation.cmd
 include Start-MEGALODON-Evaluation.command
+include Open-MEGALODON-Evaluation.command
 recursive-include LICENSES *.txt
 include Start-MEGALODON.sh
 include INSTALL.md
