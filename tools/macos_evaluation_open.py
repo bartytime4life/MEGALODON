@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import stat
 import subprocess
 import sys
@@ -63,9 +64,17 @@ def run(source: Path) -> int:
         # temporary directory after the dashboard returns. No real data use.
         root = Path(run_dir)
         sample, view = commands(sys.executable)
+        print("Preparing synthetic sample…", flush=True)
         completed = subprocess.run(sample, cwd=root, stdin=subprocess.DEVNULL,
-                                   capture_output=True, timeout=60, check=True)
+                                   capture_output=True, timeout=60, check=False)
+        if completed.returncode != 0:
+            # Only a closed storage diagnostic is shown; never echo raw child output.
+            diagnostic = re.fullmatch(rb"megalodon: (STORAGE_PATH:[A-Z_]{1,48})\s*", completed.stderr)
+            reason = diagnostic.group(1).decode("ascii") if diagnostic else "UNCLASSIFIED"
+            print("MACOS_EVALUATION:SAMPLE_FAILED:" + reason, file=sys.stderr)
+            return 2
         if len(completed.stdout) > 16384 or not _valid_sample(json.loads(completed.stdout)):
+            print("MACOS_EVALUATION:SAMPLE_RECEIPT_REFUSED", file=sys.stderr)
             raise ValueError("synthetic sample receipt did not qualify")
         print("Synthetic sample ready. Open http://127.0.0.1:8797 in your browser after the terminal reports ready.")
         print("This disposable synthetic directory is removed when the evaluation ends.", flush=True)

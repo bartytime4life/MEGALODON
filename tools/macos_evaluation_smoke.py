@@ -35,7 +35,16 @@ def read_until(master: int, selector: selectors.BaseSelector, buffer: bytearray,
         require(remaining > 0, "MACOS_LAUNCHER:TERMINAL_TIMEOUT")
         for key, _ in selector.select(remaining):
             part = os.read(key.fd, 4096)
-            require(bool(part), "MACOS_LAUNCHER:TERMINAL_CLOSED")
+            if not part:
+                # Fixed stage codes only: never print the transcript or passwords.
+                match = re.search(rb"MACOS_EVALUATION:(?:SAMPLE_FAILED:(?:STORAGE_PATH:[A-Z_]{1,48}|UNCLASSIFIED)|SAMPLE_RECEIPT_REFUSED)", buffer)
+                if match:
+                    raise RuntimeError(match.group().decode("ascii"))
+                phase = ("DASHBOARD_BEFORE_SIGN_IN" if b"Synthetic sample ready." in buffer
+                         else "SAMPLE_OR_ENVIRONMENT")
+                diagnostic = re.search(rb"megalodon: ((?:DASHBOARD_STORE|STORAGE_PATH):[A-Z_]{1,48})\r?\n", buffer)
+                suffix = ":" + diagnostic.group(1).decode("ascii") if diagnostic else ""
+                raise RuntimeError("MACOS_LAUNCHER:TERMINAL_CLOSED:" + phase + suffix)
             buffer.extend(part)
             require(len(buffer) <= LIMIT, "MACOS_LAUNCHER:TERMINAL_LIMIT")
 

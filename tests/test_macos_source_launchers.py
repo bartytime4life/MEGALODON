@@ -53,7 +53,7 @@ def test_failed_sample_never_starts_dashboard_and_removes_only_disposable_path(t
     monkeypatch.setattr("builtins.input", lambda _: opener.CONFIRM)
     sentinel = tmp_path / "retained"
     sentinel.write_bytes(b"existing")
-    called = Mock(return_value=SimpleNamespace(stdout=b"{}"))
+    called = Mock(return_value=SimpleNamespace(stdout=b"{}", returncode=0))
     monkeypatch.setattr(opener.subprocess, "run", called)
     with pytest.raises(ValueError):
         opener.run(tmp_path)
