@@ -186,6 +186,23 @@ def test_a_bundle_changed_on_the_machine(collector, tmp_path):
     assert next(b for b in checked["bundles"] if b["bundle"] == "b2")["intact"] is None
 
 
+
+def test_a_collector_copy_whose_manifest_was_changed_out_of_shape_is_a_finding(collector, tmp_path):
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    web.bundle("b1", {"network.json": b"[]\n"})
+    web.bundle("b2", {"sessions.json": b"[]\n"})
+    web.push()
+    copy = next(Path(b["path"]) for b in shipping.held(data, "web-1")["bundles"] if b["bundle"] == "b1")
+    unseal(copy)
+    manifest = json.loads((copy / "manifest.json").read_text())
+    manifest["files"] = [{"name": "network.json"}]
+    (copy / "manifest.json").write_text(json.dumps(manifest))
+    checked = shipping.verify(data, "web-1")
+    assert [(b["bundle"], b["intact"]) for b in checked["bundles"]] == [("b1", False), ("b2", True)], \
+        "the other bundle is still checked"
+    assert rules(checked) == ["SHIPPED_EVIDENCE_CHANGED"]
+
 def test_a_limited_push_resumes_even_without_its_record(collector, tmp_path):
     data, url, _view = collector
     web = Machine(tmp_path, url, data)

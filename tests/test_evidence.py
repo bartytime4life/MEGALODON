@@ -109,6 +109,20 @@ def test_tampering_is_detected(tmp_path, bundle_dir, no_reports):
         ev.verify(tmp_path / "nothing")
 
 
+
+@pytest.mark.parametrize("files", ["abc", None, [{"name": "network.json"}], [{"file": "network.json", "sha256": 1}],
+                                   [["network.json"]], [{"file": ["network.json"], "sha256": "0" * 64}]])
+def test_a_manifest_changed_out_of_shape_is_reported_not_fallen_over_on(bundle_dir, no_reports, files):
+    ev.collect(output=bundle_dir, hours=1, verify_programs=False, copy_suspicious=False)
+    unseal(bundle_dir)
+    manifest = json.loads((bundle_dir / "manifest.json").read_text())
+    manifest["files"] = files
+    (bundle_dir / "manifest.json").write_text(json.dumps(manifest))
+    report = ev.verify(bundle_dir)
+    assert report["intact"] is False and report["files"] == 0
+    assert report["problems"][0] == {"file": "manifest.json", "problem": "does not list each file with its SHA-256"}
+    assert {"file": "network.json", "problem": "not in the manifest"} in report["problems"]
+
 # ------------------------------------------------------------------ parts, on a constructed root
 
 def test_recent_files_in_sensitive_folders(tmp_path):
