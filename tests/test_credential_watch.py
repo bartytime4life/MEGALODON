@@ -302,3 +302,21 @@ def test_credentials_created_after_the_watch_started_are_picked_up(home, tmp_pat
     holder.write_text("import sys, time\nheld = open(sys.argv[1])\ntime.sleep(1.0)\n")
     run_reader(watcher, [sys.executable, str(holder), str(fresh / ".aws/credentials")])
     assert any(f["category"] == "cloud" for f in found), (watcher.mode, watcher.stats)
+
+
+@linux
+@pytest.mark.parametrize("mode", ["fanotify", "inotify"])
+def test_a_credential_folder_deleted_and_made_again_is_watched_again(home, tmp_path, monkeypatch, mode):
+    import shutil
+    if mode == "inotify":
+        monkeypatch.setattr(cw, "Fanotify", lambda *a, **k: (_ for _ in ()).throw(OSError(1, "no fanotify")))
+    found = []
+    watcher = cw.Watcher(found.append, home_dirs=[str(home)], allow_path=None)
+    shutil.rmtree(home / ".aws")                                    # `rm -rf ~/.aws`, then `aws configure`
+    (home / ".aws").mkdir()
+    (home / ".aws/credentials").write_text("[default]\n")
+    watcher.refresh()
+    holder = tmp_path / "hold.py"
+    holder.write_text("import sys, time\nheld = open(sys.argv[1])\ntime.sleep(1.0)\n")
+    run_reader(watcher, [sys.executable, str(holder), str(home / ".aws/credentials")])
+    assert any(f["category"] == "cloud" for f in found), (watcher.mode, watcher.stats)

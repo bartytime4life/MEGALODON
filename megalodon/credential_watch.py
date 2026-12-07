@@ -376,7 +376,7 @@ FAN_CLOEXEC, FAN_NONBLOCK, FAN_CLASS_NOTIF = 0x1, 0x2, 0x0
 FAN_MARK_ADD, FAN_OPEN, FAN_EVENT_ON_CHILD, FAN_Q_OVERFLOW = 0x1, 0x20, 0x08000000, 0x4000
 O_LARGEFILE = 0o100000
 _EVENT = struct.Struct('=IBBHQii')
-IN_OPEN, IN_Q_OVERFLOW, IN_NONBLOCK, IN_CLOEXEC = 0x20, 0x4000, 0o4000, 0o2000000
+IN_OPEN, IN_Q_OVERFLOW, IN_IGNORED, IN_NONBLOCK, IN_CLOEXEC = 0x20, 0x4000, 0x8000, 0o4000, 0o2000000
 
 
 class Fanotify:
@@ -394,13 +394,15 @@ class Fanotify:
         self.add(files, folders)
 
     def add(self, files, folders):
-        """Mark more files and folders; marks follow symbolic links to the file itself."""
+        """Mark files and folders; marks follow symbolic links to the file itself. Every one is marked again each
+        time, even a path marked before: a mark belongs to the file, not its path, and goes with it, so a credential
+        folder deleted and made again (`rm -rf ~/.aws`, then `aws configure`) needs a new one. The kernel may give
+        the new folder the old one's inode number, so nothing short of marking tells them apart; marking a file
+        that has the mark already changes nothing."""
         for path, mask in [(f, FAN_OPEN) for f in files] + [(d, FAN_OPEN | FAN_EVENT_ON_CHILD) for d in folders]:
-            if path in self.paths:
-                continue
             if self.libc.fanotify_mark(self.fd, FAN_MARK_ADD, mask, -100, path.encode()) == 0:
+                self.marked += path not in self.paths
                 self.paths.add(path)
-                self.marked += 1
 
     def fileno(self):
         return self.fd
@@ -446,14 +448,13 @@ class Inotify:
         self.add(files, folders)
 
     def add(self, files, folders):
-        known = set(self.watches.values())
+        """Watch files and folders, every one again each time, as Fanotify.add marks them: a watch goes with its
+        file, and watching a file watched already returns the same watch."""
         for path in list(folders) + list(files):
-            if path in known:
-                continue
             wd = self.libc.inotify_add_watch(self.fd, path.encode(), IN_OPEN)
             if wd >= 0:
+                self.marked += wd not in self.watches
                 self.watches[wd] = path
-                self.marked += 1
 
     def fileno(self):
         return self.fd
@@ -470,6 +471,9 @@ class Inotify:
             offset += 16 + length
             if mask & IN_Q_OVERFLOW:
                 out.append(('lost', None))
+                continue
+            if mask & IN_IGNORED:
+                self.watches.pop(wd, None)      # the file was deleted and its watch with it: not an open
                 continue
             base = self.watches.get(wd)
             if base is not None:

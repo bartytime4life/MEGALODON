@@ -62,7 +62,8 @@ As root, every user's home is watched (UID 0 and 1000 and up). Otherwise,
 only your own is. A credential that is a symbolic link, such as a key linked
 from a secrets folder, is reported under its own name. Credential folders and
 files created after the watch started, such as a first `aws configure` or a
-new browser profile, are picked up within 30 seconds. With `--alert`, findings also go to the
+new browser profile, are picked up within 30 seconds, and so are ones
+deleted and made again (`rm -rf ~/.aws`, then `aws configure`). With `--alert`, findings also go to the
 [off-machine alerts](off-machine-alerts.md). The contents of the files are
 never read.
 
