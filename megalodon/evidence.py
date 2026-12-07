@@ -538,7 +538,12 @@ def verify(bundle, *, expected=None):
     problems = []
     if expected and expected.lower() != digest:
         problems.append(dict(file='manifest.json', problem='differs from the expected digest'))
-    listed = {item['file']: item for item in manifest.get('files', [])}
+    files = manifest.get('files')
+    listed = {item['file']: item for item in files if type(item) is dict and type(item.get('file')) is str
+              and type(item.get('sha256')) is str} if type(files) is list else {}
+    if type(files) is not list or len(listed) != len(files):
+        # A manifest changed into something else is reported like any other change, not fallen over on.
+        problems.append(dict(file='manifest.json', problem='does not list each file with its SHA-256'))
     present = {str(p.relative_to(base)) for p in base.rglob('*') if p.is_file()} - {'manifest.json'}
     for name in sorted(set(listed) | present):
         if name not in listed:

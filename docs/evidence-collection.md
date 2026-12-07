@@ -24,7 +24,8 @@ megalodon evidence verify ~/.local/share/megalodon/evidence/20261118T232901Z --e
   exits 1. Run it as root to see every process.
 * **`verify`** re-checks every file against the manifest and, with
   `--expected`, the manifest against the digest you kept. It exits 1 if
-  anything was changed, added or removed.
+  anything was changed, added or removed, including a manifest changed so
+  that it no longer lists each file with its SHA-256.
 
 A collection takes under a minute, most of it the package check of
 installed programs. `--skip-program-verification` skips that check.
