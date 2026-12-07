@@ -39,6 +39,7 @@ from megalodon.model_acceptance import (
 from megalodon.model_evidence_io import (
     EvidenceInputError,
     parse_evidence_json,
+    parse_saved_model_selection,
     read_evidence_bytes,
 )
 from megalodon.model_evaluation import (
@@ -71,7 +72,7 @@ from tools.local_model_containment import (
 
 SCHEMA = "megalodon-local-model-acceptance-workbench-v1"
 INPUT_KINDS = (
-    "binding", "artifact", "execution_spec", "identity", "profile",
+    "binding", "artifact", "selection_file", "execution_spec", "identity", "profile",
     "containment", "evaluation", "request",
 )
 V1_SUPPLEMENTS = ("identity", "profile", "containment", "evaluation", "request")
@@ -123,7 +124,9 @@ def _parser() -> argparse.ArgumentParser:
         plan.add_argument(
             "--" + kind.replace("_", "-"), type=Path, action=_Once,
             required=(kind == "binding"),
-            help=("explicit input file (at most 128 KiB; v1 parser limits also apply)"),
+            help=("explicit saved Setup profile (at most 1 KiB; requires --artifact)"
+                  if kind == "selection_file" else
+                  "explicit input file (at most 128 KiB; v1 parser limits also apply)"),
         )
     return parser
 
@@ -135,6 +138,8 @@ def _validate(kind: str, raw: bytes):
             return validate_binding(parse_evidence_json(raw))
         if kind == "artifact":
             return validate_artifact_observation(parse_evidence_json(raw))
+        if kind == "selection_file":
+            return parse_saved_model_selection(raw)
         if kind == "execution_spec":
             return validate_execution_spec(parse_evidence_json(raw))
         if kind == "identity":
@@ -196,7 +201,8 @@ def _plan(args: argparse.Namespace) -> dict:
         if path is None:
             continue
         try:
-            raw = read_evidence_bytes(path)
+            raw = (read_evidence_bytes(path, maximum=1024) if kind == "selection_file"
+                   else read_evidence_bytes(path))
         except EvidenceInputError as exc:
             raise WorkbenchInputError(exc.code, kind) from None
         values[kind] = _validate(kind, raw)
@@ -209,6 +215,13 @@ def _plan(args: argparse.Namespace) -> dict:
         validator_result = _validator_result(kind, values[kind])
         if validator_result is not None:
             inputs[-1]["validator_result"] = validator_result
+
+    if "selection_file" in values:
+        if "artifact" not in values:
+            raise WorkbenchInputError("SELECTION_ARTIFACT_REQUIRED", "selection_file")
+        artifact = values["artifact"].value
+        if values["selection_file"] != (artifact["model"], artifact["manifest_sha256"]):
+            raise WorkbenchInputError("SELECTION_ARTIFACT_MISMATCH", "selection_file")
 
     binding = values["binding"]
     candidate_bound = binding["status"] == "BOUND"
@@ -228,6 +241,8 @@ def _plan(args: argparse.Namespace) -> dict:
             )
         elif row["kind"] in {"artifact", "execution_spec"}:
             row["cross_binding"] = "PREPARATION_COMPARISONS_ONLY"
+        elif row["kind"] == "selection_file":
+            row["cross_binding"] = "SAVED_SELECTION_ARTIFACT_MATCH_ONLY"
         else:
             row["cross_binding"] = "CANDIDATE_DOCUMENT_ONLY"
 

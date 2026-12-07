@@ -1,0 +1,200 @@
+name: Native installer kit evidence
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/native-installer-kit-evidence.yml'
+      - 'packaging/**'
+      - 'tools/installer_kit.py'
+      - 'tests/test_installer_kit.py'
+      - 'docs/native-installer-kits.md'
+
+permissions:
+  contents: read
+
+jobs:
+  stage-kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      artifact-id: ${{ steps.retain.outputs.artifact-id }}
+      manifest-sha256: ${{ steps.stage.outputs.manifest-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test kit validation and build reviewed-source wheel
+        id: stage
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          python -m unittest discover -s tests -p test_installer_kit.py -v
+          python -I -m venv "$RUNNER_TEMP/kit-build"
+          "$RUNNER_TEMP/kit-build/bin/python" -I -m pip install --require-hashes --only-binary=:all: --no-cache-dir -r constraints/build-linux-cp312.txt
+          PIP_NO_INDEX=1 "$RUNNER_TEMP/kit-build/bin/python" -I -m build --no-isolation --wheel --outdir "$RUNNER_TEMP/kit-wheel"
+          wheels=("$RUNNER_TEMP"/kit-wheel/megalodon_defense-*-py3-none-any.whl)
+          test "${#wheels[@]}" -eq 1
+          python -I tools/installer_kit.py --commit "$EXPECTED_COMMIT" --tree "$tree" stage "${wheels[0]}" "$RUNNER_TEMP/kit"
+          digest="$(sha256sum "$RUNNER_TEMP/kit/candidate.json" | cut -d ' ' -f 1)"
+          python -I tools/installer_kit.py --commit "$EXPECTED_COMMIT" --tree "$tree" verify "$RUNNER_TEMP/kit" --manifest-sha256 "$digest"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          echo "manifest-sha256=$digest" >> "$GITHUB_OUTPUT"
+      - name: Retain unsigned kit input
+        id: retain
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-evaluation-kit-input-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kit/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false
+
+  native-containers:
+    needs: stage-kit
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x64
+          - runner: windows-2025
+            platform: windows-x64
+          - runner: macos-15
+            platform: macos-arm64
+          - runner: macos-15-intel
+            platform: macos-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Require exact artifact ID
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ needs.stage-kit.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.stage-kit.outputs.artifact-id }}
+          path: ${{ runner.temp }}/kit
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify input identity and runner architecture
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          MANIFEST_SHA256: ${{ needs.stage-kit.outputs.manifest-sha256 }}
+          KIT_PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          python -I tools/installer_kit.py --commit "$EXPECTED_COMMIT" --tree "$(git rev-parse 'HEAD^{tree}')" verify "$RUNNER_TEMP/kit" --manifest-sha256 "$MANIFEST_SHA256"
+          python -I -c 'import os,platform,sys; expected={"linux-x64":("linux",{"x86_64"}),"windows-x64":("win32",{"AMD64","x86_64"}),"macos-arm64":("darwin",{"arm64"}),"macos-x64":("darwin",{"x86_64"})}[os.environ["KIT_PLATFORM"]]; assert sys.platform==expected[0] and platform.machine() in expected[1]; print(sys.platform, platform.machine(), platform.platform(), sys.version)'
+          mkdir "$RUNNER_TEMP/kit-output"
+      - name: Build Linux portable core evaluation archive
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          tar -czf "$RUNNER_TEMP/kit-output/MEGALODON-Linux-x64-Core-Evaluation-UNSIGNED.tar.gz" -C "$RUNNER_TEMP" kit
+          tar -tzf "$RUNNER_TEMP/kit-output/MEGALODON-Linux-x64-Core-Evaluation-UNSIGNED.tar.gz"
+      - name: Build branded macOS setup assistant and verify read-only disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          KIT_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          MANIFEST_SHA256: ${{ needs.stage-kit.outputs.manifest-sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          volume="$RUNNER_TEMP/mac-kit-volume"
+          mkdir "$volume"
+          app="$volume/MEGALODON Core Evaluation.app"
+          ./packaging/macos/build-evaluation-app.sh "$RUNNER_TEMP/kit" "$app"
+          # Drag-to-Applications presentation only. No install action in CI.
+          ln -s /Applications "$volume/Applications"
+          image="$RUNNER_TEMP/kit-output/MEGALODON-$KIT_PLATFORM-Core-Evaluation-UNSIGNED.dmg"
+          hdiutil create -format UDZO -volname "MEGALODON Core Evaluation" -srcfolder "$volume" "$image"
+          hdiutil verify "$image"
+          mount="$RUNNER_TEMP/mac-kit-readback"
+          mkdir "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+          trap 'hdiutil detach "$mount" >/dev/null' EXIT
+          mounted="$mount/MEGALODON Core Evaluation.app"
+          test -L "$mount/Applications"
+          test "$(readlink "$mount/Applications")" = /Applications
+          cmp "$app/Contents/Info.plist" "$mounted/Contents/Info.plist"
+          cmp "$app/Contents/MacOS/MEGALODONSetup" "$mounted/Contents/MacOS/MEGALODONSetup"
+          cmp "$app/Contents/Resources/MEGALODON.icns" "$mounted/Contents/Resources/MEGALODON.icns"
+          python -I tools/installer_kit.py --commit "$EXPECTED_COMMIT" --tree "$(git rev-parse 'HEAD^{tree}')" verify "$mounted/Contents/Resources/CoreKit" --manifest-sha256 "$MANIFEST_SHA256"
+          hdiutil detach "$mount"
+          trap - EXIT
+          sw_vers
+      - name: Build Windows per-user core evaluation setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $kit = Join-Path $env:RUNNER_TEMP 'kit'
+          $output = Join-Path $env:RUNNER_TEMP 'kit-output'
+          $receipt = Get-Content -LiteralPath (Join-Path $kit 'candidate.json') -Raw | ConvertFrom-Json
+          if ($receipt.wheel -notmatch '^megalodon_defense-([0-9]+(?:\.[0-9]+){1,3})-py3-none-any\.whl$') {
+            throw 'Unexpected wheel identity'
+          }
+          $version = $Matches[1]
+          $id = $env:EXPECTED_COMMIT
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'Inno Setup compiler unavailable' }
+          (Get-Item -LiteralPath $compiler).VersionInfo | Select-Object FileVersion, ProductVersion
+          & $compiler "/DKitDir=$kit" "/DOutDir=$output" "/DCandidateVersion=$version" "/DCandidateId=$id" "/DWheelName=$($receipt.wheel)" 'packaging/windows/evaluation-kit.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Windows setup build failed' }
+      - name: Hash exactly one unsigned output
+        shell: bash
+        env:
+          KIT_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          MANIFEST_SHA256: ${{ needs.stage-kit.outputs.manifest-sha256 }}
+        run: |
+          set -euo pipefail
+          python -I - <<'PYHASH'
+          import hashlib,json,os,platform
+          from pathlib import Path
+          directory=Path(os.environ["RUNNER_TEMP"])/"kit-output"
+          files=list(directory.iterdir())
+          allowed={"linux-x64":".gz","windows-x64":".exe","macos-arm64":".dmg","macos-x64":".dmg"}
+          kind=os.environ["KIT_PLATFORM"]
+          assert len(files)==1 and files[0].is_file() and not files[0].is_symlink()
+          artifact=files[0]
+          assert artifact.suffix==allowed[kind] and "UNSIGNED" in artifact.name
+          size=artifact.stat().st_size
+          assert 0<size<=128*1024*1024
+          receipt={"schema":"MEGALODON_UNSIGNED_CONTAINER_V1","source_commit":os.environ["EXPECTED_COMMIT"],"input_manifest_sha256":os.environ["MANIFEST_SHA256"],"platform":kind,"runner":platform.platform(),"artifact":artifact.name,"bytes":size,"sha256":hashlib.sha256(artifact.read_bytes()).hexdigest(),"native_install_tested":False,"signed":False,"release_authorized":False}
+          (directory/"container.json").write_text(json.dumps(receipt,sort_keys=True)+"\n",encoding="utf-8")
+          print(json.dumps(receipt,sort_keys=True))
+          PYHASH
+      - name: Retain unqualified candidate containers only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ matrix.platform }}-core-evaluation-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kit-output/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false

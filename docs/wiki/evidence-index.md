@@ -1,5 +1,9 @@
 # Evidence Index
 
+## December 6 source evidence
+
+The [complete change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) covers 60 commits through `ea186ada`. The [source and wheel CI](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344746) and [Linux browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) passed at that revision. The [native Linux installer rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/47716719042) ran on the desktop-maintenance PR candidate. Its scope and the restricted-runner fixture results are recorded separately in the log.
+
 ## December 4 source evidence
 
 The [December 4 refresh](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-04.md)
@@ -7,7 +11,7 @@ links all 59 intervening commits and their scoped acceptance evidence.
 The [browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) covers synthetic packet navigation and Findings.
 The installed-package check is a separate observation.
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 
 ## December 2 source and owner-PC checks

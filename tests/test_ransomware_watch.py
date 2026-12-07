@@ -294,6 +294,34 @@ def test_real_watch_follows_a_folder_rename(tmp_path):
     assert [f.rule_id for f in found] == ["RANSOMWARE_ENCRYPTION"]
 
 
+@linux
+def test_folders_made_and_deleted_while_watching_do_not_use_up_the_folder_limit(tmp_path):
+    d = RansomwareDetector(min_files=2, window_seconds=60)
+    found = []
+    watcher = rw.Watcher([tmp_path], d, found.append, max_dirs=3, suspects_fn=lambda roots: [])
+    stop = Event()
+    thread = Thread(target=watcher.run, args=(stop,), kwargs=dict(poll=0.05), daemon=True)
+    thread.start()
+    try:
+        for i in range(4):                     # build folders, caches: made, watched, deleted
+            (tmp_path / f"build{i}").mkdir()
+            time.sleep(0.2)
+            (tmp_path / f"build{i}").rmdir()
+            time.sleep(0.2)
+        (tmp_path / "late").mkdir()
+        time.sleep(0.3)
+        write(tmp_path / "late" / "HOW_TO_DECRYPT.txt", b"pay")
+        deadline = time.monotonic() + 5
+        while not found and time.monotonic() < deadline:
+            time.sleep(0.05)
+    finally:
+        stop.set()
+        thread.join(2)
+        watcher.close()
+    assert [f.rule_id for f in found] == ["RANSOM_NOTE"], "a folder made after the others were deleted is watched"
+    assert watcher.watched == 2 and not watcher.truncated
+
+
 def test_suspects_names_a_process_holding_watched_files(tmp_path):
     held = open(write(tmp_path / "victim.docx", b"x" * 10), "rb")
     try:
@@ -357,6 +385,16 @@ def test_a_text_file_encrypted_in_strips_is_encrypted(tmp_path):
     assert classify(path) == "encrypted", "every block of the samples is looked at, not every few"
     write(path, CSV[:200_000] + cipher(16_384) + CSV[200_000 + 16_384:])
     assert classify(path) == "text", "a strip between the samples is not seen: a documented limit"
+
+
+def test_text_in_a_script_of_three_byte_characters_is_text(tmp_path):
+    # The 8 KiB a file is first judged by ends inside a character: here, two bytes into one (8192 = 93 * 88 + 8).
+    notes = "四半期の報告と会議のメモです。来週の予定も書いてあります。\n".encode() * 2500
+    path = write(tmp_path / "notes.txt", notes)
+    assert classify(path) == "text"
+    middle = len(notes) // 2 - len(notes) // 2 % 4096
+    write(path, notes[:middle] + cipher(16_384) + notes[middle + 16_384:])
+    assert classify(path) == "encrypted", "encrypted in strips, like the same file in a Latin script"
 
 
 def test_partial_encryption_does_not_make_ordinary_files_look_encrypted(tmp_path):

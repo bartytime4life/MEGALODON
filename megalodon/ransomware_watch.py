@@ -28,6 +28,7 @@ enforcement at once, which pauses the writers only if its policy allows it.
 """
 from __future__ import annotations
 
+import codecs
 from collections import OrderedDict, deque
 import ctypes
 import ctypes.util
@@ -111,13 +112,11 @@ def entropy(data: bytes) -> float:
 
 def _looks_text(data: bytes) -> bool:
     try:
-        text = data.decode('utf-8')
+        # A sample can cut a multi-byte character at its end: a decoder told more may follow keeps that part back
+        # (dropping a fixed count of bytes instead would cut the character before it, in text of 3-byte ones).
+        text = codecs.getincrementaldecoder('utf-8')().decode(data, final=False)
     except UnicodeDecodeError:
-        # A sample can cut a multi-byte character at its end.
-        try:
-            text = data[:-4].decode('utf-8')
-        except UnicodeDecodeError:
-            return False
+        return False
     printable = sum(1 for ch in text if ch.isprintable() or ch in '\r\n\t')
     return printable >= 0.95 * max(1, len(text))
 
@@ -468,6 +467,11 @@ class Watcher:
                 maintain()
                 if mask & IN_Q_OVERFLOW:
                     self.overflows += 1
+                    continue
+                if mask & IN_IGNORED and folder is not None:
+                    # A deleted folder's watch is gone: it no longer counts toward the limit, or folders made and
+                    # deleted over a long watch would use it up while few are watched.
+                    self.watched = max(0, self.watched - 1)
                     continue
                 if folder is None or not name:
                     continue

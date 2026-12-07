@@ -43,7 +43,7 @@ at login or restart an existing session. The installed **MEGALODON** application
 menu entry follows the same startup behavior. Without a user service manager,
 the foreground fallback keeps the terminal open; **Ctrl+C** stops that session.
 Use `./Start-MEGALODON.sh --check` for status and `--update` to install the current
-checkout again. The lower-level `./scripts/install-local.sh` remains available
+checkout again; neither fetches GitHub. The lower-level `./scripts/install-local.sh` remains available
 for installation without launching.
 
 ### Optional: start the installed HUD at login
@@ -226,11 +226,52 @@ untracked files occupying managed artifact names are refused.
 
 ### Check, repair, upgrade, or remove the installation
 
+On installed Linux revisions that include the desktop maintenance actions,
+right-click the **MEGALODON** application icon and choose **Update** or
+**Uninstall**. Desktop launchers that support application actions open a
+separate terminal running the existing private manager. The HUD itself does
+not execute maintenance commands or register a browser-to-command handler.
+If your desktop does not display those actions, use the equivalent command
+for the action you intend to take. **Update:**
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance update
+```
+
+**Uninstall (standard desktop removal only):**
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance uninstall
+```
+
+Choose only one. Both begin by identifying the ready managed installation.
+Update asks for the full SHA of a separately reviewed GitHub commit, then for
+explicit confirmation. It fetches just that commit from the fixed official
+repository to a temporary directory inside the existing private application
+directory, checks its identity, and uses the existing release installer. The
+build may download dependencies; a running managed HUD may restart. It does
+not change either of your source checkouts or update separately scheduled jobs.
+It does not establish that the selected commit is signed or approved.
+
+Uninstall requires the local terminal confirmation after identifying the
+selected desktop release. It uses the existing manifest-checked ordinary
+uninstall and retains settings and saved evidence; it is not a full PC purge.
+Closing or declining the prompt before authorization changes nothing. The
+actions refuse noninteractive invocation, root, an unready installation, and
+a changed installed target. Read the result before closing the window.
+
+Older installed releases will not have the new actions or `maintenance`
+subcommand. Use the installed manager's help to check its capabilities, then
+follow the [one-time reviewed-source bootstrap](updating.md#older-manager-one-time-reviewed-source-bootstrap)
+if needed. A ready status is not proof that the latest commit is installed;
+recent builds report the recorded selected release ID separately from the
+package version.
+
 ```bash
 ~/.local/bin/megalodon-manage status
 ~/.local/bin/megalodon-manage status --json
+~/.local/bin/megalodon-manage --help
 ~/.local/bin/megalodon-manage repair
-~/.local/bin/megalodon-manage uninstall
 ```
 
 **Repair** restores missing managed launchers but refuses modified or unsafe
@@ -240,7 +281,9 @@ package passes an import and origin check. `./scripts/update-megalodon.sh` pulls
 the checkout, reinstalls the app and updates the copy scheduled checks run in one
 step ([updating](updating.md)). **Uninstall** removes the managed
 application releases, launchers, desktop entry, and icon. It preserves the data
-directory and settings file. If uninstall is interrupted after it starts
+directory and settings file. Prefer the confirmed maintenance prompt above; the
+[removal guide](../UNINSTALL.md#linux-desktop--standard-removal) describes the
+direct command for older managers. If uninstall is interrupted after it starts
 removing files, run it again to finish; because the launchers may already be
 gone, use `./scripts/install-local.sh uninstall` from a reviewed checkout. An
 install interrupted during its package build removes its partial release.

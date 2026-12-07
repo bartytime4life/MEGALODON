@@ -64,7 +64,8 @@ need a text log.
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
 
 Failed `sudo` attempts are not uses of `sudo`; the auth review reports
-those.
+those. A refusal is told by the reason sudo writes before `TTY=`, not by
+words in the folder or the command, which the user chose.
 
 ## Response
 

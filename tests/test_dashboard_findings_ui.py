@@ -21,7 +21,7 @@ def findings_fixture():
     b={**a,'id':'pattern:'+'b'*32,'kind':'pattern','title':'Unusual volume candidate','severity':'unknown','severity_basis':'No recorded rule severity','subject':'192.168.1.40'}
     detail=dict(finding=a,context_sha256='c'*64,facts=dict(distinct_ports=30,window_seconds=10,missing=None),evidence_refs=a['evidence_refs'],gaps=['One event is not complete window coverage.'],analysis=dict(state='not_requested',explanation=None,alternative=None,missing=None,citations=[],references=[],model=None,model_digest=None,context_sha256='c'*64,message='Ask about the exact selected facts.'),impact=dict(effect='Drop one IP on this PC.',duration_seconds=300,preview_seconds=60,caution=['Shared services may disconnect.'],unknowns=['Complete dependencies are unknown.'],targets=[dict(ip='1.1.1.1',eligible=True,reason='Current public peer passes guards.',observed_ports=[dict(protocol='TCP',port=443,hint='HTTPS')],observed_services=[],observed_peers=[])]))
     defense=dict(schema='megalodon-defense-v1',token='d'*32,audit_ready=True,job=dict(state='idle',message='Ready.',request_id=None,action=None,result=None),plans=[],recent=[],active=[],scope=dict(nmap_target='127.0.0.1/32',scan_folders=['Downloads']))
-    return dict(schema='megalodon-findings-v1',generated_at=stamp(at),state='available',token='f'*32,model=dict(name='Synthetic selected model',digest='b'*64,settings_sha256='b'*64),scope=dict(start=stamp(at-timedelta(days=1)),end=stamp(at),source='all',severity='all'),items=[a,b],page=dict(limit=25,returned=2,next_cursor='next-page',candidate_count=3,truncated=True),gaps=[],selected=detail,selection_message=None,job=dict(id=None,state='idle',finding_id=None,message='Select evidence.'),defense=defense)
+    return dict(schema='megalodon-findings-v1',generated_at=stamp(at),state='available',token='f'*32,model=dict(name='Synthetic selected model',digest='b'*64,settings_sha256='b'*64,review_block=None,release_hold=False),scope=dict(start=stamp(at-timedelta(days=1)),end=stamp(at),source='all',severity='all'),items=[a,b],page=dict(limit=25,returned=2,next_cursor='next-page',candidate_count=3,truncated=True),gaps=[],selected=detail,selection_message=None,job=dict(id=None,state='idle',finding_id=None,message='Select evidence.'),defense=defense)
 
 
 def conversation_fixture(anchor):
@@ -67,6 +67,23 @@ def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(
                               DASHBOARD_JS.index('function validatedReferenceSources(')]
     run_harness('findings_browser.cjs', code=exact_keys+validator+endpoint+fields+time_key+FINDINGS_JS,
                 html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff, investigation=investigation)
+
+
+def test_unbound_selected_review_shows_explicit_hold_and_keeps_recorded_facts():
+    fixture = findings_fixture()
+    fixture['model'].update(review_block='OWNER_MODEL_BINDING_NOT_RECORDED', release_hold=True)
+    fixture['selected']['analysis'].update(state='failed', message='The selected local AI could not complete a verified review.')
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=fixture, aiBlocked=True)
+
+
+def test_read_only_evidence_assistant_works_without_model_and_clears_stale_context():
+    fixture = findings_fixture()
+    fixture['model'].update(review_block='OWNER_MODEL_BINDING_NOT_RECORDED', release_hold=True)
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=fixture, evidenceAssistant=True)
+    assert 'READ-ONLY · RULES-BASED' in FINDINGS_HTML
+    assert 'No AI inference, new collection or action.' in FINDINGS_HTML
 
 
 def test_review_history_filters_returned_assessments_without_changing_or_copying_evidence():

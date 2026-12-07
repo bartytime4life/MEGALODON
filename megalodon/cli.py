@@ -3763,6 +3763,11 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _dashboard(args: argparse.Namespace) -> int:
+    # macOS has only the explicitly scoped read-only core evaluation.
+    if getattr(args, "command", "dashboard") == "hud" and sys.platform == "darwin":
+        print("megalodon: full HUD is not accepted on macOS; use the reviewed Mac core evaluation guide.",
+              file=sys.stderr)
+        return 2
     from .dashboard import loopback_host, serve, UnconfiguredDashboardReader, validate_tool_management_mode
     from .local_install import InstallError, install_paths, load_hud_password_verifier
     from .offline_projection import load_offline_projection

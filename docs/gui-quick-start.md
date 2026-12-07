@@ -1,11 +1,10 @@
 # Start with the visual workspace
 
-On source revisions that include the December 4 packet review changes, choose
-**Live network → Inspect packets** to search saved metadata. [HUD workflow](hud-workflow.md)
-and [installed evidence status](current-state.md#december-4-status-and-evidence).
+**New to MEGALODON?** [Install the Linux desktop app](../INSTALL.md#linux-reference-desktop), then open **MEGALODON** from the application menu. To try the core on Windows or macOS, use [guided source evaluation](source-evaluation-setup.md).
 
-Open MEGALODON, check what is available, then choose the task you need. You can
-read saved data and make reports without installing every companion tool.
+**Already installed?** Right-click the Linux application icon for **Update** or **Uninstall**. In the HUD, **Setup → Overview → Software maintenance** opens the platform instructions. [Check your installation](updating.md#first-identify-your-linux-installation-no-changes).
+
+**Have a recording?** Choose **Live network → Inspect packets**, select a row, and read **Evidence quality** alongside the recording counters. With a qualified match, open the exact finding and use **Return to saved packet** to come back. [HUD workflow](hud-workflow.md) · [Source and test evidence](current-state.md#december-6-status-and-evidence).
 
 ## Start at Defense overview
 
@@ -62,6 +61,12 @@ Saved monitoring settings can resume collection when the service starts.
 If background services are unavailable, keep the foreground fallback terminal
 open; **Ctrl+C** there stops the HUD.
 
+For an existing desktop installation, check the installed manager's `status`
+and `--help` before updating. **Setup → Overview → Software maintenance** opens
+the [update guide](updating.md#linux-application-only) and [removal guide](../UNINSTALL.md#linux-desktop--standard-removal);
+the confirmed desktop menu actions are separate from the browser HUD. If
+`maintenance` is absent, use the [one-time reviewed-source bootstrap](updating.md#older-manager-one-time-reviewed-source-bootstrap).
+
 Normal launches reuse the existing background session. Explicit launcher options
 start a new foreground session; they do not update the background HUD. Prepare
 the command in **Setup → Advanced → Change data for the next launch**, stop the
@@ -77,6 +82,17 @@ open the printed local address (normally <http://127.0.0.1:8797/>).
 If Python is missing or startup fails, use [software downloads](software-downloads.md)
 and [startup troubleshooting](local-pc-setup.md#troubleshooting). The browser
 interface becomes available after the local server starts.
+
+### Update or uninstall MEGALODON itself
+
+Open **Setup → Overview → Software maintenance**. Choose
+**Update MEGALODON** to open the [update guide](updating.md), or
+**Uninstall MEGALODON** to open the [removal guide](../UNINSTALL.md).
+Both links open the instructions matching the server's operating system in a
+new tab. They start a documented review, not an automatic install or removal.
+Identify the intended installation and close active work before following the
+guide. Ordinary Linux desktop removal retains settings and saved evidence;
+separate installations and complete removal require their own review.
 
 ## 2. Check this computer
 

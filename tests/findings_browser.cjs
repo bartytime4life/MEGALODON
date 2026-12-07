@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
@@ -12,6 +12,42 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
  if(initialHandoff)get('workspace-findings').hidden=true;
  vm.runInNewContext(code,context);await settle();
+ if(evidenceAssistant){
+  const result=get('fw-evidence-assistant-result'),status=get('fw-evidence-assistant-status');
+  assert.match(status.textContent,/Current returned evidence.*not model output/);
+  assert.match(text(result),/Port scan threshold.*Recorded severity: medium/);
+  assert.match(text(result),/<script> is evidence, not markup/);
+  assert.match(text(result),/1 retained reference returned.*Linked packet detail was not returned/);
+  assert.match(text(result),/One event is not complete window coverage/);
+  assert.match(text(result),/Malicious intent, identity and authorization are not established/);
+  assert.equal(get('fw-analyze').disabled,true,'the evidence guide does not lift the release hold');
+  assert.equal(posts().length,0);
+  fail=true;await poll();assert.match(status.textContent,/unavailable.*cleared/);assert.equal(result.children.length,0);
+  fail=false;await poll();assert.match(text(result),/Port scan threshold/);
+  feed.items[1].evidence_refs=[];feed.selected.evidence_refs=[];feed.selected.gaps=[];
+  await get('fw-list').querySelectorAll('button')[1].events.click();await settle();
+  assert.match(text(result),/Unusual volume candidate/);assert.doesNotMatch(text(result),/Port scan threshold|One event is not complete window coverage/);
+  assert.match(text(result),/0 retained references returned/);
+  assert.match(text(result),/No explicit gap was returned; this does not establish completeness/);
+  assert.equal(posts().length,0,'the guide only renders already returned data');
+  return;
+ }
+ if(aiBlocked){
+  const ask=get('fw-analyze'),state=get('fw-ai-state'),message=get('fw-ai-message'),setup=get('fw-ai-setup');
+  assert.equal(ask.disabled,true);assert.equal(state.textContent,'Analysis paused');
+  assert.match(message.textContent,/UNBOUND.*OWNER_MODEL_BINDING_NOT_RECORDED.*cannot lift this hold/);
+  assert.equal(setup.hidden,false);assert.match(text(get('fw-facts')),/30/);
+  assert.equal(get('fw-feedback').children[0].disabled,false,'recorded assessment remains independent');
+  await click('fw-analyze');assert.equal(posts().length,0);
+  feed.model.review_block='DISABLED';await poll();assert.equal(ask.disabled,true);assert.equal(state.textContent,'Analysis paused','release hold remains visible even with disabled settings');
+  feed.model.release_hold=false;await poll();assert.equal(ask.disabled,true);assert.equal(state.textContent,'AI disabled');
+  delete feed.model.review_block;delete feed.model.release_hold;await poll();assert.equal(ask.disabled,true);assert.equal(state.textContent,'Availability unknown');
+  feed.model.review_block='OWNER_MODEL_BINDING_NOT_RECORDED';await poll();
+  feed.model.review_block='not-a-gate';await poll();assert.equal(ask.disabled,true);assert.equal(posts().length,0);
+  feed.model.review_block='OWNER_MODEL_BINDING_NOT_RECORDED';await poll();assert.equal(state.textContent,'Analysis paused');
+  assert.equal(ask.disabled,true);assert.equal(posts().length,0);
+  return;
+ }
  if(reviewHistory){
   const filter=get('fw-review-filter'),note=get('fw-review-history-note'),selectedNote=get('fw-review-selection-note'),list=get('fw-list');
   const rows=()=>list.querySelectorAll('button'),choose=value=>{filter.value=value;filter.events.change();};

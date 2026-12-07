@@ -1,7 +1,190 @@
 # Updating MEGALODON: which copy you have
 
-A PC can run MEGALODON from more than one place, and each is updated on its own. Updating the wrong one, or one of
-them only, leaves the others on old code: the desktop app on one version and the scheduled checks on another.
+The app you open, a checkout you develop in, and a scheduled job can each run a different revision. Identify the copy you intend to change first.
+
+## Choose the installation you are updating
+
+| What you use | Where to start |
+| --- | --- |
+| Linux desktop application | [Identify the installed copy](#first-identify-your-linux-installation-no-changes), then [update the desktop](#linux-application-only) |
+| Windows or macOS core evaluation | Prepare a fresh checkout and environment using the [Windows](#windows-core-evaluation) or [macOS](#macos-core-evaluation) instructions |
+| Browser HUD | **Setup → Overview → Software maintenance → Update MEGALODON** opens the guide for the OS running the HUD |
+| Multiple working copies or scheduled jobs | Check the source and interpreter for each one before using the broader updater described below |
+
+### Linux desktop maintenance at a glance
+
+```mermaid
+flowchart TD
+    HUD["HUD · Setup → Software maintenance"] --> Guide["Read the platform guide"]
+    Menu["Linux application menu"] --> Choice{"Choose an action"}
+    Choice -->|Update| Pin["Enter the reviewed commit SHA"]
+    Pin --> ConfirmUpdate{"Confirm update?"}
+    ConfirmUpdate -->|Yes| Update["Stage, verify and install"]
+    Choice -->|Uninstall| ConfirmRemove{"Confirm removal?"}
+    ConfirmRemove -->|Yes| Remove["Remove the managed desktop app"]
+    ConfirmUpdate -->|No| Cancel["Cancel"]
+    ConfirmRemove -->|No| Cancel
+```
+
+The terminal commands under [Linux application only](#linux-application-only) and [standard removal](../UNINSTALL.md#linux-desktop--standard-removal) open the same prompts as the desktop menu. Standard removal retains settings and saved evidence. If the manager predates those actions, start with the identification steps below.
+
+### First identify your Linux installation (no changes)
+
+`pipx` is optional, not a prerequisite for MEGALODON's Linux desktop
+installer. If Ubuntu reports `pipx: command not found`, that establishes
+only that pipx is unavailable in this shell; it does not establish how
+MEGALODON was installed. Do not install pipx or force-reinstall into another
+Python environment just to update an existing copy.
+
+Run these read-only checks as your ordinary user:
+
+```bash
+type -a megalodon
+find "$HOME" -maxdepth 5 -type f -path '*/bin/megalodon' 2>/dev/null
+if [ -x "$HOME/.local/bin/megalodon-manage" ]; then
+   "$HOME/.local/bin/megalodon-manage" status
+   "$HOME/.local/bin/megalodon-manage" --help
+fi
+if command -v pipx >/dev/null 2>&1; then
+   pipx list
+fi
+```
+
+A missing CLI or empty search is not proof that the desktop app is absent:
+the search is depth-limited and does not follow directory symlinks. A manager
+status identifies the private desktop release; a virtual environment path
+identifies a candidate interpreter, not necessarily the running app. If multiple
+copies are found, identify the intended one before changing anything.
+
+The installed manager's help establishes which commands that particular build
+supports. A `maintenance` invalid-choice error means its manager predates that
+command, not that the application is missing. The package version may still be
+`0.1.0` across many different development builds. Recent status output includes
+the recorded selected release ID (also `selected_release` in `status --json`);
+it is not a Git commit attestation or proof that a running HUD has reloaded.
+
+- **Private desktop release:** use the Linux application-only instructions below.
+- **Source checkout or virtual environment:** use a reviewed newer source checkout
+  and its own environment; do not substitute a global pip or pipx installation.
+- **Pipx:** only use pipx if its inventory confirms that it manages the intended
+  MEGALODON package; verify the recorded source before updating it.
+- **Scheduled checks:** inspect their separate installation identity below;
+  updating a desktop or CLI copy does not update them.
+
+If identity remains unclear, stop and retain the diagnostic output for support.
+Do not remove existing copies, settings, evidence or models to resolve uncertainty.
+
+### Linux application only
+
+**Start from the application menu.** Close active work. Right-click **MEGALODON → Update**, or open the same prompt from a terminal as the user who installed the app.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" maintenance update
+```
+
+Enter the full 40-character lowercase SHA of an independently reviewed newer GitHub commit. Review the selected installation, then type `UPDATE MEGALODON` when prompted. Pressing Enter at either prompt cancels. The manager stages that exact revision in a temporary private directory and checks it before activation. The build may download dependencies and restart a running managed HUD. Settings, saved evidence and your development checkouts are retained. [Desktop maintenance details](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
+
+**Older manager without `maintenance`?** Use the [one-time reviewed-source bootstrap](#older-manager-one-time-reviewed-source-bootstrap) below. If you already have a clean, independently reviewed newer checkout, verify its commit and tree, close active work, then run this from its root as your ordinary user.
+
+```bash
+./scripts/install-local.sh install
+```
+
+**Check the result** from any directory, then reopen the existing application-menu entry.
+
+```bash
+"$HOME/.local/bin/megalodon-manage" status
+```
+
+The managed installer retains the previous selection if its upgrade checks fail. If you run from source, prepare a fresh environment in the newer checkout and retain the old one until the replacement is qualified. Scheduled jobs have a separate update path below.
+
+### Older manager: one-time reviewed-source bootstrap
+
+Use this route only when your installed manager's `--help` does not list
+`maintenance`, or when the application-menu action is missing because the
+installed release is old. Do not reset a dirty checkout, switch its development
+branch, uninstall the desktop, or install a global Python package to make the
+command appear.
+
+First choose an independently reviewed commit on GitHub's main branch and its
+exact tree identity (both 40-character lowercase Git object IDs). Keep those
+identities from the review; a value computed only from an untrusted download is
+not independent evidence. Close active HUD work. The following ordinary-user
+terminal procedure stages one detached worktree using the existing checkout's
+Git object store, without overwriting that checkout. Adjust `repo` only if your
+existing MEGALODON checkout is somewhere else.
+
+```bash
+(
+  set -e
+  repo="$HOME/MEGALODON"
+  read -r -p 'Reviewed commit SHA: ' release
+  read -r -p 'Reviewed tree SHA: ' tree
+  [[ "$release" =~ ^[a-f0-9]{40}$ && "$tree" =~ ^[a-f0-9]{40}$ ]]
+  git -C "$repo" fetch --no-tags https://github.com/bartytime4life/MEGALODON.git main
+  git -C "$repo" merge-base --is-ancestor "$release" FETCH_HEAD
+  test "$(git -C "$repo" rev-parse "$release^{tree}")" = "$tree"
+  stage=$(mktemp -d "$repo/reviewed-update.XXXXXXXX")
+  git -C "$repo" worktree add --detach "$stage" "$release"
+  cd "$stage"
+  ./scripts/install-local.sh install
+  "$HOME/.local/bin/megalodon-manage" status
+  "$HOME/.local/bin/megalodon-manage" --help
+)
+```
+
+Stop at any error, including ancestry or tree mismatch, and retain the stage
+directory for review. The build may download Python dependencies and restart
+the managed HUD; it does not require sudo. Keep your source and evidence until
+the new installation is verified. After success, reopen the application menu
+entry and use the installed manager's normal confirmed update prompt for future
+desktop updates. Do not run the multi-copy updater below from a detached
+bootstrap worktree.
+
+### Windows core evaluation
+
+Native desktop support remains unproved. Use a separately reviewed newer
+checkout in a new local directory, the
+[Windows ACL checks](platform-baseline.md#5-w1-windows-installation-and-evaluation),
+and an ordinary PowerShell session. Do not overwrite the existing environment.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+if (Test-Path -LiteralPath '.venv') { throw 'Existing .venv; stop.' }
+py -3.13 -m venv .venv
+if ($LASTEXITCODE -ne 0) { throw 'Environment creation failed.' }
+& .\.venv\Scripts\python.exe -m pip install .
+if ($LASTEXITCODE -ne 0) { throw 'Installation failed.' }
+& .\.venv\Scripts\python.exe -m pip check
+if ($LASTEXITCODE -ne 0) { throw 'Dependency check failed.' }
+& .\.venv\Scripts\python.exe -m megalodon --help
+if ($LASTEXITCODE -ne 0) { throw 'Core check failed.' }
+```
+
+Keep the old environment and evidence until the new synthetic core passes the
+[Windows evaluation contract](windows-core-acceptance.md). No driver, service,
+firewall change or native updater is provided.
+
+### macOS core evaluation
+
+Native desktop support remains unproved. From a separately reviewed newer
+checkout in a new private local directory:
+
+```bash
+(
+  set -eu
+  umask 077
+  test ! -e .venv && test ! -L .venv
+  python3.12 -m venv .venv
+  .venv/bin/python -m pip install .
+  .venv/bin/python -m pip check
+  .venv/bin/python -m megalodon --help
+)
+```
+
+Keep the old environment and evidence until the new synthetic core passes the
+[macOS evaluation contract](macos-core-acceptance.md). No notarized app or
+native updater is provided. Intel and Apple Silicon require separate evidence.
 
 ## The copies
 
@@ -27,11 +210,13 @@ folder after `PYTHONPATH=` is the copy it runs.
 
 ## Update them all at once
 
-From your checkout, as yourself:
+Use this broader workflow only if you intend to update eligible checkouts and separately scheduled jobs as well. Its preview queries GitHub. Run it from the intended checkout as your ordinary user.
 
 ```bash
 ./scripts/update-megalodon.sh --check
 ```
+
+Read the preview and the scope below. To proceed with the eligible copies it identifies, run this separately.
 
 ```bash
 ./scripts/update-megalodon.sh

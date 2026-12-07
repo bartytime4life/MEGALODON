@@ -1,8 +1,13 @@
 include .gitignore
 include .gitattributes
 include LICENSE
+include Start-MEGALODON-Evaluation.cmd
+include Start-MEGALODON-Evaluation.command
+include Open-MEGALODON-Evaluation.command
 recursive-include LICENSES *.txt
 include Start-MEGALODON.sh
+include INSTALL.md
+include UNINSTALL.md
 include .github/dependabot.yml
 include .github/scripts/sync-wiki.sh
 include constraints/ci.txt
@@ -38,3 +43,6 @@ include scripts/start-support-apps.sh
 include scripts/configure-support-apps.sh
 include scripts/configure-suricata-offline.py
 include scripts/defense.sh
+
+recursive-include packaging *.iss
+recursive-include packaging/macos *.swift *.plist *.sh *.png

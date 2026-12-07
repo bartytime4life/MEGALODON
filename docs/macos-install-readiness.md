@@ -1,0 +1,87 @@
+# MEGALODON on macOS: prepare, check, evaluate
+
+**HOLD — core evaluation, not a supported native desktop release.** Apple
+Silicon and Intel are separate targets. See [installation](../INSTALL.md),
+[macOS acceptance](macos-core-acceptance.md), [update](updating.md#macos-core-evaluation)
+and [removal](../UNINSTALL.md#macos-core-evaluation).
+
+## Prepare the Mac
+
+- Use a maintained macOS release and a reviewed checkout or approved
+  evaluation artifact in a private local folder, not a mounted DMG, shared
+  location or cloud-synced directory.
+- Use the documented native CPython 3.12 environment. Python.org and Homebrew
+  offer different distribution routes. Select the architecture deliberately:
+  a Python process running under Rosetta is not proof of an Intel Mac.
+- Do not install Xcode, Homebrew, Rosetta or developer tools unless a separately
+  chosen workflow requires them. The system Git command can exist as an Apple
+  developer-tools shim; file presence does not prove Git is available.
+- Stop on an unresolved signing, quarantine or Gatekeeper warning. Keep SIP,
+  system security, firewall and privacy protections enabled. Do not grant
+  Full Disk Access, BPF access, helper/service permissions or a security
+  exception just to run the core evaluation.
+
+For the current source installer, see [guided source setup](source-evaluation-setup.md).
+The native Linux installer, desktop manager, update script, systemd startup,
+Ubuntu companion setup and protected host checks are not Mac scripts.
+
+## Mac software and OS readiness in the evaluation dashboard
+
+The **Setup → Apps → Prepare your Mac** panel appears only when the serving
+Python process runs on macOS. For the documented read-only core dashboard,
+use the local sign-in option:
+
+```bash
+.venv/bin/python -m megalodon dashboard --host 127.0.0.1 --port 8797 --require-sign-in
+```
+
+Use an already qualified private synthetic database as required by the
+[core acceptance instructions](macos-core-acceptance.md). Do not use
+the full Linux HUD launch or enable automatic tools. The terminal provides
+the local sign-in password. The explicit **Check Mac software** action
+requires that sign-in and a loopback listener. No host observation occurs
+when merely opening this panel.
+
+The result reports the macOS version, Python process architecture, running
+Python/SQLite versions, and a fixed-location presence observation (found,
+not seen, unknown). It does not return paths, usernames, identifiers, process
+information or permission configuration. It checks the standard system app
+locations, Python framework and two conventional Homebrew prefixes,
+`/opt/homebrew` and `/usr/local`, not the whole disk, custom PATH, user app
+folders or all package-manager records. Unreadable locations remain unknown;
+not seen is not proof of absence. No discovered program is run.
+
+The software publisher links are informational; the core does not require
+third-party sensor or model downloads. Native Linux tool management is not
+promoted by a Mac presence observation.
+
+| Software | Scope on macOS |
+| --- | --- |
+| [Python](https://www.python.org/downloads/macos/) | Required for the current guided core evaluation; reports running interpreter separately |
+| [Homebrew](https://docs.brew.sh/Installation) | Optional; standard architecture-specific prefixes may differ from Terminal or Finder PATH |
+| [Git](https://git-scm.com/download/mac) | Optional for source checkouts; presence can be an OS shim |
+| [Wireshark](https://www.wireshark.org/download.html), [TShark](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html) | Separate viewer/CLI; Linux offline adapter and live capture remain unsupported; the core does not need ChmodBPF |
+| [Ollama](https://ollama.com/download/mac) | Optional separate software; model selection, runtime qualification and authorization remain separate |
+| [Zeek](https://zeek.org/get-zeek/), [Suricata](https://suricata.io/download/) | Separate optional tools, no accepted Mac integration |
+| [ClamAV](https://www.clamav.net/downloads), [osquery](https://github.com/osquery/osquery/releases/latest) | Separate optional tools, no accepted Mac integration |
+| [Nmap](https://nmap.org/download), [Lynis](https://cisofy.com/lynis/), [AIDE](https://aide.github.io/) | Separate optional tools; no Mac operation enabled |
+| Scapy, nftables | Not checked in this panel; Linux capture/firewall controls are not macOS support |
+
+## Script and OS qualification checklist
+
+| Area | Current disposition |
+| --- | --- |
+| `Start-MEGALODON-Evaluation.command`, `tools/source_evaluation_setup.py` | Guided source core evaluation; native Python/profile and private path requirements |
+| `Start-MEGALODON.sh`, `scripts/install-local.sh`, `scripts/update-megalodon.sh`, systemd launchers | Linux-specific: do not use on Mac |
+| `scripts/start-hud-data.sh`, companion setup, capture, host-monitoring and firewall tools | Linux integrations; no automatic native substitute |
+| Core package, storage, CLI synthetic samples | Separate native Apple Silicon and Intel receipts required |
+| Read-only dashboard and Mac readiness panel | Hosted evaluation tests; same-host sign-in required for the new explicit check, not native same-account peer proof |
+| DMG, Finder/Dock icon, install/uninstall, upgrade and rollback | Candidate packaging is separate from native installed-PC acceptance |
+| TCC, SIP, Gatekeeper, App Translocation, managed-device policy | Do not bypass. Test a signed candidate on clean native Macs before public distribution |
+| Native OS permissions, per-user locations, data migration, no automatic login items | Separate native desktop design and approval gates |
+
+Apple's [app security guidance](https://support.apple.com/en-us/102445),
+[privacy permissions explanation](https://support.apple.com/en-us/149699)
+and [app distribution packaging requirements](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+inform the release checklist. Installer signing and notarization are not
+substituted by checksums or hosted runner success.

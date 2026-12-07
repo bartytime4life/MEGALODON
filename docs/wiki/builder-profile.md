@@ -1,6 +1,6 @@
 # Builder Profile
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## Andy — directing complex work with AI
 
@@ -10,7 +10,7 @@ The useful hiring question is **how the builder directs and evaluates complex wo
 
 The historical November 11 operator reading is merged source `418fa54474f3f77d0758e94aab5735a516d8c43b`,
 November 11, 2026 (America/Chicago). Older pinned examples below keep their
-historical scope; [current state](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence)
+historical scope; [current state](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md)
 separates implemented source, tests and remaining acceptance gates.
 
 ## Capabilities demonstrated by the project

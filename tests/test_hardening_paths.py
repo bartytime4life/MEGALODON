@@ -81,6 +81,22 @@ def test_a_unit_in_etc_overrides_and_drop_ins_apply_in_order(root):  # noqa: F81
         "a drop-in that sets another account applies; an empty Environment= clears the list"
 
 
+def test_a_path_from_an_environment_file_wins_over_environment_whatever_the_order(root):  # noqa: F811
+    # systemd reads EnvironmentFile= after Environment=: the file's PATH is the one the service runs with.
+    place(root, "/lib/systemd/system/agent.service", "[Service]\nEnvironmentFile=-/etc/default/agent\n"
+                                                     "Environment=PATH=/usr/bin\n")
+    place(root, "/etc/default/agent", "PATH=/srv/agent/bin:/usr/bin\n")
+    place(root, "/lib/systemd/system/cleared.service", "[Service]\nEnvironment=PATH=/usr/sbin:/usr/bin\n"
+                                                       "EnvironmentFile=/etc/default/agent\n")
+    place(root, "/etc/systemd/system/cleared.service.d/10-reset.conf", "[Service]\nEnvironmentFile=\n")
+    found = dict(hd._paths(str(root)))
+    assert found["agent.service: /etc/default/agent (EnvironmentFile of agent.service)"] == "/srv/agent/bin:/usr/bin"
+    assert not [w for w in found if w.startswith("agent.service: /lib")]
+    assert [(w, p) for w, p in found.items() if w.startswith("cleared.service")] == [
+        ("cleared.service: /lib/systemd/system/cleared.service Environment", "/usr/sbin:/usr/bin")], \
+        "an empty EnvironmentFile= drops the files named before it"
+
+
 def test_a_service_s_writable_folder_is_reported_with_where_it_was_set(root, tmp_path):  # noqa: F811
     manifest = tmp_path / "hardening.json"
     hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)

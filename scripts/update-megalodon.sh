@@ -17,6 +17,12 @@
 # docs/updating.md.
 set -uo pipefail
 
+# Keep Linux-specific launch, maintenance and tool effects out of other OSes.
+if [[ "$(/usr/bin/uname -s)" != Linux ]]; then
+  echo 'MEGALODON: This entry point is Linux-only. On macOS use the reviewed Mac core evaluation guide: docs/source-evaluation-setup.md.' >&2
+  exit 2
+fi
+
 REPO="${MEGALODON_REPO:-https://github.com/bartytime4life/MEGALODON.git}"
 MARKER='# Managed by megalodon schedule.'
 SYSTEM_UNITS="${MEGALODON_SYSTEM_UNITS:-/etc/systemd/system}"    # MEGALODON_SYSTEM_UNITS and MEGALODON_REPO are

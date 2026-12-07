@@ -15,6 +15,8 @@ import pytest
 
 from megalodon import __version__, hud_autostart, install_lifecycle, local_install
 
+pytestmark = pytest.mark.usefixtures('installer_fixture_ancestry')
+
 
 def test_chosen_hud_password_is_private_rotatable_and_resettable(layout):
     first = "synthetic private phrase 123"
@@ -173,6 +175,37 @@ def test_shell_entry_ignores_python_environment_overrides():
     assert 'exec "$local_python" -E -s -m megalodon.local_install "$@"' in source
 
 
+def test_checkout_wrappers_distinguish_installed_maintenance_from_source_update():
+    if not shutil.which('bash'):
+        pytest.skip('Bash required')
+    root = Path(__file__).parents[1]
+    environment = dict(os.environ, MEGALODON_PYTHON='/synthetic/not-a-python')
+    help_result = subprocess.run(['bash', str(root / 'scripts/install-local.sh'), '--help'],
+                                 env=environment, capture_output=True, text=True, timeout=5)
+    assert help_result.returncode == 0
+    assert 'installed manager' in help_result.stdout and 'does not fetch a GitHub update' in help_result.stdout
+    wrong_entry = subprocess.run(['bash', str(root / 'scripts/install-local.sh'), 'maintenance', 'update'],
+                                 env=environment, capture_output=True, text=True, timeout=5)
+    assert wrong_entry.returncode == 2 and wrong_entry.stdout == ''
+    assert 'megalodon-manage' in wrong_entry.stderr and 'docs/updating.md' in wrong_entry.stderr
+    launcher = subprocess.run(['bash', str(root / 'Start-MEGALODON.sh'), '--help'],
+                              env=environment, capture_output=True, text=True, timeout=5)
+    assert launcher.returncode == 0 and 'does not fetch GitHub' in launcher.stdout
+
+
+@pytest.mark.parametrize('override', ['/synthetic/not-a-python', 'python3'])
+@pytest.mark.parametrize('script,action', [('scripts/install-local.sh', 'status'), ('Start-MEGALODON.sh', '--check')])
+def test_checkout_wrappers_refuse_explicit_invalid_python_without_fallback(override, script, action):
+    if not shutil.which('bash') or not hasattr(os, 'geteuid') or os.geteuid() == 0:
+        pytest.skip('ordinary Linux shell required')
+    root = Path(__file__).parents[1]
+    result = subprocess.run(['bash', str(root / script), action],
+                            env=dict(os.environ, MEGALODON_PYTHON=override),
+                            capture_output=True, text=True, timeout=5)
+    assert result.returncode == 2 and result.stdout == ''
+    assert 'MEGALODON_PYTHON must be an absolute path' in result.stderr
+
+
 def test_installation_directories_reject_symlinked_ancestors_and_writable_public_leaf(tmp_path):
     target = tmp_path / "target"
     target.mkdir()
@@ -195,6 +228,43 @@ def test_installation_directories_reject_symlinked_ancestors_and_writable_public
     safe_leaf.chmod(0o755)
     with pytest.raises(local_install.InstallError, match="ancestry is group- or world-writable"):
         local_install._owned_directory(safe_leaf, private=False)
+
+
+def test_installation_refuses_foreign_owner_inside_fixture(tmp_path, monkeypatch):
+    foreign = tmp_path / 'foreign-owner'
+    foreign.mkdir(mode=0o700)
+    real_lstat = Path.lstat
+    other_uid = 12345 if os.geteuid() != 12345 else 12346
+
+    def observed(path, *args, **kwargs):
+        info = real_lstat(path, *args, **kwargs)
+        if path == foreign:
+            return SimpleNamespace(st_mode=info.st_mode, st_uid=other_uid)
+        return info
+
+    monkeypatch.setattr(Path, 'lstat', observed)
+    # A real foreign external ancestor must still refuse in native mode. In
+    # synthetic fixture mode (or on a normal host), the inner owner is reached.
+    expected = next((parent for parent in reversed(foreign.parents)
+                     if parent != parent.parent and parent.lstat().st_uid not in {0, os.geteuid()}), foreign)
+    with pytest.raises(local_install.InstallError, match='untrusted owner') as refusal:
+        local_install._owned_directory(foreign / 'app', private=True)
+    assert str(refusal.value) == f'installation directory ancestry has an untrusted owner: {expected}'
+    assert not (foreign / 'app').exists()
+
+
+def test_fixture_ancestry_preserves_real_modes_and_fixture_owner(tmp_path, request):
+    actual = os.lstat(tmp_path)
+    observed = tmp_path.lstat()
+    assert (actual.st_uid, actual.st_mode) == (observed.st_uid, observed.st_mode)
+    simulate = request.config.getoption('--synthetic-installer-ancestry')
+    for parent in tmp_path.parents:
+        actual = os.lstat(parent)
+        observed = parent.lstat()
+        assert (actual.st_mode, actual.st_dev, actual.st_ino) == (observed.st_mode, observed.st_dev, observed.st_ino)
+        expected_uid = (0 if simulate and parent != parent.parent and stat.S_ISDIR(actual.st_mode)
+                        and actual.st_uid not in {0, os.geteuid()} else actual.st_uid)
+        assert observed.st_uid == expected_uid
 
 
 def test_desktop_exec_quotes_spaces_dollars_and_field_codes():
@@ -224,7 +294,7 @@ def test_subprocess_environment_blocks_destination_and_python_import_overrides()
 
 
 def test_install_repair_status_and_uninstall_preserve_data_and_settings(
-    layout, source, monkeypatch
+    layout, source, monkeypatch, capsys
 ):
     monkeypatch.setattr(
         local_install,
@@ -252,7 +322,13 @@ def test_install_repair_status_and_uninstall_preserve_data_and_settings(
     code, receipt = local_install.status(layout)
     assert code == 0
     assert receipt["status"] == "ready"
+    assert receipt["selected_release"] == manifest["active_release"]
     assert set(receipt["artifacts"].values()) == {"ready"}
+    monkeypatch.setattr(local_install, "install_paths", lambda: layout)
+    assert local_install.main(["status"]) == 0
+    assert f"Selected release: {manifest['active_release']}" in capsys.readouterr().out
+    assert local_install.main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["selected_release"] == manifest["active_release"]
 
     layout.desktop_entry.unlink()
     repaired = local_install.repair(layout)
@@ -478,6 +554,7 @@ def test_non_executable_release_interpreter_needs_reinstall(layout, source, monk
     code, receipt = local_install.status(layout)
     assert code == 2
     assert receipt["release"] == "needs_attention"
+    assert receipt["selected_release"] == manifest["active_release"]
     with pytest.raises(local_install.InstallError, match="release is incomplete"):
         local_install.repair(layout)
 

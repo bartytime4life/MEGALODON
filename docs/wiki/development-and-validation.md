@@ -1,6 +1,6 @@
 # Development and Validation
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > [Documentation field guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/README.md) · [Complete catalog](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-map.md). Preserve historical pins and counts; update maintained guides when behavior changes.
 
@@ -57,6 +57,8 @@ The Wiki publisher transforms `docs/wiki/README.md` into `Home.md`, converts
 Wiki-local links, regenerates `_Sidebar.md` and `_Footer.md`, and records an
 ownership manifest. The native Wiki is a projection; edit the source packet so a
 later publication cannot reintroduce stale content.
+
+When the coverage ledger or packet-review navigation changes, regenerate the documentation visuals and run `python tools/render_security_coverage.py --check` with the [recorded renderer dependencies](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md). Verify both screen widths and pin Wiki images to a commit that contains the checked bytes.
 
 ## Before review
 

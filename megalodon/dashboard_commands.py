@@ -89,6 +89,9 @@ def local_hud_launch() -> dict[str, str]:
     terminal outside that checkout. Ordinary package launches use the serving
     interpreter. Nothing here executes a command.
     """
+    # A Mac core evaluation is not a qualified full HUD or Linux desktop.
+    if sys.platform == "darwin":
+        return {"mode": "source", "command": ""}
     launcher = os.environ.get("MEGALODON_LAUNCHER_PATH", "")
     if os.environ.get("MEGALODON_INSTALL_MODE") == "desktop" and _absolute_command_path(launcher):
         try:
