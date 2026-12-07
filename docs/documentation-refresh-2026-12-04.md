@@ -13,7 +13,7 @@ MEGALODON now offers a direct saved-packet shortcut in the local HUD and opens
 the packet linked to a finding, with bounded conversation context. TShark
 compatibility and platform evidence retain their own scopes. Host
 and storage guards strengthened. Stage 0 and general Local AI acceptance
-remain held. See the [36-outcome coverage ledger](cybersecurity-coverage.md)
+remain held. See the [36-outcome coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/docs/cybersecurity-coverage.md)
 for sources, limits and evidence priorities.
 
 ## What changed and what supports it
@@ -44,11 +44,11 @@ for sources, limits and evidence priorities.
 ## Documentation and visuals
 
 Start at the [root README](../README.md), [field guide](README.md) or
-[Wiki orientation](wiki/README.md). The [asset record](../assets/docs/README.md)
+[Wiki orientation](wiki/README.md). The [asset record](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/assets/docs/README.md)
 identifies when a picture is a source diagram, a data chart or an earlier actual
 browser capture. The new visual for packet review follows the source-verified
-HUD paths. Read the [coverage ledger](cybersecurity-coverage.tsv) for the data
-behind the pie chart and the [method](cybersecurity-coverage.md) for how to
+HUD paths. Read the [coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/docs/cybersecurity-coverage.tsv) for the data
+behind the pie chart and the [method](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/docs/cybersecurity-coverage.md) for how to
 reproduce the counts. The December 2 [completeness estimate](completeness-vision.md)
 retains its older, weighted judgment and has a different denominator.
 
@@ -57,7 +57,7 @@ retains its older, weighted judgment and has a different denominator.
 - Verified all 246 Markdown paths appear once in the catalog and resolved 2,030 local file and anchor links.
 - Passed 56 focused documentation, Wiki sync and build-input tests. Prepared the 16 Wiki files in validation mode.
 - Ran the repository audit and build-input verification. The audit read 294 static HUD controls and reported zero duplicate IDs and zero missing anchors.
-- Regenerated the charts and coverage tables from the ledger. The renderer's read-only comparison and the image digests matched the candidate. [Asset record](../assets/docs/README.md)
+- Regenerated the charts and coverage tables from the ledger. The renderer's read-only comparison and the image digests matched the candidate. [Asset record](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/assets/docs/README.md)
 
 ## Complete change register
 

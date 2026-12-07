@@ -4,7 +4,7 @@ For a saved packet, open **Live network → Inspect packets** or start from a
 qualified **Findings → Inspect linked packet** record. Read the [current
 workflow and evidence limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 Start with a question, then follow the recorded evidence. These journeys use
 implemented interfaces, with navigation reviewed at [source `418fa54`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b),
@@ -63,7 +63,8 @@ flowchart TD
     Present -->|No| Gap["Inspect missing coverage and configuration"]
     Present -->|Yes| Peer["Select an observed endpoint"]
     Peer --> Facts["Read recorded metadata and location limits"]
-    Facts --> Finding["Inspect a related finding if one exists"]
+    Facts -->|Fresh match| Finding["Open exact finding"]
+    Finding -->|Recording and row still match| Facts
     Finding --> Report["Build a source-scoped local report"]
     Gap --> Scope["Choose a separately authorized next step"]
 ```
