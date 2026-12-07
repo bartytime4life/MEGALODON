@@ -91,3 +91,16 @@ def test_darwin_reader_uses_existing_verified_connect_and_keeps_read_only_parame
         assert reader._assert_path_identity.call_count == 4
     finally:
         connection.close()
+
+
+def test_mac_numeric_loopback_bind_never_uses_reverse_dns(monkeypatch):
+    import socket
+    from megalodon import dashboard
+
+    monkeypatch.setattr(dashboard.sys, "platform", "darwin")
+    resolve = Mock(side_effect=AssertionError("numeric Mac loopback needs no reverse lookup"))
+    monkeypatch.setattr(socket, "getfqdn", resolve)
+    with dashboard.ThreadingHTTPServer(("127.0.0.1", 0), dashboard.DashboardHandler) as server:
+        assert server.server_name == "127.0.0.1"
+        assert server.server_port == server.server_address[1]
+    resolve.assert_not_called()

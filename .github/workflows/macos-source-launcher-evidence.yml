@@ -111,7 +111,7 @@ jobs:
               try:
                   denied = subprocess.run(args, cwd=root, capture_output=True, timeout=15, check=False)
               except subprocess.TimeoutExpired as exc:
-                  frames = re.findall(rb'File "[^"\n]*/([A-Za-z0-9_]+\.py)", line [0-9]+, in ([A-Za-z0-9_<>]+)', exc.stderr or b"")
+                  frames = re.findall(rb'File "[^"\n]*/([A-Za-z0-9_]+\.py)", line [0-9]+,? in ([A-Za-z0-9_<>]+)', exc.stderr or b"")
                   names = ",".join((a + b":" + b).decode("ascii") for a,b in frames[:12])
                   raise SystemExit("MACOS_READER:STARTUP_TIMEOUT:" + names)
               if denied.returncode != 2 or b"dashboard sign-in requires an interactive terminal" not in denied.stderr:

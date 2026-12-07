@@ -160,6 +160,17 @@ class ThreadingHTTPServer(_ThreadingHTTPServer):
         self._connection_slots = BoundedSemaphore(self.max_connections)
         super().__init__(server_address, handler)
 
+    def server_bind(self) -> None:
+        if sys.platform != "darwin":
+            super().server_bind()
+            return
+        # HTTPServer.server_bind calls socket.getfqdn after binding, even for
+        # a numeric loopback address. Avoid an unnecessary resolver dependency
+        # on Mac; serve() already admits the numeric loopback host.
+        from socketserver import TCPServer
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
     def get_request(self):
         connection, address = super().get_request()
         try:
