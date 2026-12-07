@@ -81,6 +81,8 @@ translation is included.
 
 ## macOS core evaluation
 
+After the guided source setup, use `Open-MEGALODON-Evaluation.command` to open a fresh, confirmed synthetic read-only dashboard. [Mac guided setup and evaluation](docs/source-evaluation-setup.md#open-the-mac-core-evaluation-after-setup).
+
 For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.12, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).
 
 For the manual route, use an ordinary account in a private local checkout after reading the

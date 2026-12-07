@@ -1,0 +1,63 @@
+name: macOS source launcher evidence
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-source-launcher-evidence.yml'
+      - 'Start-MEGALODON-Evaluation.command'
+      - 'Open-MEGALODON-Evaluation.command'
+      - 'tools/macos_evaluation_open.py'
+      - 'tools/macos_evaluation_smoke.py'
+      - 'tools/source_evaluation_setup.py'
+      - 'tests/test_macos_source_launchers.py'
+
+permissions:
+  contents: read
+
+jobs:
+  mac-source-launcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+          - runner: macos-15-intel
+            architecture: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Native Finder-entry prerequisite check
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          sw_vers
+          python -VV
+          git rev-parse 'HEAD^{tree}'
+          bash -n Start-MEGALODON-Evaluation.command
+          bash -n Open-MEGALODON-Evaluation.command
+          MEGALODON_PYTHON="$(command -v python)" ./Start-MEGALODON-Evaluation.command --check
+      - name: Install core into disposable checkout-local environment
+        run: |
+          set -euo pipefail
+          test ! -e .venv && test ! -L .venv
+          python -m venv .venv
+          .venv/bin/python -I -m pip install -c constraints/ci.txt --no-deps .
+          .venv/bin/python -I -m pip check
+      - name: Exercise confirmed native launcher and read-only local dashboard
+        run: |
+          set -euo pipefail
+          python -I -B tools/macos_evaluation_smoke.py
+          echo 'Native shell and Python launcher, synthetic sample, signed-in loopback summary and HTML verified; no browser, real telemetry, full HUD, native desktop installation or release acceptance.' >> "$GITHUB_STEP_SUMMARY"
