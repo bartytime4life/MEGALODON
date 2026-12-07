@@ -8,11 +8,14 @@ into a new private, local directory, source setup is available from that folder:
   [Windows owner/ACL checks](platform-baseline.md#5-w1-windows-installation-and-evaluation).
   Double-click `Start-MEGALODON-Evaluation.cmd` (or run it from Command
   Prompt as your ordinary non-elevated account).
-- **macOS:** install standard CPython 3.12 first. Review the
+- **macOS:** install standard CPython 3.15, 3.14, 3.13 or 3.12 first (see
+  [Choosing Python on a Mac](#choosing-python-on-a-mac)). Review the
   [macOS core acceptance](macos-core-acceptance.md). Open
   `Start-MEGALODON-Evaluation.command` from Finder; if the source archive
-  did not preserve executable mode, from the reviewed directory run
-  `bash ./Start-MEGALODON-Evaluation.command`. Do not bypass Gatekeeper.
+  did not preserve executable mode, or Finder says Apple could not verify
+  the file, from the reviewed directory run
+  `bash ./Start-MEGALODON-Evaluation.command` in Terminal instead. Do not
+  use **Open Anyway** or otherwise bypass Gatekeeper.
 
 For a read-only prerequisite check, run this from the same checkout:
 
@@ -24,9 +27,9 @@ py -3.13 -I -B tools/source_evaluation_setup.py --check
 ./Start-MEGALODON-Evaluation.command --check
 ```
 
-On macOS the Finder launcher looks for the Python.org 3.12 framework and
-standard Apple Silicon/Intel Homebrew locations before consulting the
-Terminal PATH. An explicitly selected `MEGALODON_PYTHON` must be an absolute
+On macOS the Finder launcher looks for the Python.org 3.15, then 3.14, then
+3.13, then 3.12 framework and standard Apple Silicon/Intel Homebrew locations before
+consulting the Terminal PATH (`python3.15`, `python3.14`, `python3.13`, then `python3.12`). An explicitly selected `MEGALODON_PYTHON` must be an absolute
 reviewed compatible interpreter; an invalid override stops instead of falling
 back. Nothing installs Homebrew, Rosetta, developer tools or Python on your
 behalf.
@@ -44,20 +47,50 @@ It does not start the HUD or install drivers, capture tools, models,
 services or optional extras. Stop on a failure. A preexisting environment
 is refused; a failed partial environment is not deleted automatically.
 
-### Open the Mac core evaluation after setup
+## macOS details
 
-After the private environment is installed, double-click
-`Open-MEGALODON-Evaluation.command` in the same reviewed checkout. Its
-confirmation creates only a fresh synthetic sample in its own temporary
-directory, validates the 13-event completion receipt, and starts the
-read-only local dashboard with sign-in and no automatic companions. Open the
-printed loopback address in your browser; the password stays in your terminal.
-Stop with Ctrl+C. The disposable synthetic directory is removed when the
-session ends; existing data and settings are untouched. If port 8797 is in use,
-this launcher stops rather than changing an existing session.
+### Choosing Python on a Mac
 
-This is not the Linux `hud` command or a native desktop installation. Native
-browser/installed-PC acceptance remains separate.
+The Mac lane is qualified with CPython **3.15**, **3.14**, **3.13** and **3.12**, each
+on Apple Silicon and Intel as separate hosted CI rows. Other minor versions
+are refused.
+
+- **3.15** or **3.14** (recommended): python.org still publishes macOS
+  installers for their bug-fix releases, and Homebrew offers `python@3.15`
+  and `python@3.14`. The launcher tries 3.15 first. 3.15 is the newest
+  qualification; so far only hosted CI rows back it.
+- **3.13** and **3.12:** now receive security fixes as source-only releases.
+  The last python.org macOS installers are **3.13.17** and **3.12.10**; later
+  security releases of those have no installer.
+  [Homebrew](https://docs.brew.sh/Installation) `python@3.13` and
+  `python@3.12` follow those security releases.
+
+Choose deliberately and record which you used.
+
+On Apple Silicon, use a native arm64 Python. Setup refuses a Python running
+under Rosetta translation (for example an Intel-only build or a Homebrew
+installed under `/usr/local` from a Rosetta Terminal) because it would
+report `x86_64` without being an Intel Mac.
+
+### Where the checkout may live
+
+On macOS, setup refuses a checkout on a mounted disk image or external
+volume (`/Volumes/…`), in iCloud Drive (`~/Library/Mobile Documents`) or in a
+File Provider sync folder such as Dropbox, OneDrive, Google Drive or Box
+(`~/Library/CloudStorage`). A checkout in `~/Desktop` or `~/Documents` is
+allowed with a printed note, because iCloud **Desktop & Documents** may sync
+those folders; if it is on, use a folder such as `~/megalodon-evaluation`.
+
+### Downloaded ZIP archives and Gatekeeper
+
+Files extracted from a downloaded ZIP carry Apple's quarantine attribute, so
+Finder may refuse to open `Start-MEGALODON-Evaluation.command` with "Apple
+could not verify…". That is expected for an unsigned script. Run it from
+Terminal with `bash` as shown above, after reviewing the checkout; a Git
+checkout is not quarantined. Do not remove the quarantine attribute, choose
+**Open Anyway** or change Gatekeeper settings for this evaluation.
+
+## Updates and removal
 
 For an upgrade, use a new reviewed checkout and a new environment; retain the
 previous environment and records until the replacement is qualified.

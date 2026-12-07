@@ -143,6 +143,11 @@ jobs:
           cmp "$app/Contents/MacOS/MEGALODONSetup" "$mounted/Contents/MacOS/MEGALODONSetup"
           cmp "$app/Contents/Resources/MEGALODON.icns" "$mounted/Contents/Resources/MEGALODON.icns"
           python -I tools/installer_kit.py --commit "$EXPECTED_COMMIT" --tree "$(git rev-parse 'HEAD^{tree}')" verify "$mounted/Contents/Resources/CoreKit" --manifest-sha256 "$MANIFEST_SHA256"
+          # The ad-hoc seal must survive the disk image byte for byte.
+          codesign --verify --strict --verbose=2 "$mounted"
+          codesign --display --verbose=2 "$mounted" 2>&1 | grep -E '^(Identifier|Format|Signature|TeamIdentifier|Sealed Resources)'
+          # Record Gatekeeper's assessment; an ad-hoc seal is expected to be rejected.
+          { echo '### Gatekeeper assessment of the ad-hoc sealed candidate'; echo '```'; spctl --assess --type execute --verbose=2 "$mounted" 2>&1 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           hdiutil detach "$mount"
           trap - EXIT
           sw_vers

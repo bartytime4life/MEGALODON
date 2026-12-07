@@ -10,6 +10,9 @@ on:
       - 'megalodon/dashboard_settings.py'
       - 'megalodon/dashboard_assets.py'
       - 'tests/test_macos_readiness.py'
+      - 'tests/test_source_evaluation_setup.py'
+      - 'tests/test_linux_only_commands.py'
+      - 'megalodon/cli.py'
       - 'tools/source_evaluation_setup.py'
       - 'Start-MEGALODON-Evaluation.command'
 
@@ -21,11 +24,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Each architecture and qualified Python minor is a separate row.
         include:
           - runner: macos-15
             architecture: arm64
+            python: '3.12'
           - runner: macos-15-intel
             architecture: x86_64
+            python: '3.12'
+          - runner: macos-15
+            architecture: arm64
+            python: '3.14'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.14'
+          - runner: macos-15
+            architecture: arm64
+            python: '3.13'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.13'
+          - runner: macos-15
+            architecture: arm64
+            python: '3.15'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.15'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
@@ -35,23 +59,28 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
       - name: Exact-source, native profile and source setup check
         env:
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
           EXPECTED_ARCH: ${{ matrix.architecture }}
+          EXPECTED_PYTHON: ${{ matrix.python }}
         run: |
           set -euo pipefail
           test "$(id -u)" -ne 0
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           test "$(uname -s)" = Darwin
           test "$(uname -m)" = "$EXPECTED_ARCH"
-          python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and sys.version_info[:2]==(3,12)'
+          python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and ".".join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
           sw_vers
           python -VV
           git rev-parse 'HEAD^{tree}'
           bash -n Start-MEGALODON-Evaluation.command
           python -I -B tools/source_evaluation_setup.py --check
+          # The real sysctl probe must report native execution on both rows.
+          python -I -B -c 'import sys; sys.path.insert(0, "tools"); import source_evaluation_setup as s; assert s.rosetta_translated("darwin") is False'
+          # The Finder launcher must reach the same check with this row's Python.
+          MEGALODON_PYTHON="$(command -v python)" bash ./Start-MEGALODON-Evaluation.command --check
           python -m compileall -q megalodon tools/source_evaluation_setup.py
       - name: Exercise Mac-specific code and local signed-in read-only request controls
         env:
@@ -61,7 +90,16 @@ jobs:
           python -m pip install -c constraints/ci.txt -e ".[test]"
           python -m pip check
           python -I -c 'from megalodon.dashboard_assets import INDEX_HTML; assert "Prepare your Mac" in INDEX_HTML'
-          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py
+          python -m pytest -ra tests/test_macos_readiness.py tests/test_dashboard_update_handoff.py tests/test_source_evaluation_setup.py tests/test_linux_only_commands.py
+          # Linux kernel host watches must refuse natively before touching anything.
+          for family in ebpf listeners hardening; do
+            set +e
+            python -m megalodon "$family" baseline 2> "$RUNNER_TEMP/gate.err"
+            status=$?
+            set -e
+            test "$status" -eq 2
+            test "$(head -n 1 "$RUNNER_TEMP/gate.err")" = 'megalodon: PLATFORM:LINUX_REQUIRED'
+          done
           {
             echo 'Mac fixed-location metadata and synthetic loopback HTTP controls only.'
             echo 'No native installer, desktop browser, capture, companion, model, host permissions or release accepted.'

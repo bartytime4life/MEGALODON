@@ -27,4 +27,10 @@ case "$arch" in arm64|x86_64) ;; *) exit 2 ;; esac
   -framework AppKit "$here/MEGALODONSetup.swift" -o "$app/Contents/MacOS/MEGALODONSetup"
 test "$(/usr/bin/lipo -archs "$app/Contents/MacOS/MEGALODONSetup")" = "$arch"
 test -s "$app/Contents/Resources/MEGALODON.icns"
+# The linker's ad-hoc signature covers only the executable; inside a bundle it
+# leaves Info.plist and resources unsealed, which macOS reports as a damaged
+# app. Seal the finished bundle ad hoc. This is NOT a Developer ID signature or
+# notarization and grants no Gatekeeper trust; it only binds the bundle's bytes.
+/usr/bin/codesign --force --sign - --timestamp=none "$app"
+/usr/bin/codesign --verify --strict --verbose=2 "$app"
 "$app/Contents/MacOS/MEGALODONSetup" --self-test

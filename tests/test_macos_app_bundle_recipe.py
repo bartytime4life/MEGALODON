@@ -26,3 +26,21 @@ def test_icon_matches_reviewed_source_asset_identity_and_png_geometry():
     assert raster[:8] == b"\x89PNG\r\n\x1a\n"
     assert struct.unpack(">II", raster[16:24]) == (1024, 1024)
     assert raster[25] == 6  # RGBA
+
+
+def test_bundle_is_sealed_ad_hoc_only_after_its_final_layout():
+    script = (PACKAGING / "build-evaluation-app.sh").read_text(encoding="utf-8")
+    sign = script.index('/usr/bin/codesign --force --sign - --timestamp=none "$app"')
+    verify = script.index('/usr/bin/codesign --verify --strict --verbose=2 "$app"')
+    # Every bundle write (plist, kit, icon, executable) precedes the seal.
+    for write in ('cp "$here/Info.plist"', '/usr/bin/ditto "$kit"',
+                  '/usr/bin/iconutil -c icns', '/usr/bin/xcrun swiftc'):
+        assert script.index(write) < sign
+    assert sign < verify < script.index("--self-test")
+    assert script.count("codesign --force") == 1
+    # No publisher identity, deep re-signing or Gatekeeper/quarantine override.
+    commands = "\n".join(line for line in script.splitlines()
+                          if not line.lstrip().startswith("#"))
+    for forbidden in ("Developer ID", "--deep", "xattr", "spctl", "--options",
+                      "--entitlements", "notarytool", "stapler"):
+        assert forbidden not in commands

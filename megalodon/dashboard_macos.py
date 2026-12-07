@@ -6,7 +6,7 @@ from .macos_readiness import TOOL_IDS
 # No direct installer payload URLs, commands, or operational control.
 CATALOG = (
     ("homebrew", "Homebrew", "Optional package manager; not required for the core.", "https://docs.brew.sh/Installation"),
-    ("python", "Python 3.12", "Required for the current guided Mac evaluation.", "https://www.python.org/downloads/macos/"),
+    ("python", "Python 3.15, 3.14, 3.13 or 3.12", "One is required for the current guided Mac evaluation.", "https://www.python.org/downloads/macos/"),
     ("git", "Git", "Optional for source checkouts. The Apple command may be a developer-tools shim.", "https://git-scm.com/download/mac"),
     ("developer-tools", "Apple developer tools", "Optional toolchain locations only. Not required for the core wheel; selection and tool health are not verified.", "https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/"),
     ("wireshark", "Wireshark", "Separate desktop viewer for saved captures. No live capture permission is needed for the core.", "https://www.wireshark.org/download.html"),

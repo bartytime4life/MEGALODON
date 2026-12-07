@@ -38,6 +38,11 @@ trying to run the Linux wrappers. The Mac dashboard does not offer a copied
 full-HUD relaunch command, and the direct `hud` CLI refuses on Darwin before
 configuration loading; use the separate read-only `dashboard` evaluation. This is an explicit supported-scope boundary,
 not a claim that every other Python tool is portable.
+The CLI host watches built on Linux kernel interfaces (`ancestry`, `commands`,
+`credentials`, `ebpf`, `egress`, `enforce`, `hardening`, `listeners`,
+`schedule`) likewise refuse off Linux with `megalodon: PLATFORM:LINUX_REQUIRED`
+and exit 2 before checking or saving anything, instead of ending in a
+traceback or saving an empty baseline that would read as clean.
 
 ## Track overview
 
@@ -62,7 +67,7 @@ offline adapter, no firewall backend.
 | Requirement | Note |
 | --- | --- |
 | macOS version | Track the two most recent major releases at time of evaluation; record the exact version tested (`sw_vers`) |
-| Python | 3.11 or newer, from python.org or Homebrew (`python@3.12`); record `python3 --version` and installation source |
+| Python | 3.15, 3.14, 3.13 or 3.12, from python.org or Homebrew (`python@3.15`, `python@3.14`, `python@3.13`, `python@3.12`); each minor version is a separate row; record `python3 --version` and installation source |
 | Architecture | Apple Silicon (arm64) and Intel (x86_64) are separate acceptance rows; a pass on one is not evidence for the other |
 | Dependencies | None beyond the core package; the `capture` and `test` extras are out of scope for M1 |
 
@@ -73,7 +78,8 @@ privilege):
 python3 -m venv .venv
 .venv/bin/python -m pip install -e .
 .venv/bin/python -m megalodon run --source sample --max-events 14
-.venv/bin/python -m megalodon run --source sample --demo-threat --max-events 115
+.venv/bin/python -m megalodon run --source sample --demo-threat --max-events 150
+.venv/bin/python -m megalodon run --source jsonl --input examples/events.jsonl --max-events 4
 .venv/bin/python -m megalodon dashboard --host 127.0.0.1 --port 8797
 ```
 
@@ -81,15 +87,20 @@ Record `sw_vers`, `python3 --version`, `uname -m`, and the pass/fail of each
 command, matching the evidence format used for the existing W1 acceptance
 record.
 
-The caps exceed the finite 13- and 114-event sample lengths by one so the
-terminal receipt can record `source_exhausted` rather than `event_limit_reached`.
-The PR-only `macos-m1-sample` job records its exact candidate head/tree,
-hosted runner image, `sw_vers`, architecture, Python, and outcomes for the two
-built-in sample commands above. It installs only the core package and runs in a
-private temporary directory. It does not run JSONL replay or a dashboard
-listener/browser check. `macos-latest` is a mutable hosted runner label, and a
-result on one architecture cannot satisfy the separate Apple Silicon and Intel
-rows or operator review. The unsupported platform catalog remains unchanged.
+The caps exceed the finite 13- and 149-event sample lengths and the 3-event
+replay fixture by one so the terminal receipt can record `source_exhausted`
+rather than `event_limit_reached`. (Receipts below from before the demo sample
+grew record 114 events; they are kept as recorded.)
+The PR-only `macos-m1-sample` job runs as eight separate rows: Apple Silicon
+(`macos-latest`) and Intel (`macos-15-intel`), each with Python 3.15, 3.14, 3.13 and 3.12. Each row refuses a mismatched
+architecture or a Rosetta-translated process and records its exact candidate
+head/tree, hosted runner image, `sw_vers`, architecture, Python, and outcomes
+for the two built-in sample commands and the bounded JSONL replay above. It
+installs only the core package and runs in a private temporary directory. It
+does not run a dashboard listener/browser check. Hosted runner labels are
+mutable images, not qualified hardware; a hosted pass on either row does not
+replace operator review on an owned Mac. The unsupported platform catalog
+remains unchanged.
 
 At PR #339 head `af43e527fdaeb17bc7fea7bbd70b7969b743ab96`, hosted
 [run 35639424857](https://github.com/bartytime4life/MEGALODON/actions/runs/35639424857)

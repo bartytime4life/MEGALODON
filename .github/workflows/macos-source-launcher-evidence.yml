@@ -19,11 +19,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Each architecture and qualified Python minor is a separate row.
         include:
           - runner: macos-15
             architecture: arm64
+            python: '3.12'
           - runner: macos-15-intel
             architecture: x86_64
+            python: '3.12'
+          - runner: macos-15
+            architecture: arm64
+            python: '3.14'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.14'
+          - runner: macos-15
+            architecture: arm64
+            python: '3.13'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.13'
+          - runner: macos-15
+            architecture: arm64
+            python: '3.15'
+          - runner: macos-15-intel
+            architecture: x86_64
+            python: '3.15'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -33,16 +54,18 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
       - name: Native Finder-entry prerequisite check
         env:
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
           EXPECTED_ARCH: ${{ matrix.architecture }}
+          EXPECTED_PYTHON: ${{ matrix.python }}
         run: |
           set -euo pipefail
           test "$(id -u)" -ne 0
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           test "$(uname -m)" = "$EXPECTED_ARCH"
+          python -c 'import os,sys; assert ".".join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
           sw_vers
           python -VV
           git rev-parse 'HEAD^{tree}'
