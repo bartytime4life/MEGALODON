@@ -174,6 +174,8 @@ def test_one_attack_across_two_machines_from_detection_to_the_fleet(collector, t
     process, program = tool
     web, db = Host(tmp_path, url, data, "web-1"), Host(tmp_path, url, data, "db-1")
     now = datetime.now(timezone.utc).replace(microsecond=0)
+    # The persistence check reads the same clock, so a second ticking over mid-test cannot date its report after now.
+    monkeypatch.setattr(persistence_watch, "_now", lambda: now.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
     # 1. Detection on web-1: the dropped tool phones home, and a cron job appears beside it.
     (web.root / "etc/cron.d/updater").write_text(f"*/5 * * * * root {program}\n")
