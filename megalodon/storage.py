@@ -3071,16 +3071,33 @@ class DashboardStore:
         opening_generation = _directory_generation(self._directory_descriptor)
         connection: sqlite3.Connection | None = None
         try:
-            with _DATABASE_OPEN_LOCK:
-                connection = sqlite3.connect(
-                    f"{self._sqlite_path.as_uri()}?{parameters}",
-                    uri=True,
-                    timeout=DASHBOARD_SQLITE_BUSY_SECONDS,
-                    isolation_level=None,
-                    check_same_thread=False,
+            anchor: Path | None = self._sqlite_path
+            if sys.platform == "darwin":
+                # Native SQLite cannot coordinate a WAL reader using /dev/fd/N
+                # (SQLITE_CANTOPEN observed on both Mac architectures). Open
+                # the already admitted canonical path using the same verified
+                # descriptor-identity connect as the Darwin writer. Keep every
+                # read-only parameter, schema, sidecar and generation check.
+                if self._database_descriptor is None or self._directory_descriptor is None:
+                    _raise_path_error("DASHBOARD_STORE", "DESCRIPTOR_PATH_UNAVAILABLE")
+                connection = _connect_verified_sqlite(
+                    f"{self.path.as_uri()}?{parameters}", self.path,
+                    self._database_descriptor, self._directory_descriptor,
+                    "DASHBOARD_STORE", timeout=DASHBOARD_SQLITE_BUSY_SECONDS,
+                    isolation_level=None, check_same_thread=False,
                 )
+                anchor = None
+            else:
+                with _DATABASE_OPEN_LOCK:
+                    connection = sqlite3.connect(
+                        f"{self._sqlite_path.as_uri()}?{parameters}",
+                        uri=True,
+                        timeout=DASHBOARD_SQLITE_BUSY_SECONDS,
+                        isolation_level=None,
+                        check_same_thread=False,
+                    )
             _validate_connection_path(
-                connection, self.path, "DASHBOARD_STORE", anchor=self._sqlite_path
+                connection, self.path, "DASHBOARD_STORE", anchor=anchor
             )
             self._assert_path_identity()
             self._assert_directory_generation(opening_generation)

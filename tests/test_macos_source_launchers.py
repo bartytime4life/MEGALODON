@@ -59,3 +59,35 @@ def test_failed_sample_never_starts_dashboard_and_removes_only_disposable_path(t
         opener.run(tmp_path)
     assert called.call_count == 1
     assert list(tmp_path.iterdir()) == [sentinel] and sentinel.read_bytes() == b"existing"
+
+
+def test_darwin_reader_uses_existing_verified_connect_and_keeps_read_only_parameters(tmp_path, monkeypatch):
+    import sqlite3
+    from megalodon import storage
+
+    reader = storage.DashboardStore.__new__(storage.DashboardStore)
+    reader.path = tmp_path / "audit.db"
+    reader._sqlite_path = Path("/dev/fd/42")
+    reader._database_descriptor = 42
+    reader._directory_descriptor = 43
+    reader._assert_path_identity = Mock()
+    reader._assert_directory_generation = Mock()
+    connection = sqlite3.connect(":memory:")
+    try:
+        connect = Mock(return_value=connection)
+        verify = Mock()
+        monkeypatch.setattr(storage.sys, "platform", "darwin")
+        monkeypatch.setattr(storage, "_connect_verified_sqlite", connect)
+        monkeypatch.setattr(storage, "_validate_connection_path", verify)
+        monkeypatch.setattr(storage, "_directory_generation", lambda fd: ("generation", fd))
+        for query in ("mode=ro&immutable=1&cache=private", "mode=ro&cache=private"):
+            assert reader._connect(query) is connection
+            assert connect.call_args.args == (
+                reader.path.as_uri() + "?" + query, reader.path, 42, 43, "DASHBOARD_STORE"
+            )
+            assert connect.call_args.kwargs["check_same_thread"] is False
+            verify.assert_called_with(connection, reader.path, "DASHBOARD_STORE", anchor=None)
+            reader._assert_directory_generation.assert_called_with(("generation", 43))
+        assert reader._assert_path_identity.call_count == 4
+    finally:
+        connection.close()
