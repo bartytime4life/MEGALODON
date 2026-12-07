@@ -194,6 +194,51 @@ def test_an_address_block_expires_and_is_undone(p):
                                 "}"]
 
 
+class Nft(Commands):
+    """nft as the kernel keeps it: an element added with a timeout is gone once that time is up."""
+
+    def __init__(self):
+        super().__init__()
+        self.elements = {}
+
+    def __call__(self, argv, data=None):
+        self.ran.append(list(argv))
+        if argv[:2] == ["nft", "add"]:
+            self.elements[argv[7]] = self.clock + int(argv[9].removesuffix("s"))
+        elif argv[:2] == ["nft", "delete"]:
+            if self.elements.pop(argv[7], 0) <= self.clock:
+                return SimpleNamespace(returncode=1, stdout="",
+                                       stderr="Error: Could not process rule: No such file or directory")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+def test_an_address_block_that_ended_by_itself_is_no_longer_listed_nor_undone(p, monkeypatch):
+    nft = Nft()
+    nft.clock = 0
+    enable(p, ["block_address"], ["dropped-tool-phoning-home"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
+        rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/x", address="93.184.216.252", port=443,
+        protocol="tcp", detail="a dropped tool", evidence=dict(processes=[]))])
+    decide(p, re_.egress_signals(report))
+    applied = enforce(p, executor=en.Executor(run=nft, quarantine=p["quarantine"]))["applied"][0]
+    assert [r["id"] for r in en.active(p["journal"])] == [applied["id"]], "in force for its hour"
+    # The hour is up: the kernel dropped the element, so the block is over, as `enforce list` must say.
+    later = en._now() + timedelta(minutes=61)
+    nft.clock = 61 * 60
+    monkeypatch.setattr(en, "_now", lambda: later)
+    assert en.active(p["journal"]) == []
+    with pytest.raises(en.EnforcementError, match="ended by itself"):
+        en.undo(applied["id"], journal=p["journal"], executor=en.Executor(run=nft))
+    assert nft.ran[-1][:2] == ["nft", "add"], "nothing was deleted: there was nothing left"
+    # Undone in the moment it ends, the element the kernel dropped first is not an error either.
+    en.Executor(run=nft).undo_block_address(applied)
+    assert nft.ran[-1][:2] == ["nft", "delete"]
+    # While it is in force, a delete that fails still fails.
+    monkeypatch.setattr(en, "_now", lambda: later - timedelta(minutes=30))
+    with pytest.raises(en.EnforcementError, match="No such file"):
+        en.Executor(run=nft).undo_block_address(applied)
+
+
 def test_accounts_are_locked_with_their_expiry_and_root_never(tmp_path):
     commands = Commands()
     (tmp_path / "etc").mkdir()
