@@ -338,6 +338,16 @@ def test_a_line_repeated_in_the_same_second_or_after_a_rotation_in_it_is_judged(
     assert report["events"] == 1 and rules(report) == [("LOGIN_NEW_ACCOUNT", "erin")]
 
 
+def test_more_lines_in_one_second_than_the_cursor_keeps_are_not_judged_again(paths, tmp_path):
+    """Past MAX_SEEN lines in the last second, the cursor keeps none of them and takes that whole second as read."""
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", SAME_SECOND * (lw.MAX_SEEN + 1))
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == lw.MAX_SEEN + 1
+    report = lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert report["events"] == 0 and report["findings"] == [], "none of them again"
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+
+
 def test_a_response_state_with_the_count_an_earlier_version_kept_is_still_read(engine, tmp_path):
     """bartytime4life/MEGALODON#1185 kept a count of the lines read in the last second. A state holding one is still
     read: its second is taken as read, and the pass goes on to decide later logins."""

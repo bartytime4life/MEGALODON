@@ -37,6 +37,8 @@ sudo megalodon logins check
   a short digest of each line it read in its last second: a line written
   later in that second is still judged, whichever log it is in, even one
   rotated in that second. The same line written twice is judged twice.
+  Past 4096 lines in that second, none is recorded and the whole second is
+  taken as read.
   With `--alert`, findings also go to the
   [off-machine alerts](off-machine-alerts.md).
 

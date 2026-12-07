@@ -329,8 +329,11 @@ def _mark(event):
 def _seen(events):
     """The events read at the time of the last one, by their digests. Logs often stamp whole seconds, so a line
     written later in the same second has the same time, and only what it says tells it from those already read:
-    not its place, which changes when several logs are read together and one of them grows."""
-    return sorted(_mark(event) for event in events if event['when'] == events[-1]['when'])[:MAX_SEEN]
+    not its place, which changes when several logs are read together and one of them grows. More than MAX_SEEN
+    events in that second give None: the whole second is then taken as read, as a cursor with no record is, so none of
+    them is judged again (cutting the list would judge those left out again at every check)."""
+    marks = sorted(_mark(event) for event in events if event['when'] == events[-1]['when'])
+    return marks if len(marks) <= MAX_SEEN else None
 
 
 def _cursor(events):
