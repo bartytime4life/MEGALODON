@@ -88,7 +88,8 @@ misses a heartbeat reports the gap even if the other got it.
   others are not sent anything twice.
 * **The results list each collector.** `heartbeat send`, `timeline push` and
   `evidence push` list each collector with its result. One that could not be
-  reached or refused is listed with its error, and the command exits
+  reached, refused, or answered with something other than HTTP (listed as
+  `not an HTTP answer`) is listed with its error, and the command exits
   non-zero while still sending to the rest. A destination that is only a
   heartbeat monitor and answers 404 is listed with a note, not an error.
 

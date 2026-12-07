@@ -100,7 +100,7 @@ megalodon heartbeat send
   It exits 2 if the heartbeat could not be delivered, so the scheduled unit
   shows a failure (the scheduler counts exit 1 as a run that found
   something). With more than one destination, the same signed heartbeat
-  goes to each. One that cannot be reached is listed under `destinations`
+  goes to each. One that cannot be reached, or does not answer in HTTP, is listed under `destinations`
   with its error and does not stop the rest, but `send` still exits 2. `--print` prints the heartbeat
   instead.
 

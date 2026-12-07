@@ -245,3 +245,56 @@ def test_the_push_commands_fail_when_any_collector_failed(pair, tmp_path, monkey
         printed = json.loads(capsys.readouterr().out)
         assert code == 2, argv
         assert "error" not in printed["collectors"][0] and "error" in printed["collectors"][1]
+
+
+class NotHTTP:
+    """A listener that answers every request with something other than HTTP, as a wrong port or a broken proxy does:
+    http.client raises BadStatusLine, which is not an OSError."""
+
+    def __init__(self):
+        import socket
+        self.server = socket.socket()
+        self.server.bind(("127.0.0.1", 0))
+        self.server.listen(16)
+        self.url = f"http://127.0.0.1:{self.server.getsockname()[1]}"
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                connection, _ = self.server.accept()
+            except OSError:
+                return
+            with connection:
+                connection.recv(65536)
+                connection.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+
+    def close(self):
+        self.server.close()
+
+
+def test_a_destination_that_does_not_answer_in_http_does_not_stop_the_others(pair, tmp_path, monkeypatch, capsys):
+    first, _second = pair
+    garbled = NotHTTP()
+    try:
+        config = tmp_path / "heartbeat.json"
+        result = tamper.init_heartbeat([garbled.url + "/heartbeat", first.url + "/heartbeat"], config=config)
+        config.write_text(json.dumps(dict(json.loads(config.read_text()), sensor="web-1")))
+        fleet.enroll("web-1", result["key"], data=first.data)
+        code, sent, err = send(tmp_path, config, monkeypatch, capsys)
+        assert code == 2 and "Traceback" not in err
+        assert sent["destinations"][0]["error"] == "not an HTTP answer (BadStatusLine)"
+        assert sent["destinations"][1]["status"] == 200 and first.row("web-1")["last_sequence"] == 1
+        finds(tmp_path, "a", 0)
+        pushed = tl.push(config=config, cursor_path=tmp_path / "cursor.json", ledger=tmp_path / "ledger.jsonl",
+                         journal=tmp_path / "enforced.jsonl")
+        assert [("error" in c, c["sent"] > 0) for c in pushed["collectors"]] == [(True, False), (False, True)]
+        # One destination only: a clean refusal, not a traceback.
+        monkeypatch.setattr(tl, "push", lambda real=tl.push, **kw: real(**dict(
+            kw, config=config, cursor_path=tmp_path / "one-cursor.json")))
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(["timeline", "push", "--url", garbled.url + "/heartbeat",
+                      "--ledger", str(tmp_path / "ledger.jsonl")])
+        assert stopped.value.code == 2 and "not an HTTP answer (BadStatusLine)" in capsys.readouterr().err
+    finally:
+        garbled.close()

@@ -2500,8 +2500,9 @@ def _timeline(args: argparse.Namespace) -> int:
 
     paths = dict(ledger=args.ledger or engine.DEFAULT_LEDGER, journal=args.journal)
     if args.timeline_command == "push":
+        import http.client
         import urllib.error
-        from .tamper import TamperError
+        from .tamper import TamperError, delivery_error
         try:
             result = tl.push(config=args.config, url=args.url, dry_run=args.dry_run, **paths)
         except urllib.error.HTTPError as exc:
@@ -2512,8 +2513,9 @@ def _timeline(args: argparse.Namespace) -> int:
                 return 0
             print(f"megalodon: the collector refused the timeline: HTTP {exc.code}", file=sys.stderr)
             return 2
-        except (tl.TimelineError, engine.ResponseError, TamperError, OSError) as exc:
-            print(f"megalodon: {exc}", file=sys.stderr)
+        except (tl.TimelineError, engine.ResponseError, TamperError, OSError, http.client.HTTPException) as exc:
+            print(f"megalodon: {delivery_error(exc) if isinstance(exc, http.client.HTTPException) else exc}",
+                  file=sys.stderr)
             return 2
         print(json.dumps(result, indent=2, sort_keys=True))
         return 2 if any("error" in r for r in result.get("collectors", ())) else 0
@@ -2927,6 +2929,7 @@ def _tamper(args: argparse.Namespace) -> int:
 
 
 def _heartbeat(args: argparse.Namespace) -> int:
+    import http.client
     import urllib.error
 
     from . import tamper
@@ -2951,10 +2954,13 @@ def _heartbeat(args: argparse.Namespace) -> int:
             for url in tamper.destinations(settings):
                 try:
                     delivered.append(dict(destination=url, status=tamper.send(dict(settings, url=url), body)))
-                except (urllib.error.URLError, OSError) as exc:
-                    print(f"megalodon: heartbeat {body['sequence']} was not delivered to {url}: {exc}",
+                except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+                    # A reply that is not HTTP is an HTTPException, not an OSError: one such destination must not
+                    # stop the rest either.
+                    why = tamper.delivery_error(exc)
+                    print(f"megalodon: heartbeat {body['sequence']} was not delivered to {url}: {why}",
                           file=sys.stderr)
-                    delivered.append(dict(destination=url, error=str(exc)[:300]))
+                    delivered.append(dict(destination=url, error=why))
             result = dict(sequence=body["sequence"], findings=len(body["findings"]))
             if len(delivered) == 1:
                 if "error" in delivered[0]:
@@ -3303,10 +3309,11 @@ def _evidence(args: argparse.Namespace) -> int:
     from . import evidence
 
     if args.evidence_command == "push":
+        import http.client
         import urllib.error
 
         from . import evidence_shipping as shipping
-        from .tamper import TamperError
+        from .tamper import TamperError, delivery_error
         try:
             result = shipping.push(config=args.config, url=args.url, dry_run=args.dry_run,
                                    log=args.log or shipping.command_log.DEFAULT_LOG,
@@ -3321,8 +3328,9 @@ def _evidence(args: argparse.Namespace) -> int:
                 return 0
             print(f"megalodon: the collector refused the evidence: HTTP {exc.code}", file=sys.stderr)
             return 2
-        except (shipping.ShippingError, TamperError, OSError, ValueError) as exc:
-            print(f"megalodon: {exc}", file=sys.stderr)
+        except (shipping.ShippingError, TamperError, OSError, ValueError, http.client.HTTPException) as exc:
+            print(f"megalodon: {delivery_error(exc) if isinstance(exc, http.client.HTTPException) else exc}",
+                  file=sys.stderr)
             return 2
         print(json.dumps(result, indent=2, sort_keys=True))
         return 2 if any("error" in r for r in result.get("collectors", ())) else 0

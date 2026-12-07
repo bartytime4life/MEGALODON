@@ -204,6 +204,47 @@ def test_redirects_and_errors_are_failures_without_echoing_the_url(tmp_path, cap
     assert "secret-token" not in caplog.text
 
 
+def test_a_reply_that_is_not_http_is_a_failed_delivery_and_the_destination_keeps_sending(tmp_path):
+    # A proxy or a wrong port answering with something other than HTTP: http.client raises BadStatusLine, which is
+    # not an OSError.
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(8)
+    garbled, bodies = len(alerts.RETRY_DELAYS), []
+
+    def serve():
+        for count in range(garbled + 1):
+            connection, _ = server.accept()
+            with connection:
+                request = connection.recv(65536)
+                head = request.split(b"\r\n\r\n", 1)[0].lower()
+                length = int(head.split(b"content-length:", 1)[1].split(b"\r\n", 1)[0])
+                while len(request.split(b"\r\n\r\n", 1)[1]) < length:
+                    request += connection.recv(65536)
+                if count < garbled:
+                    connection.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+                else:
+                    bodies.append(request.split(b"\r\n\r\n", 1)[1])
+                    connection.sendall(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.getsockname()[1]}/hook"
+    dispatcher = AlertDispatcher(AlertSettings(enabled=True, destinations=(webhook(tmp_path, url),)),
+                                 sleep=lambda _s: None)
+    try:
+        dispatcher.submit([finding()])
+        deadline = time.monotonic() + 5
+        while dispatcher.snapshot()["json"]["failed"] == 0 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        dispatcher.submit([finding("CRITICAL", "IOC_MATCH")])
+        dispatcher.close(timeout=10)
+    finally:
+        server.close()
+    stats = dispatcher.snapshot()["json"]
+    assert (stats["failed"], stats["last_error"], stats["sent"]) == (1, "BadStatusLine", 1)
+    assert [json.loads(body)["rule_id"] for body in bodies] == ["IOC_MATCH"], "the next finding is still sent"
+
+
 def test_rate_limit_and_queue_bound_are_counted_and_reported_on_the_next_alert(tmp_path):
     sent, now = [], [0.0]
     settings = AlertSettings(max_per_minute=2)

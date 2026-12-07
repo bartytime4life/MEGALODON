@@ -20,6 +20,7 @@ import atexit
 from collections import deque
 from dataclasses import MISSING, dataclass, field
 from datetime import datetime, timezone
+import http.client
 import ipaddress
 import json
 import logging
@@ -505,8 +506,10 @@ class Channel:
                 self.sleep(delay)
             try:
                 self.transport(value)
-            except (OSError, ValueError, urllib.error.URLError) as exc:
-                # Only the error class: messages can echo the URL and its token.
+            except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException) as exc:
+                # Only the error class: messages can echo the URL and its token. A reply that is not HTTP (a bad
+                # status line, a body cut short) is an HTTPException, not an OSError: uncaught, it would end this
+                # destination's thread, and every later finding would wait in its queue unsent.
                 self.stats['last_error'] = type(exc).__name__
                 continue
             # Clear only what this alert reported; drops counted meanwhile stay for the next one.
