@@ -64,7 +64,7 @@ def coverage(rows):
                   font=font(24), fill=ink)
 
     y = 325
-    for name, group in zip(FUNCTIONS, groups):
+    for name, group in zip(FUNCTIONS, groups, strict=True):
         draw.text((44, y + 9), name, font=font(28, bold=True), fill=INK)
         for index, row in enumerate(group):
             if index and index % columns == 0:
@@ -90,7 +90,7 @@ def compact_coverage(rows):
     draw.text((24, 122), f'{len(rows)} outcomes across {len(FUNCTIONS)} functions',
               font=font(23), fill=SECONDARY)
     columns = (216, 368, 518)
-    for x, (label, _, _, _) in zip(columns, STATUS_STYLE.values()):
+    for x, (label, _, _, _) in zip(columns, STATUS_STYLE.values(), strict=True):
         draw.text((x, 193), label, font=font(18, bold=True), fill=INK, anchor='mm')
     for index, name in enumerate((*FUNCTIONS, 'Total')):
         selected = rows if name == 'Total' else [row for row in rows if row['function'] == name]
@@ -99,7 +99,7 @@ def compact_coverage(rows):
         if name == 'Total':
             draw.line((24, y - 27, 578, y - 27), fill=INK, width=2)
         draw.text((24, y), name, font=font(24, bold=True), fill=INK, anchor='lm')
-        for x, (status, style) in zip(columns, STATUS_STYLE.items()):
+        for x, (status, style) in zip(columns, STATUS_STYLE.items(), strict=True):
             _, _, tint, ink = style
             draw.rounded_rectangle((x - 61, y - 20, x + 61, y + 20), radius=5, fill=tint)
             draw.text((x, y), str(counts[status]), font=font(25, bold=True), fill=ink, anchor='mm')
