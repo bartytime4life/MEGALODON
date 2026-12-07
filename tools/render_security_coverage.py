@@ -4,7 +4,6 @@ import argparse
 from collections import Counter
 import csv
 from io import BytesIO
-from math import cos, radians, sin
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -15,15 +14,20 @@ LEDGER = ROOT / 'docs/cybersecurity-coverage.tsv'
 DOC = ROOT / 'docs/cybersecurity-coverage.md'
 ASSETS = ROOT / 'assets/docs'
 FONTS = Path('/usr/share/fonts/truetype/dejavu')
-COLORS = {
-    'Has': '#006C60',
-    'Partial / held': '#916202',
-    'Should have': '#465A8C',
-}
 FUNCTIONS = ('Govern', 'Identify', 'Protect', 'Detect', 'Respond', 'Recover')
-BACKGROUND = '#F4F6F8'
 INK = '#142439'
 SECONDARY = '#42546A'
+
+
+# Source revision assessed by the documentation, independent of the rendering host.
+REVIEW = '06 DEC 2026  /  819deb8e'
+PAPER = '#FAFAF7'
+RULE = '#CCD5D5'
+STATUS_STYLE = {
+    'Has': ('Implemented', '✓', '#BCE3D5', '#114F46'),
+    'Partial / held': ('Partial / held', '◐', '#F6DB9C', '#634407'),
+    'Should have': ('Proposed', '○', '#D7DFF3', '#374979'),
+}
 
 
 def font(size, *, bold=False):
@@ -31,81 +35,105 @@ def font(size, *, bold=False):
     return ImageFont.truetype(str(FONTS / f'DejaVuSans{weight}.ttf'), size)
 
 
-def canvas(title, subtitle):
-    image = Image.new('RGB', (1440, 780), BACKGROUND)
+def canvas(title, subtitle, *, height):
+    image = Image.new('RGB', (1200, height), PAPER)
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 1439, 12), fill=COLORS['Has'])
-    draw.text((72, 54), title, font=font(50, bold=True), fill=INK)
-    draw.text((74, 126), subtitle, font=font(25), fill=SECONDARY)
+    draw.rectangle((0, 0, 1199, 10), fill='#127461')
+    draw.text((44, 32), 'MEGALODON', font=font(21, bold=True), fill='#127461')
+    draw.text((1154, 32), REVIEW, font=font(20), fill=SECONDARY, anchor='ra')
+    draw.text((42, 77), title, font=font(49, bold=True), fill=INK)
+    draw.text((45, 149), subtitle, font=font(25), fill=SECONDARY)
     return image, draw
 
 
-def pie(rows):
-    count = Counter(row['status'] for row in rows)
-    total = len(rows)
-    image, draw = canvas('MEGALODON cybersecurity coverage', f'{total} assessed outcomes · Six cybersecurity functions')
-    boxes = (95, 203, 585, 693)
-    start = -90
-    for status, color in COLORS.items():
-        outcomes = count[status]
-        if not outcomes:
-            continue
-        end = start + 360 * outcomes / total
-        draw.pieslice(boxes, start, end, fill=color, outline=BACKGROUND, width=5)
-        angle = radians((start + end) / 2)
-        draw.text((340 + 156 * cos(angle), 448 + 156 * sin(angle)), str(outcomes),
-                  fill='white', font=font(52, bold=True), anchor='mm')
-        start = end
+def coverage(rows):
+    counts = Counter(row['status'] for row in rows)
+    groups = [[row for row in rows if row['function'] == name] for name in FUNCTIONS]
+    columns = 6
+    height = 362 + 63 * sum((len(group) + columns - 1) // columns for group in groups)
+    image, draw = canvas('Cybersecurity coverage',
+                         f'{len(rows)} product outcomes assessed across {len(FUNCTIONS)} functions',
+                         height=height)
+    for index, (status, style) in enumerate(STATUS_STYLE.items()):
+        label, symbol, tint, ink = style
+        x = 44 + index * 377
+        draw.rounded_rectangle((x, 211, x + 359, 301), radius=9, fill=tint)
+        draw.text((x + 16, 219), f'{symbol}  {label}', font=font(24, bold=True), fill=ink)
+        total = counts[status]
+        draw.text((x + 16, 256), f'{total} of {len(rows)}   ·   {total / len(rows):.1%}',
+                  font=font(24), fill=ink)
 
-    descriptions = {
-        'Has': 'Implemented within the stated scope',
-        'Partial / held': 'Incomplete, gated or awaiting verification',
-        'Should have': 'Proposed outcome without an accepted path',
-    }
-    for index, (status, color) in enumerate(COLORS.items()):
-        y = 237 + index * 151
-        draw.rounded_rectangle((643, y, 1366, y + 120), radius=13, fill='white', outline='#D4DCE4', width=2)
-        draw.rounded_rectangle((672, y + 34, 698, y + 60), radius=6, fill=color)
-        draw.text((720, y + 24), status, fill=INK, font=font(32, bold=True))
-        draw.text((1334, y + 24), f'{100 * count[status] / total:.1f}%', fill=color,
-                  font=font(35, bold=True), anchor='rt')
-        draw.text((720, y + 75), descriptions[status], fill=SECONDARY, font=font(23))
-    draw.text((75, 732), 'Equal-weight outcome counts. Percentages are rounded independently.',
+    y = 325
+    for name, group in zip(FUNCTIONS, groups):
+        draw.text((44, y + 9), name, font=font(28, bold=True), fill=INK)
+        for index, row in enumerate(group):
+            if index and index % columns == 0:
+                y += 63
+            x = 210 + (index % columns) * 159
+            _, symbol, tint, ink = STATUS_STYLE[row['status']]
+            draw.rounded_rectangle((x, y, x + 149, y + 48), radius=6, fill=tint)
+            draw.text((x + 74, y + 24), f"{symbol} {row['id']}",
+                      font=font(25, bold=True), fill=ink, anchor='mm')
+        y += 63
+    draw.text((44, height - 34), 'Each cell is one outcome. Look up its ID in the coverage ledger.',
               font=font(22), fill=SECONDARY)
     return image
 
 
-def flow():
-    image, draw = canvas('Review a packet in MEGALODON', 'Saved records, linked findings and desktop capture inspection')
-    columns = (72, 516, 960)
-    rows = (
-        (
-            ('Live network', 'Choose Inspect packets.'),
-            ('Packet inspector', 'Search the returned records.'),
-            ('Packet details', 'Read endpoints, flags and run.'),
-        ),
-        (
-            ('Findings', 'Select a recorded finding.'),
-            ('Linked packet', 'Read the qualified record.'),
-            ('Conversation', 'Review bounded matching rows.'),
-        ),
-    )
-    for index, row in enumerate(rows):
-        y = 208 + 168 * index
-        color = tuple(COLORS.values())[index * 2]
-        for column, (heading, label) in enumerate(row):
-            x = columns[column]
-            draw.rounded_rectangle((x, y, x + 408, y + 132), radius=14, fill='white', outline=color, width=3)
-            draw.text((x + 24, y + 26), heading, font=font(32, bold=True), fill=INK)
-            draw.text((x + 24, y + 77), label, font=font(23), fill=SECONDARY)
-            if column < len(row) - 1:
-                draw.line((x + 414, y + 66, x + 435, y + 66), fill=color, width=3)
-                draw.polygon(((x + 435, y + 60), (x + 443, y + 66), (x + 435, y + 72)), fill=color)
+def compact_coverage(rows):
+    image = Image.new('RGB', (600, 650), PAPER)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 599, 7), fill='#127461')
+    draw.text((24, 25), 'MEGALODON', font=font(18, bold=True), fill='#127461')
+    draw.text((576, 25), REVIEW, font=font(16), fill=SECONDARY, anchor='ra')
+    draw.text((24, 65), 'Cybersecurity coverage', font=font(37, bold=True), fill=INK)
+    draw.text((24, 122), f'{len(rows)} outcomes across {len(FUNCTIONS)} functions',
+              font=font(23), fill=SECONDARY)
+    columns = (216, 368, 518)
+    for x, (label, _, _, _) in zip(columns, STATUS_STYLE.values()):
+        draw.text((x, 193), label, font=font(18, bold=True), fill=INK, anchor='mm')
+    for index, name in enumerate((*FUNCTIONS, 'Total')):
+        selected = rows if name == 'Total' else [row for row in rows if row['function'] == name]
+        counts = Counter(row['status'] for row in selected)
+        y = 240 + 54 * index
+        if name == 'Total':
+            draw.line((24, y - 27, 578, y - 27), fill=INK, width=2)
+        draw.text((24, y), name, font=font(24, bold=True), fill=INK, anchor='lm')
+        for x, (status, style) in zip(columns, STATUS_STYLE.items()):
+            _, _, tint, ink = style
+            draw.rounded_rectangle((x - 61, y - 20, x + 61, y + 20), radius=5, fill=tint)
+            draw.text((x, y), str(counts[status]), font=font(25, bold=True), fill=ink, anchor='mm')
+    draw.text((24, 618), 'Each outcome counts once.', font=font(20), fill=SECONDARY)
+    return image
 
-    draw.rounded_rectangle((72, 565, 1368, 687), radius=14, fill='#E6EBF3')
-    draw.text((96, 589), 'Saved capture in Wireshark desktop', font=font(30, bold=True), fill=INK)
-    draw.text((96, 636), 'Open the capture file there for packet bytes and protocol dissection.', font=font(23), fill=SECONDARY)
-    draw.text((75, 733), 'Source-based workflow diagram. The HUD paths read saved metadata.', font=font(22), fill=SECONDARY)
+
+def panel(draw, left, top, right, bottom, title, lines, *, tint, ink):
+    draw.rounded_rectangle((left, top, right, bottom), radius=12, fill=tint)
+    draw.text((left + 23, top + 17), title, font=font(29, bold=True), fill=ink)
+    for i, line in enumerate(lines):
+        draw.text((left + 23, top + 69 + 37 * i), line, font=font(25), fill=INK)
+
+
+def flow():
+    image, draw = canvas('Follow a saved packet',
+                         'Traffic and Findings can reopen the same recorded evidence.', height=665)
+    panel(draw, 44, 210, 573, 406, 'Live network', (
+        'Choose Inspect packets.',
+        'Select a row. Read Evidence quality',
+        'and the recording’s receipt counters.',
+    ), tint='#DDEFE9', ink='#114F46')
+    panel(draw, 610, 210, 1156, 406, 'Findings', (
+        'Inspect the linked packet and',
+        'direction of the recorded exchange.',
+        'Read gaps alongside the timeline.',
+    ), tint='#E7EBF5', ink='#374979')
+    draw.text((44, 435), '→  Open exact finding', font=font(26, bold=True), fill=INK)
+    draw.text((465, 435), 'Available for a fresh, qualified match.', font=font(25), fill=SECONDARY)
+    draw.text((44, 482), '←  Return to saved packet', font=font(26, bold=True), fill=INK)
+    draw.text((465, 482), 'Rechecks the recording and row before reopening.', font=font(25), fill=SECONDARY)
+    draw.line((44, 548, 1156, 548), fill=RULE, width=2)
+    draw.text((44, 576), 'Need packet bytes?', font=font(27, bold=True), fill=INK)
+    draw.text((375, 577), 'Open the saved capture in Wireshark desktop.', font=font(26), fill=SECONDARY)
     return image
 
 
@@ -120,7 +148,7 @@ def matrix(rows):
     grouped = {function: [row for row in rows if row['function'] == function] for function in FUNCTIONS}
     for function, items in [*grouped.items(), ('All outcomes', rows)]:
         counts = Counter(row['status'] for row in items)
-        result.append(f'| {function} | ' + ' | '.join(str(counts[status]) for status in COLORS) + f' | {len(items)} |')
+        result.append(f'| {function} | ' + ' | '.join(str(counts[status]) for status in STATUS_STYLE) + f' | {len(items)} |')
 
     for function, items in grouped.items():
         result.extend(('', f'## {function}', '', '| Outcome | Status | Evidence | Scope and next evidence |',
@@ -145,13 +173,14 @@ def main():
         rows = list(csv.DictReader(stream, delimiter='\t'))
     if (not rows or len({row['id'] for row in rows}) != len(rows)
             or set(row['function'] for row in rows) != set(FUNCTIONS)
-            or any(row['status'] not in COLORS for row in rows)):
+            or any(row['status'] not in STATUS_STYLE for row in rows)):
         parser.error('The coverage ledger contains an invalid outcome.')
     before, content = DOC.read_text(encoding='utf-8').split('<!-- coverage:start -->\n')
     _, after = content.split('<!-- coverage:end -->')
     outputs = {
         DOC: (before + '<!-- coverage:start -->\n' + matrix(rows) + '\n<!-- coverage:end -->' + after).encode('utf-8'),
-        ASSETS / 'cybersecurity-coverage.png': png(pie(rows)),
+        ASSETS / 'cybersecurity-coverage.png': png(coverage(rows)),
+        ASSETS / 'cybersecurity-coverage-mobile.png': png(compact_coverage(rows)),
         ASSETS / 'packet-review-workflow.png': png(flow()),
     }
     for path, data in outputs.items():
