@@ -156,9 +156,11 @@ simulation fails or its output is too large to review. After confirmation,
 the package manager may show a new plan; review it again before accepting.
 Removal uses no purge or autoremove.
 Generic removal is unavailable for private-prefix, vendor-repository,
-container, or ambiguous multi-role installations. Use
-`~/.local/bin/megalodon-manage uninstall` for the user-installed core; its
-data and settings are preserved. A stopped service or removed executable does
+container, or ambiguous multi-role installations. For the user-installed core,
+prefer `~/.local/bin/megalodon-manage maintenance uninstall` after reviewing
+the [desktop removal guide](../UNINSTALL.md#linux-desktop--standard-removal).
+Older managers and interrupted removal have a separate recovery path. Data
+and settings are preserved by standard desktop removal. A stopped service or removed executable does
 not prove the rest of a dependency tree was removed.
 
 ## Connection coverage and failure isolation

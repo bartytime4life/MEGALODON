@@ -32,8 +32,6 @@ Open **MEGALODON** from the application menu. To install and open in one step in
 "$HOME/.local/bin/megalodon-manage" maintenance uninstall
 ```
 
-The HUD's **Setup → Overview → Software maintenance** opens these instructions. [See how the desktop prompts work](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#linux-desktop-maintenance-at-a-glance). If an older manager lacks the actions or several copies are installed, use the [update guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) or [removal guide](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md). Windows and macOS users can start with [guided core evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md).
-
 ## Open a checkout
 
 ```bash

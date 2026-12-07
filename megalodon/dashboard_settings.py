@@ -40,12 +40,14 @@ def update_handoff(platform: str) -> str:
     base = "https://github.com/bartytime4life/MEGALODON/blob/main/"
     update_url = base + "docs/updating.md" + update_anchor
     uninstall_url = base + "UNINSTALL.md" + uninstall_anchor
+    desktop_note = (' On Linux, use the installed desktop menu or terminal prompt; the update guide covers older managers.'
+                    if platform == "linux" else "")
     return (
         '<section class="settings-update" aria-labelledby="settings-update-title">'
         '<div><h3 id="settings-update-title">Software maintenance</h3>'
         f'<p>{label} · Review the instructions for this installation. '
         'Uninstall starts with review, not deletion. '
-        'Nothing is downloaded or run by the HUD.</p></div>'
+        f'Nothing is downloaded or run by the HUD.{desktop_note}</p></div>'
         '<nav class="settings-maintenance-actions" aria-label="MEGALODON maintenance guides">'
         f'<a id="update-megalodon" class="setup-primary" href="{update_url}" '
         'target="_blank" rel="noopener noreferrer">Update MEGALODON ↗</a>'

@@ -175,6 +175,37 @@ def test_shell_entry_ignores_python_environment_overrides():
     assert 'exec "$local_python" -E -s -m megalodon.local_install "$@"' in source
 
 
+def test_checkout_wrappers_distinguish_installed_maintenance_from_source_update():
+    if not shutil.which('bash'):
+        pytest.skip('Bash required')
+    root = Path(__file__).parents[1]
+    environment = dict(os.environ, MEGALODON_PYTHON='/synthetic/not-a-python')
+    help_result = subprocess.run(['bash', str(root / 'scripts/install-local.sh'), '--help'],
+                                 env=environment, capture_output=True, text=True, timeout=5)
+    assert help_result.returncode == 0
+    assert 'installed manager' in help_result.stdout and 'does not fetch a GitHub update' in help_result.stdout
+    wrong_entry = subprocess.run(['bash', str(root / 'scripts/install-local.sh'), 'maintenance', 'update'],
+                                 env=environment, capture_output=True, text=True, timeout=5)
+    assert wrong_entry.returncode == 2 and wrong_entry.stdout == ''
+    assert 'megalodon-manage' in wrong_entry.stderr and 'docs/updating.md' in wrong_entry.stderr
+    launcher = subprocess.run(['bash', str(root / 'Start-MEGALODON.sh'), '--help'],
+                              env=environment, capture_output=True, text=True, timeout=5)
+    assert launcher.returncode == 0 and 'does not fetch GitHub' in launcher.stdout
+
+
+@pytest.mark.parametrize('override', ['/synthetic/not-a-python', 'python3'])
+@pytest.mark.parametrize('script,action', [('scripts/install-local.sh', 'status'), ('Start-MEGALODON.sh', '--check')])
+def test_checkout_wrappers_refuse_explicit_invalid_python_without_fallback(override, script, action):
+    if not shutil.which('bash') or not hasattr(os, 'geteuid') or os.geteuid() == 0:
+        pytest.skip('ordinary Linux shell required')
+    root = Path(__file__).parents[1]
+    result = subprocess.run(['bash', str(root / script), action],
+                            env=dict(os.environ, MEGALODON_PYTHON=override),
+                            capture_output=True, text=True, timeout=5)
+    assert result.returncode == 2 and result.stdout == ''
+    assert 'MEGALODON_PYTHON must be an absolute path' in result.stderr
+
+
 def test_installation_directories_reject_symlinked_ancestors_and_writable_public_leaf(tmp_path):
     target = tmp_path / "target"
     target.mkdir()
@@ -263,7 +294,7 @@ def test_subprocess_environment_blocks_destination_and_python_import_overrides()
 
 
 def test_install_repair_status_and_uninstall_preserve_data_and_settings(
-    layout, source, monkeypatch
+    layout, source, monkeypatch, capsys
 ):
     monkeypatch.setattr(
         local_install,
@@ -291,7 +322,13 @@ def test_install_repair_status_and_uninstall_preserve_data_and_settings(
     code, receipt = local_install.status(layout)
     assert code == 0
     assert receipt["status"] == "ready"
+    assert receipt["selected_release"] == manifest["active_release"]
     assert set(receipt["artifacts"].values()) == {"ready"}
+    monkeypatch.setattr(local_install, "install_paths", lambda: layout)
+    assert local_install.main(["status"]) == 0
+    assert f"Selected release: {manifest['active_release']}" in capsys.readouterr().out
+    assert local_install.main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["selected_release"] == manifest["active_release"]
 
     layout.desktop_entry.unlink()
     repaired = local_install.repair(layout)
@@ -517,6 +554,7 @@ def test_non_executable_release_interpreter_needs_reinstall(layout, source, monk
     code, receipt = local_install.status(layout)
     assert code == 2
     assert receipt["release"] == "needs_attention"
+    assert receipt["selected_release"] == manifest["active_release"]
     with pytest.raises(local_install.InstallError, match="release is incomplete"):
         local_install.repair(layout)
 
