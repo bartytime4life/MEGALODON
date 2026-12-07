@@ -124,26 +124,76 @@ RULES = {
 SHELLS = frozenset({'sh', 'bash', 'rbash', 'dash', 'zsh', 'ksh', 'mksh', 'pdksh', 'fish', 'ash', 'busybox',
                     'tcsh', 'csh', 'yash'})
 _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|nodejs|deno|bun|powershell')
-# The options that give the program as text on the command line, not a file: (name, letters of short options that
-# may be bundled, as `bash -lc` or `python3 -Ic`; whole words). Every shell takes `-c`.
-_INLINE = ((re.compile(r'python[0-9.]*'), 'c', ()), (re.compile(r'(?:perl|ruby|lua)[0-9.]*'), 'eE', ()),
-           (re.compile(r'php[0-9.]*'), 'r', ()), (re.compile(r'node|nodejs|bun'), 'ep', ('--eval', '--print')),
-           (re.compile(r'pwsh[0-9.]*|powershell'), '', ('-c', '-command', '-commandwithargs', '-encodedcommand',
-                                                       '-e', '-ec')))
+# How each interpreter reads its options, as far as is needed to find the one that gives the program as text on the
+# command line rather than in a file. Short options may be bundled (`bash -lc`, `perl -lne`, `python3 -Ic`):
+#   code: letters that give the program as text (its own, attached, or the next argument);
+#   value: letters that take a value, attached or else the next argument (`python3 -W ignore`, `ruby -E UTF-8`);
+#   attached: letters that take a value only if attached (`perl -i.bak`, `perl -Mstrict`): the rest of the argument;
+#   digits: letters followed by optional digits (`perl -l`, `perl -0777`), then more letters;
+#   stop: letters or words after which the program is a module or a file (`python3 -m`, `php -f`, `pwsh -File`);
+#   code_words, value_words: whole options, compared without case for PowerShell.
+_SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
+_INLINE = (
+    (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m')),
+    (re.compile(r'perl[0-9.]*'), dict(code='eE', value='I', attached='CdDFiMmx', digits='l0')),
+    (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW')),
+    (re.compile(r'lua[0-9.]*'), dict(code='e', value='l')),
+    (re.compile(r'php[0-9.]*'), dict(code='r', value='cdzt', stop='fF')),
+    (re.compile(r'node|nodejs|bun'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
+                                          value_words=('--require', '--import', '--loader', '--experimental-loader',
+                                                       '--conditions', '--input-type'))),
+    (re.compile(r'pwsh[0-9.]*|powershell'), dict(
+        code_words=('-c', '-command', '-commandwithargs', '-cwa', '-encodedcommand', '-e', '-ec'),
+        stop=('-file', '-f'),
+        value_words=('-executionpolicy', '-ep', '-ex', '-workingdirectory', '-wd', '-windowstyle', '-w',
+                     '-inputformat', '-inf', '-if', '-outputformat', '-of', '-o', '-configurationname', '-config',
+                     '-settingsfile', '-settings', '-version', '-v', '-custompipename'))),
+)
 
 
 def inline(path, argv):
-    """The option that gives the program as text (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`) when it comes
-    before any file is named, else None. The text after it is code, not a script's name."""
+    """The option that gives the program as text (`-c` for `python3 -c CODE`, `sh -lc CMD` or `python3 -cCODE`;
+    `-e` for `perl -lne CODE`) when it comes before any file is named, else None. The text is code, not a script's
+    name, and is never part of what is returned. Values of other options (`python3 -Wonce`, `ruby -E UTF-8`) are
+    passed over, whatever letters they hold."""
     name = (path or '').rsplit('/', 1)[-1]
-    letters, words = 'c', ()
-    if name not in SHELLS:
-        letters, words = next(((l, w) for pattern, l, w in _INLINE if pattern.fullmatch(name)), ('', ()))
-    for arg in argv[1:]:
-        if not arg.startswith('-') or arg == '--':
+    spec = _SHELL_OPTIONS if name in SHELLS else next((s for p, s in _INLINE if p.fullmatch(name)), None)
+    if spec is None:
+        return None
+    words = name.startswith(('pwsh', 'powershell'))
+    stop = spec.get('stop', '')
+    args = iter(argv[1:])
+    for arg in args:
+        signed = arg.startswith('+') and len(arg) > 1 and name in SHELLS     # bash +O extglob
+        if not (arg.startswith('-') or signed) or arg == '--':
             return None
-        if arg.lower() in words or (not arg.startswith('--') and any(c in letters for c in arg[1:])):
-            return arg
+        word = arg.lower() if words else arg
+        if word in spec.get('code_words', ()):
+            return word
+        if words and word in stop:
+            return None
+        if word in spec.get('value_words', ()):
+            next(args, None)
+            continue
+        if words or arg.startswith('--'):
+            continue                        # a long option, its value after `=` if any
+        index = 1
+        while index < len(arg):
+            letter = arg[index]
+            if letter in spec.get('code', '') and not signed:
+                return '-' + letter
+            if letter in stop:
+                return None
+            if letter in spec.get('value', ''):
+                if index + 1 == len(arg):
+                    next(args, None)
+                break
+            if letter in spec.get('attached', ''):
+                break
+            index += 1
+            if letter in spec.get('digits', ''):
+                while index < len(arg) and arg[index].isdigit():
+                    index += 1
     return None
 
 
