@@ -596,7 +596,7 @@ def test_a_decision_cut_short_by_a_full_disk_never_hides_the_next_from_enforceme
     re_._append_ledger(ledger, [dict(id="d1")])
     room = ledger_disk_with_room(monkeypatch, ledger, 40)
     with pytest.raises(OSError):
-        # The disk fills part way through d2: the pass fails, before its state is saved, and decides again.
+        # The disk fills part way through d2: the pass fails, and the next one writes d2 whole.
         re_._append_ledger(ledger, [dict(id="d2", note="x" * 100)])
     assert ledger.read_bytes().endswith(b"\n"), "what was written of d2 is taken back"
     room[0] = None
@@ -612,3 +612,69 @@ def test_a_decision_after_a_line_torn_by_a_crash_is_still_read(tmp_path):
         stream.write(b'{"id":"d2","no')                      # the machine lost power mid-line
     re_._append_ledger(ledger, [dict(id="d3")])
     assert [d["id"] for d in enforcement._decisions(ledger, {})] == ["d1", "d3"]
+
+
+def full_disk_at(monkeypatch, paths, fails, meanwhile):
+    """Fail the pass's first state save ("record"), its observation lines, its decisions, or its last state save,
+    calling `meanwhile` first, as another program can run at that moment."""
+    import errno
+    real_write, real_replace = os.write, os.replace
+    files = dict(observations=str(re_.observations_path(paths["ledger"])), decisions=str(paths["ledger"]))
+    saves = []
+
+    def write(fd, data):
+        if os.readlink(f"/proc/self/fd/{fd}") == files.get(fails):
+            meanwhile()
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_write(fd, data)
+
+    def replace(source, target):
+        if str(target) == str(paths["state_path"]):
+            saves.append(target)
+            if (fails, len(saves)) in (("record", 1), ("state", 2)):
+                meanwhile()
+                raise OSError(errno.ENOSPC, "No space left on device")
+        return real_replace(source, target)
+    monkeypatch.setattr(os, "write", write)
+    monkeypatch.setattr(os, "replace", replace)
+    return lambda: (monkeypatch.setattr(os, "write", real_write), monkeypatch.setattr(os, "replace", real_replace))
+
+
+@pytest.mark.parametrize("fails", ["record", "observations", "decisions", "state"])
+def test_a_pass_a_full_disk_stops_part_way_is_finished_once_and_never_taken_back(paths, monkeypatch, fails):
+    from megalodon import enforcement
+    observations = re_.observations_path(paths["ledger"])
+    following, read = {}, []
+    # Enforcement reads the ledger as the pass stops; what it read is never taken back from under it.
+    restore = full_disk_at(monkeypatch, paths, fails, lambda: read.extend(enforcement._decisions(paths["ledger"],
+                                                                                                 following)))
+    with pytest.raises(OSError, match="No space"):
+        re_.run(signals=process_signal(), now=NOW, **paths)
+    restore()
+    re_.run(signals=process_signal(), now=NOW + timedelta(minutes=1), **paths)
+    read += enforcement._decisions(paths["ledger"], following)
+    assert len(ledger(paths)) == 1, "the finding is decided once, and enforcement has one decision to carry out"
+    assert [d["decided_at"] for d in read] == [d["decided_at"] for d in ledger(paths)]
+    assert len([line for line in observations.read_text().splitlines() if '"finding"' in line]) == 1
+    assert "unwritten" not in json.loads(Path(paths["state_path"]).read_text())
+
+
+def test_decisions_a_full_disk_cuts_short_are_finished_without_hiding_any_from_enforcement(paths, monkeypatch):
+    from megalodon import enforcement
+    signals = process_signal(exe="/tmp/.cache/one") + process_signal(exe="/tmp/.cache/two")
+    probe = dict(paths, ledger=Path(paths["ledger"]).with_name("probe.jsonl"),
+                 state_path=Path(paths["state_path"]).with_name("probe.json"))
+    re_.run(signals=signals, now=NOW, **probe)
+    first = len(Path(probe["ledger"]).read_bytes().splitlines(keepends=True)[0])
+    assert len(ledger(probe)) == 2
+    room = ledger_disk_with_room(monkeypatch, paths["ledger"], first + 20)
+    with pytest.raises(OSError, match="No space"):
+        re_.run(signals=signals, now=NOW, **paths)
+    following = {}
+    read = enforcement._decisions(paths["ledger"], following)
+    assert len(read) == 1, "the whole decision the disk took stays where enforcement read it"
+    room[0] = None
+    re_.run(signals=signals, now=NOW + timedelta(minutes=1), **paths)
+    read += enforcement._decisions(paths["ledger"], following)
+    assert ledger(paths) == ledger(probe), "the next pass writes the decision cut short and decides nothing again"
+    assert read == ledger(probe)
