@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+import errno
 import hashlib
 import ipaddress
 import json
@@ -2000,14 +2001,30 @@ def _append_ledger(path, decisions):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size > MAX_LEDGER_BYTES:
         os.replace(path, path.with_name(path.name + '.1'))
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
         info = os.fstat(fd)
         if info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise ResponseError(f'response ledger {path} must be a mode-600 file owned by you')
-        for decision in decisions:
-            os.write(fd, (json.dumps(decision, sort_keys=True, separators=(',', ':')) + '\n').encode())
-        os.fsync(fd)
+        data = b''.join(json.dumps(d, sort_keys=True, separators=(',', ':')).encode() + b'\n' for d in decisions)
+        if not data:
+            return
+        if info.st_size and os.pread(fd, 1, info.st_size - 1) != b'\n':
+            # A line torn by a crash stays a line of its own: a decision written onto it would never be read.
+            data = b'\n' + data
+        try:
+            done = 0
+            while done < len(data):
+                written = os.write(fd, data[done:])
+                if written <= 0:
+                    raise OSError(errno.EIO, 'a write to the response ledger made no progress')
+                done += written
+            os.fsync(fd)
+        except OSError:
+            # A disk that fills part way writes what fits and raises nothing; only the next write fails. What was
+            # written is taken back: the pass fails before its state is saved, and the next pass decides again.
+            os.ftruncate(fd, info.st_size)
+            raise
     finally:
         os.close(fd)
 

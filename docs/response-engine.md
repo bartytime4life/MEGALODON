@@ -227,7 +227,10 @@ its findings were read from the segment it was made from.
    [target-specific support](#fresh-target-specific-support) described below.
 5. **Record.** Each decision is one ledger line with the finding, the
    incident, the playbook, each planned action and the policy's SHA-256.
-   `carried_out` is always `false`.
+   `carried_out` is always `false`. A pass whose lines a full disk cannot
+   take whole writes none of them and fails before saving its state, so the
+   next pass decides again. A decision written after a line torn by a crash
+   starts on a line of its own, so enforcement still reads it.
 
 The same finding is decided at most once a day.
 
