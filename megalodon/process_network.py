@@ -124,6 +124,27 @@ RULES = {
 SHELLS = frozenset({'sh', 'bash', 'rbash', 'dash', 'zsh', 'ksh', 'mksh', 'pdksh', 'fish', 'ash', 'busybox',
                     'tcsh', 'csh', 'yash'})
 _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|nodejs|deno|bun|powershell')
+# The options that give the program as text on the command line, not a file: (name, letters of short options that
+# may be bundled, as `bash -lc` or `python3 -Ic`; whole words). Every shell takes `-c`.
+_INLINE = ((re.compile(r'python[0-9.]*'), 'c', ()), (re.compile(r'(?:perl|ruby|lua)[0-9.]*'), 'eE', ()),
+           (re.compile(r'php[0-9.]*'), 'r', ()), (re.compile(r'node|nodejs|bun'), 'ep', ('--eval', '--print')),
+           (re.compile(r'pwsh[0-9.]*|powershell'), '', ('-c', '-command', '-commandwithargs', '-encodedcommand',
+                                                       '-e', '-ec')))
+
+
+def inline(path, argv):
+    """The option that gives the program as text (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`) when it comes
+    before any file is named, else None. The text after it is code, not a script's name."""
+    name = (path or '').rsplit('/', 1)[-1]
+    letters, words = 'c', ()
+    if name not in SHELLS:
+        letters, words = next(((l, w) for pattern, l, w in _INLINE if pattern.fullmatch(name)), ('', ()))
+    for arg in argv[1:]:
+        if not arg.startswith('-') or arg == '--':
+            return None
+        if arg.lower() in words or (not arg.startswith('--') and any(c in letters for c in arg[1:])):
+            return arg
+    return None
 
 
 def _program_kind(path, comm):
