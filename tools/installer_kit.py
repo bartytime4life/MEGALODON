@@ -47,8 +47,9 @@ def _instructions(name: str) -> bytes:
     return f"""MEGALODON CORE EVALUATION KIT — UNSIGNED / NOT A RELEASE
 
 This kit contains only a Python core wheel and its source/byte receipt.
-Windows Setup copies these files only; a macOS disk image or Linux archive
-contains the same files. Python is not bundled. Nothing is started or installed
+Windows Setup copies these files only; the macOS setup assistant encloses
+the same kit, and the Linux archive contains the same files. Python is not bundled.
+The Mac assistant displays instructions only. Nothing is started or installed
 into a Python environment automatically. Do not bypass OS publisher warnings.
 No native HUD, capture, firewall, service or companion support is established.
 

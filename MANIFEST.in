@@ -44,3 +44,4 @@ include scripts/configure-suricata-offline.py
 include scripts/defense.sh
 
 recursive-include packaging *.iss
+recursive-include packaging/macos *.swift *.plist *.sh *.png
