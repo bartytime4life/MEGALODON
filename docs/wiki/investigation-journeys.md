@@ -4,7 +4,7 @@ For a saved packet, open **Live network → Inspect packets** or start from a
 qualified **Findings → Inspect linked packet** record. Read the [current
 workflow and evidence limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
-> [Current source and evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-4-status-and-evidence) · [Coverage chart and ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md). December 4, 2026. Pinned examples below retain their original dates.
+> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 4 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 Start with a question, then follow the recorded evidence. These journeys use
 implemented interfaces, with navigation reviewed at [source `418fa54`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b),
@@ -19,6 +19,8 @@ select an observation. The search applies to the returned page; **Previous**
 and **Next** reach additional pages. Read coverage before interpreting an
 empty result. The activity ribbon describes the returned observations, not
 every event on the network.
+
+From **Live network → Inspect packets**, select a saved row. Its **Evidence quality** explains reported gaps, skipped metadata or unknown coverage. Use **Open exact finding** when a qualified match is available. **Return to saved packet** restores the selection only while the recording and row still match. [Packet inspector and glossary](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md).
 
 | Read | Ask | Keep the limit visible |
 | --- | --- | --- |

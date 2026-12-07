@@ -1,13 +1,17 @@
 # Complete documentation catalog
 
-**246 Markdown documents accounted for.** Inventory basis
-[`main@23157a2e`](https://github.com/bartytime4life/MEGALODON/commit/23157a2e205c5bdc8bf8b7bf7e2c779242a93760),
-which tracks 244, plus this refresh's coverage guide and December 4 report.
-Each tracked Markdown path appears once in the tables, including maintained
-guides, Wiki sources, versioned contracts, proposals, templates and dated
-records. JSON receipts and benchmarks sit alongside the owning guides.
-The [December 4 status](current-state.md#december-4-status-and-evidence) records the source and
-validation scope. Historical counts below keep their dates.
+**252 Markdown documents accounted for.** The [December 6 source cutoff](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af) contains 251 tracked Markdown files. The new change log brings this catalog to 252. Each path appears once, including Wiki sources, guides, contracts, templates and historical records.
+
+## Install, maintain and evaluate
+
+| Document | Repository path |
+| --- | --- |
+| [Install MEGALODON](../INSTALL.md) | `INSTALL.md` |
+| [Update the intended copy](updating.md) | `docs/updating.md` |
+| [Uninstall and retain saved evidence](../UNINSTALL.md) | `UNINSTALL.md` |
+| [Guided Windows and macOS core evaluation](source-evaluation-setup.md) | `docs/source-evaluation-setup.md` |
+| [Unsigned native-format evaluation kits](native-installer-kits.md) | `docs/native-installer-kits.md` |
+| [December 6 change log and verification](documentation-refresh-2026-12-06.md) | `docs/documentation-refresh-2026-12-06.md` |
 
 ## Current additions
 
@@ -205,7 +209,7 @@ or source basis.
 | [Hardening drift: weaker protections and quiet ways to root](hardening-drift.md) | `docs/hardening-drift.md` |
 | [Package sources and signing keys: who may sign what gets installed](package-sources.md) | `docs/package-sources.md` |
 | [Exposed secrets: keys, tokens and passwords others can read](exposed-secrets.md) | `docs/exposed-secrets.md` |
-| [Security report: the whole machine, in plain language](security-report.md) | `docs/security-report.md` |
+| [Security report and account coverage](security-report.md) | `docs/security-report.md` |
 | [Incident timeline: each incident's findings, decisions and actions in order](incident-timeline.md) | `docs/incident-timeline.md` |
 | [Command log: every started program, in a log that cannot be quietly rewritten](command-log.md) | `docs/command-log.md` |
 | [Evidence off the machine: the command log and evidence bundles copied to the fleet collector](evidence-shipping.md) | `docs/evidence-shipping.md` |

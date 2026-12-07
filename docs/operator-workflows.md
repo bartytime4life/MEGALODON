@@ -11,7 +11,7 @@ limits and current acceptance state of each workflow.
 [visual HUD and companion setup](hud-workflow.md), and
 [dashboard operations](dashboard-operations.md).
 
-The documented user install starts with `./scripts/install-local.sh`; a
+Start with the [Linux installation guide](../INSTALL.md#linux-reference-desktop). The installed application menu starts a confirmed [update](updating.md#linux-application-only) or [uninstall](../UNINSTALL.md#linux-desktop--standard-removal). A
 temporary reviewed-checkout launch uses `./scripts/start-local.sh`. The local
 loopback HUD can open before evidence exists and reads configured stores through
 bounded, read-only projections.

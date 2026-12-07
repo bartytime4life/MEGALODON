@@ -219,6 +219,8 @@ in a temporary folder no longer see one, and Ubuntu's AppArmor profile stops
 real TShark reading captures outside temporary folders. The
 [run record](docs/current-state.md#local-suite-on-the-owners-pc) has the counts.
 
+If a restricted runner reports `installation directory ancestry has an untrusted owner: /tmp`, the [installer test guide](docs/installer-lifecycle-evidence.md#synthetic-installer-tests-on-restricted-test-hosts) shows the explicitly synthetic run and its limits. Keep the default real-ownership run for native qualification.
+
 The regression probes use real pytest with inert, temporary entry-point metadata.
 They show that an autoload tripwire executes without the policy, is not imported
 with it, and cannot return through inherited plugin/argument variables. They also

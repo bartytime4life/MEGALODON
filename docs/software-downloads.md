@@ -1,7 +1,7 @@
 # Software downloads
 
 Start with Python and a reviewed MEGALODON checkout. Install the local desktop
-application with `./scripts/install-local.sh`. Add other software only when your
+application with `./scripts/install-local.sh install` from that checkout. [Install](../INSTALL.md) · [Update](updating.md) · [Uninstall](../UNINSTALL.md). Add other software only when your
 chosen workflow needs it. The local HUD offers these publisher links as buttons
 under **Setup → Apps → Installed apps**. The separate publisher directory is
 under **Setup → Advanced → Software reference and publisher guides**; search or
@@ -20,7 +20,7 @@ the corresponding MEGALODON adapter supports it. Use the
 | Software | Why you need it | Official source |
 | --- | --- | --- |
 | Python 3.11+ | Runs the core and local HUD; use an existing compatible environment if available | [Download Python](https://www.python.org/downloads/) |
-| Git | Optional once you have a checkout; obtains and maintains the source | [Download Git](https://git-scm.com/downloads/) |
+| Git | Obtains the source. The guided desktop update uses `/usr/bin/git` | [Download Git](https://git-scm.com/downloads/) |
 | MEGALODON | Install the reviewed checkout for the current Linux user; the repository remains the source authority | [Project source](https://github.com/bartytime4life/MEGALODON) and [local install guide](local-pc-setup.md#recommended-install-for-this-user) |
 | SQLite | Included in standard Python builds; the running HUD reports its version | [Python SQLite documentation](https://docs.python.org/3/library/sqlite3.html); no separate pip package |
 

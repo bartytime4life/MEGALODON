@@ -1,16 +1,15 @@
 # Updating MEGALODON: which copy you have
 
-A PC can run MEGALODON from more than one place, and each is updated on its own. Updating the wrong one, or one of
-them only, leaves the others on old code: the desktop app on one version and the scheduled checks on another.
+The app you open, a checkout you develop in, and a scheduled job can each run a different revision. Identify the copy you intend to change first.
 
 ## Choose the installation you are updating
 
-The HUD's **Setup → Overview → Update MEGALODON** opens only the relevant
-instructions for the OS running the HUD. It does not contact an update service,
-download a package, execute a command, or determine whether an update exists.
-No public native installer is accepted; use a separately reviewed newer source
-commit. An update is not authorization to start other tools or change host
-protection.
+| What you use | Where to start |
+| --- | --- |
+| Linux desktop application | [Identify the installed copy](#first-identify-your-linux-installation-no-changes), then [update the desktop](#linux-application-only) |
+| Windows or macOS core evaluation | Prepare a fresh checkout and environment using the [Windows](#windows-core-evaluation) or [macOS](#macos-core-evaluation) instructions |
+| Browser HUD | **Setup → Overview → Software maintenance → Update MEGALODON** opens the guide for the OS running the HUD |
+| Multiple working copies or scheduled jobs | Check the source and interpreter for each one before using the broader updater described below |
 
 ### First identify your Linux installation (no changes)
 
@@ -28,7 +27,7 @@ find "$HOME" -maxdepth 5 -type f -path '*/bin/megalodon' 2>/dev/null
 if [ -x "$HOME/.local/bin/megalodon-manage" ]; then
    "$HOME/.local/bin/megalodon-manage" status
 fi
- if command -v pipx >/dev/null 2>&1; then
+if command -v pipx >/dev/null 2>&1; then
    pipx list
 fi
 ```
@@ -52,31 +51,27 @@ Do not remove existing copies, settings, evidence or models to resolve uncertain
 
 ### Linux application only
 
-For the installed Linux desktop app, first obtain a newer reviewed checkout in
-a private user-owned directory. Review its commit and tree and close active
-work. From its root, run as the ordinary user:
+**Start from the application menu.** Close active work. Right-click **MEGALODON → Update**, or open the same prompt from a terminal as the user who installed the app.
 
 ```bash
-./scripts/install-local.sh status
+"$HOME/.local/bin/megalodon-manage" maintenance update
+```
+
+Enter the full 40-character lowercase SHA of an independently reviewed newer GitHub commit. Review the selected installation, then type `UPDATE MEGALODON` when prompted. Pressing Enter at either prompt cancels. The manager stages that exact revision in a temporary private directory and checks it before activation. The build may download dependencies and restart a running managed HUD. Settings, saved evidence and your development checkouts are retained. [Desktop maintenance details](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
+
+**Older manager without `maintenance`?** Use a newer, independently reviewed checkout in a private local directory. Verify its commit and tree, close active work, then run this from the checkout root as your ordinary user.
+
+```bash
 ./scripts/install-local.sh install
 ```
 
-The private release manager retains the previous selected release if its
-upgrade checks fail, and preserves settings and evidence. Open the existing
-application-menu entry afterward. This does not fetch the checkout or update
-separately configured schedules. If you run from source instead, prepare a
-fresh environment in the new checkout; retain the previous environment until
-its replacement is qualified. The separate multi-copy updater below has a
-broader scope and may need OS authorization; it is **not** invoked by the HUD.
+**Check the result** from any directory, then reopen the existing application-menu entry.
 
-For installed revisions with native maintenance actions, right-click the
-MEGALODON application icon and choose **Update**. The
-[local maintenance workflow](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation)
-starts the private manager in a terminal, requests an independently reviewed
-full GitHub commit SHA and confirmation, and stages the exact source without
-touching existing checkouts. The equivalent terminal command is
-`"$HOME/.local/bin/megalodon-manage" maintenance update`. An older release
-must first be upgraded using the reviewed-source installer above.
+```bash
+"$HOME/.local/bin/megalodon-manage" status
+```
+
+The managed installer retains the previous selection if its upgrade checks fail. If you run from source, prepare a fresh environment in the newer checkout and retain the old one until the replacement is qualified. Scheduled jobs have a separate update path below.
 
 ### Windows core evaluation
 
@@ -147,11 +142,13 @@ folder after `PYTHONPATH=` is the copy it runs.
 
 ## Update them all at once
 
-From your checkout, as yourself:
+Use this broader workflow only if you intend to update eligible checkouts and separately scheduled jobs as well. Its preview queries GitHub. Run it from the intended checkout as your ordinary user.
 
 ```bash
 ./scripts/update-megalodon.sh --check
 ```
+
+Read the preview and the scope below. To proceed with the eligible copies it identifies, run this separately.
 
 ```bash
 ./scripts/update-megalodon.sh

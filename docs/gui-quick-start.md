@@ -1,11 +1,10 @@
 # Start with the visual workspace
 
-On source revisions that include the December 4 packet review changes, choose
-**Live network → Inspect packets** to search saved metadata. [HUD workflow](hud-workflow.md)
-and [installed evidence status](current-state.md#december-4-status-and-evidence).
+**New to MEGALODON?** [Install the Linux desktop app](../INSTALL.md#linux-reference-desktop), then open **MEGALODON** from the application menu. To try the core on Windows or macOS, use [guided source evaluation](source-evaluation-setup.md).
 
-Open MEGALODON, check what is available, then choose the task you need. You can
-read saved data and make reports without installing every companion tool.
+**Already installed?** Right-click the Linux application icon for **Update** or **Uninstall**. In the HUD, **Setup → Overview → Software maintenance** opens the platform instructions. [Check your installation](updating.md#first-identify-your-linux-installation-no-changes).
+
+**Have a recording?** Choose **Live network → Inspect packets**, select a row, and read **Evidence quality** alongside the recording counters. With a qualified match, open the exact finding and use **Return to saved packet** to come back. [HUD workflow](hud-workflow.md) · [Source and test evidence](current-state.md#december-6-status-and-evidence).
 
 ## Start at Defense overview
 

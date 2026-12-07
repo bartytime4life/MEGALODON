@@ -45,13 +45,17 @@ To inspect the result without opening the workspace:
 ./scripts/install-local.sh status
 ```
 
+A ready status identifies this user's managed desktop app even if typing `megalodon` in a shell returns “not found”. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
+
 See [local PC setup](docs/local-pc-setup.md) for prerequisites, diagnostics and
 explicit optional integrations, and [installer lifecycle evidence](docs/installer-lifecycle-evidence.md)
 for the tested scope and exclusions.
 
 ## Windows core evaluation
 
-Use the [Windows baseline and ACL checks](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
+For guided setup, double-click `Start-MEGALODON-Evaluation.cmd` in your reviewed checkout after completing the Windows prerequisites. It asks before creating a new private environment. [Guided setup and prerequisite check](docs/source-evaluation-setup.md).
+
+For the manual route, use the [Windows baseline and ACL checks](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
 first. In PowerShell, from the reviewed checkout, use a new `.venv` only:
 
 ```powershell
@@ -74,7 +78,9 @@ translation is included.
 
 ## macOS core evaluation
 
-On an ordinary account in a private local checkout, after reading the
+For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.12, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).
+
+For the manual route, use an ordinary account in a private local checkout after reading the
 [macOS acceptance contract](docs/macos-core-acceptance.md):
 
 ```bash

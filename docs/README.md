@@ -10,7 +10,10 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
-| See what works and what evidence is still needed | [December 4 status](current-state.md#december-4-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
+| See what works and what evidence is still needed | [December 6 status](current-state.md#december-6-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
+| Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
+| Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
+| Read everything since the previous log | [December 6 source changes and test evidence](documentation-refresh-2026-12-06.md) | [December 4 baseline](documentation-refresh-2026-12-04.md) |
 | Choose the next evidence task | [Defense overview and guided HUD](hud-workflow.md) | [Findings](findings-review.md), connection context or [Reports](efficient-recording-reports.md) |
 | Manage background startup | [Installed service and login startup](local-pc-setup.md#optional-start-the-installed-hud-at-login) | [Collector scope and saved preferences](background-tools.md) |
 | Open MEGALODON on Linux | [Visual quick start](gui-quick-start.md) | [Install, update, troubleshoot](local-pc-setup.md) |
@@ -28,7 +31,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Audit configuration or file changes | [Host security](host-security.md) | [Background tools](background-tools.md) |
 | Understand local AI | [Integrations and local AI](wiki/integrations-and-qwen.md) | [Model selection](local-model-selection.md) |
 | Prepare Local AI acceptance evidence offline | [Acceptance workbench](local-model-acceptance-workbench.md) | [UNBOUND release fence](qwen-runtime-unbound.md), [evidence consistency](local-model-readiness.md) |
-| Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-4-status-and-evidence) |
+| Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-6-status-and-evidence) |
 | Read the host security report and review a finding | [Host report and guided review](security-report.md) | [Watches and collection gaps](scheduling.md) |
 | Read telemetry history or recover a database | [Recording and reports](efficient-recording-reports.md) | [SQLite recovery contract](sqlite-recovery-contract.md) |
 | Evaluate the engineering | [Case studies](wiki/engineering-case-studies.md) | [Evidence index](wiki/evidence-index.md) |
@@ -66,7 +69,7 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#december-4-status-and-evidence)
+[Current state and acceptance](current-state.md#december-6-status-and-evidence)
 records what changed, what works and what does not, and maps each subsystem to
 its implementation, hosted checks and missing operational evidence. The
 [completeness estimate](completeness-vision.md) is a judgment built on it. [The documentation catalog](documentation-map.md) indexes every
