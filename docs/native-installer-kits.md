@@ -14,6 +14,8 @@ candidate manifest and closed file set, then build:
 | Windows Server 2025 x64 | Per-user Inno Setup EXE, uninstaller in Installed Apps |
 | macOS 15 Apple Silicon | Read-only DMG with branded native setup assistant and enclosed core wheel |
 | macOS 15 Intel | Separate read-only DMG with Intel setup assistant and enclosed core wheel |
+| macOS 26 Apple Silicon | Separate read-only DMG built and verified on macOS 26 |
+| macOS 26 Intel | Separate read-only DMG built and verified on macOS 26 Intel |
 
 The setup program installs only the kit's three files and an instruction
 shortcut. It never executes a wheel, launches Python, installs drivers, creates

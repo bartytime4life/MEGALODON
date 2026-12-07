@@ -109,8 +109,8 @@ on every pass.
 | Rule | Severity | When |
 | --- | --- | --- |
 | `FILE_CAPABILITY_BACKDOOR` | CRITICAL | A shell, script interpreter, or program in a temporary or home folder holds a capability that leads to root: `cap_setuid`, `cap_setgid`, `cap_dac_override`, `cap_dac_read_search`, `cap_chown`, `cap_fowner`, `cap_sys_admin`, `cap_sys_ptrace`, `cap_sys_module`, `cap_sys_rawio`, `cap_setfcap` or `cap_bpf`. Reported at baseline time too. |
-| `PATH_FOLDER_WRITABLE` | CRITICAL when everyone can write, HIGH otherwise | A folder on root's search path, or one above it, became writable by another account |
-| `PROGRAM_WRITABLE` | CRITICAL when everyone can write, HIGH otherwise | A program on root's search path became changeable by another account |
+| `PATH_FOLDER_WRITABLE` | CRITICAL when everyone can write, HIGH otherwise | A folder on root's search path, or one above it, became writable by another account, or by more of them: by everyone, or by an account other than the one that could before |
+| `PROGRAM_WRITABLE` | CRITICAL when everyone can write, HIGH otherwise | A program on root's search path became changeable by another account, or by more of them, as for folders |
 | `PATH_HAS_RELATIVE_ENTRY` | HIGH | Root's search path gained an empty or relative entry |
 | `FILE_CAPABILITY_ADDED` | HIGH | Another program gained a capability that leads to root |
 | `HARDENING_WEAKENED` | HIGH for kernel and SSH protections, MEDIUM for updates and network settings | A hardening review check got worse |

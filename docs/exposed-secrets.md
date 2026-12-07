@@ -106,8 +106,9 @@ not stored in the baseline either.
   - tokens or private keys in any file that is not a server-side script.
 * **Command lines.** Every process's command line is checked. It flags options
   such as `--password` and `--token`, `mysql -p...`, `sshpass -p`,
-  `curl -u user:pass`, and any token shape. When `/proc` is mounted with
-  `hidepid`, other users cannot see command lines, and none are reported.
+  `curl -u user:pass` or `-uuser:pass`, and any token shape. When `/proc`
+  is mounted with `hidepid`, other users cannot see command lines, and none
+  are reported.
 
 ## What is reported
 

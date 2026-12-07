@@ -8,41 +8,92 @@ permissions:
 
 jobs:
   macos-m1-sample:
-    # Apple Silicon and Intel are separate M1 rows; one never stands in for the other.
+    # macOS 15 and 26, Apple Silicon and Intel, and each Python minor are separate M1
+    # rows; one never stands in for another.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
-            architecture: arm64
-            python: '3.12'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.12'
-          - runner: macos-latest
-            architecture: arm64
-            python: '3.14'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.14'
-          - runner: macos-latest
-            architecture: arm64
-            python: '3.13'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.13'
-          - runner: macos-latest
-            architecture: arm64
-            python: '3.15'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.15'
-          - runner: macos-latest
+          - runner: macos-15
+            macos: '15'
             architecture: arm64
             python: '3.11'
           - runner: macos-15-intel
+            macos: '15'
             architecture: x86_64
             python: '3.11'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.12'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.12'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.13'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.13'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.14'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.14'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.15'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.15'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.11'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.11'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.12'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.12'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.13'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.13'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.14'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.14'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.15'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.15'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -58,6 +109,7 @@ jobs:
       - name: Inventory exact candidate and excluded M1 gates
         env:
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_MACOS: ${{ matrix.macos }}
           EXPECTED_ARCH: ${{ matrix.architecture }}
           EXPECTED_PYTHON: ${{ matrix.python }}
         run: |
@@ -66,6 +118,8 @@ jobs:
           observed_tree="$(git rev-parse --verify 'HEAD^{tree}')"
           test "$(uname -s)" = Darwin
           test "$(uname -m)" = "$EXPECTED_ARCH"
+          # Each qualified macOS major version is its own row; a mutable runner label must match it.
+          test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MACOS"
           python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and ".".join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
           # A translated process is not evidence for either architecture row.
           test "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 0
@@ -713,6 +767,7 @@ jobs:
           PY
       - name: Run the owned-Mac receipt tool on this runner's Python
         env:
+          EXPECTED_MACOS: ${{ matrix.macos }}
           EXPECTED_ARCH: ${{ matrix.architecture }}
           EXPECTED_PYTHON: ${{ matrix.python }}
         run: |
@@ -728,13 +783,15 @@ jobs:
           cases = [result["case"] for result in row["results"]]
           if (receipt["schema"] != "megalodon.macos-owned-m1-receipt/v1"
                   or receipt["hardware"]["architecture"] != os.environ["EXPECTED_ARCH"]
+                  or receipt["macos"]["version"].split(".")[0] != os.environ["EXPECTED_MACOS"]
                   or row["minor"] != os.environ["EXPECTED_PYTHON"] or row["status"] != "passed"
                   or row["translated"] is not False
                   or cases != ["create-environment", "install-core", "dependency-check", "sample-13",
                                "demo-threat-149", "jsonl-replay-3", "dashboard-store-read"]):
               raise SystemExit("MACOS_OWNED_RECEIPT_TOOL:UNEXPECTED")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("Owned-Mac receipt tool: passed natively for Python " + row["python"]
+              summary.write("Owned-Mac receipt tool: passed natively on macOS " + receipt["macos"]["version"]
+                            + " for Python " + row["python"]
                             + "; this hosted run is not an owned-Mac receipt.\n")
           PY
       - name: Report actual sample-command outcome
