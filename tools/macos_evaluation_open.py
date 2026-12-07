@@ -23,6 +23,8 @@ def commands(interpreter: str) -> tuple[list[str], list[str]]:
 
 
 def _require_environment(source: Path) -> None:
+    from megalodon.execution_boundary import require_effects_allowed
+    require_effects_allowed()
     if (sys.platform != "darwin" or os.getuid() == 0 or os.geteuid() == 0
             or sys.version_info[:2] != (3, 12) or platform.machine() not in {"arm64", "x86_64"}):
         raise ValueError("Mac core evaluation requires an ordinary native Python 3.12 session")
@@ -87,7 +89,7 @@ def main() -> int:
     except KeyboardInterrupt:
         print("Evaluation stopped.")
         return 130
-    except (OSError, ValueError, subprocess.SubprocessError, EOFError) as exc:
+    except (OSError, ValueError, ImportError, subprocess.SubprocessError, EOFError) as exc:
         print(f"Evaluation stopped: {type(exc).__name__}. Review the Mac setup guide.", file=sys.stderr)
         return 2
 

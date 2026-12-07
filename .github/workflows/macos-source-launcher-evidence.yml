@@ -84,6 +84,23 @@ jobs:
                           chain.append(type(current).__name__)
                       current = current.__cause__
                   raise SystemExit("MACOS_READER:" + "/".join(chain))
+              # A synthetic empty database still fails schema admission. Keep
+              # its bytes unchanged; this is not a live database repair.
+              wrong = root / "data/empty.db"
+              empty = sqlite3.connect(wrong)
+              try:
+                  empty.execute("PRAGMA user_version=0")
+              finally:
+                  empty.close()
+              wrong.chmod(0o600)
+              before = wrong.read_bytes()
+              try:
+                  TrafficDashboardStore(wrong)
+              except StorageSchemaError:
+                  pass
+              else:
+                  raise SystemExit("MACOS_READER:INCOMPATIBLE_ACCEPTED")
+              assert wrong.read_bytes() == before
           print("MACOS_READER:PRIVATE_SYNTHETIC_SUMMARY_PASSED")
           PYMACREADER
       - name: Exercise confirmed native launcher and read-only local dashboard
