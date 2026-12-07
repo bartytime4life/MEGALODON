@@ -422,6 +422,15 @@ def _skipped(path, root_list):
     return len(parts) > MAX_DEPTH or any(part in SKIP_FOLDERS for part in parts)
 
 
+def _empty(path):
+    """Whether `path` is a regular file with nothing in it yet."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size == 0
+
+
 def _arrived(path):
     """Whether a file whose creation is the only event it will send is there: a symbolic link, or a hard link
     (`ln`) to a file written elsewhere. A file created to be written is empty when it is made, and its writer's
@@ -550,11 +559,14 @@ class Watcher:
         return out
 
     def _look_created(self):
-        """Look at the files that appeared and were not written and closed within one more batch of events."""
+        """Look at the files that appeared and were not written and closed within one more batch of events. One its
+        writer has written nothing to yet waits, for its first contents or its close."""
         out, batch = [], self.batches
         self.batches += 1
         for path, seen in list(self.created.items()):
             if seen < batch or len(self.created) > MAX_REMEMBERED:
+                if len(self.created) <= MAX_REMEMBERED and _empty(path):
+                    continue
                 del self.created[path]
                 out += self.look(path)
         return out
@@ -614,6 +626,7 @@ class Watcher:
                     self.appeared[path] = self.appeared.pop(old)
                     self.reported.pop(old, None)
                 out += self.look(path)
+            elif mask & IN_CLOSE_WRITE or (mask & IN_CREATE and (folder, name) not in closed and _arrived(path)):
                 out += self.look(path)
             elif mask & IN_CREATE:
                 # A hard link brings a whole file in with no write, so no IN_CLOSE_WRITE ever follows it: one is
