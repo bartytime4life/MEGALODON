@@ -32,7 +32,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
-from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded
+from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded, inline
 
 SCHEMA = 'megalodon-egress-v1'
 REPORT_SCHEMA = 'megalodon-egress-report-v1'
@@ -177,9 +177,13 @@ def _proc_info(proc):
 
 
 def script(info):
-    """The script an interpreter or shell runs: an absolute path, `-m module`, or None."""
+    """The script an interpreter or shell runs: an absolute path, `-m module`, the option that gives the program as
+    text (`-c`), or None."""
     if _program_kind(info['path'], '') not in ('interpreter', 'shell'):
         return None
+    given = inline(info['path'], info['argv'])
+    if given:
+        return given        # `python3 -c CODE`: the code is not a file, here or in the working folder
     argv = info['argv'][1:]
     if '-m' in argv and argv.index('-m') + 1 < len(argv):
         return f"-m {argv[argv.index('-m') + 1]}"

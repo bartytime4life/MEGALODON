@@ -77,7 +77,11 @@ A program is its executable. For a script interpreter or shell, it is the
 executable and the script it runs, so `python3 /opt/app/backup.py` and
 `python3 /tmp/stage2.py` are different programs. A script given by a relative
 name (`python3 backup.py`) is placed in the process's working folder, and
-`python3 -m module` counts the module. A script in a temporary folder makes
+`python3 -m module` counts the module. A program given as text on the command
+line (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`, `node --eval CODE`) is
+one program, `/usr/bin/python3 -c`, whatever the text and wherever it runs:
+the text is not a file. So are `python3 -cCODE` and `bash -lc CMD`, while the
+value of another option (`python3 -W ignore`, `ruby -EUTF-8`) is passed over. A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
 installed normally. A path through `..` keeps its name as written, since `..`
 after a link leads wherever the link does, but counts as temporary when it
