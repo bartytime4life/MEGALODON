@@ -8,6 +8,7 @@ CATALOG = (
     ("homebrew", "Homebrew", "Optional package manager; not required for the core.", "https://docs.brew.sh/Installation"),
     ("python", "Python 3.14, 3.13 or 3.12", "One is required for the current guided Mac evaluation.", "https://www.python.org/downloads/macos/"),
     ("git", "Git", "Optional for source checkouts. The Apple command may be a developer-tools shim.", "https://git-scm.com/download/mac"),
+    ("developer-tools", "Apple developer tools", "Optional toolchain locations only. Not required for the core wheel; selection and tool health are not verified.", "https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/"),
     ("wireshark", "Wireshark", "Separate desktop viewer for saved captures. No live capture permission is needed for the core.", "https://www.wireshark.org/download.html"),
     ("tshark", "TShark", "Separate CLI presence only; MEGALODON's native adapter is not accepted on Mac.", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),
     ("ollama", "Ollama", "Optional local model software. Presence is not model admission or provider health.", "https://ollama.com/download/mac"),
@@ -45,7 +46,10 @@ def macos_setup(platform: str) -> str:
       <ul class="macos-catalog">''' + rows + '''</ul>
       <h4>macOS permissions and prerequisites</h4>
       <p>Keep Gatekeeper, System Integrity Protection, Privacy &amp; Security and existing firewall protections enabled. No Full Disk Access, BPF helper, launch daemon, Rosetta installation or OS security exception is needed for this evaluation. Scapy and nftables are not checked; the existing Linux integration remains gated. Python and SQLite versions report the running evaluation process, not every installed version.</p>
-      <p><a href="https://support.apple.com/en-us/102445" target="_blank" rel="noopener noreferrer">Apple app security ↗</a> ·
+      <p>Review OS updates and security settings in System Settings manually. This panel never checks or changes their state.</p>
+      <p><a href="https://support.apple.com/en-us/108382" target="_blank" rel="noopener noreferrer">macOS Software Update ↗</a> ·
+      <a href="https://support.apple.com/guide/mac-help/block-connections-to-your-mac-with-a-firewall-mh34041/mac" target="_blank" rel="noopener noreferrer">Apple firewall guidance ↗</a> ·
+      <a href="https://support.apple.com/en-us/102445" target="_blank" rel="noopener noreferrer">Apple app security ↗</a> ·
       <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md" target="_blank" rel="noopener noreferrer">Mac setup and limitations ↗</a></p></section>'''
 
 

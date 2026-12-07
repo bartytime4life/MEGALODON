@@ -29,6 +29,7 @@ TOOLS = (
             f"/usr/local/bin/python{minor}",
         )), ()),
     ("git", "git", ("/usr/bin/git",), ()),
+    ("developer-tools", None, (), ("/Library/Developer/CommandLineTools", "/Applications/Xcode.app")),
     ("wireshark", None, (), ("/Applications/Wireshark.app",)),
     ("tshark", "tshark", ("/Applications/Wireshark.app/Contents/MacOS/tshark",), ()),
     ("ollama", "ollama", ("/Applications/Ollama.app/Contents/Resources/ollama",), ("/Applications/Ollama.app",)),
