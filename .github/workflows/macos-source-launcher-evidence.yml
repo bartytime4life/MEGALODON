@@ -56,6 +56,36 @@ jobs:
           python -m venv .venv
           .venv/bin/python -I -m pip install -c constraints/ci.txt --no-deps .
           .venv/bin/python -I -m pip check
+      - name: Check native reader on its own disposable synthetic database
+        run: |
+          set -euo pipefail
+          .venv/bin/python -I - <<'PYMACREADER'
+          import json, pathlib, re, sqlite3, subprocess, sys, tempfile
+          from megalodon.dashboard_traffic import TrafficDashboardStore
+          from megalodon.storage import StorageSchemaError
+          with tempfile.TemporaryDirectory(prefix="mac-reader-fixture-") as directory:
+              root = pathlib.Path(directory)
+              child = subprocess.run([sys.executable, "-I", "-m", "megalodon", "run", "--source", "sample", "--max-events", "14"],
+                                     cwd=root, capture_output=True, check=True, timeout=60)
+              assert json.loads(child.stdout)["processed"] == 13
+              try:
+                  with TrafficDashboardStore(root / "data/megalodon.db") as reader:
+                      assert isinstance(reader.summary(), dict)
+              except StorageSchemaError as exc:
+                  chain = []
+                  current = exc
+                  while current is not None and len(chain) < 4:
+                      detail = str(current)
+                      if re.fullmatch(r"[A-Z_]+:[A-Z_]+", detail):
+                          chain.append(detail)
+                      elif isinstance(current, sqlite3.Error):
+                          chain.append(getattr(current, "sqlite_errorname", "SQLITE_UNKNOWN"))
+                      else:
+                          chain.append(type(current).__name__)
+                      current = current.__cause__
+                  raise SystemExit("MACOS_READER:" + "/".join(chain))
+          print("MACOS_READER:PRIVATE_SYNTHETIC_SUMMARY_PASSED")
+          PYMACREADER
       - name: Exercise confirmed native launcher and read-only local dashboard
         run: |
           set -euo pipefail
