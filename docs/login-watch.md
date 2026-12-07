@@ -70,7 +70,13 @@ words in the folder or the command, which the user chose.
 ## Response
 
 The [response engine](response-engine.md) reads the check on every pass,
-keeping its own position in the log.
+keeping its own position in the log. That position is kept in the engine's
+state and saved only with the pass, as its other log positions are. A pass
+that fails leaves the next one to decide the logins it read, and a pass run
+with another `--state` does not move the scheduled pass on. On the first pass
+after an upgrade, the engine starts where the cursor file of earlier versions,
+`~/.local/state/megalodon/respond-logins-cursor.json`, left off, so no login
+is decided twice.
 
 * **service-account-login** covers `LOGIN_SERVICE_ACCOUNT`. It plans to
   collect evidence, lock that account, block the source address for 60

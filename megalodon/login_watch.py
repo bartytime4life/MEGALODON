@@ -379,12 +379,17 @@ def judge(baseline, event):
     return found
 
 
-def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False):
-    """Findings for events after the cursor (all with every=True); the cursor then moves to the last event."""
+def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None):
+    """Findings for events after the cursor (all with every=True); the cursor then moves to the last event.
+
+    A caller that keeps its own cursor passes it as `after` with no cursor file, and keeps the report's `last`.
+    """
     baseline = _baseline(manifest, '; run megalodon logins learn')
     events = read_events(logs)
     since = None
-    if cursor and not every and Path(cursor).expanduser().exists():
+    if after is not None and not every:
+        since = _cursor_time(after)
+    elif cursor and not every and Path(cursor).expanduser().exists():
         since = _cursor_time(_read(cursor, SCHEMA + '-cursor', 'login cursor').get('last'))
     fresh = [e for e in events if since is None or e['when'] > since]
     findings = []
@@ -396,5 +401,5 @@ def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=
         _write(cursor, dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when'])))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['when']))
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_iso(_now()),
-                events=len(fresh), findings=findings,
+                events=len(fresh), findings=findings, last=_cursor_text(events[-1]['when']) if events else after,
                 note='Logins you recognize can be added with `megalodon logins learn` over the same log.')

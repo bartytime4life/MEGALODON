@@ -1440,6 +1440,18 @@ def ingest_signals(lines, now):
     return signals, refused
 
 
+LEGACY_LOGINS_CURSOR = '~/.local/state/megalodon/respond-logins-cursor.json'
+
+
+def _legacy_logins():
+    """Where the cursor file of earlier versions left the login check, so an upgrade decides no login twice."""
+    from . import login_watch
+    path = Path(LEGACY_LOGINS_CURSOR).expanduser()
+    if not path.exists():
+        return None
+    return login_watch._read(path, login_watch.SCHEMA + '-cursor', 'login cursor').get('last')
+
+
 def collect(policy, state, now, *, root='/'):
     """Signals from every configured source, and the gaps of those that could not be read."""
     signals, gaps = [], []
@@ -1527,8 +1539,12 @@ def collect(policy, state, now, *, root='/'):
         manifest = Path(sources.get('logins_manifest', '~/.config/megalodon/logins.json')).expanduser()
         if manifest.exists():
             try:
-                report = login_watch.check(manifest, cursor=Path(DEFAULT_STATE).expanduser().parent / 'respond-logins-cursor.json')
+                # Kept in the state and saved with the pass, as the other log cursors are: a pass that fails, or one
+                # run with another state, never moves the scheduled pass past logins it has not decided.
+                report = login_watch.check(manifest, cursor=None, after=state.get('logins_cursor') or _legacy_logins())
                 signals += login_signals(report)
+                if report.get('last'):
+                    state['logins_cursor'] = report['last']
             except (login_watch.LoginError, ValueError, OSError) as exc:
                 gaps.append(f'logins: {exc}')
         else:
@@ -1972,7 +1988,8 @@ def _state_kept(state):
                     for i in state.get('incidents', []))
             and type(state.get('recent_actions', [])) is list
             and all(type(r) is dict and _moment(r.get('at')) for r in state.get('recent_actions', []))
-            and type(state.get('program_hashes') or {}) is dict)
+            and type(state.get('program_hashes') or {}) is dict
+            and type(state.get('logins_cursor', '')) is str)
 
 
 class _StateLock:
@@ -2064,7 +2081,8 @@ def run(*, policy_path=DEFAULT_POLICY, ledger=DEFAULT_LEDGER, state_path=DEFAULT
     with _StateLock(state_path):
         state = _read_state(state_path)
         # How far the network store and the logs were read, and when each slow check last ran.
-        for cursor in ('cursor', 'managed_cursor', 'auth_cursor', 'web_cursor', 'source_checked', 'program_hashes'):
+        for cursor in ('cursor', 'managed_cursor', 'auth_cursor', 'web_cursor', 'logins_cursor', 'source_checked',
+                       'program_hashes'):
             if cursor in collected:
                 state[cursor] = collected[cursor]
         observed = []
