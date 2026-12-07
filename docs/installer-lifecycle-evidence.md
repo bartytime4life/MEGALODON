@@ -15,27 +15,30 @@ that correct preflight refusal before reaching the upgrade, rollback, service
 and uninstall behaviors they are intended to exercise. This is distinct from
 an installer defect.
 
-On an ordinary Linux test host, run the three suites without any special flag:
+On an ordinary Linux test host, run the installer and removal fixture suites
+without any special flag:
 
 ```bash
-python -m pytest tests/test_local_install.py tests/test_install_upgrade.py tests/test_hud_autostart.py
+python -m pytest tests/test_local_install.py tests/test_install_upgrade.py tests/test_hud_autostart.py tests/test_uninstall_audit.py tests/test_uninstall_plan.py
 ```
 
 If an isolated test host's foreign temporary ancestry blocks those synthetic
 tests, an explicit test-only run is available:
 
 ```bash
-python -m pytest --synthetic-installer-ancestry tests/test_local_install.py tests/test_install_upgrade.py tests/test_hud_autostart.py
+python -m pytest --synthetic-installer-ancestry tests/test_local_install.py tests/test_install_upgrade.py tests/test_hud_autostart.py tests/test_uninstall_audit.py tests/test_uninstall_plan.py
 ```
 
-This option is confined to the marked fixture-based test modules. It simulates
+This option is confined to marked fixture-based tests; the removal audit and
+plan opt in only where they construct disposable installer-owned artifacts. It simulates
 only the owner observation of an unchanged pre-existing ancestor of a private
 pytest temporary directory. It does not change OS ownership or permissions,
 the installer validator, fixture creation, symlink checks, mode checks, or
 foreign-owner refusal within the fixture. The output labels the run synthetic.
 Do not use this result as native installation qualification or alter a real
 computer's ownership to make the installer proceed. The separate native
-lifecycle workflow must continue using real filesystem metadata.
+lifecycle workflow and installed recovery rehearsal must continue using real
+filesystem metadata.
 
 ## Native rehearsal inputs and scope
 
