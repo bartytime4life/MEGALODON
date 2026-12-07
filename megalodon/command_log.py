@@ -18,6 +18,7 @@ must not become a store of secrets.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import errno
 import fcntl
 import hashlib
 import hmac
@@ -259,14 +260,31 @@ class Recorder:
             # Each rotated file keeps its own name, after the first line it holds: none is ever written over.
             first = _first_sequence(self.log_path)
             os.replace(self.log_path, self.log_path.with_name(f'{self.log_path.name}.{first:012d}'))
-        fd = os.open(self.log_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        fd = os.open(self.log_path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
             info = os.fstat(fd)
             if info.st_uid != os.geteuid() or info.st_mode & 0o077:
                 raise CommandLogError(f'command log {self.log_path} must be a mode-600 file owned by you')
-            os.write(fd, b''.join(json.dumps(e, sort_keys=True, separators=(',', ':')).encode() + b'\n'
-                                  for e in self.pending))
-            os.fsync(fd)
+            data = b''.join(json.dumps(e, sort_keys=True, separators=(',', ':')).encode() + b'\n' for e in self.pending)
+            if info.st_size and os.pread(fd, 1, info.st_size - 1) != b'\n':
+                # A line cut short by a crash stays a line of its own, as it is: the next is not joined to it and lost.
+                data = b'\n' + data
+            done = 0
+            try:
+                while done < len(data):
+                    written = os.write(fd, data[done:])
+                    if written <= 0:
+                        raise OSError(errno.EIO, 'a write to the command log made no progress')
+                    done += written
+                os.fsync(fd)
+            except OSError:
+                # A full disk writes part of what is asked, and only the next write fails. The lines written whole
+                # are kept (the next recorder catches up on them); the torn end is taken back, so it is not read as
+                # a forged line, and the lines not written stay pending until there is room.
+                whole = data.rfind(b'\n', 0, done) + 1
+                os.ftruncate(fd, info.st_size + whole)
+                self.pending = self.pending[max(0, data.count(b'\n', 0, whole) - data.startswith(b'\n')):]
+                raise
         finally:
             os.close(fd)
         self.pending = []

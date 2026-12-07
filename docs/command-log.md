@@ -138,6 +138,12 @@ is refused, because two would sign different lines with the same key.
 * **Crashes are handled.** Lines reach the disk before the key that comes
   after them is saved. After a crash the recorder carries on from the last
   line it wrote, and never signs two lines with one key.
+* **A full disk does not read as tampering.** A disk that fills during a
+  write takes only part of it. The lines written whole are kept, the cut-off
+  end is taken back, and the rest are written once there is room. No torn
+  line is left for `verify` to report as forged. A line torn by a crash or a
+  power cut is still reported as `COMMAND_LOG_FORGED`, but the next line is
+  written on a line of its own, so it is not lost with it.
 
 ## What is reported
 
