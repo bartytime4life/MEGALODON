@@ -96,6 +96,24 @@ def test_ssh_defaults_includes_first_value_and_match(root):
     assert root_login['state'] == 'pass' and 'OpenSSH default' in root_login['observed']
 
 
+
+def test_a_match_block_in_an_included_file_ends_with_that_file(root):
+    """sshd keeps an included file's Match block to that file and reads on in the file that included it. A drop-in
+    with a Match block stopped the whole read, so `PermitRootLogin yes` after the Include was never seen and the
+    OpenSSH default passed."""
+    ssh = root/'etc/ssh'
+    (ssh/'sshd_config.d').mkdir(parents=True)
+    (ssh/'sshd_config.d/50-sftp.conf').write_text('Match Group sftp\n  ForceCommand internal-sftp\n')
+    (ssh/'sshd_config').write_text('Include /etc/ssh/sshd_config.d/*.conf\nPermitRootLogin yes\n'
+                                   'PasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert (checks['ssh_root_login']['state'], checks['ssh_root_login']['observed']) == ('fail', 'yes')
+    assert checks['ssh_password_auth']['state'] == 'pass' and 'Match blocks' in checks['ssh_root_login']['note']
+    # Within the included file, what follows its Match is still the block.
+    (ssh/'sshd_config.d/50-sftp.conf').write_text('Match Group sftp\n  PermitRootLogin no\n')
+    (ssh/'sshd_config').write_text('Include /etc/ssh/sshd_config.d/*.conf\nPermitRootLogin yes\n')
+    assert by_id(review(root))['ssh_root_login']['state'] == 'fail'
+
 def test_ssh_failures_and_symlinked_include(root, tmp_path_factory):
     ssh = root/'etc/ssh'
     (ssh/'sshd_config.d').mkdir(parents=True)
