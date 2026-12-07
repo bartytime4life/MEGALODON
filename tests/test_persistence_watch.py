@@ -85,6 +85,45 @@ def test_each_kind_of_change_is_found_with_its_technique(tree):
     assert "ADDED=1" not in json.dumps(report), "file contents are never copied"
 
 
+
+def test_a_key_behind_options_that_quote_a_key_type_is_read_as_sshd_reads_it(tree):
+    """A key's options may quote anything, `ssh-rsa` too: the first word that looked like a key type was taken for
+    the key. `command="echo x ssh-rsa y"` hid the key after it, and a key already there, quoted in the option, was
+    recorded instead, so the added key was not in keys_added and the change was not CRITICAL."""
+    _root, home, options, manifest = tree
+    pw.baseline(manifest, **options)
+    known, added = key_line(1, "").split()[1], key_line(7, "").split()[1]
+    put(home / ".ssh/authorized_keys", key_line(1, "me@laptop")
+        + f'no-pty,command="echo x ssh-rsa y" ssh-ed25519 {added} hidden\n'
+        + f'command="logger ssh-ed25519 {known} " ssh-ed25519 {added} decoy\n'
+        + f'command="say \\"ssh-rsa {known}\\" done" ssh-ed25519 {added} escaped\n', 0o600)
+    changed = check(manifest, options)[("changed", "ssh", "~/.ssh/authorized_keys")]
+    assert changed["severity"] == "CRITICAL"
+    assert [k["comment"] for k in changed["detail"]["keys_added"]] == ["hidden", "decoy", "escaped"]
+    assert {k["fingerprint"] for k in changed["detail"]["keys_added"]} == {
+        k["fingerprint"] for k in pw._ssh_keys(key_line(7, "x").encode())}
+
+
+@pytest.mark.parametrize("line, comment", [
+    ('from="10.0.0.1",environment="A=b c" ssh-ed25519 {key} plain-options', "plain-options"),
+    ("cert-authority ssh-ed25519 {key} ca", "ca"),
+    ("ssh-ed25519 {key} no-options", "no-options"),
+])
+def test_ordinary_key_lines_are_still_read(line, comment):
+    key = key_line(3, "").split()[1]
+    assert [k["comment"] for k in pw._ssh_keys(line.format(key=key).encode())] == [comment]
+
+
+def test_a_commented_out_key_is_not_a_key_so_putting_it_back_is_a_key_added(tree):
+    """sshd skips a line that starts with #, but its key was recorded: a key disabled that way and enabled again was
+    already known, so it was not in keys_added and the change was not CRITICAL."""
+    _root, home, options, manifest = tree
+    put(home / ".ssh/authorized_keys", key_line(1, "me@laptop") + "# " + key_line(5, "disabled"), 0o600)
+    pw.baseline(manifest, **options)
+    put(home / ".ssh/authorized_keys", key_line(1, "me@laptop") + key_line(5, "disabled"), 0o600)
+    changed = check(manifest, options)[("changed", "ssh", "~/.ssh/authorized_keys")]
+    assert changed["severity"] == "CRITICAL" and [k["comment"] for k in changed["detail"]["keys_added"]] == ["disabled"]
+
 def test_a_new_owner_of_a_setuid_program_is_reported(tree):
     root, _, options, manifest = tree
     (root / "usr/bin/tool").chmod(0o4755)
