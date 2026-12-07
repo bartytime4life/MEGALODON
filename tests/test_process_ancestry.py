@@ -83,15 +83,18 @@ def test_a_helper_with_shell_syntax_or_a_script_outside_cgi_is_not_excused(root)
 
 
 @pytest.mark.parametrize("command", ["/tmp/x/sendmail -t -i", "uploads/sendmail", "./sendmail",
-                                     "/var/www/html/uploads/rotatelogs", "/usr/bin/../../tmp/sendmail"])
+                                     "/var/www/html/uploads/rotatelogs", "/usr/bin/../../tmp/sendmail",
+                                     # /tmp/l, a link planted to /tmp/a/b, makes this /tmp/usr/bin/sendmail.
+                                     "/tmp/l/../../usr/bin/sendmail"])
 def test_a_helper_named_by_a_path_outside_the_program_folders_is_not_excused(root, command):
     # A program a web shell dropped and named `sendmail` is not PHP's mail(): its shell is reported.
     proc(root, 330, 20, "/usr/bin/dash", ["sh", "-c", command])
     assert rules(anc.check(root, now=NOW)) == {330: ("SERVICE_SPAWNED_SHELL", "HIGH")}
 
 
-def test_a_script_that_leaves_the_cgi_folder_through_dotdot_is_not_excused(root):
-    proc(root, 350, 30, "/usr/bin/perl", ["/usr/bin/perl", "/usr/lib/cgi-bin/../../../tmp/evil.pl"])
+@pytest.mark.parametrize("script", ["/usr/lib/cgi-bin/../../../tmp/evil.pl", "/tmp/l/../../usr/lib/cgi-bin/evil.pl"])
+def test_a_script_that_leaves_the_cgi_folder_through_dotdot_is_not_excused(root, script):
+    proc(root, 350, 30, "/usr/bin/perl", ["/usr/bin/perl", script])
     assert rules(anc.check(root, now=NOW)) == {350: ("SERVICE_SPAWNED_SHELL", "HIGH")}
 
 

@@ -173,7 +173,10 @@ def _allowed_helper(argv):
     if not words or words[0].rsplit('/', 1)[-1] not in HELPERS:
         return False
     program = words[0]
-    return '/' not in program or os.path.normpath(program).startswith(HELPER_FOLDERS)    # `..` cannot leave them
+    # No `..`: /usr/bin/../../tmp/sendmail leaves the folder, and through a link planted in /tmp, so can
+    # /tmp/l/../../usr/bin/sendmail. A package's helper is never named that way.
+    return '/' not in program or (os.path.normpath(program).startswith(HELPER_FOLDERS)
+                                  and '..' not in program.split('/'))
 
 
 _CODE_OPTION = re.compile(r'-[A-Za-z]*[ceEr]')     # sh -c, perl/ruby -e/-E, php -r: code given as text
@@ -185,9 +188,10 @@ def _cgi_script(argv):
     if any(_CODE_OPTION.match(a) for a in argv[1:] if a.startswith('-') and not a.startswith('--')):
         return False
     operands = [a for a in argv[1:] if not a.startswith('-')]
-    # `..` resolved first: /usr/lib/cgi-bin/../../../tmp/x.pl is not in a cgi-bin folder.
+    # No `..`: /usr/lib/cgi-bin/../../../tmp/x.pl is not in a cgi-bin folder, nor, through a link planted in
+    # /tmp, is /tmp/l/../../usr/lib/cgi-bin/x.pl.
     return bool(operands) and os.path.normpath(operands[0]).startswith(CGI_ROOTS) \
-        and bool(_PLAIN_PATH.fullmatch(operands[0]))
+        and '..' not in operands[0].split('/') and bool(_PLAIN_PATH.fullmatch(operands[0]))
 
 
 def _load_allow(path):
