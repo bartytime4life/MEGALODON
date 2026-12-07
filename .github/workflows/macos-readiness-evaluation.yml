@@ -59,7 +59,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           test "$(uname -s)" = Darwin
           test "$(uname -m)" = "$EXPECTED_ARCH"
-          python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and '.'.join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
+          python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and ".".join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
           sw_vers
           python -VV
           git rev-parse 'HEAD^{tree}'
