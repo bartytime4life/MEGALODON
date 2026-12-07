@@ -137,3 +137,19 @@ def test_export_commit_copies_the_committed_tree(tmp_path):
     source = receipt.export_commit(tmp_path)
     assert (source / "pyproject.toml").is_file() and (source / "examples" / "events.jsonl").is_file()
     assert not (source / ".git").exists()
+
+
+def test_steps_ignore_pip_and_python_settings(monkeypatch, tmp_path):
+    for name, value in (("PIP_TARGET", "/elsewhere"), ("PIP_PREFIX", "/elsewhere"), ("PYTHONPATH", "/elsewhere"),
+                        ("PIP_CONFIG_FILE", "/elsewhere/pip.conf")):
+        monkeypatch.setenv(name, value)
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen.update(kwargs["env"])
+        raise receipt.subprocess.TimeoutExpired(command, 1)
+
+    monkeypatch.setattr(receipt.subprocess, "run", fake_run)
+    assert receipt._step(["python"], tmp_path, 1) is None
+    assert "PIP_TARGET" not in seen and "PIP_PREFIX" not in seen and "PYTHONPATH" not in seen
+    assert seen["PIP_CONFIG_FILE"] == receipt.os.devnull and seen["PYTHONNOUSERSITE"] == "1"

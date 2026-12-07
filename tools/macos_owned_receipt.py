@@ -30,6 +30,11 @@ import sys
 import tempfile
 import time
 
+try:  # Run as a script, tools/ is on sys.path; imported in tests, it is a package.
+    from source_evaluation_setup import _environment as clean_environment
+except ImportError:
+    from tools.source_evaluation_setup import _environment as clean_environment
+
 CHECKOUT = Path(__file__).resolve().parent.parent
 SCHEMA = "megalodon.macos-owned-m1-receipt/v1"
 QUALIFIED = ((3, 11), (3, 12), (3, 13), (3, 14), (3, 15))
@@ -127,8 +132,9 @@ def _diagnostic(stderr: str) -> str:
 
 def _step(command: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess | None:
     try:
+        # No PIP_* or PYTHON* settings and no pip configuration file reach any step.
         return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                              check=False, stdin=subprocess.DEVNULL)
+                              check=False, stdin=subprocess.DEVNULL, env=clean_environment())
     except subprocess.TimeoutExpired:
         return None
 
