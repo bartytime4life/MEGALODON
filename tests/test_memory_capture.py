@@ -93,6 +93,24 @@ def test_capture_seals_the_suspicious_regions(root, tmp_path):
     assert small["regions"] == 1 and any("capture limit" in gap for gap in small["gaps"])
 
 
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/self/fd")
+def test_a_region_a_full_disk_cut_short_is_never_sealed(root, tmp_path, monkeypatch):
+    # The disk fills on the last region, so nothing written after it would have raised on its own.
+    real, full = os.write, []
+
+    def write(fd, data):
+        if not os.readlink(f"/proc/self/fd/{fd}").endswith("0000000000005000-0000000000006000.bin"):
+            return real(fd, data)
+        if full:
+            raise OSError(28, "No space left on device")
+        full.append(True)
+        return real(fd, bytes(data[:len(data) // 2]))
+    monkeypatch.setattr(os, "write", write)
+    with pytest.raises(OSError, match="No space left"):
+        mc.capture(300, start=777, output=tmp_path / "bundle", root=str(root))
+    assert not (tmp_path / "bundle/manifest.json").exists()
+
 def test_findings_become_shadow_decisions_and_the_cli(root, tmp_path, capsys, monkeypatch):
     report = mc.sweep(root=str(root))
     assert report["processes"] == 1 and [f["rule_id"] for f in report["findings"]][0] == "MEMORY_ELF_IN_ANONYMOUS"

@@ -109,6 +109,41 @@ def test_tampering_is_detected(tmp_path, bundle_dir, no_reports):
         ev.verify(tmp_path / "nothing")
 
 
+
+def disk_filling_on(monkeypatch, name):
+    """A disk that fills while `name` is written: it takes half of one write, then refuses the rest."""
+    real, full = os.write, []
+
+    def write(fd, data):
+        if not os.readlink(f"/proc/self/fd/{fd}").endswith(name):
+            return real(fd, data)
+        if full:
+            raise OSError(28, "No space left on device")
+        full.append(True)
+        return real(fd, bytes(data[:max(1, len(data) // 2)]))
+    monkeypatch.setattr(os, "write", write)
+
+
+@linux
+@pytest.mark.parametrize("name", ["manifest.json", "sessions.json"])
+def test_a_file_a_full_disk_cut_short_never_seals_a_bundle(bundle_dir, no_reports, monkeypatch, name):
+    disk_filling_on(monkeypatch, name)
+    message = rf"{name} could not be written \(No space left on device\); .*incomplete"
+    with pytest.raises(ev.EvidenceError, match=message):
+        ev.collect(output=bundle_dir, hours=1, verify_programs=False, copy_suspicious=False)
+
+
+@linux
+def test_a_program_copy_a_full_disk_cut_short_is_not_reported_copied(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    (root / "proc/4242").mkdir(parents=True)
+    (root / "proc/4242/exe").write_bytes(b"y" * 300)
+    (tmp_path / "programs").mkdir()
+    disk_filling_on(monkeypatch, ".bin")
+    with pytest.raises(OSError, match="No space left"):
+        ev.copy_programs([{"pid": 4242, "sha256": hashlib.sha256(b"y" * 300).hexdigest(), "size": 300}],
+                         tmp_path / "programs", root=str(root))
+
 # ------------------------------------------------------------------ parts, on a constructed root
 
 def test_recent_files_in_sensitive_folders(tmp_path):

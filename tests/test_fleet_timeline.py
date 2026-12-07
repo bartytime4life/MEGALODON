@@ -202,3 +202,25 @@ def test_one_machines_misshapen_events_do_not_stop_the_fleet_views(collector, tm
     shown = fleet.fleet_show(entity="address:203.0.113.9", data=data)
     assert [e["machine"] for e in shown["events"] if e["kind"] == "finding"] == ["web-1", "db-1"]
     assert "db-1" in tl.text(shown) and "db-1" in tl.page(shown)
+
+
+def test_a_record_written_after_a_later_one_still_reaches_the_fleet(collector, tmp_path):
+    # Each writer stamps its records with when its pass or run began and writes them when it ends: an enforcement run
+    # that began at minute 10 can be written before a response pass that began at minute 5. A push in between had
+    # already moved past minute 5, so the pass's records were never sent.
+    from megalodon import enforcement as en
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data, "web-1")
+    web.finds("w1", "egress", "OUTBOUND_FROM_TEMPORARY", "/tmp/x connects to 203.0.113.9", 0,
+              address=["203.0.113.9"], process=["/tmp/x"])
+    assert web.push()["sent"] == 2
+    at = (T0 + timedelta(minutes=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    en._journal(web.dir / "enforced.jsonl", [dict(schema=en.SCHEMA, id="a1", at=at, action="notify", target=None,
+                                                  status="applied", playbook="p", rule_id="R", decided_at=at)])
+    assert web.push()["sent"] == 1
+    web.finds("w2", "logins", "LOGIN_NEW_SOURCE", "root logged in from 203.0.113.9", 5,
+              address=["203.0.113.9"], account=["root"])
+    assert web.push()["sent"] == 2, "the pass that began at minute 5: its finding and its decision"
+    assert web.push()["sent"] == 0, "what was sent is not sent again"
+    held = [e for e in fleet.fleet_events(data=data) if e["kind"] == "finding"]
+    assert sorted(e["rule_id"] for e in held) == ["LOGIN_NEW_SOURCE", "OUTBOUND_FROM_TEMPORARY"]

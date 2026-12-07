@@ -562,17 +562,43 @@ def _take_commands(store, item, received, usage):
         if not usage.room(len(raw)):
             return dict(ok=False, error='the collector holds as much as it keeps for this machine', last=state['last'])
         path = folder / 'commands.jsonl'
-        if path.exists() and path.stat().st_size + len(raw) > command_log.ROTATE_BYTES and state['current_first']:
+        size, rotated, counted = path.stat().st_size if path.exists() else None, None, False
+        if size is not None and size + len(raw) > command_log.ROTATE_BYTES and state['current_first']:
             # Rotated the way the machine rotates, so `commands verify` reads the copy as it reads the log.
-            os.replace(path, folder / f'commands.jsonl.{state["current_first"]:012d}')
+            rotated = folder / f'commands.jsonl.{state["current_first"]:012d}'
+            os.replace(path, rotated)
             state['current_first'] = None
-        append_whole(path, raw)
-        usage.add(len(raw))
-        state.update(last=new[-1]['seq'], lines=state['lines'] + len(new), last_at=new[-1].get('at'),
-                     first=state['first'] or new[0]['seq'], current_first=state['current_first'] or new[0]['seq'],
-                     received_at=received)
-        _private_write(folder / 'received.json', json.dumps(state, sort_keys=True).encode())
+        try:
+            append_whole(path, raw)
+            usage.add(len(raw))
+            counted = True
+            state.update(last=new[-1]['seq'], lines=state['lines'] + len(new), last_at=new[-1].get('at'),
+                         first=state['first'] or new[0]['seq'],
+                         current_first=state['current_first'] or new[0]['seq'], received_at=received)
+            _private_write(folder / 'received.json', json.dumps(state, sort_keys=True).encode())
+        except BaseException:
+            # Kept only with the record of them: lines in the copy that the record does not name are taken again
+            # when the machine sends them again (appended twice, read as forged), and a rotation it does not name
+            # is made again under the same name, over the file it made first.
+            _take_back_commands(path, size, rotated, usage, len(raw) if counted else 0)
+            raise
     return dict(ok=True, last=state['last'])
+
+
+def _take_back_commands(path, size, rotated, usage, counted):
+    """Undo a batch of lines whose record could not be written: the copy as it was before, and what it counted."""
+    try:
+        if rotated is not None:
+            os.replace(rotated, path)
+        elif size is None:
+            path.unlink(missing_ok=True)
+        else:
+            os.truncate(path, size)
+        if counted:
+            usage.value['bytes'] -= counted
+            _private_write(usage.path, json.dumps(usage.value).encode())
+    except OSError:
+        pass
 
 
 def _keep_rejected(store, path, value, usage):
