@@ -38,6 +38,11 @@ trying to run the Linux wrappers. The Mac dashboard does not offer a copied
 full-HUD relaunch command, and the direct `hud` CLI refuses on Darwin before
 configuration loading; use the separate read-only `dashboard` evaluation. This is an explicit supported-scope boundary,
 not a claim that every other Python tool is portable.
+The CLI host watches built on Linux kernel interfaces (`ancestry`, `commands`,
+`credentials`, `ebpf`, `egress`, `enforce`, `hardening`, `listeners`,
+`schedule`) likewise refuse off Linux with `megalodon: PLATFORM:LINUX_REQUIRED`
+and exit 2 before checking or saving anything, instead of ending in a
+traceback or saving an empty baseline that would read as clean.
 
 ## Track overview
 
