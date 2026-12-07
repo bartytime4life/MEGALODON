@@ -23,6 +23,7 @@ TOOLS = (
                               "/opt/homebrew/opt/python@3.12/bin/python3.12",
                               "/usr/local/opt/python@3.12/bin/python3.12"), ()),
     ("git", "git", ("/usr/bin/git",), ()),
+    ("developer-tools", None, (), ("/Library/Developer/CommandLineTools", "/Applications/Xcode.app")),
     ("wireshark", None, (), ("/Applications/Wireshark.app",)),
     ("tshark", "tshark", ("/Applications/Wireshark.app/Contents/MacOS/tshark",), ()),
     ("ollama", "ollama", ("/Applications/Ollama.app/Contents/Resources/ollama",), ("/Applications/Ollama.app",)),
