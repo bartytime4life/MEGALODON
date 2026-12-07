@@ -32,6 +32,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
+from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded, inline
 
 SCHEMA = 'megalodon-egress-v1'
 REPORT_SCHEMA = 'megalodon-egress-report-v1'
