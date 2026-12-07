@@ -422,6 +422,17 @@ def _skipped(path, root_list):
     return len(parts) > MAX_DEPTH or any(part in SKIP_FOLDERS for part in parts)
 
 
+def _arrived(path):
+    """Whether a file whose creation is the only event it will send is there: a symbolic link, or a hard link
+    (`ln`) to a file written elsewhere. A file created to be written is empty when it is made, and its writer's
+    close is the event that tells it was written."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or (stat.S_ISREG(info.st_mode) and (info.st_size > 0 or info.st_nlink > 1))
+
+
 class Watcher:
     """``webroot watch``: look at each file under the web roots as it is written, compared with the baseline, and
     report a script that appeared and was deleted soon after."""
@@ -559,6 +570,7 @@ class Watcher:
         from .ransomware_watch import (IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_IGNORED, IN_ISDIR, IN_MOVED_FROM,
                                        IN_MOVED_TO, IN_Q_OVERFLOW)
         out, overflowed, renamed = [], False, []
+        closed = {(folder, name) for mask, _cookie, folder, name in events if mask & IN_CLOSE_WRITE}
         for mask, cookie, folder, name in events:
             self.stats['events'] += 1
             if mask & IN_Q_OVERFLOW:
@@ -602,7 +614,6 @@ class Watcher:
                     self.appeared[path] = self.appeared.pop(old)
                     self.reported.pop(old, None)
                 out += self.look(path)
-            elif mask & IN_CLOSE_WRITE or (mask & IN_CREATE and (os.path.islink(path) or _linked(path))):
                 out += self.look(path)
             elif mask & IN_CREATE:
                 # A hard link brings a whole file in with no write, so no IN_CLOSE_WRITE ever follows it: one is
