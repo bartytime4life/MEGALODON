@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timezone
+import errno
 import fcntl
 import hashlib
 import hmac
@@ -443,13 +444,40 @@ def _load(path, default):
         return default
 
 
-def _append_line(path, value):
+def append_whole(path, raw, *, lines=True, sync=True):
+    """Append `raw` to `path` whole, or not at all.
+
+    A disk that fills part way writes what fits and raises nothing; only the next write fails. What was written is
+    then taken back and the error raised, so a retry starts clean instead of after a torn end. With `lines`, a file
+    that ends in a line torn by a crash gets a newline first: what is added is never joined to it and lost.
+
+    Appends to one file take turns (an exclusive lock on it, from its size to its last write or taking back): the
+    collector answers requests on threads, and taking back a failed append must never take another one with it."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
-        os.write(fd, json.dumps(value, sort_keys=True, separators=(',', ':')).encode() + b'\n')
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        size = os.fstat(fd).st_size
+        if lines and size and os.pread(fd, 1, size - 1) != b'\n':
+            raw = b'\n' + raw
+        try:
+            done = 0
+            while done < len(raw):
+                written = os.write(fd, raw[done:])
+                if written <= 0:
+                    raise OSError(errno.EIO, f'a write to {path.name} made no progress')
+                done += written
+            if sync:
+                os.fsync(fd)
+        except OSError:
+            os.ftruncate(fd, size)
+            raise
     finally:
         os.close(fd)
+
+
+def _append_line(path, value):
+    append_whole(path, json.dumps(value, sort_keys=True, separators=(',', ':')).encode() + b'\n', sync=False)
 
 
 def _conflict(store, rule, subject, detail, received):
@@ -538,13 +566,7 @@ def _take_commands(store, item, received, usage):
             # Rotated the way the machine rotates, so `commands verify` reads the copy as it reads the log.
             os.replace(path, folder / f'commands.jsonl.{state["current_first"]:012d}')
             state['current_first'] = None
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-        try:
-            os.write(fd, raw)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+        append_whole(path, raw)
         usage.add(len(raw))
         state.update(last=new[-1]['seq'], lines=state['lines'] + len(new), last_at=new[-1].get('at'),
                      first=state['first'] or new[0]['seq'], current_first=state['current_first'] or new[0]['seq'],
@@ -607,13 +629,7 @@ def _take_manifest_part(store, item, received, usage):
         return dict(ok=False, have=have, error='the collector holds as much as it keeps for this machine')
     if state is None:
         _private_write(state_path, json.dumps(dict(sha256=digest, size=size, started_at=received)).encode())
-    partial.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(partial, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-    try:
-        os.write(fd, data)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    append_whole(partial, data, lines=False)
     usage.add(len(data))
     have += len(data)
     if have < size:
@@ -701,13 +717,7 @@ def _take_chunk(store, item, received, usage):
         return dict(ok=False, have=have, error='pieces arrive in order')
     if not usage.room(len(data)):
         return dict(ok=False, have=have, error='the collector holds as much as it keeps for this machine')
-    partial.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(partial, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-    try:
-        os.write(fd, data)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    append_whole(partial, data, lines=False)
     usage.add(len(data))
     have += len(data)
     if have == listed['size']:

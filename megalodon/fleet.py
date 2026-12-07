@@ -184,11 +184,8 @@ def _append(data, name, kind, value):
             os.replace(path, folder / f'{kind}.1.jsonl')       # keep the previous file, drop the one before
     except FileNotFoundError:
         pass
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-    try:
-        os.write(fd, line)
-    finally:
-        os.close(fd)
+    from .evidence_shipping import append_whole
+    append_whole(path, line, sync=False)
 
 
 def _lines(data, name, kind):

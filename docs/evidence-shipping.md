@@ -110,6 +110,11 @@ for the copy.
   rewrite after rewrite stops being recorded once 8 MiB of reports are kept,
   and refused lines and manifests stop being kept once 64 MiB of them are,
   within the 64 GiB.
+* **A full collector disk loses nothing.** A disk that fills part way through
+  a write takes only part of it. The collector then takes back what was
+  written and answers with an error, so the machine sends the batch again and
+  the copy has no torn line to read as forged. Its heartbeat, alert and
+  timeline files are written the same way.
 * **One push at a time.** A second push while one runs is refused.
 
 ## Where the collector keeps it
