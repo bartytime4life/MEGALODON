@@ -47,6 +47,9 @@ def test_maintenance_handoffs_are_fixed(platform, update_anchor, uninstall_ancho
     assert "Uninstall MEGALODON" in html
     assert "Uninstall starts with review, not deletion" in html
     assert "Nothing is downloaded or run by the HUD" in html
+    if platform == "linux":
+        assert "installed desktop menu or terminal prompt" in html
+        assert "older managers" in html
     assert not any(tag in html for tag in ("<script", "<form", "<button", "<iframe", "<img"))
     assert "Download MEGALODON" not in html
 
@@ -67,6 +70,13 @@ def test_maintenance_guides_and_readme_entry_points():
     readme = (root / "README.md").read_text(encoding="utf-8")
     assert "[Update MEGALODON](docs/updating.md)" in readme
     assert "[Uninstall MEGALODON](UNINSTALL.md)" in readme
+    legacy_anchor = "#older-manager-one-time-reviewed-source-bootstrap"
+    for path in ("README.md", "INSTALL.md", "docs/local-pc-setup.md", "docs/gui-quick-start.md", "docs/wiki/quick-start.md"):
+        assert legacy_anchor in (root / path).read_text(encoding="utf-8")
+    update = (root / "docs/updating.md").read_text(encoding="utf-8")
+    assert "selected_release" in update
+    assert 'git -C "$repo" worktree add --detach "$stage" "$release"' in update
+    assert 'git -C "$repo" merge-base --is-ancestor "$release" FETCH_HEAD' in update
     for path, headings in (
         ("docs/updating.md", ("Choose the installation you are updating", "Linux application only",
                               "Windows core evaluation", "macOS core evaluation")),

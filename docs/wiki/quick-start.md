@@ -32,7 +32,16 @@ Open **MEGALODON** from the application menu. To install and open in one step in
 "$HOME/.local/bin/megalodon-manage" maintenance uninstall
 ```
 
-The HUD's **Setup → Overview → Software maintenance** opens these instructions. If an older manager lacks the actions or several copies are installed, use the [update guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) or [removal guide](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md). Windows and macOS users can start with [guided core evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md).
+The HUD's **Setup → Overview → Software maintenance** opens these instructions;
+it does not execute them. Check the installed release and its supported commands
+from any directory with:
+
+```bash
+"$HOME/.local/bin/megalodon-manage" status
+"$HOME/.local/bin/megalodon-manage" --help
+```
+
+If an older manager does not list `maintenance`, use the [one-time reviewed-source bootstrap](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md#older-manager-one-time-reviewed-source-bootstrap) without overwriting your development checkout. For direct legacy removal or multiple copies, see the [update guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) and [removal guide](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md). Windows and macOS users can start with [guided core evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md).
 
 ## Open a checkout
 

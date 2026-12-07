@@ -823,6 +823,7 @@ def status(paths: InstallPaths | None = None) -> tuple[int, dict[str, object]]:
         "schema": "megalodon-local-status-v1",
         "status": "ready" if ready else "needs_repair",
         "version": manifest["version"],
+        "selected_release": manifest["active_release"],
         "release": "ready" if release_ready else "needs_attention",
         "settings": "ready" if settings_ready else "needs_attention",
         "artifacts": artifacts,
@@ -976,6 +977,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"MEGALODON desktop installation: {result['status']}")
                 print(f"Version: {result['version']}")
+                print(f"Selected release: {result['selected_release']}")
                 print(f"Application release: {result['release']}; settings: {result['settings']}")
             return code
         if args.command == "repair":

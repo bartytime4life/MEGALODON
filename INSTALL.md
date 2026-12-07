@@ -39,13 +39,14 @@ Open **MEGALODON** from the application menu, or double-click
 needed and opens the workspace. Installation may retrieve Python build
 requirements and the optional location reader. It does not grant capture
 permissions, install companion tools, enable login startup or run the HUD.
-To inspect the result without opening the workspace:
+To inspect the installed manager from any directory without opening the workspace:
 
 ```bash
-./scripts/install-local.sh status
+"$HOME/.local/bin/megalodon-manage" status
+"$HOME/.local/bin/megalodon-manage" --help
 ```
 
-A ready status identifies this user's managed desktop app even if typing `megalodon` in a shell returns “not found”. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
+A ready status identifies this user's managed desktop app even if typing `megalodon` in a shell returns “not found”. Recent managers also show the selected release ID. After installation, right-click **MEGALODON** in the application menu for **Update** or **Uninstall** on revisions that include these actions. Each opens its own confirmation prompt. If `maintenance` is not listed in the installed manager's help, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap). [Update guide](docs/updating.md#linux-application-only) · [Removal guide](UNINSTALL.md#linux-desktop--standard-removal).
 
 See [local PC setup](docs/local-pc-setup.md) for prerequisites, diagnostics and
 explicit optional integrations, and [installer lifecycle evidence](docs/installer-lifecycle-evidence.md)
@@ -112,6 +113,11 @@ be reviewed before retrying. Linux desktop repair is
 `./scripts/install-local.sh repair`. For updates, use the
 [method matching the existing installation](docs/updating.md), rather than
 creating duplicate copies. Full removal instructions are [here](UNINSTALL.md).
+
+If you intentionally set `MEGALODON_PYTHON`, use one absolute path to a usable
+Python 3.11+ interpreter with SQLite, TOML and venv support. An invalid explicit
+choice is refused rather than silently installing with another interpreter.
+Leave it unset to use ordinary interpreter discovery.
 
 ## Public installer acceptance
 

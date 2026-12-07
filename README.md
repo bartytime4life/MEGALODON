@@ -64,7 +64,7 @@ The program is never launched or unpacked; results give no safety verdict.
 ```
 
 > [!TIP]
-> The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes) before choosing a command.
+> The desktop menu actions ask you to confirm in a terminal. In the browser HUD, **Setup → Overview → Software maintenance** opens the guides. Missing menu actions, a missing `pipx`, or two source checkouts? [Identify your installation](docs/updating.md#first-identify-your-linux-installation-no-changes). If the installed manager does not recognize `maintenance`, use the [one-time reviewed-source bootstrap](docs/updating.md#older-manager-one-time-reviewed-source-bootstrap), without overwriting your existing development work.
 
 [Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). Windows and macOS currently offer core evaluation. The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.
 
@@ -364,7 +364,8 @@ Normal launches start or reuse the local background service, then open the HUD
 in your browser. The launch terminal can close once the workspace opens. If
 your Linux session has no user service manager, the launcher uses a foreground
 HUD and explains that its terminal must remain open. To install a newer checkout,
-use `./Start-MEGALODON.sh --update`; `--check` only checks the installation.
+use `./Start-MEGALODON.sh --update` from that reviewed checkout (it does not
+fetch GitHub); `--check` only checks the installation.
 For the desktop alone, use the [confirmed desktop update](docs/updating.md#linux-application-only).
 For an eligible checkout and separately scheduled checks, [review the multi-copy updater](docs/updating.md#update-them-all-at-once) and its preview first. It skips dirty and non-main working copies.
 
@@ -432,9 +433,12 @@ Use the included manager for maintenance:
 
 ```bash
 ~/.local/bin/megalodon-manage status
+~/.local/bin/megalodon-manage --help
 ~/.local/bin/megalodon-manage repair
-~/.local/bin/megalodon-manage uninstall
 ```
+
+For removal, use the [confirmed desktop uninstall](UNINSTALL.md#linux-desktop--standard-removal).
+The removal guide also covers older managers and interrupted-uninstall recovery.
 
 Running the installer from a newer reviewed checkout upgrades the application
 only after the new private release passes an import check. A failed upgrade

@@ -13,7 +13,8 @@ Usage: ./scripts/install-local.sh [install | status [--json] | repair | uninstal
               current user's application menu. This is the default action.
   status      Check the installed release, launchers, settings, and desktop icon.
   repair      Restore missing managed launchers; preserve data and settings.
-  uninstall   Remove managed code and launchers; preserve data and settings.
+  uninstall   Direct recovery removal; preserve data and settings. Prefer the
+              installed manager's confirmed maintenance uninstall prompt.
   password    Set or clear a reusable password for optional --require-sign-in
               launches, or check whether one is configured.
 
@@ -22,8 +23,22 @@ requirements and the IP-location database reader while installing this checkout.
 optional tools, start sensors, create telemetry, or enable automatic startup.
 Use ./scripts/hud-autostart.sh enable after installation for user login startup.
 Set MEGALODON_PYTHON to one absolute Python 3.11+ interpreter path if needed.
+
+For an already installed desktop, check the installed manager from any folder:
+  "$HOME/.local/bin/megalodon-manage" --help
+  "$HOME/.local/bin/megalodon-manage" status
+If its help includes maintenance, use its interactive maintenance update or
+maintenance uninstall command. This checkout wrapper does not run those prompts.
+Older manager without maintenance? See docs/updating.md for the reviewed-source
+bootstrap workflow. Installing this checkout does not fetch a GitHub update.
 HELP
   exit 0
+fi
+
+if [[ "${1:-}" == "maintenance" ]]; then
+  echo 'Use the installed manager: "$HOME/.local/bin/megalodon-manage" maintenance update (or maintenance uninstall).' >&2
+  echo 'Check its --help first. Older managers require the reviewed-source bootstrap in docs/updating.md.' >&2
+  exit 2
 fi
 
 compatible_python() {
@@ -32,10 +47,10 @@ compatible_python() {
 
 local_python=""
 if [[ -n "${MEGALODON_PYTHON:-}" ]]; then
-  if compatible_python "$MEGALODON_PYTHON"; then
+  if [[ "$MEGALODON_PYTHON" == /* ]] && compatible_python "$MEGALODON_PYTHON"; then
     local_python="$MEGALODON_PYTHON"
   else
-    echo 'MEGALODON_PYTHON must name Python 3.11 or newer with SQLite, TOML and venv support.' >&2
+    echo 'MEGALODON_PYTHON must be an absolute path to Python 3.11 or newer with SQLite, TOML and venv support.' >&2
     exit 2
   fi
 else

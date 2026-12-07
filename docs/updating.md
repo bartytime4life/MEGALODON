@@ -26,6 +26,7 @@ type -a megalodon
 find "$HOME" -maxdepth 5 -type f -path '*/bin/megalodon' 2>/dev/null
 if [ -x "$HOME/.local/bin/megalodon-manage" ]; then
    "$HOME/.local/bin/megalodon-manage" status
+   "$HOME/.local/bin/megalodon-manage" --help
 fi
 if command -v pipx >/dev/null 2>&1; then
    pipx list
@@ -37,6 +38,13 @@ the search is depth-limited and does not follow directory symlinks. A manager
 status identifies the private desktop release; a virtual environment path
 identifies a candidate interpreter, not necessarily the running app. If multiple
 copies are found, identify the intended one before changing anything.
+
+The installed manager's help establishes which commands that particular build
+supports. A `maintenance` invalid-choice error means its manager predates that
+command, not that the application is missing. The package version may still be
+`0.1.0` across many different development builds. Recent status output includes
+the recorded selected release ID (also `selected_release` in `status --json`);
+it is not a Git commit attestation or proof that a running HUD has reloaded.
 
 - **Private desktop release:** use the Linux application-only instructions below.
 - **Source checkout or virtual environment:** use a reviewed newer source checkout
@@ -59,7 +67,7 @@ Do not remove existing copies, settings, evidence or models to resolve uncertain
 
 Enter the full 40-character lowercase SHA of an independently reviewed newer GitHub commit. Review the selected installation, then type `UPDATE MEGALODON` when prompted. Pressing Enter at either prompt cancels. The manager stages that exact revision in a temporary private directory and checks it before activation. The build may download dependencies and restart a running managed HUD. Settings, saved evidence and your development checkouts are retained. [Desktop maintenance details](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
 
-**Older manager without `maintenance`?** Use a newer, independently reviewed checkout in a private local directory. Verify its commit and tree, close active work, then run this from the checkout root as your ordinary user.
+**Older manager without `maintenance`?** Use the [one-time reviewed-source bootstrap](#older-manager-one-time-reviewed-source-bootstrap) below. If you already have a clean, independently reviewed newer checkout, verify its commit and tree, close active work, then run this from its root as your ordinary user.
 
 ```bash
 ./scripts/install-local.sh install
@@ -72,6 +80,49 @@ Enter the full 40-character lowercase SHA of an independently reviewed newer Git
 ```
 
 The managed installer retains the previous selection if its upgrade checks fail. If you run from source, prepare a fresh environment in the newer checkout and retain the old one until the replacement is qualified. Scheduled jobs have a separate update path below.
+
+### Older manager: one-time reviewed-source bootstrap
+
+Use this route only when your installed manager's `--help` does not list
+`maintenance`, or when the application-menu action is missing because the
+installed release is old. Do not reset a dirty checkout, switch its development
+branch, uninstall the desktop, or install a global Python package to make the
+command appear.
+
+First choose an independently reviewed commit on GitHub's main branch and its
+exact tree identity (both 40-character lowercase Git object IDs). Keep those
+identities from the review; a value computed only from an untrusted download is
+not independent evidence. Close active HUD work. The following ordinary-user
+terminal procedure stages one detached worktree using the existing checkout's
+Git object store, without overwriting that checkout. Adjust `repo` only if your
+existing MEGALODON checkout is somewhere else.
+
+```bash
+(
+  set -e
+  repo="$HOME/MEGALODON"
+  read -r -p 'Reviewed commit SHA: ' release
+  read -r -p 'Reviewed tree SHA: ' tree
+  [[ "$release" =~ ^[a-f0-9]{40}$ && "$tree" =~ ^[a-f0-9]{40}$ ]]
+  git -C "$repo" fetch --no-tags https://github.com/bartytime4life/MEGALODON.git main
+  git -C "$repo" merge-base --is-ancestor "$release" FETCH_HEAD
+  test "$(git -C "$repo" rev-parse "$release^{tree}")" = "$tree"
+  stage=$(mktemp -d "$repo/reviewed-update.XXXXXXXX")
+  git -C "$repo" worktree add --detach "$stage" "$release"
+  cd "$stage"
+  ./scripts/install-local.sh install
+  "$HOME/.local/bin/megalodon-manage" status
+  "$HOME/.local/bin/megalodon-manage" --help
+)
+```
+
+Stop at any error, including ancestry or tree mismatch, and retain the stage
+directory for review. The build may download Python dependencies and restart
+the managed HUD; it does not require sudo. Keep your source and evidence until
+the new installation is verified. After success, reopen the application menu
+entry and use the installed manager's normal confirmed update prompt for future
+desktop updates. Do not run the multi-copy updater below from a detached
+bootstrap worktree.
 
 ### Windows core evaluation
 

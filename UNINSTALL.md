@@ -18,6 +18,7 @@ Check which copy the manager sees. Run this as the user who installed the app, f
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" status
+"$HOME/.local/bin/megalodon-manage" --help
 ```
 
 **Open the removal prompt.** Close active work and verify your backup. Right-click **MEGALODON → Uninstall** in the application menu, or run the equivalent command.
@@ -28,7 +29,7 @@ Check which copy the manager sees. Run this as the user who installed the app, f
 
 The prompt identifies the installation. Type `UNINSTALL MEGALODON` to confirm, or press Enter to cancel. Standard removal removes the managed releases, desktop launchers and managed HUD service. It retains settings and saved evidence. Source checkouts, separate schedules, companion tools and models have their own lifecycles.
 
-**Older manager without `maintenance`?** Once you have checked status, closed work and verified your backup, the following command performs standard removal directly.
+**Older manager without `maintenance`?** If its help does not list that command, you do not need to upgrade just to remove the application. Once you have checked status, closed work and verified your backup, the following command performs standard removal directly, without the newer typed confirmation prompt.
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" uninstall

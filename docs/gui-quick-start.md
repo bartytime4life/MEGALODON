@@ -61,6 +61,12 @@ Saved monitoring settings can resume collection when the service starts.
 If background services are unavailable, keep the foreground fallback terminal
 open; **Ctrl+C** there stops the HUD.
 
+For an existing desktop installation, check the installed manager's `status`
+and `--help` before updating. **Setup → Overview → Software maintenance** opens
+the [update guide](updating.md#linux-application-only) and [removal guide](../UNINSTALL.md#linux-desktop--standard-removal);
+the confirmed desktop menu actions are separate from the browser HUD. If
+`maintenance` is absent, use the [one-time reviewed-source bootstrap](updating.md#older-manager-one-time-reviewed-source-bootstrap).
+
 Normal launches reuse the existing background session. Explicit launcher options
 start a new foreground session; they do not update the background HUD. Prepare
 the command in **Setup → Advanced → Change data for the next launch**, stop the
