@@ -187,10 +187,10 @@ def script(info):
     if not operands or '\n' in operands[0]:
         return None
     operand = operands[0]
-    if not operand.startswith('/'):
-        # `python3 backup.py` names a file in the working directory; without it, keep the name as given.
-        operand = os.path.normpath(os.path.join(info['cwd'], operand)) if info.get('cwd') else f'./{operand}'
-    return operand
+    if operand.startswith('/'):
+        return os.path.normpath(operand)    # `/usr/lib/../../tmp/x.py` is a script in /tmp, and is named so
+    # `python3 backup.py` names a file in the working directory; without it, keep the name as given.
+    return os.path.normpath(os.path.join(info['cwd'], operand)) if info.get('cwd') else f'./{operand}'
 
 
 def identity(info):

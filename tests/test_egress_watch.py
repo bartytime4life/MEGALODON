@@ -90,6 +90,14 @@ def test_a_script_is_its_own_program_and_temporary_programs_are_never_learned(ho
         ("OUTBOUND_FROM_TEMPORARY", "/usr/bin/python3.12 /tmp/stage2.py", 443)]
 
 
+
+def test_a_temporary_script_named_through_dotdot_is_named_for_where_it_is():
+    """`python3 /usr/lib/../../tmp/stage2.py` runs a script in /tmp; it read as a script in /usr/lib."""
+    run = dict(path="/usr/bin/python3.12", argv=["python3", "/usr/lib/../../tmp/stage2.py"], cwd="/")
+    assert ew.script(run) == "/tmp/stage2.py"
+    assert ew.script(dict(run, argv=["python3", "/opt/app/backup.py"])) == "/opt/app/backup.py"
+    assert ew._temporary(dict(executable="/usr/bin/python3.12", deleted=False, script=ew.script(run)))
+
 def test_allow_names_a_full_path_and_needs_a_learned_baseline(host, tmp_path):
     """`egress allow firefox` said it worked and matched nothing; on a machine that had not learned, it wrote a
     baseline of one program, so egress read as set up and every other program was new to it."""
