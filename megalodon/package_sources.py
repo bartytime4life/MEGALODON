@@ -759,10 +759,13 @@ def compare(old, new):
         if wid not in old['weakenings']:
             findings.append(_finding(entry['rule'], entry['subject'], entry['detail'], entry['severity'],
                                      path=entry['path']))
+    from .hardening_drift import _before, _wider
     for path, entry in sorted(new['writable'].items()):
-        if path not in old['writable']:
+        # Writable by another account, or by more of them than the baseline names: everyone, or another account.
+        was = old['writable'].get(path)
+        if _wider(was, entry):
             findings.append(_finding('PACKAGE_CONFIG_WRITABLE', f'file:{path}',
-                                     f"{path} can be changed by {entry['writable_by']}",
+                                     f"{path} can be changed by {entry['writable_by']}{_before(was)}",
                                      'CRITICAL' if entry['writable_by'] == 'everyone' else None, path=path))
     for hid, entry in sorted(new['hooks'].items()):
         suspicious = _suspicious(entry['command'])

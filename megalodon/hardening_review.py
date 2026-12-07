@@ -152,7 +152,7 @@ def _ssh_settings(root):
         notes.append(message); complete = False
     def parse(path, depth):
         if depth > 2 or len(seen) > MAX_SSH_INCLUDES or path in seen:
-            gap('Some SSH include files were not read.'); return False
+            gap('Some SSH include files were not read.'); return
         seen.add(path)
         text, truncated = _read(path)
         if truncated:
@@ -166,8 +166,11 @@ def _ssh_settings(root):
             parts = line.replace('=', ' ', 1).split(None, 1)
             key, value = parts[0].lower(), (parts[1] if len(parts) > 1 else '').split('#', 1)[0].strip()
             if key == 'match':
+                # The rest of this file is the Match block. A Match in an included file ends with that file, and
+                # sshd goes on reading the file that included it ("included files [do not] clobber the containing
+                # file's Match state", servconf.c), so only this file stops.
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
-                return True
+                return
             if key == 'include':
                 for raw_pattern in value.split():
                     pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
@@ -177,8 +180,7 @@ def _ssh_settings(root):
                     matches = heapq.nsmallest(MAX_SSH_INCLUDES + 1, glob.iglob(str(Path(root, pattern.lstrip('/')))))
                     for match in matches[:MAX_SSH_INCLUDES]:
                         try:
-                            if parse(match, depth+1):
-                                return True
+                            parse(match, depth+1)
                         except (OSError, ValueError):
                             gap('An SSH include file could not be read.')
                     if len(matches) > MAX_SSH_INCLUDES:
@@ -189,7 +191,6 @@ def _ssh_settings(root):
         if truncated:
             # The unread tail comes after everything parsed above.
             gap(f'An SSH configuration file is larger than {MAX_READ // 1024} KiB; only its start was read.')
-        return False
     parse(str(Path(root, 'etc/ssh/sshd_config')), 0)
     return settings, list(dict.fromkeys(notes)), complete
 

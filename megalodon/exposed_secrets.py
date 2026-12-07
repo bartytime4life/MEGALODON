@@ -534,6 +534,11 @@ def _hidden_processes(root):
     return False
 
 
+def _curl_attached(program, arg):
+    """Whether ``arg`` is curl's `-u` with its value attached (`-uuser:pass`)."""
+    return program == 'curl' and arg.startswith('-u') and len(arg) > 2
+
+
 def command_line_secrets(argv):
     """[(kind, shown, fingerprint or None, argument index)] in one command line."""
     found = []
@@ -548,9 +553,14 @@ def command_line_secrets(argv):
             value, kind = arg[2:], 'password given with -p'
         elif program == 'sshpass' and arg == '-p' and index + 1 < len(argv):
             value, kind = argv[index + 1], 'password given with sshpass -p'
-        elif option in ('-u', '--user') and program in ('curl', 'wget') and index + 1 < len(argv) \
-                and ':' in argv[index + 1]:
-            value, kind = argv[index + 1].split(':', 1)[1], 'password given with --user'
+        elif program in ('curl', 'wget') and (option in ('-u', '--user') or _curl_attached(program, arg)):
+            # `-u user:pass` and `--user user:pass` take the next argument. wget's `--user=name` and curl's
+            # `-uuser:pass` hold their value themselves, and the next argument is something else, often a URL whose
+            # port follows a colon.
+            given = (inline if option == '--user' and sep else arg[2:] if _curl_attached(program, arg)
+                     else argv[index + 1] if index + 1 < len(argv) else '')
+            if ':' in given:
+                value, kind = given.split(':', 1)[1], 'password given with --user'
         if value and not _placeholder(value):
             found.append((kind, _shown(kind, value, token=False), None, index))
         for kind, said, fingerprint, _line in secrets_in(arg):

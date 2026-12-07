@@ -32,7 +32,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
-from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage
+from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded
 
 SCHEMA = 'megalodon-egress-v1'
 REPORT_SCHEMA = 'megalodon-egress-report-v1'
@@ -187,10 +187,21 @@ def script(info):
     if not operands or '\n' in operands[0]:
         return None
     operand = operands[0]
-    if not operand.startswith('/'):
-        # `python3 backup.py` names a file in the working directory; without it, keep the name as given.
-        operand = os.path.normpath(os.path.join(info['cwd'], operand)) if info.get('cwd') else f'./{operand}'
-    return operand
+    if operand.startswith('/'):
+        return operand
+    if not info.get('cwd'):
+        return f'./{operand}'       # without the working directory, keep the name as given
+    # `python3 backup.py` names a file in the working directory. A `..` is kept as written: folded across a link
+    # (`link/../../usr/bin/aws`), it would name a file other than the one run.
+    joined = os.path.join(info['cwd'], operand)
+    return joined if '..' in operand.split('/') else os.path.normpath(joined)
+
+
+def temporary_script(run):
+    """Whether a script, as script() names it, is in a temporary folder once `..` is folded:
+    `/usr/lib/../../tmp/x.py` is. Suspicion only: the name itself stays as written, since `..` folded across a
+    link someone planted outside the temporary folders could name an installed or allowed file."""
+    return bool(run) and run.startswith('/') and folded(run).startswith(TEMPORARY)
 
 
 def identity(info):
@@ -372,7 +383,7 @@ def record(baseline, connection):
 def _temporary(connection):
     path, run = connection['executable'], connection.get('script') or ''
     return (connection['deleted'] or path.startswith(TEMPORARY) or path.startswith('/memfd:')
-            or run.startswith(TEMPORARY))      # `python3 /tmp/stage2.py`: the interpreter is installed, the script is not
+            or temporary_script(run))      # `python3 /tmp/stage2.py`: the interpreter is installed, the script is not
 
 
 def judge(baseline, connection, watchlist=None):

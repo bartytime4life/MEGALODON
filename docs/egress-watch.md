@@ -79,7 +79,11 @@ executable and the script it runs, so `python3 /opt/app/backup.py` and
 name (`python3 backup.py`) is placed in the process's working folder, and
 `python3 -m module` counts the module. A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
-installed normally.
+installed normally. A path through `..` keeps its name as written, since `..`
+after a link leads wherever the link does, but counts as temporary when it
+ends in a temporary folder: `python3 /usr/lib/../../tmp/x.py` runs
+`/tmp/x.py`. A `..` inside a temporary folder is not followed back out of it,
+since a link planted there can lead anywhere.
 
 An [AppImage](https://appimage.org/) runs from a folder its runtime mounts
 in `/tmp` (`/tmp/.mount_QIDIStGGGBeh`), new on every start. Its program is

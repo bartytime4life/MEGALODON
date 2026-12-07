@@ -32,7 +32,7 @@ import struct
 import tempfile
 import time
 
-from .egress_watch import _proc_info, script
+from .egress_watch import _proc_info, script, temporary_script
 from .process_network import TEMPORARY
 
 SCHEMA = 'megalodon-credential-watch-v1'
@@ -265,13 +265,15 @@ def _names(info):
 def _dropped(info):
     run = script(info) or ''
     path = info['path']
-    return info['deleted'] or path.startswith(TEMPORARY) or path.startswith('/memfd:') or run.startswith(TEMPORARY)
+    return info['deleted'] or path.startswith(TEMPORARY) or path.startswith('/memfd:') or temporary_script(run)
 
 
 def _installed(info):
     run = script(info)
     places = [info['path']] + ([run] if run and run.startswith('/') else [])
-    return all(p.startswith(SYSTEM_PREFIXES) for p in places)
+    # A path through `..` is not trusted: /usr/lib/../../home/u/ssh.py is not installed, and nor is a path that
+    # only reaches /usr through a link (`/home/u/link/../../../usr/bin/aws`).
+    return all(p.startswith(SYSTEM_PREFIXES) and '..' not in p.split('/') for p in places)
 
 
 def _pattern(program):

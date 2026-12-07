@@ -9,7 +9,7 @@ from tools import local_ai_help_pilot as pilot
 def submission():
     return {"schema": pilot.SCHEMA, "questions_sha256": pilot.question_digest(),
             "answers": dict(zip((row[0] for row in pilot.CASES),
-                                ("A", "B", "C", "ABSTAIN", "A", "B", "ABSTAIN", "C")))}
+                                ("A", "B", "C", "ABSTAIN", "A", "B", "ABSTAIN", "C"), strict=True))}
 
 
 def test_closed_synthetic_answer_key():

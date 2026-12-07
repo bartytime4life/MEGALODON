@@ -36,15 +36,19 @@ megalodon webroot accept
 * **`check`** reports new and changed scripts, most severe first. It exits 1
   on findings and 2 on an error. Removed scripts are listed under `removed`
   and are not findings.
-* **`watch`** (Linux) looks at each file as it is written or moved in,
-  through inotify, instead of every 15 minutes. It compares each one with
+* **`watch`** (Linux) looks at each file as it is written, moved in or
+  hard-linked in, through inotify, instead of every 15 minutes. A link
+  brings a file in with no write to wait for, so it is looked at as it
+  appears; a new file its writer has not closed by the next poll is looked
+  at then, and again only if its contents change. It compares each one with
   the baseline as `check` does and prints each finding once as a JSON line,
   with `--alert` as well. A script that appeared while it watched and is
   deleted, or moved out of the web roots, within an hour is reported as
   `WEB_SCRIPT_DROPPED_AND_REMOVED`, with the hash it had: a web shell
   dropped, used and removed between two checks. That includes a script in a
   folder moved out of the web roots, and a rename within them keeps the
-  time the script first appeared. It looks at every file once when it
+  time the script first appeared. A file put there by a hard link (`ln`),
+  which is never written in its new place, is looked at when it appears. It looks at every file once when it
   starts and every 15 minutes; when the kernel drops file events under
   load, it watches every folder again and looks at every file. An `accept` made while it runs is
   picked up.

@@ -149,7 +149,10 @@ as a CRITICAL sweep.
 An expected reader counts only when the program (and its script, for an
 interpreter) is installed where packages put programs: `/usr`, `/bin`,
 `/sbin`, `/lib`, `/opt` or `/snap`. A program called `ssh` (or `clamscan`) in
-a home folder or `/tmp` is not `ssh`.
+a home folder or `/tmp` is not `ssh`. Nor is a path through `..`:
+`/home/u/link/../../../usr/bin/aws` is not `/usr/bin/aws` when the link leads
+elsewhere, and a script named so that it ends in a temporary folder is a
+dropped tool.
 
 ## What is reported
 
