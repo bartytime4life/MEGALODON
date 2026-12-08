@@ -216,3 +216,32 @@ def test_a_link_into_a_temporary_folder_by_a_relative_or_dotdot_target_is_a_sign
     signs = {item["location"]: [s["sign"] for s in item["signs"]] for item in report["suspicious"]}
     assert signs == {"/etc/systemd/system/relative.service": ["runs_from_temporary"],
                      "/etc/systemd/system/dotdot.service": ["runs_from_temporary"]}
+
+
+@pytest.mark.parametrize("command", [
+    "", "a b", "  a\t\tb\n", "a;b", "a&&b||c", "a>|b", "a 2>&1", "(a)", "`a`", "a'b c'd", 'a"b\\"c"d', "'a\\b'",
+    '"a\\b"', '"a\\\\b"', "a\\ b", "\\", "'", '"', "a'", "''", '""', "a '' b", "x='';y", "a\\'b", '"$(a)"', "a#b #c",
+])
+def test_shell_words_are_read_as_shlex_reads_them(command):
+    """The shell word reader stands in for shlex (posix, these separators, whitespace_split, no comments): the
+    same words, and the same fallback to a whitespace split where shlex refuses a quote or a backslash."""
+    import shlex
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|()<>`')
+    lexer.whitespace_split = True
+    lexer.commenters = ''
+    try:
+        expected = list(lexer)
+    except ValueError:
+        expected = command.split()
+    assert pw._tokens(command) == expected
+
+
+def test_a_long_word_is_read_in_one_pass(machine):
+    """A word was built one character at a time, which took time growing with the square of its length: a 1.5 MB
+    quoted string in a user's own ~/.bashrc stalled the scan for 50 seconds."""
+    import time
+    text = 'echo "' + "a" * 1_500_000 + '"\n/tmp/.x/run\n'
+    started = time.monotonic()
+    found = pw._signs(text, "shell_startup", "/home/alice/.bashrc")
+    assert time.monotonic() - started < 5
+    assert found == [dict(sign="runs_from_temporary", line=2)]
