@@ -193,6 +193,25 @@ def test_dnf_sources_are_read_from_every_folder_dnf_reads(root, tmp_path):
                      ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:one")], "only the folders reposdir names"
 
 
+@pytest.mark.parametrize("main, unchecked", [
+    ("gpgcheck=1", ["dnf-repo:en2", "dnf-repo:enoff", "dnf-repo:enup", "dnf-repo:yesno"]),
+    ("", ["dnf-repo:cased", "dnf-repo:en2", "dnf-repo:enoff", "dnf-repo:enup", "dnf-repo:odd", "dnf-repo:yesno"]),
+])
+def test_dnf_settings_are_read_as_dnf_reads_them(root, tmp_path, main, unchecked):
+    """dnf's keys are case-sensitive, and a yes or no it cannot read is passed over, as if not set: dnf 4.14 enables
+    all of these sources, and checks signatures for exactly those not listed as unchecked."""
+    (root / "etc/dnf").mkdir()
+    (root / "etc/dnf/dnf.conf").write_text(f"[main]\n{main}\n")
+    (root / "etc/yum.repos.d").mkdir()
+    (root / "etc/yum.repos.d/odd.repo").write_text("".join(
+        f"[{name}]\nbaseurl=http://rpm.example/{name}\n{settings}\n\n" for name, settings in (
+            ("en2", "enabled=2\ngpgcheck=0"), ("enoff", "enabled = disabled\ngpgcheck=0"),
+            ("enup", "ENABLED=0\ngpgcheck=0"), ("odd", "gpgcheck=2"), ("cased", "GPGCHECK=0"),
+            ("yesno", "gpgcheck = No"), ("off", "enabled=Off\ngpgcheck=0"))))
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
+    assert found == [("CRITICAL", "PACKAGE_SIGNATURES_OFF", subject) for subject in unchecked]
+
+
 def test_a_package_folder_others_could_change_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
     # The account's own group stands in for another one that may change the folder.
     monkeypatch.setattr(ps, "TRUSTED_GID", os.getgid() + 1)

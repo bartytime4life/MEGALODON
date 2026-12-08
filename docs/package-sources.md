@@ -93,7 +93,10 @@ reads.
 * **dnf and yum.** It reads `/etc/dnf/dnf.conf`, `/etc/yum.conf` and the
   enabled sources in the folders dnf reads: `/etc/yum.repos.d`,
   `/etc/yum/repos.d` and `/etc/distro.repos.d`, or the folders `reposdir`
-  names in `[main]` in their place. These are reported:
+  names in `[main]` in their place. Settings are read as dnf reads them:
+  names are case-sensitive, and a yes or no dnf cannot read (`enabled=2`)
+  is passed over, as dnf passes it over, leaving the source enabled. These
+  are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
     reported, because dnf does not check by default.

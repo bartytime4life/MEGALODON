@@ -430,10 +430,22 @@ def apt_sources(root, gaps, source_list='/etc/apt/sources.list', source_parts='/
 
 # ------------------------------------------------------------------ dnf and yum
 
-def _ini(raw):
+def _ini(raw, *, cased=False):
     parser = configparser.ConfigParser(interpolation=None, strict=False)
+    if cased:
+        parser.optionxform = str
     parser.read_string(raw.decode('utf-8', 'replace'))
     return parser
+
+
+# The values libdnf takes for a yes or no, in any case. Any other it refuses with a warning and passes over: the
+# setting is as if the line were not there, so `enabled=2` leaves a source enabled.
+DNF_BOOLEANS = {'1': True, 'yes': True, 'true': True, 'on': True, '0': False, 'no': False, 'false': False, 'off': False}
+
+
+def _dnf_bool(value):
+    """A dnf setting's yes or no, or None where it is unset or set to a value dnf passes over."""
+    return None if value is None else DNF_BOOLEANS.get(value.strip().lower())
 
 
 def dnf_sources(root, gaps):
@@ -443,7 +455,7 @@ def dnf_sources(root, gaps):
         if raw is None:
             continue
         try:
-            parser = _ini(raw)
+            parser = _ini(raw, cased=True)            # dnf's keys are case-sensitive: `ENABLED=0` is not its own
         except configparser.Error:
             gaps.append(f'{path} could not be parsed')
             continue
@@ -463,13 +475,13 @@ def dnf_sources(root, gaps):
         if raw is None:
             continue
         try:
-            parser = _ini(raw)
+            parser = _ini(raw, cased=True)
         except configparser.Error:
             gaps.append(f'{path} could not be parsed')
             continue
         for section in parser.sections():
             repo = parser[section]
-            if not _true(repo.get('enabled', '1')):
+            if _dnf_bool(repo.get('enabled')) is False:
                 continue
             uris = (repo.get('baseurl', '') or '').split() or [repo.get('metalink') or repo.get('mirrorlist') or '']
             found.append(dict(file=path, line=section, type='rpm', uris=[u for u in uris if u], suites=[section],
@@ -680,21 +692,26 @@ def snapshot(*, root='/', runner=None):
         for key in _rpm_keys(runner, gaps):
             add_key(key, 'rpm database', 'all')
     main_gpgcheck = main.get('gpgcheck')
-    if main_gpgcheck is not None and _false(main_gpgcheck):
+    if _dnf_bool(main_gpgcheck) is False:
         weaken('PACKAGE_SIGNATURES_OFF', 'dnf:gpgcheck', f'{main["path"]} sets gpgcheck={main_gpgcheck}: '
                                                          'packages from sources that do not set it are not checked',
                main['path'])
     for repo in repos:
         options = repo['options']
-        gpgcheck = options.get('gpgcheck', main_gpgcheck)
+        # A value dnf passes over leaves the setting to [main], and then to dnf's default: no check.
+        own = options.get('gpgcheck') if _dnf_bool(options.get('gpgcheck')) is not None else None
+        gpgcheck = own if own is not None else main_gpgcheck if _dnf_bool(main_gpgcheck) is not None else None
         name = repo['suites'][0]
-        if gpgcheck is None or _false(gpgcheck):
+        if not _dnf_bool(gpgcheck):
             said = f'gpgcheck={gpgcheck}' if gpgcheck is not None else 'no gpgcheck setting, and dnf does not check ' \
                                                                         'by default'
+            if options.get('gpgcheck') is not None and own is None:
+                said += f' (its gpgcheck={options["gpgcheck"]} is not a value dnf takes, and is passed over)'
             weaken('PACKAGE_SIGNATURES_OFF', f'dnf-repo:{name}', f'source {name} in {repo["file"]} has {said}',
                    repo['file'])
-        sslverify = options.get('sslverify', main.get('sslverify'))
-        if sslverify is not None and _false(sslverify):
+        sslverify = next((v for v in (options.get('sslverify'), main.get('sslverify')) if _dnf_bool(v) is not None),
+                         None)
+        if _dnf_bool(sslverify) is False:
             weaken('PACKAGE_TRANSPORT_WEAKENED', f'dnf-repo:{name}:sslverify',
                    f'source {name} in {repo["file"]} sets sslverify={sslverify}', repo['file'])
         for url in (options.get('gpgkey') or '').split():
