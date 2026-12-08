@@ -149,15 +149,38 @@ _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|
 #   stop: letters or words whose value is the module or file run (`python3 -m mod`, `php -f x.php`, `pwsh -File x`);
 #   code_words, value_words: whole options, compared without case for PowerShell.
 _SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
+# node's own options that take a value (node 22's `--help`, `--title=...`): node takes it as the next argument too, so
+# `node --env-file .env server.js` runs server.js. (A V8 option, such as --max-old-space-size, takes its value only
+# after `=`: given apart, node refuses it and runs nothing.)
+_NODE_VALUE_WORDS = ('--allow-fs-read', '--allow-fs-write', '--build-snapshot-config', '--conditions',
+                     '--cpu-prof-dir', '--cpu-prof-interval', '--cpu-prof-name', '--debug-port', '--diagnostic-dir',
+                     '--disable-proto', '--disable-warning', '--dns-result-order', '--env-file',
+                     '--env-file-if-exists', '--experimental-config-file', '--experimental-default-type',
+                     '--experimental-loader', '--experimental-sea-config', '--experimental-test-isolation',
+                     '--heap-prof-dir', '--heap-prof-interval', '--heap-prof-name', '--heapsnapshot-near-heap-limit',
+                     '--heapsnapshot-signal', '--icu-data-dir', '--import', '--input-type', '--inspect-port',
+                     '--inspect-publish-uid', '--loader', '--localstorage-file', '--max-http-header-size',
+                     '--max-old-space-size-percentage', '--network-family-autoselection-attempt-timeout',
+                     '--openssl-config', '--redirect-warnings', '--report-dir', '--report-directory',
+                     '--report-filename', '--report-signal', '--require', '--run', '--secure-heap',
+                     '--secure-heap-min', '--snapshot-blob', '--test-concurrency', '--test-coverage-branches',
+                     '--test-coverage-exclude', '--test-coverage-functions', '--test-coverage-include',
+                     '--test-coverage-lines', '--test-name-pattern', '--test-reporter', '--test-reporter-destination',
+                     '--test-shard', '--test-skip-pattern', '--test-timeout', '--title', '--tls-cipher-list',
+                     '--tls-keylog', '--trace-event-categories', '--trace-event-file-pattern',
+                     '--trace-require-module', '--unhandled-rejections', '--use-largepages', '--v8-pool-size',
+                     '--watch-kill-signal', '--watch-path')
 _INLINE = (
     (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m', value_words=('--check-hash-based-pycs',))),
     (re.compile(r'perl[0-9.]*'), dict(code='eE', value='I', attached='CdDFiMmx', digits='l0')),
     (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW')),
     (re.compile(r'lua[0-9.]*'), dict(code='e', value='l')),
     (re.compile(r'php[0-9.]*'), dict(code='r', value='cdzt', stop='fF')),
-    (re.compile(r'node|nodejs|bun'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
-                                          value_words=('--require', '--import', '--loader', '--experimental-loader',
-                                                       '--conditions', '--input-type'))),
+    (re.compile(r'node|nodejs'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
+                                      value_words=_NODE_VALUE_WORDS)),
+    (re.compile(r'bun'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
+                              value_words=('--require', '--import', '--loader', '--experimental-loader',
+                                           '--conditions', '--input-type'))),
     (re.compile(r'pwsh[0-9.]*|powershell'), dict(
         code_words=('-c', '-command', '-commandwithargs', '-cwa', '-encodedcommand', '-e', '-ec'),
         stop=('-file', '-f'),

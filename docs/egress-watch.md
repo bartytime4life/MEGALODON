@@ -83,7 +83,9 @@ one program, `/usr/bin/python3 -c`, whatever the text and wherever it runs:
 the text is not a file. So are `python3 -cCODE` and `bash -lc CMD`, while the
 value of another option (`python3 -W ignore`, `ruby -EUTF-8`) is passed over,
 attached or as the next argument: `python3 -W error /tmp/x.py` and
-`perl -I /usr/share/perl5 /tmp/x.pl` run the file in `/tmp`. What follows the
+`perl -I /usr/share/perl5 /tmp/x.pl` run the file in `/tmp`, and
+`node --env-file .env server.js` runs `server.js`, for each of node's own
+options that takes a value. What follows the
 script is the script's own (`python3 x.py -m mod` runs `x.py`). A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
 installed normally. A path through `..` keeps its name as written, since `..`
