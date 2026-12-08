@@ -99,6 +99,18 @@ def _read(path, limit=None):
         os.close(fd)
 
 
+def _sshd_lines(text):
+    """The lines sshd reads from a configuration file, as load_server_config in OpenSSH's servconf.c does. A line
+    ends only at a newline: a form feed or carriage return inside it does not end it. Each line is kept from its
+    first character that is not a space, tab or carriage return, and only up to a NUL, which drops the newline
+    too, so the next line runs on: `# note<NUL>` and then `PermitRootLogin no` is one comment."""
+    kept = []
+    for read in re.findall(r'[^\n]*\n|[^\n]+$', text):
+        line = read.lstrip(' \t\r')
+        kept.append(line.split('\0', 1)[0] if '\0' in line else line)
+    return ''.join(kept).split('\n')
+
+
 def _check(check_id, title, state, observed, expected, mitigation, remediation, note=None):
     row = dict(id=check_id, title=title, state=state, observed=_text(observed), expected=expected,
                mitigation=mitigation, remediation=remediation, action_status='not_attempted')
@@ -135,18 +147,6 @@ def sysctl_checks(root):
                            'Set net.ipv4.ip_forward = 0 unless this host routes for others.',
                            None if forward == '0' else 'Container runtimes, VPNs and routers enable forwarding on purpose.'))
     return rows
-
-
-def _sshd_lines(text):
-    """The lines sshd reads from a configuration file, as load_server_config in OpenSSH's servconf.c does. A line
-    ends only at a newline: a form feed or carriage return inside it does not end it. Each line is kept from its
-    first character that is not a space, tab or carriage return, and only up to a NUL, which drops the newline
-    too, so the next line runs on: `# note<NUL>` and then `PermitRootLogin no` is one comment."""
-    kept = []
-    for read in re.findall(r'[^\n]*\n|[^\n]+$', text):
-        line = read.lstrip(' \t\r')
-        kept.append(line.split('\0', 1)[0] if '\0' in line else line)
-    return ''.join(kept).split('\n')
 
 
 def _ssh_settings(root):
