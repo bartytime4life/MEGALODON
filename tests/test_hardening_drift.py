@@ -264,3 +264,19 @@ def test_a_permitted_capability_switched_on_is_reported(root, tmp_path):
     report = hd.check(manifest, review=reviewer(GOOD), budget=30)
     assert rules(report) == [("MEDIUM", "FILE_CAPABILITY_CHANGED", "file:/usr/bin/tool")]
     assert report["findings"][0]["detail"] == "/usr/bin/tool holds cap_net_raw+ep"
+
+
+def test_update_evidence_gap_and_method_change_are_not_confirmed_weakening():
+    def state(status, method=None):
+        row = dict(state=status, title='Automatic security updates', observed=status)
+        if method:
+            row['assessment_method'] = method
+        return dict(checks={'auto_updates': row}, capabilities={}, folders={}, programs={}, relative={})
+
+    old = state('pass')
+    new = state('review', 'apt-static-operational-v2')
+    assert [f['rule_id'] for f in hd.compare(old, new)] == ['HARDENING_EVIDENCE_GAP']
+    assert [f['rule_id'] for f in hd.compare(new, state('unknown', 'apt-static-operational-v2'))] == [
+        'HARDENING_EVIDENCE_GAP']
+    assert [f['rule_id'] for f in hd.compare(new, state('fail', 'apt-static-operational-v2'))] == [
+        'HARDENING_WEAKENED']
