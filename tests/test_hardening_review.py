@@ -142,6 +142,18 @@ def test_apt_last_setting_wins_and_non_apt_hosts(root):
     assert by_id(review(root))['auto_updates']['state'] == 'not_applicable'
 
 
+def test_apt_conf_is_read_after_apt_conf_d(root):
+    """APT reads /etc/apt/apt.conf after apt.conf.d, so its setting wins (`apt-config dump` with APT 2.7 gives
+    Unattended-Upgrade "0" for this tree)."""
+    (root/'etc/apt/apt.conf').write_text('APT::Periodic::Unattended-Upgrade "0";\n')
+    check = by_id(review(root))['auto_updates']
+    assert (check['state'], check['observed']) == ('fail', 'disabled')
+    (root/'etc/apt/apt.conf').write_text('APT::Periodic::Enable "0";\n')
+    assert by_id(review(root))['auto_updates']['observed'] == 'disabled by APT::Periodic::Enable "0"'
+    (root/'etc/apt/apt.conf').write_text('// nothing set here\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+
+
 def test_listeners_exclude_loopback_and_non_listening_sockets(root):
     (root/'proc/net/tcp').write_text(TCP_HEADER + row('00000000:0016', '0A') + row('0100007F:0277', '0A')
                                      + row('0F02000A:9C40', '01'))

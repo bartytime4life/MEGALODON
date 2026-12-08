@@ -237,11 +237,14 @@ def update_checks(root):
                 if _apt_reads(entry.name):
                     total += 1
                     yield entry.name
-    # APT reads these files in name order, so the last setting wins.
+    # APT reads these files in name order, then /etc/apt/apt.conf, so the last setting wins.
     unread = 0
-    for name in heapq.nsmallest(MAX_APT_FILES, names()):
+    files = [directory/name for name in heapq.nsmallest(MAX_APT_FILES, names())]
+    if os.path.lexists(Path(root, 'etc/apt/apt.conf')):
+        files.append(Path(root, 'etc/apt/apt.conf'))
+    for path in files:
         try:
-            text, truncated = _read(directory/name)
+            text, truncated = _read(path)
         except (OSError, ValueError):
             unread += 1; continue
         unread += truncated
