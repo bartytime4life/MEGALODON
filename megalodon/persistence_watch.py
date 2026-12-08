@@ -186,9 +186,49 @@ def _commands(text, category, path):
                 command = fields[5:]
             if command and path.startswith(SYSTEM_CRONTABS) and not command[0].startswith(('/', '$', '~', '.')):
                 command = command[1:]  # The user field of a system crontab.
-            yield number, ' '.join(command)
+            run, stdin = _cron_command(' '.join(command), name != 'anacrontab')
+            yield number, run
+            if stdin is not None and _shell_reads_stdin(run):
+                for line in stdin.split('\n'):
+                    yield number, line  # cron hands what follows `%` to the shell as its script
             continue
         yield number, line  # A script, an at job, a shell startup file, ~/.ssh/rc.
+
+
+def _cron_command(command, percent=True):
+    """(what cron runs, what it hands that command on its input) as cron reads a crontab's command: it ends at the
+    first `%` not escaped with `\\`, `\\%` stands for `%`, and in the input each further `%` is a new line."""
+    if not percent:
+        return command, None
+    run, escaped = [], False
+    for index, char in enumerate(command):
+        if escaped:
+            if char == '%':
+                run[-1] = '%'
+            else:
+                run.append(char)
+            escaped = False
+        elif char == '%':
+            stdin = re.sub(r'(?<!\\)%', '\n', command[index + 1:]).replace('\\%', '%')
+            return ''.join(run), stdin
+        else:
+            run.append(char)
+            escaped = char == '\\'
+    return ''.join(run), None
+
+
+def _shell_reads_stdin(command):
+    """Whether the first command of a line is a shell that reads its script from its input: no script, no -c."""
+    tokens = _tokens(command)
+    first = []
+    for token in tokens:
+        if token and set(token) <= set(';&|()<>`'):
+            break
+        first.append(token)
+    marker = '\0stdin'
+    words = list(_segment_words(first, 0, [marker]))
+    return marker in words and words.index(marker) > 0 and _interpreter(
+        os.path.basename(words[words.index(marker) - 1])) == 'shell'
 
 
 def _tokens(command):
@@ -258,6 +298,8 @@ def _script_words(kind, rest, depth, inputs):
             return
         elif word in with_argument:
             skip = True
+        elif kind == 'shell' and re.fullmatch(r'-[A-Za-z]*s[A-Za-z]*', word):
+            break  # sh -s: the script is read from the input, and what follows are its arguments.
         elif word.startswith('-') or (kind == 'shell' and word.startswith('+')):
             continue
         else:

@@ -123,6 +123,11 @@ own arguments. A file a command writes to or reads from
 | `preload_library` | CRITICAL | `/etc/ld.so.preload` lists a library: every program loads it |
 | `second_uid_0` | CRITICAL | An account other than `root` has UID 0 |
 
+A crontab's command ends at its first `%` that is not escaped as `\%`, as
+cron reads it. What follows is the command's input, with each further `%` a
+new line. When the command is a shell with no script of its own (`sh %...`,
+`sh -s ARGS %...`), that input is its script, and is read for signs too.
+
 Each sign is stored as its name and line number, never the line. An added or
 changed entry with a sign is reported at the sign's severity, if that is
 higher than its category's. A baseline taken before entries were read for
