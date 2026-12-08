@@ -118,6 +118,42 @@ def test_a_folder_or_program_others_could_write_to_that_everyone_now_can_is_repo
     assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
 
 
+def set_acl(path, entries):
+    """Write an access ACL as setfacl does: (tag, permissions, id) entries; 0xFFFFFFFF for no id."""
+    raw = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in sorted(entries))
+    try:
+        os.setxattr(path, "system.posix_acl_access", raw)
+    except OSError as exc:
+        pytest.skip(f"this filesystem takes no ACLs: {exc.strerror}")
+
+
+ANY, USER_OBJ, USER, GROUP_OBJ, GROUP, MASK, OTHER = 0xFFFFFFFF, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
+
+
+def test_a_search_path_folder_an_acl_lets_another_account_write_is_reported(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    # `setfacl -m u:UID:rwx /opt/tools`: its mode shows 775 in root's own group, yet that account can plant a program.
+    other = os.getuid() + 1
+    set_acl(root / "opt/tools", [(USER_OBJ, 7, ANY), (USER, 7, other), (GROUP_OBJ, 5, ANY), (MASK, 7, ANY),
+                                 (OTHER, 5, ANY)])
+    report = hd.check(manifest, review=reviewer(GOOD), budget=30)
+    assert rules(report) == [("HIGH", "PATH_FOLDER_WRITABLE", "file:/opt/tools")]
+    assert f"UID {other} (by its ACL)" in report["findings"][0]["detail"]
+
+
+def test_with_an_acl_its_group_bits_are_the_mask_not_the_group_s(root, tmp_path, monkeypatch):
+    # The folder's group is another one here. An ACL entry for root itself widens the mask, the group bits, to
+    # rwx; the group's own entry still lets it only read, so no other account can write.
+    monkeypatch.setattr(hd, "TRUSTED_GID", os.getgid() + 1)
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    set_acl(root / "opt/tools", [(USER_OBJ, 7, ANY), (USER, 7, os.getuid()), (GROUP_OBJ, 5, ANY), (MASK, 7, ANY),
+                                 (OTHER, 5, ANY)])
+    assert os.stat(root / "opt/tools").st_mode & 0o020
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+
+
 def _can_set_capabilities(path):
     try:
         os.setxattr(path, "security.capability", cap_value(NET_RAW))

@@ -373,10 +373,37 @@ def _resolve(real, path):
     return '/' + '/'.join(done)
 
 
-def _writable_by_others(info):
+def _writable_by_others(info, path=None):
     """Whether an account other than root can change this file or folder."""
-    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or \
-        bool(info.st_mode & 0o020 and info.st_gid != TRUSTED_GID)
+    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or bool(_group_writers(info, path))
+
+
+def _group_writers(info, path):
+    """Who other than root and its owner can write through the group bits: the file's group, or, with an access ACL
+    (`setfacl -m u:bob:rwx`), each account and group an entry lets write. As Linux checks it, an ACL counts only
+    while the group bits, its mask, allow writing, and then its owning group's entry, not the group bits, is that
+    group's."""
+    if not info.st_mode & 0o020:
+        return []
+    entries = _acl(path)
+    if entries is None:
+        return [] if info.st_gid == TRUSTED_GID else [f'group {info.st_gid}']
+    # Tags: 0x02 a named account, 0x04 the owning group, 0x08 a named group.
+    return [f'UID {who}' if tag == 0x02 else f'group {info.st_gid if tag == 0x04 else who}'
+            for tag, perm, who in entries if perm & 0o2 and (
+                (tag == 0x02 and who != TRUSTED_UID) or (tag == 0x04 and info.st_gid != TRUSTED_GID) or
+                (tag == 0x08 and who != TRUSTED_GID))]
+
+
+def _acl(path):
+    """A file's access ACL as [(tag, permissions, id)], or None when it has none beyond its mode bits."""
+    try:
+        raw = os.getxattr(path, 'system.posix_acl_access') if path is not None else b''
+    except (OSError, AttributeError):
+        return None
+    if len(raw) < 4 or (len(raw) - 4) % 8 or struct.unpack_from('<I', raw)[0] != 2:
+        return None
+    return [struct.unpack_from('<HHI', raw, at) for at in range(4, len(raw), 8)]
 
 
 def _sticky_protects(info, child):
@@ -396,12 +423,13 @@ def _sticky_protects(info, child):
     return below.st_uid == TRUSTED_UID and not stat.S_ISLNK(below.st_mode)
 
 
-def _who(info):
+def _who(info, path=None):
     if info.st_mode & 0o002:
         return 'everyone'
     if info.st_uid != TRUSTED_UID:
         return f'its owner, UID {info.st_uid}'
-    return f'group {info.st_gid}'
+    writers = _group_writers(info, path)
+    return ', '.join(writers) + (' (by its ACL)' if _acl(path) is not None else '')
 
 
 def search_path(root='/'):
@@ -427,9 +455,10 @@ def search_path(root='/'):
                     info = None
                 # The path entry itself is reported whenever another account can write to it: anyone who can add a
                 # file there can add a program. A folder above it only matters if the way down can be swapped.
-                if info is not None and stat.S_ISDIR(info.st_mode) and _writable_by_others(info) and \
+                here = Path(real, current.lstrip('/'))
+                if info is not None and stat.S_ISDIR(info.st_mode) and _writable_by_others(info, here) and \
                         not _sticky_protects(info, child):
-                    folders.setdefault(current, dict(on_path=folder, set_in=where, writable_by=_who(info)))
+                    folders.setdefault(current, dict(on_path=folder, set_in=where, writable_by=_who(info, here)))
                 if current == '/':
                     break
                 child = Path(real, current.lstrip('/'))
@@ -440,12 +469,13 @@ def search_path(root='/'):
             continue
         for name in names:
             path = os.path.join(folder, name)
+            here = Path(real, path.lstrip('/'))
             try:
-                info = os.stat(Path(real, path.lstrip('/')), follow_symlinks=True)
+                info = os.stat(here, follow_symlinks=True)
             except OSError:
                 continue
-            if stat.S_ISREG(info.st_mode) and info.st_mode & 0o111 and _writable_by_others(info):
-                programs.setdefault(path, dict(writable_by=_who(info)))
+            if stat.S_ISREG(info.st_mode) and info.st_mode & 0o111 and _writable_by_others(info, here):
+                programs.setdefault(path, dict(writable_by=_who(info, here)))
     return folders, programs, relative
 
 
