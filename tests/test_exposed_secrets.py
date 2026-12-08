@@ -66,7 +66,8 @@ def test_secrets_are_recognized_and_never_shown():
         ("private key", 3), ("AWS access key", 2), ("GitHub token", 1), ("password in a URL", len(text.splitlines()))]
     shown = " ".join(s for _k, s, _f, _l in found)
     assert GITHUB not in shown and AWS not in shown and PASSWORD not in shown
-    assert "40 characters, sha256 " in shown and f"password in a URL ({len(PASSWORD)} characters)" in shown, "passwords get no hash"
+    assert "40 characters, hmac-sha256 " in shown
+    assert f"password in a URL ({len(PASSWORD)} characters)" in shown, "passwords get no hash"
     assert [k for k, *_ in sc.secrets_in(private_key("aes256-ctr"))] == ["encrypted private key"]
     # Examples, placeholders and header strings in code are not secrets.
     quiet = ("PEM = '-----BEGIN " + "RSA PRIVATE KEY-----' % name + '-----END'\n"
@@ -316,11 +317,11 @@ def test_a_second_token_in_a_reviewed_file_is_new(root, tmp_path):
     manifest = tmp_path / "secrets.json"
     other = "gh" + "p_" + "Mn4bV8" * 6
     put(root, "/var/www/html/app.js", f"const a = '{GITHUB}';\n")
-    sc.baseline(manifest, root=str(root), search=("/var/www",))
+    first = sc.baseline(manifest, root=str(root), search=("/var/www",))
     put(root, "/var/www/html/app.js", f"const a = '{GITHUB}';\nconst b = '{other}';\n")
     found = sc.check(manifest)["findings"]
     assert [(f["rule_id"], f["kind"]) for f in found] == [("SECRET_IN_WEB_ROOT", "GitHub token")]
-    assert found[0]["fingerprint"] != sc._fingerprint(GITHUB)
+    assert found[0]["fingerprint"] != first["findings"][0]["fingerprint"]
 
 
 def test_a_folder_named_for_the_scan_that_is_not_there_is_a_gap(root, tmp_path, capsys):
@@ -335,3 +336,73 @@ def test_a_folder_named_for_the_scan_that_is_not_there_is_a_gap(root, tmp_path, 
     with pytest.raises(SystemExit) as exit_:
         main(["secrets", "scan", "--path", str(tmp_path / "nowhere")])
     assert exit_.value.code == 2 and "is not a folder" in capsys.readouterr().err
+
+
+def test_token_fingerprints_are_scoped_and_passwords_have_no_fingerprint():
+    text = f"token = {GITHUB}\nurl = postgres://app:{PASSWORD}@db.internal/app\n"
+    def fingerprints(key):
+        return {kind: fingerprint for kind, _shown, fingerprint, _line in
+                sc.secrets_in(text, fingerprint_key=key)}
+    left = fingerprints(b"a" * 32)
+    right = fingerprints(b"b" * 32)
+    assert left == fingerprints(b"a" * 32)
+    assert len(left["GitHub token"]) == 32
+    assert left["GitHub token"] != right["GitHub token"]
+    assert left["password in a URL"] is None and right["password in a URL"] is None
+    assert all(fingerprint is None for _, _, fingerprint, _ in
+               sc.command_line_secrets(["deploy", "--password", PASSWORD]))
+
+
+def test_baseline_key_is_private_stable_and_never_in_reports(root, tmp_path):
+    manifest = tmp_path / "secrets.json"
+    put(root, "/etc/app/app.conf", f"token = {GITHUB}\n")
+    first = sc.baseline(manifest, root=str(root), search=("/etc",))
+    stored = json.loads(manifest.read_text())
+    key = stored["fingerprint_key"]
+    assert stored["schema"] == sc.SCHEMA and len(bytes.fromhex(key)) == 32
+    assert oct(manifest.stat().st_mode & 0o777) == "0o600"
+    assert sc.check(manifest)["still_present"] == 1
+    accepted = sc.accept(manifest)
+    assert json.loads(manifest.read_text())["fingerprint_key"] == key
+    assert accepted["findings"][0]["fingerprint"] == first["findings"][0]["fingerprint"]
+    for result in (first, accepted, sc.check(manifest)):
+        assert key not in json.dumps(result) and GITHUB not in json.dumps(result)
+    manifest_before = manifest.read_bytes()
+    one, _ = sc.scan(str(root), search=("/etc",))
+    two, _ = sc.scan(str(root), search=("/etc",))
+    assert one[0]["fingerprint"] != two[0]["fingerprint"]
+    assert manifest.read_bytes() == manifest_before
+
+
+def test_legacy_baseline_requires_explicit_review_before_migration(root, tmp_path):
+    manifest = tmp_path / "secrets.json"
+    put(root, "/etc/app/app.conf", f"token = {GITHUB}\n")
+    old = dict(schema=sc.LEGACY_SCHEMA, root=str(root), search=["/etc"], accepted=["legacy-id"])
+    manifest.write_text(json.dumps(old))
+    os.chmod(manifest, 0o600)
+    before = manifest.read_bytes()
+    result = sc.check(manifest)
+    assert len(result["findings"]) == 1 and result["still_present"] == 0
+    assert any("legacy secrets baseline" in gap for gap in result["gaps"])
+    assert manifest.read_bytes() == before
+    assert sc.accept(manifest)["action"] == "accept"
+    assert json.loads(manifest.read_text())["schema"] == sc.SCHEMA
+    assert sc.check(manifest)["findings"] == []
+
+
+@pytest.mark.parametrize("key", [None, "", "x" * 64, "ab" * 31, "ab" * 33, 7])
+def test_invalid_baseline_fingerprint_key_is_refused(root, tmp_path, key):
+    manifest = tmp_path / "secrets.json"
+    manifest.write_text(json.dumps(dict(schema=sc.SCHEMA, root=str(root), search=["/etc"],
+                                        accepted=[], fingerprint_key=key)))
+    os.chmod(manifest, 0o600)
+    with pytest.raises(sc.SecretsError, match="unsupported format"):
+        sc.check(manifest)
+
+
+def test_same_token_in_file_and_process_has_one_scan_scope(root):
+    put(root, "/etc/app/app.conf", f"token = {GITHUB}\n")
+    proc(root, 4242, "/usr/bin/deploy", [], cmdline=b"\0".join([b"deploy", GITHUB.encode()]))
+    found, _ = sc.scan(str(root), search=("/etc",))
+    fingerprints = [f["fingerprint"] for f in found if f.get("kind") == "GitHub token"]
+    assert len(fingerprints) == 2 and fingerprints[0] == fingerprints[1]

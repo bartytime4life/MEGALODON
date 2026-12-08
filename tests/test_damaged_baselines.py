@@ -105,7 +105,7 @@ CASES = {
                [(("code",), "x"), (("code",), None), (("configs",), 7), (("units",), None),
                 (("config_dir",), None), (("config_dir",), 7), (("package",), 7), (("system",), "yes")]),
     "secrets": (es._load, es.SecretsError,
-                dict(schema=es.SCHEMA, root="/", search=["/etc"], accepted=["a1b2"]),
+                dict(schema=es.SCHEMA, root="/", search=["/etc"], accepted=["a1b2"], fingerprint_key="ab" * 32),
                 [(("root",), None), (("root",), 7), (("search",), 7), (("search",), [7]), (("accepted",), [["a"]])]),
     "webroot": (ww._read, ww.WebrootError,
                 dict(schema=ww.SCHEMA, files={"/var/www/index.php": SCRIPT}, roots=["/var/www"], gaps=[]),
