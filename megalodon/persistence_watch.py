@@ -159,6 +159,50 @@ PLAIN_PATH = re.compile(r'/[A-Za-z0-9_./+@:-]+')
 MAX_SIGNS = 20
 
 
+def _commands(text, category, path):
+    """(line number, command text) for what an entry runs; comments and settings are left out."""
+    name = os.path.basename(path)
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith(('#', ';')):
+            continue
+        if category == 'systemd' or (category == 'autostart' and name.endswith('.desktop')):
+            key, _, value = line.partition('=')
+            if re.fullmatch(r'Exec[A-Za-z]*|TryExec', key.strip()):
+                command = value.strip().lstrip('@-:+!|')
+                yield number, _unit_command(command, path) if category == 'systemd' else command
+            continue
+        if category == 'init' and name.endswith('.rules'):
+            for value in re.findall(r'\bRUN\{?[a-z]*\}?\s*\+?=\s*"([^"]*)"', line):
+                yield number, value
+            continue
+        if category == 'cron' and not path.startswith(('/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/',
+                                                       '/etc/cron.monthly/')):
+            fields = line.split()  # A setting (MAILTO=, PATH=) has no command fields.
+            if name == 'anacrontab':
+                command = fields[3:]
+            elif fields[0].startswith('@'):
+                command = fields[1:]
+            else:
+                command = fields[5:]
+            if command and path.startswith(SYSTEM_CRONTABS) and not command[0].startswith(('/', '$', '~', '.')):
+                command = command[1:]  # The user field of a system crontab.
+            yield number, ' '.join(command)
+            continue
+        yield number, line  # A script, an at job, a shell startup file, ~/.ssh/rc.
+
+
+def _tokens(command):
+    """Shell words and separators, quotes respected; a whitespace split if the quoting does not balance."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|()<>`')
+    lexer.whitespace_split = True
+    lexer.commenters = ''
+    try:
+        return list(lexer)
+    except ValueError:
+        return command.split()
+
+
 # A unit's specifiers that name a folder, as the system's service manager gives them; a user's manager gives the
 # temporary folders the same, and the others under the user's home.
 SYSTEM_SPECIFIERS = {'T': '/tmp', 'V': '/var/tmp', 'S': '/var/lib', 'C': '/var/cache', 'L': '/var/log', 'E': '/etc',
@@ -226,50 +270,6 @@ def _unit_command(command, path):
     folders = USER_SPECIFIERS if '/systemd/user/' in path else SYSTEM_SPECIFIERS
     words = [re.sub(r'%(.)', lambda m: folders.get(m[1], m[0]), word) for word in words]
     return ' '.join(word if word and set(word) <= set(';&|()<>`') else shlex.quote(word) for word in words)
-
-
-def _commands(text, category, path):
-    """(line number, command text) for what an entry runs; comments and settings are left out."""
-    name = os.path.basename(path)
-    for number, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if not line or line.startswith(('#', ';')):
-            continue
-        if category == 'systemd' or (category == 'autostart' and name.endswith('.desktop')):
-            key, _, value = line.partition('=')
-            if re.fullmatch(r'Exec[A-Za-z]*|TryExec', key.strip()):
-                command = value.strip().lstrip('@-:+!|')
-                yield number, _unit_command(command, path) if category == 'systemd' else command
-            continue
-        if category == 'init' and name.endswith('.rules'):
-            for value in re.findall(r'\bRUN\{?[a-z]*\}?\s*\+?=\s*"([^"]*)"', line):
-                yield number, value
-            continue
-        if category == 'cron' and not path.startswith(('/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/',
-                                                       '/etc/cron.monthly/')):
-            fields = line.split()  # A setting (MAILTO=, PATH=) has no command fields.
-            if name == 'anacrontab':
-                command = fields[3:]
-            elif fields[0].startswith('@'):
-                command = fields[1:]
-            else:
-                command = fields[5:]
-            if command and path.startswith(SYSTEM_CRONTABS) and not command[0].startswith(('/', '$', '~', '.')):
-                command = command[1:]  # The user field of a system crontab.
-            yield number, ' '.join(command)
-            continue
-        yield number, line  # A script, an at job, a shell startup file, ~/.ssh/rc.
-
-
-def _tokens(command):
-    """Shell words and separators, quotes respected; a whitespace split if the quoting does not balance."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|()<>`')
-    lexer.whitespace_split = True
-    lexer.commenters = ''
-    try:
-        return list(lexer)
-    except ValueError:
-        return command.split()
 
 
 def _run_words(command, depth=0):
