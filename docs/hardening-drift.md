@@ -67,9 +67,7 @@ on every pass.
 * **Root's command search path:**
   - **The search path.** It is read wherever something that runs as root
     gets one, and each finding says where:
-    - **Logins and sudo:** the system default, `/etc/environment` (read as
-      pam_env reads it: `export ` and quotes are allowed, and `#` starts a
-      comment even inside quotes),
+    - **Logins and sudo:** the system default, `/etc/environment`,
       `ENV_SUPATH` in `/etc/login.defs`, and sudo's `secure_path`.
     - **Root's own shell files:** `~/.profile`, `~/.bash_profile`,
       `~/.bash_login`, `~/.bashrc`, `~/.zshenv`, `~/.zprofile` and `~/.zshrc`.
@@ -88,6 +86,9 @@ on every pass.
         does not run as root and is skipped.
       - In a unit file, `%h` is `/root`. A part with any other specifier, or
         with one in an environment file, is left out.
+    - **`/etc/environment`** is read as pam_env reads it: `export ` and
+      either kind of quote are allowed, a space before the `=` is not, and
+      `#` starts a comment even inside quotes.
   - **Folders.** Each folder on the path, and every folder above it, is checked
     for whether an account other than root can write to it. A folder that is a
     symlink is checked both ways: up from its own path, and up from where it
