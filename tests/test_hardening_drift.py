@@ -100,6 +100,14 @@ def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
     ("PATH = /tmp/e\n#PATH=/tmp/f\nPATHX=/tmp/g\n", []),
     ("\tPATH=/tmp/h:\\\n/usr/bin\n", ["/tmp/h:/usr/bin"]),
     ('PATH="/tmp/i"/x"\nPATH=/tmp/j:"/usr/bin"\n', ['/tmp/i"/x', '/tmp/j:"/usr/bin"']),
+    ("# comment \\\nPATH=/srv/env\n", ["/srv/env"]),              # a comment line is not continued
+    ("PATH=/a \\\n# c\n/b\n", ["/a /b"]),                       # nor does it end a continued line
+    ("PATH=/a:\\\n\n  /b\n", ["/a:  /b"]),                       # nor does a blank one
+    ("PATH=/a # x \\\nPATH=/b\n", ["/a ", "/b"]),                 # a `#` ends the line, `\` and all
+    ("PATH=/a:\\  \n/b\n", ["/a:/b"]),
+    ("PATH=/a\nPATH=/b:\\", ["/a"]),                             # the file ends inside a continued line
+    ("PATH=/a\x00x\nPATH=/b\n", []),                              # a NUL before the last line stops it
+    ("PATH=/a\nPATH=/b\x00x", ["/a", "/b"]),
 ])
 def test_etc_environment_is_read_as_pam_env_reads_it(text, paths):
     """Each case as pam_env 1.5.3 sets PATH from it (run through libpam with an `envfile`; it keeps the last)."""

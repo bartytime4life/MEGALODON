@@ -178,14 +178,43 @@ def _backdoor(path, caps):
 
 # ------------------------------------------------------------------ the command search path
 
+def _pam_env_lines(text):
+    """The lines pam_env 1.5.3 puts together from text, as its `_assemble_line` does: a line that is blank or opens
+    with `#` (after spaces) is passed over, even inside a continued line; a `#` anywhere else cuts the line there and
+    ends it; a `\\` last (before spaces) joins the next line on; and it stops reading at a NUL that is not in the last
+    line, or at the end of the file inside a continued line."""
+    lines, joined = [], None
+    physical = text.split('\n')
+    if physical[-1] == '':
+        physical.pop()
+    for number, got in enumerate(physical):
+        if '\0' in got and (got.startswith('\0') or number < len(physical) - 1 or text.endswith('\n')):
+            return lines
+        read = got.split('\0', 1)[0]
+        content = read.lstrip(' \t')
+        if not content or content.startswith('#'):
+            continue
+        line = (joined or '') + read
+        if '#' in content:
+            lines.append(line[:len(line) - len(content) + content.index('#')])
+            joined = None
+            continue
+        ending = content.rstrip(' \t')
+        if ending.endswith('\\'):
+            joined = line[:len(line) - len(content) + len(ending) - 1]
+        else:
+            lines.append(line)
+            joined = None
+    return lines
+
+
 def _pam_env_paths(text):
-    """The PATH values /etc/environment sets, read as pam_env 1.5.3 reads them: a line continued with `\\`, a
-    comment from `#` on (inside quotes too), an `export ` before the name, no space before the `=`, and a quote
-    opening the value dropped with a quote closing it."""
+    """The PATH values /etc/environment sets, read as pam_env 1.5.3 reads them: lines put together as
+    `_pam_env_lines` says, an `export ` before the name, no space before the `=`, and a quote opening the value
+    dropped with a quote closing it."""
     found = []
-    for raw in re.sub(r'\\\n', '', text).splitlines():
-        line = raw.lstrip(' \t').split('#', 1)[0]
-        name, equals, value = line.removeprefix('export ').partition('=')
+    for line in _pam_env_lines(text):
+        name, equals, value = line.lstrip(' \t').removeprefix('export ').partition('=')
         if name == 'PATH' and equals:
             if value[:1] in ('"', "'"):
                 value = value[1:-1] if len(value) > 1 and value[-1] in ('"', "'") else value[1:]
