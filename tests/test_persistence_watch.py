@@ -85,6 +85,54 @@ def test_each_kind_of_change_is_found_with_its_technique(tree):
     assert "ADDED=1" not in json.dumps(report), "file contents are never copied"
 
 
+ROOT_LINE = "root:x:0:0:root:/root:/bin/bash\n"
+
+
+@pytest.mark.parametrize("added, name, uid", [
+    ("extra::0:0::/root\n", "extra", 0),  # six fields: su enters it with no password
+    ("extra::0:0\n", "extra", 0),
+    ("extra:x:0:0::/root:/bin/sh:more\n", "extra", 0),
+    (" \textra:x:0:0::/root:/bin/sh\n", "extra", 0),
+    ("extra:x:+0:00:: /root:/bin/sh\n", "extra", 0),
+    ("extra:x:\t-0:0::/root:/bin/sh\n", "extra", 0),
+    ("extra:x:0:0:\x1c\x85\u2028:/root:/bin/sh\n", "extra", 0),  # not line ends for glibc
+    ("extra:x:0:0::/root:/bin/sh\0junk:\n", "extra", 0),
+])
+def test_passwd_lines_are_read_as_glibc_reads_them(tmp_path, added, name, uid):
+    """su, sshd and login look accounts up through glibc, which takes a line of four fields or more, drops white
+    space before it and ends it only at a line feed. The watch needed seven fields and split lines as Python does, so
+    a UID 0 account su enters with no password was not reported."""
+    put(tmp_path / "etc/passwd", ROOT_LINE + added)
+    accounts = pw._accounts(str(tmp_path))
+    assert accounts[name]["uid"] == uid
+    state = dict(entries={}, accounts=accounts)
+    assert [(f["location"], f["severity"]) for f in pw.suspicious(state)] == [(name, "CRITICAL")]
+
+
+@pytest.mark.parametrize("added", [
+    "extra:x:0_0:0::/root:/bin/sh\n",
+    "extra:x:0 :0::/root:/bin/sh\n",
+    "extra:x:\u00a00:0::/root:/bin/sh\n",
+    "extra:x:\u0660:0::/root:/bin/sh\n",
+    "extra:x:4294967296:0::/root:/bin/sh\n",
+    "extra:x:-4294967296:0::/root:/bin/sh\n",
+    "extra:x:0\n",
+    " #extra:x:0:0::/root:/bin/sh\n",
+])
+def test_passwd_lines_glibc_rejects_are_not_accounts(tmp_path, added):
+    put(tmp_path / "etc/passwd", ROOT_LINE + added)
+    assert set(pw._accounts(str(tmp_path))) == {"root"}
+
+
+def test_a_lookup_by_name_finds_the_first_line_with_it(tree):
+    """A UID 0 line put before an account's own line is the one su finds; the watch kept the last line."""
+    root, _home, options, manifest = tree
+    pw.baseline(manifest, **options)
+    put(root / "etc/passwd", ROOT_LINE + "svc::0:0::/root:/bin/sh\nsvc:x:998:998::/var/lib/svc:/usr/sbin/nologin\n")
+    changed = check(manifest, options)[("changed", "account", "svc")]
+    assert changed["severity"] == "CRITICAL"
+
+
 
 def test_a_key_behind_options_that_quote_a_key_type_is_read_as_sshd_reads_it(tree):
     """A key's options may quote anything, `ssh-rsa` too: the first word that looked like a key type was taken for

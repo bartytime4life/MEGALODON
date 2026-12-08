@@ -512,20 +512,45 @@ def _snap_mount(path, shown, text, info):
     return f'{match[1]} revision {match[2]}' if os.path.isfile(root + what) else None
 
 
+_C_SPACE = ' \t\n\v\f\r'
+_NSS_NUMBER = re.compile(r'[ \t\n\v\f\r]*([+-]?)([0-9]+)')
+
+
+def _nss_number(field):
+    """A user or group ID as glibc's files backend reads it (base 10), or None where it rejects the line: blanks and
+    a sign may come first, any number of leading zeros, and nothing may follow the digits in the field. glibc 2.39
+    rejects an ID past 4294967295 and a negative one other than -0."""
+    match = _NSS_NUMBER.fullmatch(field)
+    if not match:
+        return None
+    digits = match.group(2).lstrip('0') or '0'
+    if len(digits) > 10:  # past 32 bits, and maybe too long for int() to read
+        return None
+    value = int(digits)
+    return None if value > 0xffffffff or (match.group(1) == '-' and value) else value
+
+
 def _accounts(root):
+    """{name: account} from /etc/passwd as glibc's files backend reads it, the reader behind su, sshd and login.
+
+    A line ends at a line feed only, and a C string at a NUL. White space before it is dropped, and an empty or `#`
+    line is skipped. Four fields are enough (`name:password:uid:gid`): the ones missing are empty, and the shell is
+    the rest of the line. `extra::0:0::/root` is a UID 0 account that su enters with no password. A line whose IDs
+    glibc rejects is skipped, and a lookup by name finds the first line with that name."""
     try:
-        lines = Path(_expand('/etc/passwd', root, '')).read_text(encoding='utf-8', errors='replace').splitlines()
+        text = Path(_expand('/etc/passwd', root, '')).read_text(encoding='utf-8', errors='replace')
     except OSError:
         return None
     accounts = {}
-    for line in lines[:MAX_ENTRIES]:
-        parts = line.split(':')
-        if len(parts) >= 7 and parts[0] and not parts[0].startswith(('#', '+', '-')):
-            try:
-                accounts[parts[0]] = dict(uid=int(parts[2]), gid=int(parts[3]), home=parts[5][:256],
-                                          shell=parts[6][:256])
-            except ValueError:
-                continue
+    for read in text.split('\n')[:MAX_ENTRIES]:
+        line = read.split('\0', 1)[0].lstrip(_C_SPACE)
+        parts = line.split(':', 6)
+        if len(parts) < 4 or not parts[0] or line.startswith(('#', '+', '-')) or parts[0] in accounts:
+            continue
+        uid, gid = _nss_number(parts[2]), _nss_number(parts[3])
+        if uid is not None and gid is not None:
+            parts += [''] * (7 - len(parts))
+            accounts[parts[0]] = dict(uid=uid, gid=gid, home=parts[5][:256], shell=parts[6][:256])
     return accounts
 
 
