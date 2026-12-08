@@ -68,7 +68,10 @@ on every pass.
   - **The search path.** It is read wherever something that runs as root
     gets one, and each finding says where:
     - **Logins and sudo:** the system default, `/etc/environment`,
-      `ENV_SUPATH` in `/etc/login.defs`, and sudo's `secure_path`.
+      `ENV_SUPATH` in `/etc/login.defs`, and sudo's `secure_path` in
+      `/etc/sudoers` and `/etc/sudoers.d`. As sudo does, a file in
+      `/etc/sudoers.d` whose name has a dot or ends in `~` (a `.bak` or an
+      editor's copy) is passed over.
     - **Root's own shell files:** `~/.profile`, `~/.bash_profile`,
       `~/.bash_login`, `~/.bashrc`, `~/.zshenv`, `~/.zprofile` and `~/.zshrc`.
       `$HOME` and `~` are `/root`, and `$PATH` is the path already read. A

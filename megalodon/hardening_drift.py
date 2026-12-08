@@ -197,7 +197,9 @@ def _paths(root):
             found.append(('/etc/login.defs ENV_SUPATH', match.group(1)))
     sudoers = ['/etc/sudoers']
     try:
-        sudoers += sorted('/etc/sudoers.d/' + n for n in os.listdir(Path(root, 'etc/sudoers.d')))[:64]
+        # sudo's includedir skips a name with a dot or ending in `~`: a `.bak`, `.dpkg-old` or editor copy is not read.
+        sudoers += sorted('/etc/sudoers.d/' + n for n in os.listdir(Path(root, 'etc/sudoers.d'))
+                          if '.' not in n and not n.endswith('~'))[:64]
     except OSError:
         pass
     for name in sudoers:

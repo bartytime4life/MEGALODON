@@ -85,6 +85,18 @@ def test_weakened_checks_and_a_writable_search_path(root, tmp_path):
     assert hd.check(manifest, review=reviewer(weaker), budget=30)["findings"] == []
 
 
+def test_a_sudoers_file_sudo_passes_over_sets_no_search_path(root, tmp_path):
+    """sudo 1.9.15's includedir reads `dev` and passes over `dev.bak`, `dev~` and `dev.conf` (visudo -c lists them)."""
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    for name, folder in (("dev.bak", "old"), ("dev~", "editor"), ("dev.conf", "conf"), ("dev", "dev")):
+        (root / "srv" / folder).mkdir(parents=True)
+        os.chmod(root / "srv" / folder, 0o777)
+        (root / "etc/sudoers.d" / name).write_text(f'Defaults secure_path="/usr/bin:/srv/{folder}"\n')
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/dev")]
+
+
 def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
     manifest = tmp_path / "hardening.json"
     hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
