@@ -21,7 +21,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import stat
 import struct
 import tempfile
@@ -260,12 +259,11 @@ def _cron_paths(root, read):
 
 
 def _assignments(text):
-    """The VAR=value pairs on one systemd Environment= line, quoted or not."""
-    try:
-        words = shlex.split(text, posix=True)
-    except ValueError:
-        return []
-    return [word.split('=', 1) for word in words if '=' in word]
+    """The VAR=value pairs on one systemd Environment= line, as systemd reads its words: quotes anywhere in a word,
+    and C escapes decoded, inside quotes too (`PATH=/usr/bin\\x3a/tmp/x` is two folders). A line systemd refuses, as
+    for an unknown escape, sets nothing."""
+    from .persistence_watch import _unit_words
+    return [word.split('=', 1) for word in _unit_words(text) or () if '=' in word]
 
 
 def _service_paths(root, read):
