@@ -386,6 +386,9 @@ def test_a_value_given_to_another_option_is_not_the_option_that_gives_code(path,
                        "/tmp/tool.js"], "/tmp/tool.js"),
     ("/usr/bin/node", ["node", "--inspect-port", "9300", "--max-http-header-size=16384", "/tmp/tool.js"],
      "/tmp/tool.js"),
+    # ... in either spelling, since node takes "_" for "-" in its option names (node 22 ran the script after each).
+    ("/usr/bin/node", ["node", "--env_file", ".env", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/usr/bin/node", ["node", "--inspect_port", "9300", "/tmp/tool.js"], "/tmp/tool.js"),
     ("/usr/bin/php8.3", ["php8.3", "-f", "/tmp/tool.php"], "/tmp/tool.php"),
     ("/usr/bin/pwsh", ["pwsh", "-NoProfile", "-File", "/tmp/tool.ps1"], "/tmp/tool.ps1"),
     # What follows the script is its own: a `-m` there does not make it a module.

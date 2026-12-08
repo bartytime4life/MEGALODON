@@ -147,7 +147,8 @@ _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|
 #   attached: letters that take a value only if attached (`perl -i.bak`, `perl -Mstrict`): the rest of the argument;
 #   digits: letters followed by optional digits (`perl -l`, `perl -0777`), then more letters;
 #   stop: letters or words whose value is the module or file run (`python3 -m mod`, `php -f x.php`, `pwsh -File x`);
-#   code_words, value_words: whole options, compared without case for PowerShell.
+#   code_words, value_words: whole options, compared without case for PowerShell;
+#   underscores: the program takes "_" for "-" inside a long option's name (node).
 _SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
 # node's own options that take a value (node 22's `--help`, `--title=...`): node takes it as the next argument too, so
 # `node --env-file .env server.js` runs server.js. (A V8 option, such as --max-old-space-size, takes its value only
@@ -176,8 +177,9 @@ _INLINE = (
     (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW')),
     (re.compile(r'lua[0-9.]*'), dict(code='e', value='l')),
     (re.compile(r'php[0-9.]*'), dict(code='r', value='cdzt', stop='fF')),
+    # node takes "_" for "-" inside its option names: `node --env_file .env x.js` runs x.js.
     (re.compile(r'node|nodejs'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
-                                      value_words=_NODE_VALUE_WORDS)),
+                                      value_words=_NODE_VALUE_WORDS, underscores=True)),
     (re.compile(r'bun'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
                               value_words=('--require', '--import', '--loader', '--experimental-loader',
                                            '--conditions', '--input-type'))),
@@ -225,6 +227,8 @@ def runs(path, argv):
         if not (arg.startswith('-') or signed):
             return 'file', arg
         word = arg.lower() if words else arg
+        if spec.get('underscores') and arg.startswith('--'):
+            word = '--' + arg[2:].replace('_', '-')
         if word in spec.get('code_words', ()):
             return 'code', word
         if words and word in stop:
