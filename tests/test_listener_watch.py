@@ -113,7 +113,10 @@ def test_new_listener_severity_follows_owner_and_reach(tmp_path, exe, comm, addr
 
 @pytest.mark.parametrize("argv,cwd", [(["python3", "/tmp/.x/bind.py"], "/"),
                                       (["python3", "-u", "bind.py"], "/dev/shm/.x"),
-                                      (["sh", "/var/tmp/.s/listen.sh"], "/")])
+                                      (["sh", "/var/tmp/.s/listen.sh"], "/"),
+                                      (["python3", "-Wonce", "/tmp/.x/bind.py"], "/"),
+                                      (["python3", "-W", "ignore", "/tmp/.x/bind.py"], "/"),
+                                      (["sh", "-o", "errexit", "/var/tmp/.s/listen.sh"], "/")])
 def test_an_installed_interpreter_running_a_temporary_script_is_a_strong_sign(tmp_path, argv, cwd):
     """`python3 /tmp/.x/bind.py`: the interpreter is installed, the script was dropped. It was only noted as a script
     interpreter, MEDIUM, as egress watch would not have it."""

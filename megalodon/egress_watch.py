@@ -32,7 +32,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
-from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded, inline
+from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded, runs
 
 SCHEMA = 'megalodon-egress-v1'
 REPORT_SCHEMA = 'megalodon-egress-report-v1'
@@ -181,16 +181,19 @@ def script(info):
     text (`-c`), or None."""
     if _program_kind(info['path'], '') not in ('interpreter', 'shell'):
         return None
-    given = inline(info['path'], info['argv'])
-    if given:
-        return given        # `python3 -c CODE`: the code is not a file, here or in the working folder
-    argv = info['argv'][1:]
-    if '-m' in argv and argv.index('-m') + 1 < len(argv):
-        return f"-m {argv[argv.index('-m') + 1]}"
-    operands = [a for a in argv if not a.startswith('-')]
-    if not operands or '\n' in operands[0]:
+    found = runs(info['path'], info['argv'])
+    if found is None:       # options not known here (`tclsh`, `deno`): the first argument that is not one
+        argv = info['argv'][1:]
+        if '-m' in argv and argv.index('-m') + 1 < len(argv):
+            return f"-m {argv[argv.index('-m') + 1]}"
+        found = 'file', next((a for a in argv if not a.startswith('-')), None)
+    kind, operand = found
+    if kind == 'code':
+        return operand      # `python3 -c CODE`: the code is not a file, here or in the working folder
+    if kind == 'module':
+        return f'-m {operand}'
+    if not operand or '\n' in operand:
         return None
-    operand = operands[0]
     if operand.startswith('/'):
         return operand
     if not info.get('cwd'):
