@@ -146,7 +146,7 @@ it starts, stops or changes a setting.
 | Filesystem | `fs.protected_symlinks`, `fs.protected_hardlinks` | M1028 |
 | Network stack | `tcp_syncookies`, `rp_filter`, IPv4 and IPv6 `accept_redirects`, `accept_source_route`; `ip_forward` is `review`, not `fail`, because container runtimes, VPNs and routers enable it on purpose | M1037 |
 | OpenSSH server | `PermitRootLogin`, `PasswordAuthentication`, `PermitEmptyPasswords`, using OpenSSH defaults when unset | M1026, M1032, M1027 |
-| Updates | APT `Unattended-Upgrade`, last setting in `/etc/apt/apt.conf.d`, then `/etc/apt/apt.conf`, wins; it is an interval as `apt.systemd.daily` reads it (`"1"`, `"7"`, `"1d"`, `"always"` run it, `"0"` does not), and `APT::Periodic::Enable "0"` turns it off; files and statements are read as APT reads them (a renamed `.bak` copy is not), and values case and all (`"1H"` and `"ALWAYS"` stop `apt.systemd.daily`); other package managers are `not_applicable` | M1051 |
+| Updates | Bounded static APT configuration (fragments then main file); configured intervals are `review`, not operational proof; unsupported directives or incomplete evidence are `unknown` | M1051 |
 | Listeners | Non-loopback TCP listeners from `/proc/net/tcp` and `tcp6`, at most 64, reported as `review` | M1042 |
 
 Kernel values come from `/proc/sys`, so they are what is running now, which
@@ -586,3 +586,5 @@ needed to stop using these checks. Feed refresh has no scheduler by default.
   do not use the publisher name for commercial promotion.
 - [IPsum](https://github.com/stamparm/ipsum) and its repository license: aggregated
   IP reputation context, rather than attacker identity or a probability score.
+
+The automatic-update check does not run APT or systemd commands. It reads static scalar assignments and nested scopes; unsupported includes, clearing directives, redirected configuration and malformed or incomplete input remain unknown. A configured interval alone never establishes scheduling, execution, repository coverage or patch freshness.
