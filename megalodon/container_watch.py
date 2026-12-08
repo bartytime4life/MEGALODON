@@ -470,26 +470,84 @@ def _open_sockets(root):
     return out
 
 
-def _group_members(root):
-    """({group: members}, {group: accounts whose primary group it is}) for the root-equivalent groups.
+_C_SPACE = ' \t\n\v\f\r'
+_NSS_NUMBER = re.compile(r'[ \t\n\v\f\r]*([+-]?)([0-9]+)')
 
-    /etc/group lists only the extra members. An account whose own group (the group ID in /etc/passwd) is docker has
-    the group's access too, without being listed there."""
-    found, ids = {}, {}
-    for line in (_text(Path(root, 'etc/group')) or '').splitlines():
-        fields = line.split(':')
-        if len(fields) >= 4 and fields[0] in ROOT_GROUPS:
-            found[fields[0]] = sorted(m for m in fields[3].split(',') if m)
-            ids[fields[2]] = fields[0]
-    primary = {}
-    for line in (_text(Path(root, 'etc/passwd')) or '').splitlines():
-        fields = line.split(':')
-        if len(fields) >= 4 and fields[0] and fields[3] in ids:
-            primary.setdefault(ids[fields[3]], []).append(fields[0])
+
+def _nss_number(field):
+    """A user or group ID as glibc's files backend reads it (strtoul, base 10, at most 32 bits), or None where it
+    rejects the line: blanks and a sign may come first, and nothing may follow the digits in the field."""
+    match = _NSS_NUMBER.fullmatch(field)
+    if not match:
+        return None
+    value = min(int(match.group(2)), 2 ** 64 - 1)
+    if match.group(1) == '-' and value < 2 ** 64 - 1:
+        value = -value % 2 ** 64
+    return min(value, 0xffffffff)
+
+
+def _nss_lines(text, looked_up=True):
+    """The lines of /etc/group or /etc/passwd as glibc reads them: each ends at a line feed, and a C string at a NUL.
+    A lookup by name (nss_readline) drops the white space before a line and skips an empty or `#` line; initgroups,
+    which gives an account its groups at login, reads every line as it is."""
+    for read in (text or '').split('\n'):
+        line = read.split('\0', 1)[0]
+        if looked_up:
+            line = line.lstrip(_C_SPACE)
+            if not line or line.startswith('#'):
+                continue
+        yield line
+
+
+def _nss_entry(line):
+    """(name, group ID, members) for one /etc/group line as glibc's parser reads it, or None for a line it rejects.
+    A member may have white space before it, which is dropped; anything else is part of its name."""
+    fields = line.split(':', 3)
+    number = _nss_number(fields[2]) if len(fields) >= 3 else None
+    if number is None:
+        return None
+    members = {m.lstrip(_C_SPACE) for m in fields[3].split(',')} - {''} if len(fields) == 4 else set()
+    return fields[0], number, members
+
+
+def _group_members(root):
+    """({group: members}, {group: accounts whose primary group it is}) for the root-equivalent groups, as glibc gives
+    accounts their groups at login.
+
+    A group's ID is the one a lookup by its name finds: the first line with that name (getgrnam), which is the group
+    systemd gives a runtime's socket. An account then has that ID if it is listed in any line with the same ID, under
+    whatever name, even one starting with `#`: initgroups reads every line of /etc/group, by ID. A member's name may
+    have white space before it, and a carriage return is part of it. The account whose own group (its group ID in
+    /etc/passwd, the first line with its name) is that ID has the group's access too, without being listed."""
+    group_text, passwd_text = _text(Path(root, 'etc/group')), _text(Path(root, 'etc/passwd'))
+    ids = {}
+    for line in _nss_lines(group_text):
+        entry = _nss_entry(line)
+        if entry and entry[0] in ROOT_GROUPS:
+            ids.setdefault(entry[0], entry[1])
+    found = {group: set() for group in ids}
+    for line in _nss_lines(group_text, looked_up=False):
+        entry = _nss_entry(line)
+        for group, number in ids.items():
+            if entry and entry[1] == number:
+                found[group] |= entry[2]
+    primary, seen = {}, set()
+    for line in _nss_lines(passwd_text):
+        fields = line.split(':', 4)
+        # name:password:uid:gid:...; a line whose IDs glibc rejects is skipped, and a later one with its name is used.
+        if len(fields) < 4 or _nss_number(fields[2]) is None or (gid := _nss_number(fields[3])) is None:
+            continue
+        name = fields[0]
+        if name in seen or name[:1] in ('+', '-'):
+            continue
+        seen.add(name)
+        for group, number in ids.items():
+            if gid == number:
+                primary.setdefault(group, set()).add(name)
     for group, accounts in primary.items():
-        found[group] = sorted(set(found[group]) | set(accounts))
-        primary[group] = sorted(set(accounts))
-    return found, primary
+        found[group] |= accounts
+    return ({group: sorted(members) for group, members in found.items()},
+            {group: sorted(accounts) for group, accounts in primary.items()})
 
 
 def snapshot(*, root='/', api=None, settle=None):

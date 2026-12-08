@@ -266,6 +266,44 @@ def test_an_account_whose_own_group_is_docker_is_a_member(root, tmp_path):
     assert [f for f in cw.check(manifest, api=API)["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"] == []
 
 
+PASSWD = "root:x:0:0:root:/root:/bin/sh\nalice:x:1000:1000::/home/alice:/bin/sh\nbob:x:1001:1001::/home/bob:/bin/sh\n"
+GROUP = "root:x:0:\nalice:x:1000:\nbob:x:1001:\n"
+
+
+# Each as glibc 2.39 gave alice her groups (`id alice` in a chroot holding only these files).
+@pytest.mark.parametrize("group, passwd, docker, primary", [
+    ("docker:x:999:alice\n", PASSWD, ["alice"], []),
+    ("  docker:x:999:alice\n", PASSWD, ["alice"], []),                       # white space before the line
+    ("docker:x:999:bob, alice\n", PASSWD, ["alice", "bob"], []),             # and before a member
+    ("docker:x:999:\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),          # another name, docker's ID
+    ("docker:x:999:\n#docker:x:999:alice\n", PASSWD, ["alice"], []),         # initgroups reads `#` lines too
+    ("docker:x: 999:\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),         # an ID read as strtoul reads it
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", ":1000:0999:"), ["alice"], ["alice"]),
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", ":1000:+999:"), ["alice"], ["alice"]),
+    ("docker:x:999:\ndocker:x:1234:alice\n", PASSWD, [], []),                # the socket's group is the first one
+    ("docker:x:999:alice\r\n", PASSWD, ["alice\r"], []),                     # not alice: `\r` is in the name
+    ("docker:x:999\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),           # no member field
+    ("docker:x:abc:alice\n", PASSWD, [], None),                                # a line glibc rejects
+])
+def test_runtime_group_members_are_the_accounts_glibc_gives_its_id(tmp_path, group, passwd, docker, primary):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/group").write_text(GROUP + group)
+    (tmp_path / "etc/passwd").write_text(passwd)
+    members, primaries = cw._group_members(str(tmp_path))
+    assert members.get("docker") == (docker if primary is not None else None)
+    assert primaries.get("docker", []) == (primary or [])
+
+
+def test_a_member_given_the_group_on_a_commented_line_is_reported(root, tmp_path):
+    manifest = tmp_path / "containers.json"
+    (root / "etc/passwd").write_text(PASSWD)
+    (root / "etc/group").write_text(GROUP + "docker:x:999:\n")
+    cw.baseline(manifest, root=str(root), api=API)
+    (root / "etc/group").write_text(GROUP + "docker:x:999:\n#docker:x:999:alice\n")
+    (finding,) = [f for f in cw.check(manifest, api=API)["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+    assert (finding["subject"], finding["group"]) == ("account:alice", "docker")
+
+
 def test_a_baseline_from_before_says_the_primary_group_is_first_checked_now(root, tmp_path):
     manifest = tmp_path / "containers.json"
     (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\nbuild:x:997:999::/srv:/bin/sh\n")
