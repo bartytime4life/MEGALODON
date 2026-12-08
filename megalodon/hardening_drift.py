@@ -268,6 +268,12 @@ def _assignments(text):
     return [word.split('=', 1) for word in words if '=' in word]
 
 
+def _drop_in_names(name):
+    """The drop-in folders a service reads, most specific first: its own, its name's prefixes, then service.d."""
+    parts = name[:-len('.service')].split('-')
+    return [f'{name}.d', *('-'.join(parts[:i]) + '-.service.d' for i in range(len(parts) - 1, 0, -1)), 'service.d']
+
+
 def _service_paths(root, read):
     """PATH for every service: systemd's default environment, and the PATH each service that runs as root sets
     itself, in its unit file, its drop-ins or an environment file they name."""
@@ -285,7 +291,7 @@ def _service_paths(root, read):
                 if key == 'PATH':
                     found.append((f'{name} DefaultEnvironment', value))
     units = {}                      # name: its file, from the folder that takes precedence
-    drop_ins = {}                   # name: {drop-in file name: path}, the first folder's copy winning
+    drop_in_folders = {}            # unit folder: {drop-in folder name: its .conf names}
     for folder in UNIT_FOLDERS:
         try:
             names = sorted(os.listdir(Path(root, folder.lstrip('/'))))
@@ -294,15 +300,22 @@ def _service_paths(root, read):
         for name in names:
             if name.endswith('.service') and name not in units:
                 units[name] = f'{folder}/{name}'
-            elif name.endswith('.service.d'):
+            elif name.endswith('.service.d') or name == 'service.d':
                 try:
                     confs = sorted(n for n in os.listdir(Path(root, folder.lstrip('/'), name)) if n.endswith('.conf'))
                 except OSError:
                     continue
-                for conf in confs:
-                    drop_ins.setdefault(name[:-2], {}).setdefault(conf, f'{folder}/{name}/{conf}')
+                drop_in_folders.setdefault(folder, {})[name] = confs
     for name in sorted(units)[:MAX_UNITS]:
-        files = [units[name]] + [path for _conf, path in sorted(drop_ins.get(name, {}).items())]
+        # A drop-in of one name is taken from the first place systemd looks: each unit folder in turn, and in each
+        # the unit's own folder, then those of its name's prefixes, longest first (web-api.service reads
+        # web-.service.d), then service.d, which every service reads. All are then applied in name order.
+        chosen = {}
+        for folder in UNIT_FOLDERS:
+            for drop_in in _drop_in_names(name):
+                for conf in drop_in_folders.get(folder, {}).get(drop_in, ()):
+                    chosen.setdefault(conf, f'{folder}/{drop_in}/{conf}')
+        files = [units[name]] + [chosen[conf] for conf in sorted(chosen)]
         # systemd applies EnvironmentFile= after Environment=, whatever their order, so a PATH from a file wins.
         user, set_by = None, dict(environment=None, file=None)   # each: (path, where it was set, in the unit)
         for file in files:

@@ -81,6 +81,24 @@ def test_a_unit_in_etc_overrides_and_drop_ins_apply_in_order(root):  # noqa: F81
         "a drop-in that sets another account applies; an empty Environment= clears the list"
 
 
+def test_drop_ins_for_every_service_and_for_a_name_prefix_apply_too(root):  # noqa: F811
+    """systemd 255 reads service.d for every service and web-.service.d for web-api.service. A drop-in of one name is
+    taken from the first place it looks: each unit folder in turn, and in it the unit's own folder, its prefixes'
+    longest first, then service.d (checked with `systemd-analyze verify --root`)."""
+    place(root, "/lib/systemd/system/web-api.service", "[Service]\nExecStart=/usr/bin/true\n")
+    place(root, "/lib/systemd/system/sshd.service", "[Service]\nExecStart=/usr/sbin/sshd -D\n")
+    place(root, "/lib/systemd/system/backup.service", "[Service]\nUser=backup\n")
+    place(root, "/etc/systemd/system/service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/all:/usr/bin\n")
+    place(root, "/etc/systemd/system/web-.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/web:/usr/bin\n")
+    place(root, "/lib/systemd/system/web-api.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/lib\n")
+    found = dict(hd._paths(str(root)))
+    assert found["sshd.service: /etc/systemd/system/service.d/10-path.conf Environment"] == "/srv/all:/usr/bin"
+    assert [(w, p) for w, p in found.items() if w.startswith("web-api.service")] == [
+        ("web-api.service: /etc/systemd/system/web-.service.d/10-path.conf Environment", "/srv/web:/usr/bin")], \
+        "the prefix's drop-in in /etc stands in for the others of its name"
+    assert not [w for w in found if w.startswith("backup.service")], "it runs as another account"
+
+
 def test_a_path_from_an_environment_file_wins_over_environment_whatever_the_order(root):  # noqa: F811
     # systemd reads EnvironmentFile= after Environment=: the file's PATH is the one the service runs with.
     place(root, "/lib/systemd/system/agent.service", "[Service]\nEnvironmentFile=-/etc/default/agent\n"

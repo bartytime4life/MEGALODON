@@ -82,7 +82,9 @@ on every pass.
         `Environment=`, or in a file its `EnvironmentFile=` names. As in
         systemd, a `PATH` from such a file wins over `Environment=`, wherever
         the two lines are. Unit files are read where systemd reads them, `/etc`
-        first, and their drop-ins in order. A service with `User=` another account, or `DynamicUser=`,
+        first, and their drop-ins in order: the unit's own, those for a prefix
+        of its name (`web-.service.d` for `web-api.service`) and `service.d`,
+        which every service reads. A service with `User=` another account, or `DynamicUser=`,
         does not run as root and is skipped.
       - In a unit file, `%h` is `/root`. A part with any other specifier, or
         with one in an environment file, is left out.
