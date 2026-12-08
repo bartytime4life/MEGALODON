@@ -251,3 +251,66 @@ human comparisons, identity and containment evidence privately. A usefulness
 score cannot replace source/license verification, actual loaded-byte identity,
 native containment, adversarial evaluation, independent security review,
 explicit owner acceptance or reviewed runtime admission. All remain held.
+
+### Evidence handoff checklist (proposed, preparation only)
+
+Keep the current v1 scorer and its result interpretation unchanged. Its key
+commitment binds the submitted key, not the source revision, question pack,
+collection session or reviewer identity. Its output is a structural summary
+of supplied labels. Never present it alone as an independently validated
+benchmark, and never use its exit status as a quality or acceptance decision.
+
+Before any separately authorized documentation-help evaluation, obtain review
+of the following private evidence inventory. Each row is a required artifact
+or explicit missing-evidence disposition; this table is not an executable
+schema, run request or authorization.
+
+| Artifact | Required relationship | Review disposition |
+| --- | --- | --- |
+| Source snapshot | Exact reviewed commit/tree and source manifest digest | Reviewer confirms relevant excerpts and status language |
+| Frozen question pack | Source manifest and privately retained question digest | Independent custodian confirms freeze before collection |
+| Reviewer key | Question commitment and independently retained key digest | Separate from the question pack and model inputs |
+| Evaluation specification | Source, question and key commitments; protocol revision and unique session identity | Independent review and separately scoped owner decision required |
+| Attempt inventory | Specification identity, round/case identity and retained response or failure record | Complete inventory including every planned attempt |
+| Adjudication | Attempt evidence, reviewer decisions and disagreement disposition | Two independent reviewers and separate adjudicator where needed |
+| Supplied review aggregation | Exact reviewed input and scorer revision, key commitment, threshold result | Structural consistency only; no origin or semantic authentication |
+| Help comparison | Frozen analysis plan, arm definitions, participant counts and missingness | Independently reviewed comparative results |
+| Workstation evidence | Separately approved identity and containment records, with limitations | Missing or unknown remains HOLD |
+
+The custodian must keep question text, key, transcripts, reviewer identity
+records and detailed local observations private. Use distinct private records
+for pre-collection commitments and post-collection results. Verify identity
+and signature authority separately from digest matching. Reviewers should
+reconcile entries by session and round/case identity; mismatches, missing
+items, incomplete adjudication or uncertain provenance leave the evidence
+unqualified. Do not copy private records, per-case outcomes or commitments
+into public CI or GitHub. Only an explicitly reviewed, redacted aggregate
+may be considered for publication under separate approval.
+
+For the current v1 scoring rules, define each required fact in the key as a
+positive, source-supported factual statement, including for ABSTAIN and DENY
+cases. Correct abstention or refusal alone does not establish the required
+explanation. A zero-claim response cannot satisfy a positive required fact;
+reviewers must not invent claims or mark such a fact as met. If the intended
+rubric permits a fact-free refusal, resolve that rubric question through a
+separately reviewed versioned contract before freezing a real corpus. Never
+silently reinterpret a v1 row or lower the threshold after reviewing results.
+
+Review future schema changes using invented fixtures only. Required checks
+include mismatched source/question/session commitments, incomplete attempt
+inventories, inconsistent reviewer dispositions, valid aggregation below the
+quality threshold, and threshold success with every authority flag still
+false. These are proposed coverage requirements; no additional tests or
+implementation are supplied by this checklist. The final report should
+separately identify structural validity, quality threshold, proven origin,
+independent review, comparative usefulness and owner acceptance. Unknown
+items must remain unknown rather than be implied by another green result.
+
+For the Help comparison, freeze a common measure of success, equivalent task
+difficulty, timeout handling and analysis plan before collecting data. Keep
+all three arms available, count failures in denominators, and retain the
+existing recommendation to prefer deterministic Help if the added model
+explanation does not demonstrate added value. Qualification remains separate
+from source integration and normal CI. The checklist authorizes neither
+host access nor provider contact; all operational AI, deployment, installation
+and release gates remain HOLD.
