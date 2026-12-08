@@ -372,32 +372,35 @@ def _udev_keys(line):
     None for a line udev ignores because a key or value cannot be read. A plain value ends at the first `"` not
     escaped as `\\"`; an `e"..."` value keeps its escapes here. A `\\` that ends the line, where it goes on with
     the next, is left out."""
-    keys, rest = [], line.rstrip(' \t\n\r').removesuffix('\\')
+    keys, at = [], 0
+    line = line.rstrip(' \t\n\r').removesuffix('\\')
     while True:
-        rest = rest.lstrip(' \t\n\r,')
-        if not rest:
+        # Offsets into the line, not copies of what is left of it: a long line of many keys costs no more than one.
+        while at < len(line) and line[at] in ' \t\n\r,':
+            at += 1
+        if at >= len(line):
             return keys
-        match = UDEV_KEY.match(rest)
+        match = UDEV_KEY.match(line, at)
         if not match:
             return None
         key, attribute, operator = match.groups()
-        rest = rest[match.end():]
-        escaped = rest.startswith('e"')
-        rest = rest[escaped:]
-        if not rest.startswith('"'):
+        at = match.end()
+        escaped = line.startswith('e"', at)
+        at += escaped
+        if not line.startswith('"', at):
             return None
-        value, index = [], 1
-        while index < len(rest) and rest[index] != '"':
-            if rest[index] == '\\' and index + 1 < len(rest) and (escaped or rest[index + 1] == '"'):
-                value.append(rest[index:index + 2] if escaped else '"')
+        value, index = [], at + 1
+        while index < len(line) and line[index] != '"':
+            if line[index] == '\\' and index + 1 < len(line) and (escaped or line[index + 1] == '"'):
+                value.append(line[index:index + 2] if escaped else '"')
                 index += 2
                 continue
-            value.append(rest[index])
+            value.append(line[index])
             index += 1
-        if index >= len(rest):
+        if index >= len(line):
             return None
         keys.append((key, attribute, operator, ''.join(value)))
-        rest = rest[index + 1:]
+        at = index + 1
 
 
 def _udev_command(value):
