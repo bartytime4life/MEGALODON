@@ -635,6 +635,14 @@ def _curl_values(argv):
             break  # the rest are URLs
         if arg.startswith('--'):
             name, takes_value = _curl_long_option(arg)
+            if name is None and '=' in arg:
+                # curl 8.16 and later also take a long option's value after `=`, in the same argument.
+                option, _, value = arg.partition('=')
+                name, takes_value = _curl_long_option(option)
+                if takes_value and name in CURL_SECRETS:
+                    found.append((name, value, at, at, len(option) + 1))
+                index += 1
+                continue
             if takes_value and index + 1 < len(argv):
                 if name in CURL_SECRETS:
                     found.append((name, argv[index + 1], at, index + 1, 0))
