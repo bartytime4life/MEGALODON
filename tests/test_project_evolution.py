@@ -5,7 +5,15 @@ import hashlib
 from pathlib import Path
 import re
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
+
+# The source distribution carries guides but not the ledger or the pictures,
+# so these checks belong to a full checkout. The source test job runs them.
+pytestmark = pytest.mark.skipif(
+    not (ROOT / "docs/project-evolution.tsv").is_file(),
+    reason="the evolution ledger and pictures are not part of the source distribution")
 
 
 def ledger():
