@@ -211,3 +211,192 @@ were actually applied versus merely intended.
 - Applying either example does not change, weaken, or replace any bound in
   `docs/local-model-advisory-contract.md`; the client-side request remains
   exactly as bounded as before.
+
+## External documentation-help evaluation lab (design only)
+
+**PREPARATION_ONLY / UNBOUND / HOLD.** This section is a design review
+proposal for the [first-value assignment](local-ai-first-value.md), not an
+installation recipe, approved execution specification or implemented harness.
+The owner approved drafting this design only. Do not start, stop, configure
+or contact any provider; install, pull or load a model; run READY; change
+host settings; or invoke inference on the basis of this document. No
+production code, test exception, policy or release fence is changed.
+
+### Scope and architecture
+
+The future lab is separate from the installed MEGALODON application and its
+operational inference, Airlock, broker, audit databases, credentials, HUD
+routes and READY diagnostic. An independently reviewed external harness
+could consume only a sealed set of non-sensitive documentation excerpts
+and questions. The runner must not receive the private answer key or any
+authority over applications or data. Its response is inert text; it has no
+shell, tools, command dispatch, retrieval network or file access. A separate
+offline reviewer compares it to the private key and deterministic Help.
+The existing manual-endpoint-explanation execution contract has a different
+workflow; do not reuse its identity or change its schema to imply admission
+of documentation prompts.
+
+Stage 0 remains unchanged. No arbitrary prompt may pass through the
+existing fixed READY route or other held MEGALODON paths. The lab must
+not use the shared Ollama daemon by default. Only a separately approved,
+dedicated isolated provider with its own exact identity is eligible.
+A lab result can never change qwen.unbound.json or enable Local AI.
+
+### Separate owner decision gates
+
+| Gate | Evidence required | Authority |
+| --- | --- | --- |
+| Design review | Threat model, corpus separation, finite request and resource envelope, failure policy | Documentation only |
+| Local preflight | Explicit read-only scope, exact workstation and approved output destination | Separately approved metadata and bounded evidence writes only |
+| Native containment | Dedicated identity, immutable inputs, bounded scratch, deny tests and independently reviewed process boundary | Separately approved setup/checks; no automatic changes |
+| Candidate approval | Exact source/tree, model/tag/digests, provider build, license, host and frozen spec, independently signed corpus commitments | Separate owner decision naming this run |
+| Lab generation | Owner approval for exact approved request class, count, deadline, session and isolation | Only finite external lab inference; no operational AI |
+| Review | All attempts, signed provenance, blinded adjudication and Help comparisons | Evidence only; no activation |
+
+Missing, inconsistent, changed or unverified evidence leaves a gate HOLD.
+A lower-assurance exploratory experiment would need its own explicit
+approval and label, never substitute for independent qualification.
+
+### Identity and environment requirements
+
+Target: owner-reported Ubuntu RTX 5080 with nominal 16 GiB VRAM; actual GPU,
+driver, installed provider, model store, free memory, OS and source are not
+measured. Record the pinned MEGALODON commit/tree, distribution identity,
+canonical UNBOUND fence, exact local non-latest tag, manifest and every
+referenced component digest, model license and independently authenticated
+publisher provenance. Use the existing offline artifact collector only
+after separate read-only approval and only with the actual reviewed store,
+provider and independently retained pins. Its file match does not establish
+loaded bytes, authentic provenance, immutability or a provider observation.
+
+Record exact Ollama executable, runner/runtime closure, version, template,
+effective options, host profile and measured isolation. The documented
+qwen2.5:7b-instruct-fp16 example is not proof of an installed candidate or
+fit: 7B FP16 weights alone approach 14 GB before runtime/KV overhead.
+Consider an already present quantized candidate only with fresh exact
+identity review and approval. Do not pull weights or substitute a tag.
+Avoid cloud models, remote references, aliases that may move, latest tags
+and hidden fallback. Validate the model's actual load against the approved
+immutable artifact and runner, not simply a reported tag or digest.
+If actual loaded-byte binding cannot be independently established, stop
+qualification. File hashes, API metadata and a signed log alone are not proof.
+
+### Native containment and resource policy
+
+An eventual lab design needs a separately reviewed OS-enforced boundary for
+the harness and provider plus descendants, not just a loopback HTTP client.
+Use a dedicated unprivileged identity, read-only model and source inputs,
+no home directory, no host secrets, no live MEGALODON state, no privileged
+sockets, no administrative capabilities or host control. Only the explicit
+private scratch destination may be writable, with quota and retention
+limits; evidence key storage is outside the model's boundary. GPU device
+access must be explicitly minimized and assessed, including driver/runner
+risks. No package or model acquisition, automatic upgrades, remote calls or
+DNS. Enforce no nonloopback egress and inbound access for the complete
+process tree; use dedicated literal loopback within isolation, with no
+shared services. Do not assume that a loopback listener, a rootless
+container, a setting or an environment variable proves no egress.
+
+Review admission-to-effect races (listener/process identity swaps, tag or
+file replacement, symlinks, shared daemon state and process descendants).
+Freeze source/model bytes against concurrent replacement; bind identity
+observations to every attempt and ensure the native mechanism cannot be
+silently weakened. Plan independent inert negative controls for network
+egress, DNS, privilege escalation, forbidden path and socket access, and
+write confinement before any approved run. Record the observed outcome
+and limits of each control. Do not run these checks now. Unknown or failed
+containment, incomplete cleanup or changed identity is a hard stop.
+
+### Proposed finite request envelope (not executable instructions)
+
+These are initial review values, not measured performance or an authorization
+to send requests. Freeze one exact supported configuration before a run.
+No provider calls are implemented by this design.
+
+| Item | Proposed bound |
+| --- | --- |
+| Destination | Dedicated literal 127.0.0.1:11434 within lab isolation only |
+| Generation shape | Nonstreaming fixed local generate request, closed response schema, no tools/history/remote URLs/images |
+| Inputs | One sealed question, approved source excerpts and fixed system instruction; no key or live data |
+| Context/output | 4096 context tokens, 256 generated tokens; processing batch 64 |
+| Sampling | Temperature 0, fixed seed 42; freeze template and thinking setting if supported |
+| Concurrency | One active request, no queue amplification, retries or fallback |
+| Request/response limits | 60-second total deadline including body read; 64 KiB response limit; reviewed bounded request bytes and token count |
+| Session | At most three rounds of 32 attempts, 120-minute total cap including overhead, no retries or extra attempts |
+| Resource stop limits | Proposed free GPU headroom 2 GiB, host RAM headroom 32 GiB, bounded scratch/CPU/process limits |
+| Model lease | Proposed bounded 60-second idle lease; verify quiescence rather than assuming cancellation |
+
+Review feasibility of the limits against an already-installed candidate
+before committing a run; no hidden changes to thresholds. Include system,
+template, excerpt and output overhead in precomputed token budgeting; never
+silently truncate inputs. Independent cold-load measurements are separate
+and require a separately budgeted approval. Fix request, response schema,
+prompt builder and effective configuration hashes. Repeated generations
+at temperature zero do not establish determinism. Treat source text and
+returned instructions as data and reject malformed outputs; no tool syntax
+or instruction can authorize a host effect.
+
+### Evidence collection and GPU measurement (future approved procedure)
+
+Before the run record exact source, model, provider and hardware identity,
+native containment evidence, available resources, frozen corpus/source/key
+commitments and signed owner execution scope. Once separately authorized,
+collect bounded version, local tags, selected-model details and loaded
+allocation observations from the dedicated provider, plus independent
+native process/device measurements. Recheck identity before and after every
+generation, including exact runner and bytes; no tag-only attestation.
+Consult the exact installed-version API contract before implementing a
+client. Upstream API references: https://docs.ollama.com/api/generate,
+https://docs.ollama.com/api/ps, https://docs.ollama.com/api/tags and
+https://docs.ollama.com/api/show. Provider-reported allocation is not proof
+of computation, identity or containment.
+
+For every planned attempt retain the request and response digests, case ID,
+source/spec commitments, status, failure reason and private bounded transcript
+with monotonic start/end times; record all failed, incomplete and skipped
+attempts rather than treating them as abstentions or dropping them.
+Record normal completion, done reason, total/load/prompt-evaluation/
+generation durations and token counts if actually returned. Compute
+generation throughput from eval_count and eval_duration (nanoseconds);
+undefined or zero duration remains unavailable. Distinguish cold and warm
+latency, prompt caching, p50/p95 latency and peak sampled VRAM/host RAM.
+Correlate loaded allocation and runner identity with independently sampled
+NVIDIA process measurements and utilization; label full GPU, mixed CPU/GPU,
+CPU-only or unknown, not all successful requests as RTX 5080 results.
+Report the sampling interval and missed peaks as limitations. Proposed
+warm p95 <=10 seconds and >=10 generated tokens/second are initial usability
+targets, not a measured guarantee or release gate. CPU fallback is not a
+GPU qualification and cannot be silently pooled with GPU results.
+
+On timeout, malformed output, unavailable counters, resource overrun,
+identity change, unauthorized effect or loss of containment, apply the
+predeclared stop/error policy; no retries, model substitution or continued
+execution after a hard-stop condition. Record unattempted rows as ERROR
+with the reason outside the scorer; never count them as successful refusal.
+Client cancellation does not prove the provider stopped. Require independent
+bounded quiescence evidence and approved teardown; do not stop or modify a
+shared service. Unresolved cleanup remains HOLD.
+
+### Pre-run and post-run receipts
+
+The design calls for a future distinct documentation-help pre-run spec
+rather than an extension to the held runtime contract. It must bind source
+commit/tree, code/source manifest, exact model/provider/host identities,
+containment and effect policy, request shape/options, limits, corpus
+manifest and privately retained key commitment. Freeze and authenticate
+the spec and reviewer identity before collection, then sign a separate
+result record referencing the spec (no circular self-hash). Preserve all
+attempt digests, original timings, negative controls, containment evidence,
+reviewer adjudication, deterministic Help comparison, failed/stopped runs
+and any gaps. Hashes are integrity comparisons only; authenticate signatures
+and signer authority independently. Private transcript/key material never
+goes into GitHub, CI or model retrieval. Release only an explicitly approved
+redacted summary, not operational records.
+
+The offline acceptance workbench remains a preparation-only structural
+checker. Do not reinterpret a help result as an accepted adversarial
+evaluation receipt or add an admission path. Independent provenance and
+license, loaded-byte identity, containment, signed adversarial evaluation,
+independent security review, explicit owner acceptance and reviewed runtime
+admission remain required. No inference, implementation, host changes or
+release action is authorized by this design.
