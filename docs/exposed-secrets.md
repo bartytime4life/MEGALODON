@@ -109,10 +109,12 @@ not stored in the baseline either.
   `curl -u user:pass` or `-uuser:pass`, and any token shape. For PostgreSQL's
   tools (`psql`, `pg_dump`, ...) and MySQL's, `--password` alone asks for the
   password, so the argument after it is not read as one: only a value written
-  as `--password=...` is. A container tool's `--secret` (`docker build
-  --secret id=npmrc,src=FILE`, `podman run --secret NAME`) names a secret
-  instead of holding one, so its value is not reported unless it has a
-  token's shape. When `/proc`
+  as `--password=...` is. A container tool's own `--secret` names a secret
+  instead of holding one: a BuildKit reference (`docker build --secret
+  id=npmrc,src=FILE`) anywhere, or a name before the image (`podman run
+  --secret NAME IMAGE`). Its value is not reported unless it has a token's
+  shape. A `--secret` after the image belongs to the container's command
+  and is reported. When `/proc`
   is mounted with `hidepid`, other users cannot see command lines, and none
   are reported.
 

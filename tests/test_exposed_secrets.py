@@ -228,6 +228,17 @@ def test_a_container_secret_reference_is_not_a_secret(argv):
     assert sc.command_line_secrets(list(argv)) == []
 
 
+@pytest.mark.parametrize("argv", [
+    # After the image, the words are the container's own command: its --secret may hold a secret.
+    ("docker", "run", "registry.internal/deploy", "--secret", PASSWORD),
+    ("podman", "run", "--rm", "registry.internal/deploy", "deploy", "--secret", PASSWORD),
+    # A container tool's --secret that is neither a BuildKit reference nor a name among its own options.
+    ("docker", "run", "-e", "MODE=prod", "registry.internal/deploy", "--secret=" + PASSWORD),
+])
+def test_a_secret_given_to_the_container_command_is_still_found(argv):
+    assert [kind for kind, *_ in sc.command_line_secrets(list(argv))] == ["value of --secret"]
+
+
 def test_a_token_in_a_container_secret_reference_is_still_found():
     found = sc.command_line_secrets(["docker", "build", "--secret", "id=gh,src=" + GITHUB, "."])
     assert [kind for kind, *_ in found] == ["GitHub token"]
