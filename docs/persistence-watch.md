@@ -102,7 +102,11 @@ What an entry runs is read for a few signs that are rare in legitimate
 entries and common in an intruder's. Only the lines it runs are read: a
 unit's or autostart file's `Exec` lines, a crontab's commands, a udev rule's
 `RUN`, and every line of a script, an at job, a shell startup file or
-`~/.ssh/rc`. Comments and settings are skipped. A program counts as run when it
+`~/.ssh/rc`. Comments and settings are skipped. A unit's or udev rule's line
+that ends in `\` goes on with the next, as systemd and udev read it: a comment
+line in between is skipped, systemd puts a space where the `\` was and still
+reads a line the file ends in, and udev joins the next line straight on and
+ignores a line the file ends in. A program counts as run when it
 starts a command (after `;`, `&&`, `|`, `$(`), when it is handed to a shell or
 interpreter as a script (also on its input, `sh < file`), or when it is run
 from a `sh -c "..."` string (also combined options such as `-ec` or `-lc`).
