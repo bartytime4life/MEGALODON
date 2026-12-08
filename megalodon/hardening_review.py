@@ -234,8 +234,9 @@ def update_checks(root):
         nonlocal total
         with os.scandir(directory) as entries:
             for entry in entries:
-                total += 1
-                yield entry.name
+                if _apt_reads(entry.name):
+                    total += 1
+                    yield entry.name
     # APT reads these files in name order, so the last setting wins.
     unread = 0
     for name in heapq.nsmallest(MAX_APT_FILES, names()):
@@ -244,12 +245,7 @@ def update_checks(root):
         except (OSError, ValueError):
             unread += 1; continue
         unread += truncated
-        # APT ignores /* */ blocks and // or # line comments.
-        text = _APT_BLOCK_COMMENT.sub(' ', text)
-        for raw_line in text.splitlines():
-            line = raw_line.split('//', 1)[0].strip()
-            if line.startswith('#'):
-                continue
+        for line in _apt_statements(text):
             if (value := _apt_setting(line, 'APT::Periodic::Unattended-Upgrade')) is not None:
                 enabled = _interval_runs(value)
             elif (value := _apt_setting(line, 'APT::Periodic::Enable')) is not None:
@@ -275,6 +271,36 @@ def update_checks(root):
                    'enabled', 'M1051', 'Set APT::Periodic::Unattended-Upgrade "1".', note)]
 
 
+def _apt_reads(name):
+    """Whether APT reads a file of this name in apt.conf.d: letters, digits, `_`, `-`, `.` and `:`, not starting with a
+    dot, and no extension or `.conf`. A renamed copy such as `99-off.bak` or `x.dpkg-old` is not read."""
+    return re.fullmatch(r'[A-Za-z0-9_:-][A-Za-z0-9_.:-]*', name) is not None and ('.' not in name
+                                                                                  or name.endswith('.conf'))
+
+
+def _apt_statements(text):
+    """The statements of an APT configuration file, as APT reads them: each ends at a `;`, `{` or `}` outside quotes,
+    and may span lines or share one. `/* */` blocks are skipped, and `//` or `#` outside quotes starts a comment that
+    runs to the end of its line (`#include` and `#clear` are directives, kept as statements)."""
+    statements, current = [], []
+    for line in _APT_BLOCK_COMMENT.sub(' ', text).splitlines():
+        quoted = False
+        for at, char in enumerate(line):
+            if char == '"':
+                quoted = not quoted
+            elif not quoted and (line.startswith('//', at)
+                                 or (char == '#' and not line.startswith(('#include', '#clear'), at))):
+                break
+            elif not quoted and char in ';{}':
+                statements.append(''.join(current).strip())
+                current = []
+                continue
+            current.append(char)
+        current.append(' ')
+    statements.append(''.join(current).strip())
+    return [statement for statement in statements if statement]
+
+
 def _apt_setting(line, name):
     """The value `line` gives `name`, quoted or not, up to its `;`; None when the line sets something else."""
     if not line.startswith(name) or line[len(name):len(name) + 1] not in (' ', '\t', '"'):
@@ -285,9 +311,9 @@ def _apt_setting(line, name):
 def _interval_runs(value):
     """Whether an APT::Periodic interval runs its job. apt.systemd.daily reads it as a number of days, or of seconds,
     minutes, hours or days with s, m, h or d after it, or `always`; `0` turns the job off. So `"7"` (weekly) and
-    `"1d"` run unattended upgrades as `"1"` does."""
-    value = value.lower()
-    return value in ('always', 'true') or re.fullmatch(r'\d*[1-9]\d*[smhd]?', value) is not None
+    `"1d"` run unattended upgrades as `"1"` does. Its words are read as apt.systemd.daily reads them, case and all:
+    `ALWAYS`, `1H` or `true` stop it with an error instead."""
+    return value == 'always' or re.fullmatch(r'[0-9]*[1-9][0-9]*[smhd]?', value) is not None
 
 
 def _loopback(address):
