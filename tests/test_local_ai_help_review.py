@@ -1,6 +1,7 @@
 """Inert invented review rows only; never a holdout key or model response."""
 import copy
 import json
+import os
 import socket
 import subprocess
 
@@ -139,6 +140,7 @@ def test_score_order_independent():
     assert score(value) == expected
 
 
+@pytest.mark.skipif(os.name != "posix", reason="bounded evidence reader requires POSIX")
 def test_cli_named_file_no_provider_or_subprocess(tmp_path, capsys, monkeypatch):
     value = fixture()
     path = tmp_path / "review.json"
@@ -170,6 +172,7 @@ def test_cli_refusal_does_not_echo_content_or_path(tmp_path, capsys, raw):
     assert_hold(result)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="bounded evidence reader requires POSIX")
 def test_cli_refuses_link(tmp_path, capsys):
     value = fixture()
     target = tmp_path / "review.json"
@@ -177,6 +180,15 @@ def test_cli_refuses_link(tmp_path, capsys):
     link = tmp_path / "link.json"
     link.symlink_to(target)
     assert review.main([str(link), "--expected-key-sha256", value["key_sha256"]]) == 2
+    assert_hold(json.loads(capsys.readouterr().out))
+
+
+@pytest.mark.skipif(os.name == "posix", reason="native non-POSIX refusal")
+def test_cli_refuses_unsupported_platform(tmp_path, capsys):
+    value = fixture()
+    path = tmp_path / "review.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+    assert review.main([str(path), "--expected-key-sha256", value["key_sha256"]]) == 2
     assert_hold(json.loads(capsys.readouterr().out))
 
 
