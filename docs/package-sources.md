@@ -94,9 +94,14 @@ reads.
   enabled sources in `/etc/yum.repos.d`. These are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
-    reported, because dnf does not check by default. Where dnf5 is installed,
-    `pkg_gpgcheck` counts too: dnf5 reads it as another name for `gpgcheck`,
-    and the one written last wins. dnf 4 does not know it.
+    reported, because dnf does not check by default. dnf5 from 5.2.7 reads
+    `pkg_gpgcheck` as another name for `gpgcheck`, and the one written last
+    wins. dnf 4 does not know it, and nor does libdnf, which PackageKit and
+    microdnf use. A source is reported if any of these programs on the
+    machine would not check. dnf5's version comes from rpm on the running
+    system; where it is not known, both readings count. dnf takes only
+    `1`, `yes`, `true` or `on`, and `0`, `no`, `false` or `off`, and passes
+    over any other value.
   - **Connections not verified:** `sslverify=0`.
   - **Keys over plain connections:** a `gpgkey` fetched over plain HTTP or FTP.
 
