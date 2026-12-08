@@ -25,7 +25,7 @@ import stat
 import struct
 import time
 
-from .process_network import _program_kind
+from .process_network import _program_kind, runs
 
 SCHEMA = 'megalodon-process-ancestry-v1'
 MAX_DEPTH = 32
@@ -183,15 +183,20 @@ _CODE_OPTION = re.compile(r'-[A-Za-z]*[ceEr]')     # sh -c, perl/ruby -e/-E, php
 _PLAIN_PATH = re.compile(r'/[\w.@+-]+(?:/[\w.@+-]+)*')
 
 
-def _cgi_script(argv):
+def _cgi_script(path, argv):
     """`perl -T /usr/lib/cgi-bin/x.pl`: an interpreter given a script file, never code as a string."""
     if any(_CODE_OPTION.match(a) for a in argv[1:] if a.startswith('-') and not a.startswith('--')):
         return False
     operands = [a for a in argv[1:] if not a.startswith('-')]
     # No `..`: /usr/lib/cgi-bin/../../../tmp/x.pl is not in a cgi-bin folder, nor, through a link planted in
     # /tmp, is /tmp/l/../../usr/lib/cgi-bin/x.pl.
-    return bool(operands) and os.path.normpath(operands[0]).startswith(CGI_ROOTS) \
-        and '..' not in operands[0].split('/') and bool(_PLAIN_PATH.fullmatch(operands[0]))
+    if not (operands and os.path.normpath(operands[0]).startswith(CGI_ROOTS) and '..' not in operands[0].split('/')
+            and _PLAIN_PATH.fullmatch(operands[0])):
+        return False
+    # The CGI path must be the file that runs, not an option's value: `perl -I /usr/lib/cgi-bin/lib /tmp/x.pl`
+    # runs /tmp/x.pl. A program whose options are not known here is judged by its first operand alone.
+    found = runs(path, argv)
+    return found is None or found == ('file', operands[0])
 
 
 def _load_allow(path):
@@ -368,7 +373,8 @@ class Judge:
         direct = ancestors[0] if ancestors else None
         if kind == 'shell' and _allowed_helper(proc.argv):
             return None
-        if kind in ('shell', 'interpreter') and direct is parent and category == 'web' and _cgi_script(proc.argv):
+        if kind in ('shell', 'interpreter') and direct is parent and category == 'web' \
+                and _cgi_script(proc.path, proc.argv):
             return None
         rule = 'SERVICE_SPAWNED_SHELL' if kind in ('shell', 'interpreter') else 'SERVICE_SPAWNED_TOOL'
         severity = 'HIGH' if category in ('web', 'database') else 'MEDIUM'      # applications: MEDIUM
