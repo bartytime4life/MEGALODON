@@ -125,10 +125,12 @@ reads.
     `~/.config/environment.d/*.conf`, `~/.profile`, `~/.bash_profile`,
     `~/.bashrc`, `~/.zshenv` and `~/.zshrc`.
 
-  The variables read are `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`,
-  `PIP_TRUSTED_HOST`, npm's `npm_config_registry` and `npm_config_strict_ssl`
-  in any letter case, and the variables that name another settings file:
-  `PIP_CONFIG_FILE`, `npm_config_userconfig` and `npm_config_globalconfig`.
+  The variables read are `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL` and
+  `PIP_TRUSTED_HOST` (as pip reads them: `PIP_` in upper case, the rest in
+  any case, so `PIP_Index_Url` is the index too), npm's `npm_config_registry`
+  and `npm_config_strict_ssl` in any letter case, and the variables that name
+  another settings file: `PIP_CONFIG_FILE` (only in upper case, as pip reads
+  it), `npm_config_userconfig` and `npm_config_globalconfig`.
   That file is then read too. A source or setting found this way says where
   it was set, for example `/etc/environment (PIP_INDEX_URL)`. An index set
   for every login is reported like one set in `/etc/pip.conf`: a move away

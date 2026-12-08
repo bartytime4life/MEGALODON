@@ -127,7 +127,8 @@ def _env_files(root, listing, places, home=''):
 def _environment(root, read, listing, gaps, home=''):
     """{variable: (value, file)} for the pip and npm variables a login sets, the last assignment winning.
 
-    npm reads its variables in any letter case; pip's are upper case. Both are kept as written, matched by name.
+    npm reads its variables in any letter case. pip reads any variable whose name starts with an upper-case PIP_,
+    whatever the case of the rest (PIP_Index_Url sets index-url), but PIP_CONFIG_FILE only as written.
     """
     found = {}
     for path in _env_files(root, listing, ENV_USER if home else ENV_SYSTEM, home):
@@ -142,7 +143,12 @@ def _environment(root, read, listing, gaps, home=''):
             if any(mark in value for mark in ('$', '`')):
                 gaps.append(f'{name} in {path} is built from other variables or commands: its value is not known')
                 continue
-            canonical = name if name.isupper() and name.startswith('PIP_') else name.lower()
+            if not name.startswith('PIP_'):
+                canonical = name.lower()
+            elif name.upper() == PIP_CONFIG_ENV and name != PIP_CONFIG_ENV:
+                continue    # pip reads PIP_Config_File as an option of that name, not as its settings file
+            else:
+                canonical = name.upper()
             found[canonical] = (value, path)
     return found
 

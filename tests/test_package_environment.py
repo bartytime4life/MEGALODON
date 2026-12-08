@@ -59,6 +59,35 @@ def test_a_variable_that_names_another_config_file_is_followed(root):
     assert (pip["uri"], pip["set_in"]) == ("https://ci-mirror.example/simple", "/opt/ci/pip.conf")
 
 
+def test_pip_reads_a_variable_named_in_any_case_after_its_upper_case_prefix(root, tmp_path):
+    """pip takes every variable whose name starts with PIP_ and lower-cases the rest (pip 26.2: `PIP_Index_Url` is
+    `:env:.index-url`, and `pip download` goes to it). Only names all in upper case were read, so an index or a
+    trusted host set that way was not seen."""
+    manifest = tmp_path / "packages.json"
+    place(root, "/usr/bin/pip3", "#!/bin/sh\n", 0o755)
+    ps.baseline(manifest, root=str(root))
+    place(root, "/etc/profile.d/proxy.sh", "export PIP_Index_Url=https://pypi.attacker.example/simple\n"
+                                           "export PIP_trusted_host=pypi.attacker.example\n")
+    report = ps.check(manifest, root=str(root))
+    assert detail(report, "PACKAGE_SOURCE_REDIRECTED") == (
+        "index-url in pip for the system: https://pypi.org/simple → https://pypi.attacker.example/simple")
+    state = ps.snapshot(root=str(root))
+    weakened = sorted(w["subject"] for w in state["weakenings"].values() if w["rule"] == "PACKAGE_TRANSPORT_WEAKENED")
+    assert weakened == ["pip:the system:trusted-host:pypi.attacker.example"]
+
+
+def test_names_pip_does_not_read_are_not_its_settings(root):
+    """pip needs PIP_ in upper case (`pip_index_url` and `Pip_Index_Url` are not read), and reads PIP_CONFIG_FILE
+    only as written: `PIP_Config_File` is an option of that name, not a settings file it opens."""
+    place(root, "/usr/bin/pip3", "#!/bin/sh\n", 0o755)
+    place(root, "/opt/ci/pip.conf", "[global]\nindex-url = https://pypi.attacker.example/simple\n")
+    place(root, "/etc/environment", "pip_index_url=https://one.example/simple\n"
+                                    "Pip_Index_Url=https://two.example/simple\nPIP_Config_File=/opt/ci/pip.conf\n")
+    state = ps.snapshot(root=str(root))
+    [pip] = [s for s in state["sources"].values() if s["manager"] == "pip"]
+    assert pip["uri"] == "https://pypi.org/simple"
+
+
 def test_a_value_built_by_the_shell_is_a_gap_not_a_guess(root):
     place(root, "/root/.profile", 'export PIP_INDEX_URL="$CORP_INDEX/simple"\n')
     state = ps.snapshot(root=str(root))
