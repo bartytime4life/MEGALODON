@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import struct
 
 import pytest
 
@@ -343,3 +344,38 @@ def test_folders_above_a_named_keyring_are_checked(root, tmp_path):
     assert rules(ps.check(manifest)) == [
         ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/opt/vendor"),
         ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/srv/keys")]
+
+
+def set_acl(path, entries):
+    """Write an access ACL as setfacl does: (tag, permissions, id) entries; 0xFFFFFFFF for no id."""
+    raw = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in sorted(entries))
+    try:
+        os.setxattr(path, "system.posix_acl_access", raw)
+    except OSError as exc:
+        pytest.skip(f"this filesystem takes no ACLs: {exc.strerror}")
+
+
+ANY, USER_OBJ, USER, GROUP_OBJ, GROUP, MASK, OTHER = 0xFFFFFFFF, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
+
+
+def test_a_package_folder_an_acl_lets_another_account_write_is_reported(root, tmp_path):
+    manifest = tmp_path / "packages.json"
+    assert ps.baseline(manifest, root=str(root))["findings"] == []
+    # `setfacl -m u:UID:rwx /etc/apt/sources.list.d`: its mode shows 775 in root's own group, yet that account can
+    # add a source.
+    other = os.getuid() + 1
+    set_acl(root / "etc/apt/sources.list.d", [(USER_OBJ, 7, ANY), (USER, 7, other), (GROUP_OBJ, 5, ANY),
+                                              (MASK, 7, ANY), (OTHER, 5, ANY)])
+    report = ps.check(manifest, root=str(root))
+    assert rules(report) == [("HIGH", "PACKAGE_CONFIG_WRITABLE", "file:/etc/apt/sources.list.d")]
+    assert f"UID {other} (by its ACL)" in report["findings"][0]["detail"]
+
+
+def test_with_an_acl_a_package_folder_s_group_bits_are_the_mask(root, tmp_path, monkeypatch):
+    # The folder's group is another one here. An ACL entry for root itself widens the mask, the group bits, to
+    # rwx; the group's own entry still lets it only read, so no other account can write.
+    monkeypatch.setattr(ps, "TRUSTED_GID", os.getgid() + 1)
+    set_acl(root / "etc/apt/sources.list.d", [(USER_OBJ, 7, ANY), (USER, 7, os.getuid()), (GROUP_OBJ, 5, ANY),
+                                              (MASK, 7, ANY), (OTHER, 5, ANY)])
+    assert os.stat(root / "etc/apt/sources.list.d").st_mode & 0o020
+    assert ps.baseline(tmp_path / "packages.json", root=str(root))["findings"] == []

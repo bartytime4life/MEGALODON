@@ -378,21 +378,23 @@ def _writable_by_others(info, path=None):
     return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or bool(_group_writers(info, path))
 
 
-def _group_writers(info, path):
+def _group_writers(info, path, trusted_uid=None, trusted_gid=None):
     """Who other than root and its owner can write through the group bits: the file's group, or, with an access ACL
     (`setfacl -m u:bob:rwx`), each account and group an entry lets write. As Linux checks it, an ACL counts only
     while the group bits, its mask, allow writing, and then its owning group's entry, not the group bits, is that
-    group's."""
+    group's. Root's account and group are TRUSTED_UID and TRUSTED_GID unless given."""
+    uid = TRUSTED_UID if trusted_uid is None else trusted_uid
+    gid = TRUSTED_GID if trusted_gid is None else trusted_gid
     if not info.st_mode & 0o020:
         return []
     entries = _acl(path)
     if entries is None:
-        return [] if info.st_gid == TRUSTED_GID else [f'group {info.st_gid}']
+        return [] if info.st_gid == gid else [f'group {info.st_gid}']
     # Tags: 0x02 a named account, 0x04 the owning group, 0x08 a named group.
     return [f'UID {who}' if tag == 0x02 else f'group {info.st_gid if tag == 0x04 else who}'
             for tag, perm, who in entries if perm & 0o2 and (
-                (tag == 0x02 and who != TRUSTED_UID) or (tag == 0x04 and info.st_gid != TRUSTED_GID) or
-                (tag == 0x08 and who != TRUSTED_GID))]
+                (tag == 0x02 and who != uid) or (tag == 0x04 and info.st_gid != gid) or
+                (tag == 0x08 and who != gid))]
 
 
 def _acl(path):

@@ -497,17 +497,23 @@ def _source_id(manager, source, uri, suite):
     return f'{manager} {source["type"]} {uri} {suite}'
 
 
-def _writable(info):
-    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or \
-        bool(info.st_mode & 0o020 and info.st_gid != TRUSTED_GID)
+def _group_writers(info, path):
+    """Accounts and groups other than root's that the group bits, or an access ACL, let write, as Linux checks it."""
+    from .hardening_drift import _group_writers
+    return _group_writers(info, path, TRUSTED_UID, TRUSTED_GID)
 
 
-def _who(info):
+def _writable(info, path=None):
+    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or bool(_group_writers(info, path))
+
+
+def _who(info, path=None):
     if info.st_mode & 0o002:
         return 'everyone'
     if info.st_uid != TRUSTED_UID:
         return f'its owner, UID {info.st_uid}'
-    return f'group {info.st_gid}'
+    from .hardening_drift import _acl
+    return ', '.join(_group_writers(info, path)) + (' (by its ACL)' if _acl(path) is not None else '')
 
 
 def _guarded_writable(root, extra):
@@ -542,12 +548,13 @@ def _guarded_writable(root, extra):
     paths.update(('/etc/apt/sources.list', '/etc/apt/apt.conf', '/etc/apt/trusted.gpg', '/etc/dnf/dnf.conf',
                   '/etc/yum.conf'))
     for path in sorted(paths):
+        here = _under(root, path)
         try:
-            info = os.stat(_under(root, path))
+            info = os.stat(here)
         except OSError:
             continue
-        if (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)) and _writable(info):
-            found[path] = dict(writable_by=_who(info), folder=stat.S_ISDIR(info.st_mode))
+        if (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)) and _writable(info, here):
+            found[path] = dict(writable_by=_who(info, here), folder=stat.S_ISDIR(info.st_mode))
     return found
 
 
