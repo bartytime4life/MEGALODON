@@ -191,6 +191,42 @@ def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
         ("password given with --user", f"password given with --user ({len(PASSWORD)} characters)")]
 
 
+# Each as curl 8.5 reads it: it sent these passwords and tokens to a test server.
+@pytest.mark.parametrize(("argv", "kind"), [
+    # Switches written together, the last taking the rest of the word or else the next argument.
+    (("curl", "-su", "me:" + PASSWORD, "https://api.internal/v1"), "password given with --user"),
+    (("curl", "-sume:" + PASSWORD, "https://api.internal:8443/v1"), "password given with --user"),
+    (("curl", "-svu", "me:" + PASSWORD, "https://api.internal/v1"), "password given with --user"),
+    # The proxy's login, and the tokens and passwords curl's other options take.
+    (("curl", "-U", "me:" + PASSWORD, "-x", "http://proxy.internal:3128", "https://example.org"),
+     "password given with --proxy-user"),
+    (("curl", "-sU", "me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+    (("curl", "--proxy-user", "me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+    (("curl", "--oauth2-bearer", PASSWORD, "https://api.internal"), "value of --oauth2-bearer"),
+    (("curl", "--proxy-pass", PASSWORD, "--proxy-key", "k.pem", "https://example.org"), "value of --proxy-pass"),
+    (("curl", "--tlspassword", PASSWORD, "--tlsuser", "me", "https://example.org"), "value of --tlspassword"),
+    # curl takes a long option's name cut short while only one option starts so.
+    (("curl", "--oauth2-b", PASSWORD, "https://api.internal"), "value of --oauth2-bearer"),
+    (("curl", "--proxy-use", "me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+])
+def test_curl_options_are_read_as_curl_reads_them(argv, kind):
+    assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
+
+
+@pytest.mark.parametrize("argv", [
+    # -o takes the rest of the word: the file is `u`, and `me:...` is the URL.
+    ("curl", "-sou", "me:" + PASSWORD),
+    # -H takes the next argument, whatever it looks like.
+    ("curl", "-H", "-ume:" + PASSWORD, "https://api.internal"),
+    # After `--` every argument is a URL.
+    ("curl", "-s", "--", "-u", "me:" + PASSWORD),
+    # --proxy is an option of its own, not --proxy-user cut short.
+    ("curl", "--proxy", "proxy.internal:3128", "https://example.org"),
+])
+def test_what_curl_does_not_read_as_a_login_is_not_one(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
 @pytest.mark.parametrize("argv", [
     # wget's `--user=name` holds the name; its password is given with --password, if at all.
     ("wget", "--user=alice", "http://mirror.internal:8080/file"),

@@ -105,6 +105,14 @@ PASSWORD_DASH_P = frozenset({'mysql', 'mysqldump', 'mariadb', 'mariadb-dump', 'm
 PASSWORD_ATTACHED = PASSWORD_DASH_P | frozenset({
     'psql', 'pg_dump', 'pg_dumpall', 'pg_restore', 'pg_basebackup', 'pg_receivewal', 'pg_recvlogical', 'pg_amcheck',
     'createdb', 'dropdb', 'createuser', 'dropuser', 'vacuumdb', 'reindexdb', 'clusterdb'})
+# curl's short options that take a value: alone, each one "requires parameter" (curl 8.5). Every other letter is a
+# switch, and curl reads switches written together as getopt does: `-sSu user:pass` and `-sume:pass` give -u its value,
+# the rest of the word or else the next argument.
+CURL_VALUE_LETTERS = frozenset('ACDEFHKPQTUXYbcdemortuwxyz')
+# curl's options whose value holds a secret: for a login (`user:password`), the part after the first colon.
+CURL_SECRETS = {'--user': 'login', '--proxy-user': 'login', '--oauth2-bearer': 'value', '--pass': 'value',
+                '--proxy-pass': 'value', '--tlspassword': 'value', '--proxy-tlspassword': 'value'}
+CURL_LETTERS = {'u': '--user', 'U': '--proxy-user'}
 # Container tools whose own --secret names a secret rather than holding it: `docker build --secret id=npmrc,src=FILE`
 # (BuildKit's reference to a file or variable), `podman run --secret NAME`, `docker service create --secret NAME`.
 # A token in such a value is still found by its shape.
@@ -548,9 +556,45 @@ def _hidden_processes(root):
     return False
 
 
-def _curl_attached(program, arg):
-    """Whether ``arg`` is curl's `-u` with its value attached (`-uuser:pass`)."""
-    return program == 'curl' and arg.startswith('-u') and len(arg) > 2
+def _curl_long(word):
+    """The secret-holding curl option ``word`` names: itself or, as curl allows, an abbreviation of it.
+
+    An abbreviation that fits another curl option too (`--use`: --user and --user-agent) makes curl stop at once,
+    so it is read here either way."""
+    if word in CURL_SECRETS:
+        return word
+    names = [name for name in CURL_SECRETS if name.startswith(word)]
+    return names[0] if len(word) > 2 and len(names) == 1 else None
+
+
+def _curl_values(argv):
+    """[(option, value, option's argument, value's argument, where the value starts in it)] as curl reads argv."""
+    found, index = [], 1
+    while index < len(argv):
+        arg, at = argv[index], index
+        if arg == '--':
+            break  # the rest are URLs
+        if arg.startswith('--'):
+            name = _curl_long(arg)
+            if name and index + 1 < len(argv):
+                found.append((name, argv[index + 1], at, index + 1, 0))
+                index += 1
+        elif arg.startswith('-'):
+            for offset, letter in enumerate(arg[1:], 1):
+                if letter not in CURL_VALUE_LETTERS:
+                    continue
+                if offset + 1 < len(arg):
+                    value, holder, start = arg[offset + 1:], index, offset + 1
+                elif index + 1 < len(argv):
+                    value, holder, start = argv[index + 1], index + 1, 0
+                    index += 1
+                else:
+                    break
+                if letter in CURL_LETTERS:
+                    found.append((CURL_LETTERS[letter], value, at, holder, start))
+                break
+        index += 1
+    return found
 
 
 def _secret_reference(program, argv, index, value):
@@ -571,36 +615,66 @@ def _secret_reference(program, argv, index, value):
     return all(word.startswith('-') or word in CONTAINER_COMMANDS for word in argv[1:index])
 
 
-def command_line_secrets(argv):
-    """[(kind, shown, fingerprint or None, argument index)] in one command line."""
+def _option_values(argv, program):
+    """[(kind, value, option's argument, value's argument, where the value starts in it)] on one command line."""
     found = []
-    program = os.path.basename(argv[0]) if argv else ''
+    if program == 'curl':
+        for name, value, index, holder, start in _curl_values(argv):
+            if CURL_SECRETS[name] == 'value':
+                found.append((f'value of {name}', value, index, holder, start))
+            elif ':' in value:
+                user = value.split(':', 1)[0]
+                found.append((f'password given with {name}', value[len(user) + 1:], index, holder,
+                              start + len(user) + 1))
+        return found
     for index, arg in enumerate(argv[1:], 1):
         option, sep, inline = arg.partition('=')
-        value = None
         if option in SECRET_OPTIONS:
-            value = inline if sep else (argv[index + 1] if index + 1 < len(argv) and program not in PASSWORD_ATTACHED
-                                        else None)
-            kind = f'value of {option}'
-            if option == '--secret' and _secret_reference(program, argv, index, value):
-                value = None
+            if sep:
+                value, holder, start = inline, index, len(option) + 1
+            elif index + 1 < len(argv) and program not in PASSWORD_ATTACHED:
+                value, holder, start = argv[index + 1], index + 1, 0
+            else:
+                continue
+            if not (option == '--secret' and _secret_reference(program, argv, index, value)):
+                found.append((f'value of {option}', value, index, holder, start))
         elif program in PASSWORD_DASH_P and arg.startswith('-p') and len(arg) > 2 and not arg.startswith('--'):
-            value, kind = arg[2:], 'password given with -p'
+            found.append(('password given with -p', arg[2:], index, index, 2))
         elif program == 'sshpass' and arg == '-p' and index + 1 < len(argv):
-            value, kind = argv[index + 1], 'password given with sshpass -p'
-        elif program in ('curl', 'wget') and (option in ('-u', '--user') or _curl_attached(program, arg)):
-            # `-u user:pass` and `--user user:pass` take the next argument. wget's `--user=name` and curl's
-            # `-uuser:pass` hold their value themselves, and the next argument is something else, often a URL whose
-            # port follows a colon.
-            given = (inline if option == '--user' and sep else arg[2:] if _curl_attached(program, arg)
-                     else argv[index + 1] if index + 1 < len(argv) else '')
+            found.append(('password given with sshpass -p', argv[index + 1], index, index + 1, 0))
+        elif program == 'wget' and option in ('-u', '--user'):
+            # `--user user:pass` takes the next argument; `--user=name` holds its value itself, and the next argument
+            # is something else, often a URL whose port follows a colon.
+            given, holder, start = ((inline, index, len(option) + 1) if sep else
+                                    (argv[index + 1], index + 1, 0) if index + 1 < len(argv) else ('', index, 0))
             if ':' in given:
-                value, kind = given.split(':', 1)[1], 'password given with --user'
-        if value and not _placeholder(value):
-            found.append((kind, _shown(kind, value, token=False), None, index))
-        for kind, said, fingerprint, _line in secrets_in(arg):
-            found.append((kind, said, fingerprint, index))
+                user = given.split(':', 1)[0]
+                found.append(('password given with --user', given[len(user) + 1:], index, holder,
+                              start + len(user) + 1))
     return found
+
+
+def command_line_findings(argv):
+    """[(kind, shown, fingerprint or None, argument index, where)] in one command line.
+
+    ``where`` is (argument, start, end): the characters that are an option's secret value, which may be in the
+    argument after the option's, or None for a token found by its shape, which may be anywhere in the argument."""
+    found = []
+    program = os.path.basename(argv[0]) if argv else ''
+    values = _option_values(argv, program)
+    for index, arg in enumerate(argv[1:], 1):
+        for kind, value, at, holder, start in values:
+            if at == index and value and not _placeholder(value):
+                found.append((kind, _shown(kind, value, token=False), None, index,
+                              (holder, start, start + len(value))))
+        for kind, said, fingerprint, _line in secrets_in(arg):
+            found.append((kind, said, fingerprint, index, None))
+    return found
+
+
+def command_line_secrets(argv):
+    """[(kind, shown, fingerprint or None, argument index)] in one command line."""
+    return [found[:4] for found in command_line_findings(argv)]
 
 
 def scan_processes(root='/'):
