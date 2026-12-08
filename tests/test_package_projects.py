@@ -105,6 +105,27 @@ def test_index_options_in_requirements_files(root):
            "known" in gaps
 
 
+def test_requirements_options_are_read_as_pip_reads_them(root):
+    # pip joins a line ending in a backslash to the next and reads every option on a line with optparse: a short
+    # option's value attached, a long option cut to any unique start, --pypi-url for -i. A # after white space
+    # starts a comment.
+    place(root, "/srv/api/requirements.txt", "--index-url https://one.example/simple --trusted-host one.example\n"
+                                             "--extra-index https://abbreviated.example/simple\t# mirror\n"
+                                             "flask==3.0.0 --hash=sha256:" + "0" * 64 + "\n")
+    place(root, "/srv/web/requirements.txt", "-ihttps://attached.example/simple\n--find-links \\\n"
+                                             "    https://continued.example/wheels\n")
+    place(root, "/srv/old/requirements.txt", "--pypi-url=https://alias.example/simple\n")
+    place(root, "/srv/bad/requirements.txt", "--index-url 'https://unclosed.example/simple\n")
+    state = ps.snapshot(root=str(root))
+    assert [s[1:3] for s in sources(state, "pip") if "requirements" in s[0]] == [
+        ("extra-index-url", "https://abbreviated.example/simple"), ("index-url", "https://one.example/simple"),
+        ("index-url", "https://alias.example/simple"),
+        ("find-links", "https://continued.example/wheels"), ("index-url", "https://attached.example/simple")]
+    assert ("PACKAGE_TRANSPORT_WEAKENED", "pip:requirements /srv/api/requirements.txt:trusted-host:one.example") \
+        in weakened(state)
+    assert any(g.startswith("/srv/bad/requirements.txt has a line pip would refuse") for g in state["gaps"])
+
+
 def test_a_project_s_npmrc_is_read_over_the_account_s(root, tmp_path):
     manifest = tmp_path / "packages.json"
     place(root, "/home/dev/.npmrc", "registry=https://npm.corp.example/\n")

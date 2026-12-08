@@ -22,8 +22,10 @@ from __future__ import annotations
 import configparser
 from collections import deque
 import json
+import optparse
 import os
 import re
+import shlex
 import tomllib
 from urllib.parse import urlsplit
 
@@ -77,8 +79,18 @@ LOCKFILES = ('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock')
 NPM_DEFAULT_HOSTS = frozenset(('registry.npmjs.org', 'registry.yarnpkg.com'))
 _YARN_RESOLVED = re.compile(r'^\s+resolved\s+"?([^"\s#]+)', re.M)
 _YARN_RESOLUTION = re.compile(r'^\s+resolution:\s+"[^"]*?@(https?://[^"#\s]+)', re.M)
-REQUIREMENT_OPTIONS = {'-i': 'index-url', '--index-url': 'index-url', '--extra-index-url': 'extra-index-url',
-                       '--trusted-host': 'trusted-host', '-f': 'find-links', '--find-links': 'find-links'}
+# The options pip takes in a requirements file (pip's req_file.build_parser), each with the setting it records or
+# None. pip reads them with optparse, so several share a line, a short one takes its value attached (-ihttps://...)
+# and a long one may be cut to any unique start (--extra-index).
+REQUIREMENT_OPTIONS = (
+    (('-i', '--index-url', '--pypi-url'), 'index-url'), (('--extra-index-url',), 'extra-index-url'),
+    (('--trusted-host',), 'trusted-host'), (('-f', '--find-links'), 'find-links'), (('-c', '--constraint'), None),
+    (('-r', '--requirement'), None), (('-e', '--editable'), None), (('--no-binary',), None),
+    (('--only-binary',), None), (('--all-releases',), None), (('--only-final',), None), (('--use-feature',), None),
+    (('--hash',), None), (('-C', '--config-settings'), None))
+REQUIREMENT_FLAGS = ('--no-index', '--prefer-binary', '--require-hashes', '--no-require-hashes', '--pre')
+# A comment starts at a # at the start of a line or after white space; a line ending in \ goes on in the next.
+_REQUIREMENT_COMMENT = re.compile(r'(^|\s+)#.*$')
 
 
 def _homes(root):
@@ -210,27 +222,57 @@ def _projects(root, homes, gaps):
     return found
 
 
-def _requirement_options(read, path, gaps):
-    """{setting: ([values], path)} from the pip options in one requirements file."""
-    found = {}
-    for raw_line in (read(path) or b'').decode('utf-8', 'replace').splitlines():
-        line = raw_line.split(' #', 1)[0].strip()
-        if not line.startswith('-'):
-            continue
-        parts = line.split(None, 1)
-        if parts[0].startswith('--') and '=' in parts[0]:
-            option, value = parts[0].split('=', 1)          # --index-url=https://...
+def _requirement_lines(text):
+    """The lines of a requirements file as pip reads them: continued lines joined, comments and blank lines left
+    out (pip's req_file.join_lines and ignore_comments)."""
+    joined, pending = [], []
+    for line in text.splitlines():
+        if not line.endswith('\\') or _REQUIREMENT_COMMENT.match(line):
+            # A comment line ends what it continues, and stays a comment (the space keeps it one once joined).
+            joined.append(''.join(pending) + (' ' + line if _REQUIREMENT_COMMENT.match(line) else line))
+            pending = []
         else:
-            option, value = parts[0], parts[1] if len(parts) > 1 else ''
-        value = value.strip()
-        name = REQUIREMENT_OPTIONS.get(option)
-        if name is None or not value:
+            pending.append(line.strip('\\'))
+    if pending:
+        joined.append(''.join(pending))
+    return [line for line in (_REQUIREMENT_COMMENT.sub('', line).strip() for line in joined) if line]
+
+
+class _RequirementParser(optparse.OptionParser):
+    def error(self, msg):
+        raise ValueError(msg)
+
+
+def _requirement_parser():
+    parser = _RequirementParser(add_help_option=False)
+    for index, (names, _name) in enumerate(REQUIREMENT_OPTIONS):
+        parser.add_option(*names, dest=f'option{index}', action='append')
+    for flag in REQUIREMENT_FLAGS:
+        parser.add_option(flag, action='store_true')
+    return parser
+
+
+def _requirement_options(read, path, gaps):
+    """{setting: ([values], path)} from the pip options in one requirements file, read as pip reads them."""
+    found = {}
+    parser = _requirement_parser()
+    for line in _requirement_lines((read(path) or b'').decode('utf-8', 'replace')):
+        if not line.startswith('-'):
+            continue                    # a requirement: options after one are its own (--hash), not the index's
+        try:
+            options, _args = parser.parse_args(shlex.split(line))
+        except ValueError as exc:
+            gaps.append(f'{path} has a line pip would refuse ({str(exc)[:120]}); it was not read')
             continue
-        if '${' in value:
-            gaps.append(f'{option} in {path} is built from an environment variable: its value is not known')
-            continue
-        values = found.setdefault(name, ([], path))[0]
-        values += value.split()
+        for index, (names, name) in enumerate(REQUIREMENT_OPTIONS):
+            for value in getattr(options, f'option{index}') or ():
+                if name is None or not value:
+                    continue
+                if '${' in value:
+                    option = next(n for n in names if n.startswith('--'))
+                    gaps.append(f'{option} in {path} is built from an environment variable: its value is not known')
+                    continue
+                found.setdefault(name, ([], path))[0].append(value)
     if 'index-url' in found:
         found['index-url'] = (found['index-url'][0][-1:], path)    # the last one wins
     return found
