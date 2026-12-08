@@ -100,9 +100,12 @@ reads.
 
   The keys are those in `/etc/pki/rpm-gpg` and those imported into rpm.
   Hooks are the commands in dnf's post-transaction actions.
-* **pip.** It reads `/etc/pip.conf`, `/etc/xdg/pip/pip.conf` and each
-  account's own `~/.config/pip/pip.conf` and `~/.pip/pip.conf`, the last value
-  winning, as pip does. Accounts with no settings of their own use the
+* **pip.** It reads `/etc/xdg/pip/pip.conf`, `/etc/pip.conf` and each
+  account's own `~/.pip/pip.conf` and `~/.config/pip/pip.conf`, the last value
+  winning, as pip does. As in pip, a value under `[install]` in any of them
+  wins over one under `[global]` in any of them. A file that
+  `PIP_CONFIG_FILE` names is read last, and while it exists the account's own
+  files are not read. Accounts with no settings of their own use the
   system's and are not listed apart. It records `index-url`, with PyPI when it
   is not set, and every `extra-index-url`. pip packages are not signed: TLS is
   their only check. So these are reported:
@@ -138,7 +141,8 @@ reads.
 * **Projects and virtual environments.** These have settings of their own,
   which win over the system's and the account's:
   - a virtual environment's own `pip.conf`, in the folder that holds its
-    `pyvenv.cfg`, read after the account's files;
+    `pyvenv.cfg`, read after the account's files (a file `PIP_CONFIG_FILE`
+    names still wins over it);
   - a project's own `.npmrc`, read after the account's `~/.npmrc`;
   - the pip options in a `requirements*.txt` or `constraints*.txt` file, or
     a pip-tools `.in` file:

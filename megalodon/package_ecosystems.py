@@ -27,8 +27,9 @@ import re
 import tomllib
 from urllib.parse import urlsplit
 
-PIP_SYSTEM = ('/etc/pip.conf', '/etc/xdg/pip/pip.conf')
-PIP_USER = ('.config/pip/pip.conf', '.pip/pip.conf')
+# In the order pip reads them, the later winning: /etc/pip.conf over the XDG one, ~/.config over the legacy ~/.pip.
+PIP_SYSTEM = ('/etc/xdg/pip/pip.conf', '/etc/pip.conf')
+PIP_USER = ('.pip/pip.conf', '.config/pip/pip.conf')
 PIP_PROGRAMS = ('usr/bin/pip', 'usr/bin/pip3', 'usr/local/bin/pip', 'usr/local/bin/pip3')
 PYPI = 'https://pypi.org/simple'
 # npm reads its own built-in settings, then the global file under its prefix, then the account's own.
@@ -383,8 +384,9 @@ def _lockfile_report(path, hosts, registries, weaken, add_source):
 # ------------------------------------------------------------------ pip
 
 def _pip_settings(read, paths, gaps):
-    """index-url, extra-index-url, trusted-host and where each was set, the last file winning."""
-    found = {}
+    """index-url, extra-index-url, trusted-host and where each was set, the last file winning. pip merges the files
+    first and the sections after: a value under [install] in any file wins over one under [global] in any file."""
+    found, install = {}, {}
     for path in paths:
         raw = read(path)
         if raw is None:
@@ -399,8 +401,8 @@ def _pip_settings(read, paths, gaps):
                 continue
             for name in ('index-url', 'extra-index-url', 'trusted-host'):
                 if parser.has_option(section, name):
-                    found[name] = (parser.get(section, name).split(), path)
-    return found
+                    (install if section == 'install' else found)[name] = (parser.get(section, name).split(), path)
+    return found | install
 
 
 def _with_environment(settings, env, names, split=True):
@@ -426,10 +428,11 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
             not any(_exists(root, p) for p in PIP_PROGRAMS) and not (projects or {}).get('venvs') and \
             not (projects or {}).get('requirements') and not (projects or {}).get('python'):
         return
-    scopes = [('the system', system, system_env)] + [
-        (f'account {a}', system + files, {**system_env, **env}) for a, files, env in accounts if files or env]
-    for scope, paths, env in scopes:
-        settings = _with_environment(_pip_settings(read, _pip_config_file(root, paths, env, gaps), gaps), env, PIP_ENV)
+    scopes = [('the system', [], system_env)] + [
+        (f'account {a}', files, {**system_env, **env}) for a, files, env in accounts if files or env]
+    for scope, files, env in scopes:
+        settings = _with_environment(_pip_settings(read, _pip_files(root, system, files, env, gaps), gaps), env,
+                                     PIP_ENV)
         _pip_report(scope, settings, weaken, add_source)
     # A virtual environment's pip.conf is read after the account's files, and the environment still wins over it.
     inherited = {account: (files, env) for account, files, env in accounts}
@@ -437,8 +440,8 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
         files, env = inherited.get(account, ([], {}))
         env = {**system_env, **env}
         own = f'{folder}/pip.conf'
-        settings = _with_environment(_pip_settings(read, _pip_config_file(root, system + files, env, gaps) + [own],
-                                                   gaps), env, PIP_ENV)
+        settings = _with_environment(_pip_settings(read, _pip_files(root, system, files, env, gaps, own), gaps),
+                                     env, PIP_ENV)
         _pip_report(f'virtual environment {folder}', settings, weaken, add_source, own=own)
     # A requirements file's options apply to `pip install -r` on it, over every settings file.
     for path, _account in (projects or {}).get('requirements', ()):
@@ -449,15 +452,17 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
         _python_project(path, read, gaps, weaken, add_source)
 
 
-def _pip_config_file(root, paths, env, gaps):
-    """The settings files, and the one PIP_CONFIG_FILE names, read after the others."""
+def _pip_files(root, system, user, env, gaps, site=None):
+    """The settings files in the order pip ranks them: the system's, the account's, a virtual environment's
+    (`site`), and last the one PIP_CONFIG_FILE names. When that file exists pip does not read the account's own."""
+    extra = None
     if PIP_CONFIG_ENV in env:
         extra, where = env[PIP_CONFIG_ENV]
-        if extra.startswith('/') and _exists(root, extra):
-            return paths + [extra]
-        if extra:
-            gaps.append(f'{PIP_CONFIG_ENV} in {where} names {extra}, which could not be read')
-    return paths
+        if not (extra.startswith('/') and _exists(root, extra)):
+            if extra:
+                gaps.append(f'{PIP_CONFIG_ENV} in {where} names {extra}, which could not be read')
+            extra = None
+    return system + ([] if extra else user) + ([site] if site else []) + ([extra] if extra else [])
 
 
 def _pip_report(scope, settings, weaken, add_source, own=None):
