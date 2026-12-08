@@ -178,6 +178,21 @@ def _backdoor(path, caps):
 
 # ------------------------------------------------------------------ the command search path
 
+def _pam_env_paths(text):
+    """The PATH values /etc/environment sets, read as pam_env 1.5.3 reads them: a line continued with `\\`, a
+    comment from `#` on (inside quotes too), an `export ` before the name, no space before the `=`, and a quote
+    opening the value dropped with a quote closing it."""
+    found = []
+    for raw in re.sub(r'\\\n', '', text).splitlines():
+        line = raw.lstrip(' \t').split('#', 1)[0]
+        name, equals, value = line.removeprefix('export ').partition('=')
+        if name == 'PATH' and equals:
+            if value[:1] in ('"', "'"):
+                value = value[1:-1] if len(value) > 1 and value[-1] in ('"', "'") else value[1:]
+            found.append(value)
+    return found
+
+
 def _paths(root):
     """[(where it is set, PATH value)] for root's sessions, sudo and services."""
     found = [('default', DEFAULT_PATH)]
@@ -205,21 +220,6 @@ def _paths(root):
     found += _shell_paths(read)
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
-    return found
-
-
-def _pam_env_paths(text):
-    """The PATH values /etc/environment sets, read as pam_env 1.5.3 reads them: a line continued with `\\`, a
-    comment from `#` on (inside quotes too), an `export ` before the name, no space before the `=`, and a quote
-    opening the value dropped with a quote closing it."""
-    found = []
-    for raw in re.sub(r'\\\n', '', text).splitlines():
-        line = raw.lstrip(' \t').split('#', 1)[0]
-        name, equals, value = line.removeprefix('export ').partition('=')
-        if name == 'PATH' and equals:
-            if value[:1] in ('"', "'"):
-                value = value[1:-1] if len(value) > 1 and value[-1] in ('"', "'") else value[1:]
-            found.append(value)
     return found
 
 

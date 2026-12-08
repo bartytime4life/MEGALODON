@@ -85,6 +85,14 @@ def test_weakened_checks_and_a_writable_search_path(root, tmp_path):
     assert hd.check(manifest, review=reviewer(weaker), budget=30)["findings"] == []
 
 
+def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    os.chmod(root / "opt", 0o777)                               # whoever can rename /opt/tools can swap it
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/opt")]
+
+
 @pytest.mark.parametrize("text, paths", [
     ("PATH='/tmp/a:/usr/bin'\n", ["/tmp/a:/usr/bin"]),
     ("export PATH=/tmp/b:/usr/bin\nexport  PATH=/tmp/x\n", ["/tmp/b:/usr/bin"]),
@@ -106,14 +114,6 @@ def test_a_path_etc_environment_exports_in_single_quotes_counts(root, tmp_path):
     (root / "etc/environment").write_text("export PATH='/usr/local/bin:/usr/bin:/srv/env'\n")
     assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/env")]
-
-
-def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
-    manifest = tmp_path / "hardening.json"
-    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
-    os.chmod(root / "opt", 0o777)                               # whoever can rename /opt/tools can swap it
-    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
-        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/opt")]
 
 
 def test_a_folder_or_program_others_could_write_to_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
