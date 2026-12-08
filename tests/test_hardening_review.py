@@ -193,6 +193,61 @@ def test_large_socket_table_is_read_and_truncation_disclosed(root, monkeypatch):
     assert check['state'] == 'unknown' and check['listeners_complete'] is False
 
 
+@pytest.mark.parametrize('config, observed', [
+    # sshd drops a double quote anywhere in the keyword and ends the keyword at the closing one.
+    ('"PermitRootLogin" yes\nPermitRootLogin no\n', 'yes'),
+    ('Permit"RootLogin" yes\n', 'yes'),
+    ('"PermitRootLogin"yes\n', 'yes'),
+    # Values may be quoted, with either quote, and a backslash before a quote stands for it.
+    ('PermitRootLogin "no"\n', 'no'),
+    ("PermitRootLogin 'n'o\n", 'no'),
+    ('PermitRootLogin \\"yes\n', '"yes'),
+    # A NUL ends a line's text and its newline both, so the next line joins it.
+    ('PermitRootLogin \0\nyes\n', 'yes'),
+    ('#x\0\nPermitRootLogin yes\n', 'prohibit-password (OpenSSH default; not set)'),
+    # Only a newline ends a line: a vertical tab or form feed does not.
+    ('#\vPermitRootLogin yes\n#\fPermitRootLogin yes\n', 'prohibit-password (OpenSSH default; not set)'),
+    # A keyword whose quote is never closed is skipped, and so is a line holding only "=".
+    ('"PermitRootLogin yes\nPermitRootLogin no\n', 'no'),
+    ('=\nPermitRootLogin yes\n', 'yes'),
+])
+def test_sshd_config_lines_are_read_as_sshd_reads_them(root, config, observed):
+    """Each case is what `sshd -T` (OpenSSH 9.6) reports for the same file. A quoted keyword set root login to yes
+    while the review passed the OpenSSH default, a quoted "no" failed, and a lone "=" line crashed the review."""
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(config)
+    check = by_id(review(root))['ssh_root_login']
+    assert check['observed'] == observed
+    assert check['state'] == ('fail' if observed.startswith(('yes', '"')) else 'pass')
+
+
+def test_a_quoted_include_pattern_is_followed(root):
+    ssh = root/'etc/ssh'
+    (ssh/'sshd_config.d').mkdir(parents=True)
+    (ssh/'sshd_config.d/10-x.conf').write_text('PermitRootLogin yes\n')
+    (ssh/'sshd_config').write_text('Include "/etc/ssh/sshd_config.d/*.conf"  # drop-ins\nPermitRootLogin no\n')
+    assert by_id(review(root))['ssh_root_login']['observed'] == 'yes'
+
+
+@pytest.mark.parametrize('line', ['PermitRootLogin "no', 'PermitRootLogin', 'PermitRootLogin = '])
+def test_a_line_sshd_refuses_leaves_the_setting_unknown(root, line):
+    """sshd stops with an error on these lines, so the server running is not configured by this text."""
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(line + '\nPasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert checks['ssh_root_login']['state'] == 'unknown' and 'sshd refuses' in checks['ssh_root_login']['note']
+    assert checks['ssh_password_auth']['state'] == 'unknown'
+
+
+def test_a_hash_inside_a_value_does_not_start_a_comment(root):
+    # sshd ends the line at a "#" only where a word starts; "no#x" is not a value it takes.
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text('PermitRootLogin no#x\nPasswordAuthentication no #x\n')
+    checks = by_id(review(root))
+    assert (checks['ssh_root_login']['state'], checks['ssh_root_login']['observed']) == ('fail', 'no#x')
+    assert (checks['ssh_password_auth']['state'], checks['ssh_password_auth']['observed']) == ('pass', 'no')
+
+
 def test_ssh_tab_separators_and_oversized_config(root, monkeypatch):
     ssh = root/'etc/ssh'
     ssh.mkdir(parents=True)

@@ -153,7 +153,11 @@ Kernel values come from `/proc/sys`, so they are what is running now, which
 can differ from boot configuration. Every file is opened without following a
 final symlink. Settings files are read to at most 64 KiB and the socket tables
 to at most 16 MiB; a cut-off read is never treated as complete. The SSH reader
-accepts space, tab or `=` separators, applies the first value of each keyword,
+reads each line as sshd 9.6 does: space, tab or one `=` separates the keyword,
+double quotes in a keyword are dropped, values may be quoted with either quote
+and escape a quote, space or backslash with a backslash, `#` starts a comment
+only where a word starts, and only a newline ends a line (a NUL ends a line's
+text and joins the next line to it). It applies the first value of each keyword,
 follows `Include` only for paths that stay under `/etc/ssh`, refuses symlinked
 include files, and skips `Match` blocks because conditional settings are not
 evaluated. A `Match` block runs to the end of its file: in `sshd_config` that
@@ -168,7 +172,8 @@ missing IPv6 table while `/proc/net/if_inet6` exists, makes the listener check
 `unknown`. An unavailable `ip_forward` is reported as `unknown` rather than
 omitted. sshd reads includes in place and keeps the first value, so the review
 tracks where any SSH text was skipped: a truncated file, a refused or
-unreadable include, an include outside `/etc/ssh`, or an include pattern
+unreadable include, a line sshd itself refuses (a keyword with nothing after it,
+or a quote left open), an include outside `/etc/ssh`, or an include pattern
 matching more than 32 files. A truncated file is parsed only up to its last
 complete line. A value found before the first skip is evaluated; a value found after one is `unknown`, because the skipped text
 could set it first; and a keyword not found at all after a skip is `unknown`

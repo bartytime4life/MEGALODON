@@ -137,6 +137,78 @@ def sysctl_checks(root):
     return rows
 
 
+_SSH_BLANK = ' \t\r\n'
+
+
+def _sshd_lines(text):
+    """The lines of an sshd configuration file as sshd's load_server_config passes them on: each loses its leading
+    spaces, tabs and carriage returns, and a NUL ends a line's text and its newline both, so the next line joins it."""
+    pieces = text.split('\n')
+    kept = []
+    for index, piece in enumerate(pieces):
+        start, nul, _ = piece.lstrip(' \t\r').partition('\0')
+        kept.append(start if nul or index == len(pieces) - 1 else start + '\n')
+    return ''.join(kept).split('\n')
+
+
+def _sshd_word(text):
+    """sshd's strdelim: the first word of `text` and what follows the blanks (and one `=`) after it. A word ends at a
+    blank, a `=` or a double quote, and a double quote is dropped and runs the word to the next one; None when that
+    quote is not closed."""
+    at = next((index for index, char in enumerate(text) if char in _SSH_BLANK + '"='), len(text))
+    if at == len(text):
+        return text, ''
+    if text[at] == '"':
+        close = text.find('"', at + 1)
+        return None if close < 0 else (text[:at] + text[at + 1:close], text[close + 1:].lstrip(_SSH_BLANK))
+    rest = text[at + 1:].lstrip(_SSH_BLANK)
+    if text[at] != '=' and rest.startswith('='):
+        rest = rest[1:].lstrip(_SSH_BLANK)
+    return text[:at], rest
+
+
+def _sshd_arguments(text):
+    """sshd's argv_split: the words of `text`. Single or double quotes may wrap any part of a word; a backslash before
+    a quote, a backslash or (outside quotes) a space stands for that character, and is kept before anything else; a
+    `#` that starts a word ends the line. None when a quote is not closed."""
+    words, at = [], 0
+    while at < len(text):
+        if text[at] in ' \t':
+            at += 1
+            continue
+        if text[at] == '#':
+            break
+        word, quote = [], ''
+        while at < len(text) and (quote or text[at] not in ' \t'):
+            char, after = text[at], text[at + 1:at + 2]
+            if char == '\\' and (after in ('\'', '"', '\\') or (after == ' ' and not quote)):
+                word.append(after)
+                at += 1
+            elif char in '"\'' and not quote:
+                quote = char
+            elif char == quote:
+                quote = ''
+            else:
+                word.append(char)
+            at += 1
+        if quote:
+            return None
+        words.append(''.join(word))
+    return words
+
+
+def _sshd_line(line):
+    """(keyword, arguments) of a line as sshd's process_server_config_line reads it, or None for a line it skips
+    (blank, a comment, or a keyword whose quote is not closed). The arguments are None when sshd refuses the line:
+    nothing after the keyword, or a quote left open."""
+    word = _sshd_word(line.rstrip(_SSH_BLANK + '\f'))
+    if word and not word[0]:
+        word = _sshd_word(word[1])
+    if not word or not word[0] or word[0].startswith('#'):
+        return None
+    return word[0].lower(), (_sshd_arguments(word[1]) if word[1] else None)
+
+
 def _ssh_settings(root):
     """Return {keyword: (value, certain)}, coverage notes, and whether all text was read.
 
@@ -158,13 +230,15 @@ def _ssh_settings(root):
         if truncated:
             # The cut can land inside a directive; only complete lines are parsed.
             text = text.rpartition('\n')[0]
-        for raw in text.splitlines():
-            line = raw.strip()
-            if not line or line.startswith('#'):
+        for line in _sshd_lines(text):
+            if not (read := _sshd_line(line)):
                 continue
-            # sshd accepts spaces, tabs or a single "=" between keyword and value.
-            parts = line.replace('=', ' ', 1).split(None, 1)
-            key, value = parts[0].lower(), (parts[1] if len(parts) > 1 else '').split('#', 1)[0].strip()
+            key, arguments = read
+            if arguments is None:
+                # sshd stops with an error on this line, so what it runs with is not this text.
+                gap('sshd refuses a line of its configuration (nothing after the keyword, or a quote left open).')
+                continue
+            value = ' '.join(arguments)
             if key == 'match':
                 # The rest of this file is the Match block. A Match in an included file ends with that file, and
                 # sshd goes on reading the file that included it ("included files [do not] clobber the containing
@@ -172,7 +246,7 @@ def _ssh_settings(root):
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
                 return
             if key == 'include':
-                for raw_pattern in value.split():
+                for raw_pattern in arguments:
                     pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
                     # Only follow includes that stay under /etc/ssh.
                     if not os.path.normpath(pattern).startswith('/etc/ssh/'):
