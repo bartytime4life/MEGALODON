@@ -475,15 +475,20 @@ _NSS_NUMBER = re.compile(r'[ \t\n\v\f\r]*([+-]?)([0-9]+)')
 
 
 def _nss_number(field):
-    """A user or group ID as glibc's files backend reads it (strtoul, base 10, at most 32 bits), or None where it
-    rejects the line: blanks and a sign may come first, and nothing may follow the digits in the field."""
+    """A user or group ID as glibc's files backend reads it (base 10), or None where it rejects the line: blanks and
+    a sign may come first, any number of leading zeros, and nothing may follow the digits in the field. glibc 2.39
+    rejects an ID past 4294967295 and a negative one other than -0, where strtoul would have wrapped or clamped them.
+    """
     match = _NSS_NUMBER.fullmatch(field)
     if not match:
         return None
-    value = min(int(match.group(2)), 2 ** 64 - 1)
-    if match.group(1) == '-' and value < 2 ** 64 - 1:
-        value = -value % 2 ** 64
-    return min(value, 0xffffffff)
+    digits = match.group(2).lstrip('0') or '0'
+    if len(digits) > 10:  # past 32 bits, and maybe too long for int() to read
+        return None
+    value = int(digits)
+    if value > 0xffffffff or (match.group(1) == '-' and value):
+        return None
+    return value
 
 
 def _nss_lines(text, looked_up=True):

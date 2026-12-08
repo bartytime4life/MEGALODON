@@ -294,6 +294,27 @@ def test_runtime_group_members_are_the_accounts_glibc_gives_its_id(tmp_path, gro
     assert primaries.get("docker", []) == (primary or [])
 
 
+# As glibc 2.39 read each in a chroot: it rejects an ID past 32 bits or below zero (but -0), not wrapping or clamping
+# it, so a later line is the group's or the account's; and it reads past any number of leading zeros.
+@pytest.mark.parametrize("group, passwd, docker, primary", [
+    ("docker:x:4294967296:bob\ndocker:x:999:alice\n", PASSWD, ["alice"], []),
+    ("docker:x:-1:bob\ndocker:x:999:alice\n", PASSWD, ["alice"], []),
+    ("docker:x:4294967295:bob\ndocker:x:999:alice\n", PASSWD, ["bob"], []),
+    (f"docker:x:{'9' * 4301}:bob\ndocker:x:999:alice\n", PASSWD, ["alice"], []),
+    (f"docker:x:{'0' * 5000}999:\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", ":1000:-1:") + "alice:x:1000:999::/home/alice:/bin/sh\n",
+     ["alice"], ["alice"]),
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", f":1000:{'0' * 5000}999:"), ["alice"], ["alice"]),
+], ids=["past-32-bits", "negative", "32-bit-max", "long", "zeros", "negative-primary", "zeros-primary"])
+def test_ids_glibc_rejects_are_not_wrapped_or_clamped(tmp_path, group, passwd, docker, primary):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/group").write_text(GROUP + group)
+    (tmp_path / "etc/passwd").write_text(passwd)
+    members, primaries = cw._group_members(str(tmp_path))
+    assert members.get("docker") == docker
+    assert primaries.get("docker", []) == primary
+
+
 def test_a_member_given_the_group_on_a_commented_line_is_reported(root, tmp_path):
     manifest = tmp_path / "containers.json"
     (root / "etc/passwd").write_text(PASSWD)
