@@ -229,7 +229,7 @@ def update_checks(root):
     if not directory.is_dir():
         return [_check('auto_updates', 'Automatic security updates', 'not_applicable', 'no APT configuration', 'enabled', 'M1051',
                        'Enable your distribution\'s automatic security update service.', 'Only APT-based systems are checked.')]
-    enabled, total = None, 0
+    enabled, switched_off, total = None, False, 0
     def names():
         nonlocal total
         with os.scandir(directory) as entries:
@@ -250,14 +250,20 @@ def update_checks(root):
             line = raw_line.split('//', 1)[0].strip()
             if line.startswith('#'):
                 continue
-            if line.startswith('APT::Periodic::Unattended-Upgrade'):
-                enabled = '"1"' in line or '"true"' in line.lower()
+            if (value := _apt_setting(line, 'APT::Periodic::Unattended-Upgrade')) is not None:
+                enabled = _interval_runs(value)
+            elif (value := _apt_setting(line, 'APT::Periodic::Enable')) is not None:
+                # apt.systemd.daily runs no periodic job at all while this is 0, whatever each job's interval.
+                switched_off = value.isdigit() and int(value) == 0
     notes = []
     if total > MAX_APT_FILES:
         notes.append(f'Only the first {MAX_APT_FILES} of {total} APT configuration files were read.')
     if unread:
         notes.append(f'{unread} APT configuration files could not be fully read.')
     note = ' '.join(notes) or None
+    if enabled and switched_off:
+        return [_check('auto_updates', 'Automatic security updates', 'fail', 'disabled by APT::Periodic::Enable "0"',
+                       'enabled', 'M1051', 'Remove APT::Periodic::Enable "0" from /etc/apt/apt.conf.d.', note)]
     if enabled and notes:
         # A later, unread file could still disable the setting.
         return [_check('auto_updates', 'Automatic security updates', 'unknown', 'enabled in the files that were read', 'enabled',
@@ -267,6 +273,21 @@ def update_checks(root):
                        'Install unattended-upgrades and run "dpkg-reconfigure unattended-upgrades".', note)]
     return [_check('auto_updates', 'Automatic security updates', 'pass' if enabled else 'fail', 'enabled' if enabled else 'disabled',
                    'enabled', 'M1051', 'Set APT::Periodic::Unattended-Upgrade "1".', note)]
+
+
+def _apt_setting(line, name):
+    """The value `line` gives `name`, quoted or not, up to its `;`; None when the line sets something else."""
+    if not line.startswith(name) or line[len(name):len(name) + 1] not in (' ', '\t', '"'):
+        return None
+    return line[len(name):].split(';', 1)[0].strip().strip('"').strip()
+
+
+def _interval_runs(value):
+    """Whether an APT::Periodic interval runs its job. apt.systemd.daily reads it as a number of days, or of seconds,
+    minutes, hours or days with s, m, h or d after it, or `always`; `0` turns the job off. So `"7"` (weekly) and
+    `"1d"` run unattended upgrades as `"1"` does."""
+    value = value.lower()
+    return value in ('always', 'true') or re.fullmatch(r'\d*[1-9]\d*[smhd]?', value) is not None
 
 
 def _loopback(address):
