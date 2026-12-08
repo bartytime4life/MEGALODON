@@ -738,17 +738,124 @@ def _libvirt_tls_port(root, daemon, holder):
     return values.get('tls_port', '16514')
 
 
-def _libvirt_settings(root, name):
-    """The settings a libvirt daemon's file sets ({name: value}, comments skipped), or None when there is none."""
+_VIRCONF_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]*')
+_VIRCONF_NUMBER = re.compile(r'([+-]?)[0-9]+')
+_LINE_REST = re.compile(r'[^\n\r]*')
+
+
+class _Signed(int):
+    """A number libvirt read with a `-` before it (a signed one), which its yes-or-no settings refuse, even -0."""
+
+
+def _virconf(text):
+    """The settings in a libvirt file, read as libvirt's own reader (virConfParse) reads it: {name: value}, a value
+    being a str, an int (a _Signed one when written with `-`) or a list; None for a file libvirt refuses.
+
+    A statement is `name = value`, ended by a line end (\\n or \\r), a `;` or the file's end, and a `#` comment may
+    follow the value. A name is an ASCII letter, then letters, digits or `_`. A string is in '...', "..." or
+    \"\"\"...\"\"\" (which may span lines). A number is digits, with `+` or `-` before them. A list is [value, ...].
+    Where a name is set more than once, the first one counts: libvirt looks a setting up from the top
+    (virConfGetValue).
+    """
+    end, values = len(text), {}
+
+    def skip(at, chars=' \t'):
+        while at < end and text[at] in chars:
+            at += 1
+        return at
+
+    def string(at, quote):
+        close = text.find(quote, at + len(quote))
+        if close < 0 or (len(quote) == 1 and any(c in text[at + 1:close] for c in '\n\r')):
+            raise ValueError('unterminated string')
+        return text[at + len(quote):close].split('\0', 1)[0], close + len(quote)
+
+    def value(at):
+        at = skip(at)
+        if at >= end:
+            raise ValueError('expecting a value')
+        if text[at] == "'":
+            return string(at, "'")
+        if at + 6 < end and text.startswith('"""', at):
+            return string(at, '"""')
+        if text[at] == '"':
+            return string(at, '"')
+        if text[at] == '[':
+            items, at = [], skip(at + 1, ' \t\n\r')
+            if at < end and text[at] != ']':
+                item, at = value(at)
+                items.append(item)
+                at = skip(at, ' \t\n\r')
+            while at < end and text[at] != ']':
+                if text[at] != ',':
+                    raise ValueError('expecting a separator in list')
+                at = skip(at + 1, ' \t\n\r')
+                if at < end and text[at] == ']':
+                    break
+                item, at = value(at)
+                items.append(item)
+                at = skip(at, ' \t\n\r')
+            if at >= end:
+                raise ValueError('list is not closed with ]')
+            return items, at + 1
+        number = _VIRCONF_NUMBER.match(text, at)
+        if number:
+            return (_Signed if number.group(1) == '-' else int)(int(number.group(0))), number.end()
+        raise ValueError('expecting a value')
+
+    at = 0
     try:
-        text = Path(root, name).read_text('utf-8', 'replace')
+        while at < end:
+            at = skip(at, ' \t\n\r')
+            if at < end and text[at] == '#':
+                at = _LINE_REST.match(text, at).end()
+            else:
+                name = _VIRCONF_NAME.match(text, at)
+                if not name:
+                    raise ValueError('expecting a name')
+                at = skip(name.end())
+                if at >= end or text[at] != '=':
+                    raise ValueError('expecting an assignment')
+                found, at = value(at + 1)
+                values.setdefault(name.group(0), found)
+                at = skip(at)
+                if at < end and text[at] == '#':
+                    at = _LINE_REST.match(text, at).end()
+            at = skip(at)
+            if at < end:
+                if text[at] not in '\n\r;':
+                    raise ValueError('expecting a separator')
+                at = skip(at + 1, ' \t\n\r')
+    except ValueError:
+        return None
+    return values
+
+
+def _libvirt_text(root, name):
+    try:
+        return Path(root, name).read_bytes().decode('latin-1')
     except OSError:
         return None
-    values = {}
-    for line in text.splitlines():
-        match = re.match(r'\s*([a-z_]+)\s*=\s*(?:"([^"]*)"|(-?\d+))', line)
-        if match:
-            values[match.group(1)] = (match.group(2) if match.group(2) is not None else match.group(3)).strip()
+
+
+def _libvirt_settings(root, name=None, text=None):
+    """The settings this check reads from a libvirt daemon's file ({name: str}), or None when there is no file or
+    libvirt would refuse it (_virconf), so the daemon would not start with it: its syntax, a port or login that isn't
+    a string, a login it doesn't know (none, sasl or polkit), or a tls_no_verify_certificate that isn't 0 or 1.
+    """
+    text = _libvirt_text(root, name) if text is None else text
+    values = None if text is None else _virconf(text)
+    if values is None:
+        return None
+    if any(key in values and not isinstance(values[key], str) for key in ('tcp_port', 'tls_port', 'auth_tcp',
+                                                                           'auth_tls')):
+        return None
+    if any(values.get(key, 'none') not in ('none', 'sasl', 'polkit') for key in ('auth_tcp', 'auth_tls')):
+        return None
+    verify = values.get('tls_no_verify_certificate', 0)
+    if type(verify) is not int or verify not in (0, 1):
+        return None
+    values['tls_no_verify_certificate'] = str(verify)
     return values
 
 
@@ -836,9 +943,13 @@ def libvirt_login(root='/', daemon=None, port=16509, holder=None):
         name, known = _libvirt_settings_file(daemon, holder)
         values = None if name is None else _libvirt_settings(root, name)
         return None if values is None else _libvirt_port_login(values, port, known)
-    said = {_libvirt_port_login(values, port) for values in (_libvirt_settings(root, name)
-                                                            for name in LIBVIRT_SETTINGS.values())
-            if values is not None}
+    # A file there is, but libvirt would refuse, can't say: it doesn't count as agreeing.
+    said = set()
+    for name in LIBVIRT_SETTINGS.values():
+        text = _libvirt_text(root, name)
+        if text is not None:
+            values = _libvirt_settings(root, text=text)
+            said.add(None if values is None else _libvirt_port_login(values, port))
     return said.pop() if len(said) == 1 else None
 
 
