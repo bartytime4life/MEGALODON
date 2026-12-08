@@ -98,6 +98,29 @@ def test_a_script_that_leaves_the_cgi_folder_through_dotdot_is_not_excused(root,
     assert rules(anc.check(root, now=NOW)) == {350: ("SERVICE_SPAWNED_SHELL", "HIGH")}
 
 
+@pytest.mark.parametrize("exe,argv", [
+    # The cgi-bin path is an option's value, given as the next argument; the script that runs is in /tmp.
+    ("/usr/bin/perl", ["/usr/bin/perl", "-I", "/usr/lib/cgi-bin/lib", "/tmp/evil.pl"]),
+    ("/usr/bin/python3.12", ["python3", "-W", "/usr/lib/cgi-bin/x", "/tmp/evil.py"]),
+    ("/usr/bin/ruby", ["ruby", "-I", "/usr/lib/cgi-bin/lib", "/var/www/html/uploads/x.rb"]),
+    ("/usr/bin/dash", ["sh", "-o", "/usr/lib/cgi-bin/x", "/tmp/evil.sh"]),
+])
+def test_a_cgi_path_given_as_an_option_value_does_not_excuse_the_script(root, exe, argv):
+    proc(root, 360, 30, exe, argv)
+    assert rules(anc.check(root, now=NOW)) == {360: ("SERVICE_SPAWNED_SHELL", "HIGH")}
+
+
+@pytest.mark.parametrize("exe,argv", [
+    ("/usr/bin/perl", ["/usr/bin/perl", "-wT", "/usr/lib/cgi-bin/status.pl"]),
+    ("/usr/bin/perl", ["/usr/bin/perl", "-I/usr/share/perl5", "/usr/lib/cgi-bin/status.pl"]),
+    ("/usr/bin/python3.12", ["python3", "-u", "/usr/lib/cgi-bin/status.py"]),
+    ("/usr/bin/dash", ["/bin/sh", "/usr/lib/cgi-bin/status.sh"]),
+])
+def test_a_cgi_script_run_with_simple_options_stays_quiet(root, exe, argv):
+    proc(root, 370, 30, exe, argv)
+    assert anc.check(root, now=NOW)["findings"] == []
+
+
 @pytest.mark.parametrize("command", ["sendmail -t -i", "/usr/sbin/sendmail -t -i", "/usr/lib/sendmail -oi",
                                      "/usr/local/bin/msmtp -t", "/sbin/rotatelogs /var/log/a 86400",
                                      "/usr//sbin/sendmail -t"])

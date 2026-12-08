@@ -152,7 +152,9 @@ line (up to 512 bytes), the service and the chain of parents.
   script file under `/usr/lib/cgi-bin/` or another `cgi-bin` folder. Code
   given as text (`sh -c`, `perl -e`, `php -r`) never counts, even if it
   starts with a CGI path, and neither does a path through `..`, which can
-  leave the folder (a link planted in `/tmp` can lead one anywhere).
+  leave the folder (a link planted in `/tmp` can lead one anywhere). The
+  CGI path must be the script that runs, not an option's value:
+  `perl -I /usr/lib/cgi-bin/lib /tmp/x.pl` runs `/tmp/x.pl` and is reported.
 * **Pairs in the allow list.**
 * **Your own shells.** A shell under `sshd` or a terminal is not under a
   service. `sshd` listens, but it is not an interpreter, so it is never an
