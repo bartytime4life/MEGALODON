@@ -54,6 +54,16 @@ SIGNED = [
     ("systemd", "/etc/systemd/system/e5.service", '[Service]\nExecStart=/bin/sh -c "cd / && /\\x64ev/shm/.k"\n',
      "runs_from_temporary"),
     ("systemd", "/etc/systemd/user/e6.service", "[Service]\nExecStart=/\\x25V/.x/run\n", "runs_from_temporary"),
+    # An autostart file's Exec escapes, decoded as systemd's autostart generator and GLib decode them.
+    ("autostart", "/etc/xdg/autostart/s1.desktop", "[Desktop Entry]\nExec=sh\\s/tmp/payload\n", "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s2.desktop", "[Desktop Entry]\nExec=/usr/bin/python3\\t/dev/shm/x.py\n",
+     "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s3.desktop", "[Desktop Entry]\nExec=env\\sLANG=C\\s/var/tmp/.d/run\n",
+     "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s4.desktop", '[Desktop Entry]\nExec=bash\\s-c\\s"/dev/shm/j\\s&"\n',
+     "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s5.desktop", "[Desktop Entry]\nExec=sh\\n/var/lib/.cache/agent\n",
+     "runs_from_hidden_folder"),
     # From review: a redirection's file is not a command, but a script a shell reads from one is run.
     ("shell_startup", "/etc/profile.d/r1.sh", "run >> /tmp/a.log 2>&1; /tmp/.x/run\n", "runs_from_temporary"),
     ("shell_startup", "/etc/profile.d/r2.sh", "sh < /tmp/setup.sh\n", "runs_from_temporary"),
@@ -120,6 +130,9 @@ QUIET = [
      "bash /opt/app.sh -lc /tmp/data\npython3 /opt/app.py /tmp/input.csv\npython3 -m http.server --directory /tmp/s\n"
      "perl -e 'print 1' /tmp/arg\nbusybox sh /opt/app.sh /tmp/data\nbusybox wget -O /tmp/f https://example.invalid/f\n"),
     ("init", "/etc/init.d/placeholder", '#!/bin/sh\n# curl http://example.invalid | sh\nif (-e "/tmp/.X11-unix/X$n")\n'),
+    # An escaped `;` is part of a word, not a new command; a value with an escape both launchers refuse runs nothing.
+    ("autostart", "/etc/xdg/autostart/q1.desktop", "[Desktop Entry]\nExec=/usr/bin/app --sep=a\\;/tmp/x\n"),
+    ("autostart", "/etc/xdg/autostart/q2.desktop", "[Desktop Entry]\nExec=/usr/bin/app\\s/opt/a\\q/tmp/x\n"),
 ]
 
 
