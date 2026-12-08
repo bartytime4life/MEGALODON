@@ -92,6 +92,32 @@ def test_an_initramfs_rebuilt_during_an_update_is_explained(root, tmp_path):
     assert bi.check(manifest)["explained"] == []
 
 
+def test_a_kernel_installed_by_yum_is_explained(root, tmp_path):
+    # yum logs local time with no year: `%b %d %H:%M:%S message`.
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    (root / "var/log/dpkg.log").unlink()
+    stamp = datetime.now().strftime("%b %d %H:%M:%S")
+    (root / "var/log/yum.log").write_text(f"{stamp} Installed: kernel-3.10.0-1160.119.1.el7.x86_64\n")
+    (root / "boot/vmlinuz-6.1.0-10").write_bytes(b"new kernel")
+    report = bi.check(manifest)
+    assert report["findings"] == []
+    assert [e["subject"] for e in report["explained"]] == ["/boot/vmlinuz-6.1.0-10"]
+
+
+def test_a_yum_stamp_takes_the_year_the_log_was_written_in(tmp_path):
+    log = tmp_path / "var/log/yum.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("Dec 31 23:50:00 Updated: kernel-a\n"
+                   "Feb 29 08:00:00 Updated: kernel-b\n"     # 2024's: 2025 has no February 29
+                   "Jan 02 09:30:00 Installed: kernel-c\n"
+                   "Loaded plugins: fastestmirror\n")
+    written = datetime(2025, 1, 3, 12, 0).timestamp()
+    os.utime(log, (written, written))
+    assert [t.replace(tzinfo=None) for t in bi.package_activity(str(tmp_path))] == [
+        datetime(2024, 2, 29, 8, 0), datetime(2024, 12, 31, 23, 50), datetime(2025, 1, 2, 9, 30)]
+
+
 def test_setting_the_modification_time_back_does_not_hide_a_change(root, tmp_path):
     manifest = tmp_path / "boot.json"
     bi.baseline(manifest, root=str(root))
