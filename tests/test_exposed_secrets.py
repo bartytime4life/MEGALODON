@@ -214,6 +214,13 @@ def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
     (("curl", "--cert", "client.pem:" + PASSWORD, "https://api.internal"), "password given with --cert"),
     (("curl", "--proxy-cert", "proxy.pem:" + PASSWORD, "-x", "https://proxy.internal:3128", "https://example.org"),
      "password given with --proxy-cert"),
+    # Every long option that takes a value takes the next argument, even one that looks like an option.
+    (("curl", "--header", "-o", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    (("curl", "--data", "-u", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    # A name in any case; an exact name before a longer one (--head, not --header); --expand- before a name.
+    (("curl", "--HEADER", "-o", "--User", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    (("curl", "--head", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    (("curl", "--expand-user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
 ])
 def test_curl_options_are_read_as_curl_reads_them(argv, kind):
     assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
@@ -240,6 +247,7 @@ def test_wget_password_options_are_read(argv, kind):
     ("curl", "-sou", "me:" + PASSWORD),
     # -H takes the next argument, whatever it looks like.
     ("curl", "-H", "-ume:" + PASSWORD, "https://api.internal"),
+    ("curl", "--header", "--user", "me:" + PASSWORD),
     # After `--` every argument is a URL.
     ("curl", "-s", "--", "-u", "me:" + PASSWORD),
     # --proxy is an option of its own, not --proxy-user cut short.

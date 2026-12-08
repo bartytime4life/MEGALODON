@@ -115,6 +115,41 @@ CURL_SECRETS = {'--user': 'login', '--proxy-user': 'login', '--oauth2-bearer': '
                 '--proxy-pass': 'value', '--tlspassword': 'value', '--proxy-tlspassword': 'value',
                 '--cert': 'certificate', '--proxy-cert': 'certificate'}
 CURL_LETTERS = {'u': '--user', 'U': '--proxy-user', 'E': '--cert'}
+# curl's long options, from curl 8.5's own table (tool_getparam.c): those that take the next argument as their
+# value, whatever it looks like, and the rest. curl finds a name in any case, or a unique start of one, an exact name
+# winning over longer ones; after `--no-` or `--expand-` only the exact name.
+CURL_VALUE_OPTIONS = frozenset('''
+    abstract-unix-socket alt-svc aws-sigv4 cacert capath cert cert-type ciphers config connect-timeout connect-to
+    continue-at cookie cookie-jar create-file-mode crlfile curves data data-ascii data-binary data-raw data-urlencode
+    delegation dns-interface dns-ipv4-addr dns-ipv6-addr dns-servers dump-header egd-file engine etag-compare etag-save
+    expect100-timeout form form-string ftp-account ftp-alternative-to-user ftp-method ftp-port ftp-ssl-ccc-mode
+    happy-eyeballs-timeout-ms haproxy-clientip header hostpubmd5 hostpubsha256 hsts interface ipfs-gateway json
+    keepalive-time key key-type krb krb4 libcurl limit-rate local-port login-options mail-auth mail-from mail-rcpt
+    max-filesize max-redirs max-time netrc-file noproxy oauth2-bearer output output-dir parallel-max pass pinnedpubkey
+    preproxy proto proto-default proto-redir proxy proxy-cacert proxy-capath proxy-cert proxy-cert-type proxy-ciphers
+    proxy-crlfile proxy-header proxy-key proxy-key-type proxy-pass proxy-pinnedpubkey proxy-service-name
+    proxy-tls13-ciphers proxy-tlsauthtype proxy-tlspassword proxy-tlsuser proxy-user proxy1.0 pubkey quote random-file
+    range rate referer request request-target resolve retry retry-delay retry-max-time sasl-authzid service-name socks4
+    socks4a socks5 socks5-gssapi-service socks5-hostname speed-limit speed-time stderr telnet-option tftp-blksize
+    time-cond tls-max tls13-ciphers tlsauthtype tlspassword tlsuser trace trace-ascii trace-config unix-socket
+    upload-file url url-query user user-agent variable write-out
+'''.split())
+CURL_SWITCH_OPTIONS = frozenset('''
+    alpn anyauth append basic buffer ca-native cert-status clobber compressed compressed-ssh create-dirs crlf digest
+    disable disable-eprt disable-epsv disallow-username-in-url doh-cert-status doh-insecure eprt epsv fail fail-early
+    fail-with-body false-start form-escape ftp-create-dirs ftp-pasv ftp-pret ftp-skip-pasv-ip ftp-ssl ftp-ssl-ccc
+    ftp-ssl-control ftp-ssl-reqd get globoff haproxy-protocol head help http0.9 http1.0 http1.1 http2
+    http2-prior-knowledge http3 http3-only ignore-content-length include insecure ipv4 ipv6 junk-session-cookies
+    keepalive list-only location location-trusted mail-rcpt-allowfails manual metalink negotiate netrc netrc-optional
+    next npn ntlm ntlm-wb parallel parallel-immediate path-as-is post301 post302 post303 progress-bar progress-meter
+    proxy-anyauth proxy-basic proxy-ca-native proxy-digest proxy-http2 proxy-insecure proxy-negotiate proxy-ntlm
+    proxy-ssl-allow-beast proxy-ssl-auto-client-cert proxy-tlsv1 proxytunnel raw remote-header-name remote-name
+    remote-name-all remote-time remove-on-error retry-all-errors retry-connrefused sessionid show-error silent
+    socks5-basic socks5-gssapi socks5-gssapi-nec ssl ssl-allow-beast ssl-auto-client-cert ssl-no-revoke ssl-reqd
+    ssl-revoke-best-effort sslv2 sslv3 styled-output suppress-connect-headers tcp-fastopen tcp-nodelay test-event
+    tftp-no-options tlsv1 tlsv1.0 tlsv1.1 tlsv1.2 tlsv1.3 tr-encoding trace-ids trace-time use-ascii verbose version
+    wdebug xattr
+'''.split())
 # wget's options that take a password (wget 1.21), besides --password: it keeps them on its command line all along.
 WGET_SECRETS = ('--http-password', '--http-passwd', '--proxy-password', '--proxy-passwd', '--ftp-password')
 # Container tools whose own --secret names a secret rather than holding it: `docker build --secret id=npmrc,src=FILE`
@@ -571,6 +606,28 @@ def _long_option(word, names):
     return fits[0] if len(word) > 2 and len(fits) == 1 else None
 
 
+def _curl_long_option(arg):
+    """(option, whether it takes the next argument as its value) for the long option ``arg`` as curl 8.5 reads it.
+
+    An unknown or ambiguous name makes curl stop at once, before it runs; one that fits a single secret option among
+    others (`--use`: --user and --user-agent) is read as that option either way."""
+    word, exact = arg[2:], False
+    for prefix in ('no-', 'expand-'):
+        if word.startswith(prefix):
+            word, exact = word[len(prefix):], True
+            break
+    word = word.lower()
+    if word in CURL_VALUE_OPTIONS or word in CURL_SWITCH_OPTIONS:
+        return f'--{word}', word in CURL_VALUE_OPTIONS and not arg.startswith('--no-')
+    if exact or not word:
+        return None, False
+    fits = [name for name in CURL_VALUE_OPTIONS | CURL_SWITCH_OPTIONS if name.startswith(word)]
+    if len(fits) == 1:
+        return f'--{fits[0]}', fits[0] in CURL_VALUE_OPTIONS
+    secrets = [name for name in fits if f'--{name}' in CURL_SECRETS]
+    return (f'--{secrets[0]}', True) if len(secrets) == 1 else (None, False)
+
+
 def _curl_values(argv):
     """[(option, value, option's argument, value's argument, where the value starts in it)] as curl reads argv."""
     found, index = [], 1
@@ -579,9 +636,10 @@ def _curl_values(argv):
         if arg == '--':
             break  # the rest are URLs
         if arg.startswith('--'):
-            name = _long_option(arg, CURL_SECRETS)
-            if name and index + 1 < len(argv):
-                found.append((name, argv[index + 1], at, index + 1, 0))
+            name, takes_value = _curl_long_option(arg)
+            if takes_value and index + 1 < len(argv):
+                if name in CURL_SECRETS:
+                    found.append((name, argv[index + 1], at, index + 1, 0))
                 index += 1
         elif arg.startswith('-'):
             for offset, letter in enumerate(arg[1:], 1):
