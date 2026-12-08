@@ -249,6 +249,12 @@ def test_truncated_ssh_config_does_not_assume_defaults(root, monkeypatch):
     # apt.systemd.daily stops with "Illegal number" on these: its units and `always` are lowercase, and `true` is no
     # interval.
     ('"ALWAYS"', 'fail'), ('"1H"', 'fail'), ('"7D"', 'fail'), ('"true"', 'fail'),
+    # dash reads the number: a leading 0 is octal, so `08` stops the script once its stamp exists; `010` is 8 days.
+    ('"08"', 'fail'), ('"018"', 'fail'), ('"010"', 'pass'), ('"0x1f"', 'pass'), ('"9223372036854775808"', 'fail'),
+    # An interval of 0 seconds or less, other than the word `0`, runs every day.
+    ('"00"', 'pass'), ('"0d"', 'pass'), ('"-1"', 'pass'), ('"+1"', 'pass'),
+    # Seconds are compared as written, in base 10; the value is passed unquoted, so its first word counts.
+    ('"08s"', 'pass'), ('"5ss"', 'fail'), ('"1 x"', 'pass'), ('"x 1"', 'fail'), ('"\u0661"', 'fail'),
 ])
 def test_an_unattended_upgrade_interval_other_than_daily_is_enabled(root, value, state):
     (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(f'APT::Periodic::Unattended-Upgrade {value};\n')
@@ -273,6 +279,19 @@ def test_periodic_jobs_switched_off_do_not_run_unattended_upgrades(root):
     assert (check['state'], check['observed']) == ('fail', 'disabled by APT::Periodic::Enable "0"')
     (root/'etc/apt/apt.conf.d/docker-disable-periodic-update').write_text('APT::Periodic::Enable "1";\n')
     assert by_id(review(root))['auto_updates']['state'] == 'pass'
+
+
+@pytest.mark.parametrize('value, off', [
+    ('"-0"', True), ('"+0"', True), ('"00"', True), ('" 0 "', True),
+    ('"0x0"', False), ('"0 0"', False), ('"+-0"', False), ('"\u00b2"', False), ('"\u0660"', False), ('""', False),
+])
+def test_periodic_jobs_are_switched_off_by_any_zero_dash_reads(root, value, off):
+    # apt.systemd.daily asks `[ $AutoAptEnable -eq 0 ]`: dash's test takes a sign and leading zeros, in base 10.
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text('APT::Periodic::Unattended-Upgrade "1";\n')
+    (root/'etc/apt/apt.conf.d/50periodic').write_text(f'APT::Periodic::Enable {value};\n')
+    check = by_id(review(root))['auto_updates']
+    assert (check['state'], check['observed']) == (
+        ('fail', f'disabled by APT::Periodic::Enable "{value.strip(chr(34)).strip()}"') if off else ('pass', 'enabled'))
 
 
 def test_every_apt_statement_is_read_wherever_it_is_written(root):

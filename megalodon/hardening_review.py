@@ -249,8 +249,10 @@ def update_checks(root):
             if (value := _apt_setting(line, 'APT::Periodic::Unattended-Upgrade')) is not None:
                 enabled = _interval_runs(value)
             elif (value := _apt_setting(line, 'APT::Periodic::Enable')) is not None:
-                # apt.systemd.daily runs no periodic job at all while this is 0, whatever each job's interval.
-                switched_off = value.isdigit() and int(value) == 0
+                # apt.systemd.daily runs no periodic job at all while this is 0, whatever each job's interval. It
+                # asks `[ $AutoAptEnable -eq 0 ]`, the value unquoted: `00`, `-0` and `+0` are 0 too.
+                words = _shell_words(value)
+                switched_off = value if len(words) == 1 and _dash_number(words[0], arithmetic=False) == 0 else False
     notes = []
     if total > MAX_APT_FILES:
         notes.append(f'Only the first {MAX_APT_FILES} of {total} APT configuration files were read.')
@@ -258,8 +260,9 @@ def update_checks(root):
         notes.append(f'{unread} APT configuration files could not be fully read.')
     note = ' '.join(notes) or None
     if enabled and switched_off:
-        return [_check('auto_updates', 'Automatic security updates', 'fail', 'disabled by APT::Periodic::Enable "0"',
-                       'enabled', 'M1051', 'Remove APT::Periodic::Enable "0" from /etc/apt/apt.conf.d.', note)]
+        return [_check('auto_updates', 'Automatic security updates', 'fail',
+                       f'disabled by APT::Periodic::Enable "{switched_off}"', 'enabled', 'M1051',
+                       f'Remove APT::Periodic::Enable "{switched_off}" from /etc/apt/apt.conf.d.', note)]
     if enabled and notes:
         # A later, unread file could still disable the setting.
         return [_check('auto_updates', 'Automatic security updates', 'unknown', 'enabled in the files that were read', 'enabled',
@@ -308,12 +311,51 @@ def _apt_setting(line, name):
     return line[len(name):].split(';', 1)[0].strip().strip('"').strip()
 
 
+_DASH_ARITHMETIC = re.compile(r'[+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
+_DASH_TEST = re.compile(r'[+-]?[0-9]+')
+
+
+def _shell_words(value):
+    """value as an unquoted shell word list: split at spaces, tabs and newlines."""
+    return [word for word in re.split(r'[ \t\n]+', value) if word]
+
+
+def _dash_number(text, *, arithmetic):
+    """The number dash reads from text, or None where it stops with an error. In `$(( ))` it reads a variable as
+    strtoimax with base 0 does (`010` is octal, `08` no number, `0x1f` hex); `test`'s `-eq` and `-ge` take base 10.
+    Either way the whole text must be read, and fit in 64 bits."""
+    if not (_DASH_ARITHMETIC if arithmetic else _DASH_TEST).fullmatch(text):
+        return None
+    digits = text.lstrip('+-')
+    if not arithmetic:
+        base = 10
+    elif digits[:2] in ('0x', '0X'):
+        base = 16
+    else:
+        base = 8 if digits.startswith('0') else 10
+    value = -int(digits, base) if text.startswith('-') else int(digits, base)
+    return value if -2 ** 63 <= value < 2 ** 63 else None
+
+
 def _interval_runs(value):
-    """Whether an APT::Periodic interval runs its job. apt.systemd.daily reads it as a number of days, or of seconds,
-    minutes, hours or days with s, m, h or d after it, or `always`; `0` turns the job off. So `"7"` (weekly) and
-    `"1d"` run unattended upgrades as `"1"` does. Its words are read as apt.systemd.daily reads them, case and all:
-    `ALWAYS`, `1H` or `true` stop it with an error instead."""
-    return value == 'always' or re.fullmatch(r'[0-9]*[1-9][0-9]*[smhd]?', value) is not None
+    """Whether an APT::Periodic interval runs its job, as apt.systemd.daily's check_stamp reads it under dash.
+    The value is passed unquoted, so only its first word counts. `always` runs, and `0` turns the job off. A
+    number with `s` after it is compared as it is, in base 10. Otherwise, after `m`, `h` or `d` is taken off, it
+    is multiplied out in `$(( ))`: there `010` is octal, and `08`, `1H` or `ALWAYS` stop the script with an error,
+    once it has run once. An interval of `00`, `-1` or `d` is 0 seconds or less, and runs each day. An empty value
+    is read as off, as these checks always have, although apt.systemd.daily runs it each day too."""
+    words = _shell_words(value)
+    if not words:
+        return False
+    interval = words[0]
+    if interval == 'always':
+        return True
+    if interval == '0':
+        return False
+    if interval.endswith('s'):
+        return _dash_number(interval[:-1], arithmetic=False) is not None
+    number = interval[:-1] if interval[-1:] in ('m', 'h', 'd') else interval
+    return number == '' or _dash_number(number, arithmetic=True) is not None
 
 
 def _loopback(address):
