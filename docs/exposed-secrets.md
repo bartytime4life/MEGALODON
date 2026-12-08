@@ -118,7 +118,10 @@ not stored in the baseline either.
   not read as an option, and after `--` every argument is a URL. For PostgreSQL's
   tools (`psql`, `pg_dump`, ...) and MySQL's, `--password` alone asks for the
   password, so the argument after it is not read as one: only a value written
-  as `--password=...` is. A container tool's own `--secret` names a secret
+  as `--password=...` is. Their connection strings are read as libpq reads
+  them: the `password` in `"host=db user=app password=..."` (also
+  `'quoted'`, given with `-d` or `--dbname=`) and in a URI's
+  `?password=...`. A container tool's own `--secret` names a secret
   instead of holding one: a BuildKit reference (`docker build --secret
   id=npmrc,src=FILE`) anywhere, or a name before the image (`podman run
   --secret NAME IMAGE`). Its value is not reported unless it has a token's

@@ -148,6 +148,10 @@ def test_restarts_lost_events_and_recording(log):
      ["wget", "--user=me:[hidden]", "http://mirror.internal:8080/f"]),
     (["wget", "--http-password={pw}", "http://mirror.internal:8080/f"],
      ["wget", "--http-password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
+    (["psql", "host=db.internal user=app password={pw} dbname=sales"],
+     ["psql", "host=db.internal user=app password=[hidden: 11 characters] dbname=sales"]),
+    (["psql", "postgresql://app@db.internal/sales?password={pw}&sslmode=require"],
+     ["psql", "postgresql://app@db.internal/sales?password=[hidden: 11 characters]&sslmode=require"]),
 ])
 def test_a_password_is_blanked_where_the_program_reads_it(argv, logged):
     secret = "Hunter" + "2pass"

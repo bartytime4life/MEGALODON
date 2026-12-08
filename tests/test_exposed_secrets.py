@@ -236,6 +236,35 @@ def test_wget_password_options_are_read(argv, kind):
     assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
 
 
+# Each as libpq 16 reads it: psql and pg_dump sent these passwords to a test server.
+@pytest.mark.parametrize(("argv", "password"), [
+    (("psql", "host=db.internal user=app password=" + PASSWORD + " dbname=sales", "-c", "select 1"), PASSWORD),
+    (("psql", "host=db.internal password = 'two words\\'s' dbname=sales"), "two words\\'s"),
+    (("psql", "-d", "host=db.internal password=" + PASSWORD), PASSWORD),
+    (("psql", "--dbname=host=db.internal password=" + PASSWORD), PASSWORD),
+    (("psql", "-dhost=db.internal password=" + PASSWORD), PASSWORD),
+    (("psql", "postgresql://app@db.internal:5432/sales?password=" + PASSWORD), PASSWORD),
+    (("psql", "postgres://app@db.internal/sales?sslmode=disable&password=" + PASSWORD + "%21"), PASSWORD + "%21"),
+    (("pg_dump", "host=db.internal user=app password=" + PASSWORD + " dbname=sales"), PASSWORD),
+])
+def test_a_password_in_a_libpq_connection_string_is_found(argv, password):
+    found = sc.command_line_findings(list(argv))
+    assert [kind for kind, *_ in found] == ["password in a connection string"]
+    holder, start, end = found[0][4]
+    assert argv[holder][start:end] == password
+
+
+@pytest.mark.parametrize("argv", [
+    # SQL is not a connection string: libpq reads only `keyword=value` pairs, every one of them.
+    ("psql", "-c", "update accounts set password=" + PASSWORD + " where id=1", "sales"),
+    ("psql", "host=db.internal password='" + PASSWORD),
+    # Only PostgreSQL's tools read one.
+    ("mysql", "host=db.internal password=" + PASSWORD),
+])
+def test_what_libpq_does_not_read_as_a_connection_string_is_not_one(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
 @pytest.mark.parametrize("argv", [
     # -o takes the rest of the word: the file is `u`, and `me:...` is the URL.
     ("curl", "-sou", "me:" + PASSWORD),

@@ -102,9 +102,12 @@ SECRET_OPTIONS = frozenset({'--password', '--passwd', '--pass', '--token', '--ap
 PASSWORD_DASH_P = frozenset({'mysql', 'mysqldump', 'mariadb', 'mariadb-dump', 'mysqladmin'})
 # Programs whose --password takes no value (PostgreSQL's tools: it asks for one) or only one written after `=`
 # (MySQL's: alone, it asks too). The argument after it is something else, such as a database name.
-PASSWORD_ATTACHED = PASSWORD_DASH_P | frozenset({
+LIBPQ_TOOLS = frozenset({
     'psql', 'pg_dump', 'pg_dumpall', 'pg_restore', 'pg_basebackup', 'pg_receivewal', 'pg_recvlogical', 'pg_amcheck',
-    'createdb', 'dropdb', 'createuser', 'dropuser', 'vacuumdb', 'reindexdb', 'clusterdb'})
+    'createdb', 'dropdb', 'createuser', 'dropuser', 'vacuumdb', 'reindexdb', 'clusterdb', 'pgbench'})
+PASSWORD_ATTACHED = PASSWORD_DASH_P | LIBPQ_TOOLS
+# A keyword in a libpq connection string (`host=db password=...`): libpq refuses any it does not know.
+LIBPQ_KEYWORD = re.compile(r'[a-z_]+')
 # curl's short options that take a value: alone, each one "requires parameter" (curl 8.5). Every other letter is a
 # switch, and curl reads switches written together as getopt does: `-sSu user:pass` and `-sume:pass` give -u its value,
 # the rest of the word or else the next argument.
@@ -717,7 +720,59 @@ def _option_values(argv, program):
                 user = given.split(':', 1)[0]
                 found.append(('password given with --user', given[len(user) + 1:], index, holder,
                               start + len(user) + 1))
+    if program in LIBPQ_TOOLS:
+        for index, arg in enumerate(argv[1:], 1):
+            for value, start in _libpq_passwords(arg):
+                found.append(('password in a connection string', value, index, index, start))
     return found
+
+
+def _libpq_passwords(arg):
+    """[(password, where it starts)] in an argument libpq reads as a connection string: a URI's `?password=`, or
+    `keyword=value` pairs as libpq's conninfo_parse reads them, a value 'quoted' or not, with backslash escapes.
+    A password in a URI's `user:password@` is found by its shape, as on any command line."""
+    offset = 0
+    for prefix in ('--dbname=', '-d'):
+        if arg.startswith(prefix) and not (prefix == '-d' and arg.startswith('--')):
+            offset = len(prefix)
+            break
+    text = arg[offset:]
+    if text.startswith(('postgresql://', 'postgres://')):
+        query = text.find('?')
+        if query < 0:
+            return []
+        found, at = [], query + 1
+        for pair in text[query + 1:].split('&'):
+            if pair.startswith('password='):
+                found.append((pair[len('password='):], offset + at + len('password=')))
+            at += len(pair) + 1
+        return found
+    found, at, end = [], 0, len(text)
+    while True:
+        while at < end and text[at].isspace():
+            at += 1
+        if at == end:
+            return found
+        key = LIBPQ_KEYWORD.match(text, at)
+        if not key:
+            return []
+        at = key.end()
+        while at < end and text[at].isspace():
+            at += 1
+        if at == end or text[at] != '=':
+            return []
+        at += 1
+        while at < end and text[at].isspace():
+            at += 1
+        quoted = at < end and text[at] == "'"
+        start = at = at + quoted
+        while at < end and (text[at] != "'" if quoted else not text[at].isspace()):
+            at += 2 if text[at] == '\\' else 1
+        if quoted and at >= end:
+            return []    # libpq refuses a value whose quote is not closed
+        if key.group(0) == 'password':
+            found.append((text[start:min(at, end)], offset + start))
+        at += quoted
 
 
 def command_line_findings(argv):
