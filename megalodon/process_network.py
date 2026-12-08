@@ -195,7 +195,10 @@ def runs(path, argv):
             after = next(args, None)
             return ('file', after) if after else (None, None)
         if arg == '-':
-            return None, None               # the program is read from standard input
+            if name in SHELLS:              # a shell takes `-` as `--`: `bash - x.sh` runs x.sh
+                after = next(args, None)
+                return ('file', after) if after else (None, None)
+            return None, None               # an interpreter reads the program from standard input
         if not (arg.startswith('-') or signed):
             return 'file', arg
         word = arg.lower() if words else arg

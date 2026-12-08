@@ -385,7 +385,11 @@ def test_a_value_given_to_another_option_is_not_the_option_that_gives_code(path,
     ("/usr/bin/python3.12", ["python3", "/tmp/tool.py", "-m", "http.server"], "/tmp/tool.py"),
     ("/usr/bin/python3.12", ["python3", "-mhttp.server"], "-m http.server"),
     ("/usr/bin/python3.12", ["python3", "-X", "dev", "-m", "http.server"], "-m http.server"),
-    ("/usr/bin/python3.12", ["python3", "-", "/tmp/tool.py"], None)])
+    ("/usr/bin/python3.12", ["python3", "-", "/tmp/tool.py"], None),
+    # A shell, unlike an interpreter, takes a lone `-` as the end of its options: the file after it is run.
+    ("/usr/bin/bash", ["bash", "-", "/tmp/tool.sh"], "/tmp/tool.sh"),
+    ("/usr/bin/dash", ["sh", "-e", "-", "/tmp/tool.sh"], "/tmp/tool.sh"),
+    ("/usr/bin/bash", ["bash", "-"], None)])
 def test_an_option_with_its_value_apart_is_not_the_script(path, argv, script):
     """`python3 -W error /tmp/tool.py` runs /tmp/tool.py, not a file named `error` in the working folder, and
     `perl -I /usr/share/perl5 /tmp/tool.pl` runs /tmp/tool.pl, not an installed folder: an option's value given as
