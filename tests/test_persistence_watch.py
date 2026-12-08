@@ -111,10 +111,13 @@ def test_keys_sshd_takes_that_did_not_look_like_keys_are_read(tree):
     _root, home, options, manifest = tree
     pw.baseline(manifest, **options)
     blob = [key_line(seed, "").split()[1] for seed in (11, 12, 13, 14, 15, 16)]
+    # A key holds the type sshd checks it against: an RSA key under rsa-sha2-*, a security key's under webauthn.
+    held = {kind: [base64.b64encode(len(kind).to_bytes(4, "big") + kind + bytes([seed]) * 36).decode()
+                   for seed in (11, 12)] for kind in (b"ssh-rsa", b"sk-ecdsa-sha2-nistp256@openssh.com")}
     put(home / ".ssh/authorized_keys", key_line(1, "me@laptop")
-        + f"rsa-sha2-256 {blob[0]} sha256\n"
-        + f"rsa-sha2-512\t{blob[1]} sha512\r\n"
-        + f"webauthn-sk-ecdsa-sha2-nistp256@openssh.com {blob[2]} webauthn\n"
+        + f"rsa-sha2-256 {held[b'ssh-rsa'][0]} sha256\n"
+        + f"rsa-sha2-512\t{held[b'ssh-rsa'][1]} sha512\r\n"
+        + f"webauthn-sk-ecdsa-sha2-nistp256@openssh.com {held[b'sk-ecdsa-sha2-nistp256@openssh.com'][0]} webauthn\n"
         + f'command="echo in\f" ssh-ed25519 {blob[3]} form-feed\n'
         + f'command="echo \r\x1c\x85 " ssh-ed25519 {blob[4]} other-breaks\n'
         + f"ssh-ed25519 {blob[5][:20]}\r{blob[5][20:]}\n", 0o600)
