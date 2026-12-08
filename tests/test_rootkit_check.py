@@ -187,6 +187,18 @@ def test_a_nul_in_the_preload_file_does_not_stop_the_check(tmp_path):
     assert [f["rule_id"] for f in report["findings"]] == ["PRELOAD_LIBRARY"]
 
 
+
+@pytest.mark.parametrize("data", [b"a\n" * 400_000, b"#x\n" * 300_000, b"#" + b"x" * 1_000_000],
+                         ids=["names", "comments", "one-comment"])
+def test_a_large_preload_file_is_read_in_one_pass(data):
+    # Line numbers are carried forward and comments blanked a line at a time, not recounted from the start for
+    # each name: 400,000 names took about 60 s when each name's line was counted from the file's start.
+    started = time.monotonic()
+    names = rk.preload_names(data)
+    assert time.monotonic() - started < 5
+    if data.startswith(b"a"):
+        assert (len(names), names[-1]) == (400_000, (b"a", 400_000))
+
 @linux
 def test_this_machine_is_clean_and_findings_reach_the_response_engine(tmp_path):
     report = rk.check(max_pid=65536)

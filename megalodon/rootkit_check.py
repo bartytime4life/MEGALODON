@@ -342,14 +342,11 @@ def preload_names(data):
         if at < 0:
             break
         rest -= at
-        while True:
-            text[at] = 0x20
-            rest -= 1
-            if rest <= 0:
-                break
-            at += 1
-            if text[at] == 0x0a:
-                break
+        # The comment is blanked up to its line feed, or until `rest` runs out, whichever comes first.
+        newline = text.find(b'\n', at + 1, at + rest)
+        end = newline if newline >= 0 else at + rest
+        text[at:end] = b' ' * (end - at)
+        rest -= end - at
     last = None                 # the start of a last name with nothing after it, read on its own
     if text[-1] not in b': \t\n':
         last = size
@@ -359,18 +356,19 @@ def preload_names(data):
             text[last - 1] = 0
     else:
         text[-1] = 0
-    names = []
+    names, line, counted = [], 1, 0      # the line number at `counted`, carried forward rather than recounted
     if last != 0:
         end = text.find(0)
         at = 0
         for name in PRELOAD_BREAKS.split(bytes(text[:end])):
             if name:
-                names.append((name, data.count(b'\n', 0, at) + 1))
+                line, counted = line + data.count(b'\n', counted, at), at
+                names.append((name, line))
             at += len(name) + 1
     if last is not None:
         name = bytes(text[last:]).split(b'\0', 1)[0]
         if name:
-            names.append((name, data.count(b'\n', 0, last) + 1))
+            names.append((name, line + data.count(b'\n', counted, last)))
     return names
 
 
