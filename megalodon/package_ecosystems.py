@@ -506,7 +506,7 @@ _JS_BLANKS = ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\
 
 
 def _npm_value(text):
-    """A name or value from an .npmrc line, as npm's ini reader (ini 4) takes it: trimmed; quoted in "..." or '...',
+    """A name or value from an .npmrc line, as npm's ini reader (ini 5, in npm 10.9) takes it: trimmed; quoted in "..." or '...',
     the inside as JSON reads it (else as written); otherwise cut at the first `;` or `#` not escaped with `\\`."""
     text = text.strip(_JS_BLANKS)
     if len(text) and text[0] == text[-1] and text[0] in '"\'':
