@@ -180,9 +180,17 @@ _INLINE = (
     # node takes "_" for "-" inside its option names: `node --env_file .env x.js` runs x.js.
     (re.compile(r'node|nodejs'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
                                       value_words=_NODE_VALUE_WORDS, underscores=True)),
-    (re.compile(r'bun'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
-                              value_words=('--require', '--import', '--loader', '--experimental-loader',
-                                           '--conditions', '--input-type'))),
+    # bun 1.4's options that take their value apart (`bun --env-file .env x.js` runs x.js). It has no -C, takes
+    # --config, --inspect and the like only with `=`, skips options it does not know (`--input-type`), and takes no
+    # "_" for "-".
+    (re.compile(r'bun'), dict(code='ep', value='rdlF', code_words=('--eval', '--print'), value_words=(
+        '--conditions', '--console-depth', '--cpu-prof-dir', '--cpu-prof-interval', '--cpu-prof-name', '--cron-period',
+        '--cron-title', '--cwd', '--define', '--disable-warning', '--dns-result-order', '--drop', '--elide-lines',
+        '--env-file', '--extension-order', '--feature', '--fetch-preconnect', '--filter', '--heap-prof-dir',
+        '--heap-prof-interval', '--heap-prof-name', '--import', '--install', '--jsx-factory', '--jsx-fragment',
+        '--jsx-import-source', '--jsx-runtime', '--loader', '--main-fields', '--max-http-header-size', '--port',
+        '--preload', '--redirect-warnings', '--require', '--shell', '--title', '--tsconfig-override',
+        '--unhandled-rejections', '--user-agent', '--watch-kill-signal'))),
     (re.compile(r'pwsh[0-9.]*|powershell'), dict(
         code_words=('-c', '-command', '-commandwithargs', '-cwa', '-encodedcommand', '-e', '-ec'),
         stop=('-file', '-f'),

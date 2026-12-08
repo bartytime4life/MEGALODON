@@ -389,6 +389,11 @@ def test_a_value_given_to_another_option_is_not_the_option_that_gives_code(path,
     # ... in either spelling, since node takes "_" for "-" in its option names (node 22 ran the script after each).
     ("/usr/bin/node", ["node", "--env_file", ".env", "/tmp/tool.js"], "/tmp/tool.js"),
     ("/usr/bin/node", ["node", "--inspect_port", "9300", "/tmp/tool.js"], "/tmp/tool.js"),
+    # bun 1.4 takes its own options' values apart too, but skips node's that it does not have, and has no -C.
+    ("/root/.bun/bin/bun", ["bun", "--env-file", ".env", "--cwd", "/srv", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/root/.bun/bin/bun", ["bun", "-d", "DEBUG:1", "--preload", "./setup.js", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/root/.bun/bin/bun", ["bun", "--input-type", "/tmp/tool.js", "/tmp/other.js"], "/tmp/tool.js"),
+    ("/root/.bun/bin/bun", ["bun", "--inspect", "/tmp/tool.js", "/tmp/other.js"], "/tmp/tool.js"),
     ("/usr/bin/php8.3", ["php8.3", "-f", "/tmp/tool.php"], "/tmp/tool.php"),
     ("/usr/bin/pwsh", ["pwsh", "-NoProfile", "-File", "/tmp/tool.ps1"], "/tmp/tool.ps1"),
     # What follows the script is its own: a `-m` there does not make it a module.
