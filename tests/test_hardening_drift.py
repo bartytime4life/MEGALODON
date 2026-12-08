@@ -63,6 +63,38 @@ def test_capability_values_are_decoded():
     assert hd.capabilities(b"\x00" * 4) is None
 
 
+@pytest.mark.parametrize("raw, decoded", [
+    (struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 0), (["SETUID"], True)),      # version 3, root ID 0
+    # A rootless container's own: root ID 100000 is that namespace's root, not this system's.
+    (struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 100000), None),
+    (cap_value(SETUID) + b"\x00\x00\x00\x00", None),                     # version 2 is exactly 20 bytes
+    (struct.pack("<IIIII", 0x01000001, 1 << SETUID, 0, 0, 0), None),        # version 1 is exactly 12
+    (struct.pack("<III", 0x04000001, 1 << SETUID, 0), None),                # no such version
+    (struct.pack("<IIIII", 0x00000001, 1 << SETUID, 0, 0, 0), None),
+])
+def test_capability_values_are_read_as_the_kernel_reads_them(raw, decoded):
+    assert hd.capabilities(raw) == decoded
+
+
+def test_a_rootless_container_s_own_capabilities_are_not_this_system_s(root, monkeypatch):
+    # Podman's rootless storage keeps an image's newuidmap with cap_setuid for the container's root (uid 100000 here):
+    # run from this system it gets nothing, so it is no way to root here.
+    layer = root / "home/dev/.local/share/containers/storage/overlay/abc/diff/usr/bin"
+    layer.mkdir(parents=True)
+    (layer / "newuidmap").write_text("")
+    real_getxattr = os.getxattr
+
+    def getxattr(path, name, *, follow_symlinks=True):
+        if name == "security.capability" and str(path).endswith("/newuidmap"):
+            return struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 100000)
+        if name == "security.capability" and str(path).endswith("/usr/bin/tool"):
+            return struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 0)
+        return real_getxattr(path, name, follow_symlinks=follow_symlinks)
+    monkeypatch.setattr(hd.os, "getxattr", getxattr)
+    found, _gaps = hd.file_capabilities(str(root), budget=30)
+    assert found == {"/usr/bin/tool": dict(caps=["SETUID"], effective=True)}
+
+
 def test_weakened_checks_and_a_writable_search_path(root, tmp_path):
     manifest = tmp_path / "hardening.json"
     first = hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)

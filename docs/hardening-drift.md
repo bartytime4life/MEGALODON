@@ -64,6 +64,12 @@ on every pass.
   (`/usr`, `/bin`, `/sbin`, the library folders, `/opt` and `/etc`) are
   searched first, then the temporary folders, `/var` and root's home, so a
   cut falls on bulk data in other homes.
+
+  Each value is read as the kernel reads it. A value of a size its revision
+  does not have, or of an unknown revision, grants nothing and is left out.
+  So is a revision 3 value whose root ID is not 0. That is a user namespace's
+  own, such as a rootless container's image layer in a home: the kernel gives
+  it to no program run outside that namespace.
 * **Root's command search path:**
   - **The search path.** It is read wherever something that runs as root
     gets one, and each finding says where:
