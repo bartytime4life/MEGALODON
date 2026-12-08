@@ -94,7 +94,9 @@ reads.
   enabled sources in `/etc/yum.repos.d`. These are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
-    reported, because dnf does not check by default.
+    reported, because dnf does not check by default. Where dnf5 is installed,
+    `pkg_gpgcheck` counts too: dnf5 reads it as another name for `gpgcheck`,
+    and the one written last wins. dnf 4 does not know it.
   - **Connections not verified:** `sslverify=0`.
   - **Keys over plain connections:** a `gpgkey` fetched over plain HTTP or FTP.
 

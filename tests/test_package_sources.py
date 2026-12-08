@@ -172,6 +172,30 @@ def test_holes_already_there_are_reported_at_baseline(root, tmp_path):
     ], "the disabled repository, the vendor's '0' and 'yes' settings and the unused weak key are not reported"
 
 
+def test_dnf5_reads_pkg_gpgcheck_as_gpgcheck_and_dnf_4_does_not(root, tmp_path):
+    (root / "etc/yum.repos.d").mkdir()
+    (root / "etc/yum.repos.d/fedora.repo").write_text(
+        "[fedora]\nbaseurl=https://rpm.example/fedora\ngpgcheck=1\npkg_gpgcheck=0\n\n"
+        "[updates]\nbaseurl=https://rpm.example/updates\npkg_gpgcheck=0\ngpgcheck=1\n\n"
+        "[local]\nbaseurl=https://rpm.example/local\ngpgcheck=1\npkg_gpgcheck=maybe\n\n"
+        "[extra]\nbaseurl=https://rpm.example/extra\n")
+    (root / "etc/dnf").mkdir()
+    (root / "etc/dnf/dnf.conf").write_text("[main]\ngpgcheck=1\npkg_gpgcheck=0\n")
+    # dnf 4 knows no pkg_gpgcheck: [main] and each source check signatures.
+    assert rules(ps.baseline(tmp_path / "dnf4.json", root=str(root))) == []
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/dnf5").write_text("")
+    report = ps.baseline(tmp_path / "dnf5.json", root=str(root))
+    assert rules(report) == [
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:extra"),
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:fedora"),
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf:gpgcheck"),
+    ], "the later of the two names wins, and a value that is not a yes or no is passed over"
+    details = {f["subject"]: f["detail"] for f in report["findings"]}
+    assert "pkg_gpgcheck=0" in details["dnf-repo:fedora"] and "pkg_gpgcheck=0" in details["dnf:gpgcheck"]
+    assert "pkg_gpgcheck=0" in details["dnf-repo:extra"], "a source that sets neither takes [main]'s"
+
+
 def test_a_package_folder_others_could_change_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
     # The account's own group stands in for another one that may change the folder.
     monkeypatch.setattr(ps, "TRUSTED_GID", os.getgid() + 1)

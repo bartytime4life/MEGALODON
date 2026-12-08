@@ -434,8 +434,22 @@ def _ini(raw):
     return parser
 
 
+def _gpgcheck(section, dnf5):
+    # dnf5 (from 5.2.7) also reads `pkg_gpgcheck` as gpgcheck. Both set the one setting, in the order they are
+    # written, and a value that is not a yes or no is passed over. dnf 4 does not know `pkg_gpgcheck`.
+    names = ('gpgcheck', 'pkg_gpgcheck') if dnf5 else ('gpgcheck',)
+    found = None
+    for key, value in section.items():
+        if key in names and (_true(value) or _false(value)):
+            found = (key, value)
+    if found is None and section.get('gpgcheck') is not None:
+        found = ('gpgcheck', section.get('gpgcheck'))
+    return found
+
+
 def dnf_sources(root, gaps):
     main = {}
+    dnf5 = os.path.lexists(_under(root, '/usr/bin/dnf5'))
     for path in ('/etc/dnf/dnf.conf', '/etc/yum.conf'):
         raw = _read(root, path, gaps)
         if raw is None:
@@ -447,9 +461,12 @@ def dnf_sources(root, gaps):
             continue
         if parser.has_section('main'):
             main.setdefault('path', path)
-            for key in ('gpgcheck', 'sslverify', 'localpkg_gpgcheck'):
+            for key in ('sslverify', 'localpkg_gpgcheck'):
                 if parser.has_option('main', key):
                     main.setdefault(key, parser.get('main', key))
+            gpgcheck = _gpgcheck(parser['main'], dnf5)
+            if gpgcheck and 'gpgcheck' not in main:
+                main['gpgcheck_name'], main['gpgcheck'] = gpgcheck
     found = []
     for path in _listing(root, 'etc/yum.repos.d', gaps, ('.repo',)):
         raw = _read(root, path, gaps)
@@ -465,9 +482,12 @@ def dnf_sources(root, gaps):
             if not _true(repo.get('enabled', '1')):
                 continue
             uris = (repo.get('baseurl', '') or '').split() or [repo.get('metalink') or repo.get('mirrorlist') or '']
+            options = {k: repo.get(k) for k in ('sslverify', 'gpgkey') if repo.get(k) is not None}
+            gpgcheck = _gpgcheck(repo, dnf5)
+            if gpgcheck:
+                options['gpgcheck_name'], options['gpgcheck'] = gpgcheck
             found.append(dict(file=path, line=section, type='rpm', uris=[u for u in uris if u], suites=[section],
-                              components=[], options={k: repo.get(k) for k in ('gpgcheck', 'sslverify', 'gpgkey')
-                                                      if repo.get(k) is not None}))
+                              components=[], options=options))
     return found, main
 
 
@@ -674,16 +694,17 @@ def snapshot(*, root='/', runner=None):
             add_key(key, 'rpm database', 'all')
     main_gpgcheck = main.get('gpgcheck')
     if main_gpgcheck is not None and _false(main_gpgcheck):
-        weaken('PACKAGE_SIGNATURES_OFF', 'dnf:gpgcheck', f'{main["path"]} sets gpgcheck={main_gpgcheck}: '
-                                                         'packages from sources that do not set it are not checked',
-               main['path'])
+        weaken('PACKAGE_SIGNATURES_OFF', 'dnf:gpgcheck', f'{main["path"]} sets {main["gpgcheck_name"]}='
+                                                         f'{main_gpgcheck}: packages from sources that do not set it '
+                                                         'are not checked', main['path'])
     for repo in repos:
         options = repo['options']
         gpgcheck = options.get('gpgcheck', main_gpgcheck)
+        setting = options.get('gpgcheck_name', main.get('gpgcheck_name'))
         name = repo['suites'][0]
         if gpgcheck is None or _false(gpgcheck):
-            said = f'gpgcheck={gpgcheck}' if gpgcheck is not None else 'no gpgcheck setting, and dnf does not check ' \
-                                                                        'by default'
+            said = f'{setting}={gpgcheck}' if gpgcheck is not None else 'no gpgcheck setting, and dnf does not ' \
+                                                                        'check by default'
             weaken('PACKAGE_SIGNATURES_OFF', f'dnf-repo:{name}', f'source {name} in {repo["file"]} has {said}',
                    repo['file'])
         sslverify = options.get('sslverify', main.get('sslverify'))
