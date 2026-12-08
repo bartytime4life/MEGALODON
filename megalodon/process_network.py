@@ -140,17 +140,17 @@ RULES = {
 SHELLS = frozenset({'sh', 'bash', 'rbash', 'dash', 'zsh', 'ksh', 'mksh', 'pdksh', 'fish', 'ash', 'busybox',
                     'tcsh', 'csh', 'yash'})
 _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|nodejs|deno|bun|powershell')
-# How each interpreter reads its options, as far as is needed to find the one that gives the program as text on the
-# command line rather than in a file. Short options may be bundled (`bash -lc`, `perl -lne`, `python3 -Ic`):
+# How each interpreter reads its options, as far as is needed to find what it runs: the program given as text on the
+# command line, a module, or a file. Short options may be bundled (`bash -lc`, `perl -lne`, `python3 -Ic`):
 #   code: letters that give the program as text (its own, attached, or the next argument);
 #   value: letters that take a value, attached or else the next argument (`python3 -W ignore`, `ruby -E UTF-8`);
 #   attached: letters that take a value only if attached (`perl -i.bak`, `perl -Mstrict`): the rest of the argument;
 #   digits: letters followed by optional digits (`perl -l`, `perl -0777`), then more letters;
-#   stop: letters or words after which the program is a module or a file (`python3 -m`, `php -f`, `pwsh -File`);
+#   stop: letters or words whose value is the module or file run (`python3 -m mod`, `php -f x.php`, `pwsh -File x`);
 #   code_words, value_words: whole options, compared without case for PowerShell.
 _SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
 _INLINE = (
-    (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m')),
+    (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m', value_words=('--check-hash-based-pycs',))),
     (re.compile(r'perl[0-9.]*'), dict(code='eE', value='I', attached='CdDFiMmx', digits='l0')),
     (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW')),
     (re.compile(r'lua[0-9.]*'), dict(code='e', value='l')),
@@ -172,6 +172,16 @@ def inline(path, argv):
     `-e` for `perl -lne CODE`) when it comes before any file is named, else None. The text is code, not a script's
     name, and is never part of what is returned. Values of other options (`python3 -Wonce`, `ruby -E UTF-8`) are
     passed over, whatever letters they hold."""
+    found = runs(path, argv)
+    return found[1] if found and found[0] == 'code' else None
+
+
+def runs(path, argv):
+    """What an interpreter or shell runs, read from its options as it reads them: ('code', option) for a program
+    given as text, ('module', name) for `python3 -m name`, ('file', operand) for the first argument after the options
+    (`python3 -W error x.py` runs `x.py`, not `error`), or (None, None) when the options name none of these. None
+    for a program whose options are not known here. Arguments after the one that names what runs are that program's
+    own, whatever they look like (`python3 x.py -m mod` runs `x.py`)."""
     name = (path or '').rsplit('/', 1)[-1]
     spec = _SHELL_OPTIONS if name in SHELLS else next((s for p, s in _INLINE if p.fullmatch(name)), None)
     if spec is None:
@@ -181,13 +191,19 @@ def inline(path, argv):
     args = iter(argv[1:])
     for arg in args:
         signed = arg.startswith('+') and len(arg) > 1 and name in SHELLS     # bash +O extglob
-        if not (arg.startswith('-') or signed) or arg == '--':
-            return None
+        if arg == '--':
+            after = next(args, None)
+            return ('file', after) if after else (None, None)
+        if arg == '-':
+            return None, None               # the program is read from standard input
+        if not (arg.startswith('-') or signed):
+            return 'file', arg
         word = arg.lower() if words else arg
         if word in spec.get('code_words', ()):
-            return word
+            return 'code', word
         if words and word in stop:
-            return None
+            after = next(args, None)
+            return ('file', after) if after else (None, None)
         if word in spec.get('value_words', ()):
             next(args, None)
             continue
@@ -197,9 +213,10 @@ def inline(path, argv):
         while index < len(arg):
             letter = arg[index]
             if letter in spec.get('code', '') and not signed:
-                return '-' + letter
+                return 'code', '-' + letter
             if letter in stop:
-                return None
+                given = arg[index + 1:] or next(args, None)
+                return ('module' if letter == 'm' else 'file', given) if given else (None, None)
             if letter in spec.get('value', ''):
                 if index + 1 == len(arg):
                     next(args, None)
@@ -210,7 +227,7 @@ def inline(path, argv):
             if letter in spec.get('digits', ''):
                 while index < len(arg) and arg[index].isdigit():
                     index += 1
-    return None
+    return None, None
 
 
 def _program_kind(path, comm):

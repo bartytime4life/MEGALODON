@@ -368,3 +368,28 @@ def test_a_value_given_to_another_option_is_not_the_option_that_gives_code(path,
     assert ew.script(info) == script
     if script.startswith("/tmp/"):
         assert ew._temporary(dict(executable=path, deleted=False, script=script))
+
+
+@pytest.mark.parametrize("path,argv,script", [
+    ("/usr/bin/python3.12", ["python3", "-W", "error", "/tmp/tool.py"], "/tmp/tool.py"),
+    ("/usr/bin/python3.12", ["python3", "-X", "dev", "/tmp/tool.py"], "/tmp/tool.py"),
+    ("/usr/bin/python3.12", ["python3", "--check-hash-based-pycs", "never", "/tmp/tool.py"], "/tmp/tool.py"),
+    ("/usr/bin/perl", ["perl", "-I", "/usr/share/perl5", "/tmp/tool.pl"], "/tmp/tool.pl"),
+    ("/usr/bin/ruby", ["ruby", "-E", "UTF-8", "-r", "socket", "/tmp/tool.rb"], "/tmp/tool.rb"),
+    ("/usr/bin/dash", ["sh", "-o", "errexit", "/tmp/tool.sh"], "/tmp/tool.sh"),
+    ("/usr/bin/bash", ["bash", "--rcfile", "/etc/bash.bashrc", "/tmp/tool.sh"], "/tmp/tool.sh"),
+    ("/usr/bin/node", ["node", "-r", "dotenv/config", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/usr/bin/php8.3", ["php8.3", "-f", "/tmp/tool.php"], "/tmp/tool.php"),
+    ("/usr/bin/pwsh", ["pwsh", "-NoProfile", "-File", "/tmp/tool.ps1"], "/tmp/tool.ps1"),
+    # What follows the script is its own: a `-m` there does not make it a module.
+    ("/usr/bin/python3.12", ["python3", "/tmp/tool.py", "-m", "http.server"], "/tmp/tool.py"),
+    ("/usr/bin/python3.12", ["python3", "-mhttp.server"], "-m http.server"),
+    ("/usr/bin/python3.12", ["python3", "-X", "dev", "-m", "http.server"], "-m http.server"),
+    ("/usr/bin/python3.12", ["python3", "-", "/tmp/tool.py"], None)])
+def test_an_option_with_its_value_apart_is_not_the_script(path, argv, script):
+    """`python3 -W error /tmp/tool.py` runs /tmp/tool.py, not a file named `error` in the working folder, and
+    `perl -I /usr/share/perl5 /tmp/tool.pl` runs /tmp/tool.pl, not an installed folder: an option's value given as
+    the next argument is not the script, and a script run from /tmp is still temporary."""
+    info = dict(path=path, argv=argv, cwd="/home/u")
+    assert ew.script(info) == script
+    assert ew._temporary(dict(executable=path, deleted=False, script=script)) == (script or "").startswith("/tmp/")
