@@ -178,19 +178,17 @@ def _commands(text, category, path):
         if category == 'cron' and not path.startswith(('/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/',
                                                        '/etc/cron.monthly/')):
             fields = line.split()  # A setting (MAILTO=, PATH=) has no command fields.
-            if name == 'anacrontab':
-                command = fields[3:]
-            elif fields[0].startswith('@'):
-                command = fields[1:]
-            else:
-                command = fields[5:]
-            if command and path.startswith(SYSTEM_CRONTABS) and not command[0].startswith(('/', '$', '~', '.')):
-                command = command[1:]  # The user field of a system crontab.
-            run, stdin = _cron_command(' '.join(command), name != 'anacrontab')
+            skip = 3 if name == 'anacrontab' else 1 if fields[0].startswith('@') else 5
+            if len(fields) > skip and path.startswith(SYSTEM_CRONTABS) and \
+                    not fields[skip].startswith(('/', '$', '~', '.')):
+                skip += 1  # The user field of a system crontab.
+            # The rest of the line as written: cron keeps its spaces and tabs, which matter after a `%`.
+            command = line.split(None, skip)[skip] if len(fields) > skip else ''
+            run, stdin = _cron_command(command, name != 'anacrontab')
             yield number, run
             if stdin is not None and _shell_reads_stdin(run):
-                for line in stdin.split('\n'):
-                    yield number, line  # cron hands what follows `%` to the shell as its script
+                for script_command in _script_commands(stdin):
+                    yield number, script_command  # cron hands what follows `%` to the shell as its script
             continue
         yield number, line  # A script, an at job, a shell startup file, ~/.ssh/rc.
 
@@ -218,17 +216,88 @@ def _cron_command(command, percent=True):
 
 
 def _shell_reads_stdin(command):
-    """Whether the first command of a line is a shell that reads its script from its input: no script, no -c."""
-    tokens = _tokens(command)
-    first = []
-    for token in tokens:
-        if token and set(token) <= set(';&|()<>`'):
+    """Whether the first command of a line is a shell that reads its script from cron's input: no script, no -c,
+    and its input not redirected (`sh < file`, `sh 0<&-`). Other redirections are passed over with their files, so a
+    script after them (`sh >log /opt/job`) is still seen."""
+    first, redirect = [], False
+    for token in _tokens(command):
+        if redirect:
+            redirect = False  # The file or descriptor a redirection names.
+        elif re.fullmatch(r'&?[<>]{1,3}[&|-]?', token):
+            number = first.pop() if first and first[-1].isdigit() else None  # `2>`, `0<`: shlex splits the number
+            if ('<' in token and number in (None, '0')) or number == '0':
+                return False  # Its input is a file or a here-document, not cron's.
+            redirect = True
+        elif token and set(token) <= set(';&|()<>`'):
             break
-        first.append(token)
+        else:
+            first.append(token)
     marker = '\0stdin'
     words = list(_segment_words(first, 0, [marker]))
     return marker in words and words.index(marker) > 0 and _interpreter(
         os.path.basename(words[words.index(marker) - 1])) == 'shell'
+
+
+HEREDOC = re.compile(r'<<(-?)[ \t]*([^\s;&|<>()]+)')
+SUBSTITUTION = re.compile(r'\$\(([^()]*)\)|`([^`]*)`')
+
+
+def _script_commands(script):
+    """The commands of a shell script read from its input, as the shell reads them: a new line ends a command only
+    outside quotes, a backslash before it joins the lines, a `#` that starts a word comments out the rest of the
+    line, and a here-document's lines are its data. Of a here-document whose word is not quoted, the `$(...)` and
+    backquoted parts run, so those are given as commands."""
+    commands, current, quote, documents, at = [], [], None, [], 0
+    while at < len(script):
+        char = script[at]
+        if quote == "'":
+            quote = None if char == "'" else quote
+        elif char == '\\' and script[at + 1:at + 2] == '\n':
+            at += 2  # A line continued.
+            continue
+        elif char == '\\':
+            current.append(script[at:at + 2])
+            at += 2
+            continue
+        elif quote == '"':
+            quote = None if char == '"' else quote
+        elif char in '\'"':
+            quote = char
+        elif char == '#' and (not current or current[-1] in ' \t;&|()'):
+            end = script.find('\n', at)
+            at = len(script) if end < 0 else end
+            continue
+        elif (match := HEREDOC.match(script, at)) and not script.startswith('<<<', at):
+            word = match.group(2)
+            documents.append((re.sub(r'[\'"\\]', '', word), bool(match.group(1)), bool(set(word) & set('\'"\\'))))
+            current.append(match.group(0))
+            at = match.end()
+            continue
+        elif char == '\n':
+            commands.append(''.join(current))
+            current, at = [], at + 1
+            for word, tabs, quoted in documents:
+                at = _document_end(script, at, word, tabs, None if quoted else commands)
+            documents = []
+            continue
+        current.append(char)
+        at += 1
+    commands.append(''.join(current))
+    return [command for command in commands if command.strip()]
+
+
+def _document_end(script, at, word, tabs, commands):
+    """Where a here-document that starts at `at` ends: after the line that is its word (once leading tabs are
+    dropped, for <<-), or at the end of the script. Its command substitutions are added to `commands` if given."""
+    while at < len(script):
+        end = script.find('\n', at)
+        end = len(script) if end < 0 else end
+        line, at = script[at:end], end + 1
+        if (line.lstrip('\t') if tabs else line) == word:
+            break
+        if commands is not None:
+            commands += [first or second for first, second in SUBSTITUTION.findall(line)]
+    return min(at, len(script))
 
 
 def _tokens(command):
@@ -286,7 +355,7 @@ def _script_words(kind, rest, depth, inputs):
     """What a shell or interpreter runs, read from its own options up to the script operand: what follows the
     script is the script's own arguments, whatever it looks like."""
     code_options, with_argument = INTERPRETER_OPTIONS[kind]
-    skip = False
+    skip, from_input = False, False
     for index, word in enumerate(rest):
         if skip:
             skip = False  # The argument of an option, not a script.
@@ -299,9 +368,15 @@ def _script_words(kind, rest, depth, inputs):
         elif word in with_argument:
             skip = True
         elif kind == 'shell' and re.fullmatch(r'-[A-Za-z]*s[A-Za-z]*', word):
-            break  # sh -s: the script is read from the input, and what follows are its arguments.
+            # sh -s: the script is read from the input. Options go on being read, so a later -c still wins
+            # (`bash -s -c cmd` runs cmd), and the first word that is not one starts the input script's arguments.
+            from_input = True
+        elif from_input and word == '--':
+            break  # What follows are the input script's arguments.
         elif word.startswith('-') or (kind == 'shell' and word.startswith('+')):
             continue
+        elif from_input:
+            break  # The first of the input script's own arguments.
         else:
             yield word  # The script; everything after it is its own arguments.
             return

@@ -126,7 +126,10 @@ own arguments. A file a command writes to or reads from
 A crontab's command ends at its first `%` that is not escaped as `\%`, as
 cron reads it. What follows is the command's input, with each further `%` a
 new line. When the command is a shell with no script of its own (`sh %...`,
-`sh -s ARGS %...`), that input is its script, and is read for signs too.
+`sh -s ARGS %...`) and its input is not redirected (`sh < file`), that input
+is its script, and is read for signs too. It is read as one script, as the
+shell reads it: a quoted string or a here-document that spans its lines is
+data, not commands.
 
 Each sign is stored as its name and line number, never the line. An added or
 changed entry with a sign is reported at the sign's severity, if that is
