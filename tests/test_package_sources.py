@@ -172,6 +172,27 @@ def test_holes_already_there_are_reported_at_baseline(root, tmp_path):
     ], "the disabled repository, the vendor's '0' and 'yes' settings and the unused weak key are not reported"
 
 
+def test_dnf_sources_are_read_from_every_folder_dnf_reads(root, tmp_path):
+    """dnf reads sources from /etc/yum/repos.d and /etc/distro.repos.d as well as /etc/yum.repos.d, or from the folders
+    `reposdir` names in their place (libdnf 0.69's defaults; dnf 4.14 lists exactly these sources)."""
+    def repo(folder, name):
+        (root / folder).mkdir(parents=True, exist_ok=True)
+        (root / folder / f"{name}.repo").write_text(f"[{name}]\nbaseurl=http://rpm.example/{name}\ngpgcheck=0\n")
+    (root / "etc/dnf").mkdir()
+    (root / "etc/dnf/dnf.conf").write_text("[main]\ngpgcheck=1\n")
+    for folder, name in (("etc/yum.repos.d", "one"), ("etc/yum/repos.d", "two"), ("etc/distro.repos.d", "three"),
+                         ("srv/repos", "four")):
+        repo(folder, name)
+    os.chmod(root / "srv/repos", 0o777)
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
+    assert found == [("CRITICAL", "PACKAGE_SIGNATURES_OFF", f"dnf-repo:{name}") for name in ("one", "three", "two")]
+    (root / "etc/dnf/dnf.conf").write_text("[main]\ngpgcheck=1\nreposdir=/srv/repos, /etc/yum.repos.d\n")
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root), replace=True))
+    assert found == [("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/srv/repos"),
+                     ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:four"),
+                     ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:one")], "only the folders reposdir names"
+
+
 def test_a_package_folder_others_could_change_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
     # The account's own group stands in for another one that may change the folder.
     monkeypatch.setattr(ps, "TRUSTED_GID", os.getgid() + 1)

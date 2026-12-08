@@ -55,8 +55,10 @@ APT_NAMED_KEY_FOLDERS = ('etc/apt/keyrings', 'usr/share/keyrings')
 RPM_KEY_FOLDERS = ('etc/pki/rpm-gpg',)
 # Who can change these decides what gets installed.
 GUARDED = ('etc/apt', 'etc/apt/sources.list.d', 'etc/apt/apt.conf.d', 'etc/apt/preferences.d', 'etc/apt/trusted.gpg.d',
-           'etc/apt/keyrings', 'usr/share/keyrings', 'etc/yum.repos.d', 'etc/dnf', 'etc/dnf/plugins',
-           'etc/pki/rpm-gpg')
+           'etc/apt/keyrings', 'usr/share/keyrings', 'etc/yum.repos.d', 'etc/yum/repos.d', 'etc/distro.repos.d',
+           'etc/dnf', 'etc/dnf/plugins', 'etc/pki/rpm-gpg')
+# The folders dnf reads sources from when `[main]` sets no `reposdir` (libdnf's default; yum's is the first two).
+DNF_REPO_FOLDERS = ('/etc/yum.repos.d', '/etc/yum/repos.d', '/etc/distro.repos.d')
 
 # apt configuration names (lower case) that weaken signature checks, by how much.
 APT_WEAKENING = {
@@ -447,11 +449,16 @@ def dnf_sources(root, gaps):
             continue
         if parser.has_section('main'):
             main.setdefault('path', path)
-            for key in ('gpgcheck', 'sslverify', 'localpkg_gpgcheck'):
+            for key in ('gpgcheck', 'sslverify', 'localpkg_gpgcheck', 'reposdir'):
                 if parser.has_option('main', key):
                     main.setdefault(key, parser.get('main', key))
+    # dnf reads every folder `reposdir` names, in place of its own, and only absolute ones.
+    named = [f for f in re.split(r'[\s,]+', main.get('reposdir') or '') if f.startswith('/')]
+    main['folders'] = list(dict.fromkeys(os.path.normpath(f) for f in named)) if 'reposdir' in main else \
+        list(DNF_REPO_FOLDERS)
+    main['listed'] = {folder: _listing(root, folder.lstrip('/'), gaps, ('.repo',)) for folder in main['folders']}
     found = []
-    for path in _listing(root, 'etc/yum.repos.d', gaps, ('.repo',)):
+    for path in [p for paths in main['listed'].values() for p in paths]:
         raw = _read(root, path, gaps)
         if raw is None:
             continue
@@ -741,7 +748,11 @@ def snapshot(*, root='/', runner=None):
         weaken=weaken, add_source=add_source, keyring=fingerprints)
 
     signed_files = [p for s in sources.values() for p in re.split(r'[\s,]+', s['signed_by']) if p.startswith('/')]
-    writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files)
+    # A `reposdir` of dnf's own choosing is checked as its default folders are: the folder and the sources in it.
+    repo_files = [p for folder, paths in main['listed'].items() if folder.lstrip('/') not in GUARDED
+                  for p in [folder, *paths]]
+    writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files
+                                 + repo_files)
     for entry in keys.values():
         entry['files'].sort()
         entry['used_by'].sort()

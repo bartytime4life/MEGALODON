@@ -91,7 +91,9 @@ reads.
   - the proxy auto-detect command;
   - `Dir::Bin`, the programs apt runs in place of dpkg and its download methods.
 * **dnf and yum.** It reads `/etc/dnf/dnf.conf`, `/etc/yum.conf` and the
-  enabled sources in `/etc/yum.repos.d`. These are reported:
+  enabled sources in the folders dnf reads: `/etc/yum.repos.d`,
+  `/etc/yum/repos.d` and `/etc/distro.repos.d`, or the folders `reposdir`
+  names in `[main]` in their place. These are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
     reported, because dnf does not check by default.
@@ -224,7 +226,8 @@ reads.
   The folders checked are:
   - `/etc/apt` and its folders;
   - `/usr/share/keyrings`;
-  - `/etc/yum.repos.d`, `/etc/dnf`;
+  - `/etc/yum.repos.d`, `/etc/yum/repos.d`, `/etc/distro.repos.d` and any
+    folder `reposdir` names, and `/etc/dnf`;
   - `/etc/pki/rpm-gpg`;
   - the system-wide pip and npm settings, flatpak's repository settings and
     its trusted keys, snapd's drop-ins, and root's own pip and npm settings;
