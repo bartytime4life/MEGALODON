@@ -51,10 +51,15 @@ RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SECURE_BOOT_VAR = 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c'
 LOCKDOWN_ORDER = ('none', 'integrity', 'confidentiality')
 # Kernel parameters that switch a protection off or hand the boot to something else.
-# A parameter stands alone, or at either end of a quoted value such as GRUB_CMDLINE_LINUX="audit=0".
-WEAKENING = re.compile(r'(?:^|[\s"\'])(init=[^\s"\']+|rd\.break[^\s"\']*|single|emergency|module\.sig_enforce=0|'
-                       r'lockdown=none|apparmor=0|selinux=0|enforcing=0|security=none|audit=0|ima_appraise=off|'
-                       r'efi=disable_early_pci_dma[^\s"\']*|nokaslr|mitigations=off|lsm=[^\s"\']*)(?=[\s"\']|$)')
+# A parameter stands alone, or at either end of a quoted value such as GRUB_CMDLINE_LINUX="audit=0". Values are read
+# as the kernel reads them: its own quotes around a value are dropped (`audit="0"`); `apparmor=`, `selinux=` and
+# `enforcing=` take any number kstrtoul reads as 0 (`00`, `0x0`, `+0`); `audit=` takes `off` in any case; and
+# `ima_appraise=` is matched with `-` for `_`, as every parameter name is, and on the first three letters of its value.
+ZERO = r'\+?0(?:[xX]0+|0*)'
+WEAKENING = re.compile(r'(?:^|[\s"\'])(init="?[^\s"\']+|rd\.break[^\s"\']*|single|emergency|module\.sig_enforce=0|'
+                       r'lockdown="?none|(?:apparmor|selinux|enforcing)="?' + ZERO + r'|security="?none|'
+                       r'audit="?(?:0|(?i:off))|ima[-_]appraise="?off[^\s"\']*|'
+                       r'efi=disable_early_pci_dma[^\s"\']*|nokaslr|mitigations="?off|lsm="?[^\s"\']*)(?=[\s"\']|$)')
 # Kernel protections that, once readable, should stay readable: losing sight of one is reported.
 OBSERVED = (('secure_boot', 'Secure Boot'), ('lockdown', 'kernel lockdown'),
             ('sig_enforce', 'module-signature enforcement'), ('modules_disabled', 'the module-loading switch'),
@@ -349,7 +354,7 @@ def _is_config(path):
 
 
 def _weakening(text):
-    return sorted(set(m.group(1) for m in WEAKENING.finditer(text or '')))
+    return sorted(set(m.group(1).replace('"', '') for m in WEAKENING.finditer(text or '')))
 
 
 def compare(old, new, *, activity=(), packaged=None):
