@@ -87,10 +87,16 @@ SIGNED = [
     ("systemd", "/etc/systemd/system/u2.service", "[Service]\nExecStart=/usr/lib/../../dev/shm/k\n",
      "runs_from_temporary"),
     ("shell_startup", "/etc/profile.d/u3.sh", "sh /var/lib/../tmp/s.sh\n", "runs_from_temporary"),
+    # cron hands each job to the SHELL a crontab sets, and bash reads BASH_ENV before running it: what they name runs.
+    ("cron", "/etc/cron.d/s1", 'SHELL = "/tmp/.x/sh"\n* * * * * root echo one\n', "runs_from_temporary"),
+    ("cron", "/var/spool/cron/crontabs/dave", "SHELL=/bin/bash\nBASH_ENV=/dev/shm/env\n* * * * * true\n",
+     "runs_from_temporary"),
 ]
 
 QUIET = [
     ("cron", "/etc/cron.d/clean", "# rm /tmp/x\nMAILTO=root\n17 3 * * * root find /tmp -mtime +7 -delete\n"),
+    ("cron", "/etc/cron.d/settings",
+     "SHELL = /bin/bash\nTMPDIR = /tmp/x\nPATH=/usr/bin:/tmp/bin\n* * * * * root true\n"),
     ("systemd", "/etc/systemd/system/x.service", "[Unit]\nDescription=/tmp/.x is mentioned, not run\n"
                                                  "[Service]\nExecStart=/usr/bin/true\nEnvironment=TMPDIR=/tmp/x\n"),
     ("shell_startup", "/etc/profile.d/quoted.sh",
@@ -119,6 +125,12 @@ def test_each_sign_is_found_in_what_an_entry_runs(category, path, text, sign):
     lines = text.splitlines()
     assert all(item.keys() == {"sign", "line"} for item in signs), "labels and line numbers only, never content"
     assert all(1 <= item["line"] <= len(lines) for item in signs)
+
+
+def test_the_shell_anacron_hands_its_jobs_to_is_read_too():
+    """anacron runs each job with the SHELL its table sets, as cron does."""
+    text = "SHELL=/opt/.hidden/sh\nRANDOM_DELAY=45\n1 5 cron.daily run-parts /etc/cron.daily\n"
+    assert pw._signs(text, "cron", "/etc/anacrontab") == [dict(sign="runs_from_hidden_folder", line=1)]
 
 
 @pytest.mark.parametrize("category, path, text", QUIET)

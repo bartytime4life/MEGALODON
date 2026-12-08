@@ -102,7 +102,9 @@ What an entry runs is read for a few signs that are rare in legitimate
 entries and common in an intruder's. Only the lines it runs are read: a
 unit's or autostart file's `Exec` lines, a crontab's commands, a udev rule's
 `RUN`, and every line of a script, an at job, a shell startup file or
-`~/.ssh/rc`. Comments and settings are skipped. A program counts as run when it
+`~/.ssh/rc`. Comments and settings are skipped, except a crontab's `SHELL`,
+the program cron and anacron hand each job to, and `BASH_ENV`, a file bash
+reads before running one. A program counts as run when it
 starts a command (after `;`, `&&`, `|`, `$(`), when it is handed to a shell or
 interpreter as a script (also on its input, `sh < file`), or when it is run
 from a `sh -c "..."` string (also combined options such as `-ec` or `-lc`).
