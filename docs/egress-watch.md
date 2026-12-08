@@ -78,10 +78,12 @@ executable and the script it runs, so `python3 /opt/app/backup.py` and
 `python3 /tmp/stage2.py` are different programs. A script given by a relative
 name (`python3 backup.py`) is placed in the process's working folder, and
 `python3 -m module` counts the module. A program given as text on the command
-line (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`, `node --eval CODE`) is
+line (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`, `node --eval CODE`,
+`php -B CODE`) is
 one program, `/usr/bin/python3 -c`, whatever the text and wherever it runs:
 the text is not a file. So are `python3 -cCODE` and `bash -lc CMD`, while the
-value of another option (`python3 -W ignore`, `ruby -EUTF-8`) is passed over,
+value of another option (`python3 -W ignore`, `ruby -EUTF-8`,
+`ruby --disable gems`, `php --define a=1`, `php -S HOST:PORT`) is passed over,
 attached or as the next argument: `python3 -W error /tmp/x.py` and
 `perl -I /usr/share/perl5 /tmp/x.pl` run the file in `/tmp`. What follows the
 script is the script's own (`python3 x.py -m mod` runs `x.py`). A script in a temporary folder makes
