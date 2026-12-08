@@ -300,8 +300,8 @@ Review future schema changes using invented fixtures only. Required checks
 include mismatched source/question/session commitments, incomplete attempt
 inventories, inconsistent reviewer dispositions, valid aggregation below the
 quality threshold, and threshold success with every authority flag still
-false. These are proposed coverage requirements; no additional tests or
-implementation are supplied by this checklist. The final report should
+false. These remain coverage requirements; the merged metadata helper and scorer
+regressions cover only the structural cases described below. The final report should
 separately identify structural validity, quality threshold, proven origin,
 independent review, comparative usefulness and owner acceptance. Unknown
 items must remain unknown rather than be implied by another green result.
@@ -314,3 +314,65 @@ explanation does not demonstrate added value. Qualification remains separate
 from source integration and normal CI. The checklist authorizes neither
 host access nor provider contact; all operational AI, deployment, installation
 and release gates remain HOLD.
+
+
+### Implemented offline metadata comparison
+
+[#1198](https://github.com/bartytime4life/MEGALODON/pull/1198) adds the
+in-memory helper `tools/local_ai_help_handoff.py`. It has no command-line
+entry point, file reader, network client, provider or model execution path.
+It compares supplied records only; it is not connected to the runtime.
+[#1197](https://github.com/bartytime4life/MEGALODON/pull/1197) adds scorer
+regression tests for missing required facts and valid but below-threshold
+aggregation.
+
+The handoff helper accepts two closed Python dictionaries:
+
+| Record | Exact fields and meaning |
+| --- | --- |
+| Specification | `schema` = `megalodon-doc-help-handoff-spec-v1`; `source_sha256`, `questions_sha256`, `key_sha256`; `session_id` |
+| Result | `schema` = `megalodon-doc-help-handoff-result-v1`; `spec_sha256`, `session_id`, `attempts`, `review_sha256` |
+| Attempt | `round` (integer 1–3), `case_id` (T01–T32), `record_sha256` (digest or null) |
+
+Digests are lowercase 64-character hexadecimal strings and the session ID
+is a lowercase 32-character hexadecimal string. The specification digest is
+SHA-256 of sorted-key compact ASCII JSON. The caller must supply a separately
+retained expected specification digest. The result must identify the same
+specification and session. All 96 distinct slots are required; their order
+does not matter. A null digest represents a missing reference, not a
+successful attempt. The review digest may also be null.
+
+A successful comparison returns `SUPPLIED_METADATA_COMPARED` and counts
+of planned, referenced and missing slots, plus review-reference presence.
+`all_references_present` means every slot and the review have a syntactically
+valid reference. It does not mean the referenced files exist, have matching
+bytes, were collected in the claimed session, or are independently reviewed.
+Repeated digests alone do not establish unique attempts. Invalid records
+raise the fixed `HELP_HANDOFF_INVALID` diagnostic. The helper does not
+authenticate signatures, custody, timestamps or an external commitment.
+
+| Result | Interpretation |
+| --- | --- |
+| Metadata compared; references missing | Inventory incomplete; retain HOLD |
+| All references present | Inventory accounted for; retain HOLD |
+| Scorer accepts supplied review | Structural aggregation only; inspect threshold separately |
+| Proposed quality threshold met | Supplied reviewer labels meet numerical rules; no qualification |
+| Independent evidence unavailable | No origin, integrity, reviewer or usefulness claim |
+
+The helper always returns `binding_status=UNBOUND`, `release_status=HOLD`,
+and false flags for referenced-byte verification, independent-review
+authentication, qualification and operational AI authorization. The scorer
+retains its own false authority flags. Do not combine these outputs into a
+positive acceptance decision. Neither tool establishes actual source,
+response or review byte integrity, and neither performs the Help comparison.
+Keep the actual manifests, digests, evidence and reviewer records private.
+Only an independently reviewed, explicitly authorized redacted aggregate
+may be published.
+
+For development validation, the existing synthetic test module
+`tests/test_local_ai_help_handoff.py` covers complete and missing references,
+mismatches, invalid/duplicate slots and order independence. The scorer tests
+cover the non-acceptance cases above. This is test evidence about software,
+not evidence that Qwen has run or demonstrated useful answers. A separately
+reviewed and authorized documentation-only evaluation is still required;
+Stage 0, release, deployment, and host authority remain unchanged.
