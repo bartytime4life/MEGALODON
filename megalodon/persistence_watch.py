@@ -190,6 +190,14 @@ def _commands(text, category, path):
         yield number, line  # A script, an at job, a shell startup file, ~/.ssh/rc.
 
 
+def _tokens(command):
+    """Shell words and separators, quotes respected; a whitespace split if the quoting does not balance."""
+    try:
+        return _shell_words(command)
+    except ValueError:
+        return command.split()
+
+
 SHELL_SPACE = ' \t\r\n'
 SHELL_PUNCTUATION = ';&|()<>`'
 
@@ -252,14 +260,6 @@ def _shell_words(command):
         if char not in SHELL_SPACE:
             at -= 1  # The character that ended the word starts the next one.
         state = ' '
-
-
-def _tokens(command):
-    """Shell words and separators, quotes respected; a whitespace split if the quoting does not balance."""
-    try:
-        return _shell_words(command)
-    except ValueError:
-        return command.split()
 
 
 def _run_words(command, depth=0):
