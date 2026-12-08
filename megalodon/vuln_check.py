@@ -128,9 +128,10 @@ def pending(root='/', run=_run):
         return apt_updates(text), 'apt', age, ([f'apt-get could not simulate an upgrade: {error}'] if error else [])
     if run is not _run or shutil.which('dnf'):
         text, error = run(['dnf', '-q', '--cacheonly', 'updateinfo', 'list', '--security', '--available'])
-        cache = Path(root, 'var/cache/dnf')
+        # dnf 4 keeps its metadata in /var/cache/dnf, dnf5 in /var/cache/libdnf5.
+        caches = (Path(root, 'var/cache/dnf'), Path(root, 'var/cache/libdnf5'))
         try:
-            age = (time.time() - max(p.stat().st_mtime for p in cache.rglob('repomd.xml'))) / 86400
+            age = (time.time() - max(p.stat().st_mtime for cache in caches for p in cache.rglob('repomd.xml'))) / 86400
         except (OSError, ValueError):
             age = None
         return dnf_updates(text), 'dnf', age, ([f'dnf could not read its cache: {error}'] if error else [])

@@ -59,6 +59,14 @@ def test_dnf5_advisory_table_is_read(tmp_path):
     (tmp_path / "proc").mkdir()
     report = vc.check(str(tmp_path), run=runner(DNF5), release="6.11.4-301.fc41.x86_64")
     assert report["manager"] == "dnf" and rules(report) == [("HIGH", "SECURITY_UPDATES_PENDING", "packages:dnf")]
+    # dnf5 keeps its metadata in /var/cache/libdnf5: how old it is is read there.
+    repomd = tmp_path / "var/cache/libdnf5/updates-0123456789abcdef/repodata/repomd.xml"
+    repomd.parent.mkdir(parents=True)
+    repomd.write_text("")
+    old = time.time() - 10 * 86400
+    os.utime(repomd, (old, old))
+    report = vc.check(str(tmp_path), run=runner(DNF5), release="6.11.4-301.fc41.x86_64")
+    assert report["lists_age_days"] == 10.0 and ("MEDIUM", "PACKAGE_LISTS_STALE", "packages:dnf") in rules(report)
 
 
 def maps(root, pid, *paths):
