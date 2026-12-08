@@ -135,7 +135,11 @@ inside quotes too, and then the specifiers that name a folder are put in:
 `%T` is `/tmp` and `%V` is `/var/tmp`; for the system's units, `%S`, `%C`,
 `%L`, `%E`, `%t` and `%h` are `/var/lib`, `/var/cache`, `/var/log`, `/etc`,
 `/run` and `/root`. So `ExecStart=%T/.x/run` and `ExecStart=/\x74mp/.x/run`
-both run from `/tmp`. A line systemd refuses is read as it is written.
+both run from `/tmp`. Escapes give bytes, as in systemd: `\xc3\xa9` is `é`.
+An escape systemd does not know (`\q`) stays as it is written, and the line
+is still read, as systemd still runs it. A line with unbalanced quotes,
+which systemd refuses, is read as it is written. The patterns (a download
+piped into a shell, `eval "$(curl ...)"`) are matched against the words.
 
 On this project's test machine, 775 legitimate files (every vendor systemd
 unit, the init scripts, udev rules, cron jobs, shell startup files and shell
