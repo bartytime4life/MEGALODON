@@ -100,6 +100,11 @@ PLACEHOLDERS = frozenset({'password', 'passwd', 'pass', 'secret', 'changeme', 'c
 SECRET_OPTIONS = frozenset({'--password', '--passwd', '--pass', '--token', '--api-key', '--apikey', '--api-token',
                             '--secret', '--client-secret', '--access-token', '--auth-token'})
 PASSWORD_DASH_P = frozenset({'mysql', 'mysqldump', 'mariadb', 'mariadb-dump', 'mysqladmin'})
+# Programs whose --password takes no value (PostgreSQL's tools: it asks for one) or only one written after `=`
+# (MySQL's: alone, it asks too). The argument after it is something else, such as a database name.
+PASSWORD_ATTACHED = PASSWORD_DASH_P | frozenset({
+    'psql', 'pg_dump', 'pg_dumpall', 'pg_restore', 'pg_basebackup', 'pg_receivewal', 'pg_recvlogical', 'pg_amcheck',
+    'createdb', 'dropdb', 'createuser', 'dropuser', 'vacuumdb', 'reindexdb', 'clusterdb'})
 # Under a web root, anything but a server-side script may be handed out as it is.
 SCRIPTS = ('.php', '.py', '.rb', '.jsp', '.asp', '.aspx', '.cgi', '.pl')
 COPY_SUFFIXES = ('.bak', '.old', '.orig', '.save', '.swp', '~', '.backup', '.copy', '.1', '.tmp')
@@ -547,7 +552,8 @@ def command_line_secrets(argv):
         option, sep, inline = arg.partition('=')
         value = None
         if option in SECRET_OPTIONS:
-            value = inline if sep else (argv[index + 1] if index + 1 < len(argv) else None)
+            value = inline if sep else (argv[index + 1] if index + 1 < len(argv) and program not in PASSWORD_ATTACHED
+                                        else None)
             kind = f'value of {option}'
         elif program in PASSWORD_DASH_P and arg.startswith('-p') and len(arg) > 2 and not arg.startswith('--'):
             value, kind = arg[2:], 'password given with -p'
