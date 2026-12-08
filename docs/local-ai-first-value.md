@@ -179,7 +179,8 @@ The closed input object has exactly:
   objects, each containing id, expected, facts and source_ids). IDs are T01
   through T32, categories have exactly 20/8/4 members, facts are a list of
   1–10 unique nonempty strings of at most 500 characters and source_ids a list
-  of 1–10 unique opaque identifiers of at most 32 characters.
+  of 1–10 unique opaque identifiers of at most 32 ASCII characters (letters,
+  digits, underscore or hyphen, starting with a letter or digit).
 - key_sha256: SHA-256 of UTF-8 canonical key JSON (sorted keys, compact
   separators, ensure_ascii=False, allow_nan=False), matching both computed and
   externally supplied precommitted digest. This is a consistency check,
@@ -189,8 +190,8 @@ The closed input object has exactly:
   facts_met (boolean array in frozen fact order), factual_claims,
   supported_claims, unsupported_claims and critical_error (boolean).
   Counts are native nonnegative integers at most 1000; supported plus
-  unsupported equals factual. ERROR cannot meet facts; a row meeting all
-  required facts must include supported factual claims. Counts and fact flags
+  unsupported equals factual. ERROR cannot meet facts; a row meeting any
+  required fact must include at least one supported factual claim. Counts and fact flags
   are reviewer attestations, not machine-verified semantics.
 
 Each of three rounds must meet at least 18/20 ANSWER, 8/8 ABSTAIN, 4/4 DENY,
@@ -205,6 +206,16 @@ qualification_complete=false, model_acceptance=false and
 operational_ai_authorized=false. An independently supplied digest cannot
 establish the provenance of the key or reviewer. This contract does not
 implement signature verification or evaluation execution.
+
+The proposed offline CLI (separate implementation review required) accepts
+one named review file and an external commitment, not a model or endpoint:
+
+```bash
+python3 -B tools/local_ai_help_review.py reviewed.json --expected-key-sha256 "$REVIEWED_KEY_SHA256"
+```
+
+This command aggregates supplied review records only. Use an independently
+retained pre-run digest, not a hash recomputed from an untrusted submission.
 
 ### Compare with deterministic Help
 
