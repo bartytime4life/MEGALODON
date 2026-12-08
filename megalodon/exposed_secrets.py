@@ -105,6 +105,10 @@ PASSWORD_DASH_P = frozenset({'mysql', 'mysqldump', 'mariadb', 'mariadb-dump', 'm
 PASSWORD_ATTACHED = PASSWORD_DASH_P | frozenset({
     'psql', 'pg_dump', 'pg_dumpall', 'pg_restore', 'pg_basebackup', 'pg_receivewal', 'pg_recvlogical', 'pg_amcheck',
     'createdb', 'dropdb', 'createuser', 'dropuser', 'vacuumdb', 'reindexdb', 'clusterdb'})
+# Container tools whose --secret names a secret rather than holding it: `docker build --secret id=npmrc,src=FILE`
+# (BuildKit's reference to a file or variable), `podman run --secret NAME`, `docker service create --secret NAME`.
+# A token in such a value is still found by its shape.
+SECRET_REFERENCES = frozenset({'docker', 'docker-buildx', 'podman', 'buildah', 'nerdctl', 'buildctl'})
 # Under a web root, anything but a server-side script may be handed out as it is.
 SCRIPTS = ('.php', '.py', '.rb', '.jsp', '.asp', '.aspx', '.cgi', '.pl')
 COPY_SUFFIXES = ('.bak', '.old', '.orig', '.save', '.swp', '~', '.backup', '.copy', '.1', '.tmp')
@@ -551,7 +555,7 @@ def command_line_secrets(argv):
     for index, arg in enumerate(argv[1:], 1):
         option, sep, inline = arg.partition('=')
         value = None
-        if option in SECRET_OPTIONS:
+        if option in SECRET_OPTIONS and not (option == '--secret' and program in SECRET_REFERENCES):
             value = inline if sep else (argv[index + 1] if index + 1 < len(argv) and program not in PASSWORD_ATTACHED
                                         else None)
             kind = f'value of {option}'

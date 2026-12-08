@@ -215,6 +215,26 @@ def test_a_password_option_that_asks_for_it_does_not_make_the_next_argument_one(
 
 
 @pytest.mark.parametrize("argv", [
+    # A container tool's --secret names a secret (a BuildKit id with its file or variable, or a stored secret's
+    # name); the value is not the secret.
+    ("docker", "build", "--secret", "id=npmrc,src=/home/u/.npmrc", "."),
+    ("docker", "build", "--secret=id=aws,src=/root/.aws/credentials", "."),
+    ("/usr/libexec/docker/cli-plugins/docker-buildx", "buildx", "build", "--secret", "id=npmrc,env=NPM_TOKEN", "."),
+    ("podman", "run", "--secret", "db_password", "registry.internal/app"),
+    ("docker", "service", "create", "--secret", "site_key", "nginx"),
+    ("buildctl", "build", "--secret", "id=mysecret,src=/run/secrets/key"),
+])
+def test_a_container_secret_reference_is_not_a_secret(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
+def test_a_token_in_a_container_secret_reference_is_still_found():
+    found = sc.command_line_secrets(["docker", "build", "--secret", "id=gh,src=" + GITHUB, "."])
+    assert [kind for kind, *_ in found] == ["GitHub token"]
+    assert [kind for kind, *_ in sc.command_line_secrets(["deploy", "--secret", PASSWORD])] == ["value of --secret"]
+
+
+@pytest.mark.parametrize("argv", [
     ("mysql", "--password=" + PASSWORD, "customer_records"),
     ("psql", "--password=" + PASSWORD, "appdb"),
     ("deploy", "--password", PASSWORD),
