@@ -198,70 +198,6 @@ def _tokens(command):
         return command.split()
 
 
-SHELL_SPACE = ' \t\r\n'
-SHELL_PUNCTUATION = ';&|()<>`'
-
-
-def _shell_words(command):
-    """Shell words and runs of separators, as shlex.shlex(command, posix=True, punctuation_chars=';&|()<>`') reads
-    them with whitespace_split and no comments, but in time linear in the command's length: shlex adds to a word
-    one character at a time, which costs time growing with the square of the word's length. Raises ValueError where
-    shlex does: a quote not closed, or a backslash at the end."""
-    words, word, state, escaped_from, at = [], [], ' ', ' ', 0
-    while True:
-        char = command[at] if at < len(command) else ''
-        at += 1
-        if state in '\'"':
-            if not char:
-                raise ValueError('No closing quotation')
-            if char == state:
-                state = 'a'
-            elif char == '\\' and state == '"':
-                escaped_from, state = '"', '\\'
-            else:
-                word.append(char)
-            continue
-        if state == '\\':
-            if not char:
-                raise ValueError('No escaped character')
-            if escaped_from in '\'"' and char not in ('\\', escaped_from):
-                word.append('\\')  # Inside "...", a backslash only escapes itself and the quote.
-            word.append(char)
-            state = escaped_from
-            continue
-        if state == ' ':
-            if not char:
-                return words
-            if char in SHELL_SPACE:
-                continue
-            if char == '\\':
-                escaped_from, state = 'a', '\\'
-            elif char in SHELL_PUNCTUATION:
-                word, state = [char], 'c'
-            elif char in '\'"':
-                state = char
-            else:
-                word, state = [char], 'a'
-            continue
-        # In a word (a) or a run of separators (c).
-        if char and char not in SHELL_SPACE and (
-                (state == 'c' and char in SHELL_PUNCTUATION) or (state == 'a' and char not in SHELL_PUNCTUATION)):
-            if state == 'a' and char in '\'"':
-                state = char
-            elif state == 'a' and char == '\\':
-                escaped_from, state = 'a', '\\'
-            else:
-                word.append(char)
-            continue
-        words.append(''.join(word))
-        word = []
-        if not char:
-            return words
-        if char not in SHELL_SPACE:
-            at -= 1  # The character that ended the word starts the next one.
-        state = ' '
-
-
 def _run_words(command, depth=0):
     """The programs and scripts a command line starts: each segment's first word, a script handed to an
     interpreter, and what an interpreter's ``-c`` runs."""
@@ -970,3 +906,67 @@ def check(manifest=DEFAULT_MANIFEST, **options):
 def accept(manifest=DEFAULT_MANIFEST, **options):
     _read(manifest)  # Only an existing, private baseline can be replaced.
     return dict(baseline(manifest, replace=True, **options), action='accept')
+
+
+SHELL_SPACE = ' \t\r\n'
+SHELL_PUNCTUATION = ';&|()<>`'
+
+
+def _shell_words(command):
+    """Shell words and runs of separators, as shlex.shlex(command, posix=True, punctuation_chars=';&|()<>`') reads
+    them with whitespace_split and no comments, but in time linear in the command's length: shlex adds to a word
+    one character at a time, which costs time growing with the square of the word's length. Raises ValueError where
+    shlex does: a quote not closed, or a backslash at the end."""
+    words, word, state, escaped_from, at = [], [], ' ', ' ', 0
+    while True:
+        char = command[at] if at < len(command) else ''
+        at += 1
+        if state in '\'"':
+            if not char:
+                raise ValueError('No closing quotation')
+            if char == state:
+                state = 'a'
+            elif char == '\\' and state == '"':
+                escaped_from, state = '"', '\\'
+            else:
+                word.append(char)
+            continue
+        if state == '\\':
+            if not char:
+                raise ValueError('No escaped character')
+            if escaped_from in '\'"' and char not in ('\\', escaped_from):
+                word.append('\\')  # Inside "...", a backslash only escapes itself and the quote.
+            word.append(char)
+            state = escaped_from
+            continue
+        if state == ' ':
+            if not char:
+                return words
+            if char in SHELL_SPACE:
+                continue
+            if char == '\\':
+                escaped_from, state = 'a', '\\'
+            elif char in SHELL_PUNCTUATION:
+                word, state = [char], 'c'
+            elif char in '\'"':
+                state = char
+            else:
+                word, state = [char], 'a'
+            continue
+        # In a word (a) or a run of separators (c).
+        if char and char not in SHELL_SPACE and (
+                (state == 'c' and char in SHELL_PUNCTUATION) or (state == 'a' and char not in SHELL_PUNCTUATION)):
+            if state == 'a' and char in '\'"':
+                state = char
+            elif state == 'a' and char == '\\':
+                escaped_from, state = 'a', '\\'
+            else:
+                word.append(char)
+            continue
+        words.append(''.join(word))
+        word = []
+        if not char:
+            return words
+        if char not in SHELL_SPACE:
+            at -= 1  # The character that ended the word starts the next one.
+        state = ' '

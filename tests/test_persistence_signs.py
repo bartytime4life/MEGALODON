@@ -245,4 +245,3 @@ def test_a_link_into_a_temporary_folder_by_a_relative_or_dotdot_target_is_a_sign
     signs = {item["location"]: [s["sign"] for s in item["signs"]] for item in report["suspicious"]}
     assert signs == {"/etc/systemd/system/relative.service": ["runs_from_temporary"],
                      "/etc/systemd/system/dotdot.service": ["runs_from_temporary"]}
-
