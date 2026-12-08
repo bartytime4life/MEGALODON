@@ -45,14 +45,13 @@ _ACCEPTED = re.compile(
     r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+'
     r'(?: ssh2)?(?:: (?P<keytype>[\w-]+) (?P<fingerprint>SHA256:[A-Za-z0-9+/=]+))?')
 _SUDO = re.compile(r'^\s*(?P<user>[^\s:]+) : (?P<rest>.*)$')
-# sudo writes its fields in order: a refusal's reason, then TTY= (only with a terminal), CHROOT=, PWD=, USER=, ...,
-# COMMAND=. Each starts the line or follows "; ".
-_FIELD = re.compile(r'(?:^|(?<=; ))(?:TTY|CHROOT|PWD|USER)=')
+# sudo writes its fields in order: a refusal's reason, then HOST= (only with log_host), TTY= (only with a terminal),
+# CHROOT=, PWD=, USER=, ..., COMMAND=. Each starts the line or follows "; ".
+_FIELD = re.compile(r'(?:^|(?<=; ))(?:HOST|TTY|CHROOT|PWD|USER)=')
 _RUNAS = re.compile(r'(?:^|(?<=; ))USER=(?P<target>[^\s;]+) ; ')
 _COMMAND = re.compile(r'(?:^|(?<=; ))COMMAND=')
 _SU = re.compile(r'pam_unix\(su(?:-l)?:session\): session opened for user (?P<target>[^\s(]+)(?:\(uid=\d+\))? '
                  r'by (?P<user>[^\s(]*)')
-_FAILED_SUDO = ('incorrect password', 'NOT in sudoers', 'command not allowed', 'authentication failure')
 
 RULES = {
     'LOGIN_SERVICE_ACCOUNT': ('CRITICAL', ['T1078.003'],
@@ -163,9 +162,13 @@ def _sudo_use(rest):
     sudo writes why it refused before its first field: TTY=, or PWD= when there is no terminal (cron, `ssh host
     sudo ...`). The folder and the command come after, and the user chose them: either can hold "; USER=x ; " or
     "; COMMAND=". So each USER= field and the first COMMAND= field after it is a way to read the line, and the real
-    one is among them: a plain line has one. A COMMAND= field before every USER= field is the folder's."""
+    one is among them: a plain line has one. A COMMAND= field before every USER= field is the folder's.
+
+    Any text before the first field is a reason, whatever it says: besides wrong passwords and `NOT in sudoers`, sudo
+    refuses with `a password is required` (`sudo -n`), `user NOT authorized on host`, `authentication disabled` and
+    others. A use of sudo starts with its first field."""
     start = _FIELD.search(rest)
-    if start is None or any(word in rest[:start.start()] for word in _FAILED_SUDO):
+    if start is None or rest[:start.start()].strip():
         return None
     fields = rest[start.start():]
     readings = []
