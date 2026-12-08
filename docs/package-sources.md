@@ -91,7 +91,20 @@ reads.
   - the proxy auto-detect command;
   - `Dir::Bin`, the programs apt runs in place of dpkg and its download methods.
 * **dnf and yum.** It reads `/etc/dnf/dnf.conf`, `/etc/yum.conf` and the
-  enabled sources in `/etc/yum.repos.d`. These are reported:
+  enabled sources in `/etc/yum.repos.d`, as dnf 4 reads them:
+  - A section of `dnf.conf` other than `[main]` is a source too.
+  - `$name` and `${name}` in a source's values are replaced with the first line
+    of `/etc/dnf/vars/name`, or else `/etc/yum/vars/name`. The values in
+    `[main]` keep them as written, because dnf reads `[main]` before its
+    variables.
+  - One pair of quotes around a whole value is dropped.
+  - A yes-or-no value that dnf does not read as `1`, `yes`, `true` or `on`, or
+    as `0`, `no`, `false` or `off`, counts as not set. So a source with such
+    an `enabled` stays on, and one with such a `gpgcheck` takes `[main]`'s.
+  - Lines that start with a blank continue the value above them.
+  - A file dnf cannot parse is a gap.
+
+  These are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
     reported, because dnf does not check by default.

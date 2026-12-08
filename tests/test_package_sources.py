@@ -343,3 +343,105 @@ def test_folders_above_a_named_keyring_are_checked(root, tmp_path):
     assert rules(ps.check(manifest)) == [
         ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/opt/vendor"),
         ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/srv/keys")]
+
+
+# dnf 4 (libdnf 0.69), run on each of these in a scratch root, read them as follows. "main" is dnf.conf's text,
+# "repo" a file in /etc/yum.repos.d, "vars" the files dnf takes its $variables from.
+DNF_MAIN = "[main]\ngpgcheck=1\n"
+DNF_SIGNED = {
+    "double quotes": dict(repo='[r]\nbaseurl=https://x.example/\ngpgcheck="0"\n'),
+    "single quotes": dict(repo="[r]\nbaseurl=https://x.example/\ngpgcheck='0'\n"),
+    "quotes and blanks": dict(repo='[r]\nbaseurl=https://x.example/\ngpgcheck=\t"no" \n'),
+    "a variable": dict(repo="[r]\nbaseurl=https://x.example/\ngpgcheck=$chk\n", vars={"etc/dnf/vars/chk": "0\n"}),
+    "a braced variable": dict(repo="[r]\nbaseurl=https://x.example/\ngpgcheck=${chk}\n",
+                              vars={"etc/dnf/vars/chk": "0\n"}),
+    "two variables": dict(repo="[r]\nbaseurl=https://x.example/\ngpgcheck=$a$b\n",
+                          vars={"etc/dnf/vars/a": "o", "etc/dnf/vars/b": "ff\nlater lines are not read\n"}),
+    "a quoted variable": dict(repo='[r]\nbaseurl=https://x.example/\ngpgcheck="$chk"\n',
+                              vars={"etc/dnf/vars/chk": "0\n"}),
+    "a yum variable": dict(repo="[r]\nbaseurl=https://x.example/\ngpgcheck=$chk\n", vars={"etc/yum/vars/chk": "0\n"}),
+    "enabled with a comment": dict(repo="[r]\nbaseurl=https://x.example/\nenabled=1 # on\ngpgcheck=0\n"),
+    "enabled in quotes": dict(repo='[r]\nbaseurl=https://x.example/\nenabled="1"\ngpgcheck=0\n'),
+    "enabled by a variable": dict(repo="[r]\nbaseurl=https://x.example/\nenabled=$en\ngpgcheck=0\n",
+                                  vars={"etc/dnf/vars/en": "1\n"}),
+    "a byte order mark": dict(repo="﻿[r]\nbaseurl=https://x.example/\ngpgcheck=0\n"),
+    "a name from a variable": dict(repo="[$n]\nbaseurl=https://x.example/\ngpgcheck=0\n",
+                                   vars={"etc/dnf/vars/n": "named\n"}, name="named"),
+    "a DEFAULT section": dict(repo="[DEFAULT]\nbaseurl=https://x.example/\ngpgcheck=0\n"
+                                   "[s]\nbaseurl=https://y.example/\n", name="DEFAULT"),
+    "a source in dnf.conf": dict(main=DNF_MAIN + "[evil]\nbaseurl=https://x.example/\ngpgcheck=0\n", name="evil"),
+    "a value dnf refuses takes main's": dict(main="[main]\ngpgcheck=0\n", repo="[r]\nbaseurl=https://x.example/\n"
+                                             "gpgcheck=junk\n", also=("dnf:gpgcheck",)),
+    "main refuses its value": dict(main="[main]\ngpgcheck=0 # no\n", repo="[r]\nbaseurl=https://x.example/\n",
+                                   also=("dnf:gpgcheck",)),
+}
+DNF_QUIET = {
+    "a key dnf does not know": '[r]\nbaseurl=https://x.example/\nGPGCHECK=0\n',
+    "a word dnf refuses": '[r]\nbaseurl=https://x.example/\ngpgcheck=disable\n',
+    "an unknown variable": '[r]\nbaseurl=https://x.example/\ngpgcheck=$chkx\n',
+    "a variable with a blank": '[r]\nbaseurl=https://x.example/\ngpgcheck=$blank\n',
+    "a variable's quotes": '[r]\nbaseurl=https://x.example/\ngpgcheck=$quoted\n',
+    "no default words": '[r]\nbaseurl=https://x.example/\ngpgcheck=${nope:-0}\n',
+    "one quote": '[r]\nbaseurl=https://x.example/\ngpgcheck="0\n',
+    "a comment after a value": '[r]\nbaseurl=https://x.example/\ngpgcheck=0 # off\n',
+    "an indented line continues a value": '[r]\nbaseurl=https://x.example/\n gpgcheck=0\n',
+    "a name dnf refuses": '[ r ]\nbaseurl=https://x.example/\ngpgcheck=0\n',
+    "a main section among sources": '[main]\ngpgcheck=0\n[r]\nbaseurl=https://x.example/\n',
+    "disabled by a variable": '[r]\nbaseurl=https://x.example/\nenabled=$off\ngpgcheck=0\n',
+}
+
+
+def _dnf_root(root, main=DNF_MAIN, repo=None, files=()):
+    (root / "etc/dnf").mkdir(parents=True, exist_ok=True)
+    (root / "etc/dnf/dnf.conf").write_text(main)
+    if repo is not None:
+        (root / "etc/yum.repos.d").mkdir(exist_ok=True)
+        (root / "etc/yum.repos.d/t.repo").write_text(repo)
+    for path, text in dict(files).items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text)
+
+
+@pytest.mark.parametrize("case", sorted(DNF_SIGNED))
+def test_a_dnf_source_without_signature_checks_is_reported_however_dnf_reads_it(root, tmp_path, case):
+    spec = DNF_SIGNED[case]
+    _dnf_root(root, spec.get("main", DNF_MAIN), spec.get("repo"), spec.get("vars", {}))
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
+    assert found == sorted([("CRITICAL", "PACKAGE_SIGNATURES_OFF", f"dnf-repo:{spec.get('name', 'r')}")] +
+                           [("CRITICAL", "PACKAGE_SIGNATURES_OFF", other) for other in spec.get("also", ())])
+
+
+@pytest.mark.parametrize("case", sorted(DNF_QUIET))
+def test_what_dnf_does_not_read_as_off_is_not_reported(root, tmp_path, case):
+    _dnf_root(root, repo=DNF_QUIET[case], files={"etc/dnf/vars/blank": "0 \n", "etc/dnf/vars/quoted": '"0"\n',
+                                                 "etc/dnf/vars/off": "0\n", "etc/dnf/vars/chk": "0\n"})
+    assert ps.baseline(tmp_path / "packages.json", root=str(root))["findings"] == []
+
+
+def test_dnf_findings_say_what_dnf_made_of_a_setting(root, tmp_path):
+    _dnf_root(root, main="[main]\ngpgcheck=1\nsslverify=1\n",
+              repo="[a]\nbaseurl=https://a.example/\ngpgcheck=$chk\n[b]\nbaseurl=https://b.example/\nsslverify='off'\n",
+              files={"etc/dnf/vars/chk": "no\n"})
+    details = {f["subject"]: f["detail"] for f in ps.baseline(tmp_path / "packages.json", root=str(root))["findings"]}
+    assert "gpgcheck=$chk (dnf reads 'no')" in details["dnf-repo:a"]
+    assert "sets sslverify=off" in details["dnf-repo:b:sslverify"]
+    assert set(details) == {"dnf-repo:a", "dnf-repo:b:sslverify"}
+
+
+def test_a_dnf_file_dnf_cannot_parse_is_a_gap(root, tmp_path):
+    _dnf_root(root, repo="[r]\nbaseurl=https://x.example/\ngpgcheck: 0\n")
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert report["findings"] == []
+    assert any("/etc/yum.repos.d/t.repo could not be parsed: line 3" in gap for gap in report["gaps"])
+
+
+def test_a_dnf_variable_that_moves_a_source_is_a_source_change(root, tmp_path):
+    _dnf_root(root, repo="[baseos]\nmetalink=https://mirrors.example/metalink?repo=baseos-$stream\ngpgcheck=1\n",
+              files={"etc/dnf/vars/stream": "9-stream\n"})
+    manifest = tmp_path / "packages.json"
+    assert ps.baseline(manifest, root=str(root))["findings"] == []
+    assert "dnf rpm https://mirrors.example/metalink?repo=baseos-9-stream baseos" in ps.snapshot(root=str(root))[
+        "sources"], "the address dnf uses, with its variable put in"
+    (root / "etc/dnf/vars/stream").write_text("x\n")
+    assert rules(ps.check(manifest, root=str(root))) == [
+        ("HIGH", "PACKAGE_SOURCE_REDIRECTED", "source:dnf rpm https://mirrors.example/metalink?repo=baseos-x baseos")]
