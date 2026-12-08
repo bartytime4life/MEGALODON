@@ -144,6 +144,8 @@ def test_restarts_lost_events_and_recording(log):
      ["curl", "--oauth2-bearer", "[hidden: 11 characters]", "https://api.internal"]),
     (["wget", "--user=me:{pw}", "http://mirror.internal:8080/f"],
      ["wget", "--user=me:[hidden]", "http://mirror.internal:8080/f"]),
+    (["wget", "--http-password={pw}", "http://mirror.internal:8080/f"],
+     ["wget", "--http-password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
 ])
 def test_a_password_is_blanked_where_the_program_reads_it(argv, logged):
     secret = "Hunter" + "2pass"

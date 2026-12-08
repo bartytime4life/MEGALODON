@@ -106,9 +106,11 @@ not stored in the baseline either.
   - tokens or private keys in any file that is not a server-side script.
 * **Command lines.** Every process's command line is checked. It flags options
   such as `--password` and `--token`, `mysql -p...`, `sshpass -p`,
-  `wget --user user:pass`, and any token shape. curl's options are read as
-  curl reads them: the password in `-u user:pass`, `-uuser:pass` or switches
-  written together (`-su user:pass`, `-sume:pass`), the proxy's in `-U` or
+  wget's `--user user:pass`, `--http-password`, `--proxy-password` and
+  `--ftp-password` (also cut short, `--passw`), and any token shape. wget
+  keeps these on its command line for the whole download. curl's options are
+  read as curl reads them: the password in `-u user:pass`, `-uuser:pass` or
+  switches written together (`-su user:pass`, `-sume:pass`), the proxy's in `-U` or
   `--proxy-user`, and the values of `--oauth2-bearer`, `--pass`,
   `--proxy-pass`, `--tlspassword` and `--proxy-tlspassword`, also when the
   name is cut short as curl allows (`--oauth2-b`). The value of an option

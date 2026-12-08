@@ -113,6 +113,8 @@ CURL_VALUE_LETTERS = frozenset('ACDEFHKPQTUXYbcdemortuwxyz')
 CURL_SECRETS = {'--user': 'login', '--proxy-user': 'login', '--oauth2-bearer': 'value', '--pass': 'value',
                 '--proxy-pass': 'value', '--tlspassword': 'value', '--proxy-tlspassword': 'value'}
 CURL_LETTERS = {'u': '--user', 'U': '--proxy-user'}
+# wget's options that take a password (wget 1.21), besides --password: it keeps them on its command line all along.
+WGET_SECRETS = ('--http-password', '--http-passwd', '--proxy-password', '--proxy-passwd', '--ftp-password')
 # Container tools whose own --secret names a secret rather than holding it: `docker build --secret id=npmrc,src=FILE`
 # (BuildKit's reference to a file or variable), `podman run --secret NAME`, `docker service create --secret NAME`.
 # A token in such a value is still found by its shape.
@@ -556,15 +558,15 @@ def _hidden_processes(root):
     return False
 
 
-def _curl_long(word):
-    """The secret-holding curl option ``word`` names: itself or, as curl allows, an abbreviation of it.
+def _long_option(word, names):
+    """The option of ``names`` that ``word`` names: itself or, as curl and getopt allow, an abbreviation of it.
 
-    An abbreviation that fits another curl option too (`--use`: --user and --user-agent) makes curl stop at once,
-    so it is read here either way."""
-    if word in CURL_SECRETS:
+    An abbreviation that fits another of the program's options too (curl's `--use`: --user and --user-agent) makes
+    the program stop at once, so it is read here either way."""
+    if word in names:
         return word
-    names = [name for name in CURL_SECRETS if name.startswith(word)]
-    return names[0] if len(word) > 2 and len(names) == 1 else None
+    fits = [name for name in names if name.startswith(word)]
+    return fits[0] if len(word) > 2 and len(fits) == 1 else None
 
 
 def _curl_values(argv):
@@ -575,7 +577,7 @@ def _curl_values(argv):
         if arg == '--':
             break  # the rest are URLs
         if arg.startswith('--'):
-            name = _curl_long(arg)
+            name = _long_option(arg, CURL_SECRETS)
             if name and index + 1 < len(argv):
                 found.append((name, argv[index + 1], at, index + 1, 0))
                 index += 1
@@ -642,6 +644,12 @@ def _option_values(argv, program):
             found.append(('password given with -p', arg[2:], index, index, 2))
         elif program == 'sshpass' and arg == '-p' and index + 1 < len(argv):
             found.append(('password given with sshpass -p', argv[index + 1], index, index + 1, 0))
+        elif program == 'wget' and option.startswith('--') and _long_option(option, WGET_SECRETS + ('--password',)):
+            name = _long_option(option, WGET_SECRETS + ('--password',))
+            if sep:
+                found.append((f'value of {name}', inline, index, index, len(option) + 1))
+            elif index + 1 < len(argv):
+                found.append((f'value of {name}', argv[index + 1], index, index + 1, 0))
         elif program == 'wget' and option in ('-u', '--user'):
             # `--user user:pass` takes the next argument; `--user=name` holds its value itself, and the next argument
             # is something else, often a URL whose port follows a colon.

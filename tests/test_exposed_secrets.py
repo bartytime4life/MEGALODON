@@ -213,6 +213,22 @@ def test_curl_options_are_read_as_curl_reads_them(argv, kind):
     assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
 
 
+# Each as wget 1.21 reads it: it sent these passwords to a test server, and keeps them on its command line.
+@pytest.mark.parametrize(("argv", "kind"), [
+    (("wget", "--http-user=me", "--http-password=" + PASSWORD, "http://mirror.internal/f"), "value of --http-password"),
+    (("wget", "--http-user", "me", "--http-password", PASSWORD, "http://mirror.internal/f"),
+     "value of --http-password"),
+    (("wget", "--user=me", "--http-passwd=" + PASSWORD, "http://mirror.internal/f"), "value of --http-passwd"),
+    (("wget", "--proxy-user=me", "--proxy-password=" + PASSWORD, "http://mirror.internal/f"),
+     "value of --proxy-password"),
+    (("wget", "--ftp-user=me", "--ftp-password", PASSWORD, "ftp://mirror.internal/f"), "value of --ftp-password"),
+    # getopt takes a long option's name cut short while only one option starts so.
+    (("wget", "--user=me", "--passw=" + PASSWORD, "http://mirror.internal/f"), "value of --password"),
+])
+def test_wget_password_options_are_read(argv, kind):
+    assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
+
+
 @pytest.mark.parametrize("argv", [
     # -o takes the rest of the word: the file is `u`, and `me:...` is the URL.
     ("curl", "-sou", "me:" + PASSWORD),
