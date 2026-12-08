@@ -115,7 +115,11 @@ not stored in the baseline either.
   `--proxy-pass`, `--tlspassword` and `--proxy-tlspassword`, also when the
   name is cut short as curl allows (`--oauth2-b`) or written in capitals
   (`--User`). The value of an option such as `-o`, `-H` or `--header` is
-  not read as an option, and after `--` every argument is a URL. For PostgreSQL's
+  not read as an option, and after `--` every argument is a URL. sshpass's
+  `-p` is read as sshpass reads it: also attached (`-pPASS`) or after
+  another switch (`-vp`), and only among sshpass's own options, before the
+  command it runs. In `sshpass -f FILE ssh -p 41235 host` the `-p` is ssh's
+  port, not a password. For PostgreSQL's
   tools (`psql`, `pg_dump`, ...) and MySQL's, `--password` alone asks for the
   password, so the argument after it is not read as one: only a value written
   as `--password=...` is. A container tool's own `--secret` names a secret
