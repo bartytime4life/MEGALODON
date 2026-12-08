@@ -34,6 +34,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import string
 import subprocess
 import tempfile
 
@@ -374,37 +375,139 @@ def _false(value):
     return str(value).strip().lower() in ('0', 'no', 'false', 'off', 'disable')
 
 
-def _one_line_sources(text, path):
-    sources = []
-    for number, raw_line in enumerate(text.splitlines(), 1):
-        line = raw_line.split('#', 1)[0].strip()
-        match = re.match(r'(deb|deb-src)\s+(?:\[([^\]]*)\]\s+)?(\S+)\s+(\S+)\s*(.*)$', line)
-        if not match:
+# The white space of C's isspace() in the C locale, which apt splits words at.
+APT_SPACE = ' \t\n\v\f\r'
+
+
+def _apt_bool(value, default):
+    """A yes or no as apt reads it (StringToBool in apt-pkg/contrib/strutl.cc): 0 or 1 in any form strtol reads
+    (`01`, `0x1`, `+1`), or no, false, without, off, disable and yes, true, with, on, enable in any case. Anything
+    else is `default`."""
+    text = str(value)
+    number = re.fullmatch(r'[ \t\n\v\f\r]*([+-]?)(0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9][0-9]*)', text)
+    if number or not text:                      # strtol reads an empty text as 0
+        digits = number.group(2) if number else '0'
+        base = 16 if digits[:2] in ('0x', '0X') else 8 if digits.startswith('0') else 10
+        amount = int(digits, base) * (-1 if number and number.group(1) == '-' else 1)
+        if amount in (0, 1):
+            return bool(amount)
+    lowered = text.lower()
+    if lowered in ('no', 'false', 'without', 'off', 'disable'):
+        return False
+    if lowered in ('yes', 'true', 'with', 'on', 'enable'):
+        return True
+    return default
+
+
+def _apt_word(text, at):
+    """(word, where the next one starts) as apt's ParseQuoteWord reads one, or (None, at) where it reads none: a word
+    ends at white space, except inside "..." or [...], its quotes are dropped and %XX is the byte XX."""
+    while at < len(text) and text[at] == ' ':
+        at += 1
+    if at >= len(text):
+        return None, at
+    end = at
+    while end < len(text) and text[end] not in APT_SPACE:
+        if text[end] in '"[':
+            end = text.find('"' if text[end] == '"' else ']', end + 1)
+            if end < 0:
+                return None, at
+        end += 1
+    word, i = [], at
+    while i < end:
+        if text[i] == '%' and i + 2 < end and all(c in string.hexdigits for c in text[i + 1:i + 3]):
+            word.append(chr(int(text[i + 1:i + 3], 16)))
+            i += 3
             continue
-        options = {}
-        for item in (match.group(2) or '').split():
-            key, _, value = item.partition('=')
-            options[key.lower().rstrip('+-')] = value
-        sources.append(dict(file=path, line=number, type=match.group(1), uris=[match.group(3)],
-                            suites=[match.group(4)], components=match.group(5).split(), options=options))
+        if text[i] != '"':
+            word.append(text[i])
+        i += 1
+    while end < len(text) and text[end] in APT_SPACE:
+        end += 1
+    return ''.join(word), end
+
+
+def _apt_line(line):
+    """(type, options, uri, suite, components) for one sources.list line as apt reads it, or None where apt reads no
+    source (a blank line or comment) or refuses the line."""
+    kind, _, rest = line.partition(next((c for c in line if c in ' \t\v'), ' '))
+    if kind not in ('deb', 'deb-src') or not rest:
+        return None
+    at = 0
+    while at < len(rest) and rest[at] in APT_SPACE:
+        at += 1
+    options = {}
+    if rest[at:at + 1] == '[':
+        at += 1
+        while at < len(rest) and rest[at] in APT_SPACE:
+            at += 1
+        while rest[at:at + 1] != ']':
+            option, after = _apt_word(rest, at)
+            if option is None or len(option) < 3:
+                return None
+            if option.endswith(']'):           # the last option, with no space before the ]
+                after = rest.rindex(']', 0, after)
+                option = option[:-1]
+            key, sep, value = option.partition('=')
+            if not sep or not key or not value:
+                return None
+            options[key] = value
+            at = after
+        at += 1
+        while at < len(rest) and rest[at] in APT_SPACE:
+            at += 1
+    uri, at = _apt_word(rest, at)
+    suite, at = _apt_word(rest, at) if uri is not None else (None, at)
+    if suite is None:
+        return None
+    components = []
+    while (component := _apt_word(rest, at))[0] is not None:
+        components.append(component[0])
+        at = component[1]
+    return kind, options, uri, suite, components
+
+
+def _one_line_sources(text, path):
+    """Sources in a sources.list file, as apt reads it (ParseFileOldStyle in apt-pkg/sourcelist.cc): a line ends at a
+    newline, or for apt at a NUL; a # starts a comment unless it is inside an option's [...]; a form feed or carriage
+    return inside a line is white space between words, not the end of the line."""
+    sources = []
+    for number, raw_line in enumerate(text.split('\n'), 1):
+        line = raw_line.split('\0', 1)[0]
+        cut = 0
+        while (cut := line.find('#', cut)) >= 0:
+            if line.count('[', 0, cut) > line.count(']', 0, cut):
+                cut += 1
+                continue
+            line = line[:cut]
+            break
+        found = _apt_line(line.strip(' \t\r'))
+        if found is None:
+            continue
+        kind, options, uri, suite, components = found
+        sources.append(dict(file=path, line=number, type=kind, uris=[uri], suites=[suite], components=components,
+                            options={key.lower().rstrip('+-'): value for key, value in options.items()}))
     return sources
 
 
 def _deb822_sources(text, path):
+    """Sources in a .sources file, as apt reads its stanzas (pkgTagSection::Scan in apt-pkg/tagfile.cc): a stanza ends
+    only at an empty line, and a line that begins with any white space, a form feed too, continues the field above."""
     sources = []
-    for number, stanza in enumerate(re.split(r'\n\s*\n', text), 1):
+    for number, stanza in enumerate(re.split(r'\n(?:\r*\n)+', text), 1):
         fields, last = {}, None
-        for line in stanza.splitlines():
+        for line in stanza.split('\n'):
             if line.startswith('#'):
                 continue
-            if line[:1] in (' ', '\t') and last:
-                fields[last] += '\n' + line.strip()
+            if line[:1] and line[0] in APT_SPACE:
+                if last:
+                    fields[last] += '\n' + line.strip(APT_SPACE)
                 continue
             key, sep, value = line.partition(':')
             if sep:
-                last = key.strip().lower()
-                fields[last] = value.strip()
-        if 'uris' not in fields or _false(fields.get('enabled', 'yes')):
+                last = key.strip(APT_SPACE).lower()
+                fields[last] = value.strip(APT_SPACE)
+        if 'uris' not in fields or _apt_bool(fields.get('enabled') or 'yes', True) is False:
             continue
         options = {k: v for k, v in fields.items() if k not in ('types', 'uris', 'suites', 'components', 'enabled')}
         for kind in fields.get('types', 'deb').split():
@@ -660,7 +763,8 @@ def snapshot(*, root='/', runner=None):
                         keys[fingerprint]['used_by'].append(sid)
         for option, (rule, effect, weak_value) in SOURCE_WEAKENING.items():
             value = options.get(option)
-            if value is not None and (_true(value) if weak_value == 'yes' else _false(value)):
+            # apt reads each as a yes or no where anything else is no (GetTriStateOption, GetBoolOption).
+            if value is not None and _apt_bool(value, False) is (weak_value == 'yes'):
                 for uri in source['uris']:
                     weaken(rule, f'apt-source:{uri}', f'{uri} in {source["file"]} {effect} ({option}={value})',
                            source['file'])

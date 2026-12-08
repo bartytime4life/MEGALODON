@@ -250,6 +250,58 @@ def test_inline_keys_and_unreadable_keyrings(root, tmp_path):
     assert state["gaps"] == ["/usr/share/keyrings/broken.gpg: not an OpenPGP keyring"]
 
 
+TRUSTED_AS_APT_READS_IT = {
+    "after-options-form-feed": ("x.list", "deb [trusted=yes]\fhttp://evil.example/ stable main\n"),
+    "after-type-vertical-tab": ("x.list", "deb\v[trusted=yes] http://evil.example/ stable main\n"),
+    "form-feeds-in-options": ("x.list", "deb [\ftrusted=yes\f] http://evil.example/ stable main\n"),
+    "percent-encoded": ("x.list", "deb [trusted=%79es] http://evil.example/ stable main\n"),
+    "quoted": ("x.list", 'deb [trusted="yes"] http://evil.example/ stable main\n'),
+    "with": ("x.list", "deb [trusted=with] http://evil.example/ stable main\n"),
+    "hexadecimal": ("x.list", "deb [trusted=0x1] http://evil.example/ stable main\n"),
+    "hash-inside-options": ("x.list", "deb [note=#x trusted=yes] http://evil.example/ stable main\n"),
+    "stanza-form-feed-line": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
+                              "Components: main\n\f\nTrusted: yes\n"),
+    "stanza-space-line": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
+                          "Components: main\n \nTrusted: yes\n"),
+    "stanza-form-feed-value": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
+                               "Components: main\nTrusted:\fyes\n"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(TRUSTED_AS_APT_READS_IT))
+def test_a_source_apt_trusts_without_a_signature_is_reported_however_it_is_written(root, tmp_path, name):
+    """apt 2.8.3 took an unsigned file: repository as trusted from each of these, but the check read none of them:
+    a line was split at a form feed, a # inside [...] was taken for a comment, an option's quotes and %XX were
+    kept, `with` and `0x1` were not yes, and a stanza was split at a line of white space."""
+    file, text = TRUSTED_AS_APT_READS_IT[name]
+    (root / "etc/apt/sources.list.d" / file).write_text(text)
+    assert ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "apt-source:http://evil.example/") in rules(
+        ps.baseline(tmp_path / "packages.json", root=str(root)))
+
+
+@pytest.mark.parametrize("text", [
+    "deb [trusted=yes]\nhttp://evil.example/ stable main\n",           # a newline does end the line
+    "deb http://evil.example/ stable main # [trusted=yes]\n",          # a # outside [...] starts a comment
+    "deb [trusted=no] http://evil.example/ stable main\n",
+    "deb [trusted=0x0] http://evil.example/ stable main\n",
+    "deb [trusted=maybe] http://evil.example/ stable main\n",           # neither: apt reads it as no
+    "x\0deb [trusted=yes] http://evil.example/ stable main\n",         # apt reads a line up to a NUL
+])
+def test_what_apt_does_not_read_as_trusted_is_not_reported(root, tmp_path, text):
+    (root / "etc/apt/sources.list.d/x.list").write_text(text)
+    assert "PACKAGE_SIGNATURES_OFF" not in [rule for _, rule, _ in rules(
+        ps.baseline(tmp_path / "packages.json", root=str(root)))]
+
+
+def test_apt_reads_yes_and_no_as_its_string_to_bool_does():
+    for value in ("1", "01", "0x1", "+1", "yes", "TRUE", "with", "On", "enable"):
+        assert ps._apt_bool(value, None) is True, value
+    for value in ("0", "00", "0x0", "-0", "no", "False", "without", "off", "DISABLE", ""):
+        assert ps._apt_bool(value, None) is False, value
+    for value in ("2", "-1", "0x", "maybe", "1 ", "+", " "):
+        assert ps._apt_bool(value, None) is None, value
+
+
 def test_rpm_keys_are_read_from_rpm_output():
     data, (fingerprint,) = keyring(("rpm", "Distribution (release key)", 4096))
     keys = ps._rpm_keys(lambda argv: armor(data) + "\n" + armor(data), [])
