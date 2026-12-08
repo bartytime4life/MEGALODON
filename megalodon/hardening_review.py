@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 
 from .provider_containment import _LISTEN_STATE, _TCP_TABLES, _parse_address
@@ -162,9 +163,15 @@ def _ssh_settings(root):
             line = raw.strip()
             if not line or line.startswith('#'):
                 continue
-            # sshd accepts spaces, tabs or a single "=" between keyword and value.
+            # sshd accepts spaces, tabs or a single "=" between keyword and value. It splits the value into words
+            # as a shell would: quotes group and are dropped (`"no"` is no), and a word starting with `#` ends it.
             parts = line.replace('=', ' ', 1).split(None, 1)
-            key, value = parts[0].lower(), (parts[1] if len(parts) > 1 else '').split('#', 1)[0].strip()
+            rest = parts[1] if len(parts) > 1 else ''
+            try:
+                words = shlex.split(rest, comments=True)
+            except ValueError:                          # unbalanced quotes: sshd refuses the file
+                words = rest.split('#', 1)[0].split()
+            key, value = parts[0].lower(), ' '.join(words)
             if key == 'match':
                 # The rest of this file is the Match block. A Match in an included file ends with that file, and
                 # sshd goes on reading the file that included it ("included files [do not] clobber the containing
@@ -172,7 +179,7 @@ def _ssh_settings(root):
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
                 return
             if key == 'include':
-                for raw_pattern in value.split():
+                for raw_pattern in words:
                     pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
                     # Only follow includes that stay under /etc/ssh.
                     if not os.path.normpath(pattern).startswith('/etc/ssh/'):

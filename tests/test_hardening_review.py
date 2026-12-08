@@ -97,6 +97,21 @@ def test_ssh_defaults_includes_first_value_and_match(root):
 
 
 
+def test_ssh_values_are_split_into_words_as_sshd_splits_them(root):
+    """sshd drops the quotes around a value and ends it at a word starting with `#`: these all say no (sshd -T on
+    OpenSSH 9.6 prints `passwordauthentication no`, `permitrootlogin no` and `permitemptypasswords no`)."""
+    ssh = root/'etc/ssh'
+    (ssh/'conf d').mkdir(parents=True)
+    (ssh/'conf d/10-keys.conf').write_text('PasswordAuthentication "no"\n')
+    (ssh/'sshd_config').write_text('Include "/etc/ssh/conf d/*.conf"\nPermitRootLogin \'no\'\n'
+                                   'PermitEmptyPasswords no # never\n')
+    checks = by_id(review(root))
+    assert {k: (checks[k]['state'], checks[k]['observed']) for k in
+            ('ssh_password_auth', 'ssh_root_login', 'ssh_empty_passwords')} == {
+        'ssh_password_auth': ('pass', 'no'), 'ssh_root_login': ('pass', 'no'), 'ssh_empty_passwords': ('pass', 'no')}
+    assert 'note' not in checks['ssh_password_auth'], 'the quoted include was read'
+
+
 def test_a_match_block_in_an_included_file_ends_with_that_file(root):
     """sshd keeps an included file's Match block to that file and reads on in the file that included it. A drop-in
     with a Match block stopped the whole read, so `PermitRootLogin yes` after the Include was never seen and the
