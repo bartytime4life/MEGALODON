@@ -5,7 +5,7 @@ The earlier temporary-file probe and home-directory AppArmor limit remain
 separate. The HUD session browses saved metadata. Wireshark desktop reads the
 saved capture. [Offline analysis](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#tshark-464-on-ubuntu-26041).
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 source orientation: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). Older immutable links below retain their historical source snapshots. Source presence, runtime observations and native producer/model acceptance remain separate; see the [November 11 reading](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation).
 
@@ -45,6 +45,14 @@ fence for every model family. No model-generated executable path, shell command,
 destination or scan scope is accepted. While that fence holds, the HUD's Local
 AI panel shows **General AI analysis is paused** with a link to model setup,
 and **Ask** stays unavailable.
+
+Two things work while that fence holds. In Findings, the rules-based
+**Evidence assistant** answers three fixed questions about the selected record:
+what was recorded, which references and packet detail were returned, and what
+remains unknown. It runs no model. [How it reads a finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#ask-for-another-perspective).
+The [offline help pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md)
+scores supplied answers to eight synthetic product-help cases and compares
+handoff records. It prepares a first assignment and connects to no model.
 
 AI is optional for reading facts, coverage and reports. **Setup → Local AI →
 Knowledge and automatic review** holds learning, explanation and reference-update

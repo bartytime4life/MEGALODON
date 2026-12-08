@@ -14,7 +14,7 @@ The current diagrams use source `7ed6bfb1`, with exact input and image digests i
 
 [Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## Follow a saved packet
 
@@ -39,6 +39,15 @@ The selected finding, linked packet and latest returned packet each have a recor
 </picture>
 
 Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md), or read the [text table](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md#outcome-counts) for totals by function.
+
+## From the first commit to today
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/9f63f03353c2cdff58f933d102906c80c0b8f25a/assets/docs/project-evolution-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/9f63f03353c2cdff58f933d102906c80c0b8f25a/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when each product area first appeared." width="1200">
+</picture>
+
+Each bar is one week of commits on `main`. The numbered markers show when a guide for each area first arrived. The first and last bars are partial weeks. [Month-by-month summary](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/project-evolution.tsv).
 
 ## Historical desktop and mobile walkthrough
 

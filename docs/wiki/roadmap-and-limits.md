@@ -4,7 +4,7 @@ The [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blo
 counts 36 named product outcomes and records the evidence needed for each.
 The December 2 weighted estimate below keeps its historical basis.
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## Implemented source, separate acceptance
 
@@ -117,7 +117,9 @@ platform-acceptance obligations.
 - No model-generated execution, automatic retaliation, general SOAR executor,
   or permission derived from an alert, cached match or model answer.
 - No native Windows/macOS parity or long-running capacity across installations
-  established by synthetic fixtures.
+  established by synthetic fixtures. Hosted rows exercise the Python core on
+  macOS 15 and 26; [owned-Mac receipts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-core-acceptance.md#owned-mac-receipts)
+  are still required.
 - The separate **PC Snapshot Console** is an address-free browser import viewer,
   not a live hosted defense service or a connection to the operator PC.
 

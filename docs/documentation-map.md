@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**252 Markdown documents accounted for.** The [December 6 source cutoff](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af) contains 251 tracked Markdown files. The new change log brings this catalog to 252. Each path appears once, including Wiki sources, guides, contracts, templates and historical records.
+**257 Markdown documents accounted for.** The [December 8 source cutoff](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c) contains 254 tracked Markdown files. The visual refresh adds two and the new change log brings this catalog to 257. Each path appears once, including Wiki sources, guides, contracts, templates and historical records.
 
 ## Install, maintain and evaluate
 
@@ -11,6 +11,7 @@
 | [Uninstall and retain saved evidence](../UNINSTALL.md) | `UNINSTALL.md` |
 | [Guided Windows and macOS core evaluation](source-evaluation-setup.md) | `docs/source-evaluation-setup.md` |
 | [Unsigned native-format evaluation kits](native-installer-kits.md) | `docs/native-installer-kits.md` |
+| [December 8 change log, project evolution and verification](documentation-refresh-2026-12-08.md) | `docs/documentation-refresh-2026-12-08.md` |
 | [December 6 change log and verification](documentation-refresh-2026-12-06.md) | `docs/documentation-refresh-2026-12-06.md` |
 
 ## Current additions
@@ -22,6 +23,7 @@
 | [Public-suffix boundaries](public-suffix-boundaries.md) | `docs/public-suffix-boundaries.md` |
 | [Review-only Sigma rules](sigma-rules.md) | `docs/sigma-rules.md` |
 | [Offline Local AI acceptance workbench](local-model-acceptance-workbench.md) | `docs/local-model-acceptance-workbench.md` |
+| [Local AI: first useful assignment](local-ai-first-value.md) | `docs/local-ai-first-value.md` |
 | [Local model pre-run execution specification v1](../contracts/local-model-execution-spec/v1/README.md) | `contracts/local-model-execution-spec/v1/README.md` |
 | [Estimated completeness and vision — December 2, 2026](completeness-vision.md) | `docs/completeness-vision.md` |
 | [M06 lab gateway and bounded response](lab-gateway-response.md) | `docs/lab-gateway-response.md` |
@@ -330,6 +332,7 @@ or source basis.
 | [Roadmap and Current Limits](wiki/roadmap-and-limits.md) | `docs/wiki/roadmap-and-limits.md` |
 | [Security Boundaries](wiki/security-boundaries.md) | `docs/wiki/security-boundaries.md` |
 | [Visual Tour](wiki/visual-tour.md) | `docs/wiki/visual-tour.md` |
+| [Visual assets and provenance](wiki/visual-assets.md) | `docs/wiki/visual-assets.md` |
 
 ## Community, templates and fixture notes
 
@@ -365,4 +368,8 @@ merge gate. A draft documentation PR does not update the live Wiki.
 
 [Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the refreshed diagrams, historical captures, exact digests and reproduction checks.
 
-[December 8 visual refresh and performed checks](documentation-visual-refresh-2026-12-08.md).
+| Document | Repository path |
+| --- | --- |
+| [December 8 visual refresh and performed checks](documentation-visual-refresh-2026-12-08.md) | `docs/documentation-visual-refresh-2026-12-08.md` |
+
+The [project evolution chart](documentation-refresh-2026-12-08.md#the-project-so-far) is drawn from [`docs/project-evolution.tsv`](project-evolution.tsv).

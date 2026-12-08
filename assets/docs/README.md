@@ -13,6 +13,17 @@ The [visual inventory](../../docs/wiki/visual-assets.md) documents all 25 images
 
 The coverage TSV remains the authoritative source for all counts and percentages. Rendering never promotes an outcome, changes the denominator or establishes operational readiness, accuracy or compliance. The model diagram shows the rules-based Evidence assistant separately from held general model analysis. The lifecycle diagram explains the controls without executing update, removal or a service operation.
 
+## December 8 project evolution
+
+[project-evolution.png](project-evolution.png) and [project-evolution-mobile.png](project-evolution-mobile.png) plot first-parent commits on `main` from September 6 through `7ed6bfb1` on December 8, 2026. They are separate from the 25-image manifest above. The [evolution ledger](../../docs/project-evolution.tsv) supplies every count, date and marker.
+
+| Asset | Basis | SHA-256 |
+| --- | --- | --- |
+| [project-evolution.png](project-evolution.png) | 15 weekly bars, three totals and ten dated markers, 1200 × 1010 | `d45a110007cf36a02fb47accc61cbdad07cb653bac917fc9b5f5c1490d7c85bb` |
+| [project-evolution-mobile.png](project-evolution-mobile.png) | Four monthly bars and the same ten markers as a list, 600 × 880 | `c5a07fd247a15d1473d413bc776abdd8303ff467001c6e0e1650a18358747107` |
+
+Weeks start on Monday and use author dates in Central time. A marker is the day a guide for that area first reached `main`. Regenerate with `python tools/render_project_evolution.py` and verify with `--check`. With a full clone, `--verify-git` recounts all 1,101 commits against the ledger. This revision used Pillow 12.1.1 and local DejaVu Sans; another Pillow or font build can produce different bytes for the same picture. The chart counts activity. It does not measure quality or readiness.
+
 ## Build and verify
 
 Use a Pillow-compatible documentation interpreter with local DejaVu fonts. The recorded environment is Python 3.14 and Pillow 12.1.1. No new application or test dependency is introduced. The standard-library regression checks can run without Pillow; image generation and the render comparison need it.

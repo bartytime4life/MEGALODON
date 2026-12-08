@@ -41,7 +41,7 @@ The program is never launched or unpacked; results give no safety verdict.
 | --- | --- |
 | **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
 | **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
-| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) |
+| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
 ### Manage the Linux desktop
 
@@ -102,7 +102,7 @@ The [December 8 visual edition](docs/wiki/visual-assets.md) refreshes diagrams a
 
 ## What works today
 
-The [December 6 change log](docs/documentation-refresh-2026-12-06.md) covers saved-packet investigations, account-scoped reports, offline model checks and desktop maintenance through [`ea186ada`](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af). It links every commit since the [December 4 log](docs/documentation-refresh-2026-12-04.md) and the checks behind each feature group.
+The [December 8 change log](docs/documentation-refresh-2026-12-08.md) covers the rules-based Evidence assistant, guided Mac evaluation, records that survive a full disk and the offline Local AI help pilot through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). It links every commit since the [December 6 log](docs/documentation-refresh-2026-12-06.md) and the checks behind each feature group. Required checks fail at that newest commit; [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction.
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/cybersecurity-coverage-mobile.png">
@@ -182,6 +182,15 @@ Saved Findings and Reports remain accessible when capture is stopped. **Refresh
 observations** reads the local snapshot; **Resume view** resumes dashboard refresh.
 Neither starts a collector. Expand **Supporting apps · optional tools and status
 details** when you need the inventory. [Guided workflow](docs/dashboard-operations.md#read-the-interface-in-evidence-order).
+
+## How MEGALODON got here
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when each product area first appeared." width="1200">
+</picture>
+
+MEGALODON began on September 6, 2026. By December 8 `main` held 1,101 commits and 254 Markdown documents. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [Month-by-month summary](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 
@@ -311,7 +320,7 @@ it is not a promise of comprehensive malware elimination.
 Visuals contain public source constants and a historical synthetic capture.
 [Still images and provenance](assets/docs/README.md) are available for every animation.
 No private coordination content or workstation observations are used as public
-examples. [Current documentation scope and validation](docs/documentation-refresh-2026-12-06.md).
+examples. [Current documentation scope and validation](docs/documentation-refresh-2026-12-08.md).
 The [October 27](docs/documentation-refresh-2026-10-27.md) and
 [October 22](docs/documentation-polish-2026-10-22.md) records retain their dated meaning.
 
