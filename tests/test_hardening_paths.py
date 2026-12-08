@@ -125,6 +125,15 @@ def test_a_unit_s_environment_is_read_with_systemd_s_escapes(root, tmp_path):  #
     assert found["octal.service: /lib/systemd/system/octal.service Environment"] == "/usr/bin:/opt/oct"
     assert found["wide.service: /lib/systemd/system/wide.service Environment"] == "/opt/wide"
     assert not [w for w in found if w.startswith("bad.service")], "systemd ignores a line it cannot read"
+    # From review, as systemd 255 keeps them: the assignments before a word it cannot read, and none whose value is
+    # not UTF-8 it takes (a surrogate here would have stopped the whole check).
+    place(root, "/lib/systemd/system/kept.service",
+          "[Service]\nEnvironment=PATH=/usr/bin:/opt/review OTHER=bad\\q\n")
+    place(root, "/lib/systemd/system/surrogate.service", "[Service]\nEnvironment=PATH=/opt/\\uD800\n")
+    place(root, "/lib/systemd/system/byte.service", "[Service]\nEnvironment=PATH=/opt/\\x80 LANG=C\n")
+    found = dict(hd._paths(str(root)))
+    assert found["kept.service: /lib/systemd/system/kept.service Environment"] == "/usr/bin:/opt/review"
+    assert not [w for w in found if w.startswith(("surrogate.service", "byte.service"))]
     manifest = tmp_path / "hardening.json"
     place(root, "/lib/systemd/system/hex.service", "[Service]\nEnvironment=PATH=/usr/bin\n")
     hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)

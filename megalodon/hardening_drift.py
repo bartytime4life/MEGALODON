@@ -260,10 +260,13 @@ def _cron_paths(root, read):
 
 def _assignments(text):
     """The VAR=value pairs on one systemd Environment= line, as systemd reads its words: quotes anywhere in a word,
-    and C escapes decoded, inside quotes too (`PATH=/usr/bin\\x3a/tmp/x` is two folders). A line systemd refuses, as
-    for an unknown escape, sets nothing."""
-    from .persistence_watch import _unit_words
-    return [word.split('=', 1) for word in _unit_words(text) or () if '=' in word]
+    and C escapes decoded, inside quotes too (`PATH=/usr/bin\\x3a/tmp/x` is two folders). An escape systemd does not
+    know, or unbalanced quotes, end the line: the assignments before it are kept. One whose name is not a shell
+    variable's, or whose value is not UTF-8 systemd takes, is left out, as systemd leaves it out."""
+    from .persistence_watch import _unichar_ok, _unit_words
+    pairs = [word.split('=', 1) for word in _unit_words(text, strict=True) if '=' in word]
+    return [[name, value] for name, value in pairs
+            if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name) and all(_unichar_ok(ord(c)) for c in value)]
 
 
 def _service_paths(root, read):
