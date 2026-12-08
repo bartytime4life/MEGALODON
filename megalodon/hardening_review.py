@@ -137,6 +137,18 @@ def sysctl_checks(root):
     return rows
 
 
+def _sshd_lines(text):
+    """The lines sshd reads from a configuration file, as load_server_config in OpenSSH's servconf.c does. A line
+    ends only at a newline: a form feed or carriage return inside it does not end it. Each line is kept from its
+    first character that is not a space, tab or carriage return, and only up to a NUL, which drops the newline
+    too, so the next line runs on: `# note<NUL>` and then `PermitRootLogin no` is one comment."""
+    kept = []
+    for read in re.findall(r'[^\n]*\n|[^\n]+$', text):
+        line = read.lstrip(' \t\r')
+        kept.append(line.split('\0', 1)[0] if '\0' in line else line)
+    return ''.join(kept).split('\n')
+
+
 def _ssh_settings(root):
     """Return {keyword: (value, certain)}, coverage notes, and whether all text was read.
 
@@ -158,7 +170,7 @@ def _ssh_settings(root):
         if truncated:
             # The cut can land inside a directive; only complete lines are parsed.
             text = text.rpartition('\n')[0]
-        for raw in text.splitlines():
+        for raw in _sshd_lines(text):
             line = raw.strip()
             if not line or line.startswith('#'):
                 continue
