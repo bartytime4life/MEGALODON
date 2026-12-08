@@ -140,6 +140,8 @@ def test_restarts_lost_events_and_recording(log):
     (["curl", "-ume:{pw}", "https://api.internal:8443/v1"], ["curl", "-ume:[hidden]", "https://api.internal:8443/v1"]),
     (["curl", "-su", "me:{pw}", "https://api.internal"], ["curl", "-su", "me:[hidden]", "https://api.internal"]),
     (["curl", "-U", "me:{pw}", "https://example.org"], ["curl", "-U", "me:[hidden]", "https://example.org"]),
+    (["curl", "--header", "-o", "--user", "me:{pw}", "https://example.org"],
+     ["curl", "--header", "-o", "--user", "me:[hidden]", "https://example.org"]),
     (["curl", "--oauth2-bearer", "{pw}", "https://api.internal"],
      ["curl", "--oauth2-bearer", "[hidden: 11 characters]", "https://api.internal"]),
     (["wget", "--user=me:{pw}", "http://mirror.internal:8080/f"],
