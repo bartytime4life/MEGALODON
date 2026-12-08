@@ -42,6 +42,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex  # noqa: F401 - unused here since _shell_words; open changes call shlex.quote
 import stat
 import tempfile
 
