@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import time
 
 import pytest
 
@@ -265,6 +266,21 @@ TRUSTED_AS_APT_READS_IT = {
                           "Components: main\n \nTrusted: yes\n"),
     "stanza-form-feed-value": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
                                "Components: main\nTrusted:\fyes\n"),
+    "stanza-value-on-next-line": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
+                                  "Components: main\nTrusted:\n yes\n"),
+    "stanza-blank-continuation": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
+                                  "Components: main\nTrusted: yes\n \t\n"),
+    "stanza-enabled-empty": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
+                             "Components: main\nTrusted: yes\nEnabled:\n"),
+    "stanza-enabled-no-after-tab": ("x.sources", "Types: deb\nURIs: http://evil.example/\nSuites: stable\n"
+                                    "Components: main\nTrusted: yes\nEnabled:\n\tno\n"),
+    "past-32-bits": ("x.list", "deb [trusted=4294967297] http://evil.example/ stable main\n"),
+    "past-32-bits-hex": ("x.list", "deb [trusted=0x100000001] http://evil.example/ stable main\n"),
+    "negative-past-32-bits": ("x.list", "deb [trusted=-4294967295] http://evil.example/ stable main\n"),
+    "long-zeros": ("x.list", "deb [trusted=" + "0" * 4500 + "1] http://evil.example/ stable main\n"),
+    "encoded-bracket-then-space": ("x.list", "deb [trusted=yes%5d ] http://evil.example/ stable main\n"),
+    "encoded-bracket-last": ("x.list", "deb [trusted=yes note=%5d] http://evil.example/ stable main\n"),
+    "bracket-word-after-options": ("x.list", "deb [trusted=yes] ] http://evil.example/ stable main\n"),
 }
 
 
@@ -286,6 +302,11 @@ def test_a_source_apt_trusts_without_a_signature_is_reported_however_it_is_writt
     "deb [trusted=0x0] http://evil.example/ stable main\n",
     "deb [trusted=maybe] http://evil.example/ stable main\n",           # neither: apt reads it as no
     "x\0deb [trusted=yes] http://evil.example/ stable main\n",         # apt reads a line up to a NUL
+    pytest.param("deb [trusted=" + "1" * 4500 + "] http://evil.example/ stable main\n", id="past-a-long"),
+    "deb [trusted=18446744073709551617] http://evil.example/ stable main\n",
+    "deb [note=%5d trusted=yes] http://evil.example/ stable main\n",   # refused: note= has no value
+    "deb [note=x%5d trusted=yes] http://evil.example/ stable main\n",  # refused: no literal ] to step back to
+    "deb [trusted=yes%5d note=x] http://evil.example/ stable main\n",
 ])
 def test_what_apt_does_not_read_as_trusted_is_not_reported(root, tmp_path, text):
     (root / "etc/apt/sources.list.d/x.list").write_text(text)
@@ -293,13 +314,56 @@ def test_what_apt_does_not_read_as_trusted_is_not_reported(root, tmp_path, text)
         ps.baseline(tmp_path / "packages.json", root=str(root)))]
 
 
+@pytest.mark.parametrize("enabled", ["\n no", "no\n \n", "4294967296", "-99999999999999999999",
+                                     "-9223372036854775808"])
+def test_a_stanza_apt_turns_off_is_not_reported(root, tmp_path, enabled):
+    """apt 2.8.3 read no source from each: the no on the next line, after a blank continuation line, and numbers
+    whose low 32 bits are 0 once apt keeps strtol's long in an int (LONG_MIN for one too small)."""
+    (root / "etc/apt/sources.list.d/x.sources").write_text(
+        f"Types: deb\nURIs: http://evil.example/\nSuites: stable\nComponents: main\nTrusted: yes\nEnabled: {enabled}\n")
+    assert "PACKAGE_SIGNATURES_OFF" not in [rule for _, rule, _ in rules(
+        ps.baseline(tmp_path / "packages.json", root=str(root)))]
+
+
+@pytest.mark.parametrize("trusted", ["\n\tyes", "\n\fyes", "\n \n\tyes"])
+def test_a_stanza_value_after_a_line_that_starts_with_a_tab_is_not_yes(root, tmp_path, trusted):
+    """apt's tag file skips the white space after the colon across a line's end only where a space follows it."""
+    (root / "etc/apt/sources.list.d/x.sources").write_text(
+        f"Types: deb\nURIs: http://evil.example/\nSuites: stable\nComponents: main\nTrusted:{trusted}\n")
+    assert "PACKAGE_SIGNATURES_OFF" not in [rule for _, rule, _ in rules(
+        ps.baseline(tmp_path / "packages.json", root=str(root)))]
+
+
 def test_apt_reads_yes_and_no_as_its_string_to_bool_does():
-    for value in ("1", "01", "0x1", "+1", "yes", "TRUE", "with", "On", "enable"):
-        assert ps._apt_bool(value, None) is True, value
-    for value in ("0", "00", "0x0", "-0", "no", "False", "without", "off", "DISABLE", ""):
-        assert ps._apt_bool(value, None) is False, value
-    for value in ("2", "-1", "0x", "maybe", "1 ", "+", " "):
-        assert ps._apt_bool(value, None) is None, value
+    for value in ("1", "01", "0x1", "+1", "yes", "TRUE", "with", "On", "enable", "4294967297", "0x100000001",
+                  "-4294967295", "0" * 4500 + "1"):
+        assert ps._apt_bool(value, None) is True, value[:20]
+    for value in ("0", "00", "0x0", "-0", "no", "False", "without", "off", "DISABLE", "", "4294967296",
+                  "-9223372036854775808", "-99999999999999999999", "-" + "9" * 4500):
+        assert ps._apt_bool(value, None) is False, value[:20]
+    for value in ("2", "-1", "0x", "maybe", "1 ", "+", " ", "9223372036854775807", "18446744073709551617",
+                  "1" * 4500, "0x" + "f" * 4500):
+        assert ps._apt_bool(value, None) is None, value[:20]
+
+
+def test_a_signing_key_name_with_a_nul_is_a_gap_and_the_scan_goes_on(root, tmp_path):
+    """apt takes `%00` in signed-by; the name cannot be opened, which is reported, and the other sources are read."""
+    (root / "etc/apt/sources.list.d/x.list").write_text(
+        "deb [signed-by=/etc/apt/keyrings/x%00.gpg] http://one.example/ stable main\n"
+        "deb [trusted=yes] http://evil.example/ stable main\n")
+    state = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "apt-source:http://evil.example/") in rules(state)
+    assert state["gaps"] == ["'/etc/apt/keyrings/x\\x00.gpg' could not be read: the name holds a NUL byte"]
+
+
+def test_a_line_with_many_hashes_inside_its_options_is_read_in_one_pass(root, tmp_path):
+    """Each # used to count the brackets before it again: 80,000 took 3.6 s, this many far longer."""
+    (root / "etc/apt/sources.list.d/x.list").write_text(
+        "deb [note=" + "#" * 300_000 + " trusted=yes] http://evil.example/ stable main\n")
+    started = time.monotonic()
+    state = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert time.monotonic() - started < 5
+    assert ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "apt-source:http://evil.example/") in rules(state)
 
 
 def test_rpm_keys_are_read_from_rpm_output():

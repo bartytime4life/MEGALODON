@@ -66,7 +66,9 @@ reads.
   them. A line ends only at a newline, and a `#` inside `[...]` does not start
   a comment. An option's quotes are dropped and `%79` is `y`. Yes is also `1`,
   `0x1` or `with`, as apt reads it. A deb822 stanza ends only at an empty line,
-  not at a line of spaces or a form feed.
+  not at a line of spaces or a form feed, and a value may start on the line
+  after its field name. A signing key name with `%00` in it cannot be opened,
+  so it is listed as a gap.
 * **apt keys.** apt trusts keys in `/etc/apt/trusted.gpg` and
   `/etc/apt/trusted.gpg.d` for every source that does not name its own key.
   Keys in `/etc/apt/keyrings` and `/usr/share/keyrings` are used only by the
