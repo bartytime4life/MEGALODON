@@ -209,6 +209,11 @@ def _sshd_line(line):
     return word[0].lower(), (_sshd_arguments(word[1]) if word[1] else None)
 
 
+# Keywords for which sshd refuses a line with an empty argument ("missing argument", "empty argument", "Bad Match
+# condition"), wherever it stands on the line.
+_SSH_NO_EMPTY = {c[1] for c in SSH} | {'include', 'match'}
+
+
 def _sshd_glob(pattern):
     """An Include pattern as Python's glob reads it. sshd hands it to glob(3), where a backslash makes the next
     character literal (policy\\?.conf is the file policy?.conf); Python's glob has no escapes, only [?]."""
@@ -241,16 +246,22 @@ def _ssh_settings(root):
             gap('Some SSH include files were not read.'); return
         seen.add(path)
         text, truncated = _read(path)
+        lines = _sshd_lines(text)
         if truncated:
-            # The cut can land inside a directive; only complete lines are parsed.
-            text = text.rpartition('\n')[0]
-        for line in _sshd_lines(text):
+            # The cut can land inside a directive; only complete lines are parsed. The last line sshd would see runs
+            # into the unread text, even past a newline the cut kept, when a NUL before that newline joins them.
+            lines = lines[:-1]
+        for line in lines:
             if not (read := _sshd_line(line)):
                 continue
             key, arguments = read
+            if arguments is not None and key in _SSH_NO_EMPTY and '' in arguments:
+                # An empty argument (`PermitRootLogin ""`) is one sshd refuses for these keywords, not an unset value.
+                arguments = None
             if arguments is None:
                 # sshd stops with an error on this line, so what it runs with is not this text.
-                gap('sshd refuses a line of its configuration (nothing after the keyword, or a quote left open).')
+                gap('sshd refuses a line of its configuration (nothing after the keyword, an empty argument, '
+                    'or a quote left open).')
                 continue
             value = ' '.join(arguments)
             if key == 'match':

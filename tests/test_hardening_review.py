@@ -253,6 +253,35 @@ def test_a_line_sshd_refuses_leaves_the_setting_unknown(root, line):
     assert checks['ssh_password_auth']['state'] == 'unknown'
 
 
+@pytest.mark.parametrize('line', ['PermitRootLogin ""', "PermitRootLogin ''", 'PermitRootLogin "" no',
+                                  'PermitRootLogin no ""', 'Include ""', 'Include /etc/ssh/x.conf ""', 'Match ""'])
+def test_an_empty_argument_sshd_refuses_is_not_the_default(root, line):
+    """sshd 9.6 stops on these lines ("missing argument", "extra arguments", "empty argument", "Bad Match
+    condition"), so an empty value is neither the setting nor the OpenSSH default."""
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(line + '\nPasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert checks['ssh_root_login']['state'] == 'unknown' and 'sshd refuses' in checks['ssh_root_login']['note']
+    assert checks['ssh_password_auth']['state'] == 'unknown'
+
+
+@pytest.mark.parametrize('keyword', ['PermitEmptyPasswords', 'PasswordAuthentication'])
+def test_an_empty_value_of_each_checked_keyword_is_refused(root, keyword):
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(f"{keyword} ''\n")
+    check = by_id(review(root))[{'PermitEmptyPasswords': 'ssh_empty_passwords',
+                                 'PasswordAuthentication': 'ssh_password_auth'}[keyword]]
+    assert check['state'] == 'unknown' and 'sshd refuses' in check['note']
+
+
+def test_an_empty_argument_of_a_keyword_that_takes_one_is_not_a_gap(root):
+    # sshd 9.6 accepts `Subsystem name command ""`; the review neither reads it nor counts it as skipped text.
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text('Subsystem foo /bin/x ""\nPasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert checks['ssh_password_auth']['state'] == 'pass' and checks['ssh_root_login']['state'] == 'pass'
+
+
 def test_a_hash_inside_a_value_does_not_start_a_comment(root):
     # sshd ends the line at a "#" only where a word starts; "no#x" is not a value it takes.
     (root/'etc/ssh').mkdir(parents=True)
@@ -418,3 +447,17 @@ def test_partial_final_line_of_a_truncated_ssh_file_is_not_parsed(root, monkeypa
     assert checks['ssh_root_login']['state'] == 'pass'  # a complete line before the cut
     # The cut-off Include is not mistaken for the existing 10-safe file.
     assert checks['ssh_password_auth']['state'] == 'unknown'
+
+
+def test_a_line_a_nul_joins_to_text_past_the_cut_is_not_parsed(root, monkeypatch):
+    # sshd joins `Include .../10-safe<NUL>` with the next line, `-extra`, past the 64 KiB the review reads: the kept
+    # newline does not end that directive, so the review must not follow 10-safe.
+    ssh = root/'etc/ssh'
+    (ssh/'sshd_config.d').mkdir(parents=True)
+    (ssh/'sshd_config.d/10-safe').write_text('PermitRootLogin no\n')
+    (ssh/'sshd_config.d/10-safe-extra').write_text('PermitRootLogin yes\n')
+    head = 'Include /etc/ssh/sshd_config.d/10-safe\0\n'
+    (ssh/'sshd_config').write_text(head + '-extra\n')
+    monkeypatch.setattr(hardening_review, 'MAX_READ', len(head))
+    check = by_id(review(root))['ssh_root_login']
+    assert check['state'] == 'unknown' and 'only its start was read' in check['note']
