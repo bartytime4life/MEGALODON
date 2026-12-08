@@ -269,9 +269,25 @@ def _assignments(text):
 
 
 def _drop_in_names(name):
-    """The drop-in folders a service reads, most specific first: its own, its name's prefixes, then service.d."""
-    parts = name[:-len('.service')].split('-')
-    return [f'{name}.d', *('-'.join(parts[:i]) + '-.service.d' for i in range(len(parts) - 1, 0, -1)), 'service.d']
+    """The drop-in folders a service reads, most specific first (systemd 255): its own, its template's for an
+    instance (worker@blue.service reads worker@.service.d), the prefixes of its name before any @, longest first
+    (web-api@x-y.service reads web-.service.d, never web-api@x-.service.d), then service.d."""
+    base, at, instance = name[:-len('.service')].partition('@')
+    parts = base.split('-')
+    return [f'{name}.d', *([f'{base}@.service.d'] if at and instance else []),
+            *('-'.join(parts[:i]) + '-.service.d' for i in range(len(parts) - 1, 0, -1)), 'service.d']
+
+
+def _masked(path):
+    """A unit file systemd will not load: linked to /dev/null, or empty (systemd.unit(5))."""
+    try:
+        return os.readlink(path) == '/dev/null'
+    except OSError:
+        pass
+    try:
+        return os.stat(path).st_size == 0
+    except OSError:
+        return False
 
 
 def _service_paths(root, read):
@@ -307,6 +323,8 @@ def _service_paths(root, read):
                     continue
                 drop_in_folders.setdefault(folder, {})[name] = confs
     for name in sorted(units)[:MAX_UNITS]:
+        if _masked(Path(root, units[name].lstrip('/'))):
+            continue                # masked: its drop-ins give no service a PATH
         # A drop-in of one name is taken from the first place systemd looks: each unit folder in turn, and in each
         # the unit's own folder, then those of its name's prefixes, longest first (web-api.service reads
         # web-.service.d), then service.d, which every service reads. All are then applied in name order.
