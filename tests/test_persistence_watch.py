@@ -149,6 +149,25 @@ def test_a_line_sshd_skips_is_not_a_key(line):
     assert pw._ssh_keys(line.format(**keys).encode()) == []
 
 
+@pytest.mark.parametrize("line_type, held", [
+    ("ssh-rsa", "rsa-sha2-256"), ("ssh-rsa", "rsa-sha2-512"), ("rsa-sha2-512", "rsa-sha2-256"), ("ssh-rsa", "RSA"),
+    ("ssh-rsa", "Rsa"), ("ssh-dss", "DSA"), ("ssh-ed25519", "ed25519"), ("sk-ssh-ed25519@openssh.com", "ED25519-SK"),
+    ("sk-ecdsa-sha2-nistp256@openssh.com", "webauthn-sk-ecdsa-sha2-nistp256@openssh.com"),
+])
+def test_the_type_inside_a_key_is_read_by_any_of_its_names(line_type, held):
+    """Inside the key, OpenSSH 9.6 reads a signature name and a short name in any case as the key's type: sshd let a
+    login in with `ssh-rsa` before a key holding `rsa-sha2-256`, and with one holding `Rsa`."""
+    assert [k["type"] for k in pw._ssh_keys(f"{line_type} {typed_key(held, 4)} c".encode())] == [line_type]
+
+
+@pytest.mark.parametrize("line_type, held", [
+    ("ecdsa-sha2-nistp256", "ECDSA"), ("sk-ecdsa-sha2-nistp256@openssh.com", "ECDSA-SK"), ("ssh-rsa", "RSA-CERT"),
+    ("ssh-rsa", " RSA"), ("ssh-rsa", "rsa-sha2-256-cert-v01@openssh.com"), ("ssh-ed25519", "ssh-ed25519\0x"),
+])
+def test_a_type_inside_a_key_that_openssh_refuses_is_not_a_key(line_type, held):
+    assert pw._ssh_keys(f"{line_type} {typed_key(held, 4)} c".encode()) == []
+
+
 def test_a_commented_out_key_is_not_a_key_so_putting_it_back_is_a_key_added(tree):
     """sshd skips a line that starts with #, but its key was recorded: a key disabled that way and enabled again was
     already known, so it was not in keys_added and the change was not CRITICAL."""

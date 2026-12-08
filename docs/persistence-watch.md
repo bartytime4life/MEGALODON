@@ -175,7 +175,9 @@ and then a key, where a quoted option (`command="..."`) is never mistaken for
 the key, and a line commented out with `#` holds no key, so putting it back
 adds one. A key's type may be any name sshd reads, signature names too
 (`rsa-sha2-512` for an RSA key), and must be the type the key itself holds:
-sshd skips `ssh-rsa` before an Ed25519 key. For accounts, the name, UID, GID, home folder and shell
+sshd skips `ssh-rsa` before an Ed25519 key. Inside the key, the type is read
+by any of its names, a short name in any case too (`rsa-sha2-256` or `RSA`
+inside an `ssh-rsa` key). For accounts, the name, UID, GID, home folder and shell
 are stored. File contents are never copied into the baseline or a report.
 
 Locations the current user cannot read, such as `/etc/sudoers.d` for an

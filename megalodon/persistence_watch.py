@@ -390,6 +390,10 @@ SSH_KEY_TYPES = {name: name for name in (
     'rsa-sha2-256-cert-v01@openssh.com': 'ssh-rsa-cert-v01@openssh.com',
     'rsa-sha2-512-cert-v01@openssh.com': 'ssh-rsa-cert-v01@openssh.com',
     'webauthn-sk-ecdsa-sha2-nistp256@openssh.com': 'sk-ecdsa-sha2-nistp256@openssh.com'}
+# Inside the key, OpenSSH also takes a short name in any case, where the name does not have to give the curve:
+# `RSA`, `rsa` and `rsa-sha2-256` there are all `ssh-rsa`. `ECDSA` and the certificate short names are refused.
+SSH_KEY_SHORT_NAMES = {b'rsa': 'ssh-rsa', b'dsa': 'ssh-dss', b'ed25519': 'ssh-ed25519',
+                       b'ed25519-sk': 'sk-ssh-ed25519@openssh.com'}
 
 
 def _ssh_key(parts):
@@ -401,7 +405,8 @@ def _ssh_key(parts):
     except ValueError:
         return None
     held = blob[4:4 + int.from_bytes(blob[:4], 'big')]
-    return (parts[0], blob, ' '.join(parts[2:])) if held == SSH_KEY_TYPES[parts[0]].encode() else None
+    kind = SSH_KEY_TYPES.get(held.decode('latin-1')) or SSH_KEY_SHORT_NAMES.get(held.lower())
+    return (parts[0], blob, ' '.join(parts[2:])) if kind == SSH_KEY_TYPES[parts[0]] else None
 
 
 def _past_options(line):
