@@ -727,10 +727,12 @@ def command_line_findings(argv):
     argument after the option's, or None for a token found by its shape, which may be anywhere in the argument."""
     found = []
     program = os.path.basename(argv[0]) if argv else ''
-    values = _option_values(argv, program)
+    values = {}
+    for kind, value, at, holder, start in _option_values(argv, program):
+        values.setdefault(at, []).append((kind, value, holder, start))
     for index, arg in enumerate(argv[1:], 1):
-        for kind, value, at, holder, start in values:
-            if at == index and value and not _placeholder(value):
+        for kind, value, holder, start in values.get(index, ()):
+            if value and not _placeholder(value):
                 found.append((kind, _shown(kind, value, token=False), None, index,
                               (holder, start, start + len(value))))
         for kind, said, fingerprint, _line in secrets_in(arg):
