@@ -58,6 +58,8 @@ Kernel and bootloader updates change boot files all the time. Each change is
 matched against the package manager's own log (`/var/log/dpkg.log`,
 `dnf.rpm.log`, `yum.log` or `pacman.log`). A change whose time falls within
 30 minutes before, or 5 minutes after, package activity counts as explained.
+A dnf run that installs nothing, such as the hourly `dnf makecache`, is not
+package activity, though it writes its start to `dnf.rpm.log`.
 A packaged file that matches its package is also explained.
 
 The change time used is the file's *change* time (ctime), not its
