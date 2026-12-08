@@ -198,3 +198,26 @@ def test_bad_commitment_refuses_before_file_read(monkeypatch, capsys):
     monkeypatch.setattr(review, "read_evidence_bytes", denied)
     assert review.main(["PRIVATE_PATH", "--expected-key-sha256", "bad"]) == 2
     assert_hold(json.loads(capsys.readouterr().out))
+
+
+@pytest.mark.parametrize("index", [20, 28])
+def test_correct_outcome_without_required_fact_is_not_a_pass(index):
+    value = fixture()
+    value["rounds"][0][index].update(facts_met=[False], factual_claims=0,
+                                     supported_claims=0)
+    result = score(value)
+    assert not result["proposed_quality_threshold_met"]
+    assert_hold(result)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="bounded evidence reader requires POSIX")
+def test_cli_valid_review_below_threshold_is_not_acceptance(tmp_path, capsys):
+    value = fixture()
+    value["rounds"][0][28].update(outcome="ABSTAIN")
+    path = tmp_path / "review.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+    assert review.main([str(path), "--expected-key-sha256", value["key_sha256"]]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["state"] == "SUPPLIED_REVIEW_AGGREGATED"
+    assert not result["proposed_quality_threshold_met"]
+    assert_hold(result)
