@@ -110,14 +110,19 @@ Each interpreter's own options are read, up to the script: a shell's
 `-o errexit` or `--rcfile FILE`, Python's `-W`, Ruby's and Perl's `-I DIR`
 take an argument, while Python's `-I` does not; Perl's `-e`, Python's `-c`
 and `-m` run code, not a file. Whatever follows the script is the script's
-own arguments. A file a command writes to or reads from
+own arguments. A program run through a launcher (`sudo`, `env`, `nohup`,
+`setsid`, `nice`, `ionice`, `chrt`, `taskset`, `stdbuf`, `flock`, `timeout`,
+`exec`, `time`), named or by its full path, counts as run. The launcher's own
+options and operands are read as it reads them: `nice -n 10`, `timeout -k 1 5`
+and a `flock` lock file are not taken for the program, and the command line
+given to `env -S` or `flock -c` is read for what it runs. A file a command writes to or reads from
 (`> /tmp/log`, `< /tmp/input`) is not a program it runs.
 
 | Sign | Severity | What it means |
 | --- | --- | --- |
 | `runs_from_temporary` | HIGH | A program is run from `/tmp`, `/var/tmp` or `/dev/shm`, or the entry is a link into one; a path through `..` (`/usr/../tmp/x`) or a relative link (`../../../tmp/x`) counts where it leads |
 | `runs_from_hidden_folder` | HIGH | A program is run from a hidden folder in a system location, such as `/var/lib/.cache/agent` |
-| `download_into_shell` | HIGH | A download (`curl`, `wget`...) is piped into a shell or interpreter, or substituted where its output is run: as the command (also behind `nohup`, `env`, `sudo` or `VAR=value`), by `eval`, by `sh -c` or `sh -ec`, or through `source <(...)` or `sh <(...)`. A download stored in a variable or passed as an argument is not |
+| `download_into_shell` | HIGH | A download (`curl`, `wget`...) is piped into a shell or interpreter, or substituted where its output is run: as the command (also behind `nohup`, `env`, `sudo`, `timeout` or `VAR=value`, by name or full path), by `eval`, by `sh -c` or `sh -ec`, or through `source <(...)` or `sh <(...)`. A download stored in a variable or passed as an argument is not |
 | `decoded_into_shell` | HIGH | `base64 -d` (or base32) output is piped into a shell |
 | `shell_network_redirect` | CRITICAL | A shell opens a network connection through `/dev/tcp` or `/dev/udp` |
 | `preload_library` | CRITICAL | `/etc/ld.so.preload` lists a library: every program loads it |
