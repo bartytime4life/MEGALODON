@@ -196,7 +196,7 @@ class _SuricataReaderHandle:
 
 
 def _set_sqlite_region_lock(database_descriptor: int, *, unlock: bool = False) -> bool:
-    """Set or clear a nonblocking Linux OFD read lock on SQLite's lock region.
+    """Set or clear a nonblocking OFD read lock on SQLite's lock region.
 
     Returns False only when another process holds a conflicting SQLite write
     lock. Every other failure is a fixed unavailable-lock refusal.
@@ -209,6 +209,8 @@ def _set_sqlite_region_lock(database_descriptor: int, *, unlock: bool = False) -
         raise SuricataStoreError(
             "SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE"
         ) from exc
+    if sys.platform == "darwin":
+        return _set_darwin_sqlite_region_lock(database_descriptor, unlock)
     # Linux defines F_OFD_SETLK as 37. Python exposed the name only in newer
     # runtimes, so retain the kernel ABI value for supported older CPython.
     command = getattr(fcntl, "F_OFD_SETLK", 37)
@@ -241,8 +243,49 @@ def _set_sqlite_region_lock(database_descriptor: int, *, unlock: bool = False) -
     raise SuricataStoreError("SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE")
 
 
+def _set_darwin_sqlite_region_lock(database_descriptor: int, unlock: bool) -> bool:
+    """Darwin form of the OFD read lock on SQLite's lock region.
+
+    Darwin's ``struct flock`` orders its fields differently from Linux's, and
+    on arm64 a variadic ``fcntl()`` takes its argument on the stack, which a
+    ctypes call does not do. Python's ``fcntl`` module makes the call itself,
+    with the structure packed in Darwin's layout. Darwin OFD locks conflict
+    with SQLite's own POSIX locks, from this process too, like Linux's.
+    """
+
+    import fcntl
+    import struct
+
+    command = getattr(fcntl, "F_OFD_SETLK", None)
+    if command is None:
+        raise SuricataStoreError("SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE")
+    # l_start, l_len, l_pid, l_type, l_whence: the same region as on Linux.
+    lock = struct.pack(
+        "qqihh",
+        0x40000000,
+        512,
+        0,
+        fcntl.F_UNLCK if unlock else fcntl.F_RDLCK,
+        os.SEEK_SET,
+    )
+    try:
+        fcntl.fcntl(database_descriptor, command, lock)
+    except OSError as exc:
+        if not unlock and exc.errno in (errno.EACCES, errno.EAGAIN):
+            return False
+        raise SuricataStoreError(
+            "SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE"
+        ) from exc
+    except (OverflowError, TypeError, ValueError) as exc:
+        # fcntl refuses a descriptor it cannot pass before any system call.
+        raise SuricataStoreError(
+            "SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE"
+        ) from exc
+    return True
+
+
 def _lock_suricata_read_snapshot(database_descriptor: int) -> None:
-    """Hold a Linux OFD read lock across SQLite's complete locking region."""
+    """Hold an OFD read lock across SQLite's complete locking region."""
 
     if not _set_sqlite_region_lock(database_descriptor):
         raise SuricataStoreError("SURICATA_STORE:SNAPSHOT_LOCKED")
