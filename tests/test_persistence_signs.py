@@ -91,6 +91,10 @@ SIGNED = [
     ("cron", "/etc/cron.d/s1", 'SHELL = "/tmp/.x/sh"\n* * * * * root echo one\n', "runs_from_temporary"),
     ("cron", "/var/spool/cron/crontabs/dave", "SHELL=/bin/bash\nBASH_ENV=/dev/shm/env\n* * * * * true\n",
      "runs_from_temporary"),
+    # cron passes BASH_ENV on to the job, and any bash the job starts reads it, whatever SHELL is: a `#!/bin/bash`
+    # script, or `bash -c` (seen with dash as SHELL). Which of a job's programs are bash scripts is not known here.
+    ("cron", "/etc/cron.d/s2", "SHELL=/bin/dash\nBASH_ENV=/tmp/hook\n* * * * * root /usr/local/bin/backup\n",
+     "runs_from_temporary"),
 ]
 
 QUIET = [
