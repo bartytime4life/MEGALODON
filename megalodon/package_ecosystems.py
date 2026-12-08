@@ -385,7 +385,8 @@ def _lockfile_report(path, hosts, registries, weaken, add_source):
 
 def _pip_settings(read, paths, gaps):
     """index-url, extra-index-url, trusted-host and where each was set, the last file winning. pip merges the files
-    first and the sections after: a value under [install] in any file wins over one under [global] in any file."""
+    first and the sections after: a value under [install] in any file wins over one under [global] in any file. A
+    value the merged files leave empty is dropped before that (pip's `if v`), so it hides nothing."""
     found, install = {}, {}
     for path in paths:
         raw = read(path)
@@ -402,7 +403,9 @@ def _pip_settings(read, paths, gaps):
             for name in ('index-url', 'extra-index-url', 'trusted-host'):
                 if parser.has_option(section, name):
                     (install if section == 'install' else found)[name] = (parser.get(section, name).split(), path)
-    return found | install
+    merged = {name: value for name, value in found.items() if value[0]}
+    merged.update((name, value) for name, value in install.items() if value[0])
+    return merged
 
 
 def _with_environment(settings, env, names, split=True):

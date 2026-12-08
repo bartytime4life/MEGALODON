@@ -103,7 +103,8 @@ reads.
 * **pip.** It reads `/etc/xdg/pip/pip.conf`, `/etc/pip.conf` and each
   account's own `~/.pip/pip.conf` and `~/.config/pip/pip.conf`, the last value
   winning, as pip does. As in pip, a value under `[install]` in any of them
-  wins over one under `[global]` in any of them. A file that
+  wins over one under `[global]` in any of them. A value the last file
+  leaves empty (`trusted-host =`) is dropped first, so it hides nothing. A file that
   `PIP_CONFIG_FILE` names is read last, and while it exists the account's own
   files are not read. Accounts with no settings of their own use the
   system's and are not listed apart. It records `index-url`, with PyPI when it

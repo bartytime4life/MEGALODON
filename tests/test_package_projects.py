@@ -201,6 +201,21 @@ def test_pip_s_files_and_sections_win_as_pip_ranks_them(root):
         ("pip for the system", "https://etc-install.example/simple", "/etc/pip.conf")]
 
 
+def test_a_setting_pip_s_files_leave_empty_hides_nothing(root):
+    # pip drops a merged setting that is empty before laying [install] over [global]: the [global] value holds.
+    place(root, "/etc/pip.conf", "[install]\ntrusted-host =\nindex-url =\n")
+    place(root, "/home/dev/.config/pip/pip.conf",
+          "[global]\ntrusted-host = actual.example\nindex-url = https://dev.example/simple\n")
+    state = ps.snapshot(root=str(root))
+    assert ("pip for account dev", "https://dev.example/simple", "/home/dev/.config/pip/pip.conf") in index_urls(state)
+    assert [w for w in state["weakenings"].values() if "actual.example" in w["subject"]]
+    # An empty [global] value in a later file leaves pip's own default, not the earlier file's value.
+    place(root, "/etc/pip.conf", "[global]\nindex-url = https://etc.example/simple\n")
+    place(root, "/home/dev/.config/pip/pip.conf", "[global]\nindex-url =\n")
+    assert ("pip for account dev", "https://etc.example/simple", "/etc/pip.conf") not in index_urls(
+        ps.snapshot(root=str(root)))
+
+
 def test_the_file_pip_config_file_names_wins_over_a_venv_s_and_hides_the_account_s(root):
     venv(root, "/home/dev/app/.venv", "[global]\nindex-url = https://venv.example/simple\n")
     place(root, "/home/dev/.config/pip/pip.conf", "[global]\ntrusted-host = account.example\n")
