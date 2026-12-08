@@ -296,6 +296,23 @@ def test_a_user_name_alone_does_not_make_the_next_url_a_password(argv):
     assert sc.command_line_secrets(list(argv)) == []
 
 
+def test_each_option_value_on_a_long_command_line_is_looked_at_once(monkeypatch):
+    # A command line with thousands of options must not be read once per argument: /proc gives it whole.
+    looked = []
+
+    class Values(list):
+        def __iter__(self):
+            for value in super().__iter__():
+                looked.append(value)
+                yield value
+
+    option_values = sc._option_values
+    monkeypatch.setattr(sc, "_option_values", lambda argv, program: Values(option_values(argv, program)))
+    argv = ["tool"] + [f"--password={PASSWORD}{n}" for n in range(500)]
+    assert len(sc.command_line_secrets(argv)) == 500
+    assert len(looked) == 500
+
+
 @pytest.mark.parametrize("argv", [
     # PostgreSQL's --password (-W) takes no value: it asks for the password. What follows is another argument.
     ("/usr/lib/postgresql/16/bin/psql", "--password", "--username=app", "-h", "127.0.0.1", "appdb"),
