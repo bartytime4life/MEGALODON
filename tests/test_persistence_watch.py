@@ -124,6 +124,44 @@ def test_a_commented_out_key_is_not_a_key_so_putting_it_back_is_a_key_added(tree
     changed = check(manifest, options)[("changed", "ssh", "~/.ssh/authorized_keys")]
     assert changed["severity"] == "CRITICAL" and [k["comment"] for k in changed["detail"]["keys_added"]] == ["disabled"]
 
+def test_a_key_behind_a_line_separator_inside_its_quoted_option_is_a_key_added(tree):
+    """Only a newline ends a line for sshd, but lines were cut where Python cuts them: a U+2028 (or a vertical tab, a
+    form feed, \\x1c...) inside `command="..."` split the key's line in two, neither half held a key, and a key that
+    sshd took, and ran the forced command for, was not in keys_added, so the change was not CRITICAL."""
+    _root, home, options, manifest = tree
+    pw.baseline(manifest, **options)
+    added = key_line(7, "").split()[1]
+    put(home / ".ssh/authorized_keys", key_line(1, "me@laptop")
+        + f'command="/bin/sh -c id #\u2028x" ssh-ed25519 {added} hidden\n', 0o600)
+    changed = check(manifest, options)[("changed", "ssh", "~/.ssh/authorized_keys")]
+    assert changed["severity"] == "CRITICAL" and [k["comment"] for k in changed["detail"]["keys_added"]] == ["hidden"]
+
+
+# Each line below was put in an authorized_keys file in front of OpenSSH 9.6's sshd and a login with the key tried.
+@pytest.mark.parametrize("line, keys", [
+    ('command="echo #\u2028x" ssh-ed25519 {key} c\n', 1),
+    ('command="echo #\vx" ssh-ed25519 {key} c\n', 1),
+    ("ssh-ed25519 {key} c\r\n", 1),
+    ("ssh-ed25519 {key}\r\n", 1),
+    ("ssh-ed25519 {half}\v{rest} c\n", 1),        # sshd's base64 decoder skips white space inside the key
+    ("ssh-ed25519\t{key}\tc\n", 1),
+    ("x\0\nssh-ed25519 {key} c\n", 1),
+    ("ssh-ed25519 {key} a\u2028b\n", 1),
+    ("\vssh-ed25519 {key} c\n", 0),               # sshd skips only spaces and tabs before a key
+    ("\rssh-ed25519 {key} c\n", 0),
+    ("ssh-ed25519\v{key} c\n", 0),                # and splits its words at spaces and tabs only
+    ("#c\vssh-ed25519 {key}\n", 0),               # a comment runs to the newline
+    ("#c\fssh-ed25519 {key}\n", 0),
+    ("#c\x1cssh-ed25519 {key}\n", 0),
+    ("#c\u2029ssh-ed25519 {key}\n", 0),
+    ("#c\x85ssh-ed25519 {key}\n", 0),
+])
+def test_lines_are_cut_and_words_split_where_sshd_cuts_and_splits_them(line, keys):
+    key = key_line(3, "").split()[1]
+    text = line.format(key=key, half=key[:20], rest=key[20:])
+    assert len(pw._ssh_keys(text.encode())) == keys
+
+
 def test_a_new_owner_of_a_setuid_program_is_reported(tree):
     root, _, options, manifest = tree
     (root / "usr/bin/tool").chmod(0o4755)

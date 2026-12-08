@@ -399,15 +399,25 @@ def _past_options(line):
     return line[i:]
 
 
+def _sshd_words(text):
+    """The words of a key line as sshd's sshkey_read cuts them: at spaces and tabs only. The key's base64 is decoded
+    as b64_pton decodes it, skipping any other white space inside it."""
+    words = [word for word in re.split('[ \t]+', text) if word]
+    if len(words) > 1:
+        words[1] = re.sub('[\n\v\f\r]', '', words[1])
+    return words
+
+
 def _ssh_keys(data):
     """(type, SHA256 fingerprint, comment) for each key line; options are not kept. A line is read as sshd reads it:
-    a key, or else options and then a key."""
+    a key, or else options and then a key. Only a newline ends a line (a vertical tab or U+2028 inside a quoted option
+    does not), a NUL ends its text, and only spaces and tabs before it are skipped."""
     keys = []
-    for raw in data.decode('utf-8', 'replace').splitlines():
-        line = raw.strip()
+    for raw in data.split(b'\n'):
+        line = raw.split(b'\0', 1)[0].decode('utf-8', 'replace').lstrip(' \t').rstrip(' \t\r\v\f')
         if not line or line.startswith('#'):
             continue    # sshd skips a comment: a key commented out is not one, and putting it back adds it
-        found = _ssh_key(line.split()) or _ssh_key(_past_options(line).split())
+        found = _ssh_key(_sshd_words(line)) or _ssh_key(_sshd_words(_past_options(line)))
         if found:
             kind, blob, comment = found
             fingerprint = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')

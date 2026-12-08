@@ -173,8 +173,11 @@ the key type, a SHA-256 fingerprint and the comment are stored, so a report
 can name the new key. Each line is read as sshd reads it: a key, or options
 and then a key, where a quoted option (`command="..."`) is never mistaken for
 the key, and a line commented out with `#` holds no key, so putting it back
-adds one. For accounts, the name, UID, GID, home folder and shell
-are stored. File contents are never copied into the baseline or a report.
+adds one. As for sshd, only a newline ends a line (a vertical tab or U+2028
+inside a quoted option does not), a NUL ends a line's text, only spaces and
+tabs come before a key, and a key's words are split at spaces and tabs.
+For accounts, the name, UID, GID, home folder and shell are stored. File
+contents are never copied into the baseline or a report.
 
 Locations the current user cannot read, such as `/etc/sudoers.d` for an
 ordinary user, are listed under `gaps` rather than silently skipped. The
