@@ -96,6 +96,24 @@ def test_ssh_defaults_includes_first_value_and_match(root):
     assert root_login['state'] == 'pass' and 'OpenSSH default' in root_login['observed']
 
 
+
+def test_a_match_block_in_an_included_file_ends_with_that_file(root):
+    """sshd keeps an included file's Match block to that file and reads on in the file that included it. A drop-in
+    with a Match block stopped the whole read, so `PermitRootLogin yes` after the Include was never seen and the
+    OpenSSH default passed."""
+    ssh = root/'etc/ssh'
+    (ssh/'sshd_config.d').mkdir(parents=True)
+    (ssh/'sshd_config.d/50-sftp.conf').write_text('Match Group sftp\n  ForceCommand internal-sftp\n')
+    (ssh/'sshd_config').write_text('Include /etc/ssh/sshd_config.d/*.conf\nPermitRootLogin yes\n'
+                                   'PasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert (checks['ssh_root_login']['state'], checks['ssh_root_login']['observed']) == ('fail', 'yes')
+    assert checks['ssh_password_auth']['state'] == 'pass' and 'Match blocks' in checks['ssh_root_login']['note']
+    # Within the included file, what follows its Match is still the block.
+    (ssh/'sshd_config.d/50-sftp.conf').write_text('Match Group sftp\n  PermitRootLogin no\n')
+    (ssh/'sshd_config').write_text('Include /etc/ssh/sshd_config.d/*.conf\nPermitRootLogin yes\n')
+    assert by_id(review(root))['ssh_root_login']['state'] == 'fail'
+
 def test_ssh_failures_and_symlinked_include(root, tmp_path_factory):
     ssh = root/'etc/ssh'
     (ssh/'sshd_config.d').mkdir(parents=True)
@@ -222,6 +240,61 @@ def test_truncated_ssh_config_does_not_assume_defaults(root, monkeypatch):
     assert checks['ssh_root_login']['state'] == 'pass'  # established before the cut-off
     assert checks['ssh_empty_passwords']['state'] == 'unknown'
     assert checks['ssh_empty_passwords']['observed'] == 'not set in the configuration that was read'
+
+
+@pytest.mark.parametrize('value,state', [
+    # apt.systemd.daily runs unattended-upgrade every n days, or n s/m/h/d, or always; "0" turns it off.
+    ('"7"', 'pass'), ('"1d"', 'pass'), ('"12h"', 'pass'), ('"always"', 'pass'), ('"10"', 'pass'), ('2', 'pass'),
+    ('"1"', 'pass'), ('"0"', 'fail'), ('""', 'fail'),
+    # apt.systemd.daily stops with "Illegal number" on these: its units and `always` are lowercase, and `true` is no
+    # interval.
+    ('"ALWAYS"', 'fail'), ('"1H"', 'fail'), ('"7D"', 'fail'), ('"true"', 'fail'),
+])
+def test_an_unattended_upgrade_interval_other_than_daily_is_enabled(root, value, state):
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(f'APT::Periodic::Unattended-Upgrade {value};\n')
+    check = by_id(review(root))['auto_updates']
+    assert (check['state'], check['observed']) == (state, 'enabled' if state == 'pass' else 'disabled')
+
+
+def test_an_unattended_upgrade_value_is_read_up_to_its_semicolon(root):
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(
+        'APT::Periodic::Unattended-Upgrade "0"; APT::Periodic::Update-Package-Lists "1";\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'fail'
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(
+        'APT::Periodic::Unattended-Upgrade "7"; APT::Periodic::Update-Package-Lists "0";\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+
+
+def test_periodic_jobs_switched_off_do_not_run_unattended_upgrades(root):
+    # apt.systemd.daily exits before every job while APT::Periodic::Enable is 0, as Docker's images set it.
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text('APT::Periodic::Unattended-Upgrade "1";\n')
+    (root/'etc/apt/apt.conf.d/docker-disable-periodic-update').write_text('APT::Periodic::Enable "0";\n')
+    check = by_id(review(root))['auto_updates']
+    assert (check['state'], check['observed']) == ('fail', 'disabled by APT::Periodic::Enable "0"')
+    (root/'etc/apt/apt.conf.d/docker-disable-periodic-update').write_text('APT::Periodic::Enable "1";\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+
+
+def test_every_apt_statement_is_read_wherever_it_is_written(root):
+    # APT reads each statement to its `;`, several on a line or one across lines, and a `#` or `//` outside quotes
+    # starts a comment anywhere on a line.
+    upgrades = root/'etc/apt/apt.conf.d/20auto-upgrades'
+    upgrades.write_text('APT::Periodic::Unattended-Upgrade "7"; APT::Periodic::Enable "0";\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'fail'
+    upgrades.write_text('APT::Periodic::Unattended-Upgrade "1"; # APT::Periodic::Enable "0";\n'
+                        'Acquire::http::Proxy "http://proxy:3128"; APT::Periodic::Enable\n  "1";\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+
+
+def test_files_apt_does_not_read_are_not_read(root):
+    # A renamed copy is ignored by APT: it reads names with no extension or `.conf`.
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text('APT::Periodic::Unattended-Upgrade "1";\n')
+    for name in ('99-disable-periodic.bak', '99-off.dpkg-old', '99-off.conf~', '.99-hidden'):
+        (root/'etc/apt/apt.conf.d'/name).write_text(
+            'APT::Periodic::Enable "0";\nAPT::Periodic::Unattended-Upgrade "0";\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    (root/'etc/apt/apt.conf.d/99-local.conf').write_text('APT::Periodic::Enable "0";\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'fail'
 
 
 def test_apt_comments_are_ignored(root):

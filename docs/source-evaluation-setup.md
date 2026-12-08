@@ -52,8 +52,9 @@ is refused; a failed partial environment is not deleted automatically.
 ### Choosing Python on a Mac
 
 The Mac lane is qualified with CPython **3.15**, **3.14**, **3.13**, **3.12** and **3.11**, each
-on Apple Silicon and Intel as separate hosted CI rows. Other minor versions
-are refused.
+on macOS 15 and macOS 26, Apple Silicon and Intel, as separate hosted CI rows.
+Other minor versions are refused. Other macOS releases are not refused, but are
+not qualified.
 
 - **3.15** or **3.14** (recommended): python.org still publishes macOS
   installers for their bug-fix releases, and Homebrew offers `python@3.15`

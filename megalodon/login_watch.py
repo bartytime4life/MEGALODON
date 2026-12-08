@@ -13,7 +13,9 @@ Read-only.
 """
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timezone
+import hashlib
 import ipaddress
 import json
 import os
@@ -42,10 +44,14 @@ NO_LOGIN_SHELLS = ('/usr/sbin/nologin', '/sbin/nologin', '/bin/false', '/usr/bin
 _ACCEPTED = re.compile(
     r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+'
     r'(?: ssh2)?(?:: (?P<keytype>[\w-]+) (?P<fingerprint>SHA256:[A-Za-z0-9+/=]+))?')
-_SUDO = re.compile(r'^\s*(?P<user>[^\s:]+) : (?P<rest>.*\bUSER=(?P<target>[^\s;]+) ; .*\bCOMMAND=(?P<command>.*))$')
+_SUDO = re.compile(r'^\s*(?P<user>[^\s:]+) : (?P<rest>.*)$')
+# sudo writes its fields in order: a refusal's reason, then HOST= (only with log_host), TTY= (only with a terminal),
+# CHROOT=, PWD=, USER=, ..., COMMAND=. Each starts the line or follows "; ".
+_FIELD = re.compile(r'(?:^|(?<=; ))(?:HOST|TTY|CHROOT|PWD|USER)=')
+_RUNAS = re.compile(r'(?:^|(?<=; ))USER=(?P<target>[^\s;]+) ; ')
+_COMMAND = re.compile(r'(?:^|(?<=; ))COMMAND=')
 _SU = re.compile(r'pam_unix\(su(?:-l)?:session\): session opened for user (?P<target>[^\s(]+)(?:\(uid=\d+\))? '
                  r'by (?P<user>[^\s(]*)')
-_FAILED_SUDO = ('incorrect password', 'NOT in sudoers', 'command not allowed', 'authentication failure')
 
 RULES = {
     'LOGIN_SERVICE_ACCOUNT': ('CRITICAL', ['T1078.003'],
@@ -134,16 +140,43 @@ def events_from_lines(lines, *, reference=None):
                                 key=found['fingerprint'], via='ssh'))
         elif program == 'sudo':
             found = _SUDO.match(message)
-            # sudo writes why it refused before TTY=; what follows, the folder and the command, the user chose.
-            if found and not any(word in found['rest'].split('TTY=', 1)[0] for word in _FAILED_SUDO):
-                out.append(dict(kind='sudo', when=when, user=_clean_user(found['user']),
-                                target=_clean_user(found['target']), command=found['command'][:256]))
+            readings = _sudo_use(found['rest']) if found else None
+            if readings:
+                # Each reading's command is kept from its own start, so the real one is never cut off by another's.
+                targets = list(dict.fromkeys(target for target, _ in readings))
+                commands = list(dict.fromkeys(command[:256] for _, command in readings))
+                out.append(dict(kind='sudo', when=when, user=_clean_user(found['user']), target=targets[0],
+                                targets=targets, command=commands[0],
+                                **({'commands': commands} if len(commands) > 1 else {})))
         elif program in ('su', 'su-l'):
             found = _SU.search(message)
             if found and found['user']:
                 out.append(dict(kind='su', when=when, user=_clean_user(found['user']),
                                 target=_clean_user(found['target'])))
     return out
+
+
+def _sudo_use(rest):
+    """[(user it may have run as, command)] for a use of sudo, from what follows "user : "; None for a refusal.
+
+    sudo writes why it refused before its first field: TTY=, or PWD= when there is no terminal (cron, `ssh host
+    sudo ...`). The folder and the command come after, and the user chose them: either can hold "; USER=x ; " or
+    "; COMMAND=". So each USER= field and the first COMMAND= field after it is a way to read the line, and the real
+    one is among them: a plain line has one. A COMMAND= field before every USER= field is the folder's.
+
+    Any text before the first field is a reason, whatever it says: besides wrong passwords and `NOT in sudoers`, sudo
+    refuses with `a password is required` (`sudo -n`), `user NOT authorized on host`, `authentication disabled` and
+    others. A use of sudo starts with its first field."""
+    start = _FIELD.search(rest)
+    if start is None or rest[:start.start()].strip():
+        return None
+    fields = rest[start.start():]
+    readings = []
+    for found in _RUNAS.finditer(fields):
+        command = _COMMAND.search(fields, found.end())
+        if command:
+            readings.append((_clean_user(found['target']), fields[command.end():]))
+    return readings or None
 
 
 UTMP_FORMAT = '<h2xi32s4s32s256shhiii16s20x'
@@ -283,7 +316,55 @@ def record(baseline, event):
         entry['hours'][event['when'].hour] += 1
         entry['logins'] += 1
     elif event['kind'] in ('sudo', 'su'):
-        _add(baseline[event['kind']].setdefault(event['user'], []), event['target'])
+        for target in event.get('targets') or [event['target']]:
+            _add(baseline[event['kind']].setdefault(event['user'], []), target)
+
+
+MAX_SEEN = 4096
+
+
+def _mark(event):
+    """A short digest of what an event says, which names it whichever log or place in a log it was read from."""
+    text = json.dumps(event, sort_keys=True, default=str, separators=(',', ':'))
+    return hashlib.sha256(text.encode('utf-8', 'surrogateescape')).hexdigest()[:16]
+
+
+def _seen(events):
+    """The events read at the time of the last one, by their digests. Logs often stamp whole seconds, so a line
+    written later in the same second has the same time, and only what it says tells it from those already read:
+    not its place, which changes when several logs are read together and one of them grows. More than MAX_SEEN
+    events in that second give None: the whole second is then taken as read, as a cursor with no record is, so none of
+    them is judged again (cutting the list would judge those left out again at every check)."""
+    marks = sorted(_mark(event) for event in events if event['when'] == events[-1]['when'])
+    return marks if len(marks) <= MAX_SEEN else None
+
+
+def _cursor(events):
+    return dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when']), seen=_seen(events))
+
+
+def _after(events, since, seen):
+    """The events after the cursor: those later than ``since``, and those at ``since`` not among ``seen`` (as many
+    times as each was read: two identical lines in one second are two events). With no record (a cursor written
+    before it was kept), every event at ``since`` is taken as read, as it was then."""
+    fresh, left = [], Counter(seen or ())
+    for event in events:
+        if since is None or event['when'] > since:
+            fresh.append(event)
+        elif event['when'] == since and seen is not None:
+            mark = _mark(event)
+            if left[mark]:
+                left[mark] -= 1
+            else:
+                fresh.append(event)
+    return fresh
+
+
+def _marks(value):
+    """The digests a cursor kept, or None when it kept none or they are not digests."""
+    if type(value) is list and len(value) <= MAX_SEEN and all(type(m) is str and len(m) == 16 for m in value):
+        return value
+    return None
 
 
 def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
@@ -295,7 +376,7 @@ def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
     baseline['recorded_at'] = _iso(_now())
     _write(path, baseline)
     if events and cursor:
-        _write(cursor, dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when'])))
+        _write(cursor, _cursor(events))
     return dict(schema=REPORT_SCHEMA, action='learn', manifest=str(path), events=len(events),
                 accounts=len(baseline['users']), sudo_users=len(baseline['sudo']))
 
@@ -328,7 +409,9 @@ def _finding(rule, event, detail):
     return dict(rule_id=rule, severity=severity, techniques=techniques, user=event['user'],
                 src_ip=source, when=_iso(event['when']), detail=detail, summary=summary,
                 evidence={k: v for k, v in dict(method=event.get('method'), key=event.get('key'), via=event.get('via'),
-                                                target=event.get('target'), command=event.get('command')).items()
+                                                target=event.get('target'), command=event.get('command'),
+                                                targets=event['targets'] if len(event.get('targets') or ()) > 1
+                                                else None, commands=event.get('commands')).items()
                           if v is not None})
 
 
@@ -366,12 +449,15 @@ def judge(baseline, event):
             found.append(_finding('LOGIN_UNUSUAL_HOUR', event, f'{user} logged in at {event["when"]:%H}:00, an hour '
                                                                'it never logs in'))
     elif event['kind'] == 'sudo':
+        # A line whose folder or command holds a USER= field can be read as more than one user: each is weighed.
         targets = baseline['sudo'].get(user)
+        named = event.get('targets') or [event['target']]
         if targets is None:
             found.append(_finding('SUDO_FIRST_USE', event, f'{user} used sudo for the first time, as '
-                                                           f'{event["target"]}: {event["command"]}'))
-        elif event['target'] not in targets:
-            found.append(_finding('SUDO_NEW_TARGET', event, f'{user} used sudo as {event["target"]} for the first '
+                                                           f'{" or ".join(named)}: {event["command"]}'))
+        elif any(target not in targets for target in named):
+            new = [target for target in named if target not in targets]
+            found.append(_finding('SUDO_NEW_TARGET', event, f'{user} used sudo as {" or ".join(new)} for the first '
                                                             'time'))
     elif event['kind'] == 'su':
         if event['target'] not in baseline['su'].get(user, []):
@@ -379,27 +465,30 @@ def judge(baseline, event):
     return found
 
 
-def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None):
+def check(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR, every=False, after=None, seen=None):
     """Findings for events after the cursor (all with every=True); the cursor then moves to the last event.
 
-    A caller that keeps its own cursor passes it as `after` with no cursor file, and keeps the report's `last`.
+    A caller that keeps its own cursor passes it as `after` and `seen` with no cursor file, and keeps the report's
+    `last` and `seen`.
     """
     baseline = _baseline(manifest, '; run megalodon logins learn')
     events = read_events(logs)
     since = None
     if after is not None and not every:
-        since = _cursor_time(after)
+        since, seen = _cursor_time(after), _marks(seen)
     elif cursor and not every and Path(cursor).expanduser().exists():
-        since = _cursor_time(_read(cursor, SCHEMA + '-cursor', 'login cursor').get('last'))
-    fresh = [e for e in events if since is None or e['when'] > since]
+        kept = _read(cursor, SCHEMA + '-cursor', 'login cursor')
+        since, seen = _cursor_time(kept.get('last')), _marks(kept.get('seen'))
+    fresh = _after(events, since, seen)
     findings = []
     for event in fresh:
         findings += judge(baseline, event)
         # Judged once: a second login from the same new network in this run is not reported again.
         record(baseline, event)
     if events and cursor:
-        _write(cursor, dict(schema=SCHEMA + '-cursor', last=_cursor_text(events[-1]['when'])))
+        _write(cursor, _cursor(events))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['when']))
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()), checked_at=_iso(_now()),
                 events=len(fresh), findings=findings, last=_cursor_text(events[-1]['when']) if events else after,
+                seen=_seen(events) if events else _marks(seen),
                 note='Logins you recognize can be added with `megalodon logins learn` over the same log.')

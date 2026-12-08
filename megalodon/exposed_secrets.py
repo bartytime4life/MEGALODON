@@ -100,6 +100,20 @@ PLACEHOLDERS = frozenset({'password', 'passwd', 'pass', 'secret', 'changeme', 'c
 SECRET_OPTIONS = frozenset({'--password', '--passwd', '--pass', '--token', '--api-key', '--apikey', '--api-token',
                             '--secret', '--client-secret', '--access-token', '--auth-token'})
 PASSWORD_DASH_P = frozenset({'mysql', 'mysqldump', 'mariadb', 'mariadb-dump', 'mysqladmin'})
+# Programs whose --password takes no value (PostgreSQL's tools: it asks for one) or only one written after `=`
+# (MySQL's: alone, it asks too). The argument after it is something else, such as a database name.
+PASSWORD_ATTACHED = PASSWORD_DASH_P | frozenset({
+    'psql', 'pg_dump', 'pg_dumpall', 'pg_restore', 'pg_basebackup', 'pg_receivewal', 'pg_recvlogical', 'pg_amcheck',
+    'createdb', 'dropdb', 'createuser', 'dropuser', 'vacuumdb', 'reindexdb', 'clusterdb'})
+# Container tools whose own --secret names a secret rather than holding it: `docker build --secret id=npmrc,src=FILE`
+# (BuildKit's reference to a file or variable), `podman run --secret NAME`, `docker service create --secret NAME`.
+# A token in such a value is still found by its shape.
+SECRET_REFERENCES = frozenset({'docker', 'docker-buildx', 'podman', 'buildah', 'nerdctl', 'buildctl'})
+# The words that pick a container tool's command (`docker buildx build`, `podman container run`).
+CONTAINER_COMMANDS = frozenset({'build', 'buildx', 'builder', 'image', 'container', 'run', 'create', 'service',
+                                'update', 'exec', 'compose', 'up'})
+# The keys of a BuildKit or Podman secret reference: `id=npmrc,src=FILE`, `id=token,env=VAR`, `NAME,type=env`.
+_REFERENCE_KEYS = frozenset({'id', 'src', 'source', 'env', 'type', 'target', 'required', 'uid', 'gid', 'mode'})
 # Under a web root, anything but a server-side script may be handed out as it is.
 SCRIPTS = ('.php', '.py', '.rb', '.jsp', '.asp', '.aspx', '.cgi', '.pl')
 COPY_SUFFIXES = ('.bak', '.old', '.orig', '.save', '.swp', '~', '.backup', '.copy', '.1', '.tmp')
@@ -534,6 +548,29 @@ def _hidden_processes(root):
     return False
 
 
+def _curl_attached(program, arg):
+    """Whether ``arg`` is curl's `-u` with its value attached (`-uuser:pass`)."""
+    return program == 'curl' and arg.startswith('-u') and len(arg) > 2
+
+
+def _secret_reference(program, argv, index, value):
+    """Whether `--secret VALUE` at argv[index] is a container tool's reference to a secret, not the secret.
+
+    A BuildKit reference (`id=npmrc,src=FILE`, `id=token,env=VAR`) is one wherever it is. A bare name (`podman run
+    --secret db_password IMAGE`) is one only among the tool's own options, before the image or any other argument:
+    after it, the words are the container's command, and its `--secret VALUE` may well be a secret."""
+    if program not in SECRET_REFERENCES or not value:
+        return False
+    parts = value.split(',')
+    pairs = [part.partition('=') for part in parts]
+    if all(sep and key in _REFERENCE_KEYS for key, sep, _ in pairs) and {'id', 'src', 'source', 'env'} & {
+            key for key, _, _ in pairs}:
+        return True
+    if not re.fullmatch(r'[\w.-]+', parts[0]) or not all(sep and key in _REFERENCE_KEYS for key, sep, _ in pairs[1:]):
+        return False
+    return all(word.startswith('-') or word in CONTAINER_COMMANDS for word in argv[1:index])
+
+
 def command_line_secrets(argv):
     """[(kind, shown, fingerprint or None, argument index)] in one command line."""
     found = []
@@ -542,15 +579,23 @@ def command_line_secrets(argv):
         option, sep, inline = arg.partition('=')
         value = None
         if option in SECRET_OPTIONS:
-            value = inline if sep else (argv[index + 1] if index + 1 < len(argv) else None)
+            value = inline if sep else (argv[index + 1] if index + 1 < len(argv) and program not in PASSWORD_ATTACHED
+                                        else None)
             kind = f'value of {option}'
+            if option == '--secret' and _secret_reference(program, argv, index, value):
+                value = None
         elif program in PASSWORD_DASH_P and arg.startswith('-p') and len(arg) > 2 and not arg.startswith('--'):
             value, kind = arg[2:], 'password given with -p'
         elif program == 'sshpass' and arg == '-p' and index + 1 < len(argv):
             value, kind = argv[index + 1], 'password given with sshpass -p'
-        elif option in ('-u', '--user') and program in ('curl', 'wget') and index + 1 < len(argv) \
-                and ':' in argv[index + 1]:
-            value, kind = argv[index + 1].split(':', 1)[1], 'password given with --user'
+        elif program in ('curl', 'wget') and (option in ('-u', '--user') or _curl_attached(program, arg)):
+            # `-u user:pass` and `--user user:pass` take the next argument. wget's `--user=name` and curl's
+            # `-uuser:pass` hold their value themselves, and the next argument is something else, often a URL whose
+            # port follows a colon.
+            given = (inline if option == '--user' and sep else arg[2:] if _curl_attached(program, arg)
+                     else argv[index + 1] if index + 1 < len(argv) else '')
+            if ':' in given:
+                value, kind = given.split(':', 1)[1], 'password given with --user'
         if value and not _placeholder(value):
             found.append((kind, _shown(kind, value, token=False), None, index))
         for kind, said, fingerprint, _line in secrets_in(arg):

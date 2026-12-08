@@ -93,6 +93,31 @@ def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/opt")]
 
 
+def test_a_folder_or_program_others_could_write_to_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
+    # The account's own group stands in for another one, as Debian's `staff` group owns /usr/local/bin.
+    monkeypatch.setattr(hd, "TRUSTED_GID", os.getgid() + 1)
+    os.chmod(root / "usr/local/bin", 0o775)
+    os.chmod(root / "usr/bin/tool", 0o775)
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+    os.chmod(root / "usr/local/bin", 0o777)
+    os.chmod(root / "usr/bin/tool", 0o777)
+    report = hd.check(manifest, review=reviewer(GOOD), budget=30)
+    assert rules(report) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/usr/local/bin"),
+        ("CRITICAL", "PROGRAM_WRITABLE", "file:/usr/bin/tool")]
+    assert all(f"everyone (before: group {os.getgid()})" in f["detail"] for f in report["findings"])
+    os.chmod(root / "usr/local/bin", 0o775)                    # back to what the baseline holds: nothing got wider
+    os.chmod(root / "usr/bin/tool", 0o775)
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+    hd.accept(manifest, review=reviewer(GOOD), budget=30)
+    os.chmod(root / "usr/local/bin", 0o777)
+    hd.accept(manifest, review=reviewer(GOOD), budget=30)
+    os.chmod(root / "usr/local/bin", 0o775)                    # narrower than the baseline: not reported
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+
+
 def _can_set_capabilities(path):
     try:
         os.setxattr(path, "security.capability", cap_value(NET_RAW))

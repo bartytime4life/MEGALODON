@@ -45,7 +45,7 @@ import time
 
 from . import closed_connections, net_namespaces
 from .process_network import (TABLES, TCP_LISTEN, TEMPORARY, _endpoint, _loopback, _program_kind,
-                              _read_table, _short, _shown, appimage)
+                              _read_table, _short, _shown, appimage, inline)
 
 SCHEMA = 'megalodon-listener-manifest-v1'
 REPORT_SCHEMA = 'megalodon-listener-check-v1'
@@ -173,7 +173,10 @@ def _owners(root, inodes):
             continue
         program = _program(proc)
         for inode in held:
-            owners.setdefault(inode, {})[program['path']] = program
+            known = owners.setdefault(inode, {}).get(program['path'])
+            if known and known.get('flags') and not program.get('flags'):
+                continue        # Two processes of one program: keep the one with signs (python3 /tmp/x.py).
+            owners[inode][program['path']] = program
     gaps = []
     if links > MAX_FD_LINKS:
         gaps.append('too many open files to map every socket to its program')
@@ -208,9 +211,32 @@ def _program(proc):
     item = dict(path=shown, name=comm)
     if kind:
         item['kind'] = kind
+    # Without the executable's path, the script cannot be read as egress watch reads it.
+    run = _script(proc, path) if path and kind in ('interpreter', 'shell') else None
+    if run and run.startswith(TEMPORARY):
+        # `python3 /tmp/x.py`: the interpreter is installed, the script is not (as egress watch reads it).
+        flags.append('temporary_script')
+        item['script'] = _short(run)
     if flags:
         item['flags'] = flags
     return item
+
+
+def _script(proc, path):
+    """The script an interpreter or shell process runs, read from its command line and working folder."""
+    from .egress_watch import MAX_ARGV, script
+    try:
+        with open(Path(proc, 'cmdline'), 'rb') as handle:
+            argv = [a.decode('utf-8', 'replace') for a in handle.read(MAX_ARGV).split(b'\0') if a]
+    except OSError:
+        return None
+    if inline(path, argv):
+        return None
+    try:
+        cwd = os.readlink(Path(proc, 'cwd'))
+    except OSError:
+        cwd = None
+    return script(dict(path=path, argv=argv, cwd=cwd)) if argv else None
 
 
 def _scope(addresses):
@@ -243,7 +269,8 @@ def snapshot(*, root='/', all_namespaces=None):
                         where[inode] = space
     owners, owner_gaps = _owners(root, set(sockets) | set(clients))
     # A UDP socket on an outgoing-range port is a client, unless a shell, a relay tool or a program run from a
-    # temporary folder, memory or a deleted file holds it: then it is a backdoor's port like any other.
+    # temporary folder, memory or a deleted file (or a script from a temporary folder) holds it: then it is a
+    # backdoor's port like any other.
     for inode, socket in clients.items():
         if inode in owners and _suspicious(list(owners[inode].values()))[0]:
             sockets[inode] = socket
@@ -350,7 +377,8 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, **options):
                 gaps=state['gaps'])
 
 
-_WHERE = dict(deleted='from a deleted file', in_memory='from memory', temporary='from a temporary folder')
+_WHERE = dict(deleted='from a deleted file', in_memory='from memory', temporary='from a temporary folder',
+              temporary_script='a script from a temporary folder')
 
 
 def _suspicious(programs):
@@ -369,7 +397,10 @@ def _suspicious(programs):
         elif kind == 'interpreter':
             notes.append(f"{program['path']} is a script interpreter")
         for flag in program.get('flags', ()):
-            strong.append(f"{program['path']} runs {_WHERE[flag]}")
+            if flag == 'temporary_script' and program.get('script'):
+                strong.append(f"{program['path']} runs {program['script']}, a script in a temporary folder")
+            else:
+                strong.append(f"{program['path']} runs {_WHERE[flag]}")
     return strong, notes
 
 

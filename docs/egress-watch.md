@@ -77,9 +77,20 @@ A program is its executable. For a script interpreter or shell, it is the
 executable and the script it runs, so `python3 /opt/app/backup.py` and
 `python3 /tmp/stage2.py` are different programs. A script given by a relative
 name (`python3 backup.py`) is placed in the process's working folder, and
-`python3 -m module` counts the module. A script in a temporary folder makes
+`python3 -m module` counts the module. A program given as text on the command
+line (`python3 -c CODE`, `sh -c CMD`, `perl -e CODE`, `node --eval CODE`) is
+one program, `/usr/bin/python3 -c`, whatever the text and wherever it runs:
+the text is not a file. So are `python3 -cCODE` and `bash -lc CMD`, while the
+value of another option (`python3 -W ignore`, `ruby -EUTF-8`) is passed over,
+attached or as the next argument: `python3 -W error /tmp/x.py` and
+`perl -I /usr/share/perl5 /tmp/x.pl` run the file in `/tmp`. What follows the
+script is the script's own (`python3 x.py -m mod` runs `x.py`). A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
-installed normally.
+installed normally. A path through `..` keeps its name as written, since `..`
+after a link leads wherever the link does, but counts as temporary when it
+ends in a temporary folder: `python3 /usr/lib/../../tmp/x.py` runs
+`/tmp/x.py`. A `..` inside a temporary folder is not followed back out of it,
+since a link planted there can lead anywhere.
 
 An [AppImage](https://appimage.org/) runs from a folder its runtime mounts
 in `/tmp` (`/tmp/.mount_QIDIStGGGBeh`), new on every start. Its program is

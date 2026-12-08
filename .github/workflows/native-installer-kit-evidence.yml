@@ -63,15 +63,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Each macOS major version is its own container row and retained artifact.
         include:
           - runner: ubuntu-24.04
             platform: linux-x64
+            macos: ''
+            row: linux-x64
           - runner: windows-2025
             platform: windows-x64
+            macos: ''
+            row: windows-x64
           - runner: macos-15
             platform: macos-arm64
+            macos: '15'
+            row: macos-15-arm64
           - runner: macos-15-intel
             platform: macos-x64
+            macos: '15'
+            row: macos-15-x64
+          - runner: macos-26
+            platform: macos-arm64
+            macos: '26'
+            row: macos-26-arm64
+          - runner: macos-26-intel
+            platform: macos-x64
+            macos: '26'
+            row: macos-26-x64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
@@ -101,9 +118,11 @@ jobs:
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
           MANIFEST_SHA256: ${{ needs.stage-kit.outputs.manifest-sha256 }}
           KIT_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_MACOS: ${{ matrix.macos }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          if [ "${RUNNER_OS}" = macOS ]; then test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MACOS"; else test -z "$EXPECTED_MACOS"; fi
           python -I tools/installer_kit.py --commit "$EXPECTED_COMMIT" --tree "$(git rev-parse 'HEAD^{tree}')" verify "$RUNNER_TEMP/kit" --manifest-sha256 "$MANIFEST_SHA256"
           python -I -c 'import os,platform,sys; expected={"linux-x64":("linux",{"x86_64"}),"windows-x64":("win32",{"AMD64","x86_64"}),"macos-arm64":("darwin",{"arm64"}),"macos-x64":("darwin",{"x86_64"})}[os.environ["KIT_PLATFORM"]]; assert sys.platform==expected[0] and platform.machine() in expected[1]; print(sys.platform, platform.machine(), platform.platform(), sys.version)'
           mkdir "$RUNNER_TEMP/kit-output"
@@ -198,7 +217,7 @@ jobs:
       - name: Retain unqualified candidate containers only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned-${{ matrix.platform }}-core-evaluation-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: unsigned-${{ matrix.row }}-core-evaluation-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/kit-output/
           if-no-files-found: error
           retention-days: 14

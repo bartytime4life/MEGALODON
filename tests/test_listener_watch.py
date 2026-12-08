@@ -24,7 +24,7 @@ def _hex(address):
 
 
 def fake_proc(root, sockets, processes):
-    """sockets: (table, address, port, state, inode); processes: {pid: (exe, comm, [inodes])}."""
+    """sockets: (table, address, port, state, inode); processes: {pid: (exe, comm, [inodes][, argv[, cwd]])}."""
     net = root / "proc/net"
     net.mkdir(parents=True, exist_ok=True)
     rows = {name: [] for name in ("tcp", "tcp6", "udp", "udp6")}
@@ -38,11 +38,16 @@ def fake_proc(root, sockets, processes):
     sysctl = root / "proc/sys/net/ipv4"
     sysctl.mkdir(parents=True, exist_ok=True)
     (sysctl / "ip_local_port_range").write_text("32768\t60999\n", encoding="ascii")
-    for pid, (exe, comm, inodes) in processes.items():
+    for pid, (exe, comm, inodes, *run) in processes.items():
         proc = root / "proc" / str(pid)
         (proc / "fd").mkdir(parents=True)
         (proc / "comm").write_text(comm + "\n", encoding="utf-8")
-        os.symlink(exe, proc / "exe")
+        if exe:                                  # None: the executable's link cannot be read
+            os.symlink(exe, proc / "exe")
+        if run:
+            (proc / "cmdline").write_bytes(b"".join(a.encode() + b"\0" for a in run[0]))
+        if len(run) > 1:
+            os.symlink(run[1], proc / "cwd")
         for fd, inode in enumerate(inodes, start=3):
             os.symlink(f"socket:[{inode}]", proc / "fd" / str(fd))
     return str(root)
@@ -104,6 +109,82 @@ def test_new_listener_severity_follows_owner_and_reach(tmp_path, exe, comm, addr
     if "deleted" in exe:
         assert found["programs"][0]["flags"] == ["deleted", "temporary"]
 
+
+
+@pytest.mark.parametrize("argv,cwd", [(["python3", "/tmp/.x/bind.py"], "/"),
+                                      (["python3", "-u", "bind.py"], "/dev/shm/.x"),
+                                      (["sh", "/var/tmp/.s/listen.sh"], "/"),
+                                      (["python3", "-Wonce", "/tmp/.x/bind.py"], "/"),
+                                      (["python3", "-W", "ignore", "/tmp/.x/bind.py"], "/"),
+                                      (["sh", "-o", "errexit", "/var/tmp/.s/listen.sh"], "/")])
+def test_an_installed_interpreter_running_a_temporary_script_is_a_strong_sign(tmp_path, argv, cwd):
+    """`python3 /tmp/.x/bind.py`: the interpreter is installed, the script was dropped. It was only noted as a script
+    interpreter, MEDIUM, as egress watch would not have it."""
+    old = state(tmp_path, "old")
+    exe = "/usr/bin/python3.12" if argv[0] == "python3" else "/usr/bin/dash"
+    new = state(tmp_path, "new", [("tcp", "0.0.0.0", 4444, "0A", 500)], {500: (exe, argv[0], [500], argv, cwd)})
+    found = lw.compare(old, new)[0][0]
+    assert (found["rule_id"], found["severity"]) == ("NEW_LISTENER", "HIGH")
+    script = os.path.join(cwd, argv[-1])
+    assert found["programs"][0]["flags"] == ["temporary_script"] and found["programs"][0]["script"] == script
+    assert f"{exe} runs {script}, a script in a temporary folder" in found["detail"]["reasons"]
+
+
+def test_an_installed_interpreter_running_an_installed_script_is_only_noted(tmp_path):
+    old = state(tmp_path, "old")
+    for name, argv, cwd in (("a", ["python3", "/opt/app/serve.py"], "/"), ("b", ["python3", "serve.py"], "/srv/app"),
+                            ("c", ["python3", "-m", "http.server"], "/tmp")):
+        new = state(tmp_path, name, [("tcp", "0.0.0.0", 4444, "0A", 500)],
+                    {500: ("/usr/bin/python3.12", "python3", [500], argv, cwd)})
+        found = lw.compare(old, new)[0][0]
+        assert found["severity"] == "MEDIUM" and "flags" not in found["programs"][0], name
+        assert found["detail"]["reasons"] == ["/usr/bin/python3.12 is a script interpreter"]
+
+
+@pytest.mark.parametrize("exe,argv", [("/usr/bin/python3.12", ["python3", "-c", "import socket; s = socket.socket()"]),
+                                      ("/usr/bin/python3.12", ["python3", "-Ic", "import socket"]),
+                                      ("/usr/bin/dash", ["sh", "-c", "nc -l 4444"]),
+                                      ("/usr/bin/bash", ["bash", "-lc", "exec serve"]),
+                                      ("/usr/bin/perl", ["perl", "-e", "use IO::Socket"]),
+                                      ("/usr/bin/node", ["node", "--eval", "require('net')"])])
+def test_a_program_given_as_text_in_a_temporary_folder_is_not_a_temporary_script(tmp_path, exe, argv):
+    """`python3 -c CODE` run with /tmp as its working folder names no file: CODE is not /tmp/CODE. It is judged as
+    the same command run anywhere else is."""
+    held = [("tcp", "0.0.0.0", 4444, "0A", 500), ("udp", "0.0.0.0", 45100, "07", 501)]
+    old = state(tmp_path, "old")
+    here, there = (state(tmp_path, cwd.strip("/") or "root", held, {500: (exe, argv[0], [500, 501], argv, cwd)})
+                   for cwd in ("/tmp", "/"))
+    assert "script" not in here["listeners"]["tcp:4444"]["programs"][0]
+    assert "temporary_script" not in here["listeners"]["tcp:4444"]["programs"][0].get("flags", [])
+    assert sorted(here["listeners"]) == sorted(there["listeners"])
+    assert [(f["rule_id"], f["severity"]) for f in lw.compare(old, here)[0]] == [
+        (f["rule_id"], f["severity"]) for f in lw.compare(old, there)[0]]
+
+
+def test_an_interpreter_whose_executable_cannot_be_read_is_still_listed(tmp_path):
+    """With /proc/PID/exe unreadable, the process name says python3; the snapshot went on without a script."""
+    new = state(tmp_path, "new", [("tcp", "0.0.0.0", 4444, "0A", 500)],
+                {500: (None, "python3", [500], ["python3", "/tmp/.x/bind.py"], "/")})
+    program = new["listeners"]["tcp:4444"]["programs"][0]
+    assert program["path"] == "[python3]" and program.get("kind") == "interpreter" and "script" not in program
+
+
+def test_a_temporary_script_holding_an_outgoing_range_udp_port_is_not_a_client(tmp_path):
+    """The outgoing-range UDP port of a script in /tmp was skipped as a client, so the listener was never seen."""
+    held = [("udp", "0.0.0.0", 45100, "07", 510)]
+    plain = state(tmp_path, "plain", held,
+                  {510: ("/usr/bin/python3.12", "python3", [510], ["python3", "/opt/a.py"], "/")})
+    assert "udp:45100" not in plain["listeners"]
+    dropped = state(tmp_path, "dropped", held,
+                    {510: ("/usr/bin/python3.12", "python3", [510], ["python3", "/tmp/.u/a.py"], "/")})
+    assert dropped["listeners"]["udp:45100"]["programs"][0]["flags"] == ["temporary_script"]
+
+
+def test_two_processes_of_one_interpreter_on_a_port_keep_the_signs(tmp_path):
+    new = state(tmp_path, "new", [("tcp", "0.0.0.0", 4444, "0A", 500)],
+                {500: ("/usr/bin/python3.12", "python3", [500], ["python3", "/tmp/.x/bind.py"], "/"),
+                 501: ("/usr/bin/python3.12", "python3", [500], ["python3", "/opt/app/worker.py"], "/")})
+    assert new["listeners"]["tcp:4444"]["programs"][0]["flags"] == ["temporary_script"]
 
 def test_a_port_taken_over_by_another_program(tmp_path):
     old = state(tmp_path, "old")
@@ -288,6 +369,28 @@ def test_a_real_dropped_program_holding_an_outgoing_range_udp_port_is_found(tmp_
     found = listeners[f"udp:{held['dropped'][1]}"]
     assert [p["path"] for p in found["programs"]] == [str(dropped)] and "temporary" in found["programs"][0]["flags"]
 
+
+
+@linux
+def test_a_real_temporary_script_holding_an_outgoing_range_udp_port_is_found(tmp_path):
+    """The installed interpreter runs a script file from a temporary folder: its port is a backdoor's, not a client's."""
+    script = tmp_path / "updater.py"
+    script.write_text("import socket, time\n"
+                      "s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+                      "s.bind(('127.0.0.1', 0))\n"
+                      "print(s.getsockname()[1], flush=True)\n"
+                      "time.sleep(30)\n")
+    if not str(script).startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
+        pytest.skip("the test folder is not a temporary folder here")
+    child = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, text=True)
+    try:
+        port = int(child.stdout.readline())
+        listeners = lw.snapshot(all_namespaces=False)["listeners"]
+    finally:
+        child.kill()
+        child.wait()
+    program = listeners[f"udp:{port}"]["programs"][0]
+    assert program["flags"] == ["temporary_script"] and program["script"] == str(script)
 
 def test_one_hidden_process_is_said_as_one(tmp_path, monkeypatch):
     (tmp_path / "proc/400").mkdir(parents=True)                         # another account's: no fd folder to list

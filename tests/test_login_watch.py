@@ -97,6 +97,88 @@ def test_a_command_that_reads_like_a_refusal_is_still_a_use_of_sudo():
         ("sudo", "eve", "root", "/usr/bin/id")]
 
 
+def test_sudo_without_a_terminal_is_judged_by_its_reason_not_its_command():
+    # With no terminal (cron, `ssh host sudo ...`) sudo writes no TTY=: a refusal's reason comes before PWD=. These
+    # lines are as sudo 1.9 writes them.
+    stamp = "2026-11-28T10:0{}:00+00:00 host sudo:      eve : "
+    lines = [stamp.format(0) + "PWD=/tmp ; USER=root ; COMMAND=/bin/sh -c 'id # 3 incorrect password attempts'",
+             stamp.format(1) + "PWD=/tmp/user NOT in sudoers ; USER=root ; COMMAND=/usr/bin/id",
+             stamp.format(2) + "PWD=/tmp/authentication failure ; USER=root ; COMMAND=/usr/bin/id",
+             stamp.format(3) + "user NOT in sudoers ; PWD=/ ; USER=root ; COMMAND=/bin/sh",
+             stamp.format(4) + "3 incorrect password attempts ; PWD=/ ; USER=root ; COMMAND=/bin/sh",
+             stamp.format(5) + "command not allowed ; PWD=/ ; USER=root ; COMMAND=/bin/sh"]
+    events = lw.events_from_lines(lines, reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["when"].minute, e["user"], e["target"], e["command"]) for e in events] == [
+        (0, "eve", "root", "/bin/sh -c 'id # 3 incorrect password attempts'"),
+        (1, "eve", "root", "/usr/bin/id"), (2, "eve", "root", "/usr/bin/id")]
+
+
+@pytest.mark.parametrize("reason", [
+    "a password is required",                   # `sudo -n` by an account that must give a password
+    "user NOT authorized on host",
+    "authentication disabled",
+    "account validation failure, is your account locked?",
+])
+def test_every_refusal_reason_is_a_refusal_not_a_use_of_sudo(paths, tmp_path, reason):
+    # As sudo 1.9.15 wrote it to syslog for `sudo -n /usr/bin/id`, its reason before the first field.
+    refused = write(tmp_path / "refused.log", f"Dec  8 03:45:07 box sudo:   ubuntu : {reason} ; PWD=/srv/work ; "
+                                              "USER=root ; COMMAND=/usr/bin/id\n")
+    assert lw.events_from_lines(open(refused, "rb"),
+                                reference=datetime(2026, 12, 8, 12, tzinfo=timezone.utc)) == []
+    # Learned over, the refusal does not make the account one that uses sudo: its first real use is still reported.
+    lw.learn(paths["manifest"], logs=[refused], cursor=None)
+    used = write(tmp_path / "used.log", "2026-12-09T10:00:00+00:00 host sudo:   ubuntu : TTY=pts/0 ; PWD=/srv/work ; "
+                                        "USER=root ; COMMAND=/bin/sh\n")
+    assert rules(lw.check(paths["manifest"], logs=[used], cursor=None, every=True)) == [("SUDO_FIRST_USE", "ubuntu")]
+
+
+def test_a_use_of_sudo_logged_with_its_host_is_still_a_use():
+    # With `Defaults log_host` sudo writes HOST= before every other field.
+    line = "2026-11-28T10:00:00+00:00 host sudo:      eve : HOST=box ; TTY=pts/2 ; PWD=/ ; USER=root ; COMMAND=/bin/sh"
+    refused = "2026-11-28T10:01:00+00:00 host sudo:      eve : a password is required ; HOST=box ; PWD=/ ; " \
+              "USER=root ; COMMAND=/bin/sh"
+    events = lw.events_from_lines([line, refused], reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["user"], e["target"], e["command"]) for e in events] == [("eve", "root", "/bin/sh")]
+
+
+@pytest.mark.parametrize("line", [
+    # USER= and COMMAND= fields written in the command's arguments ...
+    "TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/sh -c id ; USER=www-data ; COMMAND=/bin/true",
+    "PWD=/home/alice ; USER=root ; COMMAND=/bin/echo 'x ; USER=www-data ; COMMAND=/bin/true'",
+    # ... or in the name of the folder it was run from
+    "TTY=pts/0 ; PWD=/tmp/a ; USER=www-data ; b ; USER=root ; COMMAND=/bin/sh",
+])
+def test_a_user_field_in_the_folder_or_command_does_not_hide_whom_sudo_ran_as(paths, tmp_path, line):
+    usual = "".join(f"2026-11-{day:02d}T09:20:00+00:00 host sudo:    alice : TTY=pts/0 ; PWD=/home/alice ; "
+                    "USER=www-data ; COMMAND=/usr/bin/systemctl reload nginx\n" for day in range(1, 10))
+    lw.learn(paths["manifest"], logs=[write(tmp_path / "usual.log", usual)], cursor=None)
+    new = write(tmp_path / "new.log", f"2026-11-28T10:00:00+00:00 host sudo:    alice : {line}\n")
+    findings = lw.check(paths["manifest"], logs=[new], cursor=None, every=True)["findings"]
+    assert [(f["rule_id"], f["user"]) for f in findings] == [("SUDO_NEW_TARGET", "alice")]
+    assert findings[0]["detail"] == "alice used sudo as root for the first time"
+    assert "root" in findings[0]["evidence"]["targets"]
+    # The command shown starts with the one sudo ran.
+    assert findings[0]["evidence"]["command"].startswith(("/bin/sh", "/bin/echo 'x"))
+
+
+@pytest.mark.parametrize("folder,shown", [
+    # A COMMAND= field in the folder, before sudo's USER= field: the command is the one after USER=
+    ("/tmp/a ; COMMAND=decoy ; " + "d" * 300, "/usr/bin/id"),
+    # USER= and COMMAND= fields in the folder: each reading's command is kept from its start
+    ("/tmp/a ; USER=www-data ; COMMAND=decoy ; " + "d" * 300, "decoy ; "),
+], ids=["command field", "user and command fields"])
+def test_a_command_field_in_the_folder_does_not_hide_the_command_sudo_ran(paths, tmp_path, folder, shown):
+    usual = "".join(f"2026-11-{day:02d}T09:20:00+00:00 host sudo:    alice : TTY=pts/0 ; PWD=/home/alice ; "
+                    "USER=www-data ; COMMAND=/usr/bin/systemctl reload nginx\n" for day in range(1, 10))
+    lw.learn(paths["manifest"], logs=[write(tmp_path / "usual.log", usual)], cursor=None)
+    line = f"TTY=pts/0 ; PWD={folder} ; USER=root ; COMMAND=/usr/bin/id"
+    new = write(tmp_path / "new.log", f"2026-11-28T10:00:00+00:00 host sudo:    alice : {line}\n")
+    [found] = lw.check(paths["manifest"], logs=[new], cursor=None, every=True)["findings"]
+    assert (found["rule_id"], found["detail"]) == ("SUDO_NEW_TARGET", "alice used sudo as root for the first time")
+    assert found["evidence"]["command"].startswith(shown)
+    assert "/usr/bin/id" in [found["evidence"]["command"], *found["evidence"].get("commands", [])]
+
+
 def test_a_new_network_inside_the_lan_is_lower_severity(paths, tmp_path):
     lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
     lan = write(tmp_path / "lan.log", "2026-11-28T09:15:00+00:00 host sshd[30]: Accepted publickey for alice from "
@@ -249,3 +331,102 @@ def test_logins_an_earlier_version_already_read_are_not_decided_again(engine, tm
     lw._write(folder / "respond-logins-cursor.json", dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T10:02:00Z"))
     assert engine() == []
     assert engine(minute=4) == []
+
+
+SAME_SECOND = "2026-11-28T09:15:00+00:00 host sudo:    alice : PWD=/home/alice ; USER=postgres ; COMMAND=/bin/psql\n"
+
+
+def test_a_line_written_later_in_the_second_the_last_check_stopped_at_is_judged(paths, tmp_path):
+    # Logs stamp whole seconds: a sudo written just after a login, in the same second, has the login's time.
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", f"2026-11-28T09:15:00+00:00 host sshd[2]: Accepted publickey for alice from "
+                                       f"93.184.216.10 port 50001 ssh2: ED25519 {KEY}\n")
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["findings"] == []
+    with open(log, "a") as stream:
+        stream.write(SAME_SECOND)
+    report = lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert report["events"] == 1 and rules(report) == [("SUDO_NEW_TARGET", "alice")]
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0, "judged once"
+    # Learning moves the cursor past every line it read, those of its last second included.
+    lw.learn(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+
+
+def _login(user, port):
+    return (f"2026-11-28T09:15:00+00:00 host sshd[{port}]: Accepted publickey for {user} from 93.184.216.10 port "
+            f"{port} ssh2: ED25519 {KEY}\n")
+
+
+def test_lines_of_one_second_are_told_apart_by_what_they_say_not_their_place(paths, tmp_path):
+    """Several logs are read together, sorted by time: a line appended to the first, in the second the last check
+    stopped at, comes before the second log's lines of that second. It is judged, and those are not again."""
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    first, second = write(tmp_path / "a.log", _login("bob", 40001)), write(tmp_path / "b.log", _login("carol", 40002))
+    report = lw.check(paths["manifest"], logs=[first, second], cursor=paths["cursor"])
+    assert rules(report) == [("LOGIN_NEW_ACCOUNT", "bob"), ("LOGIN_NEW_ACCOUNT", "carol")]
+    with open(first, "a") as stream:
+        stream.write(_login("dave", 40003))
+    report = lw.check(paths["manifest"], logs=[first, second], cursor=paths["cursor"])
+    assert report["events"] == 1 and rules(report) == [("LOGIN_NEW_ACCOUNT", "dave")]
+    assert lw.check(paths["manifest"], logs=[first, second], cursor=paths["cursor"])["events"] == 0
+
+
+def test_a_line_repeated_in_the_same_second_or_after_a_rotation_in_it_is_judged(paths, tmp_path):
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", SAME_SECOND)
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 1
+    with open(log, "a") as stream:
+        stream.write(SAME_SECOND)               # the same command again, in the same second: a second use
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 1
+    # The log is rotated within that second: the new file holds only the line written after the rotation.
+    log = write(tmp_path / "live.log", _login("erin", 40004))
+    report = lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert report["events"] == 1 and rules(report) == [("LOGIN_NEW_ACCOUNT", "erin")]
+
+
+def test_more_lines_in_one_second_than_the_cursor_keeps_are_not_judged_again(paths, tmp_path):
+    """Past MAX_SEEN lines in the last second, the cursor keeps none of them and takes that whole second as read."""
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", SAME_SECOND * (lw.MAX_SEEN + 1))
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == lw.MAX_SEEN + 1
+    report = lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])
+    assert report["events"] == 0 and report["findings"] == [], "none of them again"
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+
+
+def test_a_response_state_with_the_count_an_earlier_version_kept_is_still_read(engine, tmp_path):
+    """bartytime4life/MEGALODON#1185 kept a count of the lines read in the last second. A state holding one is still
+    read: its second is taken as read, and the pass goes on to decide later logins."""
+    decided = engine()
+    state_path = tmp_path / "state.json"
+    state = json.loads(state_path.read_text())
+    assert type(state["logins_seen"]) is list
+    state_path.write_text(json.dumps({**state, "logins_seen": 1}))
+    with open(tmp_path / "auth.log", "a") as stream:
+        stream.write("2026-11-28T10:02:00+00:00 host sshd[24]: Accepted password for daemon from 45.33.32.9 port "
+                     "40004 ssh2\n")       # the same second, the same line: taken as read
+        stream.write("2026-11-28T10:03:00+00:00 host sshd[26]: Accepted publickey for bob from 93.184.216.12 port "
+                     "40006 ssh2\n")
+    later = engine(minute=4)
+    assert set(later[len(decided):]) == {"LOGIN_NEW_ACCOUNT"} and len(later) == 2 * len(decided)
+
+
+def test_a_cursor_written_before_the_count_was_kept_still_takes_its_second_as_read(paths, tmp_path):
+    lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
+    log = write(tmp_path / "live.log", SAME_SECOND)
+    lw._write(paths["cursor"], dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:15:00.000000Z"))
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+    # Nor does the count bartytime4life/MEGALODON#1185 kept, in place of the digests.
+    lw._write(paths["cursor"], dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T09:15:00.000000Z", seen=0))
+    assert lw.check(paths["manifest"], logs=[log], cursor=paths["cursor"])["events"] == 0
+
+
+def test_a_response_pass_decides_a_line_written_later_in_the_second_it_stopped_at(engine, tmp_path):
+    decided = engine()
+    assert decided != []
+    with open(tmp_path / "auth.log", "a") as stream:
+        stream.write("2026-11-28T10:02:00+00:00 host sshd[25]: Accepted publickey for bob from 93.184.216.11 port "
+                     "40005 ssh2\n")
+    later = engine(minute=4)
+    assert len(later) > len(decided) and set(later[len(decided):]) == {"LOGIN_NEW_ACCOUNT"}
+    assert engine(minute=5) == later, "and decides it once"

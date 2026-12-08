@@ -32,7 +32,7 @@ import tempfile
 import time
 
 from . import closed_connections, net_namespaces
-from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage
+from .process_network import TABLES, TEMPORARY, _endpoint, _program_kind, _read_table, appimage, folded, runs
 
 SCHEMA = 'megalodon-egress-v1'
 REPORT_SCHEMA = 'megalodon-egress-report-v1'
@@ -177,20 +177,38 @@ def _proc_info(proc):
 
 
 def script(info):
-    """The script an interpreter or shell runs: an absolute path, `-m module`, or None."""
+    """The script an interpreter or shell runs: an absolute path, `-m module`, the option that gives the program as
+    text (`-c`), or None."""
     if _program_kind(info['path'], '') not in ('interpreter', 'shell'):
         return None
-    argv = info['argv'][1:]
-    if '-m' in argv and argv.index('-m') + 1 < len(argv):
-        return f"-m {argv[argv.index('-m') + 1]}"
-    operands = [a for a in argv if not a.startswith('-')]
-    if not operands or '\n' in operands[0]:
+    found = runs(info['path'], info['argv'])
+    if found is None:       # options not known here (`tclsh`, `deno`): the first argument that is not one
+        argv = info['argv'][1:]
+        if '-m' in argv and argv.index('-m') + 1 < len(argv):
+            return f"-m {argv[argv.index('-m') + 1]}"
+        found = 'file', next((a for a in argv if not a.startswith('-')), None)
+    kind, operand = found
+    if kind == 'code':
+        return operand      # `python3 -c CODE`: the code is not a file, here or in the working folder
+    if kind == 'module':
+        return f'-m {operand}'
+    if not operand or '\n' in operand:
         return None
-    operand = operands[0]
-    if not operand.startswith('/'):
-        # `python3 backup.py` names a file in the working directory; without it, keep the name as given.
-        operand = os.path.normpath(os.path.join(info['cwd'], operand)) if info.get('cwd') else f'./{operand}'
-    return operand
+    if operand.startswith('/'):
+        return operand
+    if not info.get('cwd'):
+        return f'./{operand}'       # without the working directory, keep the name as given
+    # `python3 backup.py` names a file in the working directory. A `..` is kept as written: folded across a link
+    # (`link/../../usr/bin/aws`), it would name a file other than the one run.
+    joined = os.path.join(info['cwd'], operand)
+    return joined if '..' in operand.split('/') else os.path.normpath(joined)
+
+
+def temporary_script(run):
+    """Whether a script, as script() names it, is in a temporary folder once `..` is folded:
+    `/usr/lib/../../tmp/x.py` is. Suspicion only: the name itself stays as written, since `..` folded across a
+    link someone planted outside the temporary folders could name an installed or allowed file."""
+    return bool(run) and run.startswith('/') and folded(run).startswith(TEMPORARY)
 
 
 def identity(info):
@@ -372,7 +390,7 @@ def record(baseline, connection):
 def _temporary(connection):
     path, run = connection['executable'], connection.get('script') or ''
     return (connection['deleted'] or path.startswith(TEMPORARY) or path.startswith('/memfd:')
-            or run.startswith(TEMPORARY))      # `python3 /tmp/stage2.py`: the interpreter is installed, the script is not
+            or temporary_script(run))      # `python3 /tmp/stage2.py`: the interpreter is installed, the script is not
 
 
 def judge(baseline, connection, watchlist=None):

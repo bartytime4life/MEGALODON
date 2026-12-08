@@ -82,6 +82,53 @@ def test_a_helper_with_shell_syntax_or_a_script_outside_cgi_is_not_excused(root)
     assert set(rules(anc.check(root, now=NOW))) == {300, 310, 320}
 
 
+@pytest.mark.parametrize("command", ["/tmp/x/sendmail -t -i", "uploads/sendmail", "./sendmail",
+                                     "/var/www/html/uploads/rotatelogs", "/usr/bin/../../tmp/sendmail",
+                                     # /tmp/l, a link planted to /tmp/a/b, makes this /tmp/usr/bin/sendmail.
+                                     "/tmp/l/../../usr/bin/sendmail"])
+def test_a_helper_named_by_a_path_outside_the_program_folders_is_not_excused(root, command):
+    # A program a web shell dropped and named `sendmail` is not PHP's mail(): its shell is reported.
+    proc(root, 330, 20, "/usr/bin/dash", ["sh", "-c", command])
+    assert rules(anc.check(root, now=NOW)) == {330: ("SERVICE_SPAWNED_SHELL", "HIGH")}
+
+
+@pytest.mark.parametrize("script", ["/usr/lib/cgi-bin/../../../tmp/evil.pl", "/tmp/l/../../usr/lib/cgi-bin/evil.pl"])
+def test_a_script_that_leaves_the_cgi_folder_through_dotdot_is_not_excused(root, script):
+    proc(root, 350, 30, "/usr/bin/perl", ["/usr/bin/perl", script])
+    assert rules(anc.check(root, now=NOW)) == {350: ("SERVICE_SPAWNED_SHELL", "HIGH")}
+
+
+@pytest.mark.parametrize("exe,argv", [
+    # The cgi-bin path is an option's value, given as the next argument; the script that runs is in /tmp.
+    ("/usr/bin/perl", ["/usr/bin/perl", "-I", "/usr/lib/cgi-bin/lib", "/tmp/evil.pl"]),
+    ("/usr/bin/python3.12", ["python3", "-W", "/usr/lib/cgi-bin/x", "/tmp/evil.py"]),
+    ("/usr/bin/ruby", ["ruby", "-I", "/usr/lib/cgi-bin/lib", "/var/www/html/uploads/x.rb"]),
+    ("/usr/bin/dash", ["sh", "-o", "/usr/lib/cgi-bin/x", "/tmp/evil.sh"]),
+])
+def test_a_cgi_path_given_as_an_option_value_does_not_excuse_the_script(root, exe, argv):
+    proc(root, 360, 30, exe, argv)
+    assert rules(anc.check(root, now=NOW)) == {360: ("SERVICE_SPAWNED_SHELL", "HIGH")}
+
+
+@pytest.mark.parametrize("exe,argv", [
+    ("/usr/bin/perl", ["/usr/bin/perl", "-wT", "/usr/lib/cgi-bin/status.pl"]),
+    ("/usr/bin/perl", ["/usr/bin/perl", "-I/usr/share/perl5", "/usr/lib/cgi-bin/status.pl"]),
+    ("/usr/bin/python3.12", ["python3", "-u", "/usr/lib/cgi-bin/status.py"]),
+    ("/usr/bin/dash", ["/bin/sh", "/usr/lib/cgi-bin/status.sh"]),
+])
+def test_a_cgi_script_run_with_simple_options_stays_quiet(root, exe, argv):
+    proc(root, 370, 30, exe, argv)
+    assert anc.check(root, now=NOW)["findings"] == []
+
+
+@pytest.mark.parametrize("command", ["sendmail -t -i", "/usr/sbin/sendmail -t -i", "/usr/lib/sendmail -oi",
+                                     "/usr/local/bin/msmtp -t", "/sbin/rotatelogs /var/log/a 86400",
+                                     "/usr//sbin/sendmail -t"])
+def test_a_helper_named_alone_or_in_a_program_folder_stays_quiet(root, command):
+    proc(root, 340, 20, "/usr/bin/dash", ["sh", "-c", command])
+    assert anc.check(root, now=NOW)["findings"] == []
+
+
 def test_an_allowed_pair_is_recorded_owner_only_and_respected(root, tmp_path):
     proc(root, 400, 40, "/usr/bin/dash", ["sh", "-c", "cp pg_wal/000001 /archive/000001"])  # archive_command
     allow = tmp_path / "config" / "ancestry-allow.json"

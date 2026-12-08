@@ -152,7 +152,7 @@ def _ssh_settings(root):
         notes.append(message); complete = False
     def parse(path, depth):
         if depth > 2 or len(seen) > MAX_SSH_INCLUDES or path in seen:
-            gap('Some SSH include files were not read.'); return False
+            gap('Some SSH include files were not read.'); return
         seen.add(path)
         text, truncated = _read(path)
         if truncated:
@@ -166,8 +166,11 @@ def _ssh_settings(root):
             parts = line.replace('=', ' ', 1).split(None, 1)
             key, value = parts[0].lower(), (parts[1] if len(parts) > 1 else '').split('#', 1)[0].strip()
             if key == 'match':
+                # The rest of this file is the Match block. A Match in an included file ends with that file, and
+                # sshd goes on reading the file that included it ("included files [do not] clobber the containing
+                # file's Match state", servconf.c), so only this file stops.
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
-                return True
+                return
             if key == 'include':
                 for raw_pattern in value.split():
                     pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
@@ -177,8 +180,7 @@ def _ssh_settings(root):
                     matches = heapq.nsmallest(MAX_SSH_INCLUDES + 1, glob.iglob(str(Path(root, pattern.lstrip('/')))))
                     for match in matches[:MAX_SSH_INCLUDES]:
                         try:
-                            if parse(match, depth+1):
-                                return True
+                            parse(match, depth+1)
                         except (OSError, ValueError):
                             gap('An SSH include file could not be read.')
                     if len(matches) > MAX_SSH_INCLUDES:
@@ -189,7 +191,6 @@ def _ssh_settings(root):
         if truncated:
             # The unread tail comes after everything parsed above.
             gap(f'An SSH configuration file is larger than {MAX_READ // 1024} KiB; only its start was read.')
-        return False
     parse(str(Path(root, 'etc/ssh/sshd_config')), 0)
     return settings, list(dict.fromkeys(notes)), complete
 
@@ -228,13 +229,14 @@ def update_checks(root):
     if not directory.is_dir():
         return [_check('auto_updates', 'Automatic security updates', 'not_applicable', 'no APT configuration', 'enabled', 'M1051',
                        'Enable your distribution\'s automatic security update service.', 'Only APT-based systems are checked.')]
-    enabled, total = None, 0
+    enabled, switched_off, total = None, False, 0
     def names():
         nonlocal total
         with os.scandir(directory) as entries:
             for entry in entries:
-                total += 1
-                yield entry.name
+                if _apt_reads(entry.name):
+                    total += 1
+                    yield entry.name
     # APT reads these files in name order, so the last setting wins.
     unread = 0
     for name in heapq.nsmallest(MAX_APT_FILES, names()):
@@ -243,20 +245,21 @@ def update_checks(root):
         except (OSError, ValueError):
             unread += 1; continue
         unread += truncated
-        # APT ignores /* */ blocks and // or # line comments.
-        text = _APT_BLOCK_COMMENT.sub(' ', text)
-        for raw_line in text.splitlines():
-            line = raw_line.split('//', 1)[0].strip()
-            if line.startswith('#'):
-                continue
-            if line.startswith('APT::Periodic::Unattended-Upgrade'):
-                enabled = '"1"' in line or '"true"' in line.lower()
+        for line in _apt_statements(text):
+            if (value := _apt_setting(line, 'APT::Periodic::Unattended-Upgrade')) is not None:
+                enabled = _interval_runs(value)
+            elif (value := _apt_setting(line, 'APT::Periodic::Enable')) is not None:
+                # apt.systemd.daily runs no periodic job at all while this is 0, whatever each job's interval.
+                switched_off = value.isdigit() and int(value) == 0
     notes = []
     if total > MAX_APT_FILES:
         notes.append(f'Only the first {MAX_APT_FILES} of {total} APT configuration files were read.')
     if unread:
         notes.append(f'{unread} APT configuration files could not be fully read.')
     note = ' '.join(notes) or None
+    if enabled and switched_off:
+        return [_check('auto_updates', 'Automatic security updates', 'fail', 'disabled by APT::Periodic::Enable "0"',
+                       'enabled', 'M1051', 'Remove APT::Periodic::Enable "0" from /etc/apt/apt.conf.d.', note)]
     if enabled and notes:
         # A later, unread file could still disable the setting.
         return [_check('auto_updates', 'Automatic security updates', 'unknown', 'enabled in the files that were read', 'enabled',
@@ -266,6 +269,51 @@ def update_checks(root):
                        'Install unattended-upgrades and run "dpkg-reconfigure unattended-upgrades".', note)]
     return [_check('auto_updates', 'Automatic security updates', 'pass' if enabled else 'fail', 'enabled' if enabled else 'disabled',
                    'enabled', 'M1051', 'Set APT::Periodic::Unattended-Upgrade "1".', note)]
+
+
+def _apt_reads(name):
+    """Whether APT reads a file of this name in apt.conf.d: letters, digits, `_`, `-`, `.` and `:`, not starting with a
+    dot, and no extension or `.conf`. A renamed copy such as `99-off.bak` or `x.dpkg-old` is not read."""
+    return re.fullmatch(r'[A-Za-z0-9_:-][A-Za-z0-9_.:-]*', name) is not None and ('.' not in name
+                                                                                  or name.endswith('.conf'))
+
+
+def _apt_statements(text):
+    """The statements of an APT configuration file, as APT reads them: each ends at a `;`, `{` or `}` outside quotes,
+    and may span lines or share one. `/* */` blocks are skipped, and `//` or `#` outside quotes starts a comment that
+    runs to the end of its line (`#include` and `#clear` are directives, kept as statements)."""
+    statements, current = [], []
+    for line in _APT_BLOCK_COMMENT.sub(' ', text).splitlines():
+        quoted = False
+        for at, char in enumerate(line):
+            if char == '"':
+                quoted = not quoted
+            elif not quoted and (line.startswith('//', at)
+                                 or (char == '#' and not line.startswith(('#include', '#clear'), at))):
+                break
+            elif not quoted and char in ';{}':
+                statements.append(''.join(current).strip())
+                current = []
+                continue
+            current.append(char)
+        current.append(' ')
+    statements.append(''.join(current).strip())
+    return [statement for statement in statements if statement]
+
+
+def _apt_setting(line, name):
+    """The value `line` gives `name`, quoted or not, up to its `;`; None when the line sets something else."""
+    if not line.startswith(name) or line[len(name):len(name) + 1] not in (' ', '\t', '"'):
+        return None
+    return line[len(name):].split(';', 1)[0].strip().strip('"').strip()
+
+
+def _interval_runs(value):
+    """Whether an APT::Periodic interval runs its job. apt.systemd.daily reads it as a number of days, or of seconds,
+    minutes, hours or days with s, m, h or d after it, or `always`; `0` turns the job off. So `"7"` (weekly) and
+    `"1d"` run unattended upgrades as `"1"` does. Its words are read as apt.systemd.daily reads them, case and all:
+    `ALWAYS`, `1H` or `true` stop it with an error instead."""
+    return value == 'always' or re.fullmatch(r'[0-9]*[1-9][0-9]*[smhd]?', value) is not None
 
 
 def _loopback(address):

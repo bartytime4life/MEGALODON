@@ -179,6 +179,80 @@ def test_command_lines(root):
         "process command lines are hidden from other users (hidepid); they were not checked"])
 
 
+@pytest.mark.parametrize("argv", [
+    ("curl", "-s", "-ume:" + PASSWORD, "file:///dev/stdin"),
+    ("curl", "-ume:" + PASSWORD, "https://api.internal:8443/v1"),
+    ("curl", "-u", "me:" + PASSWORD, "https://api.internal:8443/v1"),
+])
+def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
+    # curl's `-uuser:pass` holds the password itself, as getopt allows; the next argument is not it.
+    found = sc.command_line_secrets(list(argv))
+    assert [(kind, said) for kind, said, *_ in found] == [
+        ("password given with --user", f"password given with --user ({len(PASSWORD)} characters)")]
+
+
+@pytest.mark.parametrize("argv", [
+    # wget's `--user=name` holds the name; its password is given with --password, if at all.
+    ("wget", "--user=alice", "http://mirror.internal:8080/file"),
+    ("wget", "-q", "--user=alice", "http://127.0.0.1:18080/file", "-O", "/dev/null"),
+    ("curl", "-ualice", "https://api.internal:8443/v1"),
+])
+def test_a_user_name_alone_does_not_make_the_next_url_a_password(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
+@pytest.mark.parametrize("argv", [
+    # PostgreSQL's --password (-W) takes no value: it asks for the password. What follows is another argument.
+    ("/usr/lib/postgresql/16/bin/psql", "--password", "--username=app", "-h", "127.0.0.1", "appdb"),
+    ("pg_dump", "--password", "inventory_production"),
+    ("createdb", "--pass", "--owner=application", "reporting_db"),
+    # MySQL's --password takes its value only after `=`; alone it asks, and the next argument is the database.
+    ("mysql", "--password", "customer_records"),
+    ("mysqldump", "--password", "--single-transaction", "warehouse"),
+])
+def test_a_password_option_that_asks_for_it_does_not_make_the_next_argument_one(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
+@pytest.mark.parametrize("argv", [
+    # A container tool's --secret names a secret (a BuildKit id with its file or variable, or a stored secret's
+    # name); the value is not the secret.
+    ("docker", "build", "--secret", "id=npmrc,src=/home/u/.npmrc", "."),
+    ("docker", "build", "--secret=id=aws,src=/root/.aws/credentials", "."),
+    ("/usr/libexec/docker/cli-plugins/docker-buildx", "buildx", "build", "--secret", "id=npmrc,env=NPM_TOKEN", "."),
+    ("podman", "run", "--secret", "db_password", "registry.internal/app"),
+    ("docker", "service", "create", "--secret", "site_key", "nginx"),
+    ("buildctl", "build", "--secret", "id=mysecret,src=/run/secrets/key"),
+])
+def test_a_container_secret_reference_is_not_a_secret(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
+@pytest.mark.parametrize("argv", [
+    # After the image, the words are the container's own command: its --secret may hold a secret.
+    ("docker", "run", "registry.internal/deploy", "--secret", PASSWORD),
+    ("podman", "run", "--rm", "registry.internal/deploy", "deploy", "--secret", PASSWORD),
+    # A container tool's --secret that is neither a BuildKit reference nor a name among its own options.
+    ("docker", "run", "-e", "MODE=prod", "registry.internal/deploy", "--secret=" + PASSWORD),
+])
+def test_a_secret_given_to_the_container_command_is_still_found(argv):
+    assert [kind for kind, *_ in sc.command_line_secrets(list(argv))] == ["value of --secret"]
+
+
+def test_a_token_in_a_container_secret_reference_is_still_found():
+    found = sc.command_line_secrets(["docker", "build", "--secret", "id=gh,src=" + GITHUB, "."])
+    assert [kind for kind, *_ in found] == ["GitHub token"]
+    assert [kind for kind, *_ in sc.command_line_secrets(["deploy", "--secret", PASSWORD])] == ["value of --secret"]
+
+
+@pytest.mark.parametrize("argv", [
+    ("mysql", "--password=" + PASSWORD, "customer_records"),
+    ("psql", "--password=" + PASSWORD, "appdb"),
+    ("deploy", "--password", PASSWORD),
+])
+def test_a_password_written_on_the_command_line_is_still_found(argv):
+    assert [kind for kind, *_ in sc.command_line_secrets(list(argv))] == ["value of --password"]
+
 def test_baseline_check_accept_and_no_value_in_any_report(root, tmp_path):
     manifest = tmp_path / "secrets.json"
     put(root, "/etc/app/app.conf", f"token = {GITHUB}\n")

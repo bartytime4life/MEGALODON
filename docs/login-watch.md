@@ -33,6 +33,12 @@ sudo megalodon logins check
 * **`check`** reports logins, `sudo` and `su` that do not fit the baseline,
   most severe first. It exits 1 on findings and 2 on an error. Each run
   judges only events after the previous run (`--all` judges every one).
+  Logs often stamp whole seconds, so the place where a run stopped records
+  a short digest of each line it read in its last second: a line written
+  later in that second is still judged, whichever log it is in, even one
+  rotated in that second. The same line written twice is judged twice.
+  Past 4096 lines in that second, none is recorded and the whole second is
+  taken as read.
   With `--alert`, findings also go to the
   [off-machine alerts](off-machine-alerts.md).
 
@@ -64,8 +70,20 @@ need a text log.
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
 
 Failed `sudo` attempts are not uses of `sudo`; the auth review reports
-those. A refusal is told by the reason sudo writes before `TTY=`, not by
-words in the folder or the command, which the user chose.
+those. A refusal is told by the reason sudo writes before its first field
+(`TTY=`, or `PWD=` when there is no terminal, as from cron or
+`ssh host sudo ...`), not by words in the folder or the command, which the
+user chose. Any reason counts, whatever it says: a wrong password,
+`user NOT in sudoers`, `a password is required` (from `sudo -n`),
+`user NOT authorized on host` and the rest. Where sudo writes `HOST=` first
+(`Defaults log_host`), a use of sudo still starts with it.
+
+The folder and the command can also hold text that reads as sudo's own
+`USER=` and `COMMAND=` fields. Each `USER=` field with the first `COMMAND=`
+field after it is a way to read the line. A line that can be read as more than
+one user is weighed as each of them: `SUDO_NEW_TARGET` names any that is new,
+and the finding lists them all. A line read with more than one command lists
+each of them (`commands`), each kept from its own start.
 
 ## Response
 

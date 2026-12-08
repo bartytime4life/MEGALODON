@@ -62,6 +62,22 @@ APPIMAGE_MOUNT = re.compile(r'/tmp/\.mount_[^/]{1,64}(?=/)')
 MAX_ENVIRON = 128 * 1024
 
 
+def folded(path):
+    """An absolute path with `.` and `..` folded away where that is certain: `/usr/lib/../../tmp/x` is /tmp/x.
+    A `..` inside a temporary folder stays, since a link anyone can plant there may lead it anywhere: with /tmp/l
+    leading to /tmp/a/b, `/tmp/l/../../usr/x` is /tmp/usr/x, and it still reads as being in /tmp."""
+    parts = []
+    for part in path.split('/'):
+        if part in ('', '.'):
+            continue
+        if part == '..' and not ('/' + '/'.join(parts) + '/').startswith(TEMPORARY):
+            if parts:
+                parts.pop()
+            continue
+        parts.append(part)
+    return '/' + '/'.join(parts)
+
+
 def appimage(proc, path):
     """`path` named by the AppImage it runs from: `/home/u/Downloads/App.AppImage/bin/app` for
     `/tmp/.mount_AppXyz/bin/app`; None where it is not one.
@@ -124,6 +140,97 @@ RULES = {
 SHELLS = frozenset({'sh', 'bash', 'rbash', 'dash', 'zsh', 'ksh', 'mksh', 'pdksh', 'fish', 'ash', 'busybox',
                     'tcsh', 'csh', 'yash'})
 _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|nodejs|deno|bun|powershell')
+# How each interpreter reads its options, as far as is needed to find what it runs: the program given as text on the
+# command line, a module, or a file. Short options may be bundled (`bash -lc`, `perl -lne`, `python3 -Ic`):
+#   code: letters that give the program as text (its own, attached, or the next argument);
+#   value: letters that take a value, attached or else the next argument (`python3 -W ignore`, `ruby -E UTF-8`);
+#   attached: letters that take a value only if attached (`perl -i.bak`, `perl -Mstrict`): the rest of the argument;
+#   digits: letters followed by optional digits (`perl -l`, `perl -0777`), then more letters;
+#   stop: letters or words whose value is the module or file run (`python3 -m mod`, `php -f x.php`, `pwsh -File x`);
+#   code_words, value_words: whole options, compared without case for PowerShell.
+_SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
+_INLINE = (
+    (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m', value_words=('--check-hash-based-pycs',))),
+    (re.compile(r'perl[0-9.]*'), dict(code='eE', value='I', attached='CdDFiMmx', digits='l0')),
+    (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW')),
+    (re.compile(r'lua[0-9.]*'), dict(code='e', value='l')),
+    (re.compile(r'php[0-9.]*'), dict(code='r', value='cdzt', stop='fF')),
+    (re.compile(r'node|nodejs|bun'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
+                                          value_words=('--require', '--import', '--loader', '--experimental-loader',
+                                                       '--conditions', '--input-type'))),
+    (re.compile(r'pwsh[0-9.]*|powershell'), dict(
+        code_words=('-c', '-command', '-commandwithargs', '-cwa', '-encodedcommand', '-e', '-ec'),
+        stop=('-file', '-f'),
+        value_words=('-executionpolicy', '-ep', '-ex', '-workingdirectory', '-wd', '-windowstyle', '-w',
+                     '-inputformat', '-inf', '-if', '-outputformat', '-of', '-o', '-configurationname', '-config',
+                     '-settingsfile', '-settings', '-version', '-v', '-custompipename'))),
+)
+
+
+def inline(path, argv):
+    """The option that gives the program as text (`-c` for `python3 -c CODE`, `sh -lc CMD` or `python3 -cCODE`;
+    `-e` for `perl -lne CODE`) when it comes before any file is named, else None. The text is code, not a script's
+    name, and is never part of what is returned. Values of other options (`python3 -Wonce`, `ruby -E UTF-8`) are
+    passed over, whatever letters they hold."""
+    found = runs(path, argv)
+    return found[1] if found and found[0] == 'code' else None
+
+
+def runs(path, argv):
+    """What an interpreter or shell runs, read from its options as it reads them: ('code', option) for a program
+    given as text, ('module', name) for `python3 -m name`, ('file', operand) for the first argument after the options
+    (`python3 -W error x.py` runs `x.py`, not `error`), or (None, None) when the options name none of these. None
+    for a program whose options are not known here. Arguments after the one that names what runs are that program's
+    own, whatever they look like (`python3 x.py -m mod` runs `x.py`)."""
+    name = (path or '').rsplit('/', 1)[-1]
+    spec = _SHELL_OPTIONS if name in SHELLS else next((s for p, s in _INLINE if p.fullmatch(name)), None)
+    if spec is None:
+        return None
+    words = name.startswith(('pwsh', 'powershell'))
+    stop = spec.get('stop', '')
+    args = iter(argv[1:])
+    for arg in args:
+        signed = arg.startswith('+') and len(arg) > 1 and name in SHELLS     # bash +O extglob
+        if arg == '--':
+            after = next(args, None)
+            return ('file', after) if after else (None, None)
+        if arg == '-':
+            if name in SHELLS:              # a shell takes `-` as `--`: `bash - x.sh` runs x.sh
+                after = next(args, None)
+                return ('file', after) if after else (None, None)
+            return None, None               # an interpreter reads the program from standard input
+        if not (arg.startswith('-') or signed):
+            return 'file', arg
+        word = arg.lower() if words else arg
+        if word in spec.get('code_words', ()):
+            return 'code', word
+        if words and word in stop:
+            after = next(args, None)
+            return ('file', after) if after else (None, None)
+        if word in spec.get('value_words', ()):
+            next(args, None)
+            continue
+        if words or arg.startswith('--'):
+            continue                        # a long option, its value after `=` if any
+        index = 1
+        while index < len(arg):
+            letter = arg[index]
+            if letter in spec.get('code', '') and not signed:
+                return 'code', '-' + letter
+            if letter in stop:
+                given = arg[index + 1:] or next(args, None)
+                return ('module' if letter == 'm' else 'file', given) if given else (None, None)
+            if letter in spec.get('value', ''):
+                if index + 1 == len(arg):
+                    next(args, None)
+                break
+            if letter in spec.get('attached', ''):
+                break
+            index += 1
+            if letter in spec.get('digits', ''):
+                while index < len(arg) and arg[index].isdigit():
+                    index += 1
+    return None, None
 
 
 def _program_kind(path, comm):

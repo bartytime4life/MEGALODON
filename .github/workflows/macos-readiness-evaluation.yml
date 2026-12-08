@@ -24,38 +24,88 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each architecture and qualified Python minor is a separate row.
+        # Each macOS major version, architecture and Python minor is a separate row.
         include:
           - runner: macos-15
-            architecture: arm64
-            python: '3.12'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.12'
-          - runner: macos-15
-            architecture: arm64
-            python: '3.14'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.14'
-          - runner: macos-15
-            architecture: arm64
-            python: '3.13'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.13'
-          - runner: macos-15
-            architecture: arm64
-            python: '3.15'
-          - runner: macos-15-intel
-            architecture: x86_64
-            python: '3.15'
-          - runner: macos-15
+            macos: '15'
             architecture: arm64
             python: '3.11'
           - runner: macos-15-intel
+            macos: '15'
             architecture: x86_64
             python: '3.11'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.12'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.12'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.13'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.13'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.14'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.14'
+          - runner: macos-15
+            macos: '15'
+            architecture: arm64
+            python: '3.15'
+          - runner: macos-15-intel
+            macos: '15'
+            architecture: x86_64
+            python: '3.15'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.11'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.11'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.12'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.12'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.13'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.13'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.14'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.14'
+          - runner: macos-26
+            macos: '26'
+            architecture: arm64
+            python: '3.15'
+          - runner: macos-26-intel
+            macos: '26'
+            architecture: x86_64
+            python: '3.15'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
@@ -69,6 +119,7 @@ jobs:
       - name: Exact-source, native profile and source setup check
         env:
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_MACOS: ${{ matrix.macos }}
           EXPECTED_ARCH: ${{ matrix.architecture }}
           EXPECTED_PYTHON: ${{ matrix.python }}
         run: |
@@ -77,6 +128,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           test "$(uname -s)" = Darwin
           test "$(uname -m)" = "$EXPECTED_ARCH"
+          # Each qualified macOS major version is its own row; a mutable runner label must match it.
+          test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MACOS"
           python -c 'import os,platform,sys; assert platform.machine()==os.environ["EXPECTED_ARCH"] and ".".join(map(str,sys.version_info[:2]))==os.environ["EXPECTED_PYTHON"]'
           sw_vers
           python -VV

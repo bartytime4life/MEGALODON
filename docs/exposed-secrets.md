@@ -106,8 +106,17 @@ not stored in the baseline either.
   - tokens or private keys in any file that is not a server-side script.
 * **Command lines.** Every process's command line is checked. It flags options
   such as `--password` and `--token`, `mysql -p...`, `sshpass -p`,
-  `curl -u user:pass`, and any token shape. When `/proc` is mounted with
-  `hidepid`, other users cannot see command lines, and none are reported.
+  `curl -u user:pass` or `-uuser:pass`, and any token shape. For PostgreSQL's
+  tools (`psql`, `pg_dump`, ...) and MySQL's, `--password` alone asks for the
+  password, so the argument after it is not read as one: only a value written
+  as `--password=...` is. A container tool's own `--secret` names a secret
+  instead of holding one: a BuildKit reference (`docker build --secret
+  id=npmrc,src=FILE`) anywhere, or a name before the image (`podman run
+  --secret NAME IMAGE`). Its value is not reported unless it has a token's
+  shape. A `--secret` after the image belongs to the container's command
+  and is reported. When `/proc`
+  is mounted with `hidepid`, other users cannot see command lines, and none
+  are reported.
 
 ## What is reported
 
