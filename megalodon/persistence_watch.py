@@ -170,35 +170,48 @@ def _physical_lines(text):
 def _unit_lines(text):
     """(first line number, line) as systemd's config_parse puts a unit file's lines together. A line whose first
     character past the blanks is `#` or `;` is dropped, even inside a continued line. An odd number of backslashes
-    at the end becomes a space and joins the next line, and a continued line the file ends in is still read."""
-    joined, start = None, 0
+    at the end becomes a space and joins the next line, and a continued line the file ends in is still read. The
+    parts are joined once, so many continued lines cost no more than one long one."""
+    parts, start = None, 0
     for number, read in enumerate(_physical_lines(text), 1):
         if read.lstrip(' \t')[:1] in ('#', ';'):
             continue
-        line = (joined or '') + read
-        if (len(line) - len(line.rstrip('\\'))) % 2:
-            joined, start = line[:-1] + ' ', start if joined is not None else number
+        # What a continued line was joined to ends in a space, so only this line's own backslashes count.
+        if (len(read) - len(read.rstrip('\\'))) % 2:
+            if parts is None:
+                parts, start = [], number
+            parts.append(read[:-1] + ' ')
             continue
-        yield (start if joined is not None else number), line
-        joined = None
-    if joined is not None:
-        yield start, joined
+        if parts is None:
+            yield number, read
+        else:
+            parts.append(read)
+            yield start, ''.join(parts)
+        parts = None
+    if parts is not None:
+        yield start, ''.join(parts)
 
 
 def _udev_lines(text):
     """(first line number, line) as udev puts a rules file's lines together. Each line loses its leading blanks;
-    one that then starts with `#` is dropped, even inside a continued line. A backslash at the end is dropped and
-    the next line joined straight on, and a continued line the file ends in is ignored."""
+    one that then starts with `#` is dropped, even inside a continued line. While the line put together so far
+    ends in a backslash, that backslash is dropped and the next line joined straight on; a continued line the
+    file ends in is ignored. The characters are gathered once, so many continued lines cost no more than one long
+    one."""
     joined, start = None, 0
     for number, read in enumerate(_physical_lines(text), 1):
-        stripped = read.lstrip(' \t')
-        if stripped.startswith('#'):
+        line = read.lstrip(' \t')
+        if line.startswith('#'):
             continue
-        line = (joined or '') + stripped
-        if line.endswith('\\'):
-            joined, start = line[:-1], start if joined is not None else number
+        current = joined if joined is not None else []
+        current.extend(line)
+        if current and current[-1] == '\\':
+            current.pop()
+            if joined is None:
+                joined, start = current, number
             continue
-        yield (start if joined is not None else number), line
+        if current:
+            yield (start if joined is not None else number), ''.join(current)
         joined = None
 
 

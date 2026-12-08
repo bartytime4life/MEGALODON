@@ -233,3 +233,16 @@ def test_a_link_into_a_temporary_folder_by_a_relative_or_dotdot_target_is_a_sign
     signs = {item["location"]: [s["sign"] for s in item["signs"]] for item in report["suspicious"]}
     assert signs == {"/etc/systemd/system/relative.service": ["runs_from_temporary"],
                      "/etc/systemd/system/dotdot.service": ["runs_from_temporary"]}
+
+
+def test_many_continued_lines_are_put_together_in_one_pass():
+    """From review: a unit or rules file of short continued lines must not cost time growing with the square of
+    its size. 300,000 of them took about 20 seconds when each line copied all that came before it."""
+    import time
+    many = "x \\\n" * 300_000
+    started = time.monotonic()
+    unit = list(pw._unit_lines("[Service]\nExecStart=/bin/true \\\n" + many + "y\n"))
+    rules = list(pw._udev_lines('ACTION=="add", \\\n' + many + 'RUN+="/tmp/.x/run"\n'))
+    assert time.monotonic() - started < 5
+    assert unit[-1] == (2, "ExecStart=/bin/true  " + "x  " * 300_000 + "y")
+    assert rules == [(1, 'ACTION=="add", ' + "x " * 300_000 + 'RUN+="/tmp/.x/run"')]
