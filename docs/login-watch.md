@@ -73,7 +73,10 @@ Failed `sudo` attempts are not uses of `sudo`; the auth review reports
 those. A refusal is told by the reason sudo writes before its first field
 (`TTY=`, or `PWD=` when there is no terminal, as from cron or
 `ssh host sudo ...`), not by words in the folder or the command, which the
-user chose.
+user chose. Any reason counts, whatever it says: a wrong password,
+`user NOT in sudoers`, `a password is required` (from `sudo -n`),
+`user NOT authorized on host` and the rest. Where sudo writes `HOST=` first
+(`Defaults log_host`), a use of sudo still starts with it.
 
 The folder and the command can also hold text that reads as sudo's own
 `USER=` and `COMMAND=` fields. Each `USER=` field with the first `COMMAND=`

@@ -113,6 +113,34 @@ def test_sudo_without_a_terminal_is_judged_by_its_reason_not_its_command():
         (1, "eve", "root", "/usr/bin/id"), (2, "eve", "root", "/usr/bin/id")]
 
 
+@pytest.mark.parametrize("reason", [
+    "a password is required",                   # `sudo -n` by an account that must give a password
+    "user NOT authorized on host",
+    "authentication disabled",
+    "account validation failure, is your account locked?",
+])
+def test_every_refusal_reason_is_a_refusal_not_a_use_of_sudo(paths, tmp_path, reason):
+    # As sudo 1.9.15 wrote it to syslog for `sudo -n /usr/bin/id`, its reason before the first field.
+    refused = write(tmp_path / "refused.log", f"Dec  8 03:45:07 box sudo:   ubuntu : {reason} ; PWD=/srv/work ; "
+                                              "USER=root ; COMMAND=/usr/bin/id\n")
+    assert lw.events_from_lines(open(refused, "rb"),
+                                reference=datetime(2026, 12, 8, 12, tzinfo=timezone.utc)) == []
+    # Learned over, the refusal does not make the account one that uses sudo: its first real use is still reported.
+    lw.learn(paths["manifest"], logs=[refused], cursor=None)
+    used = write(tmp_path / "used.log", "2026-12-09T10:00:00+00:00 host sudo:   ubuntu : TTY=pts/0 ; PWD=/srv/work ; "
+                                        "USER=root ; COMMAND=/bin/sh\n")
+    assert rules(lw.check(paths["manifest"], logs=[used], cursor=None, every=True)) == [("SUDO_FIRST_USE", "ubuntu")]
+
+
+def test_a_use_of_sudo_logged_with_its_host_is_still_a_use():
+    # With `Defaults log_host` sudo writes HOST= before every other field.
+    line = "2026-11-28T10:00:00+00:00 host sudo:      eve : HOST=box ; TTY=pts/2 ; PWD=/ ; USER=root ; COMMAND=/bin/sh"
+    refused = "2026-11-28T10:01:00+00:00 host sudo:      eve : a password is required ; HOST=box ; PWD=/ ; " \
+              "USER=root ; COMMAND=/bin/sh"
+    events = lw.events_from_lines([line, refused], reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["user"], e["target"], e["command"]) for e in events] == [("eve", "root", "/bin/sh")]
+
+
 @pytest.mark.parametrize("line", [
     # USER= and COMMAND= fields written in the command's arguments ...
     "TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/sh -c id ; USER=www-data ; COMMAND=/bin/true",
