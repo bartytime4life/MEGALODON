@@ -131,6 +131,34 @@ def test_classic_year_rolls_back_across_new_year():
     assert reviewer.first.year == 2026
 
 
+@pytest.fixture
+def new_york(monkeypatch):
+    """This machine's local time is New York's, summer time and all (a POSIX rule: no zone files needed)."""
+    import time
+    monkeypatch.setenv("TZ", "EST5EDT,M3.2.0,M11.1.0")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_a_classic_stamp_takes_the_local_offset_of_its_own_date(new_york):
+    """A July line read in December was written in summer time: its offset is summer's, not today's. The engine's
+    cursor compares these times, so a stamp an hour off around a change of clocks drops a finding or repeats one."""
+    from megalodon.login_watch import events_from_lines
+    december = datetime(2026, 12, 8, 17, 0, tzinfo=UTC)
+    lines = [b"Jul 10 12:00:00 web useradd[1]: new user: name=eve, UID=1001, GID=1001\n",
+             b"Dec  8 11:00:00 web useradd[2]: new user: name=mal, UID=1002, GID=1002\n"]
+    report, _ = review(lines, source="t", reference=december)
+    assert [f["observed_at"] for f in report["findings"]] == ["2026-07-10T12:00:00-04:00", "2026-12-08T11:00:00-05:00"]
+    login = b"Jul 10 12:00:00 web sshd[3]: Accepted publickey for eve from 203.0.113.5 port 22 ssh2\n"
+    assert events_from_lines([login], reference=december)[0]["when"].isoformat() == "2026-07-10T12:00:00-04:00"
+    # A December line read just after New Year is still last year's, in its own offset.
+    _, reviewer = review([b"Dec 31 23:59:59 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2\n"],
+                         source="t", reference=datetime(2027, 1, 1, 5, 5, tzinfo=UTC))
+    assert reviewer.first.isoformat() == "2026-12-31T23:59:59-05:00"
+
+
 def test_hostile_usernames_are_bounded_data():
     evil = "\x1b[31mroot" + "A" * 500
     lines = [f"Nov 17 22:50:{i:02d} web sshd[{i}]: Invalid user {evil}{i} from {ATTACKER} port 1"
