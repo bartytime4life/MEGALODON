@@ -92,9 +92,24 @@ def test_a_sudoers_file_sudo_passes_over_sets_no_search_path(root, tmp_path):
     for name, folder in (("dev.bak", "old"), ("dev~", "editor"), ("dev.conf", "conf"), ("dev", "dev")):
         (root / "srv" / folder).mkdir(parents=True)
         os.chmod(root / "srv" / folder, 0o777)
-        (root / "etc/sudoers.d" / name).write_text(f'Defaults secure_path="/usr/bin:/srv/{folder}"\n')
+        (root / "etc/sudoers.d" / name).write_text(f'Defaults env_reset, secure_path="/usr/bin:/srv/{folder}"\n')
     assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/dev")]
+
+
+@pytest.mark.parametrize("text, paths", [
+    ('Defaults env_reset, secure_path="/tmp/a:/usr/bin"\n', ["/tmp/a:/usr/bin"]),
+    ("Defaults\tsecure_path = /tmp/b:/usr/bin, mail_badpass\n", ["/tmp/b:/usr/bin"]),
+    ('Defaults:%admin secure_path="/tmp/c"\nDefaults>root secure_path="/tmp/d"\n', ["/tmp/c", "/tmp/d"]),
+    ('Defaults env_reset,\\\n  secure_path="/tmp/e"\n', ["/tmp/e"]),
+    ('Defaults env_reset # , secure_path="/tmp/f"\n#Defaults secure_path="/tmp/g"\n', []),
+    ('Defaults secure_path="/tmp/h#x:/usr/bin" # note\n', ["/tmp/h#x:/usr/bin"]),
+    ("Defaults secure_path=/tmp/i\\,x:/usr/bin\n", ["/tmp/i,x:/usr/bin"]),
+    ('Defaults env_keep += "A B", !lecture, secure_path="/tmp/j"\n', ["/tmp/j"]),
+])
+def test_secure_path_is_read_wherever_a_defaults_line_sets_it(text, paths):
+    """Each case as sudo 1.9.15's `cvtsudoers -f json` reads it."""
+    assert hd._secure_paths(text) == paths
 
 
 def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):

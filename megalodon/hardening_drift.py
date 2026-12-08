@@ -203,13 +203,46 @@ def _paths(root):
     except OSError:
         pass
     for name in sudoers:
-        for line in read(name).splitlines():
-            match = re.match(r'\s*Defaults\s+secure_path\s*=\s*"?([^"\n]*)"?', line)
-            if match:
-                found.append((f'{name} secure_path', match.group(1)))
+        found += [(f'{name} secure_path', value) for value in _secure_paths(read(name))]
     found += _shell_paths(read)
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
+    return found
+
+
+# A Defaults line, for everyone or bound to users, hosts, commands or run-as users (`Defaults:%admin`), and its options.
+_SUDO_DEFAULTS = re.compile(r'Defaults(?:[:@!>]\s*[^\s,]+(?:\s*,\s*[^\s,]+)*)?\s+(.*)', re.S)
+
+
+def _secure_paths(text):
+    """The `secure_path` values a sudoers file's Defaults lines set, read as sudo 1.9.15's cvtsudoers reads them: a
+    line continued with `\\`, options split at commas, `#` starting a comment outside quotes, and `\\` escaping."""
+    found = []
+    for line in re.sub(r'\\\n', ' ', text).splitlines():
+        match = _SUDO_DEFAULTS.match(line.strip())
+        if not match:
+            continue
+        options, current, quoted, escaped = [], '', False, False
+        for char in match.group(1):
+            if escaped:
+                current, escaped = current + char, False
+            elif char == '\\':
+                current, escaped = current + char, True
+            elif char == '"':
+                current, quoted = current + char, not quoted
+            elif char == '#' and not quoted:
+                break
+            elif char == ',' and not quoted:
+                options, current = [*options, current], ''
+            else:
+                current += char
+        for option in [*options, current]:
+            name, equals, value = option.partition('=')
+            if equals and name.strip() == 'secure_path':
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    value = value[1:-1]
+                found.append(re.sub(r'\\(.)', r'\1', value))
     return found
 
 

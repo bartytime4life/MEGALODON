@@ -69,7 +69,9 @@ on every pass.
     gets one, and each finding says where:
     - **Logins and sudo:** the system default, `/etc/environment`,
       `ENV_SUPATH` in `/etc/login.defs`, and sudo's `secure_path` in
-      `/etc/sudoers` and `/etc/sudoers.d`. As sudo does, a file in
+      `/etc/sudoers` and `/etc/sudoers.d`, wherever a `Defaults` line sets
+      it: after other options, on a continued line, or bound to some users,
+      hosts or commands (`Defaults:%admin`). As sudo does, a file in
       `/etc/sudoers.d` whose name has a dot or ends in `~` (a `.bak` or an
       editor's copy) is passed over.
     - **Root's own shell files:** `~/.profile`, `~/.bash_profile`,
