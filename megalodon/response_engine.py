@@ -34,6 +34,7 @@ import json
 import os
 import re
 from pathlib import Path
+import socket
 import sqlite3
 import stat
 import tempfile
@@ -1672,6 +1673,21 @@ def collect(policy, state, now, *, root='/'):
 
 # ------------------------------------------------------------------ guards
 
+def _nameserver(value):
+    """The address a resolv.conf `nameserver` line names, as glibc reads it, or None for one it skips.
+
+    glibc takes an IPv4 address in any form inet_aton takes (`1.1.257` is 1.1.1.1), else an IPv6 address with an
+    optional `%scope`. It skips a line it cannot read, such as a host name, and still reads the lines after it."""
+    try:
+        return socket.inet_ntoa(socket.inet_aton(value))
+    except (OSError, ValueError):     # not one, or not text inet_aton can be given
+        pass
+    try:
+        return str(ipaddress.IPv6Address(value.split('%', 1)[0]))
+    except ValueError:
+        return None
+
+
 def _protected_addresses(root='/'):
     """This machine's gateways, DNS servers and own addresses: blocking them cuts the machine off."""
     found = set()
@@ -1683,12 +1699,15 @@ def _protected_addresses(root='/'):
     except (OSError, ValueError):
         pass
     try:
-        for line in Path(root, 'etc/resolv.conf').read_text().splitlines():
-            parts = line.split()
-            if len(parts) >= 2 and parts[0] == 'nameserver':
-                found.add(str(ipaddress.ip_address(parts[1].split('%')[0])))
-    except (OSError, ValueError):
-        pass
+        lines = Path(root, 'etc/resolv.conf').read_text('utf-8', 'replace').splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == 'nameserver':
+            address = _nameserver(parts[1])
+            if address:
+                found.add(address)
     try:
         for line in Path(root, 'proc/net/if_inet6').read_text().splitlines():
             hexed = line.split()[0]
