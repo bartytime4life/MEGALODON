@@ -192,6 +192,48 @@ def test_findings_become_shadow_decisions_and_the_cli(root, tmp_path, capsys, mo
         "PATH_FOLDER_WRITABLE", "HARDENING_WEAKENED"}
 
 
+def test_a_folder_root_s_shell_puts_on_path_by_any_command_is_checked(root, tmp_path):
+    """Only a line that was `PATH=...` or `export PATH=...` was read: `[ -d /srv/bin ] && PATH=/srv/bin:$PATH`
+    in root's .bashrc, which bash runs on every login, put a folder anyone can write to on root's search path
+    unseen."""
+    (root / "srv/bin").mkdir(parents=True)
+    (root / "root").mkdir()
+    (root / "root/.bashrc").write_text("[ -d /srv/bin ] && PATH=/srv/bin:$PATH   # site tools\n")
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    os.chmod(root / "srv/bin", 0o777)
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/bin")]
+
+
+# Each line was sourced by bash 5.2 with PATH=/base and HOME=/root; the folders are what it added to PATH.
+@pytest.mark.parametrize("line, folders", [
+    ('export PATH="/opt/a:$PATH"', ["/opt/a"]),
+    ("PATH+=:/opt/b", ["/opt/b"]),
+    ("[ -d / ] && PATH=/opt/c:$PATH", ["/opt/c"]),
+    ("export LANG=C PATH=/opt/d", ["/opt/d"]),
+    ("PATH=/opt/e true", []),                                   # PATH for that command alone
+    ("PATH=/opt/f # x", ["/opt/f"]),
+    ("# PATH=/opt/g", []),
+    ('echo "#" >/dev/null; PATH=/opt/h', ["/opt/h"]),
+    ("declare -x PATH=/opt/i", ["/opt/i"]),
+    ("export \\\nPATH=/opt/j", ["/opt/j"]),
+    ("if true; then PATH=/opt/k; fi", ["/opt/k"]),
+    ("PATH='/opt/l'#x", ["/opt/l#x"]),
+    ("typeset PATH=/opt/m", ["/opt/m"]),
+    ("readonly PATH=/opt/n", ["/opt/n"]),
+    ('test -d / || :; PATH="$HOME/bin:$PATH"', ["/root/bin"]),
+    ("{ PATH=/opt/o; }", ["/opt/o"]),
+    ("A=1 PATH=/opt/q", ["/opt/q"]),
+    ("export -n X; export PATH=/opt/r", ["/opt/r"]),
+    ("case x in x) PATH=/opt/u;; esac", ["/opt/u"]),
+    ("PATH=`cat /etc/paths`", []),                              # built by a command: not known
+])
+def test_root_s_shell_files_set_path_as_bash_reads_them(line, folders):
+    found = hd._shell_paths(lambda name: line + "\n" if name == "/root/.bashrc" else "")
+    assert sorted(part for _where, value in found for part in value.split(":")) == folders
+
+
 def test_a_symlinked_search_path_folder_is_checked_where_it_leads(root, tmp_path):
     (root / "opt/owner/bin").mkdir(parents=True)
     os.symlink("/opt/owner/bin", root / "usr/local/tools")

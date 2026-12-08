@@ -213,7 +213,11 @@ def _paths(root):
 
 ROOT_SHELL_FILES = ('/root/.profile', '/root/.bash_profile', '/root/.bash_login', '/root/.bashrc', '/root/.zshenv',
                     '/root/.zprofile', '/root/.zshrc')
-_SHELL_PATH = re.compile(r'^\s*(?:export\s+)?PATH=(.*)$')
+# The builtins that set a variable from an assignment word, and the words that may come before a command.
+_DECLARE = ('export', 'declare', 'typeset', 'readonly')
+_SHELL_KEYWORDS = ('{', '}', '!', 'then', 'do', 'else', 'elif', 'if', 'while', 'until')
+_ASSIGNMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*(?:\[[^]]*\])?\+?=')
+_PATH_ASSIGNMENT = re.compile(r'PATH(\+?)=(.*)', re.S)
 UNIT_FOLDERS = ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/systemd/system', '/usr/lib/systemd/system',
                 '/lib/systemd/system')
 MAX_UNITS = 4096
@@ -224,13 +228,7 @@ def _shell_paths(read):
     extends, already read. A part built from any other variable or a command is unknown and left out."""
     found = []
     for name in ROOT_SHELL_FILES:
-        for line in read(name).splitlines():
-            match = _SHELL_PATH.match(line.split(' #', 1)[0].strip().rstrip(';'))
-            if not match:
-                continue
-            value = match.group(1).strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
-                value = value[1:-1]
+        for value in _shell_path_values(read(name)):
             parts = []
             for raw_part in value.split(':'):
                 part = re.sub(r'^~(?=/|$)', '/root', raw_part.replace('${HOME}', '/root').replace('$HOME', '/root'))
@@ -241,6 +239,53 @@ def _shell_paths(read):
                 found.append((f'{name} PATH', ':'.join(parts)))
     return found
 
+
+
+def _shell_path_values(text):
+    """The values a shell file gives PATH, as bash reads its commands: `PATH=` or `PATH+=` (after $PATH) as the only
+    words of any command on a line (`[ -d ~/bin ] && PATH=~/bin:$PATH`), or among the assignments export, declare,
+    typeset or readonly make (`export LANG=C PATH=/opt/bin:$PATH`). Assignments before a command word set PATH for
+    that command alone, and a comment starts at a `#` that begins a word. A value a command builds is not known."""
+    from .persistence_watch import _tokens
+    values = []
+    for line in re.sub(r'\\\n', '', text).splitlines():
+        built = re.search(r'PATH\+?=(?:\$\(|`)', line) is not None
+        segment = []
+        for token in _tokens(_without_comment(line)) + [';']:
+            if token and set(token) <= set(';&|()<>`'):
+                values += [v for v in _segment_paths(segment) if v or not built]
+                segment = []
+            else:
+                segment.append(token)
+    return values
+
+
+def _without_comment(line):
+    """The line up to a `#` that begins a word outside quotes, where the shell's comment starts."""
+    quote, escaped = '', False
+    for at, char in enumerate(line):
+        if escaped:
+            escaped = False
+        elif char == '\\' and quote != "'":
+            escaped = True
+        elif quote:
+            quote = '' if char == quote else quote
+        elif char in '"\'':
+            quote = char
+        elif char == '#' and (at == 0 or line[at - 1] in ' \t;&|()'):
+            return line[:at]
+    return line
+
+
+def _segment_paths(words):
+    """The PATH values one simple command's words set in the shell itself."""
+    while words and words[0] in _SHELL_KEYWORDS:
+        words = words[1:]
+    if words and words[0] in _DECLARE:
+        words = [word for word in words[1:] if not word.startswith(('-', '+'))]
+    elif not all(_ASSIGNMENT.match(word) for word in words):
+        return []
+    return [('$PATH' if match[1] else '') + match[2] for match in map(_PATH_ASSIGNMENT.fullmatch, words) if match]
 
 def _cron_paths(root, read):
     """PATH set in the system crontab, /etc/cron.d and root's own crontab, for the jobs there."""
