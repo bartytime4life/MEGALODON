@@ -72,6 +72,7 @@ RULES = {
                                                        'so root runs programs from whatever folder it is in.'),
     'FILE_CAPABILITY_ADDED': ('HIGH', ['T1548'], 'A program gained a file capability that leads to root.'),
     'HARDENING_WEAKENED': ('HIGH', ['T1562.001'], 'A protection the hardening review checks got weaker.'),
+    'HARDENING_EVIDENCE_GAP': ('MEDIUM', [], 'A protection observation is incomplete or not comparable.'),
     'FILE_CAPABILITY_CHANGED': ('MEDIUM', ['T1548'], 'A program gained or changed a file capability.'),
 }
 
@@ -455,6 +456,9 @@ def snapshot(*, root='/', review=None, budget=MAX_SECONDS):
     from . import hardening_review
     rows = (review or hardening_review.review)(root)['checks']
     checks = {r['id']: dict(state=r['state'], observed=r['observed'], title=r['title']) for r in rows}
+    for row in rows:
+        if row['id'] == 'auto_updates' and isinstance(row.get('update_evidence'), dict):
+            checks[row['id']]['assessment_method'] = row['update_evidence'].get('method')
     caps, gaps = file_capabilities(root, budget=budget)
     folders, programs, relative = search_path(root)
     return dict(checks=checks, capabilities=caps, folders=folders, programs=programs, relative=relative, gaps=gaps)
@@ -533,6 +537,15 @@ def compare(old, new):
     old = old or dict(checks={}, capabilities={}, folders={}, programs={}, relative={})
     for check, now in sorted(new['checks'].items()):
         was = old['checks'].get(check)
+        if (was and check == 'auto_updates' and now.get('assessment_method')
+                and was.get('assessment_method') != now['assessment_method']):
+            findings.append(_finding('HARDENING_EVIDENCE_GAP', f'hardening:{check}',
+                                     'Automatic-update assessment method changed; review baseline compatibility.', check=check))
+            continue
+        if was and check == 'auto_updates' and was['state'] in ('pass', 'review') and now['state'] == 'unknown':
+            findings.append(_finding('HARDENING_EVIDENCE_GAP', f'hardening:{check}',
+                                     f"{now['title']}: observation is now unknown", check=check))
+            continue
         if was and was['state'] in ORDER and now['state'] in ORDER and ORDER[now['state']] > ORDER[was['state']]:
             findings.append(_finding('HARDENING_WEAKENED', f'hardening:{check}',
                                      f"{now['title']}: {was['observed']} → {now['observed']} "
