@@ -516,6 +516,26 @@ def test_a_debugger_is_known_by_its_flag_and_a_service_by_its_name_before_its_po
     assert open_doors.recognise(listener(5901)) == [("vnc", "port")], "with no visible program, by port alone"
 
 
+@pytest.mark.parametrize("program, args", [
+    # node 22 opens its inspector for each of these, and Chromium its DevTools port.
+    ("/usr/bin/node", ["node", "--inspect_brk=0.0.0.0:9444", "app.js"]),
+    ("/usr/bin/node", ["node", "--inspect_wait=0.0.0.0:9446", "app.js"]),
+    ("/opt/chrome/chrome", ["chrome", "-remote-debugging-port=9557"]),
+])
+def test_a_debugger_is_known_by_every_spelling_its_program_takes(program, args):
+    started = process(program, os.path.basename(program), args)
+    assert open_doors.recognise(listener(9444, started)) == [("debugger", "started")]
+
+
+@pytest.mark.parametrize("program, args", [
+    # node refuses "-inspect" (bad option); Chromium opens no port for "--remote_debugging_port".
+    ("/usr/bin/node", ["node", "-inspect=0.0.0.0:9445", "app.js"]),
+    ("/opt/chrome/chrome", ["chrome", "--remote_debugging_port=9558"]),
+])
+def test_a_spelling_the_program_does_not_take_is_not_a_debugger(program, args):
+    assert open_doors.recognise(listener(9445, process(program, os.path.basename(program), args))) == []
+
+
 def test_the_notebook_path_comes_from_its_base_url():
     lab = listener(8888, process(args=["jupyter-lab", "--NotebookApp.base_url=jupyter"]))
     assert open_doors._base_url(lab) == "/jupyter/"
