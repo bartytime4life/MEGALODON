@@ -200,6 +200,28 @@ def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
 def test_a_user_name_alone_does_not_make_the_next_url_a_password(argv):
     assert sc.command_line_secrets(list(argv)) == []
 
+
+@pytest.mark.parametrize("argv", [
+    # PostgreSQL's --password (-W) takes no value: it asks for the password. What follows is another argument.
+    ("/usr/lib/postgresql/16/bin/psql", "--password", "--username=app", "-h", "127.0.0.1", "appdb"),
+    ("pg_dump", "--password", "inventory_production"),
+    ("createdb", "--pass", "--owner=application", "reporting_db"),
+    # MySQL's --password takes its value only after `=`; alone it asks, and the next argument is the database.
+    ("mysql", "--password", "customer_records"),
+    ("mysqldump", "--password", "--single-transaction", "warehouse"),
+])
+def test_a_password_option_that_asks_for_it_does_not_make_the_next_argument_one(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
+@pytest.mark.parametrize("argv", [
+    ("mysql", "--password=" + PASSWORD, "customer_records"),
+    ("psql", "--password=" + PASSWORD, "appdb"),
+    ("deploy", "--password", PASSWORD),
+])
+def test_a_password_written_on_the_command_line_is_still_found(argv):
+    assert [kind for kind, *_ in sc.command_line_secrets(list(argv))] == ["value of --password"]
+
 def test_baseline_check_accept_and_no_value_in_any_report(root, tmp_path):
     manifest = tmp_path / "secrets.json"
     put(root, "/etc/app/app.conf", f"token = {GITHUB}\n")
