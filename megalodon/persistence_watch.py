@@ -159,10 +159,60 @@ PLAIN_PATH = re.compile(r'/[A-Za-z0-9_./+@:-]+')
 MAX_SIGNS = 20
 
 
+def _physical_lines(text):
+    """Lines as systemd's read_line ends them: at \\n, \\r, \\r\\n or a NUL."""
+    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    if lines and lines[-1] == '':
+        lines.pop()
+    return lines
+
+
+def _unit_lines(text):
+    """(first line number, line) as systemd's config_parse puts a unit file's lines together. A line whose first
+    character past the blanks is `#` or `;` is dropped, even inside a continued line. An odd number of backslashes
+    at the end becomes a space and joins the next line, and a continued line the file ends in is still read."""
+    joined, start = None, 0
+    for number, read in enumerate(_physical_lines(text), 1):
+        if read.lstrip(' \t')[:1] in ('#', ';'):
+            continue
+        line = (joined or '') + read
+        if (len(line) - len(line.rstrip('\\'))) % 2:
+            joined, start = line[:-1] + ' ', start if joined is not None else number
+            continue
+        yield (start if joined is not None else number), line
+        joined = None
+    if joined is not None:
+        yield start, joined
+
+
+def _udev_lines(text):
+    """(first line number, line) as udev puts a rules file's lines together. Each line loses its leading blanks;
+    one that then starts with `#` is dropped, even inside a continued line. A backslash at the end is dropped and
+    the next line joined straight on, and a continued line the file ends in is ignored."""
+    joined, start = None, 0
+    for number, read in enumerate(_physical_lines(text), 1):
+        stripped = read.lstrip(' \t')
+        if stripped.startswith('#'):
+            continue
+        line = (joined or '') + stripped
+        if line.endswith('\\'):
+            joined, start = line[:-1], start if joined is not None else number
+            continue
+        yield (start if joined is not None else number), line
+        joined = None
+
+
 def _commands(text, category, path):
-    """(line number, command text) for what an entry runs; comments and settings are left out."""
+    """(line number, command text) for what an entry runs; comments and settings are left out. A systemd unit's
+    and a udev rule's lines are put together as systemd and udev put them, a line ending in `\\` with the next."""
     name = os.path.basename(path)
-    for number, raw in enumerate(text.splitlines(), 1):
+    if category == 'systemd':
+        lines = _unit_lines(text)
+    elif category == 'init' and name.endswith('.rules'):
+        lines = _udev_lines(text)
+    else:
+        lines = enumerate(text.splitlines(), 1)
+    for number, raw in lines:
         line = raw.strip()
         if not line or line.startswith(('#', ';')):
             continue
