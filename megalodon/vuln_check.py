@@ -38,6 +38,8 @@ RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SYSTEM_DIRS = ('/usr/', '/lib/', '/lib64/', '/lib32/', '/bin/', '/sbin/')
 _APT = re.compile(r'^Inst (\S+) (?:\[(\S+)\] )?\((\S+) (.+?)(?: \[([^\]]*)\])?\)(?: \[[^\]]*\])?\s*$')
 _DNF = re.compile(r'^(\S+)\s+(\S+)/Sec\.\s+(\S+)\s*$')
+# dnf5 (Fedora 41 on) prints a table instead: Name, Type, Severity (may be empty), Package, Issued (date and time).
+_DNF5 = re.compile(r'^(\S+)\s+security\s+(?:(\S+)\s+)?(\S+-\S+\.\S+)\s+\d{4}-\d\d-\d\d\s+\d\d:\d\d:\d\d\s*$')
 
 RULES = {
     'VULNERABLE_EXPOSED_SERVICE': ('CRITICAL', ['T1190'],
@@ -95,13 +97,21 @@ def _rpm_name(nevra):
 
 
 def dnf_updates(text):
-    """{package: {available, security, advisory, severity}} from `dnf updateinfo list --security` output."""
+    """{package: {available, security, advisory, severity}} from `dnf updateinfo list --security` output.
+
+    dnf 4 prints `ADVISORY Severity/Sec. NEVRA`; dnf5, which is `dnf` from Fedora 41 on, prints a table of
+    `ADVISORY security [Severity] NEVRA DATE TIME`. A severity dnf5 leaves empty is Unknown, as dnf 4 shows it.
+    """
     found = {}
     for line in (text or '').splitlines():
         match = _DNF.match(line.strip())
         if match:
-            found[_rpm_name(match.group(3))] = dict(available=match.group(3), security=True,
-                                                    advisory=match.group(1), severity=match.group(2))
+            advisory, severity, nevra = match.groups()
+        elif match := _DNF5.match(line.strip()):
+            advisory, severity, nevra = match.group(1), match.group(2) or 'Unknown', match.group(3)
+        else:
+            continue
+        found[_rpm_name(nevra)] = dict(available=nevra, security=True, advisory=advisory, severity=severity)
     return found
 
 

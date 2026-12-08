@@ -20,6 +20,13 @@ DNF = """FEDORA-2026-1a2b3c Important/Sec. openssl-libs-1:3.1.4-2.fc41.x86_64
 FEDORA-2026-4d5e6f Moderate/Sec.  kernel-6.11.4-301.fc41.x86_64
 """
 
+# dnf5 (`dnf` from Fedora 41 on): libdnf5-cli's advisory table, Name Type Severity Package Issued; Severity may be empty.
+DNF5 = """Name                   Type     Severity                             Package              Issued
+FEDORA-2026-1a2b3c     security Important    openssl-libs-1:3.1.4-2.fc41.x86_64 2026-11-02 03:14:07
+FEDORA-2026-4d5e6f     security Moderate          kernel-6.11.4-301.fc41.x86_64 2026-11-03 10:00:00
+FEDORA-2026-7a8b9c     security                    python3-idna-3.7-1.fc41.noarch 2026-11-04 08:30:00
+"""
+
 
 def runner(text):
     calls = []
@@ -39,6 +46,19 @@ def test_update_lists_are_read():
     assert found["libssl3"]["available"] == "3.0.2-0ubuntu1.12"
     found = vc.dnf_updates(DNF)
     assert sorted(found) == ["kernel", "openssl-libs"] and found["openssl-libs"]["severity"] == "Important"
+
+
+def test_dnf5_advisory_table_is_read(tmp_path):
+    """dnf5 prints a table, not dnf 4's Severity/Sec. label: every security advisory in it is a waiting fix."""
+    found = vc.dnf_updates(DNF5)
+    assert sorted(found) == ["kernel", "openssl-libs", "python3-idna"]
+    assert found["openssl-libs"] == dict(available="openssl-libs-1:3.1.4-2.fc41.x86_64", security=True,
+                                         advisory="FEDORA-2026-1a2b3c", severity="Important")
+    assert (found["kernel"]["severity"], found["python3-idna"]["severity"]) == ("Moderate", "Unknown")
+    assert found["python3-idna"]["available"] == "python3-idna-3.7-1.fc41.noarch"
+    (tmp_path / "proc").mkdir()
+    report = vc.check(str(tmp_path), run=runner(DNF5), release="6.11.4-301.fc41.x86_64")
+    assert report["manager"] == "dnf" and rules(report) == [("HIGH", "SECURITY_UPDATES_PENDING", "packages:dnf")]
 
 
 def maps(root, pid, *paths):
