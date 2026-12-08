@@ -252,9 +252,9 @@ class _Accounts:
             fields = line.split(':')
             if len(fields) > 3 and fields[2].isdigit():
                 self.names[int(fields[2])] = fields[0]
-                for name in fields[3].split(','):
-                    if name:
-                        members.setdefault(name, set()).add(int(fields[2]))
+                # glibc drops the white space before a member's name: `deploy:x:2000:alice, bob` lists bob.
+                for name in {member.lstrip(' \t\n\v\f\r') for member in fields[3].split(',')} - {''}:
+                    members.setdefault(name, set()).add(int(fields[2]))
         # (name, uid, every group the account is in)
         self.people = [(name, uid, frozenset({gid} | members.get(name, set()))) for name, uid, gid in people]
 
