@@ -115,6 +115,17 @@ def dnf_updates(text):
     return found
 
 
+def _dnf_cache(root):
+    """The metadata cache of the dnf that `dnf` runs. dnf 4 keeps it in /var/cache/dnf, dnf5 in /var/cache/libdnf5;
+    from Fedora 41 on, /usr/bin/dnf is a link to dnf5 (`ln -sr` in dnf5.spec). The other cache, left from before an
+    upgrade, says nothing about how old the notices dnf reads are."""
+    try:
+        target = os.readlink(Path(root, 'usr/bin/dnf'))
+    except OSError:
+        target = ''
+    return Path(root, 'var/cache/libdnf5' if os.path.basename(target) == 'dnf5' else 'var/cache/dnf')
+
+
 def pending(root='/', run=_run):
     """(updates, manager, lists_age_days, gaps)."""
     if Path(root, 'var/lib/dpkg/status').exists() and (run is not _run or shutil.which('apt-get')):
@@ -128,10 +139,9 @@ def pending(root='/', run=_run):
         return apt_updates(text), 'apt', age, ([f'apt-get could not simulate an upgrade: {error}'] if error else [])
     if run is not _run or shutil.which('dnf'):
         text, error = run(['dnf', '-q', '--cacheonly', 'updateinfo', 'list', '--security', '--available'])
-        # dnf 4 keeps its metadata in /var/cache/dnf, dnf5 in /var/cache/libdnf5.
-        caches = (Path(root, 'var/cache/dnf'), Path(root, 'var/cache/libdnf5'))
+        cache = _dnf_cache(root)
         try:
-            age = (time.time() - max(p.stat().st_mtime for cache in caches for p in cache.rglob('repomd.xml'))) / 86400
+            age = (time.time() - max(p.stat().st_mtime for p in cache.rglob('repomd.xml'))) / 86400
         except (OSError, ValueError):
             age = None
         return dnf_updates(text), 'dnf', age, ([f'dnf could not read its cache: {error}'] if error else [])
