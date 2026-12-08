@@ -126,6 +126,16 @@ def test_root_login_with_a_key_and_a_forced_command_only_is_refused_without_a_pa
     assert by_id(review(root))['ssh_root_login']['state'] == state
 
 
+def test_every_expected_value_fits_the_dashboard(root):
+    """The dashboard refuses a review whose expected text is longer than 64 characters, and then shows none of it."""
+    ssh = root/'etc/ssh'
+    for config in (None, 'PermitRootLogin yes\n'):
+        if config is not None:
+            ssh.mkdir(parents=True, exist_ok=True)
+            (ssh/'sshd_config').write_text(config)
+        assert all(len(check['expected']) <= 64 for check in review(root)['checks'])
+
+
 def test_ssh_failures_and_symlinked_include(root, tmp_path_factory):
     ssh = root/'etc/ssh'
     (ssh/'sshd_config.d').mkdir(parents=True)

@@ -58,11 +58,13 @@ SYSCTL = (
     ('source_route', 'net/ipv4/conf/all/accept_source_route', {'0'}, 'M1037', 'Source-routed packets refused',
      'Set net.ipv4.conf.all.accept_source_route = 0.'),
 )
+# Two names sshd takes for one value, read as one: sshd -T prints prohibit-password as without-password too.
+SSH_ALIASES = {'without-password': 'prohibit-password'}
 # OpenSSH defaults applied when a keyword is not set before the first Match block.
 SSH = (
     # forced-commands-only lets root in only with a key that has a forced command: stricter than prohibit-password.
-    ('ssh_root_login', 'permitrootlogin', 'prohibit-password',
-     {'no', 'prohibit-password', 'without-password', 'forced-commands-only'}, 'M1026',
+    ('ssh_root_login', 'permitrootlogin', 'prohibit-password', {'no', 'prohibit-password', 'forced-commands-only'},
+     'M1026',
      'SSH root login without a password is refused', 'Set PermitRootLogin no in /etc/ssh/sshd_config.d/.'),
     ('ssh_password_auth', 'passwordauthentication', 'yes', {'no'}, 'M1032',
      'SSH password authentication disabled in favour of keys', 'Set PasswordAuthentication no after confirming key login works.'),
@@ -221,7 +223,9 @@ def ssh_checks(root):
                                ' or '.join(sorted(accepted)), mitigation, remediation, note))
             continue
         observed = value if value is not None else f'{default} (OpenSSH default; not set)'
-        rows.append(_check(check_id, title, 'pass' if (value or default) in accepted else 'fail', observed,
+        effective = value or default
+        rows.append(_check(check_id, title, 'pass' if SSH_ALIASES.get(effective, effective) in accepted else 'fail',
+                           observed,
                            ' or '.join(sorted(accepted)), mitigation, remediation, note))
     return rows
 
