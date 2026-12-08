@@ -123,6 +123,14 @@ own arguments. A file a command writes to or reads from
 | `preload_library` | CRITICAL | `/etc/ld.so.preload` lists a library: every program loads it |
 | `second_uid_0` | CRITICAL | An account other than `root` has UID 0 |
 
+A unit's `Exec` line is read word by word as systemd reads it: quotes may
+start anywhere in a word, C escapes (`\x74`, `\164`, `\u0074`) are decoded,
+inside quotes too, and then the specifiers that name a folder are put in:
+`%T` is `/tmp` and `%V` is `/var/tmp`; for the system's units, `%S`, `%C`,
+`%L`, `%E`, `%t` and `%h` are `/var/lib`, `/var/cache`, `/var/log`, `/etc`,
+`/run` and `/root`. So `ExecStart=%T/.x/run` and `ExecStart=/\x74mp/.x/run`
+both run from `/tmp`. A line systemd refuses is read as it is written.
+
 Each sign is stored as its name and line number, never the line. An added or
 changed entry with a sign is reported at the sign's severity, if that is
 higher than its category's. A baseline taken before entries were read for

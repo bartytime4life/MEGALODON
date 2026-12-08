@@ -159,6 +159,75 @@ PLAIN_PATH = re.compile(r'/[A-Za-z0-9_./+@:-]+')
 MAX_SIGNS = 20
 
 
+# A unit's specifiers that name a folder, as the system's service manager gives them; a user's manager gives the
+# temporary folders the same, and the others under the user's home.
+SYSTEM_SPECIFIERS = {'T': '/tmp', 'V': '/var/tmp', 'S': '/var/lib', 'C': '/var/cache', 'L': '/var/log', 'E': '/etc',
+                     't': '/run', 'h': '/root', '%': '%'}
+USER_SPECIFIERS = {'T': '/tmp', 'V': '/var/tmp', '%': '%'}
+C_ESCAPES = {'a': '\a', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v', '\\': '\\', '"': '"',
+             "'": "'", 's': ' '}
+
+
+def _c_unescape(text, index):
+    """(character, length) for the escape after a backslash at text[index - 1], as systemd's cunescape_one reads
+    it, or (None, 0) where systemd refuses the line."""
+    char = text[index:index + 1]
+    if char in C_ESCAPES:
+        return C_ESCAPES[char], 1
+    for letter, digits in (('x', 2), ('u', 4), ('U', 8)):
+        if char == letter:
+            code = text[index + 1:index + 1 + digits]
+            if len(code) == digits and re.fullmatch(r'[0-9A-Fa-f]+', code) and 0 < int(code, 16) <= 0x10FFFF:
+                return chr(int(code, 16)), 1 + digits
+            return None, 0
+    code = text[index:index + 3]
+    if re.fullmatch(r'[0-7]{3}', code) and 0 < int(code, 8) < 256:
+        return chr(int(code, 8)), 3
+    return None, 0
+
+
+def _unit_words(command):
+    """The words of a unit's Exec line as systemd reads them: quotes anywhere in a word, C escapes inside quotes
+    too; None where systemd refuses the line."""
+    words, word, quote, index = [], None, None, 0
+    while index < len(command):
+        char = command[index]
+        index += 1
+        if char == '\\':
+            decoded, length = _c_unescape(command, index)
+            if decoded is None:
+                return None
+            word, index = (word or '') + decoded, index + length
+        elif quote:
+            if char == quote:
+                quote = None
+            else:
+                word += char
+        elif char in '"\'':
+            quote, word = char, word or ''
+        elif char in ' \t\n':
+            if word is not None:
+                words.append(word)
+            word = None
+        else:
+            word = (word or '') + char
+    if quote:
+        return None
+    return words + ([word] if word is not None else [])
+
+
+def _unit_command(command, path):
+    """A unit's Exec line as the words systemd runs, quoted for the shell reading that follows: escapes decoded,
+    then the specifiers that name a folder put in (`%T/x` is `/tmp/x`). A word that is only `;` or another
+    separator stays bare. A line systemd refuses is left as it is."""
+    words = _unit_words(command)
+    if words is None:
+        return command
+    folders = USER_SPECIFIERS if '/systemd/user/' in path else SYSTEM_SPECIFIERS
+    words = [re.sub(r'%(.)', lambda m: folders.get(m[1], m[0]), word) for word in words]
+    return ' '.join(word if word and set(word) <= set(';&|()<>`') else shlex.quote(word) for word in words)
+
+
 def _commands(text, category, path):
     """(line number, command text) for what an entry runs; comments and settings are left out."""
     name = os.path.basename(path)
@@ -169,7 +238,8 @@ def _commands(text, category, path):
         if category == 'systemd' or (category == 'autostart' and name.endswith('.desktop')):
             key, _, value = line.partition('=')
             if re.fullmatch(r'Exec[A-Za-z]*|TryExec', key.strip()):
-                yield number, value.strip().lstrip('@-:+!|')
+                command = value.strip().lstrip('@-:+!|')
+                yield number, _unit_command(command, path) if category == 'systemd' else command
             continue
         if category == 'init' and name.endswith('.rules'):
             for value in re.findall(r'\bRUN\{?[a-z]*\}?\s*\+?=\s*"([^"]*)"', line):
