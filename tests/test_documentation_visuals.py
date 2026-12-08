@@ -14,6 +14,10 @@ visuals = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(visuals)
 
 
+# The source distribution carries tools and guides but not the picture files,
+# so these checks belong to a full checkout. The source test job runs them.
+@unittest.skipUnless((ROOT / visuals.MANIFEST).is_file(),
+                     "documentation pictures are not part of the source distribution")
 class DocumentationVisuals(unittest.TestCase):
     def test_full_manifest_matches_actual_inputs_and_images(self):
         data = visuals.validate()
