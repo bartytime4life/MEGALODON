@@ -74,7 +74,7 @@ on every pass.
       `$HOME` and `~` are `/root`, and `$PATH` is the path already read. A
       part built from any other variable or a command is not known, and is
       left out.
-    - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d` and root's own
+    - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d`, `/etc/anacrontab` and root's own
       crontab.
     - **Services:**
       - systemd's `DefaultEnvironment`, which every service gets.
