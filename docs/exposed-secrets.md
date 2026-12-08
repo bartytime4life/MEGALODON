@@ -115,12 +115,13 @@ not stored in the baseline either.
   switches written together (`-su user:pass`, `-sume:pass`), the proxy's in `-U` or
   `--proxy-user`, and the values of `--oauth2-bearer`, `--pass`,
   `--proxy-pass`, `--tlspassword` and `--proxy-tlspassword`, also when the
-  name is cut short as curl allows (`--oauth2-b`). A client certificate's
+  name is cut short as curl allows (`--oauth2-b`) or written in capitals
+  (`--User`). A client certificate's
   password in `-E`, `--cert` or `--proxy-cert` (`client.pem:pass`) is the part
   after the first colon a backslash does not keep in the file's name
   (`cli\:x.pem:pass`); a `pkcs11:` name has none. The value of an option
-  such as `-o` or `-H` is not read as an option, and after `--` every
-  argument is a URL. For PostgreSQL's
+  such as `-o`, `-H` or `--header` is not read as an option, and after `--`
+  every argument is a URL. For PostgreSQL's
   tools (`psql`, `pg_dump`, ...) and MySQL's, `--password` alone asks for the
   password, so the argument after it is not read as one: only a value written
   as `--password=...` is. A container tool's own `--secret` names a secret
