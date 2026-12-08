@@ -103,3 +103,5 @@ state. **Knowledge and automatic review** holds the related settings.
 
 [Quick start](quick-start.md) · [Technical deep dive](technical-deep-dive.md) ·
 [Roadmap and limits](roadmap-and-limits.md)
+
+[Visual assets and provenance](visual-assets.md).

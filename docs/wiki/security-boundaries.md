@@ -74,3 +74,5 @@ The Help science lab runs only on hypothetical counts in browser memory. Its
 metrics and interval are educational arithmetic, not calibrated incident odds or
 response authority. The candidate also clears stale library action capabilities
 and serializes refreshes. [Current review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/repo-app-review-2026-11-17.md).
+
+[Visual assets and provenance](visual-assets.md).

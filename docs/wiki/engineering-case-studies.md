@@ -81,3 +81,5 @@ At source [`418fa54474f3f77d0758e94aab5735a516d8c43b`](https://github.com/bartyt
 **Inspect:** [Current technical contracts and regression links](technical-deep-dive.md#current-arithmetic-and-view-identity) · [Benchmark bytes](https://github.com/bartytime4life/MEGALODON/blob/418fa54474f3f77d0758e94aab5735a516d8c43b/docs/benchmarks/pattern-comparison-20261111.json) · [Validation scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-11-11.md). Candidate checks, merged source, installed behavior and native/model acceptance remain separate proof lanes.
 
 [Builder profile](builder-profile.md) · [Visual tour](visual-tour.md) · [Evidence index](evidence-index.md)
+
+[Visual assets and provenance](visual-assets.md).

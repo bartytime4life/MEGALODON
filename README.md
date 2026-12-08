@@ -68,6 +68,16 @@ The program is never launched or unpacked; results give no safety verdict.
 
 [Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). Windows and macOS currently offer core evaluation. The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.
 
+### Lifecycle, at a glance
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/maintenance-lifecycle-mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/maintenance-lifecycle.png">
+  <img src="assets/docs/maintenance-lifecycle.gif" alt="Source diagram: identify the Linux installation, review an exact revision, confirm an update and treat uninstall as a separate choice. No action is performed." width="1200">
+</picture>
+
+[Still image](assets/docs/maintenance-lifecycle.png) · [Narrow still](assets/docs/maintenance-lifecycle-mobile.png). One short play, then a still. This explains the source workflow; it does not perform maintenance. [Visual sources and retained historical captures](assets/docs/README.md).
+
 ## Understand what happened
 
 ![How to open an exact finding from a saved packet, recheck its recording on return, or inspect capture bytes in Wireshark desktop.](assets/docs/packet-review-workflow.png)
@@ -87,6 +97,8 @@ This browser capture shows why the recording receipt matters. Two packets were r
 | --- | --- | --- |
 | Local resources, source status, connection atlas and retained history | Linked findings, event metadata, run receipts and recorded times | Source-specific reports, local advice and separately authorized fixed workflows |
 | [Monitoring guide](docs/live-connection-globe.md) | [Finding inspector](docs/control-room-contract.md#qualified-finding-evidence-inspector) | [Operator guide](docs/wiki/operator-guide.md) |
+
+The [December 8 visual edition](docs/wiki/visual-assets.md) refreshes diagrams and animations at source `7ed6bfb1`. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
 ## What works today
 
@@ -242,7 +254,7 @@ features, not customer deployments or certifications.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/model-authority.png">
-  <img src="assets/docs/model-authority.gif" alt="Explanatory AI boundary: listener admission and model identity, bounded untrusted advice, separate explicit operator workflow. Canonical Qwen acceptance remains unbound." width="1200">
+  <img src="assets/docs/model-authority.gif" alt="Rules-based Evidence assistant, general model analysis held at UNBOUND/HOLD, and separate operator authorization." width="1200">
 </picture>
 
 [Still image](assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.

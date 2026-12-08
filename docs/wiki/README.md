@@ -2,6 +2,20 @@
 
 **Get started** · [Install on Linux](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#linux-reference-desktop) · [Update your copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Uninstall](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md) · [Evaluate on Windows or macOS](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md)
 
+## December 8 visual edition
+
+The current diagrams use source `7ed6bfb1`, with exact input and image digests in the [visual asset register](visual-assets.md). Coverage still uses the December 6 assessment; the October benchmark and historical browser captures retain their original dates and limits. The new rendering does not establish a current test, deployed build or installed-host acceptance.
+
+### Desktop lifecycle, with separate decisions
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/maintenance-lifecycle-mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/maintenance-lifecycle.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/maintenance-lifecycle.gif" alt="Source diagram of installation identity, exact revision review, confirmed update and separate removal. No operation is performed." width="1200">
+</picture>
+
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
+
 To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
 > [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
@@ -65,11 +79,11 @@ is from PR #654 / `424d957` /
 ## Understand the system
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/evidence-flow.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/evidence-flow.gif" alt="Explanatory flow from bounded metadata through fixed heuristics and private SQLite evidence to the local inspector and reports." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/evidence-flow.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/evidence-flow.gif" alt="Explanatory flow from bounded metadata through fixed heuristics and private SQLite evidence to the local inspector and reports." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
 
 The three core heuristics identify SYN bursts, distinct-port patterns and long
 DNS/UDP query-length metadata. They produce evidence for review, not malware
@@ -111,3 +125,5 @@ after review and merge.
 [Local AI](integrations-and-qwen.md) · [Roadmap and limits](roadmap-and-limits.md) ·
 [Completeness estimate](https://github.com/bartytime4life/MEGALODON/blob/main/docs/completeness-vision.md) ·
 [Development](development-and-validation.md) · [Every document](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-map.md)
+
+[Visual assets and provenance](visual-assets.md).

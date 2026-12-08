@@ -49,3 +49,5 @@ cannot authorize or execute generated commands.
 - What evidence is missing before claiming a release or production accuracy?
 
 Start with the [case studies](engineering-case-studies.md), then inspect their linked tests. For project contact or discussion, use [the public GitHub profile](https://github.com/bartytime4life). No private contact or workstation details are published here.
+
+[Visual assets and provenance](visual-assets.md).
