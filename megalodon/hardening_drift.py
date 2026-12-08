@@ -187,10 +187,7 @@ def _paths(root):
             return Path(root, path.lstrip('/')).read_text('utf-8', 'replace')
         except OSError:
             return ''
-    for line in read('/etc/environment').splitlines():
-        match = re.match(r'\s*PATH\s*=\s*"?([^"\n]*)"?', line)
-        if match:
-            found.append(('/etc/environment', match.group(1)))
+    found += [('/etc/environment', value) for value in _pam_env_paths(read('/etc/environment'))]
     for line in read('/etc/login.defs').splitlines():
         match = re.match(r'\s*ENV_SUPATH\s+(?:PATH=)?(\S+)', line)
         if match:
@@ -208,6 +205,21 @@ def _paths(root):
     found += _shell_paths(read)
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
+    return found
+
+
+def _pam_env_paths(text):
+    """The PATH values /etc/environment sets, read as pam_env 1.5.3 reads them: a line continued with `\\`, a
+    comment from `#` on (inside quotes too), an `export ` before the name, no space before the `=`, and a quote
+    opening the value dropped with a quote closing it."""
+    found = []
+    for raw in re.sub(r'\\\n', '', text).splitlines():
+        line = raw.lstrip(' \t').split('#', 1)[0]
+        name, equals, value = line.removeprefix('export ').partition('=')
+        if name == 'PATH' and equals:
+            if value[:1] in ('"', "'"):
+                value = value[1:-1] if len(value) > 1 and value[-1] in ('"', "'") else value[1:]
+            found.append(value)
     return found
 
 

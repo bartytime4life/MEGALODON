@@ -85,6 +85,29 @@ def test_weakened_checks_and_a_writable_search_path(root, tmp_path):
     assert hd.check(manifest, review=reviewer(weaker), budget=30)["findings"] == []
 
 
+@pytest.mark.parametrize("text, paths", [
+    ("PATH='/tmp/a:/usr/bin'\n", ["/tmp/a:/usr/bin"]),
+    ("export PATH=/tmp/b:/usr/bin\nexport  PATH=/tmp/x\n", ["/tmp/b:/usr/bin"]),
+    ('PATH="/tmp/c#x:/usr/bin"\nPATH=/usr/bin:/tmp/d # note\n', ["/tmp/c", "/usr/bin:/tmp/d "]),
+    ("PATH = /tmp/e\n#PATH=/tmp/f\nPATHX=/tmp/g\n", []),
+    ("\tPATH=/tmp/h:\\\n/usr/bin\n", ["/tmp/h:/usr/bin"]),
+    ('PATH="/tmp/i"/x"\nPATH=/tmp/j:"/usr/bin"\n', ['/tmp/i"/x', '/tmp/j:"/usr/bin"']),
+])
+def test_etc_environment_is_read_as_pam_env_reads_it(text, paths):
+    """Each case as pam_env 1.5.3 sets PATH from it (run through libpam with an `envfile`; it keeps the last)."""
+    assert hd._pam_env_paths(text) == paths
+
+
+def test_a_path_etc_environment_exports_in_single_quotes_counts(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/env").mkdir(parents=True)
+    os.chmod(root / "srv/env", 0o777)
+    (root / "etc/environment").write_text("export PATH='/usr/local/bin:/usr/bin:/srv/env'\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/env")]
+
+
 def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
     manifest = tmp_path / "hardening.json"
     hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)

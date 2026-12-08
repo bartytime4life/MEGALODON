@@ -67,7 +67,9 @@ on every pass.
 * **Root's command search path:**
   - **The search path.** It is read wherever something that runs as root
     gets one, and each finding says where:
-    - **Logins and sudo:** the system default, `/etc/environment`,
+    - **Logins and sudo:** the system default, `/etc/environment` (read as
+      pam_env reads it: `export ` and quotes are allowed, and `#` starts a
+      comment even inside quotes),
       `ENV_SUPATH` in `/etc/login.defs`, and sudo's `secure_path`.
     - **Root's own shell files:** `~/.profile`, `~/.bash_profile`,
       `~/.bash_login`, `~/.bashrc`, `~/.zshenv`, `~/.zprofile` and `~/.zshrc`.
