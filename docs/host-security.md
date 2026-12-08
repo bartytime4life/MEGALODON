@@ -158,7 +158,8 @@ double quotes in a keyword are dropped, values may be quoted with either quote
 and escape a quote, space or backslash with a backslash, `#` starts a comment
 only where a word starts, and only a newline ends a line (a NUL ends a line's
 text and joins the next line to it). It applies the first value of each keyword,
-follows `Include` only for paths that stay under `/etc/ssh`, refuses symlinked
+follows `Include` only for paths that stay under `/etc/ssh` (a backslash in its
+pattern makes the next character literal, as glob(3) reads it), refuses symlinked
 include files, and skips `Match` blocks because conditional settings are not
 evaluated. A `Match` block runs to the end of its file: in `sshd_config` that
 ends the read, but one in an included file ends with that file, and the file

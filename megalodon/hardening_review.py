@@ -209,6 +209,20 @@ def _sshd_line(line):
     return word[0].lower(), (_sshd_arguments(word[1]) if word[1] else None)
 
 
+def _sshd_glob(pattern):
+    """An Include pattern as Python's glob reads it. sshd hands it to glob(3), where a backslash makes the next
+    character literal (policy\\?.conf is the file policy?.conf); Python's glob has no escapes, only [?]."""
+    out, at = [], 0
+    while at < len(pattern):
+        if pattern[at] == '\\' and at + 1 < len(pattern):
+            out.append(glob.escape(pattern[at + 1]))
+            at += 2
+        else:
+            out.append(pattern[at])
+            at += 1
+    return ''.join(out)
+
+
 def _ssh_settings(root):
     """Return {keyword: (value, certain)}, coverage notes, and whether all text was read.
 
@@ -246,7 +260,7 @@ def _ssh_settings(root):
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
                 return
             if key == 'include':
-                for raw_pattern in arguments:
+                for raw_pattern in map(_sshd_glob, arguments):     # a backslash argv_split keeps escapes for glob(3)
                     pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
                     # Only follow includes that stay under /etc/ssh.
                     if not os.path.normpath(pattern).startswith('/etc/ssh/'):
