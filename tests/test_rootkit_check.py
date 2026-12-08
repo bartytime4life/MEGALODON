@@ -125,6 +125,68 @@ def test_preloaded_and_hidden_libraries(tmp_path, monkeypatch):
     assert [f["rule_id"] for f in found] == ["PRELOAD_LIBRARY", "HIDDEN_FILE"]
 
 
+# Each as glibc 2.39's ld.so read it (a chroot with the real loader; a library that said the name it was loaded as).
+@pytest.mark.parametrize("data, names", [
+    (b"/lib/a.so\n", [b"/lib/a.so"]),
+    (b"/lib/a.so:/lib/b.so\t/lib/c.so", [b"/lib/a.so", b"/lib/b.so", b"/lib/c.so"]),
+    (b"#a\n/lib/a.so\n", [b"/lib/a.so"]),
+    (b"/lib/none.so # not this\n", [b"/lib/none.so"]),
+    (b"# only this\n", []),
+    (b"", []),
+    # rtld.c looks for the next `#` only in the file's first bytes, so a later comment is read as names.
+    (b"# " + b"x" * 30 + b"\n#libmark.so\n", [b"#libmark.so"]),
+    (b"# a\n# b\n", [b"b"]),
+    (b"# first comment\n# second\n# third\n", [b"second", b"#", b"third"]),
+    (b"# a\n# b", [b"#", b"b"]),
+    # Only `:`, space, tab and line feed split names; a NUL ends one, and nothing after it is read.
+    (b"/lib/markcr.so\r\n", [b"/lib/markcr.so\r"]),
+    (b"/lib/a\x0bb.so\n", [b"/lib/a\x0bb.so"]),
+    ("/lib/a\u00a0b.so\n".encode(), ["/lib/a\u00a0b.so".encode()]),
+    (b"/lib/mark.so\0\n", [b"/lib/mark.so"]),
+    (b"/lib/mark.so\0\n/lib/mark2.so\n", [b"/lib/mark.so"]),
+])
+def test_preloaded_libraries_are_the_names_glibc_reads(tmp_path, data, names):
+    assert [name for name, _ in rk.preload_names(data)] == names
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/ld.so.preload").write_bytes(data)
+    found, gaps = rk.preload_findings(str(tmp_path))
+    assert [f["rule_id"] for f in found] == (["PRELOAD_LIBRARY"] if names else []) and gaps == []
+
+
+@linux
+def test_a_hidden_library_whose_name_has_a_character_glibc_does_not_split_at_is_found(tmp_path, monkeypatch):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "usr/lib").mkdir(parents=True)
+    name = b"lib\x0bhide\xff.so"
+    library = os.path.join(os.fsencode(tmp_path), b"usr/lib", name)
+    with open(library, "wb") as f:
+        f.write(b"\x7fELF")
+    (tmp_path / "etc/ld.so.preload").write_bytes(b"/usr/lib/" + name + b"\n")
+    real = os.scandir
+
+    class Hiding:
+        def __init__(self, path):
+            self.inner = real(path)
+
+        def __enter__(self):
+            return (e for e in self.inner if os.fsencode(e.name) != name)
+
+        def __exit__(self, *exc):
+            self.inner.close()
+    monkeypatch.setattr(rk.os, "scandir", Hiding)
+    found, _ = rk.preload_findings(str(tmp_path))
+    assert [f["rule_id"] for f in found] == ["PRELOAD_LIBRARY", "HIDDEN_FILE"]
+    assert found[0]["libraries"] == ["/usr/lib/lib\\x0bhide\\xff.so"], "shown so its odd characters can be seen"
+
+
+def test_a_nul_in_the_preload_file_does_not_stop_the_check(tmp_path):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "proc").mkdir()
+    (tmp_path / "etc/ld.so.preload").write_bytes(b"/usr/lib/libhide.so\0\n")
+    report = rk.check(str(tmp_path), ports=False, max_pid=1)
+    assert [f["rule_id"] for f in report["findings"]] == ["PRELOAD_LIBRARY"]
+
+
 @linux
 def test_this_machine_is_clean_and_findings_reach_the_response_engine(tmp_path):
     report = rk.check(max_pid=65536)

@@ -47,6 +47,7 @@ import stat
 import tempfile
 
 from .process_network import folded
+from .rootkit_check import preload_names
 
 SCHEMA = 'megalodon-persistence-manifest-v1'
 REPORT_SCHEMA = 'megalodon-persistence-check-v1'
@@ -291,9 +292,10 @@ def _signs(text, category, path):
     return unique[:MAX_SIGNS]
 
 
-def _preload_libraries(text):
-    return [dict(sign='preload_library', line=number) for number, raw in enumerate(text.splitlines(), 1)
-            if raw.strip() and not raw.strip().startswith('#')][:MAX_SIGNS]
+def _preload_libraries(data):
+    """One sign for each line where glibc's loader finds a library to load (rootkit_check.preload_names)."""
+    return [dict(sign='preload_library', line=number)
+            for number in sorted({line for _, line in preload_names(data)})][:MAX_SIGNS]
 
 
 SIGN_CATEGORIES = ('systemd', 'cron', 'at', 'autostart', 'shell_startup', 'init')
@@ -461,7 +463,7 @@ def _describe(path, category, shown=None):
     if category in SIGN_CATEGORIES or (category == 'ssh' and os.path.basename(path) in ('rc', 'sshrc')):
         signs = _signs(text, category, shown or path)
     elif category == 'preload' and os.path.basename(path) == 'ld.so.preload':
-        signs = _preload_libraries(text)
+        signs = _preload_libraries(data)
     else:
         signs = []
     if signs:
