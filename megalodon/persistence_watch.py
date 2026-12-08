@@ -376,14 +376,32 @@ def _display(path, root, home):
     return '/' + os.path.relpath(path, root) if root != '/' else path
 
 
+# The key type names sshd reads at the start of a key (OpenSSH 9.6: `ssh -Q key-sig`, and XMSS where it is built in),
+# each with the type the key itself must hold. A signature name reads as its key's type: `rsa-sha2-512 AAAA...` is an
+# RSA key that sshd lets in. A key of another type is skipped (`ssh-rsa` before an Ed25519 key).
+SSH_KEY_TYPES = {name: name for name in (
+    'ssh-ed25519', 'ssh-ed25519-cert-v01@openssh.com', 'sk-ssh-ed25519@openssh.com',
+    'sk-ssh-ed25519-cert-v01@openssh.com', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp256-cert-v01@openssh.com',
+    'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp384-cert-v01@openssh.com', 'ecdsa-sha2-nistp521',
+    'ecdsa-sha2-nistp521-cert-v01@openssh.com', 'sk-ecdsa-sha2-nistp256@openssh.com',
+    'sk-ecdsa-sha2-nistp256-cert-v01@openssh.com', 'ssh-dss', 'ssh-dss-cert-v01@openssh.com', 'ssh-rsa',
+    'ssh-rsa-cert-v01@openssh.com', 'ssh-xmss@openssh.com', 'ssh-xmss-cert-v01@openssh.com')} | {
+    'rsa-sha2-256': 'ssh-rsa', 'rsa-sha2-512': 'ssh-rsa',
+    'rsa-sha2-256-cert-v01@openssh.com': 'ssh-rsa-cert-v01@openssh.com',
+    'rsa-sha2-512-cert-v01@openssh.com': 'ssh-rsa-cert-v01@openssh.com',
+    'webauthn-sk-ecdsa-sha2-nistp256@openssh.com': 'sk-ecdsa-sha2-nistp256@openssh.com'}
+
+
 def _ssh_key(parts):
-    """(type, blob, comment) when `parts` begin with a key type and its base64 key, else None."""
-    if len(parts) < 2 or not parts[0].startswith(('ssh-', 'ecdsa-', 'sk-')):
+    """(type, blob, comment) when `parts` begin with a key type sshd reads and a base64 key of that type, else None."""
+    if len(parts) < 2 or parts[0] not in SSH_KEY_TYPES:
         return None
     try:
-        return parts[0], base64.b64decode(parts[1], validate=True), ' '.join(parts[2:])
+        blob = base64.b64decode(parts[1], validate=True)
     except ValueError:
         return None
+    held = blob[4:4 + int.from_bytes(blob[:4], 'big')]
+    return (parts[0], blob, ' '.join(parts[2:])) if held == SSH_KEY_TYPES[parts[0]].encode() else None
 
 
 def _past_options(line):

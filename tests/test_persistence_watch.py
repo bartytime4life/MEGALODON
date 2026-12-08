@@ -114,6 +114,41 @@ def test_ordinary_key_lines_are_still_read(line, comment):
     assert [k["comment"] for k in pw._ssh_keys(line.format(key=key).encode())] == [comment]
 
 
+def typed_key(kind, seed):
+    """A base64 key whose blob holds the key type ``kind``, as every SSH public key blob starts."""
+    return base64.b64encode(len(kind).to_bytes(4, "big") + kind.encode() + bytes([seed]) * 36).decode()
+
+
+def test_a_key_written_with_a_signature_type_name_is_a_key_added(tree):
+    """sshd (OpenSSH 9.6) reads every name `ssh -Q key-sig` lists, and a signature name as its key's type: it let a
+    login in with `rsa-sha2-512 AAAA...`. Only names that start with ssh-, ecdsa- or sk- were read, so such a key added
+    was not in keys_added and the change was not CRITICAL."""
+    _root, home, options, manifest = tree
+    pw.baseline(manifest, **options)
+    put(home / ".ssh/authorized_keys", key_line(1, "me@laptop")
+        + f"rsa-sha2-512 {typed_key('ssh-rsa', 11)} as-rsa-sha2-512\n"
+        + f"rsa-sha2-256-cert-v01@openssh.com {typed_key('ssh-rsa-cert-v01@openssh.com', 12)} as-cert\n"
+        + f'from="10.0.0.9" webauthn-sk-ecdsa-sha2-nistp256@openssh.com '
+          f"{typed_key('sk-ecdsa-sha2-nistp256@openssh.com', 13)} as-webauthn\n", 0o600)
+    changed = check(manifest, options)[("changed", "ssh", "~/.ssh/authorized_keys")]
+    assert changed["severity"] == "CRITICAL"
+    assert [k["comment"] for k in changed["detail"]["keys_added"]] == ["as-rsa-sha2-512", "as-cert", "as-webauthn"]
+
+
+@pytest.mark.parametrize("line", [
+    # sshd skips a key whose type is not the one its line names, and names it does not know.
+    "ssh-rsa {ed25519} rsa-name-on-an-ed25519-key",
+    "ecdsa-sha2-nistp384 {nistp256} other-curve",
+    "rsa-sha2-512 {ed25519} signature-name-on-an-ed25519-key",
+    "RSA {rsa} short-name",
+    "ssh-rsa2 {rsa} unknown-name",
+])
+def test_a_line_sshd_skips_is_not_a_key(line):
+    keys = dict(ed25519=typed_key("ssh-ed25519", 1), nistp256=typed_key("ecdsa-sha2-nistp256", 2),
+                rsa=typed_key("ssh-rsa", 3))
+    assert pw._ssh_keys(line.format(**keys).encode()) == []
+
+
 def test_a_commented_out_key_is_not_a_key_so_putting_it_back_is_a_key_added(tree):
     """sshd skips a line that starts with #, but its key was recorded: a key disabled that way and enabled again was
     already known, so it was not in keys_added and the change was not CRITICAL."""
