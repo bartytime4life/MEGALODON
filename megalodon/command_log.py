@@ -342,17 +342,30 @@ def _redact(argv):
     from .exposed_secrets import command_line_findings
     out = list(argv)
     hidden = 0
+    whole, spans = {}, {}
     for kind, _shown, _fingerprint, index, where in command_line_findings(argv):
         if where is None:
-            out[index] = f'[hidden {kind}: {len(argv[index])} characters]'
+            whole.setdefault(index, kind)
         else:
             holder, start, end = where
-            if out[holder] != argv[holder]:
-                continue  # already blanked
+            spans.setdefault(holder, []).append((start, end, kind))
+    for index, kind in whole.items():
+        out[index] = f'[hidden {kind}: {len(argv[index])} characters]'
+        hidden += 1
+    # One argument can hold several values (a connection string's `password=` twice): each is blanked, from the
+    # last back, so the offsets of those before it still hold. A span overlapping one already blanked is skipped.
+    for holder, found in spans.items():
+        if holder in whole:
+            continue
+        text, before = argv[holder], len(argv[holder])
+        for start, end, kind in sorted(found, reverse=True):
+            if end > before:
+                continue
             # A login keeps its user name (`me:[hidden]`); other values show their length.
             blank = '[hidden]' if kind.startswith('password given with --') else f'[hidden: {end - start} characters]'
-            out[holder] = argv[holder][:start] + blank + argv[holder][end:]
-        hidden += 1
+            text, before = text[:start] + blank + text[end:], start
+            hidden += 1
+        out[holder] = text
     return out, hidden
 
 

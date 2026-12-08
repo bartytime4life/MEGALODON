@@ -419,3 +419,15 @@ def test_a_password_in_a_connection_string_is_blanked_where_libpq_reads_it(argv,
     secret = "Hunter" + "2pass"
     out, hidden = cl._redact([arg.format(pw=secret) for arg in argv])
     assert out == logged and hidden == 1
+
+
+@pytest.mark.parametrize("arg, logged", [
+    ("host=db.internal password={a} password={b}",
+     "host=db.internal password=[hidden: 13 characters] password=[hidden: 14 characters]"),
+    ("postgresql://app@db.internal/app?password={a}&password={b}",
+     "postgresql://app@db.internal/app?password=[hidden: 13 characters]&password=[hidden: 14 characters]"),
+])
+def test_every_password_in_one_argument_is_blanked(arg, logged):
+    # libpq takes the last; the log keeps neither.
+    out, hidden = cl._redact(["psql", arg.format(a="First" + "Secret23", b="Actual" + "Secret45")])
+    assert out == ["psql", logged] and hidden == 2
