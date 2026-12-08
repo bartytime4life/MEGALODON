@@ -148,10 +148,6 @@ def test_restarts_lost_events_and_recording(log):
      ["wget", "--user=me:[hidden]", "http://mirror.internal:8080/f"]),
     (["wget", "--http-password={pw}", "http://mirror.internal:8080/f"],
      ["wget", "--http-password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
-    (["psql", "host=db.internal user=app password={pw} dbname=sales"],
-     ["psql", "host=db.internal user=app password=[hidden: 11 characters] dbname=sales"]),
-    (["psql", "postgresql://app@db.internal/sales?password={pw}&sslmode=require"],
-     ["psql", "postgresql://app@db.internal/sales?password=[hidden: 11 characters]&sslmode=require"]),
 ])
 def test_a_password_is_blanked_where_the_program_reads_it(argv, logged):
     secret = "Hunter" + "2pass"
@@ -411,3 +407,15 @@ def test_a_line_torn_by_a_crash_does_not_swallow_the_next(log):
     # The torn bytes are reported as they are, and the line after them is read and verified.
     assert report["unreadable"] == 1 and report["verified"] == report["lines"] == 8
     assert [f["rule_id"] for f in report["findings"]] == ["COMMAND_LOG_FORGED"], "and no line is missing"
+
+
+@pytest.mark.parametrize(("argv", "logged"), [
+    (["psql", "host=db.internal user=app password={pw} dbname=sales"],
+     ["psql", "host=db.internal user=app password=[hidden: 11 characters] dbname=sales"]),
+    (["psql", "postgresql://app@db.internal/sales?password={pw}&sslmode=require"],
+     ["psql", "postgresql://app@db.internal/sales?password=[hidden: 11 characters]&sslmode=require"]),
+])
+def test_a_password_in_a_connection_string_is_blanked_where_libpq_reads_it(argv, logged):
+    secret = "Hunter" + "2pass"
+    out, hidden = cl._redact([arg.format(pw=secret) for arg in argv])
+    assert out == logged and hidden == 1
