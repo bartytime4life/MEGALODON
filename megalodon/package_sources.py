@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import base64
 import configparser
+import glob
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -445,7 +446,48 @@ DNF_BOOLEANS = {'1': True, 'yes': True, 'true': True, 'on': True, '0': False, 'n
 
 def _dnf_bool(value):
     """A dnf setting's yes or no, or None where it is unset or set to a value dnf passes over."""
-    return None if value is None else DNF_BOOLEANS.get(value.strip().lower())
+    return None if value is None else DNF_BOOLEANS.get(value.lower())
+
+
+# The folders dnf reads its variables from when `[main]` sets no `varsdir`; a later folder's value wins.
+DNF_VAR_FOLDERS = ('/etc/yum/vars', '/etc/dnf/vars')
+
+
+def _dnf_vars(root, folders, gaps):
+    """dnf's variables from the files in `folders`: each file's name, and its first line."""
+    found = {}
+    for folder in folders:
+        for path in _listing(root, folder.lstrip('/'), gaps):
+            if os.path.isfile(_under(root, path)):
+                raw = _read(root, path, gaps)
+                if raw is not None:
+                    found[path.rsplit('/', 1)[1]] = raw.decode('utf-8', 'replace').split('\n', 1)[0]
+    return found
+
+
+def _dnf_substitute(value, variables):
+    """`value` with `$name` and `${name}` replaced as libdnf replaces them; a name it does not know stays as written
+    (libdnf 0.69 takes no `${name:-word}`, and no backslash before a `$`)."""
+    return re.sub(r'\$(?:\{(\w+)\}|(\w+))',
+                  lambda m: variables.get(m.group(1) or m.group(2), m.group(0)), value, flags=re.ASCII)
+
+
+def _fixed_part(pattern):
+    """The folder above a pattern's first wildcard: `/srv/repos.*/x` gives `/srv`."""
+    parts = pattern.split('/')
+    return '/'.join(parts[:next(i for i, part in enumerate(parts) if glob.has_magic(part))]) or '/'
+
+
+def _dnf_folders(root, patterns):
+    """The folders `patterns` name, each a pattern dnf expands as `glob` does, as it lists the sources in them."""
+    folders = []
+    for pattern in patterns:
+        if glob.has_magic(pattern):
+            folders.extend(sorted('/' + os.path.relpath(match, root).lstrip('/')
+                                  for match in glob.glob(_under(root, pattern)) if os.path.isdir(match)))
+        else:
+            folders.append(pattern)
+    return list(dict.fromkeys(folders))
 
 
 def dnf_sources(root, gaps):
@@ -461,13 +503,21 @@ def dnf_sources(root, gaps):
             continue
         if parser.has_section('main'):
             main.setdefault('path', path)
-            for key in ('gpgcheck', 'sslverify', 'localpkg_gpgcheck', 'reposdir'):
+            for key in ('gpgcheck', 'sslverify', 'localpkg_gpgcheck', 'reposdir', 'varsdir'):
                 if parser.has_option('main', key):
                     main.setdefault(key, parser.get('main', key))
     # dnf reads every folder `reposdir` names, in place of its own, and only absolute ones.
+    # A folder may be a pattern: dnf reads the sources in every folder it matches.
     named = [f for f in re.split(r'[\s,]+', main.get('reposdir') or '') if f.startswith('/')]
-    main['folders'] = list(dict.fromkeys(os.path.normpath(f) for f in named)) if 'reposdir' in main else \
+    main['patterns'] = list(dict.fromkeys(os.path.normpath(f) for f in named)) if 'reposdir' in main else \
         list(DNF_REPO_FOLDERS)
+    main['folders'] = _dnf_folders(root, main['patterns'])
+    # dnf puts its variables in a source's settings before reading them: `gpgcheck=$checks`.
+    var_folders = [f for f in re.split(r'[\s,]+', main['varsdir']) if f] if 'varsdir' in main else DNF_VAR_FOLDERS
+    variables = _dnf_vars(root, var_folders, gaps)
+    # Whoever can change these changes what dnf reads: a variable's file, or a new folder a pattern then matches.
+    main['also_guarded'] = [p for folder in var_folders for p in [folder, *_listing(root, folder.lstrip('/'), [])]] + [
+        _fixed_part(pattern) for pattern in main['patterns'] if glob.has_magic(pattern)]
     main['listed'] = {folder: _listing(root, folder.lstrip('/'), gaps, ('.repo',)) for folder in main['folders']}
     found = []
     for path in [p for paths in main['listed'].values() for p in paths]:
@@ -480,7 +530,7 @@ def dnf_sources(root, gaps):
             gaps.append(f'{path} could not be parsed')
             continue
         for section in parser.sections():
-            repo = parser[section]
+            repo = {key: _dnf_substitute(value, variables) for key, value in parser[section].items()}
             if _dnf_bool(repo.get('enabled')) is False:
                 continue
             uris = (repo.get('baseurl', '') or '').split() or [repo.get('metalink') or repo.get('mirrorlist') or '']
@@ -767,7 +817,7 @@ def snapshot(*, root='/', runner=None):
     signed_files = [p for s in sources.values() for p in re.split(r'[\s,]+', s['signed_by']) if p.startswith('/')]
     # A `reposdir` of dnf's own choosing is checked as its default folders are: the folder and the sources in it.
     repo_files = [p for folder, paths in main['listed'].items() if folder.lstrip('/') not in GUARDED
-                  for p in [folder, *paths]]
+                  for p in [folder, *paths]] + main['also_guarded']
     writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files
                                  + repo_files)
     for entry in keys.values():

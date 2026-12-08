@@ -193,6 +193,27 @@ def test_dnf_sources_are_read_from_every_folder_dnf_reads(root, tmp_path):
                      ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:one")], "only the folders reposdir names"
 
 
+def test_a_reposdir_pattern_and_dnf_variables_are_read_as_dnf_reads_them(root, tmp_path):
+    """dnf 4.14 expands a `reposdir` pattern as `glob` does, and puts the variables in /etc/yum/vars and /etc/dnf/vars
+    (the latter's winning) into a source's settings before reading them; a name it does not know stays as written, and
+    is then passed over. dnf 4.14 checks signatures for exactly `ok`, and enables all of these sources but `off`."""
+    for folder in ("etc/yum.repos.d", "etc/yum.repos.x", "etc/dnf/vars", "etc/yum/vars"):
+        (root / folder).mkdir(parents=True)
+    (root / "etc/dnf/dnf.conf").write_text("[main]\nreposdir=/etc/yum.repos.*\n")
+    (root / "etc/yum/vars/checks").write_text("0\n")
+    (root / "etc/dnf/vars/checks").write_text("1\n")
+    (root / "etc/dnf/vars/no").write_text("0\n")
+    (root / "etc/yum.repos.d/v.repo").write_text("".join(
+        f"[{name}]\nbaseurl=http://rpm.example/{name}\n{settings}\n\n" for name, settings in (
+            ("ok", "gpgcheck=$checks"), ("braced", "gpgcheck=${no}"), ("unknown", "gpgcheck=$nosuch"),
+            ("longer", "gpgcheck=$checksx"), ("off", "enabled=$no\ngpgcheck=0"))))
+    (root / "etc/yum.repos.x/x.repo").write_text("[x]\nbaseurl=http://rpm.example/x\ngpgcheck=0\n")
+    os.chmod(root / "etc/dnf/vars/checks", 0o666)
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
+    assert found == [("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/etc/dnf/vars/checks")] + [
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", f"dnf-repo:{name}") for name in ("braced", "longer", "unknown", "x")]
+
+
 @pytest.mark.parametrize("main, unchecked", [
     ("gpgcheck=1", ["dnf-repo:en2", "dnf-repo:enoff", "dnf-repo:enup", "dnf-repo:yesno"]),
     ("", ["dnf-repo:cased", "dnf-repo:en2", "dnf-repo:enoff", "dnf-repo:enup", "dnf-repo:odd", "dnf-repo:yesno"]),
