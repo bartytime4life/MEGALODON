@@ -294,6 +294,21 @@ def test_periodic_jobs_are_switched_off_by_any_zero_dash_reads(root, value, off)
         ('fail', f'disabled by APT::Periodic::Enable "{value.strip(chr(34)).strip()}"') if off else ('pass', 'enabled'))
 
 
+@pytest.mark.parametrize('name, value, state', [
+    ('Unattended-Upgrade', f'{"0" * 5000}7', 'pass'), ('Unattended-Upgrade', f'0x{"0" * 5000}1f', 'pass'),
+    ('Unattended-Upgrade', f'{"0" * 5000}7s', 'pass'), ('Unattended-Upgrade', '9' * 4301, 'fail'),
+    ('Unattended-Upgrade', f'{"9" * 4301}s', 'fail'), ('Enable', '0' * 5000, 'fail'), ('Enable', '9' * 4301, 'pass'),
+], ids=['zeros-octal', 'zeros-hex', 'zeros-seconds', 'long', 'long-seconds', 'enable-zeros', 'enable-long'])
+def test_numbers_of_any_length_are_read_as_dash_reads_them(root, name, value, state):
+    # dash reads past any number of leading zeros, and stops with "Illegal number" at a number of any length past
+    # 64 bits, longer than Python's int() reads by default.
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(
+        f'APT::Periodic::Unattended-Upgrade "{value if name == "Unattended-Upgrade" else 1}";\n')
+    if name == 'Enable':
+        (root/'etc/apt/apt.conf.d/50periodic').write_text(f'APT::Periodic::Enable "{value}";\n')
+    assert by_id(review(root))['auto_updates']['state'] == state
+
+
 def test_every_apt_statement_is_read_wherever_it_is_written(root):
     # APT reads each statement to its `;`, several on a line or one across lines, and a `#` or `//` outside quotes
     # starts a comment anywhere on a line.

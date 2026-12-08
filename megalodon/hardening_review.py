@@ -323,7 +323,7 @@ def _shell_words(value):
 def _dash_number(text, *, arithmetic):
     """The number dash reads from text, or None where it stops with an error. In `$(( ))` it reads a variable as
     strtoimax with base 0 does (`010` is octal, `08` no number, `0x1f` hex); `test`'s `-eq` and `-ge` take base 10.
-    Either way the whole text must be read, and fit in 64 bits."""
+    Either way the whole text must be read, and fit in 64 bits; leading zeros don't count towards that."""
     if not (_DASH_ARITHMETIC if arithmetic else _DASH_TEST).fullmatch(text):
         return None
     digits = text.lstrip('+-')
@@ -333,7 +333,10 @@ def _dash_number(text, *, arithmetic):
         base = 16
     else:
         base = 8 if digits.startswith('0') else 10
-    value = -int(digits, base) if text.startswith('-') else int(digits, base)
+    significant = (digits[2:] if base == 16 else digits).lstrip('0') or '0'
+    if len(significant) > 22:  # past 64 bits in any of these bases, and too long for int() to read
+        return None
+    value = -int(significant, base) if text.startswith('-') else int(significant, base)
     return value if -2 ** 63 <= value < 2 ** 63 else None
 
 
