@@ -12,14 +12,16 @@ import errno
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import time
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
 from .storage import (
     PRIVATE_DATABASE_MODE,
     StorageSchemaError,
     _absolute_database_path,
     _anchored_database_path,
+    _connect_darwin_admitted_sqlite,
     _open_private_database,
     _open_private_directory,
     _path_matches_descriptor,
@@ -296,6 +298,39 @@ def _require_rollback_store_header(database_descriptor: int) -> None:
         raise SuricataStoreError("SURICATA_STORE:CAPACITY_EXCEEDED")
 
 
+def _connect_store(
+    database_path: Path,
+    database_descriptor: int,
+    directory_descriptor: int | None,
+    parameters: str,
+    **kwargs: Any,
+) -> tuple[sqlite3.Connection, Path]:
+    """Connect SQLite to the admitted store file.
+
+    Returns the connection and the pathname that PRAGMA database_list must
+    report, for _validate_connection_path. Linux opens the descriptor path.
+    Darwin SQLite cannot create the rollback journal or coordinate WAL through
+    /dev/fd/N, so it opens the canonical pathname and proves the inode.
+    """
+
+    if sys.platform == "darwin":
+        return _connect_darwin_admitted_sqlite(
+            database_path,
+            database_descriptor,
+            directory_descriptor,
+            parameters,
+            "SURICATA_STORE",
+            **kwargs,
+        )
+    sqlite_path = _anchored_database_path(
+        database_descriptor, database_path, "SURICATA_STORE"
+    )
+    connection = sqlite3.connect(
+        f"{sqlite_path.as_uri()}?{parameters}", uri=True, **kwargs
+    )
+    return connection, database_path
+
+
 @contextmanager
 def _open_suricata_store_reader(
     path: str | Path,
@@ -347,17 +382,16 @@ def _open_suricata_store_reader(
                 raise SuricataStoreError("SURICATA_STORE:ACTIVE_JOURNAL_REFUSED")
             if require_sidecar_free:
                 _require_rollback_store_header(database_descriptor)
-            sqlite_path = _anchored_database_path(
-                database_descriptor, database_path, "SURICATA_STORE"
-            )
             timeout_ms = (
                 remaining_milliseconds()
                 if remaining_milliseconds is not None
                 else 10_000
             )
-            connection = sqlite3.connect(
-                f"{sqlite_path.as_uri()}?mode=ro&cache=private",
-                uri=True,
+            connection, reported_path = _connect_store(
+                database_path,
+                database_descriptor,
+                directory_descriptor,
+                "mode=ro&cache=private",
                 timeout=timeout_ms / 1_000,
                 isolation_level=None,
             )
@@ -371,7 +405,7 @@ def _open_suricata_store_reader(
                 raise SuricataStoreError("SURICATA_STORE:BUSY_TIMEOUT_FAILED")
             if progress_handler is not None:
                 connection.set_progress_handler(progress_handler, 1_000)
-            _validate_connection_path(connection, database_path, "SURICATA_STORE")
+            _validate_connection_path(connection, reported_path, "SURICATA_STORE")
             _assert_path_identity(
                 database_path, database_descriptor, directory_descriptor
             )
@@ -465,17 +499,16 @@ def _open_suricata_store_writer(
             finally:
                 # SQLite's own write locks on this file conflict with the probe.
                 _set_sqlite_region_lock(database_descriptor, unlock=True)
-            sqlite_path = _anchored_database_path(
-                database_descriptor, database_path, "SURICATA_STORE"
-            )
-            connection = sqlite3.connect(
-                f"{sqlite_path.as_uri()}?mode=rw&cache=private",
-                uri=True,
+            connection, reported_path = _connect_store(
+                database_path,
+                database_descriptor,
+                directory_descriptor,
+                "mode=rw&cache=private",
                 timeout=0,
                 isolation_level=None,
             )
             connection.execute("PRAGMA busy_timeout=0")
-            _validate_connection_path(connection, database_path, "SURICATA_STORE")
+            _validate_connection_path(connection, reported_path, "SURICATA_STORE")
             _assert_path_identity(
                 database_path, database_descriptor, directory_descriptor
             )
@@ -656,16 +689,15 @@ def initialize_suricata_store(path: str | Path) -> dict[str, object]:
             database_path, database_descriptor, directory_descriptor
         )
         _refuse_orphaned_sidecars(database_path, directory_descriptor)
-        sqlite_path = _anchored_database_path(
-            database_descriptor, database_path, "SURICATA_STORE"
-        )
-        connection = sqlite3.connect(
-            f"{sqlite_path.as_uri()}?mode=rw&cache=private",
-            uri=True,
+        connection, reported_path = _connect_store(
+            database_path,
+            database_descriptor,
+            directory_descriptor,
+            "mode=rw&cache=private",
             timeout=10,
             isolation_level=None,
         )
-        _validate_connection_path(connection, database_path, "SURICATA_STORE")
+        _validate_connection_path(connection, reported_path, "SURICATA_STORE")
         _assert_path_identity(
             database_path, database_descriptor, directory_descriptor
         )
@@ -756,16 +788,15 @@ def validate_suricata_store(path: str | Path) -> dict[str, object]:
         if sidecars:
             raise SuricataStoreError("SURICATA_STORE:ACTIVE_SIDECAR_REFUSED")
         _require_rollback_store_header(database_descriptor)
-        sqlite_path = _anchored_database_path(
-            database_descriptor, database_path, "SURICATA_STORE"
-        )
-        connection = sqlite3.connect(
-            f"{sqlite_path.as_uri()}?mode=ro&cache=private",
-            uri=True,
+        connection, reported_path = _connect_store(
+            database_path,
+            database_descriptor,
+            directory_descriptor,
+            "mode=ro&cache=private",
             timeout=10,
             isolation_level=None,
         )
-        _validate_connection_path(connection, database_path, "SURICATA_STORE")
+        _validate_connection_path(connection, reported_path, "SURICATA_STORE")
         _assert_path_identity(
             database_path, database_descriptor, directory_descriptor
         )
