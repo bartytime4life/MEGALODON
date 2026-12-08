@@ -34,6 +34,7 @@ account is reported like one added for root.
 from __future__ import annotations
 
 import base64
+import collections
 from datetime import datetime, timezone
 import fnmatch
 import glob
@@ -160,9 +161,13 @@ INTERPRETER_OPTIONS = {
     'node': (r'-e|-p|--eval|--print', frozenset({'-r', '--require', '--import', '--loader'})),
     'lua': (r'-e', frozenset({'-l'})),
 }
+# timeout's options, then the DURATION it requires before the command: `-k 5`, `-k5`, `--signal=KILL`, `--sig KILL`
+# (getopt takes a long option's unique start), `-v`, `--foreground`. Whatever stands as the duration is not run.
+TIMEOUT = (r'timeout(?:\s+(?:-[vfp]*[ks](?:\S+|\s+\S+)|--[sk][a-z-]*(?:=\S+|\s+\S+)|-[vfp]+|--(?![sk])[a-z-]+))*'
+           r'\s+[^-\s]\S*')
 # What can stand before a command's own word: launchers (nohup, env, sudo...) and VAR=value assignments.
-PREFIXES = (r'(?:(?:(?:/\S*/)?(?:sudo|nohup|setsid|exec|env|nice|ionice|command|time|stdbuf|timeout)'
-            r'|[A-Za-z_][A-Za-z0-9_]*=\S*)\s+)*')
+PREFIXES = (r'(?:(?:(?:/\S*/)?(?:sudo|nohup|setsid|exec|env|nice|ionice|command|time|stdbuf'
+            rf'|{TIMEOUT})|[A-Za-z_][A-Za-z0-9_]*=\S*)\s+)*')
 PATTERNS = (
     ('download_into_shell', re.compile(rf'\b{FETCHERS}\b[^|;&\n]*\|\s*{SHELL}')),
     # A download substituted where its output is run: as the command itself, by eval or exec, by sh -c, or fed to
@@ -249,27 +254,27 @@ def _launched(name, words):
     as getopt reads them: `-n 5`, `-n5`, `-En 5`, `--adjustment 5`, `--adjustment=5`, up to `--` or the first
     word that is not an option."""
     with_argument, operand, command_lines = LAUNCHER_SYNTAX[name]
-    index = 0
-    while index < len(words) and words[index].startswith('-') and words[index] != '-':
-        word = words[index]
-        index += 1
+    pending = collections.deque(words)  # env -S puts its split words back in front, to be read again
+    while pending and pending[0].startswith('-') and pending[0] != '-':
+        word = pending.popleft()
         if word == '--':
             break
         if word.startswith('--'):
             option, attached, value = word.partition('=')
             if option in with_argument | command_lines and not attached:
-                value, index = (words[index] if index < len(words) else ''), index + 1
+                value = pending.popleft() if pending else ''
             if option in command_lines:
-                return _launched(name, _tokens(value) + words[index:])  # env --split-string: read again
+                pending.extendleft(reversed(_tokens(value)))  # env --split-string
             continue
         for position, letter in enumerate(word[1:], 2):
             if f'-{letter}' in with_argument | command_lines:
                 value = word[position:]
                 if not value:
-                    value, index = (words[index] if index < len(words) else ''), index + 1
+                    value = pending.popleft() if pending else ''
                 if f'-{letter}' in command_lines:
-                    return _launched(name, _tokens(value) + words[index:])  # env -S
+                    pending.extendleft(reversed(_tokens(value)))  # env -S
                 break
+    words, index = list(pending), 0
     if operand and index < len(words) and re.fullmatch(operand, words[index]):
         index += 1
     if name == 'flock' and index + 1 < len(words) and words[index] in ('-c', '--command'):
