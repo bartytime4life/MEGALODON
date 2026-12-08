@@ -215,6 +215,10 @@ def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
     (("curl", "--HEADER", "-o", "--User", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
     (("curl", "--head", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
     (("curl", "--expand-user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    # curl 8.16 and later also take a long option's value after `=` (tool_getparam.c).
+    (("curl", "--user=me:" + PASSWORD, "https://api.internal"), "password given with --user"),
+    (("curl", "--pass=" + PASSWORD, "--key", "k.pem", "https://example.org"), "value of --pass"),
+    (("curl", "--proxy-user=me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
 ])
 def test_curl_options_are_read_as_curl_reads_them(argv, kind):
     assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
@@ -272,6 +276,8 @@ def test_a_p_that_sshpass_does_not_read_is_not_its_password(argv):
     ("curl", "-s", "--", "-u", "me:" + PASSWORD),
     # --proxy is an option of its own, not --proxy-user cut short.
     ("curl", "--proxy", "proxy.internal:3128", "https://example.org"),
+    # `=` gives --user-agent its value, not --user's.
+    ("curl", "--user-agent=me:" + PASSWORD, "https://example.org"),
 ])
 def test_what_curl_does_not_read_as_a_login_is_not_one(argv):
     assert sc.command_line_secrets(list(argv)) == []
