@@ -337,14 +337,19 @@ def apt_options(text):
     return found
 
 
+def apt_reads(name, extensions):
+    """Whether apt reads a file of this name in one of its .d folders: letters, digits, `_`, `-`, `.` and `:`, not
+    starting with a dot, and ending in one of `extensions`, where '' is a name with no extension at all. So apt reads
+    `50hook:local` in apt.conf.d, and skips `60local.cfg`, `.hidden`, `x.conf.bak` and `x+y.list`."""
+    if not re.fullmatch(r'[A-Za-z0-9_:-][A-Za-z0-9_.:-]*', name):
+        return False
+    return any(name.endswith(extension) for extension in extensions if extension) or (
+        '' in extensions and '.' not in name)
+
+
 def _apt_conf_files(root, gaps):
-    files = []
-    for path in _listing(root, 'etc/apt/apt.conf.d', gaps):
-        name = path.rsplit('/', 1)[1]
-        # apt reads names of letters, digits, '_', '-' and '.', and skips package manager leftovers.
-        if re.fullmatch(r'[A-Za-z0-9_.-]+', name) and not re.search(
-                r'\.(?:disabled|bak|dpkg-[a-z]+|ucf-[a-z]+|save|orig)$', name):
-            files.append(path)
+    files = [path for path in _listing(root, 'etc/apt/apt.conf.d', gaps)
+             if apt_reads(path.rsplit('/', 1)[1], ('', '.conf'))]
     # apt reads apt.conf.d in name order, then apt.conf: a later file overrides an earlier one.
     return files + ['/etc/apt/apt.conf']
 
@@ -415,7 +420,8 @@ def _deb822_sources(text, path):
 
 
 def apt_sources(root, gaps, source_list='/etc/apt/sources.list', source_parts='/etc/apt/sources.list.d'):
-    files = [source_list] + _listing(root, source_parts.lstrip('/'), gaps, ('.list', '.sources'))
+    files = [source_list] + [path for path in _listing(root, source_parts.lstrip('/'), gaps, ('.list', '.sources'))
+                             if apt_reads(path.rsplit('/', 1)[1], ('.list', '.sources'))]
     found = []
     for path in files:
         raw = _read(root, path, gaps)

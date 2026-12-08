@@ -71,7 +71,11 @@ reads.
   read. A GnuPG keybox, which apt cannot use, is listed as a gap.
 * **apt settings.** `apt.conf.d` (in name order) and then `/etc/apt/apt.conf`
   are read with apt's own rules: nested blocks, lists, comments, and the files
-  apt skips. A setting assigned more than once is judged by its last value, the
+  apt skips. apt reads a name of letters, digits, `_`, `-`, `.` and `:` that
+  does not start with a dot and has no extension or `.conf`: it runs a hook in
+  `50local:hook`, and skips `60local.cfg`, `.local` and `local.conf.bak`. The
+  same rule, with `.list` or `.sources`, picks the files of `sources.list.d`.
+  A setting assigned more than once is judged by its last value, the
   one apt uses. Hook lists keep every item. These settings are reported:
   - **Signature checks off:** `APT::Get::AllowUnauthenticated`.
   - **Signature checks weakened:** `Acquire::AllowInsecureRepositories`,
