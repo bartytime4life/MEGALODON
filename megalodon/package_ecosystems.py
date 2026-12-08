@@ -500,18 +500,56 @@ def _pip_report(scope, settings, weaken, add_source, own=None):
 
 # ------------------------------------------------------------------ npm
 
+# The characters JavaScript's trim() removes, as npm's ini reader trims names and values.
+_JS_BLANKS = ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a' \
+             '\u2028\u2029\u202f\u205f\u3000\ufeff'
+
+
+def _npm_value(text):
+    """A name or value from an .npmrc line, as npm's ini reader (ini 4) takes it: trimmed; quoted in "..." or '...',
+    the inside as JSON reads it (else as written); otherwise cut at the first `;` or `#` not escaped with `\\`."""
+    text = text.strip(_JS_BLANKS)
+    if len(text) and text[0] == text[-1] and text[0] in '"\'':
+        inner = text[1:-1] if text[0] == "'" else text
+        try:
+            value = json.loads(inner)
+        except ValueError:
+            return inner
+        return value if isinstance(value, str) else json.dumps(value)
+    out, escaped = [], False
+    for char in text:
+        if escaped:
+            out.append(char if char in '\\;#' else '\\' + char)
+            escaped = False
+        elif char in ';#':
+            break
+        elif char == '\\':
+            escaped = True
+        else:
+            out.append(char)
+    return (''.join(out) + ('\\' if escaped else '')).strip(_JS_BLANKS)
+
+
 def _npm_settings(read, paths):
+    """registry, strict-ssl and each scope's registry, as npm reads its .npmrc files: names as written (npm knows
+    `Registry` as no setting), the last value winning; a value after a `[section]` line belongs to that section,
+    which npm does not read."""
     found = {}
     for path in paths:
         raw = read(path)
-        for raw_line in (raw or b'').decode('utf-8', 'replace').splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith((';', '#')) or '=' not in line:
+        in_section = False
+        for line in re.split(r'[\r\n]+', (raw or b'').decode('utf-8', 'replace')):
+            if not line.strip(_JS_BLANKS) or line.lstrip(_JS_BLANKS).startswith((';', '#')):
                 continue
-            name, value = (part.strip() for part in line.split('=', 1))
-            name = name.lower()
+            if re.fullmatch(r'\[[^\]]*\][' + _JS_BLANKS + ']*', line):
+                in_section = True
+                continue
+            name, sep, value = line.partition('=')
+            name = _npm_value(name)
+            if in_section or not name:
+                continue
             if name in ('registry', 'strict-ssl') or re.fullmatch(r'@[^:\s]+:registry', name):
-                found[name] = (value.strip('"\''), path)
+                found[name] = (_npm_value(value) if sep else 'true', path)
     return found
 
 
