@@ -78,7 +78,9 @@ on every pass.
       for that program only, and is not root's. A setting is read whether or
       not its condition holds. Lines are joined, quoted and commented as bash
       joins them: a backslash at the end of a comment does not continue it,
-      and `$'...'` is decoded. `$HOME` and `~` are `/root`, and `$PATH` is the
+      and `$'...'` is decoded. Only a newline ends a line and only a space or
+      tab ends a word: a carriage return stays in its word, as in bash.
+      `$HOME` and `~` are `/root`, and `$PATH` is the
       path already read. A part built from any other variable or a command
       (`$(...)` or backticks) is not known, and is left out; the known parts
       around it are still read.
