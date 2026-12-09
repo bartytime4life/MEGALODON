@@ -240,6 +240,10 @@ def check_url(url, name):
             address = ipaddress.ip_address(parts.hostname)
         except ValueError:
             address = None
+        if address is not None and address.version == 6 and address.ipv4_mapped:
+            # [::ffff:a.b.c.d] reaches a.b.c.d, so it follows that address's rule. Python versions differ on
+            # how they class a mapped address: some call ::ffff:169.254.1.1 private and not link-local.
+            address = address.ipv4_mapped
         if address is not None and (address.is_loopback or address.is_private) and not address.is_link_local:
             return url
     raise AlertConfigError(f'alert destination {name}: use https, or http only to a literal private or loopback address')

@@ -154,6 +154,17 @@ def test_urls_need_https_except_to_private_literal_addresses():
             check_url(url, "s")
 
 
+@pytest.mark.parametrize("address", ["127.0.0.1", "192.168.1.5", "10.0.0.5", "169.254.169.254", "8.8.8.8"])
+def test_an_ipv4_mapped_url_follows_its_ipv4_addresss_rule(address):
+    def allowed(url):
+        try:
+            return check_url(url, "s") == url
+        except AlertConfigError:
+            return False
+    assert allowed(f"http://[::ffff:{address}]/x") == allowed(f"http://{address}/x")
+    assert allowed(f"http://[::ffff:{address}]/x") == (address not in ("169.254.169.254", "8.8.8.8"))
+
+
 # ------------------------------------------------------------------ payloads
 
 def test_detail_levels_control_what_leaves_the_machine():
