@@ -335,6 +335,11 @@ reads.
   Other accounts' own settings are theirs to change, and are not reported as
   writable.
 
+  An access ACL entry (`setfacl -m u:bob:rwx`) counts, read as Linux checks
+  it: only while the group bits, the ACL's mask, allow writing, and then the
+  owning group's own entry, not the group bits, says whether that group can
+  write.
+
 ## What is reported
 
 | Rule | Severity | When |
