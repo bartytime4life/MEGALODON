@@ -63,7 +63,7 @@ as a gap.
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
 | init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, systemd generators (below) | T1037.004 | MEDIUM |
-| kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `/etc/modules-load.d`, `/etc/modprobe.d` | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
+| kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `modules-load.d` and `modprobe.d` (below) | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
 | setuid | setuid/setgid programs in `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/usr/local/*bin`, `/usr/lib`, `/usr/libexec`, `/opt` | T1548.001 | HIGH |
 | accounts | `/etc/passwd`: new accounts; a new UID 0; a login shell given to a service account | T1136.001 | MEDIUM; HIGH; CRITICAL for UID 0 |
 
@@ -127,6 +127,14 @@ before any unit, to write units. The generator folders
 `*-environment-generators`, in `/etc/systemd` and
 `/usr/local/lib/systemd`) are watched as init scripts, and each generator is
 read line by line for the signs below.
+
+The module settings are read where the programs that use them read them:
+`modules-load.d`, the modules systemd-modules-load loads at boot, and
+`modprobe.d`, in `/etc` and `/usr/local/lib`, and `/etc/modules`. A
+`modprobe.d` `install` line runs any command when its module is asked for,
+so a `modules-load.d` file naming that module runs the command at every boot.
+A baseline taken before `/usr/local/lib` was watched reports the files
+already there as added, once: review them, then run `accept`.
 
 ## Signs of an intruder's entry
 
