@@ -146,6 +146,19 @@ def test_a_flatpak_default_group_turns_no_remote_off(root, tmp_path):
         "flatpak:the system:kept:gpg-verify"]
 
 
+def test_a_flatpak_default_group_lends_no_remote_its_settings(root, tmp_path):
+    """GLib reads `[DEFAULT]` as a group like any other: a remote has only its own url and gpg-verify, so a
+    `[DEFAULT]` that turns signature checks off is not that remote's setting."""
+    place(root, "/var/lib/flatpak/repo/config", '[core]\nrepo_version=1\n\n[DEFAULT]\ngpg-verify=false\n'
+                                                'gpg-verify-summary=false\nurl=http://other.example/repo/\n\n'
+                                                '[remote "flathub"]\nurl=https://dl.flathub.org/repo/\n')
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert report["findings"] == []
+    state = ps.snapshot(root=str(root))
+    assert [s["uri"] for s in state["sources"].values() if s["manager"] == "flatpak"] == [
+        "https://dl.flathub.org/repo/"]
+
+
 def test_snaps_installed_unchecked_and_snapd_sent_elsewhere(root, tmp_path):
     manifest = tmp_path / "packages.json"
     place(root, "/var/lib/snapd/snaps/core22_1380.snap", b"")

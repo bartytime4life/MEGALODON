@@ -123,8 +123,14 @@ def _false(value):
     return str(value).strip().lower() in ('false', 'no', 'off', '0')
 
 
-def _ini(raw):
-    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=', ':'))
+# A section header is one line, so no section is named by a line break: as the default section, it makes `[DEFAULT]`
+# a section like any other, as GLib reads one.
+_NO_DEFAULT = '\n'
+
+
+def _ini(raw, default_section=configparser.DEFAULTSECT):
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=', ':'),
+                                       default_section=default_section)
     parser.optionxform = lambda name: name.strip().lower().replace('_', '-')
     parser.read_string(raw.decode('utf-8', 'replace'))
     return parser
@@ -721,8 +727,8 @@ def _glib_keys(raw):
 
     None when this stricter reading fails; no remote then counts as disabled, so every one is still checked.
     """
-    # A section header is one line, so no group is named by a line break.
-    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',), default_section='\n')
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',),
+                                       default_section=_NO_DEFAULT)
     parser.optionxform = str
     try:
         parser.read_string(_NOT_GLIB_SPACE.sub('\ufffd', raw.decode('utf-8', 'replace')))
@@ -748,7 +754,8 @@ def _flatpak(root, read, gaps, weaken, add_source, keyring):
         if raw is None:
             continue
         try:
-            parser = _ini(raw)
+            # GLib lends no group the keys of `[DEFAULT]`: there, a remote's own keys are all it has.
+            parser = _ini(raw, _NO_DEFAULT)
         except configparser.Error as exc:
             gaps.append(f'{config} is not a valid flatpak configuration: {exc.__class__.__name__}')
             continue
