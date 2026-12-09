@@ -178,3 +178,52 @@ def test_a_home_s_own_npmrc_is_the_account_s_and_projects_need_no_npm_installed(
     assert labels == {"npm for the system", "npm for account dev", "npm for project /opt/tool"}
     os.unlink(root / "home/dev/.npmrc")                                 # nothing else says npm is here
     assert "npm for project /opt/tool" in {s[0] for s in sources(ps.snapshot(root=str(root)), "npm")}
+
+
+def index_urls(state):
+    return sorted((s["file"], s["uri"], s["set_in"]) for s in state["sources"].values()
+                  if s["manager"] == "pip" and s["suite"] == "index-url")
+
+
+def test_pip_s_files_and_sections_win_as_pip_ranks_them(root):
+    # pip reads /etc/xdg/pip/pip.conf, then /etc/pip.conf; ~/.pip/pip.conf, then ~/.config/pip/pip.conf; the later
+    # wins. It merges the files first and applies the sections after: [install] in any file over [global] in any.
+    place(root, "/etc/xdg/pip/pip.conf", "[global]\nindex-url = https://xdg.example/simple\n")
+    place(root, "/etc/pip.conf", "[global]\nindex-url = https://etc.example/simple\n")
+    place(root, "/home/dev/.pip/pip.conf", "[global]\nindex-url = https://legacy.example/simple\n")
+    place(root, "/home/dev/.config/pip/pip.conf", "[global]\nindex-url = https://new.example/simple\n")
+    assert index_urls(ps.snapshot(root=str(root))) == [
+        ("pip for account dev", "https://new.example/simple", "/home/dev/.config/pip/pip.conf"),
+        ("pip for the system", "https://etc.example/simple", "/etc/pip.conf")]
+    place(root, "/etc/pip.conf", "[install]\nindex-url = https://etc-install.example/simple\n")
+    assert index_urls(ps.snapshot(root=str(root))) == [
+        ("pip for account dev", "https://etc-install.example/simple", "/etc/pip.conf"),
+        ("pip for the system", "https://etc-install.example/simple", "/etc/pip.conf")]
+
+
+def test_a_setting_pip_s_files_leave_empty_hides_nothing(root):
+    # pip drops a merged setting that is empty before laying [install] over [global]: the [global] value holds.
+    place(root, "/etc/pip.conf", "[install]\ntrusted-host =\nindex-url =\n")
+    place(root, "/home/dev/.config/pip/pip.conf",
+          "[global]\ntrusted-host = actual.example\nindex-url = https://dev.example/simple\n")
+    state = ps.snapshot(root=str(root))
+    assert ("pip for account dev", "https://dev.example/simple", "/home/dev/.config/pip/pip.conf") in index_urls(state)
+    assert [w for w in state["weakenings"].values() if "actual.example" in w["subject"]]
+    # An empty [global] value in a later file leaves pip's own default, not the earlier file's value.
+    place(root, "/etc/pip.conf", "[global]\nindex-url = https://etc.example/simple\n")
+    place(root, "/home/dev/.config/pip/pip.conf", "[global]\nindex-url =\n")
+    assert ("pip for account dev", "https://etc.example/simple", "/etc/pip.conf") not in index_urls(
+        ps.snapshot(root=str(root)))
+
+
+def test_the_file_pip_config_file_names_wins_over_a_venv_s_and_hides_the_account_s(root):
+    venv(root, "/home/dev/app/.venv", "[global]\nindex-url = https://venv.example/simple\n")
+    place(root, "/home/dev/.config/pip/pip.conf", "[global]\ntrusted-host = account.example\n")
+    place(root, "/opt/ci/pip.conf", "[global]\nindex-url = https://ci.example/simple\n")
+    place(root, "/home/dev/.profile", "export PIP_CONFIG_FILE=/opt/ci/pip.conf\n")
+    state = ps.snapshot(root=str(root))
+    assert ("pip for virtual environment /home/dev/app/.venv", "https://venv.example/simple",
+            "/home/dev/app/.venv/pip.conf") not in index_urls(state)
+    assert ("pip for account dev", "https://ci.example/simple", "/opt/ci/pip.conf") in index_urls(state)
+    assert not [w for w in state["weakenings"].values() if "account.example" in w["subject"]], \
+        "pip does not read the account's own file while PIP_CONFIG_FILE names one that exists"
