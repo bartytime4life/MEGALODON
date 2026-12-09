@@ -71,6 +71,17 @@ def _log(path, entry):
         stream.write(json.dumps(entry, sort_keys=True) + '\n')
 
 
+def _number(answer):
+    """The choice number typed, as int() reads decimal digits; 0 for anything else, such as a superscript or circled
+    digit (str.isdigit() but not decimal) or more digits than int() converts."""
+    if not answer.isdecimal():
+        return 0
+    try:
+        return int(answer)
+    except ValueError:
+        return 0
+
+
 def review(report, *, ask=input, say=print, run=None, log=DEFAULT_LOG, now=None):
     """Go through `report`'s findings with the person at the terminal. Returns what was chosen and done."""
     run = run or (lambda argv: subprocess.run(argv, check=False).returncode)
@@ -97,9 +108,10 @@ def review(report, *, ask=input, say=print, run=None, log=DEFAULT_LOG, now=None)
         answer = ask('Your choice: ').strip().lower()
         if answer in ('q', 'quit'):
             break
-        if not answer.isdigit() or not 1 <= int(answer) <= len(item['choices']):
+        number = _number(answer)
+        if not 1 <= number <= len(item['choices']):
             continue
-        choice = item['choices'][int(answer) - 1]
+        choice = item['choices'][number - 1]
         entry = dict(schema=SCHEMA, at=(now or datetime.now(timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ'),
                      choice=choice['choice'], label=choice['label'], command=choice['command'], **item['record'])
         if choice.get('note'):

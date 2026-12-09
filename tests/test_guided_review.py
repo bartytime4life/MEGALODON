@@ -42,6 +42,18 @@ def test_the_worst_comes_first_and_nothing_runs_without_yes(home, tmp_path):  # 
     assert ran == [] and done[0]["ran"] is False and "    Not run." in said
 
 
+@pytest.mark.parametrize("answer", ["\u00b2", "\u2460", "\u00b9\u2074", "1" * 5000])
+def test_a_digit_that_is_not_a_choice_number_skips(home, tmp_path, answer):  # noqa: F811
+    done, said, ran, asked = go(report_with_findings(), [answer, "q"], tmp_path)
+    assert done == [] and ran == [] and asked == ["Your choice: "] * 2
+
+
+@pytest.mark.parametrize("answer", ["\u0664", "\uff14", " 4 "])
+def test_a_choice_number_in_other_decimal_digits_still_counts(home, tmp_path, answer):  # noqa: F811
+    done, said, ran, asked = go(report_with_findings(), [answer, "n", "q"], tmp_path)
+    assert [entry["choice"] for entry in done] == ["expected"] and ran == []
+
+
 def test_a_confirmed_choice_runs_its_arguments_without_a_shell(home, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(gr, "_launcher", lambda: ["/opt/megalodon/bin/megalodon"])
     done, said, ran, _asked = go(report_with_findings(), ["4", "y", "q"], tmp_path)
