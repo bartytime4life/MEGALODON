@@ -147,8 +147,12 @@ _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|
 #   attached: letters that take a value only if attached (`perl -i.bak`, `perl -Mstrict`): the rest of the argument;
 #   digits: letters followed by optional digits (`perl -l`, `perl -0777`), then more letters;
 #   stop: letters or words whose value is the module or file run (`python3 -m mod`, `php -f x.php`, `pwsh -File x`);
-#   code_words, value_words: whole options, compared without case for PowerShell.
-_SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
+#   code_words, value_words: whole options, compared without case for PowerShell;
+#   stdin: letters after which a shell reads its commands from standard input (`bash -s x`: x is only its $1).
+_SHELL_OPTIONS = dict(code='c', value='oO', stdin='s', value_words=('--rcfile', '--init-file'))
+# fish has no -s. bash and rbash take `+s` as `-s` (dash's `+s` turns it off again).
+_FISH_OPTIONS = dict(_SHELL_OPTIONS, stdin='')
+_PLUS_S_READS_STDIN = frozenset({'bash', 'rbash'})
 _INLINE = (
     (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m', value_words=('--check-hash-based-pycs',))),
     (re.compile(r'perl[0-9.]*'), dict(code='eE', value='I', attached='CdDFiMmx', digits='l0')),
@@ -179,28 +183,31 @@ def inline(path, argv):
 def runs(path, argv):
     """What an interpreter or shell runs, read from its options as it reads them: ('code', option) for a program
     given as text, ('module', name) for `python3 -m name`, ('file', operand) for the first argument after the options
-    (`python3 -W error x.py` runs `x.py`, not `error`), or (None, None) when the options name none of these. None
-    for a program whose options are not known here. Arguments after the one that names what runs are that program's
-    own, whatever they look like (`python3 x.py -m mod` runs `x.py`)."""
+    (`python3 -W error x.py` runs `x.py`, not `error`), or (None, None) when the options name none of these: a shell
+    given `-s` reads its commands from standard input, and the arguments after its options are only its `$1`, `$2`
+    (`bash -s x.sh` does not run x.sh). None for a program whose options are not known here. Arguments after the one
+    that names what runs are that program's own, whatever they look like (`python3 x.py -m mod` runs `x.py`)."""
     name = (path or '').rsplit('/', 1)[-1]
-    spec = _SHELL_OPTIONS if name in SHELLS else next((s for p, s in _INLINE if p.fullmatch(name)), None)
+    spec = ((_FISH_OPTIONS if name == 'fish' else _SHELL_OPTIONS) if name in SHELLS
+            else next((s for p, s in _INLINE if p.fullmatch(name)), None))
     if spec is None:
         return None
     words = name.startswith(('pwsh', 'powershell'))
     stop = spec.get('stop', '')
     args = iter(argv[1:])
+    stdin = False
     for arg in args:
         signed = arg.startswith('+') and len(arg) > 1 and name in SHELLS     # bash +O extglob
         if arg == '--':
             after = next(args, None)
-            return ('file', after) if after else (None, None)
+            return ('file', after) if after and not stdin else (None, None)
         if arg == '-':
             if name in SHELLS:              # a shell takes `-` as `--`: `bash - x.sh` runs x.sh
                 after = next(args, None)
-                return ('file', after) if after else (None, None)
+                return ('file', after) if after and not stdin else (None, None)
             return None, None               # an interpreter reads the program from standard input
         if not (arg.startswith('-') or signed):
-            return 'file', arg
+            return (None, None) if stdin else ('file', arg)
         word = arg.lower() if words else arg
         if word in spec.get('code_words', ()):
             return 'code', word
@@ -217,6 +224,8 @@ def runs(path, argv):
             letter = arg[index]
             if letter in spec.get('code', '') and not signed:
                 return 'code', '-' + letter
+            if letter in spec.get('stdin', ''):
+                stdin = not signed or name in _PLUS_S_READS_STDIN
             if letter in stop:
                 given = arg[index + 1:] or next(args, None)
                 return ('module' if letter == 'm' else 'file', given) if given else (None, None)
