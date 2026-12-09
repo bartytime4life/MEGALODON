@@ -69,6 +69,11 @@ need a text log.
 | `SUDO_NEW_TARGET` | MEDIUM | An account used `sudo` as a user it never did before |
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
 
+`UID_MIN` is read from `/etc/login.defs` as useradd reads it. The last
+`UID_MIN` line wins, and its value may be decimal, hex (`0x7D0`) or octal
+(`03720`), and may be quoted. A value useradd refuses, such as `2000 # note`,
+leaves 1000, as it does for useradd.
+
 Failed `sudo` attempts are not uses of `sudo`; the auth review reports
 those. A refusal is told by the reason sudo writes before its first field
 (`TTY=`, or `PWD=` when there is no terminal, as from cron or
