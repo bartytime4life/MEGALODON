@@ -33,6 +33,80 @@ def test_a_process_hidden_from_the_proc_listing_is_found():
         child.wait()
 
 
+def test_a_process_proc_s_hidepid_hides_from_this_account_is_a_gap_not_a_finding(tmp_path):
+    # Process 7 answers a signal probe and has no /proc entry, as every other account's process does for an
+    # account without CAP_SYS_PTRACE when /proc is mounted hidepid=invisible. Process 9 opens directly but is not
+    # listed: hidepid cannot do that, so it is still reported.
+    (tmp_path / "9").mkdir()
+    probe = dict(proc=str(tmp_path), max_pid=16, listed=lambda proc: set(), exists=lambda pid: pid in (7, 9))
+    gaps = []
+    found = rk.hidden_processes(**probe, gaps=gaps, hidepid=lambda proc: "hidepid=invisible")
+    assert [(f["rule_id"], f["pid"]) for f in found] == [("HIDDEN_PROCESS", 9)]
+    assert gaps == ["1 process answers a signal probe, but /proc (hidepid=invisible) hides it from this account, "
+                    "so it was not compared: run as root"]
+    # Where nothing hides processes from this account, a process missing from both views is reported.
+    gaps = []
+    found = rk.hidden_processes(**probe, gaps=gaps, hidepid=lambda proc: None)
+    assert [(f["rule_id"], f["pid"]) for f in found] == [("HIDDEN_PROCESS", 7), ("HIDDEN_PROCESS", 9)]
+    assert gaps == []
+
+
+MOUNTED_PROC = "22 1 0:5 / {point} rw,nosuid,nodev,noexec,relatime shared:13 - proc proc rw{options}\n"
+
+
+@pytest.mark.parametrize("mounts, capabilities, hides", [
+    ([",hidepid=invisible"], "0000000000000000", "hidepid=invisible"),
+    ([",hidepid=2"], "0000000000000000", "hidepid=invisible"),           # kernels before 5.8 print numbers
+    ([",hidepid=ptraceable"], "0000000000000000", "hidepid=ptraceable"),
+    ([",hidepid=4"], "0000000000000000", "hidepid=ptraceable"),
+    ([",hidepid=noaccess"], "0000000000000000", None),                    # listed, only their files are closed
+    ([",hidepid=1"], "0000000000000000", None),
+    ([",hidepid=off"], "0000000000000000", None),
+    ([""], "0000000000000000", None),
+    ([",hidepid=invisible"], "000001ffffffffff", None),                   # CAP_SYS_PTRACE sees every process
+    ([",hidepid=invisible"], "0000000000080000", None),
+    ([",hidepid=invisible,gid={gid}"], "0000000000000000", None),         # the gid= group sees every process
+    ([",hidepid=ptraceable,gid={gid}"], "0000000000000000", "hidepid=ptraceable"),
+    ([",hidepid=invisible,gid=4242"], "0000000000000000", "hidepid=invisible"),
+    (["", ",hidepid=invisible"], "0000000000000000", "hidepid=invisible"),  # the last mount is the one seen
+    ([",hidepid=invisible", ""], "0000000000000000", None),
+    ([",hidepid=invisible", "tmpfs"], "0000000000000000", None),          # something else mounted on top
+])
+def test_which_hidepid_hides_other_processes_from_this_account(tmp_path, monkeypatch, mounts, capabilities, hides):
+    # An account outside group 0, which the kernel exempts when the mount gives no gid=.
+    monkeypatch.setattr(rk.os, "getegid", lambda: 1000)
+    monkeypatch.setattr(rk.os, "getgroups", lambda: [1000, 27])
+    proc = tmp_path / "my proc"                                              # mountinfo escapes the space
+    (proc / "self").mkdir(parents=True)
+    point = str(proc).replace(" ", "\\040")
+    lines = "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+    for options in mounts:
+        if options == "tmpfs":
+            lines += f"23 22 0:6 / {point} rw - tmpfs tmpfs rw\n"
+        else:
+            lines += MOUNTED_PROC.format(point=point, options=options.format(gid=os.getegid()))
+    (proc / "self/mountinfo").write_text(lines)
+    (proc / "self/status").write_text(f"Name:\tpython3\nCapInh:\t0000000000000000\nCapEff:\t{capabilities}\n")
+    assert rk._hidepid(str(proc)) == hides
+
+
+@pytest.mark.parametrize("egid, groups, hides", [
+    (0, [0], None),                                   # root without CAP_SYS_PTRACE still has group 0
+    (1000, [1000, 0], None),                          # a member of group 0
+    (1000, [1000], "hidepid=invisible"),
+])
+def test_hidepid_invisible_with_no_gid_exempts_group_0_as_the_kernel_does(tmp_path, monkeypatch, egid, groups, hides):
+    # The kernel's exemption group defaults to 0 and mountinfo leaves gid=0 out: `hidepid=invisible` alone.
+    monkeypatch.setattr(rk.os, "getegid", lambda: egid)
+    monkeypatch.setattr(rk.os, "getgroups", lambda: groups)
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self/mountinfo").write_text(MOUNTED_PROC.format(point=tmp_path, options=",hidepid=invisible"))
+    (tmp_path / "self/status").write_text("Name:\tpython3\nCapEff:\t0000000000000000\n")
+    assert rk._hidepid(str(tmp_path)) == hides
+    (tmp_path / "self/mountinfo").write_text(MOUNTED_PROC.format(point=tmp_path, options=",hidepid=ptraceable"))
+    assert rk._hidepid(str(tmp_path)) == "hidepid=ptraceable", "ptraceable exempts no group"
+
+
 @linux
 def test_a_port_missing_from_the_socket_tables_is_found():
     with socket.socket() as backdoor, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as quiet:

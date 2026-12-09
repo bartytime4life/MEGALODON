@@ -102,8 +102,58 @@ def _thread_group(proc, pid):
     return None
 
 
-def hidden_processes(*, proc='/proc', max_pid=None, exists=_exists, listed=_listed_pids, thread_group=_thread_group):
-    """PIDs that exist (by signal probe or direct /proc lookup) but are absent from two /proc listings."""
+CAP_SYS_PTRACE = 19
+# hidepid values that leave processes out of the /proc listing, as kernels before and since 5.8 print them.
+HIDEPID_HIDES = {'2': 'invisible', 'invisible': 'invisible', '4': 'ptraceable', 'ptraceable': 'ptraceable'}
+
+
+def _unescape(field):
+    """A mountinfo path, whose space, tab, line feed and backslash the kernel writes as octal escapes."""
+    return re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), field)
+
+
+def _hidepid(proc='/proc'):
+    """The hidepid setting that hides other processes from this caller in the proc mounted at ``proc``, or None.
+
+    With hidepid=invisible (2) or ptraceable (4) the kernel leaves out of the listing, and will not open, every
+    process the caller may not read as a tracer would. Without CAP_SYS_PTRACE that is every other account's process
+    and some of its own (those that cannot be traced, such as ssh-agent). They still answer a signal probe. With
+    invisible, the members of the mount's gid= group see every process: group 0 when none is given, as the kernel's
+    default, which mountinfo leaves out."""
+    try:
+        lines = Path(proc, 'self/mountinfo').read_text('utf-8', 'replace').splitlines()
+    except OSError:
+        return None
+    target, options = os.path.realpath(proc), None
+    for line in lines:
+        left, _, right = line.partition(' - ')
+        fields, more = left.split(), right.split()
+        if len(fields) > 4 and _unescape(fields[4]) == target:
+            # The last mount on a point is the one seen there.
+            options = more[2].split(',') if len(more) > 2 and more[0] == 'proc' else None
+    setting = dict(option.partition('=')[::2] for option in options or ())
+    hides = HIDEPID_HIDES.get(setting.get('hidepid'))
+    if hides is None:
+        return None
+    try:
+        status = Path(proc, 'self/status').read_text('utf-8', 'replace')
+        effective = int(re.search(r'^CapEff:\s*([0-9a-fA-F]+)', status, re.M)[1], 16)
+    except (OSError, TypeError, ValueError):
+        effective = 0
+    if effective >> CAP_SYS_PTRACE & 1:
+        return None
+    exempt = setting.get('gid', '0')
+    if hides == 'invisible' and exempt.isdigit() and int(exempt) in {os.getegid(), *os.getgroups()}:
+        return None
+    return f'hidepid={hides}'
+
+
+def hidden_processes(*, proc='/proc', max_pid=None, exists=_exists, listed=_listed_pids, thread_group=_thread_group,
+                     gaps=None, hidepid=_hidepid):
+    """PIDs that exist (by signal probe or direct /proc lookup) but are absent from two /proc listings.
+
+    Where /proc's hidepid hides other processes from this caller, a PID that only answers the signal probe may be one
+    of them, so it is counted in ``gaps`` rather than reported."""
     if max_pid is None:
         try:
             max_pid = int(Path(proc, 'sys/kernel/pid_max').read_text().strip())
@@ -126,13 +176,24 @@ def hidden_processes(*, proc='/proc', max_pid=None, exists=_exists, listed=_list
         return []
     # A process started after the first listing is in the second one; a hidden one is in neither.
     second = listed(proc)
-    found = []
+    found, hiding, unseen = [], None, 0
+    if any(not direct for _pid, direct, _group in candidates):
+        hiding = hidepid(proc)
     for pid, direct, _group in candidates:
-        if pid in second or not (os.path.isdir(os.path.join(proc, str(pid))) or exists(pid)):
+        opens = os.path.isdir(os.path.join(proc, str(pid)))
+        if pid in second or not (opens or exists(pid)):
+            continue
+        if hiding and not (direct or opens):
+            unseen += 1
             continue
         how = 'opens directly in /proc' if direct else 'answers a signal probe but has no /proc entry'
         found.append(_finding('HIDDEN_PROCESS', str(pid), f'process {pid} {how} but is not listed',
                               pid=pid, program=_program(proc, pid)))
+    if unseen and gaps is not None:
+        one = unseen == 1
+        gaps.append(f'{unseen} process{"es" * (not one)} answer{"s" * one} a signal probe, but /proc ({hiding}) hides '
+                    f'{"it" if one else "them"} from this account, so {"it was" if one else "they were"} not '
+                    'compared: run as root')
     return found
 
 
@@ -412,7 +473,7 @@ def preload_findings(root='/'):
 def check(root='/', *, ports=True, max_pid=None, now=None):
     findings, gaps = [], []
     if root == '/':
-        findings += hidden_processes(max_pid=max_pid)
+        findings += hidden_processes(max_pid=max_pid, gaps=gaps)
     else:
         findings += hidden_processes(proc=os.path.join(root, 'proc'), max_pid=max_pid,
                                      exists=lambda pid: False)

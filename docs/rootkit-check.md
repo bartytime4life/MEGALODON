@@ -73,6 +73,16 @@ when nothing is starting. Without root, ports below the unprivileged limit
   from trusted media and inspect the disk offline when it matters.
 * **Root sees everything.** Without root, other accounts' processes are
   probed but not inspected, and protected folders are skipped.
+* **`/proc` mounted with `hidepid=invisible` (2) or `ptraceable` (4)**
+  leaves out of its listing, and will not open, every process the account
+  running the check may not trace: without root (CAP_SYS_PTRACE), every
+  other account's process and some of its own, such as `ssh-agent`. With
+  `invisible`, members of the mount's `gid=` group see them all: group 0
+  when the mount names none, as the kernel's default (`/proc/self/mountinfo`
+  leaves `gid=0` out). Such a
+  process still answers the signal probe, exactly as a hidden one would,
+  so it is not reported: the report counts these processes under `gaps`
+  instead. Run the check as root to compare them.
 * **A TCP socket that is bound but neither listening nor connected** holds
   its port without being in any socket table, so its port is reported too.
   Programs do this only for a moment, between binding and connecting or
