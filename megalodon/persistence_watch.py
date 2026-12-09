@@ -34,6 +34,7 @@ account is reported like one added for root.
 from __future__ import annotations
 
 import base64
+import collections
 from datetime import datetime, timezone
 import fnmatch
 import glob
@@ -142,8 +143,31 @@ class PersistenceError(ValueError):
 
 TEMPORARY_FOLDERS = ('/tmp/', '/var/tmp/', '/dev/shm/')
 SYSTEM_PREFIXES = ('/usr/', '/var/', '/etc/', '/opt/', '/lib', '/bin/', '/sbin/', '/srv/', '/boot/')
-LAUNCHERS = frozenset({'sudo', 'nohup', 'setsid', 'exec', 'env', 'nice', 'ionice', 'command', 'builtin', 'time',
-                       'chrt', 'taskset', 'stdbuf', 'flock'})
+# Programs that run the command they are given, with their own options read as each reads them: (options that take
+# an argument, the operand that comes before the command, options whose argument is itself a command line). An
+# operand pattern of None means there is none; chrt's priority is skipped only when it is a number.
+LAUNCHER_SYNTAX = {
+    'sudo': (frozenset({'-u', '-g', '-p', '-C', '-D', '-r', '-t', '-U', '-T', '-R', '--user', '--group', '--prompt',
+                        '--close-from', '--chdir', '--role', '--type', '--other-user', '--command-timeout',
+                        '--chroot', '--host'}), None, frozenset()),
+    'nohup': (frozenset(), None, frozenset()),
+    'setsid': (frozenset(), None, frozenset()),
+    'exec': (frozenset({'-a'}), None, frozenset()),
+    'env': (frozenset({'-u', '-C', '--unset', '--chdir'}), None, frozenset({'-S', '--split-string'})),
+    'nice': (frozenset({'-n', '--adjustment'}), None, frozenset()),
+    'ionice': (frozenset({'-c', '-n', '-p', '-P', '-u', '--class', '--classdata', '--pid', '--pgid', '--uid'}), None,
+               frozenset()),
+    'command': (frozenset(), None, frozenset()),
+    'builtin': (frozenset(), None, frozenset()),
+    'time': (frozenset({'-f', '-o', '--format', '--output'}), None, frozenset()),
+    'chrt': (frozenset({'-T', '-P', '-D', '--sched-runtime', '--sched-period', '--sched-deadline'}), r'\d+',
+             frozenset()),
+    'taskset': (frozenset(), r'.*', frozenset()),
+    'stdbuf': (frozenset({'-i', '-o', '-e', '--input', '--output', '--error'}), None, frozenset()),
+    'flock': (frozenset({'-w', '--wait', '--timeout', '-E', '--conflict-exit-code'}), r'.*', frozenset()),
+    'timeout': (frozenset({'-k', '-s', '--kill-after', '--signal'}), r'.*', frozenset()),
+}
+LAUNCHERS = frozenset(LAUNCHER_SYNTAX)
 FETCHERS = r'(?:curl|wget|fetch|lwp-download|aria2c)'
 SHELL_NAME = r'(?:/\S*/)?(?:(?:ba|da|z|k)?sh|python[0-9.]*|perl[0-9.]*)'
 SHELL = rf'(?:sudo\s+)?{SHELL_NAME}\b'
@@ -172,8 +196,13 @@ INTERPRETER_OPTIONS = {
     'node': (r'-e|-p|--eval|--print', frozenset({'-r', '--require', '--import', '--loader'})),
     'lua': (r'-e', frozenset({'-l'})),
 }
+# timeout's options, then the DURATION it requires before the command: `-k 5`, `-k5`, `--signal=KILL`, `--sig KILL`
+# (getopt takes a long option's unique start), `-v`, `--foreground`. Whatever stands as the duration is not run.
+TIMEOUT = (r'timeout(?:\s+(?:-[vfp]*[ks](?:\S+|\s+\S+)|--[sk][a-z-]*(?:=\S+|\s+\S+)|-[vfp]+|--(?![sk])[a-z-]+))*'
+           r'\s+[^-\s]\S*')
 # What can stand before a command's own word: launchers (nohup, env, sudo...) and VAR=value assignments.
-PREFIXES = r'(?:(?:sudo|nohup|setsid|exec|env|nice|ionice|command|time|stdbuf|[A-Za-z_][A-Za-z0-9_]*=\S*)\s+)*'
+PREFIXES = (r'(?:(?:(?:/\S*/)?(?:sudo|nohup|setsid|exec|env|nice|ionice|command|time|stdbuf'
+            rf'|{TIMEOUT})|[A-Za-z_][A-Za-z0-9_]*=\S*)\s+)*')
 PATTERNS = (
     ('download_into_shell', re.compile(rf'\b{FETCHERS}\b[^|;&\n]*\|\s*{SHELL}')),
     # A download substituted where its output is run: as the command itself, by eval or exec, by sh -c, or fed to
@@ -444,10 +473,53 @@ def _run_words(command, depth=0):
             segment.append(token)
 
 
+def _launched(name, words):
+    """(the words from the command a launcher runs, a command line it hands to a shell instead). Options are read
+    as getopt reads them: `-n 5`, `-n5`, `-En 5`, `--adjustment 5`, `--adjustment=5`, up to `--` or the first
+    word that is not an option."""
+    with_argument, operand, command_lines = LAUNCHER_SYNTAX[name]
+    pending = collections.deque(words)  # env -S puts its split words back in front, to be read again
+    while pending and pending[0].startswith('-') and pending[0] != '-':
+        word = pending.popleft()
+        if word == '--':
+            break
+        if word.startswith('--'):
+            option, attached, value = word.partition('=')
+            if option in with_argument | command_lines and not attached:
+                value = pending.popleft() if pending else ''
+            if option in command_lines:
+                pending.extendleft(reversed(_tokens(value)))  # env --split-string
+            continue
+        for position, letter in enumerate(word[1:], 2):
+            if f'-{letter}' in with_argument | command_lines:
+                value = word[position:]
+                if not value:
+                    value = pending.popleft() if pending else ''
+                if f'-{letter}' in command_lines:
+                    pending.extendleft(reversed(_tokens(value)))  # env -S
+                break
+    words, index = list(pending), 0
+    if operand and index < len(words) and re.fullmatch(operand, words[index]):
+        index += 1
+    if name == 'flock' and index + 1 < len(words) and words[index] in ('-c', '--command'):
+        return [], words[index + 1]  # flock FILE -c 'command line'
+    return words[index:], None
+
+
 def _segment_words(words, depth, inputs=()):
-    while words and (words[0] in LAUNCHERS or words[0] in ('{', '}', '!', 'then', 'do', 'else', 'if', 'while')
-                     or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', words[0]) or words[0].startswith('-')):
-        words = words[1:]
+    while words:
+        name = os.path.basename(words[0])
+        if name in LAUNCHERS:
+            if '/' in words[0]:
+                yield words[0]  # /usr/bin/env, but also a launcher's name on a program in a temporary folder
+            words, command_line = _launched(name, words[1:])
+            if command_line is not None and depth < 2:
+                yield from _run_words(command_line, depth + 1)
+        elif (words[0] in ('{', '}', '!', 'then', 'do', 'else', 'if', 'while')
+              or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', words[0]) or words[0].startswith('-')):
+            words = words[1:]
+        else:
+            break
     if not words:
         return
     yield words[0]
