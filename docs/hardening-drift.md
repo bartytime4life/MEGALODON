@@ -79,7 +79,11 @@ on every pass.
       it: after other options, on a continued line, or bound to some users,
       hosts or commands (`Defaults:%admin`). As sudo does, a file in
       `/etc/sudoers.d` whose name has a dot or ends in `~` (a `.bak` or an
-      editor's copy) is passed over.
+      editor's copy) is passed over. Every other file sudoers includes is
+      read too: `@include FILE`, `@includedir FOLDER`, and `#include` or
+      `#includedir` at the start of a line. A relative path is from the
+      including file's folder, and `%h` is this machine's short host name.
+      An indented `#include` is a comment to sudo, and to this check.
     - **Root's own shell files:** `~/.profile`, `~/.bash_profile`,
       `~/.bash_login`, `~/.bashrc`, `~/.zshenv`, `~/.zprofile` and `~/.zshrc`.
       `$HOME` and `~` are `/root`, and `$PATH` is the path already read. A

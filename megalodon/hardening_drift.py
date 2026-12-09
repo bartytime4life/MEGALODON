@@ -253,18 +253,69 @@ def _paths(root):
         if match:
             found.append(('/etc/login.defs ENV_SUPATH', match.group(1)))
     sudoers = ['/etc/sudoers']
-    try:
-        # sudo's includedir skips a name with a dot or ending in `~`: a `.bak`, `.dpkg-old` or editor copy is not read.
-        sudoers += sorted('/etc/sudoers.d/' + n for n in os.listdir(Path(root, 'etc/sudoers.d'))
-                          if '.' not in n and not n.endswith('~'))[:64]
-    except OSError:
-        pass
+    # What it includes, in sudo's order; /etc/sudoers.d is read even when /etc/sudoers cannot be, as before.
+    for name in _sudoers_files(root, read)[1:] + _sudoers_folder(root, '/etc/sudoers.d'):
+        if name not in sudoers:
+            sudoers.append(name)
     for name in sudoers:
         found += [(f'{name} secure_path', value) for value in _secure_paths(read(name))]
     found += _shell_paths(read)
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
     return found
+
+
+# sudo's include lines: `@include` and `@includedir` may be indented, `#include` and `#includedir` start the line
+# (indented, they are comments). The path is quoted, or runs to white space that no `\` escapes. Either way sudo
+# drops each `\` and keeps the character after it: `@include /etc/sudoers\ local` and `x\y` read `x y` and `xy`.
+_SUDO_INCLUDE = re.compile(r'(?:#|[ \t]*@)include(dir)?[ \t]+(?:"((?:[^"\\\n]|\\.)*)"|((?:[^\s"\\]|\\.)+))')
+MAX_SUDOERS_DEPTH = 128     # sudo's own limit
+
+
+def _sudoers_folder(root, folder):
+    """The files of an includedir folder that sudo reads, in its order: names with a dot or ending in `~` (a `.bak`,
+    `.dpkg-old` or editor copy) are skipped."""
+    try:
+        names = os.listdir(Path(root, folder.lstrip('/')))
+    except OSError:
+        return []
+    return sorted(folder.rstrip('/') + '/' + n for n in names if '.' not in n and not n.endswith('~'))[:64]
+
+
+def _host_name(root):
+    if os.path.realpath(root) == '/':
+        import socket
+        return socket.gethostname().split('.')[0]
+    try:
+        return Path(root, 'etc/hostname').read_text('utf-8', 'replace').split()[0].split('.')[0]
+    except (OSError, IndexError):
+        return None
+
+
+def _sudoers_files(root, read, path='/etc/sudoers', depth=0, seen=None):
+    """The sudoers files sudo reads, in its order: each file with what it includes in place. An included path that
+    is not absolute is from the including file's folder, and `%h` is this machine's short host name."""
+    seen = [] if seen is None else seen
+    # Each file once: that ends a loop. sudo sets no limit on how many files there are, so neither does this.
+    if path in seen:
+        return seen
+    seen.append(path)
+    if depth >= MAX_SUDOERS_DEPTH:
+        return seen
+    for line in read(path).splitlines():
+        match = _SUDO_INCLUDE.match(line)
+        if not match:
+            continue
+        target = re.sub(r'\\(.)', r'\1', match.group(2) if match.group(2) is not None else match.group(3))
+        if '%h' in target:
+            host = _host_name(root)
+            if host is None:
+                continue
+            target = target.replace('%h', host)
+        target = os.path.normpath(os.path.join(os.path.dirname(path), target))
+        for each in _sudoers_folder(root, target) if match.group(1) else [target]:
+            _sudoers_files(root, read, each, depth + 1, seen)
+    return seen
 
 
 # A Defaults line, for everyone or bound to users, hosts, commands or run-as users (`Defaults:%admin`), and its options.
