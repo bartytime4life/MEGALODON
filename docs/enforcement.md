@@ -148,6 +148,15 @@ longer block early on current kernels. `enforce undo ID` of one of them keeps
 the address blocked until the last of the others ends, and says
 `still blocked by` with their IDs.
 
+An account locked twice, or a USB device blocked twice, stays so until both
+are undone. A lock of an account another decision has locked already records
+what the account was like before that first lock, not the lock it finds.
+`enforce undo ID` of one of them changes nothing while another still holds,
+and says `still locked by` or `still blocked by` with their IDs. Undoing the
+last puts back the password lock and expiry from before the first lock. Before
+this, undoing the first lock unlocked the account while the second still held,
+and undoing the second then locked and expired it again for good.
+
 ## Timed pauses and scheduled recovery
 
 A playbook's `suspend_minutes` in the response policy (0, the default, means

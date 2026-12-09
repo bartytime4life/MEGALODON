@@ -488,6 +488,72 @@ def test_a_password_locked_before_stays_locked_after_undo(tmp_path):
     assert commands.ran[-1] == ["usermod", "--expiredate", "20000", "nobody"], "the expiry comes back, the lock stays"
 
 
+
+class Usermod(Commands):
+    """usermod over a shadow file as shadow-utils edits it: --lock puts ! before the password, --unlock takes it off,
+    --expiredate sets the eighth field (1, or empty for none)."""
+
+    def __init__(self, shadow):
+        super().__init__()
+        self.shadow = shadow
+
+    def __call__(self, argv, data=None):
+        self.ran.append(list(argv))
+        fields = self.shadow.read_text().rstrip("\n").split(":")
+        if "--lock" in argv and not fields[1].startswith("!"):
+            fields[1] = "!" + fields[1]
+        if "--unlock" in argv:
+            fields[1] = fields[1].removeprefix("!")
+        fields[7] = argv[argv.index("--expiredate") + 1]
+        self.shadow.write_text(":".join(fields) + "\n")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+@pytest.mark.parametrize("together", [False, True], ids=["apart", "together"])
+@pytest.mark.parametrize("first", ["first", "second"])
+def test_an_account_locked_twice_is_put_back_as_it_was_when_both_are_undone(p, tmp_path, together, first):
+    enable(p, ["lock_account"], ["new-backdoor-account"])
+    (tmp_path / "etc").mkdir()
+    shadow = tmp_path / "etc/shadow"
+    shadow.write_text("nobody:$6$salt$hash:19000:0:99999:7:::\n")
+    usermod = Usermod(shadow)
+    executor = en.Executor(root=str(tmp_path), run=usermod)
+    reports = [dict(checked_at=en._iso(en._now()), findings=[dict(
+        change=change, category="account", location="nobody", severity="CRITICAL")]) for change in ("added", "changed")]
+    ids = []
+    for report in ([reports[0] | dict(findings=reports[0]["findings"] + reports[1]["findings"])] if together
+                   else reports):
+        decide(p, re_.persistence_signals(report))
+        ids += [r["id"] for r in enforce(p, executor=executor)["applied"]]
+    assert len(ids) == 2 and shadow.read_text().startswith("nobody:!$6$salt$hash:"), "locked by both"
+    # Undoing one lock leaves the account locked for the other; undoing the last puts it back as it was before both.
+    ids = ids if first == "first" else ids[::-1]
+    ran = len(usermod.ran)
+    assert en.undo(ids[0], journal=p["journal"], executor=executor)["note"] == f"still locked by {ids[1]}"
+    assert len(usermod.ran) == ran and shadow.read_text().startswith("nobody:!"), "still locked"
+    en.undo(ids[1], journal=p["journal"], executor=executor)
+    assert shadow.read_text() == "nobody:$6$salt$hash:19000:0:99999:7:::\n"
+    assert en.active(p["journal"]) == []
+
+
+
+def test_a_device_blocked_twice_stays_blocked_until_both_are_undone(p):
+    let_in = []
+
+    class Ports(en.Executor):
+        def undo_block_device(self, record):
+            let_in.append(record["id"])
+
+    target = "1-2:7:046d:c52b:serial"
+    en._journal(p["journal"], [dict(schema=en.SCHEMA, id=name, at=en._iso(en._now()), action="block_device",
+                                    target=target, status="applied", undo=dict(port="1-2", interfaces=[]))
+                               for name in ("one", "two")])
+    assert en.undo("one", journal=p["journal"], executor=Ports())["note"] == "still blocked by two"
+    assert let_in == [], "the other block still holds the device off"
+    en.undo("two", journal=p["journal"], executor=Ports())
+    assert let_in == ["two"]
+
+
 def test_one_run_at_a_time(p):
     import fcntl
     held = []
