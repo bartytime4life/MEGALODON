@@ -153,6 +153,64 @@ def test_a_hook_that_appears_after_the_baseline_is_judged(root, tmp_path):
     assert rules(cw.check(manifest, api=API)) == [("ESCAPE_HOOK_SET", "hook:release_agent:rdma")]
 
 
+@pytest.mark.parametrize("hook, value", [
+    # `..` climbs out of the system folder the name starts in.
+    ("proc/sys/kernel/modprobe", "/usr/bin/../../tmp/payload"),
+    ("proc/sys/kernel/core_pattern", "|/usr/share/../../var/lib/docker/overlay2/x/diff/payload %P"),
+    ("sys/fs/cgroup/memory/release_agent", "/lib/../tmp/payload"),
+    # A link in a system folder to a program outside them.
+    ("proc/sys/kernel/modprobe", "/usr/lib/helper"),
+    ("proc/sys/kernel/core_pattern", "|/usr/lib/helper %P"),
+    # modprobe and release_agent run their whole value as one path: `/usr/bin/true x`, not /usr/bin/true.
+    ("proc/sys/kernel/modprobe", "/usr/bin/true x"),
+    ("sys/fs/cgroup/memory/release_agent", "/usr/bin/true --help"),
+])
+def test_a_hook_is_judged_by_the_program_the_kernel_runs(root, tmp_path, hook, value):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    (root / "tmp").mkdir()
+    (root / "tmp/payload").write_text("")
+    (root / "var/lib/docker/overlay2/x/diff").mkdir(parents=True)
+    (root / "var/lib/docker/overlay2/x/diff/payload").write_text("")
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/true").write_text("")
+    (root / "usr/lib").mkdir(parents=True)
+    os.symlink("../../tmp/payload", root / "usr/lib/helper")
+    (root / hook).write_text(value + "\n")
+    found = [(f["severity"], f["rule_id"]) for f in cw.check(manifest, api=API)["findings"]]
+    assert found == [("CRITICAL", "ESCAPE_HOOK_SET")]
+
+
+def test_a_hook_in_a_system_folder_through_a_link_or_dots_is_still_a_system_program(root, tmp_path):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    # Merged /usr: /sbin is a link to usr/sbin, and modprobe a link to kmod.
+    (root / "usr/sbin").mkdir(parents=True)
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/kmod").write_text("")
+    os.symlink("../bin/kmod", root / "usr/sbin/modprobe")
+    os.symlink("usr/sbin", root / "sbin")
+    (root / "proc/sys/kernel/modprobe").write_text("/usr/bin/../sbin/modprobe\n")
+    found = [(f["severity"], f["rule_id"]) for f in cw.check(manifest, api=API)["findings"]]
+    assert found == [("HIGH", "ESCAPE_HOOK_CHANGED")]
+
+
+@pytest.mark.parametrize("value", [
+    # The kernel cannot walk through a folder that is not there, nor through a file, to reach `..`.
+    "/usr/absent/../bin/true",
+    "/usr/bin/true/../true",
+])
+def test_a_hook_whose_path_the_kernel_cannot_walk_runs_nothing_the_host_has(root, tmp_path, value):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/true").write_text("")
+    (root / "proc/sys/kernel/modprobe").write_text(value + "\n")
+    found = [(f["severity"], f["rule_id"], f["detail"]) for f in cw.check(manifest, api=API)["findings"]]
+    # It leads nowhere, so where realpath would put it is not shown.
+    assert found == [("CRITICAL", "ESCAPE_HOOK_SET", f"modprobe runs {value}")]
+
+
 def test_rootless_containers_and_runtimes_without_names(root, tmp_path):
     manifest = tmp_path / "containers.json"
     cw.baseline(manifest, root=str(root))
@@ -266,6 +324,65 @@ def test_an_account_whose_own_group_is_docker_is_a_member(root, tmp_path):
     assert [f for f in cw.check(manifest, api=API)["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"] == []
 
 
+PASSWD = "root:x:0:0:root:/root:/bin/sh\nalice:x:1000:1000::/home/alice:/bin/sh\nbob:x:1001:1001::/home/bob:/bin/sh\n"
+GROUP = "root:x:0:\nalice:x:1000:\nbob:x:1001:\n"
+
+
+# Each as glibc 2.39 gave alice her groups (`id alice` in a chroot holding only these files).
+@pytest.mark.parametrize("group, passwd, docker, primary", [
+    ("docker:x:999:alice\n", PASSWD, ["alice"], []),
+    ("  docker:x:999:alice\n", PASSWD, ["alice"], []),                       # white space before the line
+    ("docker:x:999:bob, alice\n", PASSWD, ["alice", "bob"], []),             # and before a member
+    ("docker:x:999:\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),          # another name, docker's ID
+    ("docker:x:999:\n#docker:x:999:alice\n", PASSWD, ["alice"], []),         # initgroups reads `#` lines too
+    ("docker:x: 999:\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),         # an ID read as strtoul reads it
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", ":1000:0999:"), ["alice"], ["alice"]),
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", ":1000:+999:"), ["alice"], ["alice"]),
+    ("docker:x:999:\ndocker:x:1234:alice\n", PASSWD, [], []),                # the socket's group is the first one
+    ("docker:x:999:alice\r\n", PASSWD, ["alice\r"], []),                     # not alice: `\r` is in the name
+    ("docker:x:999\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),           # no member field
+    ("docker:x:abc:alice\n", PASSWD, [], None),                                # a line glibc rejects
+])
+def test_runtime_group_members_are_the_accounts_glibc_gives_its_id(tmp_path, group, passwd, docker, primary):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/group").write_text(GROUP + group)
+    (tmp_path / "etc/passwd").write_text(passwd)
+    members, primaries = cw._group_members(str(tmp_path))
+    assert members.get("docker") == (docker if primary is not None else None)
+    assert primaries.get("docker", []) == (primary or [])
+
+
+# As glibc 2.39 read each in a chroot: it rejects an ID past 32 bits or below zero (but -0), not wrapping or clamping
+# it, so a later line is the group's or the account's; and it reads past any number of leading zeros.
+@pytest.mark.parametrize("group, passwd, docker, primary", [
+    ("docker:x:4294967296:bob\ndocker:x:999:alice\n", PASSWD, ["alice"], []),
+    ("docker:x:-1:bob\ndocker:x:999:alice\n", PASSWD, ["alice"], []),
+    ("docker:x:4294967295:bob\ndocker:x:999:alice\n", PASSWD, ["bob"], []),
+    (f"docker:x:{'9' * 4301}:bob\ndocker:x:999:alice\n", PASSWD, ["alice"], []),
+    (f"docker:x:{'0' * 5000}999:\nstaff2:x:999:alice\n", PASSWD, ["alice"], []),
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", ":1000:-1:") + "alice:x:1000:999::/home/alice:/bin/sh\n",
+     ["alice"], ["alice"]),
+    ("docker:x:999:\n", PASSWD.replace(":1000:1000:", f":1000:{'0' * 5000}999:"), ["alice"], ["alice"]),
+], ids=["past-32-bits", "negative", "32-bit-max", "long", "zeros", "negative-primary", "zeros-primary"])
+def test_ids_glibc_rejects_are_not_wrapped_or_clamped(tmp_path, group, passwd, docker, primary):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/group").write_text(GROUP + group)
+    (tmp_path / "etc/passwd").write_text(passwd)
+    members, primaries = cw._group_members(str(tmp_path))
+    assert members.get("docker") == docker
+    assert primaries.get("docker", []) == primary
+
+
+def test_a_member_given_the_group_on_a_commented_line_is_reported(root, tmp_path):
+    manifest = tmp_path / "containers.json"
+    (root / "etc/passwd").write_text(PASSWD)
+    (root / "etc/group").write_text(GROUP + "docker:x:999:\n")
+    cw.baseline(manifest, root=str(root), api=API)
+    (root / "etc/group").write_text(GROUP + "docker:x:999:\n#docker:x:999:alice\n")
+    (finding,) = [f for f in cw.check(manifest, api=API)["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+    assert (finding["subject"], finding["group"]) == ("account:alice", "docker")
+
+
 def test_a_baseline_from_before_says_the_primary_group_is_first_checked_now(root, tmp_path):
     manifest = tmp_path / "containers.json"
     (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\nbuild:x:997:999::/srv:/bin/sh\n")
@@ -277,3 +394,155 @@ def test_a_baseline_from_before_says_the_primary_group_is_first_checked_now(root
     manifest.write_text(json.dumps(old))
     (finding,) = [f for f in cw.check(manifest, api=API)["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
     assert finding["detail"] == "build has the docker group as its own (primary) group (first checked now)"
+
+
+ACL_USER_OBJ, ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK, ACL_OTHER = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
+ACL_ANY = 0xFFFFFFFF
+
+
+def runtime_socket(root, mode=0o660):
+    """A Unix socket at /run/docker.sock, as dockerd leaves it: rw for its owner and its group."""
+    (root / "run").mkdir(exist_ok=True)
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(str(root / "run/docker.sock"))
+    os.chmod(root / "run/docker.sock", mode)
+    return server
+
+
+def set_acl(path, *named, mask=6):
+    """`setfacl -m` with these named (tag, permissions, id) entries; skips where the file system keeps no ACLs."""
+    import errno
+    import struct
+    entries = sorted([(ACL_USER_OBJ, 6, ACL_ANY), *named, (ACL_GROUP_OBJ, 6, ACL_ANY), (ACL_MASK, mask, ACL_ANY),
+                      (ACL_OTHER, 0, ACL_ANY)])
+    try:
+        os.setxattr(path, "system.posix_acl_access",
+                    struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries))
+    except OSError as exc:
+        if exc.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP):
+            raise
+        pytest.skip(f"no POSIX ACLs here: {exc}")
+
+
+@pytest.fixture
+def accounts(root):
+    """The socket's own group is docker, whatever group runs the test."""
+    (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\nalice:x:1000:1000::/home/alice:/bin/bash\n"
+                                     "bob:x:1001:1001::/home/bob:/bin/bash\n")
+    (root / "etc/group").write_text(f"docker:x:{os.getgid()}:\nstaff:x:50:bob\n")
+    return root
+
+
+def control(report):
+    return [(f["subject"], f["detail"]) for f in report["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+
+
+def test_an_account_a_runtime_sockets_acl_lets_write_controls_containers(accounts, tmp_path):
+    """`setfacl -m u:alice:rw /var/run/docker.sock`: the mode's other bits stay 0, yet alice is as good as root."""
+    manifest = tmp_path / "containers.json"
+    server = runtime_socket(accounts)
+    try:
+        cw.baseline(manifest, root=str(accounts), api=API)
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 1000))
+        report = cw.check(manifest, api=API)
+        assert control(report) == [("account:alice", "alice can write /run/docker.sock by its ACL")]
+        (finding,) = [f for f in report["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+        assert finding["severity"] == "HIGH" and finding["sockets"] == ["/run/docker.sock"]
+        assert not [f for f in report["findings"] if f["rule_id"] == "RUNTIME_SOCKET_WORLD_WRITABLE"]
+        cw.accept(manifest, api=API)
+        assert json.loads(manifest.read_text())["socket_access"] == {
+            "/run/docker.sock": dict(users=["alice"], groups=[])}
+        assert control(cw.check(manifest, api=API)) == []
+        # A group the ACL names: its members, listed or by their own group, now control containers.
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 1000), (ACL_GROUP, 6, 50))
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:bob", "bob is in the staff group, which can now write /run/docker.sock")]
+    finally:
+        server.close()
+
+
+def test_an_acl_entry_the_mask_cuts_to_reading_or_roots_own_is_not_control(accounts, tmp_path):
+    manifest = tmp_path / "containers.json"
+    server = runtime_socket(accounts)
+    try:
+        cw.baseline(manifest, root=str(accounts), api=API)
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 1000), (ACL_GROUP, 6, 50), mask=4)
+        assert control(cw.check(manifest, api=API)) == [], "the mask takes the write away"
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 4, 1000), (ACL_USER, 6, 0))
+        assert control(cw.check(manifest, api=API)) == [], "only to read, and root's own"
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 4242))
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:4242", "4242 can write /run/docker.sock by its ACL")], "an account with no name, by number"
+    finally:
+        server.close()
+
+
+def test_members_of_a_runtime_sockets_own_group_control_containers(root, tmp_path):
+    """`dockerd -G users`, or SocketGroup=users: the socket's group is not docker, yet its members are root."""
+    manifest = tmp_path / "containers.json"
+    # alice's own group must differ from the socket's, whatever group runs the tests.
+    (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\n"
+                                     f"alice:x:1000:{os.getgid() + 1}::/home/alice:/bin/bash\n"
+                                     f"carol:x:1002:{os.getgid()}::/home/carol:/bin/bash\n")
+    (root / "etc/group").write_text(f"users:x:{os.getgid()}:alice,root\ndocker:x:999:\n")
+    server = runtime_socket(root, 0o640)
+    try:
+        cw.baseline(manifest, root=str(root), api=API)
+        assert json.loads(manifest.read_text())["socket_access"] == {}, "the group may only read"
+        os.chmod(root / "run/docker.sock", 0o660)
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:alice", "alice is in the users group, which can now write /run/docker.sock"),
+            ("account:carol", "carol has the users group as its own (primary) group, which can now write "
+                              "/run/docker.sock")], "root is root already"
+        cw.accept(manifest, api=API)
+        (root / "etc/group").write_text(f"users:x:{os.getgid()}:alice,dave\ndocker:x:999:\n")
+        (finding,) = [f for f in cw.check(manifest, api=API)["findings"]
+                      if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+        assert (finding["subject"], finding["group"], finding["sockets"]) == (
+            "account:dave", "users", ["/run/docker.sock"])
+        assert finding["detail"] == "dave joined the users group, which can write /run/docker.sock"
+        # A baseline from before the sockets' groups and ACLs were read says so, once.
+        old = json.loads(manifest.read_text())
+        del old["socket_access"], old["groups"]["users"]
+        manifest.write_text(json.dumps(old))
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:alice", "alice is in the users group, which can write /run/docker.sock (first checked now)"),
+            ("account:carol", "carol has the users group as its own (primary) group, which can write "
+                              "/run/docker.sock (first checked now)"),
+            ("account:dave", "dave is in the users group, which can write /run/docker.sock (first checked now)")]
+    finally:
+        server.close()
+
+
+def test_a_runtime_socket_acl_that_cannot_be_read_is_a_gap(accounts, tmp_path, monkeypatch):
+    server = runtime_socket(accounts)
+    try:
+        monkeypatch.setattr(cw.posix_acl.os, "getxattr", lambda *a, **k: b"\x03\x00\x00\x00")
+        state = cw.snapshot(root=str(accounts), api=API)
+    finally:
+        server.close()
+    assert state["socket_access"] == {}
+    assert "the ACL on /run/docker.sock cannot be read, so the accounts it lets control containers are not known" \
+        in state["gaps"]
+
+
+def test_an_accounts_own_acl_entry_comes_before_its_groups(root, tmp_path):
+    """`setfacl -m u:alice:r` on a socket its group `users` can write: Linux reads alice's own entry first, so alice
+    cannot write it. Taking that entry away lets alice in through the group, which is reported."""
+    manifest = tmp_path / "containers.json"
+    (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\nalice:x:1000:1000::/home/alice:/bin/bash\n"
+                                     "bob:x:1001:1001::/home/bob:/bin/bash\n")
+    (root / "etc/group").write_text(f"users:x:{os.getgid()}:alice,bob\ndocker:x:999:\n")
+    server = runtime_socket(root)
+    try:
+        set_acl(root / "run/docker.sock", (ACL_USER, 4, 1000))
+        cw.baseline(manifest, root=str(root), api=API)
+        recorded = json.loads(manifest.read_text())
+        assert recorded["socket_access"] == {"/run/docker.sock": dict(users=[], groups=["users"], limited=["alice"])}
+        assert recorded["groups"]["users"] == ["bob"]
+        set_acl(root / "run/docker.sock")
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:alice", "alice is in the users group, which can write /run/docker.sock, and the ACL no longer "
+                              "limits alice to reading")]
+    finally:
+        server.close()

@@ -7,9 +7,11 @@ import json
 import sys
 import tomllib
 
+from . import alerts, threat_feeds
 from .config import (AISettings, BlockingSettings, DashboardSettings, DetectionSettings,
                      StorageSettings, _settings_from_mapping)
 from .dashboard import loopback_host
+from .threat_detector import ThreatDetectionSettings
 from .validation import ValidationError
 
 MAX_BYTES = 65536
@@ -20,7 +22,10 @@ TABLE_FIELDS = {
     **{name: frozenset(field.name for field in fields(cls)) for name, cls in (
         ('ai', AISettings), ('blocking', BlockingSettings),
         ('dashboard', DashboardSettings), ('detection', DetectionSettings),
-        ('storage', StorageSettings))},
+        ('storage', StorageSettings), ('threat_detection', ThreatDetectionSettings))},
+    # The other tables the settings file holds, as config/settings.toml and the alert and feed guides show them.
+    'alerts': alerts.SETTINGS,
+    'feeds': threat_feeds.SETTINGS,
 }
 CHECKS = ('input', 'toml', 'field_names', 'typed_values', 'dashboard_binding', 'capture_interface')
 

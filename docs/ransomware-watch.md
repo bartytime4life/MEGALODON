@@ -55,6 +55,12 @@ All three map to ATT&CK T1486 (Data Encrypted for Impact).
     stem with a new extension; or
   * it carries a ransomware extension (`.locked`, `.crypt`, `.encrypted`, ...).
 
+  A renamed file is one file. The name it moved away from is not a file it
+  replaces, so an encrypted download that `curl -o x.gpg.part` and
+  `mv x.gpg.part x.gpg` finish, or a browser's `.part` file, is not counted
+  as encryption. Counted once under its old name, it is not counted again
+  under the new one.
+
   The watch records what existing files look like when it starts, so
   in-place rewrites can be compared.
 * **Who is doing it.** Each finding lists, best effort, the processes that
@@ -192,8 +198,12 @@ service recovery; see [recovery acceptance](enforcement-recovery-acceptance.md).
   threshold is reached: about `--min-files`, plus whatever is written while
   you respond. Keep offline or versioned backups.
 * **Coverage is what inotify sees.** Hidden folders (starting with `.`) are
-  skipped. At most 8,192 folders are watched at once (a deleted folder's
-  watch is freed for the next); the start message says when that
+  skipped. A folder moved out of the watched folders, or renamed to a
+  hidden name, is no longer watched, so nothing done in it later is
+  reported by its old path; one moved back before the watch reads the
+  moves stays watched. At most 8,192 folders are watched at once (the
+  watch of a folder deleted or moved out is freed for the next); the start
+  message says when that
   limit cut coverage, and the kernel's `fs.inotify.max_user_watches` may need
   raising. Network shares only report changes made from this machine. Changes
   made while the watch is not running are not seen.

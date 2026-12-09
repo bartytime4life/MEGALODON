@@ -1,6 +1,6 @@
 # Unified roadmap: repository reconciliation
 
-> **Latest orientation · December 6, 2026.** See [status and evidence](current-state.md#december-6-status-and-evidence), the [complete source delta](documentation-refresh-2026-12-06.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.
+> **Latest orientation · December 8, 2026.** See [status and evidence](current-state.md#december-8-status-and-evidence), the [complete source delta](documentation-refresh-2026-12-08.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.
 
 > Historical snapshot: OSSEC and Zabbix references below describe the prior
 > twelve-tool catalog. The later ten-tool catalog excluded both;

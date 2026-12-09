@@ -35,8 +35,10 @@ MAX_FILES = 20000
 MAX_FILE_BYTES = 512 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 # /efi is where systemd-boot and the UAPI boot specification mount the EFI system partition.
-FOLDERS = ('/boot', '/efi', '/etc/grub.d', '/etc/kernel', '/etc/initramfs-tools', '/etc/dracut.conf.d',
-           '/etc/mkinitcpio.d')
+# grub-mkconfig reads /etc/default/grub, then each /etc/default/grub.d/*.cfg (Debian and Ubuntu; cloud images set
+# the kernel command line there).
+FOLDERS = ('/boot', '/efi', '/etc/grub.d', '/etc/default/grub.d', '/etc/kernel', '/etc/initramfs-tools',
+           '/etc/dracut.conf.d', '/etc/mkinitcpio.d')
 # The EFI system partition's GPT partition type, as udev records it for each partition (ID_PART_ENTRY_TYPE).
 ESP_TYPE = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
 MAX_MOUNTS = 4096
@@ -45,16 +47,24 @@ FAT = ('vfat', 'msdos', 'fat')
 ESP_PLACES = ('/boot/efi', '/efi', '/boot')
 FILES = ('/etc/default/grub', '/etc/dracut.conf', '/etc/mkinitcpio.conf')
 PACKAGE_LOGS = ('/var/log/dpkg.log', '/var/log/dnf.rpm.log', '/var/log/pacman.log', '/var/log/yum.log')
+# dnf writes this to dnf.rpm.log each time it starts, whatever it then does: the hourly `dnf makecache` too.
+DNF_LOG_MARKER = '--- logging initialized ---'
 EXPLAIN_BEFORE = timedelta(minutes=30)
 EXPLAIN_AFTER = timedelta(minutes=5)
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SECURE_BOOT_VAR = 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c'
 LOCKDOWN_ORDER = ('none', 'integrity', 'confidentiality')
 # Kernel parameters that switch a protection off or hand the boot to something else.
-# A parameter stands alone, or at either end of a quoted value such as GRUB_CMDLINE_LINUX="audit=0".
-WEAKENING = re.compile(r'(?:^|[\s"\'])(init=[^\s"\']+|rd\.break[^\s"\']*|single|emergency|module\.sig_enforce=0|'
-                       r'lockdown=none|apparmor=0|selinux=0|enforcing=0|security=none|audit=0|ima_appraise=off|'
-                       r'efi=disable_early_pci_dma[^\s"\']*|nokaslr|mitigations=off|lsm=[^\s"\']*)(?=[\s"\']|$)')
+# A parameter stands alone, or at either end of a quoted value such as GRUB_CMDLINE_LINUX="audit=0". Values are read
+# as the kernel reads them: its own quotes around a value are dropped (`audit="0"`); `apparmor=`, `selinux=` and
+# `enforcing=` take any number kstrtoul reads as 0 (`00`, `0x0`, `+0`); `audit=` takes `off` in any case; and
+# `ima_appraise=` is matched with `-` for `_`, as every parameter name is, and on the first three letters of its value:
+# `off`, `log` and `fix` all stop appraisal being enforced.
+ZERO = r'\+?0(?:[xX]0+|0*)'
+WEAKENING = re.compile(r'(?:^|[\s"\'])(init="?[^\s"\']+|rd\.break[^\s"\']*|single|emergency|module\.sig_enforce=0|'
+                       r'lockdown="?none|(?:apparmor|selinux|enforcing)="?' + ZERO + r'|security="?none|'
+                       r'audit="?(?:0|(?i:off))|ima[-_]appraise="?(?:off|log|fix)[^\s"\']*|'
+                       r'efi=disable_early_pci_dma[^\s"\']*|nokaslr|mitigations="?off|lsm="?[^\s"\']*)(?=[\s"\']|$)')
 # Kernel protections that, once readable, should stay readable: losing sight of one is reported.
 OBSERVED = (('secure_boot', 'Secure Boot'), ('lockdown', 'kernel lockdown'),
             ('sig_enforce', 'module-signature enforcement'), ('modules_disabled', 'the module-loading switch'),
@@ -251,6 +261,23 @@ def snapshot(*, root='/'):
 
 _DPKG = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ')
 _ISO = re.compile(r'^\[?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})([+-]\d{4}|Z)?')
+# yum writes local time with no year (`Jun 12 14:15:03 Updated: kernel-3.10.0-1160.el7.x86_64`).
+_YEARLESS = re.compile(r'^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) ')
+_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def _yearless(match, written):
+    """A stamp with no year, in the latest year that does not put it after the log was last written (`written`, local
+    time): yum's log is kept a year, and a line from December read in January is last year's. None if no such day."""
+    month, day, hour, minute, second = _MONTHS.index(match.group(1)) + 1, *(int(g) for g in match.groups()[1:])
+    for year in range(written.year, written.year - 5, -1):
+        try:
+            stamp = datetime(year, month, day, hour, minute, second)
+        except ValueError:
+            continue                # February 29 of a year that has none, or a day no month has
+        if stamp <= written + timedelta(days=1):
+            return stamp.astimezone()
+    return None
 
 
 def package_activity(root='/'):
@@ -259,10 +286,13 @@ def package_activity(root='/'):
     for log in PACKAGE_LOGS:
         try:
             with open(_under(root, log), encoding='utf-8', errors='replace') as handle:
+                written = datetime.fromtimestamp(os.fstat(handle.fileno()).st_mtime)
                 lines = handle.readlines()[-200000:]
         except OSError:
             continue
         for line in lines:
+            if line.rstrip().endswith(DNF_LOG_MARKER):
+                continue        # dnf started; that is not a package installed
             match = _DPKG.match(line)
             if match:
                 times.append(datetime.strptime(match.group(1), '%Y-%m-%d %H:%M:%S').astimezone())
@@ -276,6 +306,11 @@ def package_activity(root='/'):
                     stamp = stamp.replace(tzinfo=timezone(offset))
                 else:
                     stamp = stamp.replace(tzinfo=timezone.utc) if zone else stamp.astimezone()
+                times.append(stamp)
+                continue
+            match = _YEARLESS.match(line)
+            stamp = _yearless(match, written) if match else None
+            if stamp is not None:
                 times.append(stamp)
     return sorted(times)
 
@@ -348,8 +383,15 @@ def _is_config(path):
     return path.startswith('/etc/') or path.endswith(('grub.cfg', '.conf', 'grubenv'))
 
 
+def _sets_cmdline(path):
+    """Whether `path` sets a kernel command line: GRUB's settings and the grub.cfg made from them, systemd-boot's
+    loader entries, and kernel-install's /etc/kernel/cmdline."""
+    return (path.endswith(('grub.cfg', '/etc/default/grub', '/etc/kernel/cmdline')) or '/loader/entries/' in path
+            or (path.startswith('/etc/default/grub.d/') and path.endswith('.cfg')))
+
+
 def _weakening(text):
-    return sorted(set(m.group(1) for m in WEAKENING.finditer(text or '')))
+    return sorted(set(m.group(1).replace('"', '') for m in WEAKENING.finditer(text or '')))
 
 
 def compare(old, new, *, activity=(), packaged=None):
@@ -378,7 +420,7 @@ def compare(old, new, *, activity=(), packaged=None):
             rule = 'BOOT_CONFIG_CHANGED' if _is_config(path) else ('BOOT_FILE_CHANGED' if before else 'BOOT_FILE_ADDED')
             findings.append(_finding(rule, path, f'{path} {"changed" if before else "appeared"} at {_iso(moment)} '
                                                  'with no package update near that time'))
-        if path.endswith(('grub.cfg', '/etc/default/grub', '/etc/kernel/cmdline')) or '/loader/entries/' in path:
+        if _sets_cmdline(path):
             text = _text(_under(new.get('root', '/'), path)) or ''
             added = sorted(set(_weakening(text)) - set(old.get('weakening', {}).get(path, [])))
             if added:
@@ -419,7 +461,7 @@ def lost_protections(was, now):
 def _weakening_by_file(root, files):
     out = {}
     for path in files:
-        if path.endswith(('grub.cfg', '/etc/default/grub', '/etc/kernel/cmdline')) or '/loader/entries/' in path:
+        if _sets_cmdline(path):
             found = _weakening(_text(_under(root, path)))
             if found:
                 out[path] = found

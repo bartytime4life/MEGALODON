@@ -151,13 +151,15 @@ _ISO = re.compile(
 # sshd writes the name a client asked for as it was sent, spaces and all: `Invalid user x from 10.9.9.9 port 1 from
 # 203.0.113.5 port 4242`. So each message is matched from its start, never searched for, and a name that is not an
 # account's is taken to run up to the last `from ADDRESS port N`, which sshd itself writes; nothing follows that but
-# ` ssh2` and, for keys, `: TYPE FINGERPRINT`. An account's own name has no spaces.
+# ` ssh2` and, for keys, `: TYPE FINGERPRINT`. An account's own name has no spaces. A client on a link-local address
+# is written with the interface it came in on, as glibc's getnameinfo() gives it: `from fe80::1%eth0 port 4242`.
+_IP = r"(?P<ip>[0-9A-Fa-f:.]+(?:%[^\s%]{1,64})?)"
 _FAILED = re.compile(
     r"Failed (?P<method>[\w/-]+) for (?:(?P<invalid>invalid user )(?P<asked>.*)|(?P<user>\S+)) "
-    r"from (?P<ip>[0-9A-Fa-f:.]+) port \d+(?: ssh2)?(?:: .*)?$")
-_INVALID = re.compile(r"Invalid user (?P<user>.*) from (?P<ip>[0-9A-Fa-f:.]+)(?: port \d+)?$")
+    r"from " + _IP + r" port \d+(?: ssh2)?(?:: .*)?$")
+_INVALID = re.compile(r"Invalid user (?P<user>.*) from " + _IP + r"(?: port \d+)?$")
 _ACCEPTED = re.compile(
-    r"Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+")
+    r"Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from " + _IP + r" port \d+")
 _PAM_AUTH_FAILURE = re.compile(r"pam_unix\((?P<service>[\w.\-]{1,64}):auth\): authentication failure;(?P<fields>.*)$")
 # libpam's count of the refusals after the first on one handle, logged when the handle ends: it names no service, so
 # it is joined to the process's own `pam_unix(SERVICE:auth)` line.
@@ -206,10 +208,14 @@ def _sudo_account(fields: dict[str, str]) -> str:
 
 
 def _address(text: str) -> str | None:
+    """The address alone: a link-local one's interface (`%eth0`) is where it was reached, not part of it. Flows and
+    connections name it without one, and an address acted on (blocked, watched) is given without one."""
     try:
         parsed = ipaddress.ip_address(text)
     except ValueError:
         return None
+    if parsed.version == 6 and parsed.scope_id is not None:
+        parsed = ipaddress.IPv6Address(text.partition("%")[0])
     if parsed.version == 6 and parsed.ipv4_mapped is not None:
         parsed = parsed.ipv4_mapped
     return str(parsed)
@@ -248,26 +254,31 @@ class _SourceState:
 
 
 class _Clock:
-    """Turn classic syslog stamps (no year, local time) into aware datetimes."""
+    """Turn classic syslog stamps (no year, local time) into aware datetimes. With no zone given, a stamp is this
+    machine's local time as it was on that date: a July line read in December keeps summer time's offset."""
 
-    def __init__(self, reference: datetime, zone) -> None:
+    def __init__(self, reference: datetime, zone=None) -> None:
         self.reference = reference
         self.zone = zone
+
+    def _zoned(self, stamp: datetime) -> datetime:
+        return stamp.replace(tzinfo=self.zone) if self.zone is not None else stamp.astimezone()
 
     def classic(self, mon: str, day: str, clock: str) -> datetime | None:
         month = _MONTHS.get(mon)
         if month is None:
             return None
         hour, minute, second = (int(part) for part in clock.split(":"))
-        year = self.reference.year
-        try:
-            stamp = datetime(year, month, int(day), hour, minute, second, tzinfo=self.zone)
-            # A December line read in January belongs to the previous year.
-            if stamp > self.reference + timedelta(days=1):
-                stamp = stamp.replace(year=year - 1)
-        except ValueError:
-            return None
-        return stamp
+        # The latest year, from this one back, that has the date and does not put it in the future: a December line
+        # read in January belongs to the previous year, and a February 29 line to the last leap year (at most 8 back).
+        for year in range(self.reference.year, self.reference.year - 9, -1):
+            try:
+                stamp = self._zoned(datetime(year, month, int(day), hour, minute, second))
+            except (ValueError, OverflowError, OSError):
+                continue
+            if stamp <= self.reference + timedelta(days=1):
+                return stamp
+        return None
 
     @staticmethod
     def iso(text: str) -> datetime | None:
@@ -299,8 +310,7 @@ class AuthReviewer:
         # Plain lures' accounts, stated as facts: a login tried as one is LURE_USED. A person would try it too.
         self.plain_lure_users = frozenset(_clean_user(str(user)).casefold() for user in plain_lure_users)
         reference = reference or datetime.now(timezone.utc)
-        self.clock = _Clock(reference.astimezone(zone) if zone else reference.astimezone(),
-                            zone or reference.astimezone().tzinfo)
+        self.clock = _Clock(reference.astimezone(zone) if zone else reference.astimezone(), zone)
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()

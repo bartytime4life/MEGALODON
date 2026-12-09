@@ -21,12 +21,12 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import stat
 import struct
 import tempfile
 import time
 
+from . import posix_acl
 from .container_watch import CAPS
 from .process_network import TEMPORARY, _program_kind
 
@@ -72,6 +72,7 @@ RULES = {
                                                        'so root runs programs from whatever folder it is in.'),
     'FILE_CAPABILITY_ADDED': ('HIGH', ['T1548'], 'A program gained a file capability that leads to root.'),
     'HARDENING_WEAKENED': ('HIGH', ['T1562.001'], 'A protection the hardening review checks got weaker.'),
+    'HARDENING_EVIDENCE_GAP': ('MEDIUM', [], 'A protection observation is incomplete or not comparable.'),
     'FILE_CAPABILITY_CHANGED': ('MEDIUM', ['T1548'], 'A program gained or changed a file capability.'),
 }
 
@@ -86,20 +87,35 @@ def _now():
 
 # ------------------------------------------------------------------ file capabilities
 
+# The security.capability revisions the kernel reads, and the size each must be exactly.
+CAP_REVISIONS = {0x01000000: 12, 0x02000000: 20, 0x03000000: 24}
+
+
 def capabilities(raw):
-    """Capability names a security.capability value grants, '+e' when effective; None if it cannot be read."""
-    if len(raw) < 12:
+    """Capability names a security.capability value grants, '+e' when effective; None if it grants none here.
+
+    Read as the kernel reads it (get_vfs_caps_from_disk): revision 1, 2 or 3, each exactly its size, or it is no
+    capability at all. A revision 3 value whose root ID is not 0 belongs to a user namespace whose root that ID is,
+    such as a rootless container's: the kernel gives it to no program run outside that namespace."""
+    if len(raw) < 4:
         return None
-    magic, low = struct.unpack_from('<II', raw, 0)
+    magic = struct.unpack_from('<I', raw, 0)[0]
     version = magic & 0xFF000000
-    high = struct.unpack_from('<I', raw, 12)[0] if version in (0x02000000, 0x03000000) and len(raw) >= 20 else 0
+    if CAP_REVISIONS.get(version) != len(raw):
+        return None
+    if version == 0x03000000 and struct.unpack_from('<I', raw, 20)[0] != 0:
+        return None
+    low = struct.unpack_from('<I', raw, 4)[0]
+    high = struct.unpack_from('<I', raw, 12)[0] if version != 0x01000000 else 0
     permitted = low | high << 32
     names = [CAPS[i] if i < len(CAPS) else str(i) for i in range(64) if permitted >> i & 1]
     return sorted(names), bool(magic & 1)
 
 
 def _mounts(root):
-    """{mountpoint: fstype} from the host's mount table."""
+    """{mountpoint: fstype} from the host's mount table. The kernel writes a space, a tab, a newline and a backslash
+    in a mount point as an octal escape (\\040, \\011, \\012, \\134): each is read back, or a network or FUSE
+    mount at such a name would be walked as if local, and a kernel view there walked at all."""
     found = {}
     try:
         text = Path(root, 'proc/self/mountinfo').read_text('utf-8', 'replace')
@@ -108,7 +124,8 @@ def _mounts(root):
     for line in text.splitlines():
         fields = line.split(' ')
         if '-' in fields and len(fields) > fields.index('-') + 1:
-            found[fields[4].replace('\\040', ' ')] = fields[fields.index('-') + 1]
+            point = re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), fields[4])
+            found[point] = fields[fields.index('-') + 1]
     return found
 
 
@@ -178,46 +195,212 @@ def _backdoor(path, caps):
 
 # ------------------------------------------------------------------ the command search path
 
+def _pam_env_lines(text):
+    """The lines pam_env 1.5.3 puts together from text, as its `_assemble_line` does: a line that is blank or opens
+    with `#` (after spaces) is passed over, even inside a continued line; a `#` anywhere else cuts the line there and
+    ends it; a `\\` last (before spaces) joins the next line on; and it stops reading at a NUL that is not in the last
+    line, or at the end of the file inside a continued line."""
+    lines, joined = [], None
+    physical = text.split('\n')
+    if physical[-1] == '':
+        physical.pop()
+    for number, got in enumerate(physical):
+        if '\0' in got and (got.startswith('\0') or number < len(physical) - 1 or text.endswith('\n')):
+            return lines
+        read = got.split('\0', 1)[0]
+        content = read.lstrip(' \t')
+        if not content or content.startswith('#'):
+            continue
+        line = (joined or '') + read
+        if '#' in content:
+            lines.append(line[:len(line) - len(content) + content.index('#')])
+            joined = None
+            continue
+        ending = content.rstrip(' \t')
+        if ending.endswith('\\'):
+            joined = line[:len(line) - len(content) + len(ending) - 1]
+        else:
+            lines.append(line)
+            joined = None
+    return lines
+
+
+def _pam_env_paths(text):
+    """The PATH values /etc/environment sets, read as pam_env 1.5.3 reads them: lines put together as
+    `_pam_env_lines` says, an `export ` before the name, no space before the `=`, and a quote opening the value
+    dropped with a quote closing it."""
+    found = []
+    for line in _pam_env_lines(text):
+        name, equals, value = line.lstrip(' \t').removeprefix('export ').partition('=')
+        if name == 'PATH' and equals:
+            if value[:1] in ('"', "'"):
+                value = value[1:-1] if len(value) > 1 and value[-1] in ('"', "'") else value[1:]
+            found.append(value)
+    return found
+
+def _login_defs_path(text):
+    """The PATH su gives root from /etc/login.defs, read as util-linux 2.39's su reads it: `ENV_SUPATH`, or else
+    `ENV_ROOTPATH`; names in any case, ending at a space or `=`; `#` starting a comment anywhere; quotes and spaces
+    around the value dropped, then a leading `PATH=` and a quote after it; the last line of a name winning."""
+    settings = {}
+    for raw in text.splitlines():
+        if raw.startswith('#'):
+            continue
+        match = re.match(r'([^\s=]+)[\s="]*(.*)', raw.split('#', 1)[0].lstrip())
+        if match:
+            settings[match.group(1).upper()] = match.group(2).rstrip(' \t\r\n\v\f"')
+    for name in ('ENV_SUPATH', 'ENV_ROOTPATH'):
+        value = settings.get(name)
+        if value is not None:
+            if value.startswith('PATH') and value.partition('=')[2]:
+                value = value.partition('=')[2].removeprefix('"')
+            return [(f'/etc/login.defs {name}', value)]
+    return []
+
+
 def _paths(root):
     """[(where it is set, PATH value)] for root's sessions, sudo and services."""
     found = [('default', DEFAULT_PATH)]
 
     def read(path):
         try:
-            # The bytes as they are: text mode would turn a \r into a \n before a unit's lines are split.
+            return Path(root, path.lstrip('/')).read_text('utf-8', 'replace')
+        except OSError:
+            return ''
+
+    def read_raw(path):
+        try:
+            # The bytes as they are: text mode would turn a \r into a \n before the lines are split.
             return Path(root, path.lstrip('/')).read_bytes().decode('utf-8', 'replace')
         except OSError:
             return ''
-    for line in read('/etc/environment').splitlines():
-        match = re.match(r'\s*PATH\s*=\s*"?([^"\n]*)"?', line)
-        if match:
-            found.append(('/etc/environment', match.group(1)))
-    for line in read('/etc/login.defs').splitlines():
-        match = re.match(r'\s*ENV_SUPATH\s+(?:PATH=)?(\S+)', line)
-        if match:
-            found.append(('/etc/login.defs ENV_SUPATH', match.group(1)))
+    found += [('/etc/environment', value) for value in _pam_env_paths(read('/etc/environment'))]
+    found += _login_defs_path(read('/etc/login.defs'))
     sudoers = ['/etc/sudoers']
-    try:
-        sudoers += sorted('/etc/sudoers.d/' + n for n in os.listdir(Path(root, 'etc/sudoers.d')))[:64]
-    except OSError:
-        pass
+    # What it includes, in sudo's order; /etc/sudoers.d is read even when /etc/sudoers cannot be, as before.
+    for name in _sudoers_files(root, read)[1:] + _sudoers_folder(root, '/etc/sudoers.d'):
+        if name not in sudoers:
+            sudoers.append(name)
     for name in sudoers:
-        for line in read(name).splitlines():
-            match = re.match(r'\s*Defaults\s+secure_path\s*=\s*"?([^"\n]*)"?', line)
-            if match:
-                found.append((f'{name} secure_path', match.group(1)))
+        found += [(f'{name} secure_path', value) for value in _secure_paths(read(name))]
     found += _shell_paths(read)
     found += _cron_paths(root, read)
-    found += _service_paths(root, read)
+    found += _service_paths(root, read, read_raw)
+    return found
+
+
+# sudo's include lines: `@include` and `@includedir` may be indented, `#include` and `#includedir` start the line
+# (indented, they are comments). The path is quoted, or runs to white space that no `\` escapes. Either way sudo
+# drops each `\` and keeps the character after it: `@include /etc/sudoers\ local` and `x\y` read `x y` and `xy`.
+_SUDO_INCLUDE = re.compile(r'(?:#|[ \t]*@)include(dir)?[ \t]+(?:"((?:[^"\\\n]|\\.)*)"|((?:[^\s"\\]|\\.)+))')
+MAX_SUDOERS_DEPTH = 128     # sudo's own limit
+
+
+def _sudoers_folder(root, folder):
+    """The files of an includedir folder that sudo reads, in its order: names with a dot or ending in `~` (a `.bak`,
+    `.dpkg-old` or editor copy) are skipped."""
+    try:
+        names = os.listdir(Path(root, folder.lstrip('/')))
+    except OSError:
+        return []
+    return sorted(folder.rstrip('/') + '/' + n for n in names if '.' not in n and not n.endswith('~'))[:64]
+
+
+def _host_name(root):
+    if os.path.realpath(root) == '/':
+        import socket
+        return socket.gethostname().split('.')[0]
+    try:
+        return Path(root, 'etc/hostname').read_text('utf-8', 'replace').split()[0].split('.')[0]
+    except (OSError, IndexError):
+        return None
+
+
+def _sudoers_files(root, read, path='/etc/sudoers', depth=0, seen=None):
+    """The sudoers files sudo reads, in its order: each file with what it includes in place. An included path that
+    is not absolute is from the including file's folder, and `%h` is this machine's short host name."""
+    seen = [] if seen is None else seen
+    # Each file once: that ends a loop. sudo sets no limit on how many files there are, so neither does this.
+    if path in seen:
+        return seen
+    seen.append(path)
+    if depth >= MAX_SUDOERS_DEPTH:
+        return seen
+    for line in read(path).splitlines():
+        match = _SUDO_INCLUDE.match(line)
+        if not match:
+            continue
+        target = re.sub(r'\\(.)', r'\1', match.group(2) if match.group(2) is not None else match.group(3))
+        if '%h' in target:
+            host = _host_name(root)
+            if host is None:
+                continue
+            target = target.replace('%h', host)
+        target = os.path.normpath(os.path.join(os.path.dirname(path), target))
+        for each in _sudoers_folder(root, target) if match.group(1) else [target]:
+            _sudoers_files(root, read, each, depth + 1, seen)
+    return seen
+
+
+# A Defaults line, for everyone or bound to users, hosts, commands or run-as users (`Defaults:%admin`), and its options.
+_SUDO_DEFAULTS = re.compile(r'Defaults(?:([:@!>])\s*([^\s,]+(?:\s*,\s*[^\s,]+)*))?\s+(.*)', re.S)
+# A run-as name that can only be another account: a plain user name other than root, or a #uid other than 0. Groups,
+# aliases (upper case), ALL and negations may include root.
+_NOT_ROOT_RUNAS = re.compile(r'(?!root$)[a-z_][a-z0-9_.-]*\$?|#(?!0+$)[0-9]+')
+
+
+def _not_for_root(binding, names):
+    """Whether a Defaults line bound to these run-as users (`Defaults>nobody`) cannot apply to commands run as root:
+    sudo applies it only when running as one of them, as `sudo env` shows."""
+    return binding == '>' and all(_NOT_ROOT_RUNAS.fullmatch(n.strip()) for n in names.split(','))
+
+
+def _secure_paths(text):
+    """The `secure_path` values a sudoers file's Defaults lines set for root, read as sudo 1.9.15's cvtsudoers reads
+    them: a line continued with `\\`, options split at commas, `#` starting a comment outside quotes, and `\\`
+    escaping. A line bound only to run-as users other than root (`Defaults>nobody`) is left out."""
+    found = []
+    for line in re.sub(r'\\\n', ' ', text).splitlines():
+        match = _SUDO_DEFAULTS.match(line.strip())
+        if not match or _not_for_root(match.group(1), match.group(2) or ''):
+            continue
+        options, current, quoted, escaped = [], '', False, False
+        for char in match.group(3):
+            if escaped:
+                current, escaped = current + char, False
+            elif char == '\\':
+                current, escaped = current + char, True
+            elif char == '"':
+                current, quoted = current + char, not quoted
+            elif char == '#' and not quoted:
+                break
+            elif char == ',' and not quoted:
+                options, current = [*options, current], ''
+            else:
+                current += char
+        for option in [*options, current]:
+            name, equals, value = option.partition('=')
+            if equals and name.strip() == 'secure_path':
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    value = value[1:-1]
+                found.append(re.sub(r'\\(.)', r'\1', value))
     return found
 
 
 ROOT_SHELL_FILES = ('/root/.profile', '/root/.bash_profile', '/root/.bash_login', '/root/.bashrc', '/root/.zshenv',
                     '/root/.zprofile', '/root/.zshrc')
-_SHELL_PATH = re.compile(r'^\s*(?:export\s+)?PATH=(.*)$')
+# The builtins that set a variable from an assignment word, and the words that may come before a command.
+_DECLARE = ('export', 'declare', 'typeset', 'readonly')
+_SHELL_KEYWORDS = ('{', '}', '!', 'then', 'do', 'else', 'elif', 'if', 'while', 'until')
+_ASSIGNMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*(?:\[[^]]*\])?\+?=')
+_PATH_ASSIGNMENT = re.compile(r'PATH(\+?)=(.*)', re.S)
 UNIT_FOLDERS = ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/systemd/system', '/usr/lib/systemd/system',
                 '/lib/systemd/system')
 MAX_UNITS = 4096
+# Yes and no as systemd reads them (parse_boolean), in any case.
+SYSTEMD_BOOLEANS = dict.fromkeys(('1', 'yes', 'y', 'true', 't', 'on'), True) | dict.fromkeys(
+    ('0', 'no', 'n', 'false', 'f', 'off'), False)
 
 
 def _shell_paths(read):
@@ -225,13 +408,7 @@ def _shell_paths(read):
     extends, already read. A part built from any other variable or a command is unknown and left out."""
     found = []
     for name in ROOT_SHELL_FILES:
-        for line in read(name).splitlines():
-            match = _SHELL_PATH.match(line.split(' #', 1)[0].strip().rstrip(';'))
-            if not match:
-                continue
-            value = match.group(1).strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
-                value = value[1:-1]
+        for value in _shell_path_values(read(name)):
             parts = []
             for raw_part in value.split(':'):
                 part = re.sub(r'^~(?=/|$)', '/root', raw_part.replace('${HOME}', '/root').replace('$HOME', '/root'))
@@ -243,8 +420,151 @@ def _shell_paths(read):
     return found
 
 
+
+def _shell_path_values(text):
+    """The values a shell file gives PATH, as bash reads its commands: `PATH=` or `PATH+=` (after $PATH) as the only
+    words of any command on a line (`[ -d ~/bin ] && PATH=~/bin:$PATH`), or among the assignments export, declare,
+    typeset or readonly make (`export LANG=C PATH=/opt/bin:$PATH`). Assignments before a command word set PATH for
+    that command alone. A value a command builds is not known."""
+    from .persistence_watch import _tokens
+    values = []
+    for line in _shell_lines(text):
+        segment = []
+        for token in _tokens(line) + [';']:
+            if token and set(token) <= set(';&|()<>`'):
+                values += _segment_paths(segment)
+                segment = []
+            else:
+                segment.append(token)
+    return values
+
+
+def _shell_lines(text):
+    """The command lines of a shell file as bash reads them. A backslash before a newline joins the lines, except in
+    single quotes or a comment; a newline in quotes stays in its line; a comment, from a `#` that begins a word
+    outside quotes, is dropped; `$'...'` is decoded as bash decodes it; and a command substitution, `$(...)` or
+    `...` in backticks, stays in its word as the unknown value `$_`. Text left in an open quote or substitution at
+    the end is not run (bash stops there)."""
+    lines, line, quote, at = [], [], '', 0
+    while at < len(text):
+        char = text[at]
+        if quote == "'":
+            line.append(char)
+            quote = '' if char == "'" else quote
+        elif char == '\\' and text[at + 1:at + 2] == '\n':
+            at += 1                     # a continued line
+        elif char == '\\':
+            line.append(text[at:at + 2])
+            at += 1
+        elif char == '`' or text.startswith('$(', at):
+            end = _substitution_end(text, at)
+            if end is None:
+                return lines
+            line.append('$_')
+            at = end
+            continue
+        elif quote:
+            line.append(char)
+            quote = '' if char == quote else quote
+        elif char == "'" and line[-1:] == ['$']:
+            if (read := _ansi_c(text, at + 1)) is None:
+                return lines
+            value, at = read
+            line[-1] = "'" + value.replace("'", "'\\''") + "'"
+            continue
+        elif char in '"\'':
+            line.append(char)
+            quote = char
+        elif char == '#' and (not line or line[-1] in (' ', '\t', ';', '&', '|', '(', ')', '<', '>')):
+            at = text.find('\n', at)
+            at = len(text) if at < 0 else at
+            continue
+        elif char == '\n':
+            lines.append(''.join(line))
+            line = []
+        else:
+            line.append(char)
+        at += 1
+    if not quote:
+        lines.append(''.join(line))
+    return lines
+
+
+_ANSI_C = {'a': '\a', 'b': '\b', 'e': '\x1b', 'E': '\x1b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v',
+           '\\': '\\', "'": "'", '"': '"', '?': '?'}
+
+
+def _ansi_c(text, at):
+    """The text of a `$'...'` string whose body starts at `at`, as bash decodes its backslash escapes, and the index
+    after its closing quote; None when it is not closed."""
+    out = []
+    while at < len(text):
+        char = text[at]
+        if char == "'":
+            return ''.join(out), at + 1
+        if char != '\\' or at + 1 >= len(text):
+            out.append(char)
+            at += 1
+            continue
+        kind = text[at + 1]
+        number = (re.compile(r'[0-7]{1,3}').match(text, at + 1) if kind in '01234567' else
+                  re.compile({'x': r'[0-9a-fA-F]{1,2}', 'u': r'[0-9a-fA-F]{1,4}', 'U': r'[0-9a-fA-F]{1,8}'}[kind])
+                  .match(text, at + 2) if kind in 'xuU' else None)
+        if number:
+            code = int(number.group(), 8 if kind in '01234567' else 16)
+            out.append(chr(code) if code < 0x110000 else '')
+            at = number.end()
+        elif kind == 'c' and at + 2 < len(text):
+            out.append(chr(ord(text[at + 2]) & 0x1f))
+            at += 3
+        else:
+            out.append(_ANSI_C.get(kind, '\\' + kind))
+            at += 2
+    return None
+
+
+def _substitution_end(text, at):
+    """Where the command substitution starting at `at` ends (the index after it), or None when it is not closed."""
+    if text[at] == '`':
+        while (at := at + 1) < len(text):
+            if text[at] == '\\':
+                at += 1
+            elif text[at] == '`':
+                return at + 1
+        return None
+    depth, quote, at = 0, '', at + 1
+    while at < len(text):
+        char = text[at]
+        if quote == "'":
+            quote = '' if char == "'" else quote
+        elif char == '\\':
+            at += 1
+        elif quote:
+            quote = '' if char == quote else quote
+        elif char in '"\'':
+            quote = char
+        elif char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+            if not depth:
+                return at + 1
+        at += 1
+    return None
+
+
+def _segment_paths(words):
+    """The PATH values one simple command's words set in the shell itself."""
+    while words and words[0] in _SHELL_KEYWORDS:
+        words = words[1:]
+    if words and words[0] in _DECLARE:
+        words = [word for word in words[1:] if not word.startswith(('-', '+'))]
+    elif not all(_ASSIGNMENT.match(word) for word in words):
+        return []
+    return [('$PATH' if match[1] else '') + match[2] for match in map(_PATH_ASSIGNMENT.fullmatch, words) if match]
+
 def _cron_paths(root, read):
-    """PATH set in the system crontab, /etc/cron.d and root's own crontab, for the jobs there."""
+    """PATH set in the system crontab, /etc/cron.d, root's own crontab and anacron's table, for the jobs there."""
     files = ['/etc/crontab', '/var/spool/cron/crontabs/root', '/var/spool/cron/root']
     try:
         files += sorted('/etc/cron.d/' + n for n in os.listdir(Path(root, 'etc/cron.d'))
@@ -257,21 +577,52 @@ def _cron_paths(root, read):
             match = re.match(r'\s*PATH\s*=\s*(.*)$', line)
             if match:
                 found.append((f'{name} PATH', match.group(1).strip().strip('"\'')))
+    # anacron runs cron.daily, weekly and monthly as root with the PATH its table sets for the jobs after it, the
+    # value as written: anacron 2.3 drops the blanks around the name only, and no quotes.
+    for line in read('/etc/anacrontab').splitlines():
+        match = re.match(r'[ \t]*PATH[ \t]*=(.*)$', line)
+        if match:
+            found.append(('/etc/anacrontab PATH', match.group(1)))
     return found
 
 
 def _assignments(text):
-    """The VAR=value pairs on one systemd Environment= line, quoted or not."""
+    """The VAR=value pairs on one systemd Environment= line, as systemd reads its words: quotes anywhere in a word,
+    and C escapes decoded, inside quotes too (`PATH=/usr/bin\\x3a/tmp/x` is two folders). An escape systemd does not
+    know, or unbalanced quotes, end the line: the assignments before it are kept. One whose name is not a shell
+    variable's, or whose value is not UTF-8 systemd takes, is left out, as systemd leaves it out."""
+    from .persistence_watch import _unichar_ok, _unit_words
+    pairs = [word.split('=', 1) for word in _unit_words(text, strict=True) if '=' in word]
+    return [[name, value] for name, value in pairs
+            if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name) and all(_unichar_ok(ord(c)) for c in value)]
+
+
+def _drop_in_names(name):
+    """The drop-in folders a service reads, most specific first (systemd 255): its own, its template's for an
+    instance (worker@blue.service reads worker@.service.d), the prefixes of its name before any @, longest first
+    (web-api@x-y.service reads web-.service.d, never web-api@x-.service.d), then service.d."""
+    base, at, instance = name[:-len('.service')].partition('@')
+    parts = base.split('-')
+    return [f'{name}.d', *([f'{base}@.service.d'] if at and instance else []),
+            *('-'.join(parts[:i]) + '-.service.d' for i in range(len(parts) - 1, 0, -1)), 'service.d']
+
+
+def _masked(path):
+    """A unit file systemd will not load: linked to /dev/null, or empty (systemd.unit(5))."""
     try:
-        words = shlex.split(text, posix=True)
-    except ValueError:
-        return []
-    return [word.split('=', 1) for word in words if '=' in word]
+        return os.readlink(path) == '/dev/null'
+    except OSError:
+        pass
+    try:
+        return os.stat(path).st_size == 0
+    except OSError:
+        return False
 
 
-def _service_paths(root, read):
+def _service_paths(root, read, read_raw):
     """PATH for every service: systemd's default environment, and the PATH each service that runs as root sets
-    itself, in its unit file, its drop-ins or an environment file they name."""
+    itself, in its unit file, its drop-ins or an environment file they name. read_raw gives a unit file's text with
+    each \r as it is, for `_unit_lines`."""
     found = []
     defaults = ['/etc/systemd/system.conf']
     try:
@@ -286,7 +637,7 @@ def _service_paths(root, read):
                 if key == 'PATH':
                     found.append((f'{name} DefaultEnvironment', value))
     units = {}                      # name: its file, from the folder that takes precedence
-    drop_ins = {}                   # name: {drop-in file name: path}, the first folder's copy winning
+    drop_in_folders = {}            # unit folder: {drop-in folder name: its .conf names}
     for folder in UNIT_FOLDERS:
         try:
             names = sorted(os.listdir(Path(root, folder.lstrip('/'))))
@@ -295,20 +646,30 @@ def _service_paths(root, read):
         for name in names:
             if name.endswith('.service') and name not in units:
                 units[name] = f'{folder}/{name}'
-            elif name.endswith('.service.d'):
+            elif name.endswith('.service.d') or name == 'service.d':
                 try:
                     confs = sorted(n for n in os.listdir(Path(root, folder.lstrip('/'), name)) if n.endswith('.conf'))
                 except OSError:
                     continue
-                for conf in confs:
-                    drop_ins.setdefault(name[:-2], {}).setdefault(conf, f'{folder}/{name}/{conf}')
+                drop_in_folders.setdefault(folder, {})[name] = confs
     for name in sorted(units)[:MAX_UNITS]:
-        files = [units[name]] + [path for _conf, path in sorted(drop_ins.get(name, {}).items())]
+        if _masked(Path(root, units[name].lstrip('/'))):
+            continue                # masked: its drop-ins give no service a PATH
+        # A drop-in of one name is taken from the first place systemd looks: each unit folder in turn, and in each
+        # the unit's own folder, then those of its name's prefixes, longest first (web-api.service reads
+        # web-.service.d), then service.d, which every service reads. All are then applied in name order.
+        chosen = {}
+        for folder in UNIT_FOLDERS:
+            for drop_in in _drop_in_names(name):
+                for conf in drop_in_folders.get(folder, {}).get(drop_in, ()):
+                    chosen.setdefault(conf, f'{folder}/{drop_in}/{conf}')
+        files = [units[name]] + [chosen[conf] for conf in sorted(chosen)]
         # systemd applies EnvironmentFile= after Environment=, whatever their order, so a PATH from a file wins.
         user, set_by = None, dict(environment=None, file=None)   # each: (path, where it was set, in the unit)
+        dynamic = False
         for file in files:
             section = None
-            for raw_line in _unit_lines(read(file)):
+            for raw_line in _unit_lines(read_raw(file)):
                 line = raw_line.strip()
                 if line.startswith('['):
                     section = line
@@ -318,8 +679,10 @@ def _service_paths(root, read):
                 key, _, value = (part.strip() for part in line.partition('='))
                 if key == 'User':
                     user = value or None
-                elif key == 'DynamicUser' and value.lower() in ('yes', 'true', '1', 'on'):
-                    user = 'dynamic'
+                elif key == 'DynamicUser':
+                    # A later DynamicUser=no, as in a drop-in, runs the service as root again; a value systemd
+                    # cannot read as yes or no is ignored, and the one before it stands.
+                    dynamic = SYSTEMD_BOOLEANS.get(value.lower(), dynamic)
                 elif key == 'Environment':
                     if not value:
                         set_by['environment'] = None                  # an empty assignment resets the list
@@ -330,12 +693,12 @@ def _service_paths(root, read):
                     if not value:
                         set_by['file'] = None                         # an empty assignment resets the list
                     env_file = value.lstrip('-')
-                    if env_file.startswith('/'):
-                        for env_line in read(env_file).splitlines():
-                            match = re.match(r'\s*(?:export\s+)?PATH\s*=\s*(.*)$', env_line)
-                            if match:
-                                set_by['file'] = (match.group(1).strip().strip('"\''),
-                                                  f'{env_file} (EnvironmentFile of {name})', False)
+                    env_path = _env_file(read(env_file)).get('PATH') if env_file.startswith('/') else None
+                    if env_path is not None:
+                        set_by['file'] = (env_path, f'{env_file} (EnvironmentFile of {name})', False)
+        if dynamic and user is None:
+            user = name.removesuffix('.service')    # the name systemd gives the dynamic account
+        # An account of that name that is already there is used, not a dynamic one: User=root runs as root.
         if not (set_by['file'] or set_by['environment']) or user not in (None, 'root', '0'):
             continue                # the default path, or a service that does not run as root
         path, where, in_unit = set_by['file'] or set_by['environment']
@@ -379,6 +742,69 @@ def _unit_lines(text):
 TRUSTED_UID, TRUSTED_GID = 0, 0
 
 
+def _env_file(text):
+    """The settings in an EnvironmentFile= as systemd reads them (env-file.c, systemd 255), the last of a name winning.
+    A line whose first mark is # or ; is a comment. Outside quotes a backslash keeps the next character, or joins the
+    next line, and white space around the name, after = and at the end is dropped; inside double quotes a backslash
+    keeps only one of "\\`$, or joins the next line; inside single quotes nothing is special; quoted and plain parts
+    make one value. `export PATH=` names no PATH."""
+    found, state, key, value, cut = {}, 'pre_key', [], [], None
+
+    def done():
+        found[''.join(key).rstrip(' \t')] = ''.join(value[:cut] if state == 'value' and cut is not None else value)
+    for c in text:
+        if state == 'pre_key':
+            if c in '#;':
+                state = 'comment'
+            elif c not in ' \t\n\r':
+                state, key = 'key', [c]
+        elif state == 'key':
+            if c in '\n\r':
+                state = 'pre_key'               # a line with no = sets nothing
+            elif c == '=':
+                state, value, cut = 'pre_value', [], None
+            else:
+                key.append(c)
+        elif state in ('pre_value', 'value') and c in '\n\r':
+            done()
+            state = 'pre_key'
+        elif state == 'pre_value':
+            if c in '\'"\\':
+                state = {"'": 'single', '"': 'double', '\\': 'value_escape'}[c]
+            elif c not in ' \t':
+                state = 'value'
+                value.append(c)
+        elif state == 'value':
+            if c == '\\':
+                state, cut = 'value_escape', None
+            else:
+                cut = None if c not in ' \t' else len(value) if cut is None else cut
+                value.append(c)
+        elif state == 'value_escape':
+            state = 'value'
+            value.extend(() if c in '\n\r' else c)
+        elif state == 'single':
+            if c == "'":
+                state = 'pre_value'
+            else:
+                value.append(c)
+        elif state == 'double':
+            if c in '"\\':
+                state = 'pre_value' if c == '"' else 'double_escape'
+            else:
+                value.append(c)
+        elif state == 'double_escape':
+            state = 'double'
+            value.extend(c if c in '"\\`$' else () if c == '\n' else '\\' + c)
+        elif state == 'comment':
+            state = 'comment_escape' if c == '\\' else 'pre_key' if c in '\n\r' else 'comment'
+        else:                                   # a comment's backslash joins no line (systemd 254 on)
+            state = 'pre_key' if c in '\n\r' else 'comment'
+    if state not in ('pre_key', 'key', 'comment', 'comment_escape'):
+        done()
+    return found
+
+
 def _resolve(real, path):
     """Where `path` leads, following symlinks inside `real` (absolute targets start from it), or None."""
     parts, done, hops = [p for p in path.split('/') if p], [], 0
@@ -404,10 +830,38 @@ def _resolve(real, path):
     return '/' + '/'.join(done)
 
 
-def _writable_by_others(info):
+def _writable_by_others(info, path=None):
     """Whether an account other than root can change this file or folder."""
-    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or \
-        bool(info.st_mode & 0o020 and info.st_gid != TRUSTED_GID)
+    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or bool(_group_writers(info, path))
+
+
+def _group_writers(info, path, trusted_uid=None, trusted_gid=None):
+    """Who other than root and its owner can write through the group bits: the file's group, or, with an access ACL
+    (`setfacl -m u:bob:rwx`), each account and group an entry lets write. As Linux checks it, an ACL counts only
+    while the group bits, its mask, allow writing, and then its owning group's entry, not the group bits, is that
+    group's. Root's account and group are TRUSTED_UID and TRUSTED_GID unless given."""
+    uid = TRUSTED_UID if trusted_uid is None else trusted_uid
+    gid = TRUSTED_GID if trusted_gid is None else trusted_gid
+    if not info.st_mode & 0o020:
+        return []
+    entries = _acl(path)
+    if entries is None:
+        return [] if info.st_gid == gid else [f'group {info.st_gid}']
+    users, groups, owning_group = posix_acl.granted(entries, 0o2)
+    return ([f'UID {who}' for who in sorted(users - {uid})]
+            + ([f'group {info.st_gid}'] if owning_group and info.st_gid != gid else [])
+            + [f'group {who}' for who in sorted(groups - {gid})])
+
+
+def _acl(path):
+    """A file's access ACL as [(tag, permissions, id)], or None when it has none beyond its mode bits, or it cannot
+    be read or understood."""
+    if path is None:
+        return None
+    try:
+        return posix_acl.read(path)
+    except (OSError, ValueError):
+        return None
 
 
 def _sticky_protects(info, child):
@@ -427,12 +881,13 @@ def _sticky_protects(info, child):
     return below.st_uid == TRUSTED_UID and not stat.S_ISLNK(below.st_mode)
 
 
-def _who(info):
+def _who(info, path=None):
     if info.st_mode & 0o002:
         return 'everyone'
     if info.st_uid != TRUSTED_UID:
         return f'its owner, UID {info.st_uid}'
-    return f'group {info.st_gid}'
+    writers = _group_writers(info, path)
+    return ', '.join(writers) + (' (by its ACL)' if _acl(path) is not None else '')
 
 
 def search_path(root='/'):
@@ -458,9 +913,10 @@ def search_path(root='/'):
                     info = None
                 # The path entry itself is reported whenever another account can write to it: anyone who can add a
                 # file there can add a program. A folder above it only matters if the way down can be swapped.
-                if info is not None and stat.S_ISDIR(info.st_mode) and _writable_by_others(info) and \
+                here = Path(real, current.lstrip('/'))
+                if info is not None and stat.S_ISDIR(info.st_mode) and _writable_by_others(info, here) and \
                         not _sticky_protects(info, child):
-                    folders.setdefault(current, dict(on_path=folder, set_in=where, writable_by=_who(info)))
+                    folders.setdefault(current, dict(on_path=folder, set_in=where, writable_by=_who(info, here)))
                 if current == '/':
                     break
                 child = Path(real, current.lstrip('/'))
@@ -471,12 +927,13 @@ def search_path(root='/'):
             continue
         for name in names:
             path = os.path.join(folder, name)
+            here = Path(real, path.lstrip('/'))
             try:
-                info = os.stat(Path(real, path.lstrip('/')), follow_symlinks=True)
+                info = os.stat(here, follow_symlinks=True)
             except OSError:
                 continue
-            if stat.S_ISREG(info.st_mode) and info.st_mode & 0o111 and _writable_by_others(info):
-                programs.setdefault(path, dict(writable_by=_who(info)))
+            if stat.S_ISREG(info.st_mode) and info.st_mode & 0o111 and _writable_by_others(info, here):
+                programs.setdefault(path, dict(writable_by=_who(info, here)))
     return folders, programs, relative
 
 
@@ -486,6 +943,9 @@ def snapshot(*, root='/', review=None, budget=MAX_SECONDS):
     from . import hardening_review
     rows = (review or hardening_review.review)(root)['checks']
     checks = {r['id']: dict(state=r['state'], observed=r['observed'], title=r['title']) for r in rows}
+    for row in rows:
+        if row['id'] == 'auto_updates' and isinstance(row.get('update_evidence'), dict):
+            checks[row['id']]['assessment_method'] = row['update_evidence'].get('method')
     caps, gaps = file_capabilities(root, budget=budget)
     folders, programs, relative = search_path(root)
     return dict(checks=checks, capabilities=caps, folders=folders, programs=programs, relative=relative, gaps=gaps)
@@ -547,10 +1007,23 @@ def _writable_by(entry):
     return entry.get('writable_by') if type(entry) is dict else None
 
 
+def _writers(text):
+    """The accounts and groups a recorded `writable_by` names, as a set: `everyone` and `its owner, UID N` are one
+    each, an ACL's list is split, and whether it came by an ACL does not change who can write."""
+    if type(text) is not str:
+        return None
+    text = text.removesuffix(' (by its ACL)')
+    return {text} if text == 'everyone' or text.startswith('its owner, ') else set(text.split(', '))
+
+
 def _wider(before, now):
     """Whether an account that could not write to a folder or program before can now: it was not writable by
-    another account, or a different account can write to it now. One writable by everyone can get no wider."""
-    return before is None or _writable_by(before) not in (now['writable_by'], 'everyone')
+    another account, or an account or group that could not write to it before can now. One writable by everyone
+    can get no wider. Fewer writers, or the same ones now named by an ACL, is not wider."""
+    if before is None:
+        return True
+    was, writers = _writers(_writable_by(before)), _writers(now['writable_by'])
+    return was is None or ('everyone' not in was and not writers <= was)
 
 
 def _before(entry):
@@ -564,6 +1037,15 @@ def compare(old, new):
     old = old or dict(checks={}, capabilities={}, folders={}, programs={}, relative={})
     for check, now in sorted(new['checks'].items()):
         was = old['checks'].get(check)
+        if (was and check == 'auto_updates' and now.get('assessment_method')
+                and was.get('assessment_method') != now['assessment_method']):
+            findings.append(_finding('HARDENING_EVIDENCE_GAP', f'hardening:{check}',
+                                     'Automatic-update assessment method changed; review baseline compatibility.', check=check))
+            continue
+        if was and check == 'auto_updates' and was['state'] in ('pass', 'review') and now['state'] == 'unknown':
+            findings.append(_finding('HARDENING_EVIDENCE_GAP', f'hardening:{check}',
+                                     f"{now['title']}: observation is now unknown", check=check))
+            continue
         if was and was['state'] in ORDER and now['state'] in ORDER and ORDER[now['state']] > ORDER[was['state']]:
             findings.append(_finding('HARDENING_WEAKENED', f'hardening:{check}',
                                      f"{now['title']}: {was['observed']} → {now['observed']} "

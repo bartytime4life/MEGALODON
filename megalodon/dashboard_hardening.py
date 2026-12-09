@@ -39,17 +39,33 @@ function renderHardening(panel, payload) {
     ||new Set(payload.checks.map(c=>c.id)).size!==ids.length||!payload.checks.every(c=>ids.includes(c.id))){
     panel.replaceChildren(node('p','Hardening posture could not be read on this PC.'));return;
   }
+  // A legacy configuration-only PASS must never be presented as operational proof.
+  const checks=payload.checks.map(c=>c.id==='auto_updates'&&c.state==='pass'
+    ? {...c,state:'review',observed:'Legacy configuration observation; execution unverified'}:c);
+  const evidenceFacts=c=>{
+    if(c.id!=='auto_updates')return [];
+    const e=c.update_evidence;
+    const unverified=[['Runtime scheduler','Unverified'],['Successful execution','Unverified'],
+      ['Security coverage','Unverified'],['Patch currentness','Unverified']];
+    if(!e||e.method!=='apt-static-operational-v2'||!['not observed','static mask observed',
+      'static unit file observed','static unit resolution incomplete'].includes(e.timer_artifact))return unverified;
+    const artifact=v=>stamp(v)?v:'Not observed';
+    return [['Static upgrade timer artifact',e.timer_artifact],
+      ['Upgrade stamp modified (not success)',artifact(e.upgrade_stamp_mtime)],
+      ['Index stamp modified (not success)',artifact(e.index_stamp_mtime)],
+      ['Log modified (not success)',artifact(e.log_mtime)],...unverified];
+  };
   const order=['fail','review','unknown','pass','not_applicable'];
-  const counts=order.map(s=>[s,payload.checks.filter(c=>c.state===s).length]).filter(([,n])=>n);
+  const counts=order.map(s=>[s,checks.filter(c=>c.state===s).length]).filter(([,n])=>n);
   const children=[node('p',counts.map(([s,n])=>`${n} ${states[s].toLowerCase()}`).join(' · ')+' · checked '+payload.reviewed_at.replace('T',' ').replace('Z',' UTC'))];
-  for(const c of payload.checks.filter(c=>['fail','review','unknown'].includes(c.state)).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state))){
+  for(const c of checks.filter(c=>['fail','review','unknown'].includes(c.state)).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state))){
     const item=document.createElement('details');item.dataset.state=c.state;item.dataset.refreshKey='check:'+c.id;
     item.append(node('summary',`${states[c.state]} · ${c.title}`));
     const facts=document.createElement('dl');
-    for(const [label,value] of [['Observed',c.observed],['Expected',c.expected],['ATT&CK mitigation',c.mitigation],['Suggested remediation',c.remediation]].concat(c.note?[['Note',c.note]]:[]))facts.append(node('dt',label),node('dd',value));
+    for(const [label,value] of [['Observed',c.observed],['Expected',c.expected],['ATT&CK mitigation',c.mitigation],['Suggested remediation',c.remediation]].concat(c.note?[['Note',c.note]]:[],evidenceFacts(c)))facts.append(node('dt',label),node('dd',value));
     item.append(facts);children.push(item);
   }
-  const rest=payload.checks.filter(c=>['pass','not_applicable'].includes(c.state));
+  const rest=checks.filter(c=>['pass','not_applicable'].includes(c.state));
   if(rest.length){
     const item=document.createElement('details');item.dataset.refreshKey='passing';item.append(node('summary',`Passing and not-applicable checks (${rest.length})`));
     const list=document.createElement('ul');for(const c of rest)list.append(node('li',`${states[c.state]} · ${c.title} · ${c.observed}`));

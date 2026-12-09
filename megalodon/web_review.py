@@ -71,11 +71,12 @@ EARLIEST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
 # The third field is the name a client sent in a Basic `Authorization` header, which nginx logs for any request, spaces
-# and all: it runs up to the time. It cannot hold that time, since a Basic name ends at its first colon.
+# and all: it runs up to the time. It cannot hold that time, since a Basic name ends at its first colon. A request
+# is as long as the line lets it be (MAX_LINE_BYTES): nginx takes a request line of up to 8k by default.
 _LINE = re.compile(
     r'(?P<ip>[0-9A-Fa-f:.]+) \S+ .+? '
     r'\[(?P<day>\d{2})/(?P<mon>[A-Z][a-z]{2})/(?P<year>\d{4}):(?P<hms>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\] '
-    r'"(?P<method>[A-Z]{1,16}) (?P<target>[^ "]{1,4096})(?: [^"]*)?"'
+    r'"(?P<method>[A-Z]{1,16}) (?P<target>[^ "]+)(?: [^"]*)?"'
     r'(?: (?P<status>[1-5]\d{2})(?= |$))?')
 
 
@@ -170,10 +171,13 @@ class WebReviewer:
                 self.stats["invalid_timestamps"] += 1
                 continue
             try:
-                address = str(ipaddress.ip_address(match["ip"]))
+                parsed = ipaddress.ip_address(match["ip"])
             except ValueError:
                 self.stats["unrecognized_lines"] += 1
                 continue
+            # A server listening on IPv6 for IPv4 too (nginx's ipv6only=off) logs an IPv4 client as ::ffff:a.b.c.d.
+            # It is that IPv4 address: named so, and its loopback is loopback whatever Python reads it with.
+            address = str(getattr(parsed, "ipv4_mapped", None) or parsed)
             self.first = min(self.first, when) if self.first else when
             self.last = max(self.last, when) if self.last else when
             self._request(when, address, match["method"], match["target"],

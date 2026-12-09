@@ -66,6 +66,22 @@ def test_expected_readers_impostors_dropped_tools_and_sweeps(home):
     assert judge.judge(1, info("/tmp/x"), key, "ssh", 6) == [], "MEGALODON's own process"
 
 
+@pytest.mark.parametrize("program, argv", [
+    ("/usr/bin/newgrp", ["sg", "docker", "-c", "docker ps"]),         # opens /etc/gshadow and /etc/shadow
+    ("/usr/bin/systemd-sysusers", ["systemd-sysusers"]),              # a package adding a system user
+    ("/usr/sbin/chgpasswd", ["chgpasswd"]),
+    ("/usr/sbin/pwunconv", ["pwunconv"]),
+    ("/usr/sbin/grpunconv", ["grpunconv"]),
+])
+def test_account_tools_that_open_shadow_are_expected_readers(program, argv):
+    judge = cw.Judge(own_pid=1)
+    for path in ("/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-"):
+        assert judge.judge(30, info(program, argv), path, "system", 0) == []
+    # The same name outside the system folders is still not the tool.
+    copied = judge.judge(31, info("/home/u/bin/" + program.rsplit("/", 1)[1]), "/etc/shadow", "system", 0)
+    assert [(f["rule_id"], f["severity"]) for f in copied] == [("CREDENTIAL_READ", "HIGH")]
+
+
 def test_an_installed_virus_scanner_reads_every_kind_without_a_finding(home):
     """`clamscan -r /home` opens keys, browser stores and keyrings one after another: not a sweep."""
     judge = cw.Judge(own_pid=1)

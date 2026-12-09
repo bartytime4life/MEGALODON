@@ -1,6 +1,6 @@
 # Builder Profile
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## Andy — directing complex work with AI
 
@@ -49,3 +49,5 @@ cannot authorize or execute generated commands.
 - What evidence is missing before claiming a release or production accuracy?
 
 Start with the [case studies](engineering-case-studies.md), then inspect their linked tests. For project contact or discussion, use [the public GitHub profile](https://github.com/bartytime4life). No private contact or workstation details are published here.
+
+[Visual assets and provenance](visual-assets.md).

@@ -188,6 +188,27 @@ def test_a_server_name_belongs_to_one_connection():
     assert names.lookup("93.184.216.40", 443) == [], "without the connection, no server name is guessed"
 
 
+def ipv4_tcp(source, source_port, destination, port, payload):
+    tcp = struct.pack("!HHIIBBHHH", source_port, port, 1, 0, 5 << 4, 0x18, 1024, 0, 0) + payload
+    return struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(tcp), 0, 0, 64, 6, 0, socket.inet_aton(source),
+                       socket.inet_aton(destination)) + tcp
+
+
+def test_a_client_hello_sent_to_this_machine_names_none_of_its_connections(monkeypatch):
+    """A ClientHello sent to this machine names a service it serves, not one it asked for. Every connection to a
+    busy server here, or a flood of them, must not push out the server names of this machine's own connections."""
+    monkeypatch.setattr(cn, "MAX_ENTRIES", 8)
+    names = cn.Names()
+    listener = cn.Listener(names)
+    listener.handle(ipv4_tcp("192.168.1.5", 51000, "93.184.216.40", 443, client_hello("c2.bad-actor.example")))
+    for client_port in range(40000, 40040):
+        listener.handle(ipv4_tcp("203.0.113.9", client_port, "192.168.1.5", 443, client_hello("www.example.org")),
+                        sent=False)
+    assert names.lookup("93.184.216.40", 443, 51000) == ["c2.bad-actor.example"]
+    assert names.lookup("192.168.1.5", 443, 40039) == [], "the name a client asked this machine for"
+    assert listener.stats["sni"] == 1 and listener.stats["hellos_received"] == 40
+
+
 def test_the_egress_watch_names_destinations_and_reports_watchlisted_and_generated_names(host, tmp_path):
     manifest = tmp_path / "egress.json"
     ew.learn(manifest, root=str(host))

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 POLICY = {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_PLUGINS": "", "PYTEST_ADDOPTS": ""}
 LAUNCHES = (
     "        run: python -m pytest -ra",
-    '            "$RUNNER_TEMP/sdist-venv/bin/python" -m pytest -ra',
+    '            MEGALODON_DOCS_SDIST=1 "$RUNNER_TEMP/sdist-venv/bin/python" -m pytest -ra',
 )
 
 

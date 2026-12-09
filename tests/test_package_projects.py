@@ -105,6 +105,27 @@ def test_index_options_in_requirements_files(root):
            "known" in gaps
 
 
+def test_requirements_options_are_read_as_pip_reads_them(root):
+    # pip joins a line ending in a backslash to the next and reads every option on a line with optparse: a short
+    # option's value attached, a long option cut to any unique start, --pypi-url for -i. A # after white space
+    # starts a comment.
+    place(root, "/srv/api/requirements.txt", "--index-url https://one.example/simple --trusted-host one.example\n"
+                                             "--extra-index https://abbreviated.example/simple\t# mirror\n"
+                                             "flask==3.0.0 --hash=sha256:" + "0" * 64 + "\n")
+    place(root, "/srv/web/requirements.txt", "-ihttps://attached.example/simple\n--find-links \\\n"
+                                             "    https://continued.example/wheels\n")
+    place(root, "/srv/old/requirements.txt", "--pypi-url=https://alias.example/simple\n")
+    place(root, "/srv/bad/requirements.txt", "--index-url 'https://unclosed.example/simple\n")
+    state = ps.snapshot(root=str(root))
+    assert [s[1:3] for s in sources(state, "pip") if "requirements" in s[0]] == [
+        ("extra-index-url", "https://abbreviated.example/simple"), ("index-url", "https://one.example/simple"),
+        ("index-url", "https://alias.example/simple"),
+        ("find-links", "https://continued.example/wheels"), ("index-url", "https://attached.example/simple")]
+    assert ("PACKAGE_TRANSPORT_WEAKENED", "pip:requirements /srv/api/requirements.txt:trusted-host:one.example") \
+        in weakened(state)
+    assert any(g.startswith("/srv/bad/requirements.txt has a line pip would refuse") for g in state["gaps"])
+
+
 def test_a_project_s_npmrc_is_read_over_the_account_s(root, tmp_path):
     manifest = tmp_path / "packages.json"
     place(root, "/home/dev/.npmrc", "registry=https://npm.corp.example/\n")
@@ -178,3 +199,75 @@ def test_a_home_s_own_npmrc_is_the_account_s_and_projects_need_no_npm_installed(
     assert labels == {"npm for the system", "npm for account dev", "npm for project /opt/tool"}
     os.unlink(root / "home/dev/.npmrc")                                 # nothing else says npm is here
     assert "npm for project /opt/tool" in {s[0] for s in sources(ps.snapshot(root=str(root)), "npm")}
+
+
+def index_urls(state):
+    return sorted((s["file"], s["uri"], s["set_in"]) for s in state["sources"].values()
+                  if s["manager"] == "pip" and s["suite"] == "index-url")
+
+
+def test_pip_s_files_and_sections_win_as_pip_ranks_them(root):
+    # pip reads /etc/xdg/pip/pip.conf, then /etc/pip.conf; ~/.pip/pip.conf, then ~/.config/pip/pip.conf; the later
+    # wins. It merges the files first and applies the sections after: [install] in any file over [global] in any.
+    place(root, "/etc/xdg/pip/pip.conf", "[global]\nindex-url = https://xdg.example/simple\n")
+    place(root, "/etc/pip.conf", "[global]\nindex-url = https://etc.example/simple\n")
+    place(root, "/home/dev/.pip/pip.conf", "[global]\nindex-url = https://legacy.example/simple\n")
+    place(root, "/home/dev/.config/pip/pip.conf", "[global]\nindex-url = https://new.example/simple\n")
+    assert index_urls(ps.snapshot(root=str(root))) == [
+        ("pip for account dev", "https://new.example/simple", "/home/dev/.config/pip/pip.conf"),
+        ("pip for the system", "https://etc.example/simple", "/etc/pip.conf")]
+    place(root, "/etc/pip.conf", "[install]\nindex-url = https://etc-install.example/simple\n")
+    assert index_urls(ps.snapshot(root=str(root))) == [
+        ("pip for account dev", "https://etc-install.example/simple", "/etc/pip.conf"),
+        ("pip for the system", "https://etc-install.example/simple", "/etc/pip.conf")]
+
+
+def test_a_setting_pip_s_files_leave_empty_hides_nothing(root):
+    # pip drops a merged setting that is empty before laying [install] over [global]: the [global] value holds.
+    place(root, "/etc/pip.conf", "[install]\ntrusted-host =\nindex-url =\n")
+    place(root, "/home/dev/.config/pip/pip.conf",
+          "[global]\ntrusted-host = actual.example\nindex-url = https://dev.example/simple\n")
+    state = ps.snapshot(root=str(root))
+    assert ("pip for account dev", "https://dev.example/simple", "/home/dev/.config/pip/pip.conf") in index_urls(state)
+    assert [w for w in state["weakenings"].values() if "actual.example" in w["subject"]]
+    # An empty [global] value in a later file leaves pip's own default, not the earlier file's value.
+    place(root, "/etc/pip.conf", "[global]\nindex-url = https://etc.example/simple\n")
+    place(root, "/home/dev/.config/pip/pip.conf", "[global]\nindex-url =\n")
+    assert ("pip for account dev", "https://etc.example/simple", "/etc/pip.conf") not in index_urls(
+        ps.snapshot(root=str(root)))
+
+
+def test_the_file_pip_config_file_names_wins_over_a_venv_s_and_hides_the_account_s(root):
+    venv(root, "/home/dev/app/.venv", "[global]\nindex-url = https://venv.example/simple\n")
+    place(root, "/home/dev/.config/pip/pip.conf", "[global]\ntrusted-host = account.example\n")
+    place(root, "/opt/ci/pip.conf", "[global]\nindex-url = https://ci.example/simple\n")
+    place(root, "/home/dev/.profile", "export PIP_CONFIG_FILE=/opt/ci/pip.conf\n")
+    state = ps.snapshot(root=str(root))
+    assert ("pip for virtual environment /home/dev/app/.venv", "https://venv.example/simple",
+            "/home/dev/app/.venv/pip.conf") not in index_urls(state)
+    assert ("pip for account dev", "https://ci.example/simple", "/opt/ci/pip.conf") in index_urls(state)
+    assert not [w for w in state["weakenings"].values() if "account.example" in w["subject"]], \
+        "pip does not read the account's own file while PIP_CONFIG_FILE names one that exists"
+
+
+def test_the_system_python_s_own_pip_conf_is_read_after_every_account_s(root, tmp_path):
+    """pip reads `sys.prefix`/pip.conf after the account's files: /usr/pip.conf for the system's Python, and
+    /usr/local/pip.conf for one built into /usr/local, as the python images are."""
+    manifest = tmp_path / "packages.json"
+    place(root, "/usr/bin/python3", "#!/bin/sh\n", 0o755)
+    ps.baseline(manifest, root=str(root))
+    place(root, "/usr/pip.conf", "[global]\nindex-url = https://pypi.attacker.example/simple\n"
+                                 "trusted-host = pypi.attacker.example\n")
+    place(root, "/usr/local/pip.conf", "[global]\nextra-index-url = https://pypi.other.example/simple\n")
+    report = ps.check(manifest, root=str(root))
+    assert found(report) == [
+        ("HIGH", "PACKAGE_TRANSPORT_WEAKENED", "pip:Python under /usr:trusted-host:pypi.attacker.example"),
+        ("MEDIUM", "PACKAGE_SOURCE_ADDED", "source:pip pip https://pypi.attacker.example/simple "
+                                           "pip for Python under /usr index-url")], \
+        "/usr/local/pip.conf is read by no Python here: there is none in /usr/local"
+    place(root, "/usr/local/bin/python3", "#!/bin/sh\n", 0o755)
+    state = ps.snapshot(root=str(root))
+    assert [s for s in sources(state, "pip") if "Python under" in s[0]] == [
+        ("pip for Python under /usr", "index-url", "https://pypi.attacker.example/simple", "/usr/pip.conf"),
+        ("pip for Python under /usr/local", "extra-index-url", "https://pypi.other.example/simple",
+         "/usr/local/pip.conf")]

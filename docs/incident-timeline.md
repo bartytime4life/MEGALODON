@@ -46,6 +46,9 @@ megalodon timeline show 3f9c2a --format html --output incident.html
   nothing. Give an incident ID or `--entity`, not both.
 * **`--format`** is `text` (the default), `json`, or, for `show`, `html`. The
   HTML page is static: it has no scripts and loads nothing from elsewhere.
+  In a file or program name that is not UTF-8, text and HTML show each byte
+  UTF-8 cannot read as `\xNN`, as in `shell\xff.php`; JSON keeps it as the
+  escape `\udcff`.
 * **`--output FILE`** writes the result mode 600. A timeline names addresses,
   programs, files and accounts, so keep exports where only you can read them.
 

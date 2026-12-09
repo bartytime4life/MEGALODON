@@ -33,6 +33,80 @@ def test_a_process_hidden_from_the_proc_listing_is_found():
         child.wait()
 
 
+def test_a_process_proc_s_hidepid_hides_from_this_account_is_a_gap_not_a_finding(tmp_path):
+    # Process 7 answers a signal probe and has no /proc entry, as every other account's process does for an
+    # account without CAP_SYS_PTRACE when /proc is mounted hidepid=invisible. Process 9 opens directly but is not
+    # listed: hidepid cannot do that, so it is still reported.
+    (tmp_path / "9").mkdir()
+    probe = dict(proc=str(tmp_path), max_pid=16, listed=lambda proc: set(), exists=lambda pid: pid in (7, 9))
+    gaps = []
+    found = rk.hidden_processes(**probe, gaps=gaps, hidepid=lambda proc: "hidepid=invisible")
+    assert [(f["rule_id"], f["pid"]) for f in found] == [("HIDDEN_PROCESS", 9)]
+    assert gaps == ["1 process answers a signal probe, but /proc (hidepid=invisible) hides it from this account, "
+                    "so it was not compared: run as root"]
+    # Where nothing hides processes from this account, a process missing from both views is reported.
+    gaps = []
+    found = rk.hidden_processes(**probe, gaps=gaps, hidepid=lambda proc: None)
+    assert [(f["rule_id"], f["pid"]) for f in found] == [("HIDDEN_PROCESS", 7), ("HIDDEN_PROCESS", 9)]
+    assert gaps == []
+
+
+MOUNTED_PROC = "22 1 0:5 / {point} rw,nosuid,nodev,noexec,relatime shared:13 - proc proc rw{options}\n"
+
+
+@pytest.mark.parametrize("mounts, capabilities, hides", [
+    ([",hidepid=invisible"], "0000000000000000", "hidepid=invisible"),
+    ([",hidepid=2"], "0000000000000000", "hidepid=invisible"),           # kernels before 5.8 print numbers
+    ([",hidepid=ptraceable"], "0000000000000000", "hidepid=ptraceable"),
+    ([",hidepid=4"], "0000000000000000", "hidepid=ptraceable"),
+    ([",hidepid=noaccess"], "0000000000000000", None),                    # listed, only their files are closed
+    ([",hidepid=1"], "0000000000000000", None),
+    ([",hidepid=off"], "0000000000000000", None),
+    ([""], "0000000000000000", None),
+    ([",hidepid=invisible"], "000001ffffffffff", None),                   # CAP_SYS_PTRACE sees every process
+    ([",hidepid=invisible"], "0000000000080000", None),
+    ([",hidepid=invisible,gid={gid}"], "0000000000000000", None),         # the gid= group sees every process
+    ([",hidepid=ptraceable,gid={gid}"], "0000000000000000", "hidepid=ptraceable"),
+    ([",hidepid=invisible,gid=4242"], "0000000000000000", "hidepid=invisible"),
+    (["", ",hidepid=invisible"], "0000000000000000", "hidepid=invisible"),  # the last mount is the one seen
+    ([",hidepid=invisible", ""], "0000000000000000", None),
+    ([",hidepid=invisible", "tmpfs"], "0000000000000000", None),          # something else mounted on top
+])
+def test_which_hidepid_hides_other_processes_from_this_account(tmp_path, monkeypatch, mounts, capabilities, hides):
+    # An account outside group 0, which the kernel exempts when the mount gives no gid=.
+    monkeypatch.setattr(rk.os, "getegid", lambda: 1000)
+    monkeypatch.setattr(rk.os, "getgroups", lambda: [1000, 27])
+    proc = tmp_path / "my proc"                                              # mountinfo escapes the space
+    (proc / "self").mkdir(parents=True)
+    point = str(proc).replace(" ", "\\040")
+    lines = "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+    for options in mounts:
+        if options == "tmpfs":
+            lines += f"23 22 0:6 / {point} rw - tmpfs tmpfs rw\n"
+        else:
+            lines += MOUNTED_PROC.format(point=point, options=options.format(gid=os.getegid()))
+    (proc / "self/mountinfo").write_text(lines)
+    (proc / "self/status").write_text(f"Name:\tpython3\nCapInh:\t0000000000000000\nCapEff:\t{capabilities}\n")
+    assert rk._hidepid(str(proc)) == hides
+
+
+@pytest.mark.parametrize("egid, groups, hides", [
+    (0, [0], None),                                   # root without CAP_SYS_PTRACE still has group 0
+    (1000, [1000, 0], None),                          # a member of group 0
+    (1000, [1000], "hidepid=invisible"),
+])
+def test_hidepid_invisible_with_no_gid_exempts_group_0_as_the_kernel_does(tmp_path, monkeypatch, egid, groups, hides):
+    # The kernel's exemption group defaults to 0 and mountinfo leaves gid=0 out: `hidepid=invisible` alone.
+    monkeypatch.setattr(rk.os, "getegid", lambda: egid)
+    monkeypatch.setattr(rk.os, "getgroups", lambda: groups)
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self/mountinfo").write_text(MOUNTED_PROC.format(point=tmp_path, options=",hidepid=invisible"))
+    (tmp_path / "self/status").write_text("Name:\tpython3\nCapEff:\t0000000000000000\n")
+    assert rk._hidepid(str(tmp_path)) == hides
+    (tmp_path / "self/mountinfo").write_text(MOUNTED_PROC.format(point=tmp_path, options=",hidepid=ptraceable"))
+    assert rk._hidepid(str(tmp_path)) == "hidepid=ptraceable", "ptraceable exempts no group"
+
+
 @linux
 def test_a_port_missing_from_the_socket_tables_is_found():
     with socket.socket() as backdoor, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as quiet:
@@ -124,6 +198,80 @@ def test_preloaded_and_hidden_libraries(tmp_path, monkeypatch):
     found, _ = rk.preload_findings(str(tmp_path))
     assert [f["rule_id"] for f in found] == ["PRELOAD_LIBRARY", "HIDDEN_FILE"]
 
+
+# Each as glibc 2.39's ld.so read it (a chroot with the real loader; a library that said the name it was loaded as).
+@pytest.mark.parametrize("data, names", [
+    (b"/lib/a.so\n", [b"/lib/a.so"]),
+    (b"/lib/a.so:/lib/b.so\t/lib/c.so", [b"/lib/a.so", b"/lib/b.so", b"/lib/c.so"]),
+    (b"#a\n/lib/a.so\n", [b"/lib/a.so"]),
+    (b"/lib/none.so # not this\n", [b"/lib/none.so"]),
+    (b"# only this\n", []),
+    (b"", []),
+    # rtld.c looks for the next `#` only in the file's first bytes, so a later comment is read as names.
+    (b"# " + b"x" * 30 + b"\n#libmark.so\n", [b"#libmark.so"]),
+    (b"# a\n# b\n", [b"b"]),
+    (b"# first comment\n# second\n# third\n", [b"second", b"#", b"third"]),
+    (b"# a\n# b", [b"#", b"b"]),
+    # Only `:`, space, tab and line feed split names; a NUL ends one, and nothing after it is read.
+    (b"/lib/markcr.so\r\n", [b"/lib/markcr.so\r"]),
+    (b"/lib/a\x0bb.so\n", [b"/lib/a\x0bb.so"]),
+    ("/lib/a\u00a0b.so\n".encode(), ["/lib/a\u00a0b.so".encode()]),
+    (b"/lib/mark.so\0\n", [b"/lib/mark.so"]),
+    (b"/lib/mark.so\0\n/lib/mark2.so\n", [b"/lib/mark.so"]),
+])
+def test_preloaded_libraries_are_the_names_glibc_reads(tmp_path, data, names):
+    assert [name for name, _ in rk.preload_names(data)] == names
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/ld.so.preload").write_bytes(data)
+    found, gaps = rk.preload_findings(str(tmp_path))
+    assert [f["rule_id"] for f in found] == (["PRELOAD_LIBRARY"] if names else []) and gaps == []
+
+
+@linux
+def test_a_hidden_library_whose_name_has_a_character_glibc_does_not_split_at_is_found(tmp_path, monkeypatch):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "usr/lib").mkdir(parents=True)
+    name = b"lib\x0bhide\xff.so"
+    library = os.path.join(os.fsencode(tmp_path), b"usr/lib", name)
+    with open(library, "wb") as f:
+        f.write(b"\x7fELF")
+    (tmp_path / "etc/ld.so.preload").write_bytes(b"/usr/lib/" + name + b"\n")
+    real = os.scandir
+
+    class Hiding:
+        def __init__(self, path):
+            self.inner = real(path)
+
+        def __enter__(self):
+            return (e for e in self.inner if os.fsencode(e.name) != name)
+
+        def __exit__(self, *exc):
+            self.inner.close()
+    monkeypatch.setattr(rk.os, "scandir", Hiding)
+    found, _ = rk.preload_findings(str(tmp_path))
+    assert [f["rule_id"] for f in found] == ["PRELOAD_LIBRARY", "HIDDEN_FILE"]
+    assert found[0]["libraries"] == ["/usr/lib/lib\\x0bhide\\xff.so"], "shown so its odd characters can be seen"
+
+
+def test_a_nul_in_the_preload_file_does_not_stop_the_check(tmp_path):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "proc").mkdir()
+    (tmp_path / "etc/ld.so.preload").write_bytes(b"/usr/lib/libhide.so\0\n")
+    report = rk.check(str(tmp_path), ports=False, max_pid=1)
+    assert [f["rule_id"] for f in report["findings"]] == ["PRELOAD_LIBRARY"]
+
+
+
+@pytest.mark.parametrize("data", [b"a\n" * 400_000, b"#x\n" * 300_000, b"#" + b"x" * 1_000_000],
+                         ids=["names", "comments", "one-comment"])
+def test_a_large_preload_file_is_read_in_one_pass(data):
+    # Line numbers are carried forward and comments blanked a line at a time, not recounted from the start for
+    # each name: 400,000 names took about 60 s when each name's line was counted from the file's start.
+    started = time.monotonic()
+    names = rk.preload_names(data)
+    assert time.monotonic() - started < 5
+    if data.startswith(b"a"):
+        assert (len(names), names[-1]) == (400_000, (b"a", 400_000))
 
 @linux
 def test_this_machine_is_clean_and_findings_reach_the_response_engine(tmp_path):

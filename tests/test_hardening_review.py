@@ -59,7 +59,7 @@ def test_hardened_tree_passes_and_reports_shape(root):
     assert result['schema'] == SCHEMA and result['action_authority'] == 'none'
     checks = by_id(result)
     assert all(checks[c[0]]['state'] == 'pass' for c in hardening_review.SYSCTL)
-    assert checks['ip_forward']['state'] == 'pass' and checks['auto_updates']['state'] == 'pass'
+    assert checks['ip_forward']['state'] == 'pass' and checks['auto_updates']['state'] == 'review'
     assert checks['exposed_listeners']['state'] == 'pass'
     assert {checks[c[0]]['state'] for c in hardening_review.SSH} == {'not_applicable'}
     assert all(c['action_status'] == 'not_attempted' and c['state'] in STATES for c in result['checks'])
@@ -97,6 +97,35 @@ def test_ssh_defaults_includes_first_value_and_match(root):
 
 
 
+def test_ssh_values_are_split_into_words_as_sshd_splits_them(root):
+    """sshd drops the quotes around a value and ends it at a word starting with `#`: these all say no (sshd -T on
+    OpenSSH 9.6 prints `passwordauthentication no`, `permitrootlogin no` and `permitemptypasswords no`)."""
+    ssh = root/'etc/ssh'
+    (ssh/'conf d').mkdir(parents=True)
+    (ssh/'conf d/10-keys.conf').write_text('PasswordAuthentication "no"\n')
+    (ssh/'sshd_config').write_text('Include "/etc/ssh/conf d/*.conf"\nPermitRootLogin \'no\'\n'
+                                   'PermitEmptyPasswords no # never\n')
+    checks = by_id(review(root))
+    assert {k: (checks[k]['state'], checks[k]['observed']) for k in
+            ('ssh_password_auth', 'ssh_root_login', 'ssh_empty_passwords')} == {
+        'ssh_password_auth': ('pass', 'no'), 'ssh_root_login': ('pass', 'no'), 'ssh_empty_passwords': ('pass', 'no')}
+    assert 'note' not in checks['ssh_password_auth'], 'the quoted include was read'
+
+
+def test_an_escaped_glob_character_in_an_include_is_literal(root):
+    """sshd keeps a backslash it does not know as an escape and glob(3) reads `\\?` as a plain `?`: Include
+    policy\\?.conf reads only the file policy?.conf (sshd -T on OpenSSH 9.6: passwordauthentication yes), not
+    policy1.conf, which sorts first. (The same test as in #1212, whose word splitting this reader includes.)"""
+    ssh = root/'etc/ssh'
+    ssh.mkdir(parents=True)
+    (ssh/'policy?.conf').write_text('PasswordAuthentication yes\n')
+    (ssh/'policy1.conf').write_text('PasswordAuthentication no\n')
+    (ssh/'sshd_config').write_text('Include policy\\?.conf\n')
+    assert by_id(review(root))['ssh_password_auth']['observed'] == 'yes'
+    (ssh/'sshd_config').write_text('Include policy?.conf\n')
+    assert by_id(review(root))['ssh_password_auth']['observed'] == 'no'
+
+
 def test_a_match_block_in_an_included_file_ends_with_that_file(root):
     """sshd keeps an included file's Match block to that file and reads on in the file that included it. A drop-in
     with a Match block stopped the whole read, so `PermitRootLogin yes` after the Include was never seen and the
@@ -113,6 +142,28 @@ def test_a_match_block_in_an_included_file_ends_with_that_file(root):
     (ssh/'sshd_config.d/50-sftp.conf').write_text('Match Group sftp\n  PermitRootLogin no\n')
     (ssh/'sshd_config').write_text('Include /etc/ssh/sshd_config.d/*.conf\nPermitRootLogin yes\n')
     assert by_id(review(root))['ssh_root_login']['state'] == 'fail'
+
+@pytest.mark.parametrize('value, state', [('no', 'pass'), ('prohibit-password', 'pass'),
+                                          ('without-password', 'pass'), ('Forced-Commands-Only', 'pass'),
+                                          ('yes', 'fail')])
+def test_root_login_with_a_key_and_a_forced_command_only_is_refused_without_a_password(root, value, state):
+    """sshd lets root in under forced-commands-only only by public key, and only with a forced command; every other
+    login of root is refused. It is stricter than prohibit-password, not a failure."""
+    ssh = root/'etc/ssh'
+    ssh.mkdir(parents=True, exist_ok=True)
+    (ssh/'sshd_config').write_text(f'PermitRootLogin {value}\n')
+    assert by_id(review(root))['ssh_root_login']['state'] == state
+
+
+def test_every_expected_value_fits_the_dashboard(root):
+    """The dashboard refuses a review whose expected text is longer than 64 characters, and then shows none of it."""
+    ssh = root/'etc/ssh'
+    for config in (None, 'PermitRootLogin yes\n'):
+        if config is not None:
+            ssh.mkdir(parents=True, exist_ok=True)
+            (ssh/'sshd_config').write_text(config)
+        assert all(len(check['expected']) <= 64 for check in review(root)['checks'])
+
 
 def test_ssh_failures_and_symlinked_include(root, tmp_path_factory):
     ssh = root/'etc/ssh'
@@ -139,7 +190,19 @@ def test_apt_last_setting_wins_and_non_apt_hosts(root):
     for path in (root/'etc/apt/apt.conf.d').iterdir():
         path.unlink()
     (root/'etc/apt/apt.conf.d').rmdir()
-    assert by_id(review(root))['auto_updates']['state'] == 'not_applicable'
+    assert by_id(review(root))['auto_updates']['state'] == 'unknown'
+
+
+def test_apt_conf_is_read_after_apt_conf_d(root):
+    """APT reads /etc/apt/apt.conf after apt.conf.d, so its setting wins (`apt-config dump` with APT 2.7 gives
+    Unattended-Upgrade "0" for this tree)."""
+    (root/'etc/apt/apt.conf').write_text('APT::Periodic::Unattended-Upgrade "0";\n')
+    check = by_id(review(root))['auto_updates']
+    assert (check['state'], check['observed']) == ('fail', 'disabled')
+    (root/'etc/apt/apt.conf').write_text('APT::Periodic::Enable "0";\n')
+    assert by_id(review(root))['auto_updates']['observed'] == 'disabled by APT::Periodic::Enable "0"'
+    (root/'etc/apt/apt.conf').write_text('// nothing set here\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
 
 
 def test_listeners_exclude_loopback_and_non_listening_sockets(root):
@@ -193,6 +256,90 @@ def test_large_socket_table_is_read_and_truncation_disclosed(root, monkeypatch):
     assert check['state'] == 'unknown' and check['listeners_complete'] is False
 
 
+@pytest.mark.parametrize('config, observed', [
+    # sshd drops a double quote anywhere in the keyword and ends the keyword at the closing one.
+    ('"PermitRootLogin" yes\nPermitRootLogin no\n', 'yes'),
+    ('Permit"RootLogin" yes\n', 'yes'),
+    ('"PermitRootLogin"yes\n', 'yes'),
+    # Values may be quoted, with either quote, and a backslash before a quote stands for it.
+    ('PermitRootLogin "no"\n', 'no'),
+    ("PermitRootLogin 'n'o\n", 'no'),
+    ('PermitRootLogin \\"yes\n', '"yes'),
+    # A NUL ends a line's text and its newline both, so the next line joins it.
+    ('PermitRootLogin \0\nyes\n', 'yes'),
+    ('#x\0\nPermitRootLogin yes\n', 'prohibit-password (OpenSSH default; not set)'),
+    # Only a newline ends a line: a vertical tab or form feed does not.
+    ('#\vPermitRootLogin yes\n#\fPermitRootLogin yes\n', 'prohibit-password (OpenSSH default; not set)'),
+    # A keyword whose quote is never closed is skipped, and so is a line holding only "=".
+    ('"PermitRootLogin yes\nPermitRootLogin no\n', 'no'),
+    ('=\nPermitRootLogin yes\n', 'yes'),
+])
+def test_sshd_config_lines_are_read_as_sshd_reads_them(root, config, observed):
+    """Each case is what `sshd -T` (OpenSSH 9.6) reports for the same file. A quoted keyword set root login to yes
+    while the review passed the OpenSSH default, a quoted "no" failed, and a lone "=" line crashed the review."""
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(config)
+    check = by_id(review(root))['ssh_root_login']
+    assert check['observed'] == observed
+    assert check['state'] == ('fail' if observed.startswith(('yes', '"')) else 'pass')
+
+
+def test_a_quoted_include_pattern_is_followed(root):
+    ssh = root/'etc/ssh'
+    (ssh/'sshd_config.d').mkdir(parents=True)
+    (ssh/'sshd_config.d/10-x.conf').write_text('PermitRootLogin yes\n')
+    (ssh/'sshd_config').write_text('Include "/etc/ssh/sshd_config.d/*.conf"  # drop-ins\nPermitRootLogin no\n')
+    assert by_id(review(root))['ssh_root_login']['observed'] == 'yes'
+
+
+@pytest.mark.parametrize('line', ['PermitRootLogin "no', 'PermitRootLogin', 'PermitRootLogin = '])
+def test_a_line_sshd_refuses_leaves_the_setting_unknown(root, line):
+    """sshd stops with an error on these lines, so the server running is not configured by this text."""
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(line + '\nPasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert checks['ssh_root_login']['state'] == 'unknown' and 'sshd refuses' in checks['ssh_root_login']['note']
+    assert checks['ssh_password_auth']['state'] == 'unknown'
+
+
+@pytest.mark.parametrize('line', ['PermitRootLogin ""', "PermitRootLogin ''", 'PermitRootLogin "" no',
+                                  'PermitRootLogin no ""', 'Include ""', 'Include /etc/ssh/x.conf ""', 'Match ""'])
+def test_an_empty_argument_sshd_refuses_is_not_the_default(root, line):
+    """sshd 9.6 stops on these lines ("missing argument", "extra arguments", "empty argument", "Bad Match
+    condition"), so an empty value is neither the setting nor the OpenSSH default."""
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(line + '\nPasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert checks['ssh_root_login']['state'] == 'unknown' and 'sshd refuses' in checks['ssh_root_login']['note']
+    assert checks['ssh_password_auth']['state'] == 'unknown'
+
+
+@pytest.mark.parametrize('keyword', ['PermitEmptyPasswords', 'PasswordAuthentication'])
+def test_an_empty_value_of_each_checked_keyword_is_refused(root, keyword):
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text(f"{keyword} ''\n")
+    check = by_id(review(root))[{'PermitEmptyPasswords': 'ssh_empty_passwords',
+                                 'PasswordAuthentication': 'ssh_password_auth'}[keyword]]
+    assert check['state'] == 'unknown' and 'sshd refuses' in check['note']
+
+
+def test_an_empty_argument_of_a_keyword_that_takes_one_is_not_a_gap(root):
+    # sshd 9.6 accepts `Subsystem name command ""`; the review neither reads it nor counts it as skipped text.
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text('Subsystem foo /bin/x ""\nPasswordAuthentication no\n')
+    checks = by_id(review(root))
+    assert checks['ssh_password_auth']['state'] == 'pass' and checks['ssh_root_login']['state'] == 'pass'
+
+
+def test_a_hash_inside_a_value_does_not_start_a_comment(root):
+    # sshd ends the line at a "#" only where a word starts; "no#x" is not a value it takes.
+    (root/'etc/ssh').mkdir(parents=True)
+    (root/'etc/ssh/sshd_config').write_text('PermitRootLogin no#x\nPasswordAuthentication no #x\n')
+    checks = by_id(review(root))
+    assert (checks['ssh_root_login']['state'], checks['ssh_root_login']['observed']) == ('fail', 'no#x')
+    assert (checks['ssh_password_auth']['state'], checks['ssh_password_auth']['observed']) == ('pass', 'no')
+
+
 def test_ssh_tab_separators_and_oversized_config(root, monkeypatch):
     ssh = root/'etc/ssh'
     ssh.mkdir(parents=True)
@@ -202,6 +349,30 @@ def test_ssh_tab_separators_and_oversized_config(root, monkeypatch):
     monkeypatch.setattr(hardening_review, 'MAX_READ', 16)
     note = by_id(review(root))['ssh_root_login']['note']
     assert 'only its start was read' in note
+
+
+@pytest.mark.parametrize('hidden', ['# managed by the config tool\f', '# reviewed\r', '# reviewed\0', ' \t# x\0 y'])
+def test_a_setting_sshd_reads_as_part_of_a_comment_does_not_win(root, hidden):
+    """sshd 9.6 ends a configuration line only at a newline, and keeps a line only up to a NUL, newline included.
+    `# note<form feed>PermitRootLogin no` is one comment to sshd, and so is `# note<NUL>` with the next line: the
+    review took the `no` they hid as the first value, and passed root login while sshd let root in with a
+    password."""
+    ssh = root/'etc/ssh'
+    ssh.mkdir(parents=True)
+    joined = '\n' if '\0' in hidden else ''
+    (ssh/'sshd_config').write_text(f'{hidden}{joined}PermitRootLogin no\n{hidden}{joined}PasswordAuthentication no\n'
+                                   'PermitRootLogin yes\nPasswordAuthentication yes\n')
+    checks = by_id(review(root))
+    assert (checks['ssh_root_login']['state'], checks['ssh_root_login']['observed']) == ('fail', 'yes')
+    assert (checks['ssh_password_auth']['state'], checks['ssh_password_auth']['observed']) == ('fail', 'yes')
+
+
+def test_a_carriage_return_ending_a_line_or_a_form_feed_in_a_value_is_still_read(root):
+    ssh = root/'etc/ssh'
+    ssh.mkdir(parents=True)
+    (ssh/'sshd_config').write_text('\r PermitRootLogin no\r\nPasswordAuthentication no\f\n')
+    checks = by_id(review(root))
+    assert checks['ssh_root_login']['observed'] == 'no' and checks['ssh_password_auth']['observed'] == 'no'
 
 
 def test_apt_file_bound_is_disclosed(root, monkeypatch):
@@ -244,16 +415,22 @@ def test_truncated_ssh_config_does_not_assume_defaults(root, monkeypatch):
 
 @pytest.mark.parametrize('value,state', [
     # apt.systemd.daily runs unattended-upgrade every n days, or n s/m/h/d, or always; "0" turns it off.
-    ('"7"', 'pass'), ('"1d"', 'pass'), ('"12h"', 'pass'), ('"always"', 'pass'), ('"10"', 'pass'), ('2', 'pass'),
-    ('"1"', 'pass'), ('"0"', 'fail'), ('""', 'fail'),
+    ('"7"', 'review'), ('"1d"', 'review'), ('"12h"', 'review'), ('"always"', 'review'), ('"10"', 'review'), ('2', 'review'),
+    ('"1"', 'review'), ('"0"', 'fail'), ('""', 'fail'),
     # apt.systemd.daily stops with "Illegal number" on these: its units and `always` are lowercase, and `true` is no
     # interval.
     ('"ALWAYS"', 'fail'), ('"1H"', 'fail'), ('"7D"', 'fail'), ('"true"', 'fail'),
+    # dash reads the number: a leading 0 is octal, so `08` stops the script once its stamp exists; `010` is 8 days.
+    ('"08"', 'fail'), ('"018"', 'fail'), ('"010"', 'review'), ('"0x1f"', 'review'), ('"9223372036854775808"', 'fail'),
+    # An interval of 0 seconds or less, other than the word `0`, runs every day.
+    ('"00"', 'review'), ('"0d"', 'review'), ('"-1"', 'review'), ('"+1"', 'review'),
+    # Seconds are compared as written, in base 10; the value is passed unquoted, so its first word counts.
+    ('"08s"', 'review'), ('"5ss"', 'fail'), ('"1 x"', 'review'), ('"x 1"', 'fail'), ('"\u0661"', 'fail'),
 ])
 def test_an_unattended_upgrade_interval_other_than_daily_is_enabled(root, value, state):
     (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(f'APT::Periodic::Unattended-Upgrade {value};\n')
     check = by_id(review(root))['auto_updates']
-    assert (check['state'], check['observed']) == (state, 'enabled' if state == 'pass' else 'disabled')
+    assert (check['state'], check['observed']) == (state, 'configured; execution unverified' if state == 'review' else 'disabled')
 
 
 def test_an_unattended_upgrade_value_is_read_up_to_its_semicolon(root):
@@ -262,7 +439,7 @@ def test_an_unattended_upgrade_value_is_read_up_to_its_semicolon(root):
     assert by_id(review(root))['auto_updates']['state'] == 'fail'
     (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(
         'APT::Periodic::Unattended-Upgrade "7"; APT::Periodic::Update-Package-Lists "0";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
 
 
 def test_periodic_jobs_switched_off_do_not_run_unattended_upgrades(root):
@@ -272,7 +449,39 @@ def test_periodic_jobs_switched_off_do_not_run_unattended_upgrades(root):
     check = by_id(review(root))['auto_updates']
     assert (check['state'], check['observed']) == ('fail', 'disabled by APT::Periodic::Enable "0"')
     (root/'etc/apt/apt.conf.d/docker-disable-periodic-update').write_text('APT::Periodic::Enable "1";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
+
+
+@pytest.mark.parametrize('value, off', [
+    ('"-0"', True), ('"+0"', True), ('"00"', True), ('" 0 "', True),
+    ('"0x0"', False), ('"0 0"', False), ('"+-0"', False), ('"\u00b2"', False), ('"\u0660"', False), ('""', False),
+])
+def test_periodic_jobs_are_switched_off_by_any_zero_dash_reads(root, value, off):
+    # apt.systemd.daily asks `[ $AutoAptEnable -eq 0 ]`: dash's test takes a sign and leading zeros, in base 10.
+    # A value dash's test refuses is not 0, but is not a supported value either: the check stays unknown.
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text('APT::Periodic::Unattended-Upgrade "1";\n')
+    (root/'etc/apt/apt.conf.d/50periodic').write_text(f'APT::Periodic::Enable {value};\n')
+    check = by_id(review(root))['auto_updates']
+    if off:
+        assert (check['state'], check['observed']) == (
+            'fail', f'disabled by APT::Periodic::Enable "{value.strip(chr(34)).strip()}"')
+    else:
+        assert check['state'] != 'fail' and check['state'] != 'pass'
+
+
+@pytest.mark.parametrize('name, value, state', [
+    ('Unattended-Upgrade', f'{"0" * 5000}7', 'review'), ('Unattended-Upgrade', f'0x{"0" * 5000}1f', 'review'),
+    ('Unattended-Upgrade', f'{"0" * 5000}7s', 'review'), ('Unattended-Upgrade', '9' * 4301, 'fail'),
+    ('Unattended-Upgrade', f'{"9" * 4301}s', 'fail'), ('Enable', '0' * 5000, 'fail'), ('Enable', '9' * 4301, 'unknown'),
+], ids=['zeros-octal', 'zeros-hex', 'zeros-seconds', 'long', 'long-seconds', 'enable-zeros', 'enable-long'])
+def test_numbers_of_any_length_are_read_as_dash_reads_them(root, name, value, state):
+    # dash reads past any number of leading zeros, and stops with "Illegal number" at a number of any length past
+    # 64 bits, longer than Python's int() reads by default.
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(
+        f'APT::Periodic::Unattended-Upgrade "{value if name == "Unattended-Upgrade" else 1}";\n')
+    if name == 'Enable':
+        (root/'etc/apt/apt.conf.d/50periodic').write_text(f'APT::Periodic::Enable "{value}";\n')
+    assert by_id(review(root))['auto_updates']['state'] == state
 
 
 def test_every_apt_statement_is_read_wherever_it_is_written(root):
@@ -283,7 +492,7 @@ def test_every_apt_statement_is_read_wherever_it_is_written(root):
     assert by_id(review(root))['auto_updates']['state'] == 'fail'
     upgrades.write_text('APT::Periodic::Unattended-Upgrade "1"; # APT::Periodic::Enable "0";\n'
                         'Acquire::http::Proxy "http://proxy:3128"; APT::Periodic::Enable\n  "1";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
 
 
 def test_files_apt_does_not_read_are_not_read(root):
@@ -292,7 +501,7 @@ def test_files_apt_does_not_read_are_not_read(root):
     for name in ('99-disable-periodic.bak', '99-off.dpkg-old', '99-off.conf~', '.99-hidden'):
         (root/'etc/apt/apt.conf.d'/name).write_text(
             'APT::Periodic::Enable "0";\nAPT::Periodic::Unattended-Upgrade "0";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
     (root/'etc/apt/apt.conf.d/99-local.conf').write_text('APT::Periodic::Enable "0";\n')
     assert by_id(review(root))['auto_updates']['state'] == 'fail'
 
@@ -349,3 +558,36 @@ def test_partial_final_line_of_a_truncated_ssh_file_is_not_parsed(root, monkeypa
     assert checks['ssh_root_login']['state'] == 'pass'  # a complete line before the cut
     # The cut-off Include is not mistaken for the existing 10-safe file.
     assert checks['ssh_password_auth']['state'] == 'unknown'
+
+
+@pytest.mark.parametrize('contents,state', [
+    ('APT { Periodic { Unattended-Upgrade "7"; Enable "1"; }; };', 'review'),
+    ('APT::Periodic { Unattended-Upgrade "7"; Enable "0"; };', 'fail'),
+    ('apt::periodic::enable "0";', 'fail'),
+    ('#clear APT::Periodic;', 'unknown'),
+    ('#include "/not-read";', 'unknown'),
+    ('APT { Periodic { Enable "0";', 'unknown'),
+    ('Dir::Etc::Parts "/not-read";', 'unknown'),
+])
+def test_apt_scope_and_unsupported_evidence(root, contents, state):
+    (root/'etc/apt/apt.conf').write_text(contents)
+    assert by_id(review(root))['auto_updates']['state'] == state
+
+
+def test_apt_incomplete_even_when_known_setting_is_disabled(root):
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text('APT::Periodic::Unattended-Upgrade "0";')
+    (root/'etc/apt/apt.conf.d/99-unread').mkdir()
+    assert by_id(review(root))['auto_updates']['state'] == 'unknown'
+
+def test_a_line_a_nul_joins_to_text_past_the_cut_is_not_parsed(root, monkeypatch):
+    # sshd joins `Include .../10-safe<NUL>` with the next line, `-extra`, past the 64 KiB the review reads: the kept
+    # newline does not end that directive, so the review must not follow 10-safe.
+    ssh = root/'etc/ssh'
+    (ssh/'sshd_config.d').mkdir(parents=True)
+    (ssh/'sshd_config.d/10-safe').write_text('PermitRootLogin no\n')
+    (ssh/'sshd_config.d/10-safe-extra').write_text('PermitRootLogin yes\n')
+    head = 'Include /etc/ssh/sshd_config.d/10-safe\0\n'
+    (ssh/'sshd_config').write_text(head + '-extra\n')
+    monkeypatch.setattr(hardening_review, 'MAX_READ', len(head))
+    check = by_id(review(root))['ssh_root_login']
+    assert check['state'] == 'unknown' and 'only its start was read' in check['note']

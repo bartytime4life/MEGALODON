@@ -88,6 +88,13 @@ def sign(key, entry):
     return hmac.new(key, _canonical(entry), hashlib.sha256).hexdigest()
 
 
+def _signed(key, entry):
+    """Whether an entry's `mac` is its signature. A `mac` that is not ASCII text is not one: it fails like any other
+    wrong signature, rather than stop the check (`compare_digest` refuses text that is not ASCII)."""
+    mac = entry.get('mac')
+    return type(mac) is str and mac.isascii() and hmac.compare_digest(mac, sign(key, entry))
+
+
 # ------------------------------------------------------------------ private files
 
 def _private_read(path, what):
@@ -251,8 +258,7 @@ class Recorder:
         for entry in _tail(self.log_path, self.next):
             if entry.get('seq') != self.next:
                 break
-            if entry.get('prev') != self.last_mac or \
-                    not hmac.compare_digest(str(entry.get('mac')), sign(self.key, entry)):
+            if entry.get('prev') != self.last_mac or not _signed(self.key, entry):
                 break
             self.last_mac, self.key, self.next = entry['mac'], evolve(self.key), self.next + 1
 
@@ -339,25 +345,33 @@ def _tail(path, from_sequence):
 
 def _redact(argv):
     """Blank the values of passwords and tokens on a command line, as the exposed secrets scan finds them."""
-    from .exposed_secrets import command_line_secrets
+    from .exposed_secrets import command_line_findings
     out = list(argv)
     hidden = 0
-    for kind, _shown, _fingerprint, index in command_line_secrets(argv):
-        arg = out[index]
-        option, sep, value = arg.partition('=')
-        if kind.startswith('value of ') and not sep and index + 1 < len(out):
-            out[index + 1], hidden = f'[hidden: {len(out[index + 1])} characters]', hidden + 1
-        elif sep and kind.startswith('value of '):
-            out[index], hidden = f'{option}=[hidden: {len(value)} characters]', hidden + 1
-        elif kind == 'password given with -p':
-            out[index], hidden = f'-p[hidden: {len(arg) - 2} characters]', hidden + 1
-        elif kind == 'password given with sshpass -p' and index + 1 < len(out):
-            out[index + 1], hidden = f'[hidden: {len(out[index + 1])} characters]', hidden + 1
-        elif kind == 'password given with --user' and index + 1 < len(out) and ':' in out[index + 1]:
-            user = out[index + 1].split(':', 1)[0]
-            out[index + 1], hidden = f'{user}:[hidden]', hidden + 1
+    whole, spans = {}, {}
+    for kind, _shown, _fingerprint, index, where in command_line_findings(argv):
+        if where is None:
+            whole.setdefault(index, kind)
         else:
-            out[index], hidden = f'[hidden {kind}: {len(arg)} characters]', hidden + 1
+            holder, start, end = where
+            spans.setdefault(holder, []).append((start, end, kind))
+    for index, kind in whole.items():
+        out[index] = f'[hidden {kind}: {len(argv[index])} characters]'
+        hidden += 1
+    # One argument can hold several values (a connection string's `password=` twice): each is blanked, from the
+    # last back, so the offsets of those before it still hold. A span overlapping one already blanked is skipped.
+    for holder, found in spans.items():
+        if holder in whole:
+            continue
+        text, before = argv[holder], len(argv[holder])
+        for start, end, kind in sorted(found, reverse=True):
+            if end > before:
+                continue
+            # A login keeps its user name (`me:[hidden]`); other values show their length.
+            blank = '[hidden]' if kind.startswith('password given with --') else f'[hidden: {end - start} characters]'
+            text, before = text[:start] + blank + text[end:], start
+            hidden += 1
+        out[holder] = text
     return out, hidden
 
 
@@ -626,7 +640,7 @@ def verify(key_hex, *, log=DEFAULT_LOG, expect_sequence=None, from_sequence=1, s
         while position < sequence:
             key, position = evolve(key), position + 1
         # Each line is checked with its own key; next to the line before it, it must also name that line.
-        signed = hmac.compare_digest(str(entry.get('mac')), sign(key, entry))
+        signed = _signed(key, entry)
         linked = sequence > expected or entry.get('prev') == previous
         if not signed:
             findings.append(_finding('COMMAND_LOG_FORGED', f'line:{sequence}',

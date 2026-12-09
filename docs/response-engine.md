@@ -308,13 +308,23 @@ Guards apply whatever the playbooks say:
 * **Addresses.** Only public addresses are blocked. Attackers on the local
   network need switch-level controls. This machine's gateways, DNS servers
   and own addresses, and anything in `never_touch_addresses`, are refused.
+  The DNS servers are every `nameserver` in `/etc/resolv.conf` that glibc
+  reads, as it reads them: a line it skips, such as a host name, does not hide
+  the lines after it. Where a local stub answers, `/etc/resolv.conf` names
+  only the stub (`127.0.0.53` for systemd-resolved), so the servers it
+  forwards to are read from its own list too:
+  `/run/systemd/resolve/resolv.conf` for systemd-resolved, and
+  `/run/NetworkManager/no-stub-resolv.conf` for NetworkManager.
   A finding from another network namespace, such as a container's
   connection, names its remote address as a `peer`, which links incidents,
   and as `ADDRESS@net:[ID]`, which is what `block_address` blocks. This
   machine's own blocks do not stop routed traffic, so the block is made
   inside that namespace, under the same guards.
 * **Programs.** init, systemd, sshd and dbus, and anything in
-  `never_touch_programs`, are never suspended. A plan names the processes
+  `never_touch_programs`, are never suspended. That includes the
+  `sshd-session` and `sshd-auth` programs a connection runs from
+  OpenSSH 9.8, and `/usr/bin/sshd` where `/usr/sbin` is merged into it
+  (Arch, and Fedora from 42). A plan names the processes
   behind the finding (`pid@start:program`; the start time keeps a reused
   process ID from matching). Without one, a whole program is planned only
   when nothing else shares it: a shell, an interpreter or anything in a
