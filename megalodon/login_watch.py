@@ -39,7 +39,9 @@ MAX_USERS = 4096
 MAX_PER_USER = 512
 MIN_LOGINS_FOR_HOURS = 20
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
-NO_LOGIN_SHELLS = ('/usr/sbin/nologin', '/sbin/nologin', '/bin/false', '/usr/bin/false')
+# The programs that refuse a login, wherever the system keeps them: /usr/sbin/nologin on Debian, /sbin/nologin on
+# Fedora and Alpine, /usr/bin/nologin on Arch (its nobody, UID 65534, has it), a store path on NixOS.
+NO_LOGIN_SHELLS = ('nologin', 'false')
 
 _ACCEPTED = re.compile(
     r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+'
@@ -393,6 +395,11 @@ def _uid_min(path='/etc/login.defs'):
     return 1000
 
 
+def _no_login(shell):
+    """Whether an account's shell is one that refuses a login (sshd still lets it in: a tunnel needs no shell)."""
+    return os.path.basename(shell or '') in NO_LOGIN_SHELLS
+
+
 def _account(user):
     try:
         entry = pwd.getpwnam(user)
@@ -422,7 +429,7 @@ def judge(baseline, event):
         source = event.get('source')
         account = _account(user)
         if account is not None and user != 'root' and (account.pw_uid < _uid_min()
-                                                      or account.pw_shell in NO_LOGIN_SHELLS):
+                                                      or _no_login(account.pw_shell)):
             found.append(_finding('LOGIN_SERVICE_ACCOUNT', event,
                                   f'{user} (UID {account.pw_uid}, shell {account.pw_shell}) logged in'
                                   + (f' from {source}' if source else '')))

@@ -69,6 +69,12 @@ need a text log.
 | `SUDO_NEW_TARGET` | MEDIUM | An account used `sudo` as a user it never did before |
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
 
+An account has no login shell when its shell is `nologin` or `false`,
+wherever the system keeps it: `/usr/sbin/nologin` on Debian, `/sbin/nologin`
+on Fedora and Alpine, `/usr/bin/nologin` on Arch (where `nobody`, UID 65534,
+has it), or a store path on NixOS. sshd still lets such an account in: the
+shell refuses a session, but `ssh -N` asks for none and can forward ports.
+
 Failed `sudo` attempts are not uses of `sudo`; the auth review reports
 those. A refusal is told by the reason sudo writes before its first field
 (`TTY=`, or `PWD=` when there is no terminal, as from cron or

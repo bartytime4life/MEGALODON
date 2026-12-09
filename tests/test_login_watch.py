@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import pwd
 import struct
 
 import pytest
@@ -80,6 +81,24 @@ def test_logins_that_fit_are_quiet_and_those_that_do_not_are_reported(paths, tmp
     lw.learn(paths["manifest"], logs=[new], cursor=None)
     assert ("LOGIN_NEW_SOURCE", "alice") not in rules(lw.check(paths["manifest"], logs=[new], every=True,
                                                              cursor=None))
+
+
+@pytest.mark.parametrize("shell", ["/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin", "/bin/false",
+                                   "/usr/bin/false", "/run/current-system/sw/bin/nologin"])
+def test_an_account_whose_shell_refuses_a_login_is_a_service_account_wherever_the_shell_is(monkeypatch, shell):
+    # Arch keeps nologin in /usr/bin, and its nobody (UID 65534, above UID_MIN) has it; NixOS keeps it in the store.
+    monkeypatch.setattr(lw, "_account", lambda user: pwd.struct_passwd((user, "x", 65534, 65534, "", "/", shell)))
+    event = dict(kind="login", when=datetime(2026, 11, 28, 10, tzinfo=timezone.utc), user="nobody",
+                 source="45.33.32.9", method="publickey", key=None, via="ssh")
+    assert [f["rule_id"] for f in lw.judge(lw._empty(), event)] == ["LOGIN_SERVICE_ACCOUNT"]
+
+
+@pytest.mark.parametrize("shell", ["/bin/bash", "/usr/bin/zsh", "", "/usr/local/bin/nologin-wrapper"])
+def test_an_account_with_a_login_shell_and_an_ordinary_uid_is_not_a_service_account(monkeypatch, shell):
+    monkeypatch.setattr(lw, "_account", lambda user: pwd.struct_passwd((user, "x", 65534, 65534, "", "/", shell)))
+    event = dict(kind="login", when=datetime(2026, 11, 28, 10, tzinfo=timezone.utc), user="nobody",
+                 source="45.33.32.9", method="publickey", key=None, via="ssh")
+    assert [f["rule_id"] for f in lw.judge(lw._empty(), event)] == ["LOGIN_NEW_ACCOUNT"]
 
 
 def test_a_command_that_reads_like_a_refusal_is_still_a_use_of_sudo():
