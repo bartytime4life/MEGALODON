@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import struct
 
 import pytest
@@ -430,3 +431,34 @@ def test_a_response_pass_decides_a_line_written_later_in_the_second_it_stopped_a
     later = engine(minute=4)
     assert len(later) > len(decided) and set(later[len(decided):]) == {"LOGIN_NEW_ACCOUNT"}
     assert engine(minute=5) == later, "and decides it once"
+
+
+# What useradd (shadow 4.13) gave a new account with each login.defs, so the first UID of ordinary accounts.
+@pytest.mark.parametrize("text, uid_min", [
+    ("UID_MIN 2000", 2000),
+    ("UID_MIN 0x7D0", 2000), ("UID_MIN 0X7d0", 2000), ("UID_MIN 03720", 2000),     # strtoul's base 0
+    ("UID_MIN 1000\nUID_MIN 2000", 2000),                                          # the last line wins
+    ('UID_MIN "2000"', 2000), ('UID_MIN " 2000"', 2000), ("UID_MIN +2000", 2000),
+    ("  UID_MIN\t2000\r", 2000), ("UID_MIN \v2000", 2000), ("UID_MIN 2000\f", 2000),
+    # A value strtoul does not read whole is an error, and useradd uses 1000, even after a good line.
+    ("UID_MIN 2000 # c", 1000), ("UID_MIN 2000x", 1000), ("UID_MIN 2000\nUID_MIN junk", 1000),
+    ('UID_MIN ""', 1000), ("UID_MIN 0x", 1000), ("UID_MIN 08", 1000), ("UID_MIN 99999999999999999999", 1000),
+    ("UID_MIN 1500\vUID_MIN 2000", 1000),                                          # \v does not end a line
+    ("UID_MIN=2000", 1000), ("uid_min 2000", 1000), ("", 1000),
+])
+def test_uid_min_is_read_as_useradd_reads_it(tmp_path, text, uid_min):
+    defs = tmp_path / "login.defs"
+    defs.write_text(text + "\nUID_MAX 60000\n")
+    assert lw._uid_min(str(defs)) == uid_min
+
+
+def test_a_login_below_a_hex_uid_min_is_a_service_account(tmp_path, monkeypatch):
+    """With `UID_MIN 0x7D0`, useradd gives people UIDs from 2000, so UID 1500 is a system account."""
+    defs = tmp_path / "login.defs"
+    defs.write_text("UID_MIN 0x7D0\n")
+    monkeypatch.setattr(lw, "_uid_min", lambda path=str(defs), read=lw._uid_min: read(path))
+    monkeypatch.setattr(lw, "_account", lambda user: SimpleNamespace(pw_uid=1500, pw_shell="/bin/bash"))
+    event = dict(kind="login", user="backup2", source="45.33.32.9", method="password",
+                 when=datetime(2026, 11, 28, 10, 2, tzinfo=timezone.utc))
+    baseline = dict(users={}, sudo={})
+    assert [f["rule_id"] for f in lw.judge(baseline, event)] == ["LOGIN_SERVICE_ACCOUNT"]

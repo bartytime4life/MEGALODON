@@ -382,15 +382,32 @@ def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
 
 
 def _uid_min(path='/etc/login.defs'):
-    """The first UID of ordinary accounts, as the system sets it (1000 when it does not say)."""
+    """The first UID of ordinary accounts, as useradd reads it from login.defs (1000 when it does not say).
+
+    shadow's getdef keeps the last `UID_MIN` line; its value starts after the blanks and quotes that follow the
+    name and ends at the next quote, and is read as strtoul reads it in base 0 (`0x7D0` and `03720` are 2000). A
+    value strtoul does not read whole is a configuration error, and useradd uses 1000."""
+    value = None
     try:
-        for line in Path(path).read_text('utf-8', 'replace').splitlines():
-            parts = line.split()
-            if len(parts) >= 2 and parts[0] == 'UID_MIN' and parts[1].isdigit():
-                return int(parts[1])
+        for line in Path(path).read_text('utf-8', 'replace').split('\n'):
+            fields = re.match(r'[ \t]*([^ \t]*)[ \t](.*)', line.rstrip(' \t\n\v\f\r'), re.S)
+            if fields and fields[1] == 'UID_MIN':
+                value = fields[2].lstrip(' \t"').split('"', 1)[0]
     except OSError:
         pass
-    return 1000
+    number = None if value is None else _strtoul(value)
+    return 1000 if number is None else number
+
+
+def _strtoul(text):
+    """strtoul(text, &end, 0) when it reads all of `text` without overflow, else None."""
+    match = re.fullmatch(r'[ \t\n\v\f\r]*([+-]?)(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)', text)
+    if not match:
+        return None
+    number = int(match[2], 0) if not match[2].startswith('0') or match[2][1:2] in ('x', 'X') else int(match[2], 8)
+    if number > 2**64 - 1:
+        return None
+    return (-number) % 2**64 if match[1] == '-' else number
 
 
 def _account(user):
