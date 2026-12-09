@@ -548,10 +548,23 @@ def _writable_by(entry):
     return entry.get('writable_by') if type(entry) is dict else None
 
 
+def _writers(text):
+    """The accounts and groups a recorded `writable_by` names, as a set: `everyone` and `its owner, UID N` are one
+    each, an ACL's list is split, and whether it came by an ACL does not change who can write."""
+    if type(text) is not str:
+        return None
+    text = text.removesuffix(' (by its ACL)')
+    return {text} if text == 'everyone' or text.startswith('its owner, ') else set(text.split(', '))
+
+
 def _wider(before, now):
     """Whether an account that could not write to a folder or program before can now: it was not writable by
-    another account, or a different account can write to it now. One writable by everyone can get no wider."""
-    return before is None or _writable_by(before) not in (now['writable_by'], 'everyone')
+    another account, or an account or group that could not write to it before can now. One writable by everyone
+    can get no wider. Fewer writers, or the same ones now named by an ACL, is not wider."""
+    if before is None:
+        return True
+    was, writers = _writers(_writable_by(before)), _writers(now['writable_by'])
+    return was is None or ('everyone' not in was and not writers <= was)
 
 
 def _before(entry):
