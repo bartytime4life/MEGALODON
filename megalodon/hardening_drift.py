@@ -27,6 +27,7 @@ import struct
 import tempfile
 import time
 
+from . import posix_acl
 from .container_watch import CAPS
 from .process_network import TEMPORARY, _program_kind
 
@@ -388,22 +389,21 @@ def _group_writers(info, path):
     entries = _acl(path)
     if entries is None:
         return [] if info.st_gid == TRUSTED_GID else [f'group {info.st_gid}']
-    # Tags: 0x02 a named account, 0x04 the owning group, 0x08 a named group.
-    return [f'UID {who}' if tag == 0x02 else f'group {info.st_gid if tag == 0x04 else who}'
-            for tag, perm, who in entries if perm & 0o2 and (
-                (tag == 0x02 and who != TRUSTED_UID) or (tag == 0x04 and info.st_gid != TRUSTED_GID) or
-                (tag == 0x08 and who != TRUSTED_GID))]
+    users, groups, owning_group = posix_acl.granted(entries, 0o2)
+    return ([f'UID {uid}' for uid in sorted(users - {TRUSTED_UID})]
+            + ([f'group {info.st_gid}'] if owning_group and info.st_gid != TRUSTED_GID else [])
+            + [f'group {gid}' for gid in sorted(groups - {TRUSTED_GID})])
 
 
 def _acl(path):
-    """A file's access ACL as [(tag, permissions, id)], or None when it has none beyond its mode bits."""
+    """A file's access ACL as [(tag, permissions, id)], or None when it has none beyond its mode bits, or it cannot
+    be read or understood."""
+    if path is None:
+        return None
     try:
-        raw = os.getxattr(path, 'system.posix_acl_access') if path is not None else b''
-    except (OSError, AttributeError):
+        return posix_acl.read(path)
+    except (OSError, ValueError):
         return None
-    if len(raw) < 4 or (len(raw) - 4) % 8 or struct.unpack_from('<I', raw)[0] != 2:
-        return None
-    return [struct.unpack_from('<HHI', raw, at) for at in range(4, len(raw), 8)]
 
 
 def _sticky_protects(info, child):
