@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -220,7 +221,9 @@ def fetch(source, previous=None, *, timeout=TIMEOUT_SECONDS):
             if response.headers.get('Content-Encoding', 'identity') not in ('identity', ''):
                 raise FeedError('compressed responses are not accepted')
             length = response.headers.get('Content-Length')
-            if length and length.isdigit() and int(length) > MAX_FEED_BYTES:
+            # ASCII digits only: int() takes other digits too, and some, such as '²', it refuses.
+            length = int(length) if length and length.isascii() and length.isdigit() else None
+            if length is not None and length > MAX_FEED_BYTES:
                 raise FeedError('feed exceeds 16 MiB')
             body = bytearray()
             deadline = time.monotonic() + timeout * 3
@@ -233,11 +236,18 @@ def fetch(source, previous=None, *, timeout=TIMEOUT_SECONDS):
                     raise FeedError('feed exceeds 16 MiB')
                 if time.monotonic() > deadline:
                     raise FeedError('feed download took too long')
+            # A connection that closes early ends the read as the end of a whole body would: only the length the
+            # server gave tells a feed cut short, and a part of a feed must not replace the last good copy.
+            if length is not None and not response.chunked and len(body) != length:
+                raise FeedError(f'feed download was cut short ({len(body)} of {length} bytes)')
             return response.status, bytes(body), response.headers.get('ETag'), response.headers.get('Last-Modified')
     except urllib.error.HTTPError as exc:
         if exc.code == 304:
             return 304, None, None, None
         raise FeedError(f'HTTP {exc.code}') from None
+    except http.client.HTTPException as exc:
+        # Not an OSError: a reply that is not HTTP, a chunked body cut short, an unusable redirect address.
+        raise FeedError(f'the reply could not be read ({type(exc).__name__})') from None
 
 
 # ---------------------------------------------------------------- state

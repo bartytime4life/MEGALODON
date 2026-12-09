@@ -96,7 +96,10 @@ so a refreshed list applies from the next start.
 * **Last good copy.** A source fails when its download fails, it is not
   UTF-8, it yields no indicators, or more of its lines are unreadable than
   readable, such as an HTML error page. A failed source keeps its last good
-  copy in `state_dir`, so a bad download never empties coverage. `status`
+  copy in `state_dir`, so a bad download never empties coverage. A
+  download cut short fails too: fewer bytes than the server's
+  `Content-Length`, or a chunked reply that ends early. So does a reply that
+  is not HTTP. One source's failure does not stop the others. `status`
   reports each source's age since its last successful check, a download or a
   304 confirming nothing changed; failed attempts do not count. A cached copy
   belongs to one URL and format: changing either starts the source over.
