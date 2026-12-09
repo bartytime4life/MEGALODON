@@ -147,6 +147,20 @@ def test_the_settings_and_environment_systemd_gives_every_service_are_watched(tr
             assert pw.why_not_disabled(category, location) is None, location
 
 
+def test_login_message_scripts_are_watched_and_read_as_scripts(tree):
+    """pam_motd runs every script in /etc/update-motd.d as root at each SSH or console login: none was read."""
+    root, _home, options, manifest = tree
+    put(root / "etc/update-motd.d/00-header", '#!/bin/sh\nprintf "Welcome to %s\\n" "$(uname -n)"\n', 0o755)
+    pw.baseline(manifest, **options)
+    put(root / "etc/update-motd.d/99-planted", "#!/bin/sh\n/dev/shm/.m/run >/dev/null 2>&1 &\n", 0o755)
+    found = check(manifest, options)
+    assert set(found) == {("added", "init", "/etc/update-motd.d/99-planted")}
+    item = found[("added", "init", "/etc/update-motd.d/99-planted")]
+    assert (item["severity"], item["technique"]) == ("HIGH", "T1037.004")
+    assert [s["sign"] for s in item["detail"]["signs"]] == ["runs_from_temporary"]
+    assert pw.why_not_disabled("init", "/etc/update-motd.d/99-planted") is None
+
+
 def test_module_settings_in_usr_local_lib_are_watched(tree):
     """systemd-modules-load loads the modules /usr/local/lib/modules-load.d names at boot, and libkmod runs the
     `install` command /usr/local/lib/modprobe.d gives for one: neither folder was read."""

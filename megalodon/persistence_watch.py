@@ -14,7 +14,7 @@ removed, each mapped to its ATT&CK technique:
 * **SSH** ``authorized_keys`` and the server configuration (T1098.004)
 * **dynamic-linker preload** files (T1574.006)
 * **sudoers** (T1548.003) and **PAM** (T1556.003)
-* **init scripts**: rc.local, init.d and udev rules (T1037.004, T1546)
+* **init scripts**: rc.local, init.d, udev rules and the login message scripts (T1037.004, T1546)
 * **kernel modules**: loaded, and configured to load (T1547.006)
 * **setuid/setgid programs** in system program folders (T1548.001)
 * **local accounts**: new accounts, a new UID 0, a login shell given to a
@@ -101,9 +101,11 @@ LOCATIONS = (
     ('sudoers', 'T1548.003', 'HIGH', ('/etc/sudoers', '/etc/sudoers.d/*')),
     ('pam', 'T1556.003', 'HIGH', ('/etc/pam.d/*', '/etc/security/pam_env.conf')),
     # A generator is a program systemd runs as root at every boot and reload, before any unit, to write units: it is
-    # read as a script, as an init script is.
+    # read as a script, as an init script is. So is each update-motd.d script, which pam_motd (in the sshd and login
+    # PAM stacks of Debian and Ubuntu) runs as root at every login.
     ('init', 'T1037.004', 'MEDIUM', (
-        '/etc/rc.local', '/etc/init.d/*', '/etc/udev/rules.d/*', '/etc/systemd/system-generators/*',
+        '/etc/rc.local', '/etc/init.d/*', '/etc/udev/rules.d/*', '/etc/update-motd.d/*',
+        '/etc/systemd/system-generators/*',
         '/usr/local/lib/systemd/system-generators/*', '/etc/systemd/user-generators/*',
         '/usr/local/lib/systemd/user-generators/*', '/etc/systemd/system-environment-generators/*',
         '/usr/local/lib/systemd/system-environment-generators/*', '/etc/systemd/user-environment-generators/*',
