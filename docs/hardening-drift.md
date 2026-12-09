@@ -103,7 +103,15 @@ on every pass.
       `ENV_SUPATH`, or `ENV_ROOTPATH` when that is not set, in any case and
       with or without quotes, the last line of a name winning.
     - **Services:**
-      - systemd's `DefaultEnvironment`, which every service gets.
+      - systemd's `DefaultEnvironment`, which every service gets, read as
+        systemd's manager reads it: `/etc/systemd/system.conf`, then the
+        `.conf` drop-ins in `system.conf.d` under `/etc`, `/run`,
+        `/usr/local/lib` and `/usr/lib`, in name order. A drop-in in `/etc`
+        hides one of the same name further on. Lines are put together as in a
+        unit file, and only a setting in `[Manager]` counts. An empty
+        `DefaultEnvironment=` empties the list, and a later `PATH` replaces an
+        earlier one. A section header without its `]` stops the reading there,
+        and no later file is read.
       - The `PATH` each service that runs as root sets itself in
         `Environment=`, or in a file its `EnvironmentFile=` names. As in
         systemd, a `PATH` from such a file wins over `Environment=`, wherever
