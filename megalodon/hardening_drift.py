@@ -238,17 +238,22 @@ def _pam_env_paths(text):
             found.append(value)
     return found
 
+_C_SPACE = ' \t\n\v\f\r'           # what C's isspace takes as a space
+
+
 def _login_defs_path(text):
     """The PATH su gives root from /etc/login.defs, read as util-linux 2.39's su reads it: `ENV_SUPATH`, or else
     `ENV_ROOTPATH`; names in any case, ending at a space or `=`; `#` starting a comment anywhere; quotes and spaces
-    around the value dropped, then a leading `PATH=` and a quote after it; the last line of a name winning."""
+    around the value dropped, then a leading `PATH=` and a quote after it; the last line of a name winning. su reads
+    a line with fgets, so only \\n ends one, and a space is C's isspace: a \\r, form feed or \\x1c inside a line
+    stays in it."""
     settings = {}
-    for raw in text.splitlines():
+    for raw in text.split('\n'):
         if raw.startswith('#'):
             continue
-        match = re.match(r'([^\s=]+)[\s="]*(.*)', raw.split('#', 1)[0].lstrip())
+        match = re.match(r'([^ \t\n\v\f\r=]+)[ \t\n\v\f\r="]*(.*)', raw.split('#', 1)[0].lstrip(_C_SPACE))
         if match:
-            settings[match.group(1).upper()] = match.group(2).rstrip(' \t\r\n\v\f"')
+            settings[match.group(1).upper()] = match.group(2).rstrip(_C_SPACE + '"')
     for name in ('ENV_SUPATH', 'ENV_ROOTPATH'):
         value = settings.get(name)
         if value is not None:
@@ -264,7 +269,8 @@ def _paths(root):
 
     def read(path):
         try:
-            return Path(root, path.lstrip('/')).read_text('utf-8', 'replace')
+            # The bytes as they are: text mode would turn a \r into a \n before a unit's lines are split.
+            return Path(root, path.lstrip('/')).read_bytes().decode('utf-8', 'replace')
         except OSError:
             return ''
     found += [('/etc/environment', value) for value in _pam_env_paths(read('/etc/environment'))]
@@ -414,6 +420,9 @@ def _shell_paths(read):
 
 
 
+_CR = '\udcff'
+
+
 def _shell_path_values(text):
     """The values a shell file gives PATH, as bash reads its commands: `PATH=` or `PATH+=` (after $PATH) as the only
     words of any command on a line (`[ -d ~/bin ] && PATH=~/bin:$PATH`), or among the assignments export, declare,
@@ -423,7 +432,10 @@ def _shell_path_values(text):
     values = []
     for line in _shell_lines(text):
         segment = []
-        for token in _tokens(line) + [';']:
+        # bash splits words at spaces and tabs only; shlex also splits at a \r, which bash keeps in its word. A
+        # lone surrogate, which no decoded file holds, stands in for each \r while the line is split.
+        words = [word.replace(_CR, '\r') for word in _tokens(line.replace('\r', _CR))]
+        for token in words + [';']:
             if token and set(token) <= set(';&|()<>`'):
                 values += _segment_paths(segment)
                 segment = []
@@ -556,6 +568,26 @@ def _segment_paths(words):
         return []
     return [('$PATH' if match[1] else '') + match[2] for match in map(_PATH_ASSIGNMENT.fullmatch, words) if match]
 
+# A crontab's setting line as cron's load_env reads it (Debian's cron 3.0pl1): the name to a blank or `=`, or in
+# quotes without a `=`; blanks around the `=`; the value in quotes, with only blanks after them, or the rest of the
+# line, not empty. No escapes. Blanks at the end of the value are dropped, inside the quotes too.
+_CRON_BLANK = ' \t\n\v\f\r'
+_CRON_SETTING = re.compile(
+    rf'[{_CRON_BLANK}]*(?:(?P<q>["\'])(?P<quoted_name>(?:(?!(?P=q))[^=])*)(?P=q)|(?!["\'])(?P<name>[^{_CRON_BLANK}=]+))'
+    rf'[{_CRON_BLANK}]*=[{_CRON_BLANK}]*'
+    rf'(?:(?P<v>["\'])(?P<quoted_value>(?:(?!(?P=v)).)*)(?P=v)[{_CRON_BLANK}]*|(?P<value>[^{_CRON_BLANK}"\'].*))', re.S)
+
+
+def _cron_setting(line):
+    """(name, value) of a crontab line that sets a variable, as cron reads it, or None: cron takes any other line
+    for a job."""
+    match = _CRON_SETTING.fullmatch(line)
+    if match is None:
+        return None
+    value = match['value'] if match['quoted_value'] is None else match['quoted_value']
+    return match['name'] if match['quoted_name'] is None else match['quoted_name'], value.rstrip(_CRON_BLANK)
+
+
 def _cron_paths(root, read):
     """PATH set in the system crontab, /etc/cron.d, root's own crontab and anacron's table, for the jobs there."""
     files = ['/etc/crontab', '/var/spool/cron/crontabs/root', '/var/spool/cron/root']
@@ -566,13 +598,14 @@ def _cron_paths(root, read):
         pass
     found = []
     for name in files:
-        for line in read(name).splitlines():
-            match = re.match(r'\s*PATH\s*=\s*(.*)$', line)
-            if match:
-                found.append((f'{name} PATH', match.group(1).strip().strip('"\'')))
+        for line in read(name).split('\n'):          # cron ends a line at a newline only
+            setting = None if line.lstrip(_CRON_BLANK).startswith('#') else _cron_setting(line)
+            if setting and setting[0] == 'PATH':
+                found.append((f'{name} PATH', setting[1]))
     # anacron runs cron.daily, weekly and monthly as root with the PATH its table sets for the jobs after it, the
-    # value as written: anacron 2.3 drops the blanks around the name only, and no quotes.
-    for line in read('/etc/anacrontab').splitlines():
+    # value as written: anacron 2.3 drops the blanks around the name only, and no quotes. A line ends at a newline
+    # only: a \r, form feed or any other line break Python knows stays in the value.
+    for line in read('/etc/anacrontab').split('\n'):
         match = re.match(r'[ \t]*PATH[ \t]*=(.*)$', line)
         if match:
             found.append(('/etc/anacrontab PATH', match.group(1)))
@@ -736,12 +769,13 @@ def _service_paths(root, read):
 
 
 def _unit_lines(text):
-    """A unit file's lines as systemd reads them (systemd 255). read_line ends a line at \\n, \\r, \\r\\n or a NUL.
+    """A unit file's lines as systemd reads them (systemd 255). read_line ends a line at \\n, \\r or a NUL, and
+    reads a \\n and a \\r next to each other, either way round, and a NUL after them, as one end of a line.
     config_parse then drops a line whose first mark past the blanks is # or ;, even inside a continued line, and a
     line that ends in an odd number of backslashes goes on in the next, the last backslash read as a space. A
     continued line the file ends in is still read. The parts are joined once, so many continued lines cost no more
     than one long one."""
-    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    lines = re.split(r'(?:\n\r?|\r\n?)\0?|\0', text.removeprefix('\ufeff'))
     if lines and lines[-1] == '':
         lines.pop()
     parts = None
