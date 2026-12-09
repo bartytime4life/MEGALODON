@@ -115,9 +115,12 @@ on every pass.
       over and does not end a line that goes on. A comment ends a line even
       after a `\`.
   - **Folders.** Each folder on the path, and every folder above it, is checked
-    for whether an account other than root can write to it. A folder that is a
-    symlink is checked both ways: up from its own path, and up from where it
-    leads. Whatever lands
+    for whether an account other than root can write to it. That includes an
+    access ACL entry (`setfacl -m u:bob:rwx`), read as Linux checks it: only
+    while the group bits, the ACL's mask, allow writing, and then the owning
+    group's own entry, not the group bits, says whether that group can write.
+    A folder that is a symlink is checked both ways: up from its own path, and
+    up from where it leads. Whatever lands
     there, root runs.
   - **Sticky folders above the path.** A folder above a path folder, such as
     `/var/tmp`, is not reported in one case. It must have the sticky bit and

@@ -26,6 +26,7 @@ import struct
 import tempfile
 import time
 
+from . import posix_acl
 from .container_watch import CAPS
 from .process_network import TEMPORARY, _program_kind
 
@@ -510,10 +511,36 @@ def _resolve(real, path):
     return '/' + '/'.join(done)
 
 
-def _writable_by_others(info):
+def _writable_by_others(info, path=None):
     """Whether an account other than root can change this file or folder."""
-    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or \
-        bool(info.st_mode & 0o020 and info.st_gid != TRUSTED_GID)
+    return info.st_uid != TRUSTED_UID or bool(info.st_mode & 0o002) or bool(_group_writers(info, path))
+
+
+def _group_writers(info, path):
+    """Who other than root and its owner can write through the group bits: the file's group, or, with an access ACL
+    (`setfacl -m u:bob:rwx`), each account and group an entry lets write. As Linux checks it, an ACL counts only
+    while the group bits, its mask, allow writing, and then its owning group's entry, not the group bits, is that
+    group's."""
+    if not info.st_mode & 0o020:
+        return []
+    entries = _acl(path)
+    if entries is None:
+        return [] if info.st_gid == TRUSTED_GID else [f'group {info.st_gid}']
+    users, groups, owning_group = posix_acl.granted(entries, 0o2)
+    return ([f'UID {uid}' for uid in sorted(users - {TRUSTED_UID})]
+            + ([f'group {info.st_gid}'] if owning_group and info.st_gid != TRUSTED_GID else [])
+            + [f'group {gid}' for gid in sorted(groups - {TRUSTED_GID})])
+
+
+def _acl(path):
+    """A file's access ACL as [(tag, permissions, id)], or None when it has none beyond its mode bits, or it cannot
+    be read or understood."""
+    if path is None:
+        return None
+    try:
+        return posix_acl.read(path)
+    except (OSError, ValueError):
+        return None
 
 
 def _sticky_protects(info, child):
@@ -533,12 +560,13 @@ def _sticky_protects(info, child):
     return below.st_uid == TRUSTED_UID and not stat.S_ISLNK(below.st_mode)
 
 
-def _who(info):
+def _who(info, path=None):
     if info.st_mode & 0o002:
         return 'everyone'
     if info.st_uid != TRUSTED_UID:
         return f'its owner, UID {info.st_uid}'
-    return f'group {info.st_gid}'
+    writers = _group_writers(info, path)
+    return ', '.join(writers) + (' (by its ACL)' if _acl(path) is not None else '')
 
 
 def search_path(root='/'):
@@ -564,9 +592,10 @@ def search_path(root='/'):
                     info = None
                 # The path entry itself is reported whenever another account can write to it: anyone who can add a
                 # file there can add a program. A folder above it only matters if the way down can be swapped.
-                if info is not None and stat.S_ISDIR(info.st_mode) and _writable_by_others(info) and \
+                here = Path(real, current.lstrip('/'))
+                if info is not None and stat.S_ISDIR(info.st_mode) and _writable_by_others(info, here) and \
                         not _sticky_protects(info, child):
-                    folders.setdefault(current, dict(on_path=folder, set_in=where, writable_by=_who(info)))
+                    folders.setdefault(current, dict(on_path=folder, set_in=where, writable_by=_who(info, here)))
                 if current == '/':
                     break
                 child = Path(real, current.lstrip('/'))
@@ -577,12 +606,13 @@ def search_path(root='/'):
             continue
         for name in names:
             path = os.path.join(folder, name)
+            here = Path(real, path.lstrip('/'))
             try:
-                info = os.stat(Path(real, path.lstrip('/')), follow_symlinks=True)
+                info = os.stat(here, follow_symlinks=True)
             except OSError:
                 continue
-            if stat.S_ISREG(info.st_mode) and info.st_mode & 0o111 and _writable_by_others(info):
-                programs.setdefault(path, dict(writable_by=_who(info)))
+            if stat.S_ISREG(info.st_mode) and info.st_mode & 0o111 and _writable_by_others(info, here):
+                programs.setdefault(path, dict(writable_by=_who(info, here)))
     return folders, programs, relative
 
 
@@ -653,10 +683,23 @@ def _writable_by(entry):
     return entry.get('writable_by') if type(entry) is dict else None
 
 
+def _writers(text):
+    """The accounts and groups a recorded `writable_by` names, as a set: `everyone` and `its owner, UID N` are one
+    each, an ACL's list is split, and whether it came by an ACL does not change who can write."""
+    if type(text) is not str:
+        return None
+    text = text.removesuffix(' (by its ACL)')
+    return {text} if text == 'everyone' or text.startswith('its owner, ') else set(text.split(', '))
+
+
 def _wider(before, now):
     """Whether an account that could not write to a folder or program before can now: it was not writable by
-    another account, or a different account can write to it now. One writable by everyone can get no wider."""
-    return before is None or _writable_by(before) not in (now['writable_by'], 'everyone')
+    another account, or an account or group that could not write to it before can now. One writable by everyone
+    can get no wider. Fewer writers, or the same ones now named by an ACL, is not wider."""
+    if before is None:
+        return True
+    was, writers = _writers(_writable_by(before)), _writers(now['writable_by'])
+    return was is None or ('everyone' not in was and not writers <= was)
 
 
 def _before(entry):
