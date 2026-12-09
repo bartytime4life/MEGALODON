@@ -26,7 +26,10 @@ fetched or installed:
     (`dnf --cacheonly updateinfo list --security`), with their severity.
 * **The kernel.** A newer kernel in `/boot` than the one running, or a
   reboot the system asked for (`/run/reboot-required`), together with the
-  packages that asked.
+  packages that asked. Versions are compared up to the flavour name, so
+  another flavour of the same version is not newer. Raspberry Pi OS, for
+  example, installs `6.6.31+rpt-rpi-v8` and `6.6.31+rpt-rpi-2712` side by
+  side.
 * **Code still running after an update.** Programs that still map a program
   or library from the system folders which an update has since replaced on
   disk. The fix is installed but not in effect for them until they restart. Replaced data files,

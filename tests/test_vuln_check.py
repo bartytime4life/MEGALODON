@@ -116,6 +116,24 @@ def test_dnf_hosts_and_a_clean_machine(tmp_path, host):
     assert rules(clean) == [("MEDIUM", "FIX_NOT_RUNNING", "process:302")], "only the program not yet restarted"
 
 
+@pytest.mark.parametrize(("running", "installed"), [
+    ("6.6.31+rpt-rpi-v8", ("6.6.31+rpt-rpi-v8", "6.6.31+rpt-rpi-2712")),   # Raspberry Pi OS, 64-bit, on a Pi 4
+    ("6.6.31+rpt-rpi-v6", ("6.6.31+rpt-rpi-v6", "6.6.31+rpt-rpi-v7", "6.6.31+rpt-rpi-v7l")),   # 32-bit, Pi Zero
+    ("6.8.0-45-generic", ("6.8.0-45-generic", "6.8.0-45-generic-64k")),
+])
+def test_another_flavour_of_the_running_kernel_is_not_a_newer_kernel(tmp_path, running, installed):
+    root = tmp_path / "pi"
+    (root / "proc").mkdir(parents=True)
+    (root / "boot").mkdir()
+    for version in installed:
+        (root / f"boot/vmlinuz-{version}").write_text("")
+    report = vc.check(str(root), run=runner(""), release=running)
+    assert rules(report) == [] and report["kernel"]["newest_installed"] == running
+    (root / f"boot/vmlinuz-{installed[-1].replace('6.31', '6.51').replace('0-45', '0-47')}").write_text("")
+    newer = vc.check(str(root), run=runner(""), release=running)
+    assert rules(newer) == [("HIGH", "KERNEL_FIX_NOT_RUNNING", "kernel")], "a newer version of any flavour still is"
+
+
 def test_the_cli(host, capsys, monkeypatch):
     from megalodon.cli import main
     real = vc.check
