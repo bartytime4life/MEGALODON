@@ -79,6 +79,9 @@ on every pass.
     - **`/etc/login.defs`** is read as util-linux's `su` reads it:
       `ENV_SUPATH`, or `ENV_ROOTPATH` when that is not set, in any case and
       with or without quotes, the last line of a name winning.
+      Only a newline ends a line, and only a space, tab, carriage return,
+      form feed or vertical tab counts as a space: any other character,
+      a carriage return included, stays in the value.
     - **Services:**
       - systemd's `DefaultEnvironment`, which every service gets.
       - The `PATH` each service that runs as root sets itself in
