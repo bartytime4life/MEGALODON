@@ -717,8 +717,13 @@ def _vencrypt(connection, deadline, result_follows):
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     try:
-        with context.wrap_socket(connection) as tls:
+        # The handshake waits until the deadline holds the TLS socket: wrapping detaches the plain one, and a deadline
+        # that passes in between would shut down nothing.
+        with context.wrap_socket(connection, do_handshake_on_connect=False) as tls:
             deadline.hold(tls)
+            if deadline.passed:
+                return 'no_answer'
+            tls.do_handshake()
             verdict = _read_exactly(tls, 4)
     except (ssl.SSLError, OSError, ValueError):
         return 'closed'

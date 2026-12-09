@@ -393,6 +393,26 @@ def test_vnc_x509none_verdict_that_trickles_in_is_cut_off_at_the_deadline(stand_
         assert time.monotonic() - began < 6
 
 
+def test_vnc_x509none_deadline_that_passes_in_the_handshake_ends_the_question(stand_in_certificate, monkeypatch):
+    """The deadline passes while the client waits in the TLS handshake; the server then finishes the handshake and
+    trickles in the verdict, each byte inside the socket timeout."""
+    monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(*stand_in_certificate)
+
+    def then(connection, chosen):
+        connection.sendall(b"\1")
+        time.sleep(1.3)                            # the client's hello waits, past the deadline
+        with context.wrap_socket(connection, server_side=True) as tls:
+            for byte in b"\0\0\0\0":
+                time.sleep(2.5)
+                tls.sendall(bytes([byte]))
+    with raw_service(vencrypt([260], then=then)) as port:
+        began = time.monotonic()
+        assert open_doors.ask_vnc("127.0.0.1", port) == "no_answer"
+        assert time.monotonic() - began < 6
+
+
 def test_old_vnc_that_chooses_no_password_itself_is_open():
     with raw_service(vnc(b"RFB 003.003\n", [1])) as port:
         assert open_doors.ask_vnc("127.0.0.1", port) == "open"
