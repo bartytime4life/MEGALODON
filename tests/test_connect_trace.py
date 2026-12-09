@@ -186,6 +186,14 @@ def test_mount_points_are_read_from_mountinfo(tmp_path):
     assert ct.mounts(str(tmp_path / 'missing')) == {}
 
 
+def test_a_carriage_return_in_a_mount_point_is_part_of_it(tmp_path):
+    info = tmp_path / 'mountinfo'
+    info.write_bytes(b'41 27 0:30 / /srv/x\ry rw - fuse.sshfs u@h:/\r rw\n'
+                     b'43 27 8:1 /data\rz /mnt/b rw - ext4 /dev/sda1 rw\r\n'
+                     b'44 27 0:31 / /srv/after rw - tmpfs tmpfs rw\n')
+    assert ct.mounts(str(info)) == {41: ('/', '/srv/x\ry'), 43: ('/data\rz', '/mnt/b'), 44: ('/', '/srv/after')}
+
+
 # ------------------------------------------------------------- joining a connect with its addresses
 
 def record(trace, *, pid=40, parent=1, comm=b'curl', old, new, sk, netns=4026531833, family=socket.AF_INET,
