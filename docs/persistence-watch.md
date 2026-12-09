@@ -53,7 +53,7 @@ as a gap.
 
 | Category | Locations | ATT&CK | Severity |
 | --- | --- | --- | --- |
-| systemd | `/etc/systemd/system`, `/etc/systemd/user`, `/usr/local/lib/systemd/system`, `~/.config/systemd/user` (units, timers and enablement links) | T1543.002 | MEDIUM |
+| systemd | every unit folder outside `/usr/lib` (below): units, timers, drop-ins and enablement links | T1543.002 | MEDIUM |
 | cron | `/etc/crontab`, `/etc/cron.d`, `/etc/cron.{hourly,daily,weekly,monthly}`, `/var/spool/cron`, `/etc/anacrontab` | T1053.003 | MEDIUM |
 | at | `/var/spool/cron/atjobs`, `/var/spool/at` | T1053.002 | MEDIUM |
 | autostart | `/etc/xdg/autostart`, `~/.config/autostart` | T1547.013 | MEDIUM |
@@ -62,12 +62,33 @@ as a gap.
 | preload | `/etc/ld.so.preload`, `/etc/ld.so.conf`, `/etc/ld.so.conf.d` | T1574.006 | CRITICAL |
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
-| init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d` | T1037.004 | MEDIUM |
+| init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, systemd generators (below) | T1037.004 | MEDIUM |
 | kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `/etc/modules-load.d`, `/etc/modprobe.d` | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
 | setuid | setuid/setgid programs in `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/usr/local/*bin`, `/usr/lib`, `/usr/libexec`, `/opt` | T1548.001 | HIGH |
 | accounts | `/etc/passwd`: new accounts; a new UID 0; a login shell given to a service account | T1136.001 | MEDIUM; HIGH; CRITICAL for UID 0 |
 
 Removals are reported as LOW.
+
+The systemd folders are the ones systemd 255 loads units from, outside the
+packaged `/usr/lib`:
+- for the system manager: `/etc/systemd/system.control`,
+  `/etc/systemd/system`, `/etc/systemd/system.attached` and
+  `/usr/local/lib/systemd/system`;
+- for each user's manager: `~/.config/systemd/user.control`,
+  `~/.config/systemd/user`, `/etc/systemd/user`,
+  `~/.local/share/systemd/user`, `/usr/local/share/systemd/user` and
+  `/usr/local/lib/systemd/user`.
+
+Each folder's `.wants` links count: a unit enabled from its own folder
+starts without anything in the others changing. `/etc/xdg/systemd/user` is
+not read separately, since distributions link it to `/etc/systemd/user`.
+
+A generator is a program systemd runs as root at every boot and reload,
+before any unit, to write units. The generator folders
+(`system-generators`, `user-generators` and the two
+`*-environment-generators`, in `/etc/systemd` and
+`/usr/local/lib/systemd`) are watched as init scripts, and each generator is
+read line by line for the signs below.
 
 A newly loaded module is LOW when the kernel itself vouches for it: its taint
 (`/sys/module/NAME/taint`) has none of `O` (built outside the kernel's tree),

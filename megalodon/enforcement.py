@@ -66,7 +66,8 @@ SUPPORTED = ('collect_evidence', 'notify', 'suspend_process', 'block_address', '
 # Units that fire something on their own: disabling them also stops them, or they fire until the next boot.
 ACTIVATING_UNITS = ('.timer', '.socket', '.path')
 # The system manager's unit folders. /etc/systemd/user holds units for every user's own manager.
-SYSTEM_UNIT_FOLDERS = ('/etc/systemd/system/', '/usr/local/lib/systemd/system/')
+SYSTEM_UNIT_FOLDERS = ('/etc/systemd/system/', '/etc/systemd/system.control/', '/etc/systemd/system.attached/',
+                       '/usr/local/lib/systemd/system/')
 MAX_COPY = 512 * 1024 * 1024
 MAX_APPLIED_KEYS = 50_000
 MAX_JOURNAL_BYTES = 64 * 1024 * 1024

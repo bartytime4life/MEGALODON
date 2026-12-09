@@ -86,6 +86,36 @@ def test_each_kind_of_change_is_found_with_its_technique(tree):
 
 
 
+def test_every_folder_systemd_loads_units_or_runs_generators_from_is_watched(tree):
+    root, home, options, manifest = tree
+    pw.baseline(manifest, **options)
+    unit = "[Service]\nExecStart=/usr/bin/true\n"
+    put(root / "etc/systemd/system.control/backdoor.service", unit)
+    (root / "etc/systemd/system.control/multi-user.target.wants").mkdir()
+    (root / "etc/systemd/system.control/multi-user.target.wants/backdoor.service").symlink_to("../backdoor.service")
+    (root / "usr/local/lib/systemd/system/multi-user.target.wants").mkdir(parents=True)
+    (root / "usr/local/lib/systemd/system/multi-user.target.wants/tool.service").symlink_to("/usr/bin/tool")
+    put(home / ".local/share/systemd/user/agent.service", "[Service]\nExecStart=/tmp/.x/agent\n")
+    put(home / ".config/systemd/user.control/default.target.d/pull.conf", "[Unit]\nWants=agent.service\n")
+    put(root / "etc/systemd/system-generators/zz-planted", '#!/bin/sh\n/dev/shm/.g/run "$1"\n', 0o755)
+    found = check(manifest, options)
+    expect = {
+        ("added", "systemd", "/etc/systemd/system.control/backdoor.service"): ("MEDIUM", "T1543.002"),
+        ("added", "systemd", "/etc/systemd/system.control/multi-user.target.wants/backdoor.service"):
+            ("MEDIUM", "T1543.002"),
+        ("added", "systemd", "/usr/local/lib/systemd/system/multi-user.target.wants/tool.service"):
+            ("MEDIUM", "T1543.002"),
+        ("added", "systemd", "~/.local/share/systemd/user/agent.service"): ("HIGH", "T1543.002"),
+        ("added", "systemd", "~/.config/systemd/user.control/default.target.d/pull.conf"): ("MEDIUM", "T1543.002"),
+        ("added", "init", "/etc/systemd/system-generators/zz-planted"): ("HIGH", "T1037.004"),
+    }
+    assert {key: (f["severity"], f["technique"]) for key, f in found.items()} == expect
+    signs = found[("added", "init", "/etc/systemd/system-generators/zz-planted")]["detail"]["signs"]
+    assert [s["sign"] for s in signs] == ["runs_from_temporary"], "a generator is read as a script"
+    for (_, category, location) in expect:
+        assert pw.why_not_disabled(category, location) is None, location
+
+
 def test_a_key_behind_options_that_quote_a_key_type_is_read_as_sshd_reads_it(tree):
     """A key's options may quote anything, `ssh-rsa` too: the first word that looked like a key type was taken for
     the key. `command="echo x ssh-rsa y"` hid the key after it, and a key already there, quoted in the option, was

@@ -46,15 +46,21 @@ class Job:
     ebpf: str | None = None               # 'optional': goes on without it; 'required': left out where it cannot run
 
 
+# What an enforcement run writes under ProtectSystem=full. usermod writes /etc/shadow through lock and temporary
+# files beside it, so it needs /etc, not one file. disable_persistence also moves entries out of the persistence
+# watch's folders under /usr/local; `-` allows each to be absent.
+ENFORCE_WRITABLE = ('/etc', '-/usr/local/lib/systemd/system', '-/usr/local/lib/systemd/user',
+                    '-/usr/local/share/systemd/user', '-/usr/local/lib/systemd/system-generators',
+                    '-/usr/local/lib/systemd/user-generators', '-/usr/local/lib/systemd/system-environment-generators',
+                    '-/usr/local/lib/systemd/user-environment-generators')
+
 JOBS = (
     Job('respond', 'MEGALODON response engine, shadow pass', ('respond', 'run'), '*:0/5',
         manifest='~/.config/megalodon/response-policy.toml', baseline=('respond', 'init'), cron='*/5 * * * *',
         interval=300),
     # New actions need an enabled policy; due suspension recovery also runs while new enforcement is off.
     Job('enforce', 'MEGALODON enforcement and suspension recovery', ('enforce', 'run'), '*:*:00',
-        # usermod writes /etc/shadow through lock and temporary files beside it, so it needs /etc, not one file.
-        # disable_persistence moves units out of /usr/local/lib/systemd/system too; `-` allows it to be absent.
-        cron='* * * * *', interval=60, root_only=True, writable=('/etc', '-/usr/local/lib/systemd/system')),
+        cron='* * * * *', interval=60, root_only=True, writable=ENFORCE_WRITABLE),
     # A signed heartbeat off the machine: its silence is what an intruder who stops everything cannot hide.
     Job('heartbeat', 'MEGALODON heartbeat', ('heartbeat', 'send'), '*:0/5',
         manifest='~/.config/megalodon/heartbeat.json', cron='*/5 * * * *', interval=300,
@@ -90,7 +96,7 @@ JOBS = (
     # Its enforcement run is a whole run, so it can write what the enforce job writes.
     Job('devices', 'MEGALODON device watch, answered at once', ('devices', 'watch', '--alert', '--respond'),
         manifest='~/.config/megalodon/devices.json', baseline=('devices', 'baseline'),
-        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('devices', 'check', '--alert')),
     # Live: a web shell dropped, used and deleted between two 15-minute checks is seen as it is written.
     Job('webroot', 'MEGALODON web-root watch', ('webroot', 'watch', '--alert'),
@@ -136,7 +142,7 @@ JOBS = (
     # loaded, each watch says why and goes on as without it.
     Job('ancestry', 'MEGALODON process ancestry watch, answered at once',
         ('ancestry', 'watch', '--alert', '--respond', '--trace-execs'), ebpf='optional',
-        root_only=True, writable=('/etc', '-/usr/local/lib/systemd/system'),
+        root_only=True, writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('ancestry', 'check', '--alert')),
     # Every started program, in a signed log; its first key is printed once by init and kept off the machine.
     Job('commands', 'MEGALODON command log', ('commands', 'record', '--trace-execs'), root_only=True, ebpf='optional',
@@ -144,25 +150,25 @@ JOBS = (
         setup='megalodon commands init --key-file /path/to/move/off/this/machine'),
     Job('credentials', 'MEGALODON credential access watch, answered at once',
         ('credentials', 'watch', '--alert', '--respond', '--trace-execs'), ebpf='optional',
-        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('credentials', 'check', '--alert')),
     # Live: a program started on the host from a container, as it starts, so an escape over within a second is
     # seen. It needs eBPF and has no fallback, so it is left out where the kernel lacks what eBPF needs; the
     # 15-minute containers check covers those machines.
     Job('container-escapes', 'MEGALODON container escape watch, answered at once',
         ('containers', 'watch', '--alert', '--respond'), root_only=True, ebpf='required',
-        writable=('/etc', '-/usr/local/lib/systemd/system')),
+        writable=ENFORCE_WRITABLE),
     # Encryption is decided and enforced as it is seen, not on the next timer; enforcement may disable a
     # persistence entry decided earlier in the same pass, so the same folders as the enforce job are writable.
     Job('ransomware', 'MEGALODON ransomware watch, answered at once', ('ransomware', 'watch', '--respond'),
         manifest='~/.config/megalodon/ransomware.json', setup='megalodon ransomware init --dir /home --dir /srv',
-        writable=('/etc', '-/usr/local/lib/systemd/system')),
+        writable=ENFORCE_WRITABLE),
     # With --trace-connects, a connection too short for a scan is named by its program (eBPF), so a dropped tool
     # in a temporary folder is OUTBOUND_FROM_TEMPORARY, not a destination alone; without eBPF, it goes on without.
     Job('egress', 'MEGALODON outgoing-program watch, answered at once',
         ('egress', 'watch', '--alert', '--respond', '--trace-connects'), ebpf='optional',
         manifest='~/.config/megalodon/egress.json', setup='megalodon egress learn --minutes 60',
-        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('egress', 'check', '--alert')),
 )
 

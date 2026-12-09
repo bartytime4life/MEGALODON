@@ -67,9 +67,17 @@ NOT_HOMES = ('/', '/nonexistent', '/proc', '/sys', '/dev', '/run')
 
 # (category, ATT&CK technique, severity when added/changed, glob patterns; ~ is the home folder)
 LOCATIONS = (
+    # Every folder outside /usr/lib that systemd 255 loads units, drop-ins and .wants links from, the user manager's
+    # too: a unit enabled by a link in its own folder's .wants starts without anything in the others changing.
+    # /etc/xdg/systemd/user is left out: distributions make it a link to /etc/systemd/user.
     ('systemd', 'T1543.002', 'MEDIUM', (
-        '/etc/systemd/system/*', '/etc/systemd/system/*/*', '/usr/local/lib/systemd/system/*',
-        '/etc/systemd/user/*', '/etc/systemd/user/*/*', '~/.config/systemd/user/*', '~/.config/systemd/user/*/*')),
+        '/etc/systemd/system.control/*', '/etc/systemd/system.control/*/*',
+        '/etc/systemd/system/*', '/etc/systemd/system/*/*', '/etc/systemd/system.attached/*',
+        '/etc/systemd/system.attached/*/*', '/usr/local/lib/systemd/system/*', '/usr/local/lib/systemd/system/*/*',
+        '~/.config/systemd/user.control/*', '~/.config/systemd/user.control/*/*',
+        '/etc/systemd/user/*', '/etc/systemd/user/*/*', '~/.config/systemd/user/*', '~/.config/systemd/user/*/*',
+        '~/.local/share/systemd/user/*', '~/.local/share/systemd/user/*/*', '/usr/local/share/systemd/user/*',
+        '/usr/local/share/systemd/user/*/*', '/usr/local/lib/systemd/user/*', '/usr/local/lib/systemd/user/*/*')),
     ('cron', 'T1053.003', 'MEDIUM', (
         '/etc/crontab', '/etc/cron.d/*', '/etc/cron.hourly/*', '/etc/cron.daily/*', '/etc/cron.weekly/*',
         '/etc/cron.monthly/*', '/var/spool/cron/*', '/var/spool/cron/crontabs/*', '/etc/anacrontab')),
@@ -85,7 +93,14 @@ LOCATIONS = (
     ('preload', 'T1574.006', 'CRITICAL', ('/etc/ld.so.preload', '/etc/ld.so.conf', '/etc/ld.so.conf.d/*')),
     ('sudoers', 'T1548.003', 'HIGH', ('/etc/sudoers', '/etc/sudoers.d/*')),
     ('pam', 'T1556.003', 'HIGH', ('/etc/pam.d/*', '/etc/security/pam_env.conf')),
-    ('init', 'T1037.004', 'MEDIUM', ('/etc/rc.local', '/etc/init.d/*', '/etc/udev/rules.d/*')),
+    # A generator is a program systemd runs as root at every boot and reload, before any unit, to write units: it is
+    # read as a script, as an init script is.
+    ('init', 'T1037.004', 'MEDIUM', (
+        '/etc/rc.local', '/etc/init.d/*', '/etc/udev/rules.d/*', '/etc/systemd/system-generators/*',
+        '/usr/local/lib/systemd/system-generators/*', '/etc/systemd/user-generators/*',
+        '/usr/local/lib/systemd/user-generators/*', '/etc/systemd/system-environment-generators/*',
+        '/usr/local/lib/systemd/system-environment-generators/*', '/etc/systemd/user-environment-generators/*',
+        '/usr/local/lib/systemd/user-environment-generators/*')),
     ('module_config', 'T1547.006', 'MEDIUM', ('/etc/modules', '/etc/modules-load.d/*', '/etc/modprobe.d/*')),
 )
 TECHNIQUES = {category: technique for category, technique, _, _ in LOCATIONS} | {
