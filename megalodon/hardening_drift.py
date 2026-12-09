@@ -217,6 +217,9 @@ _SHELL_PATH = re.compile(r'^\s*(?:export\s+)?PATH=(.*)$')
 UNIT_FOLDERS = ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/systemd/system', '/usr/lib/systemd/system',
                 '/lib/systemd/system')
 MAX_UNITS = 4096
+# Yes and no as systemd reads them (parse_boolean), in any case.
+SYSTEMD_BOOLEANS = dict.fromkeys(('1', 'yes', 'y', 'true', 't', 'on'), True) | dict.fromkeys(
+    ('0', 'no', 'n', 'false', 'f', 'off'), False)
 
 
 def _shell_paths(read):
@@ -305,6 +308,7 @@ def _service_paths(root, read):
         files = [units[name]] + [path for _conf, path in sorted(drop_ins.get(name, {}).items())]
         # systemd applies EnvironmentFile= after Environment=, whatever their order, so a PATH from a file wins.
         user, set_by = None, dict(environment=None, file=None)   # each: (path, where it was set, in the unit)
+        dynamic = False
         for file in files:
             section = None
             for raw_line in read(file).splitlines():
@@ -317,8 +321,10 @@ def _service_paths(root, read):
                 key, _, value = (part.strip() for part in line.partition('='))
                 if key == 'User':
                     user = value or None
-                elif key == 'DynamicUser' and value.lower() in ('yes', 'true', '1', 'on'):
-                    user = 'dynamic'
+                elif key == 'DynamicUser':
+                    # A later DynamicUser=no, as in a drop-in, runs the service as root again; a value systemd
+                    # cannot read as yes or no is ignored, and the one before it stands.
+                    dynamic = SYSTEMD_BOOLEANS.get(value.lower(), dynamic)
                 elif key == 'Environment':
                     if not value:
                         set_by['environment'] = None                  # an empty assignment resets the list
@@ -332,6 +338,9 @@ def _service_paths(root, read):
                     env_path = _env_file(read(env_file)).get('PATH') if env_file.startswith('/') else None
                     if env_path is not None:
                         set_by['file'] = (env_path, f'{env_file} (EnvironmentFile of {name})', False)
+        if dynamic and user is None:
+            user = name.removesuffix('.service')    # the name systemd gives the dynamic account
+        # An account of that name that is already there is used, not a dynamic one: User=root runs as root.
         if not (set_by['file'] or set_by['environment']) or user not in (None, 'root', '0'):
             continue                # the default path, or a service that does not run as root
         path, where, in_unit = set_by['file'] or set_by['environment']
