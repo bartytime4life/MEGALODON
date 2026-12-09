@@ -322,6 +322,79 @@ def test_a_block_whose_table_was_slow_to_set_up_is_not_taken_as_ended_before_the
     assert not en._block_ended(record, nft.added + timedelta(seconds=59)), "still in force: listed, and undone"
 
 
+class Kernel(Commands):
+    """nft over a set as Linux 6.18 keeps it: `nft list` shows the time each element has left, adding an element
+    that is there already gives it the new time, and `nft -f` runs its lines as one transaction."""
+
+    def __init__(self):
+        super().__init__(missing=["table"])
+        self.clock, self.elements = 0, {}
+
+    def _apply(self, words):
+        if words[0] == "add":
+            self.elements[words[6]] = self.clock + int(words[8].removesuffix("s"))
+        elif self.elements.pop(words[6], 0) <= self.clock:
+            raise LookupError(words[6])
+
+    def __call__(self, argv, data=None):
+        self.ran.append(list(argv))
+        ok = SimpleNamespace(returncode=0, stdout="", stderr="")
+        gone = SimpleNamespace(returncode=1, stdout="",
+                               stderr="Error: Could not process rule: No such file or directory")
+        if argv[:3] == ["nft", "list", "table"]:
+            if "table" in self.missing:
+                self.missing.discard("table")
+                return gone
+            left = {a: e - self.clock for a, e in self.elements.items() if e > self.clock}
+            shown = ",\n\t\t\t     ".join(f"{a} timeout 1h expires {s // 3600}h{s % 3600 // 60}m{s % 60}s996ms"
+                                          for a, s in left.items())
+            return SimpleNamespace(returncode=0, stderr="", stdout=(
+                "table inet megalodon {\n\tset blocked_v4 {\n\t\ttype ipv4_addr\n\t\tflags timeout\n"
+                + (f"\t\telements = {{ {shown} }}\n" if shown else "") + "\t}\n}\n"))
+        lines = [] if argv[:2] != ["nft", "-f"] or "table inet" in data else [["nft", *line.split()]
+                                                                            for line in data.splitlines()]
+        kept = dict(self.elements)
+        try:
+            for words in lines or ([argv] if argv[:2] != ["nft", "-f"] else []):
+                self._apply(words[1:])
+        except LookupError:
+            self.elements = kept                  # a transaction that fails changes nothing
+            return gone
+        return ok
+
+
+def test_an_address_blocked_twice_stays_blocked_until_both_end(p, monkeypatch):
+    nft, start = Kernel(), en._now()
+    monkeypatch.setattr(en, "_now", lambda: start + timedelta(seconds=nft.clock))
+    address = "93.184.216.254"
+    executor = en.Executor(run=nft)
+    hour = executor.block_address(address, dict(playbook="watchlisted-name",
+                                                actions=[dict(target=address, minutes=60)]))
+    # A shorter block later, from another finding: adding the element again would have cut the hour to 15 minutes.
+    nft.clock = 5 * 60
+    quarter = executor.block_address(address, dict(playbook="reverse-shell",
+                                                   actions=[dict(target=address, minutes=15)]))
+    assert 60 * 60 <= nft.elements[address] <= 60 * 60 + 1, "the hour block still holds"
+    assert en._parse(quarter["until"]) < en._parse(hour["until"]), "each block keeps its own end"
+    records = [dict(schema=en.SCHEMA, id=name, at=en._iso(en._now()), action="block_address", target=address,
+                    status="applied", undo=undo) for name, undo in (("hour", hour), ("quarter", quarter))]
+    en._journal(p["journal"], records)
+    assert [r["id"] for r in en.active(p["journal"])] == ["hour", "quarter"]
+    # Undoing one block keeps the address blocked for the other, until that one ends.
+    nft.clock = 10 * 60
+    done = en.undo("hour", journal=p["journal"], executor=executor)
+    assert done["note"] == "still blocked by quarter"
+    assert 20 * 60 <= nft.elements[address] <= 20 * 60 + 2, "until the 15-minute block ends"
+    assert [r["id"] for r in en.active(p["journal"])] == ["quarter"]
+    en.undo("quarter", journal=p["journal"], executor=executor)
+    assert address not in nft.elements and en.active(p["journal"]) == []
+    # A block longer than the one in force lengthens it.
+    nft.clock = 20 * 60
+    executor.block_address(address, dict(playbook="x", actions=[dict(target=address, minutes=15)]))
+    executor.block_address(address, dict(playbook="x", actions=[dict(target=address, minutes=60)]))
+    assert nft.elements[address] == 20 * 60 + 60 * 60
+
+
 def test_accounts_are_locked_with_their_expiry_and_root_never(tmp_path):
     commands = Commands()
     (tmp_path / "etc").mkdir()
