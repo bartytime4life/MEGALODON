@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
+
 from megalodon import fleet
 from megalodon import response_engine as re_
 from test_fleet import collector  # noqa: F401
@@ -84,11 +86,24 @@ def test_far_apart_sightings_of_a_dropped_tool_are_not_joined(collector, tmp_pat
     assert joined(data, hours=40) == []
 
 
+@pytest.mark.parametrize("loopback", ["127.0.0.1", "::1"])
+def test_each_machine_s_own_loopback_address_does_not_join(collector, tmp_path, loopback):  # noqa: F811
+    data, url, _view = collector
+    web, shop = Machine(tmp_path, url, data, "web-1"), Machine(tmp_path, url, data, "shop-1")
+    # Behind a reverse proxy on the same machine, every request in the access log comes from loopback.
+    web.finds("w", "web_log", "WEB_PATH_SCAN", "paths scanned", 0, address=[loopback])
+    shop.finds("s", "web_log", "WEB_PATH_SCAN", "paths scanned", 30, address=[loopback])
+    for one in (web, shop):
+        one.push()
+    assert joined(data) == [], "127.0.0.1 on two machines is two different places"
+
+
 def test_which_entities_link_machines():
     assert fleet._link_key("address:203.0.113.9") == "address:203.0.113.9"
     assert fleet._link_key("name:c2.example") == "name:c2.example"
     assert fleet._link_key("process:/memfd:loader (deleted)") == "file:/memfd:loader"
-    for ordinary in ("process:/usr/bin/curl", "file:/etc/passwd", "account:root", "port:tcp/443", "file:/tmp/",
+    for ordinary in ("address:127.0.0.1", "address:127.8.0.1", "address:::1", "address:::ffff:127.0.0.1",
+                     "process:/usr/bin/curl", "file:/etc/passwd", "account:root", "port:tcp/443", "file:/tmp/",
                      "file:/tmpfile", "process:/memfd:", "persistence:systemd:x", "device:1-1#4@usb:1:2:-", "name:"):
         assert fleet._link_key(ordinary) is None, ordinary
 

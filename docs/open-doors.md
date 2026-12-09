@@ -50,10 +50,12 @@ loopback (`127.0.0.1`, `::1`), is named `listener:tcp:PORT`; one on any other ad
 
 Each listener in this machine's network namespace is recognised by:
 * its program's name (`dockerd`, `redis-server`, `ollama`, `Xvnc`,
-  `libvirtd` ...);
+  TigerVNC's `x0vncserver` or `X0tigervnc`, `libvirtd` ...);
 * how it was started: a program named `jupyter-lab`, `jupyter-notebook` or
   `jupyter-server` among its first arguments, a debugger flag
-  (`--inspect`, `--remote-debugging-port`), or Open WebUI's app
+  (`--inspect`, `--remote-debugging-port`, in every spelling its program
+  takes: node's `--inspect_brk`, Chromium's `-remote-debugging-port`), or
+  Open WebUI's app
   (`uvicorn open_webui.main:app` in its image, `open-webui serve` from pip),
   or Vite (`node_modules/.bin/vite` or `vite/bin/vite.js`, as `npm run dev`
   starts it);
@@ -84,14 +86,34 @@ connection, from where the network would reach it:
 | Ollama | `GET /api/tags` | it returns its list of models |
 | Vite | `GET /@vite/client`, the script every page of its dev server loads. Asked again over TLS for `vite --https`. A built site has no such path. | it returns that script (it says `[vite]`) |
 | Redis, Valkey | `PING` | it answers `+PONG` |
-| VNC | the start of the RFB handshake | it offers security type 1, no password; none is chosen and nothing more is sent |
-| libvirt | libvirt's own question before any login, `REMOTE_PROC_AUTH_LIST`: which login the port takes. It opens no connection to a hypervisor and tries no login. Its TLS port (16514, or `tls_port`) is not asked, because the question in plain text would only break a TLS handshake there. When the port isn't asked or doesn't answer, the listening daemon's own settings are read: the file it was given (`-f`, `--config`); for a daemon from a snap, the snap's own (`/var/snap/NAME/common/etc/libvirt/libvirtd.conf`); otherwise the system's (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`). When the daemon isn't seen, such as a socket systemd holds, both of the system's files must agree. The port is placed by `tcp_port` (16509) or `tls_port` (16514); a port that is neither can't be judged. | it answers that it takes no login (`none`). From the settings, on the TCP port, `auth_tcp = "none"`. With no `auth_tcp`, libvirt's default is a SASL login where it is built with SASL, as distributions build it; a snap builds its own libvirt, sometimes without SASL, where the default is no login, so its default can't be judged. On the TLS port, `tls_no_verify_certificate = 1` and `auth_tls = "none"`: by default a client certificate is checked, which is a login. |
+| VNC | the start of the RFB handshake, and VeNCrypt's own list (see below) | it offers no password (see below) |
+| libvirt | libvirt's own question before any login, `REMOTE_PROC_AUTH_LIST`: which login the port takes. It opens no connection to a hypervisor and tries no login. Its TLS port (16514, or `tls_port`) is not asked, because the question in plain text would only break a TLS handshake there. When the port isn't asked or doesn't answer, the listening daemon's own settings are read: the file it was given (`-f`, `--config`); for a daemon from a snap, the snap's own (`/var/snap/NAME/common/etc/libvirt/libvirtd.conf`); otherwise the system's (`/etc/libvirt/libvirtd.conf` for `libvirtd`, `virtproxyd.conf` for `virtproxyd`). When the daemon isn't seen, such as a socket systemd holds, both of the system's files must agree. The port is placed by `tcp_port` (16509) or `tls_port` (16514); a port that is neither can't be judged. A file is read as libvirt reads it: the first time a setting is given is the one that counts, a `;` ends a setting as a line end does, and a string may be in `'...'`, `"..."` or `"""..."""`. A file libvirt would refuse, so no daemon starts with it, says nothing: one it can't parse, a login other than `none`, `sasl` or `polkit`, a port that isn't a string, or a `tls_no_verify_certificate` that isn't 0 or 1. | it answers that it takes no login (`none`). From the settings, on the TCP port, `auth_tcp = "none"`. With no `auth_tcp`, libvirt's default is a SASL login where it is built with SASL, as distributions build it; a snap builds its own libvirt, sometimes without SASL, where the default is no login, so its default can't be judged. On the TLS port, `tls_no_verify_certificate = 1` and `auth_tls = "none"`: by default a client certificate is checked, which is a login. |
+
+A VNC server is open when it offers security type 1, no password. None is
+chosen, and nothing more is sent, unless it offers VeNCrypt (19), which
+lists logins of its own:
+
+* That list is read. Its None (1) is open, and so is TLSNone (257):
+  anonymous TLS, with no certificate and no password.
+* X509None (260) is TLS with the server's certificate and no password. It
+  is a login only where the server also demands a certificate of the
+  client. So, where the server speaks RFB 3.8, it is chosen and TLS is
+  spoken with no client certificate. Only the server's verdict on that
+  step is read: it is open when the verdict is success.
+* Anything else in the list asks for a password: closed. So is a VeNCrypt
+  other than version 0.2, whose list this doesn't read.
 
 A door that refuses, redirects to a login page or asks for a password is
 closed. It's listed under `closed`, not reported. A service that does not
 answer as expected, or answers "not found", is neither: the check tries the
 next candidate, if any. Nothing is changed, logged into or run. The answers
 are not kept; only whether the door was open.
+
+Redis is closed only when it asks for a password (`-NOAUTH`, or
+`-ERR operation not permitted` from older versions) or protected mode refuses
+(`-DENIED`). Its other errors say nothing of a login, so they are no answer:
+`-ERR max number of clients reached` from a full server, or
+`-ERR unknown command` where `PING` was renamed.
 
 Every answer is treated as untrusted:
 * at most 64 KiB is read;
@@ -159,7 +181,8 @@ depends on the service:
 * **Bind it to `127.0.0.1`:** Ollama with `OLLAMA_HOST=127.0.0.1`, Redis with
   `bind 127.0.0.1 ::1`.
 * **Give it a login:** a Jupyter token or password, Redis `requirepass`,
-  `vncpasswd`.
+  `vncpasswd` (for TigerVNC, a `SecurityTypes` without `None`, `TLSNone`
+  or `X509None`).
 * **Stop it:** for example `sudo snap stop --disable <snap>` or
   `sudo systemctl disable --now <service>`.
 * **libvirt:** set `auth_tcp = "sasl"`, keep TLS client certificates

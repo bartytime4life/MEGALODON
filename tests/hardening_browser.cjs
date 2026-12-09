@@ -11,6 +11,11 @@ const assert=require('node:assert/strict'),vm=require('node:vm');let input='';pr
  assert.match(body,/Suggested remediation/);assert.match(body,/ATT&CK mitigation\s+M\d{4}/);assert.match(body,/Passing and not-applicable checks/);
  const states=panel.children.slice(1).map(c=>c.dataset.state).filter(Boolean);
  assert.deepEqual(states,[...states].sort((a,b)=>['fail','review','unknown'].indexOf(a)-['fail','review','unknown'].indexOf(b)),'fail, then review, then unknown');
+ // Static evidence cannot become an operational PASS, including legacy inputs.
+ assert.match(body,/Successful execution\s+Unverified/);
+ assert.match(body,/Patch currentness\s+Unverified/);
+ const legacy={...payload,checks:payload.checks.map(c=>c.id==='auto_updates'?{...c,state:'pass'}:c)};
+ assert.match(text(render(legacy)),/Review · Automatic security updates/);
  // Hostile text renders as text, never markup.
  const hostile=JSON.parse(JSON.stringify(payload));hostile.checks[0].observed='<img src=x onerror=alert(1)>';
  assert.match(text(render(hostile)),/<img src=x/);

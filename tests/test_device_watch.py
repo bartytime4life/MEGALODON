@@ -26,13 +26,21 @@ def usb(sysfs, port, vendor, product, name, interfaces, serial=""):
             (interface / field).write_text(value + "\n")
 
 
-def netdev(sysfs, name, address, device_path):
+def netdev(sysfs, name, address, device_path, assigned="0", port=None):
     device = sysfs / device_path
-    device.mkdir(parents=True)
+    device.mkdir(parents=True, exist_ok=True)
     folder = sysfs / "class/net" / name
     folder.mkdir(parents=True)
     os.symlink(device, folder / "device")
-    (folder / "address").write_text(address + "\n")
+    readdress(sysfs, name, address, assigned)
+    if port is not None:
+        (folder / "dev_port").write_text(f"{port}\n")
+
+
+def readdress(sysfs, name, address, assigned):
+    # addr_assign_type: 0 the hardware's own address, 1 random, 3 set by software (linux/netdevice.h NET_ADDR_*)
+    (sysfs / "class/net" / name / "address").write_text(address + "\n")
+    (sysfs / "class/net" / name / "addr_assign_type").write_text(assigned + "\n")
 
 
 def disk(sysfs, name, model, removable, under_usb):
@@ -74,7 +82,7 @@ def test_new_attack_shaped_devices_are_reported(sysfs, tmp_path):
     netdev(sysfs, "veth12", "aa:00:00:00:00:01", "devices/virtual/net/veth12")
     report = dw.check(manifest, sysfs=str(sysfs))
     assert rules(report) == [
-        ("NEW_NETWORK_ADAPTER", "net:8a:00:00:00:00:09"), ("NEW_NETWORK_ADAPTER", "usb:0b95:1790:N1"),
+        ("NEW_NETWORK_ADAPTER", "net:usb:0b95:1790:N1"), ("NEW_NETWORK_ADAPTER", "usb:0b95:1790:N1"),
         ("NEW_REMOVABLE_DISK", "disk:DataTraveler:-"), ("NEW_USB_KEYBOARD", "usb:05ac:0220:Apple Keyboard"),
         ("NEW_USB_STORAGE", "usb:0951:1666:D1")]
     assert [f["severity"] for f in report["findings"]][:3] == ["HIGH", "HIGH", "HIGH"]
@@ -99,6 +107,82 @@ def test_moving_a_device_to_another_port_is_not_new(sysfs, tmp_path):
     os.rename(sysfs / "bus/usb/devices/1-3", sysfs / "bus/usb/devices/2-1")
     os.rename(sysfs / "bus/usb/devices/1-3:1.0", sysfs / "bus/usb/devices/2-1:1.0")
     assert dw.check(manifest, sysfs=str(sysfs))["findings"] == []
+
+
+def test_an_adapter_whose_address_software_changes_is_not_new(sysfs, tmp_path):
+    manifest = tmp_path / "devices.json"
+    usb(sysfs, "1-5", "0b95", "1790", "USB Ethernet", ["02/06/00", "0a/00/00"], serial="N1")
+    netdev(sysfs, "usb0", "8a:00:00:00:00:09", "devices/pci0/usb1/1-5/1-5:1.0", assigned="1")
+    dw.baseline(manifest, sysfs=str(sysfs))
+    # NetworkManager sets eth0 a cloned address for this network; the USB adapter's driver picked a new random
+    # address when it was plugged into another port.
+    readdress(sysfs, "eth0", "c6:1f:00:00:00:77", "3")
+    os.rename(sysfs / "bus/usb/devices/1-5", sysfs / "bus/usb/devices/2-3")
+    os.rename(sysfs / "bus/usb/devices/1-5:1.0", sysfs / "bus/usb/devices/2-3:1.0")
+    os.rename(sysfs / "bus/usb/devices/1-5:1.1", sysfs / "bus/usb/devices/2-3:1.1")
+    (sysfs / "class/net/usb0/device").unlink()
+    (sysfs / "devices/pci0/usb1/2-3/2-3:1.0").mkdir(parents=True)
+    os.symlink(sysfs / "devices/pci0/usb1/2-3/2-3:1.0", sysfs / "class/net/usb0/device")
+    readdress(sysfs, "usb0", "9e:00:00:00:00:10", "1")
+    report = dw.check(manifest, sysfs=str(sysfs))
+    assert report["findings"] == [] and report["removed"] == []
+    # Another adapter that copies eth0's address is still new: it is other hardware.
+    netdev(sysfs, "eth1", "c6:1f:00:00:00:77", "devices/pci0/0000:00:04.0", assigned="3")
+    assert rules(dw.check(manifest, sysfs=str(sysfs))) == [("NEW_NETWORK_ADAPTER", "net:pci0/0000:00:04.0")]
+
+
+def test_an_adapter_that_copies_a_known_adapter_s_address_is_new(sysfs, tmp_path):
+    manifest = tmp_path / "devices.json"
+    dw.baseline(manifest, sysfs=str(sysfs))
+    # A USB network implant set to eth0's own address, while eth0 is still there.
+    netdev(sysfs, "eth1", "02:00:00:00:00:01", "devices/pci0/usb1/1-7/1-7:1.0", assigned="3")
+    assert rules(dw.check(manifest, sysfs=str(sysfs))) == [("NEW_NETWORK_ADAPTER", "net:pci0/usb1/1-7/1-7:1.0")]
+
+
+def test_each_port_of_one_network_device_is_its_own_adapter(sysfs, tmp_path):
+    manifest = tmp_path / "devices.json"
+    netdev(sysfs, "enp5s0", "02:00:00:00:05:00", "devices/pci0/0000:05:00.0", port=0)
+    dw.baseline(manifest, sysfs=str(sysfs))
+    netdev(sysfs, "enp5s0d1", "02:00:00:00:05:01", "devices/pci0/0000:05:00.0", port=1)
+    assert rules(dw.check(manifest, sysfs=str(sysfs))) == [("NEW_NETWORK_ADAPTER", "net:pci0/0000:05:00.0#port1")]
+
+
+def test_a_second_adapter_of_a_make_without_serial_numbers_is_new(sysfs, tmp_path):
+    manifest = tmp_path / "devices.json"
+    usb(sysfs, "1-5", "0bda", "8153", "USB 10/100/1000 LAN", ["ff/ff/00"])
+    netdev(sysfs, "usb0", "8a:00:00:00:00:09", "devices/pci0/usb1/1-5/1-5:1.0")
+    dw.baseline(manifest, sysfs=str(sysfs))
+    # A monitor interface added to the same adapter is not another adapter.
+    netdev(sysfs, "mon0", "8a:00:00:00:00:09", "devices/pci0/usb1/1-5/1-5:1.0")
+    assert dw.check(manifest, sysfs=str(sysfs))["findings"] == []
+    # The same make and model, also without a serial number, plugged in beside it.
+    usb(sysfs, "1-6", "0bda", "8153", "USB 10/100/1000 LAN", ["ff/ff/00"])
+    netdev(sysfs, "usb1", "8a:00:00:00:00:0a", "devices/pci0/usb1/1-6/1-6:1.0")
+    key = "net:usb:0bda:8153:USB 10/100/1000 LAN#copy2"
+    assert rules(dw.check(manifest, sysfs=str(sysfs))) == [("NEW_NETWORK_ADAPTER", key)]
+    dw.accept(manifest, sysfs=str(sysfs))
+    # Which of the two is in which port does not matter.
+    for name, port in (("usb0", "1-6"), ("usb1", "1-5")):
+        (sysfs / "class/net" / name / "device").unlink()
+        os.symlink(sysfs / f"devices/pci0/usb1/{port}/{port}:1.0", sysfs / "class/net" / name / "device")
+    report = dw.check(manifest, sysfs=str(sysfs))
+    assert report["findings"] == [] and report["removed"] == []
+
+
+def test_a_baseline_that_knew_adapters_by_address_still_knows_them(sysfs, tmp_path):
+    manifest = tmp_path / "devices.json"
+    dw.baseline(manifest, sysfs=str(sysfs))
+    recorded = json.loads(manifest.read_text())
+    eth0 = recorded["devices"].pop("net:pci0/0000:00:03.0")
+    del eth0["hardware"]
+    recorded["devices"]["net:02:00:00:00:00:01"] = eth0             # as baselines were written before
+    manifest.write_text(json.dumps(recorded))
+    report = dw.check(manifest, sysfs=str(sysfs))
+    assert report["findings"] == [] and report["removed"] == []
+    readdress(sysfs, "eth0", "c6:1f:00:00:00:77", "3")
+    report = dw.check(manifest, sysfs=str(sysfs))
+    assert rules(report) == [("NEW_NETWORK_ADAPTER", "net:pci0/0000:00:03.0")]
+    assert report["removed"] == ["net:02:00:00:00:00:01"]
 
 
 def test_thunderbolt_and_accept(sysfs, tmp_path):

@@ -24,11 +24,11 @@ import errno
 import json
 import os
 from pathlib import Path
-import platform
 import stat
 import struct
 import tempfile
 
+from .connect_trace import BPF_NUMBERS, abi, described
 from .egress_watch import _proc_info, script, temporary_script
 from .process_network import TEMPORARY
 
@@ -38,7 +38,6 @@ DEFAULT_MANIFEST = '~/.config/megalodon/ebpf.json'
 MAX_PROGRAMS = 8192
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
-_SYSCALL = {'x86_64': 321, 'aarch64': 280, 'arm64': 280, 'riscv64': 280, 'i686': 357, 'i386': 357, 'armv7l': 386}
 BPF_PROG_GET_NEXT_ID, BPF_PROG_GET_FD_BY_ID, BPF_OBJ_GET_INFO_BY_FD = 11, 13, 15
 PROG_TYPES = ('unspec', 'socket_filter', 'kprobe', 'sched_cls', 'sched_act', 'tracepoint', 'xdp', 'perf_event',
               'cgroup_skb', 'cgroup_sock', 'lwt_in', 'lwt_out', 'lwt_xmit', 'sock_ops', 'sk_skb', 'cgroup_device',
@@ -78,9 +77,10 @@ class Bpf:
     """The few bpf() commands needed to list programs."""
 
     def __init__(self):
-        self.number = _SYSCALL.get(platform.machine())
+        # By this Python's instruction set: a 32-bit Python on a 64-bit kernel calls the 32-bit table's bpf().
+        self.number = BPF_NUMBERS.get(abi())
         if self.number is None:
-            raise EbpfError(f'bpf() is not known on {platform.machine()}')
+            raise EbpfError(f'bpf() is not known on {described()}')
         self.libc = ctypes.CDLL(None, use_errno=True)
         self.libc.syscall.restype = ctypes.c_long
 

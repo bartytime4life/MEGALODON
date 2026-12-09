@@ -1,6 +1,6 @@
 # Engineering Case Studies
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > **Historical case studies:** The first four studies retain their October 11 source revision and recorded measurement scope. The November update below describes later source repairs separately. [Current documentation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation) and [the visual tour](visual-tour.md) provide the current orientation without rewriting historical results.
 
@@ -81,3 +81,5 @@ At source [`418fa54474f3f77d0758e94aab5735a516d8c43b`](https://github.com/bartyt
 **Inspect:** [Current technical contracts and regression links](technical-deep-dive.md#current-arithmetic-and-view-identity) · [Benchmark bytes](https://github.com/bartytime4life/MEGALODON/blob/418fa54474f3f77d0758e94aab5735a516d8c43b/docs/benchmarks/pattern-comparison-20261111.json) · [Validation scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-11-11.md). Candidate checks, merged source, installed behavior and native/model acceptance remain separate proof lanes.
 
 [Builder profile](builder-profile.md) · [Visual tour](visual-tour.md) · [Evidence index](evidence-index.md)
+
+[Visual assets and provenance](visual-assets.md).

@@ -104,7 +104,9 @@ SERVICES = {
     'open_webui': dict(rule='OPEN_CODE_RUNNER', ports=(3000, 8080), names=('open-webui',), runner=True),
     'redis': dict(rule='OPEN_DATA_STORE', ports=(6379,), names=('redis-server', 'valkey-server'), runner=False),
     'vnc': dict(rule='OPEN_REMOTE_DESKTOP', ports=range(5900, 5911),
-                names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server'),
+                # TigerVNC's server that shares a running desktop: x0vncserver, which Debian names X0tigervnc.
+                names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server',
+                       'x0vncserver', 'X0tigervnc'),
                 runner=False),
     'ollama': dict(rule='OPEN_MODEL_SERVER', ports=(11434,), names=('ollama',), runner=False),
     # Vite's dev server takes 5173, or the next free port; it runs as node, so it is known by its command.
@@ -120,7 +122,9 @@ _SNAP = re.compile(r'/snap/([a-z0-9][a-z0-9_-]{0,63})/')
 # libvirtd's and virtproxyd's long options, and whether each takes a value (src/remote/remote_daemon.c).
 _LIBVIRT_OPTIONS = {'verbose': False, 'daemon': False, 'listen': False, 'config': True, 'timeout': True,
                     'pid-file': True, 'version': False, 'help': False}
-_DEBUG_FLAG = re.compile(r'^--(inspect(-brk|-wait)?|remote-debugging-(port|address|pipe))(=|$)')
+# Node takes "_" for "-" inside its option names (--inspect_brk); Chromium takes one "-" before a switch as well
+# as two (-remote-debugging-port), but no "_" for "-".
+_DEBUG_FLAG = re.compile(r'^(--inspect([-_](brk|wait))?|--?remote-debugging-(port|address|pipe))(=|$)')
 _BASE_URL = re.compile(r'^--(?:(?:ServerApp|NotebookApp)\.)?base[_-]url(?:=(.*))?$')
 
 
@@ -461,7 +465,7 @@ class _Deadline:
 
     def _stop(self):
         self.passed = True
-        held = self.socket_of() or self.held
+        held = self.held or self.socket_of()   # one handed over: a TLS socket takes its stream's descriptor
         if held is not None:
             try:
                 socket.socket.shutdown(held, socket.SHUT_RDWR)   # the descriptor itself, also under TLS
@@ -528,14 +532,16 @@ def _ask_http(connection, host, port, path):
                                              'Connection': 'close'})
 
 
-def _exchange(host, port, send, receive):
-    """Connect, send `send` (or nothing), and return what `receive(stream)` reads; None when nothing answered."""
+def _exchange(host, port, send, receive, tls=False):
+    """Connect, send `send` (or nothing), and return what `receive(stream)` reads; None when nothing answered.
+
+    With `tls`, `receive(stream, deadline)`: a TLS socket it makes from the stream is handed to `deadline.hold`."""
     try:
         with socket.create_connection((host, port), timeout=TIMEOUT) as connection:
             with _Deadline(lambda: connection) as deadline:
                 if send:
                     connection.sendall(send)
-                answer = receive(connection)
+                answer = receive(connection, deadline) if tls else receive(connection)
             return None if deadline.passed else answer
     except OSError:
         return None
@@ -672,14 +678,69 @@ def ask_redis(host, port, base='/'):
         return 'no_answer'
     if line.startswith(b'+PONG'):
         return 'open'
-    if line.startswith((b'-NOAUTH', b'-DENIED', b'-ERR', b'-WRONGPASS')):
+    # It asks for a password (older Redis said so as `-ERR operation not permitted`), or protected mode refuses this
+    # address. Any other error says nothing of a login: `-ERR max number of clients reached` from a full server, or
+    # `-ERR unknown command` where PING was renamed.
+    if line.startswith((b'-NOAUTH', b'-DENIED', b'-WRONGPASS', b'-ERR operation not permitted')):
         return 'closed'
     return 'no_answer'
 
 
+VNC_NONE, VENCRYPT = 1, 19                       # RFB security types
+VENCRYPT_TLS_NONE, VENCRYPT_X509_NONE = 257, 260  # VeNCrypt's own: TLS, and then no password
+
+
+def _vencrypt(connection, deadline, result_follows):
+    """'open' or 'closed' for a VNC server that offers VeNCrypt, which lists logins of its own.
+
+    VeNCrypt's list is read and nothing in it is chosen, unless X509None is all that may be open: TLS with the server's
+    certificate and no password, which is a login only where the server also demands a certificate of the client. That
+    is chosen, TLS is spoken with no client certificate, and only the server's verdict on the login step is read (RFB
+    3.8 sends it). A server that demands a certificate ends the handshake, or the connection after it."""
+    connection.sendall(bytes([VENCRYPT]))
+    if _read_exactly(connection, 2) != b'\0\2':
+        return 'closed'                          # not VeNCrypt 0.2, whose list this reads
+    connection.sendall(b'\0\2')
+    if _read_exactly(connection, 1) != b'\0':
+        return 'closed'
+    count = _read_exactly(connection, 1)
+    listed = _read_exactly(connection, 4 * count[0]) if count else b''
+    if not count or not count[0] or len(listed) != 4 * count[0]:
+        return 'closed'
+    offered = set(struct.unpack(f'>{count[0]}I', listed))
+    if VNC_NONE in offered:
+        return Open('it offers VeNCrypt with no password')
+    if VENCRYPT_TLS_NONE in offered:
+        return Open('it offers VeNCrypt TLSNone: anonymous TLS, with no certificate and no password')
+    if VENCRYPT_X509_NONE not in offered or not result_follows:
+        return 'closed'
+    connection.sendall(struct.pack('>I', VENCRYPT_X509_NONE))
+    if _read_exactly(connection, 1) != b'\1':
+        return 'closed'
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2   # Python's own default since 3.10, said outright
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        # The handshake waits until the deadline holds the TLS socket: wrapping detaches the plain one, and a deadline
+        # that passes in between would shut down nothing.
+        with context.wrap_socket(connection, do_handshake_on_connect=False) as tls:
+            deadline.hold(tls)
+            if deadline.passed:
+                return 'no_answer'
+            tls.do_handshake()
+            verdict = _read_exactly(tls, 4)
+    except (ssl.SSLError, OSError, ValueError):
+        return 'closed'
+    if verdict != b'\0\0\0\0':
+        return 'closed'
+    return Open('it took VeNCrypt X509None, TLS with no client certificate, and asked no password')
+
+
 def ask_vnc(host, port, base='/'):
-    """The RFB handshake up to the server's offer of security types; none is chosen, and nothing is sent after."""
-    def receive(connection):
+    """The RFB handshake up to the server's offer of security types. None is chosen, and nothing is sent after,
+    except where it offers VeNCrypt, which lists logins of its own (see `_vencrypt`)."""
+    def receive(connection, deadline):
         banner = _read_exactly(connection, 12)
         match = re.fullmatch(rb'RFB (\d{3})\.(\d{3})\n', banner)
         if not match:
@@ -691,14 +752,18 @@ def ask_vnc(host, port, base='/'):
             if len(offered) != 4:
                 return 'no_answer'
             kind = int.from_bytes(offered, 'big')
-            return 'open' if kind == 1 else 'closed'
+            return 'open' if kind == VNC_NONE else 'closed'
         connection.sendall(b'RFB 003.008\n' if (major, minor) >= (3, 8) else b'RFB 003.007\n')
         count = _read_exactly(connection, 1)
         if len(count) != 1 or count[0] == 0:
             return 'closed' if count else 'no_answer'
         kinds = _read_exactly(connection, count[0])
-        return 'open' if 1 in kinds else 'closed'
-    return _exchange(host, port, None, receive) or 'no_answer'
+        if VNC_NONE in kinds:
+            return 'open'
+        if len(kinds) == count[0] and VENCRYPT in kinds:
+            return _vencrypt(connection, deadline, (major, minor) >= (3, 8))
+        return 'closed'
+    return _exchange(host, port, None, receive, tls=True) or 'no_answer'
 
 
 def ask_libvirt(host, port, base='/'):
@@ -738,17 +803,124 @@ def _libvirt_tls_port(root, daemon, holder):
     return values.get('tls_port', '16514')
 
 
-def _libvirt_settings(root, name):
-    """The settings a libvirt daemon's file sets ({name: value}, comments skipped), or None when there is none."""
+_VIRCONF_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]*')
+_VIRCONF_NUMBER = re.compile(r'([+-]?)[0-9]+')
+_LINE_REST = re.compile(r'[^\n\r]*')
+
+
+class _Signed(int):
+    """A number libvirt read with a `-` before it (a signed one), which its yes-or-no settings refuse, even -0."""
+
+
+def _virconf(text):
+    """The settings in a libvirt file, read as libvirt's own reader (virConfParse) reads it: {name: value}, a value
+    being a str, an int (a _Signed one when written with `-`) or a list; None for a file libvirt refuses.
+
+    A statement is `name = value`, ended by a line end (\\n or \\r), a `;` or the file's end, and a `#` comment may
+    follow the value. A name is an ASCII letter, then letters, digits or `_`. A string is in '...', "..." or
+    \"\"\"...\"\"\" (which may span lines). A number is digits, with `+` or `-` before them. A list is [value, ...].
+    Where a name is set more than once, the first one counts: libvirt looks a setting up from the top
+    (virConfGetValue).
+    """
+    end, values = len(text), {}
+
+    def skip(at, chars=' \t'):
+        while at < end and text[at] in chars:
+            at += 1
+        return at
+
+    def string(at, quote):
+        close = text.find(quote, at + len(quote))
+        if close < 0 or (len(quote) == 1 and any(c in text[at + 1:close] for c in '\n\r')):
+            raise ValueError('unterminated string')
+        return text[at + len(quote):close].split('\0', 1)[0], close + len(quote)
+
+    def value(at):
+        at = skip(at)
+        if at >= end:
+            raise ValueError('expecting a value')
+        if text[at] == "'":
+            return string(at, "'")
+        if at + 6 < end and text.startswith('"""', at):
+            return string(at, '"""')
+        if text[at] == '"':
+            return string(at, '"')
+        if text[at] == '[':
+            items, at = [], skip(at + 1, ' \t\n\r')
+            if at < end and text[at] != ']':
+                item, at = value(at)
+                items.append(item)
+                at = skip(at, ' \t\n\r')
+            while at < end and text[at] != ']':
+                if text[at] != ',':
+                    raise ValueError('expecting a separator in list')
+                at = skip(at + 1, ' \t\n\r')
+                if at < end and text[at] == ']':
+                    break
+                item, at = value(at)
+                items.append(item)
+                at = skip(at, ' \t\n\r')
+            if at >= end:
+                raise ValueError('list is not closed with ]')
+            return items, at + 1
+        number = _VIRCONF_NUMBER.match(text, at)
+        if number:
+            return (_Signed if number.group(1) == '-' else int)(int(number.group(0))), number.end()
+        raise ValueError('expecting a value')
+
+    at = 0
     try:
-        text = Path(root, name).read_text('utf-8', 'replace')
+        while at < end:
+            at = skip(at, ' \t\n\r')
+            if at < end and text[at] == '#':
+                at = _LINE_REST.match(text, at).end()
+            else:
+                name = _VIRCONF_NAME.match(text, at)
+                if not name:
+                    raise ValueError('expecting a name')
+                at = skip(name.end())
+                if at >= end or text[at] != '=':
+                    raise ValueError('expecting an assignment')
+                found, at = value(at + 1)
+                values.setdefault(name.group(0), found)
+                at = skip(at)
+                if at < end and text[at] == '#':
+                    at = _LINE_REST.match(text, at).end()
+            at = skip(at)
+            if at < end:
+                if text[at] not in '\n\r;':
+                    raise ValueError('expecting a separator')
+                at = skip(at + 1, ' \t\n\r')
+    except ValueError:
+        return None
+    return values
+
+
+def _libvirt_text(root, name):
+    try:
+        return Path(root, name).read_bytes().decode('latin-1')
     except OSError:
         return None
-    values = {}
-    for line in text.splitlines():
-        match = re.match(r'\s*([a-z_]+)\s*=\s*(?:"([^"]*)"|(-?\d+))', line)
-        if match:
-            values[match.group(1)] = (match.group(2) if match.group(2) is not None else match.group(3)).strip()
+
+
+def _libvirt_settings(root, name=None, text=None):
+    """The settings this check reads from a libvirt daemon's file ({name: str}), or None when there is no file or
+    libvirt would refuse it (_virconf), so the daemon would not start with it: its syntax, a port or login that isn't
+    a string, a login it doesn't know (none, sasl or polkit), or a tls_no_verify_certificate that isn't 0 or 1.
+    """
+    text = _libvirt_text(root, name) if text is None else text
+    values = None if text is None else _virconf(text)
+    if values is None:
+        return None
+    if any(key in values and not isinstance(values[key], str) for key in ('tcp_port', 'tls_port', 'auth_tcp',
+                                                                           'auth_tls')):
+        return None
+    if any(values.get(key, 'none') not in ('none', 'sasl', 'polkit') for key in ('auth_tcp', 'auth_tls')):
+        return None
+    verify = values.get('tls_no_verify_certificate', 0)
+    if type(verify) is not int or verify not in (0, 1):
+        return None
+    values['tls_no_verify_certificate'] = str(verify)
     return values
 
 
@@ -836,9 +1008,13 @@ def libvirt_login(root='/', daemon=None, port=16509, holder=None):
         name, known = _libvirt_settings_file(daemon, holder)
         values = None if name is None else _libvirt_settings(root, name)
         return None if values is None else _libvirt_port_login(values, port, known)
-    said = {_libvirt_port_login(values, port) for values in (_libvirt_settings(root, name)
-                                                            for name in LIBVIRT_SETTINGS.values())
-            if values is not None}
+    # A file there is, but libvirt would refuse, can't say: it doesn't count as agreeing.
+    said = set()
+    for name in LIBVIRT_SETTINGS.values():
+        text = _libvirt_text(root, name)
+        if text is not None:
+            values = _libvirt_settings(root, text=text)
+            said.add(None if values is None else _libvirt_port_login(values, port))
     return said.pop() if len(said) == 1 else None
 
 

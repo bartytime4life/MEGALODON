@@ -510,7 +510,7 @@ jobs:
           source = Path(megalodon.__file__).resolve()
           assert source.is_relative_to(Path.cwd().resolve()), source
           PY
-            "$RUNNER_TEMP/sdist-venv/bin/python" -m pytest -ra
+            MEGALODON_DOCS_SDIST=1 "$RUNNER_TEMP/sdist-venv/bin/python" -m pytest -ra
           )
       - name: Run installed default outside checkout
         run: |

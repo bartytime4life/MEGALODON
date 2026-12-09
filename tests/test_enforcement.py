@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import subprocess
 import sys
 import time
@@ -322,6 +323,79 @@ def test_a_block_whose_table_was_slow_to_set_up_is_not_taken_as_ended_before_the
     assert not en._block_ended(record, nft.added + timedelta(seconds=59)), "still in force: listed, and undone"
 
 
+class Kernel(Commands):
+    """nft over a set as Linux 6.18 keeps it: `nft list` shows the time each element has left, adding an element
+    that is there already gives it the new time, and `nft -f` runs its lines as one transaction."""
+
+    def __init__(self):
+        super().__init__(missing=["table"])
+        self.clock, self.elements = 0, {}
+
+    def _apply(self, words):
+        if words[0] == "add":
+            self.elements[words[6]] = self.clock + int(words[8].removesuffix("s"))
+        elif self.elements.pop(words[6], 0) <= self.clock:
+            raise LookupError(words[6])
+
+    def __call__(self, argv, data=None):
+        self.ran.append(list(argv))
+        ok = SimpleNamespace(returncode=0, stdout="", stderr="")
+        gone = SimpleNamespace(returncode=1, stdout="",
+                               stderr="Error: Could not process rule: No such file or directory")
+        if argv[:3] == ["nft", "list", "table"]:
+            if "table" in self.missing:
+                self.missing.discard("table")
+                return gone
+            left = {a: e - self.clock for a, e in self.elements.items() if e > self.clock}
+            shown = ",\n\t\t\t     ".join(f"{a} timeout 1h expires {s // 3600}h{s % 3600 // 60}m{s % 60}s996ms"
+                                          for a, s in left.items())
+            return SimpleNamespace(returncode=0, stderr="", stdout=(
+                "table inet megalodon {\n\tset blocked_v4 {\n\t\ttype ipv4_addr\n\t\tflags timeout\n"
+                + (f"\t\telements = {{ {shown} }}\n" if shown else "") + "\t}\n}\n"))
+        lines = [] if argv[:2] != ["nft", "-f"] or "table inet" in data else [["nft", *line.split()]
+                                                                            for line in data.splitlines()]
+        kept = dict(self.elements)
+        try:
+            for words in lines or ([argv] if argv[:2] != ["nft", "-f"] else []):
+                self._apply(words[1:])
+        except LookupError:
+            self.elements = kept                  # a transaction that fails changes nothing
+            return gone
+        return ok
+
+
+def test_an_address_blocked_twice_stays_blocked_until_both_end(p, monkeypatch):
+    nft, start = Kernel(), en._now()
+    monkeypatch.setattr(en, "_now", lambda: start + timedelta(seconds=nft.clock))
+    address = "93.184.216.254"
+    executor = en.Executor(run=nft)
+    hour = executor.block_address(address, dict(playbook="watchlisted-name",
+                                                actions=[dict(target=address, minutes=60)]))
+    # A shorter block later, from another finding: adding the element again would have cut the hour to 15 minutes.
+    nft.clock = 5 * 60
+    quarter = executor.block_address(address, dict(playbook="reverse-shell",
+                                                   actions=[dict(target=address, minutes=15)]))
+    assert 60 * 60 <= nft.elements[address] <= 60 * 60 + 1, "the hour block still holds"
+    assert en._parse(quarter["until"]) < en._parse(hour["until"]), "each block keeps its own end"
+    records = [dict(schema=en.SCHEMA, id=name, at=en._iso(en._now()), action="block_address", target=address,
+                    status="applied", undo=undo) for name, undo in (("hour", hour), ("quarter", quarter))]
+    en._journal(p["journal"], records)
+    assert [r["id"] for r in en.active(p["journal"])] == ["hour", "quarter"]
+    # Undoing one block keeps the address blocked for the other, until that one ends.
+    nft.clock = 10 * 60
+    done = en.undo("hour", journal=p["journal"], executor=executor)
+    assert done["note"] == "still blocked by quarter"
+    assert 20 * 60 <= nft.elements[address] <= 20 * 60 + 2, "until the 15-minute block ends"
+    assert [r["id"] for r in en.active(p["journal"])] == ["quarter"]
+    en.undo("quarter", journal=p["journal"], executor=executor)
+    assert address not in nft.elements and en.active(p["journal"]) == []
+    # A block longer than the one in force lengthens it.
+    nft.clock = 20 * 60
+    executor.block_address(address, dict(playbook="x", actions=[dict(target=address, minutes=15)]))
+    executor.block_address(address, dict(playbook="x", actions=[dict(target=address, minutes=60)]))
+    assert nft.elements[address] == 20 * 60 + 60 * 60
+
+
 def test_accounts_are_locked_with_their_expiry_and_root_never(tmp_path):
     commands = Commands()
     (tmp_path / "etc").mkdir()
@@ -413,6 +487,74 @@ def test_a_password_locked_before_stays_locked_after_undo(tmp_path):
     assert undo == dict(previous_expiry="20000", password_was_locked=True)
     executor.undo_lock_account(dict(target="nobody", undo=undo))
     assert commands.ran[-1] == ["usermod", "--expiredate", "20000", "nobody"], "the expiry comes back, the lock stays"
+
+
+
+class Usermod(Commands):
+    """usermod over a shadow file as shadow-utils edits it: --lock puts ! before the password, --unlock takes it off,
+    --expiredate sets the eighth field (1, or empty for none)."""
+
+    def __init__(self, shadow):
+        super().__init__()
+        self.shadow = shadow
+
+    def __call__(self, argv, data=None):
+        self.ran.append(list(argv))
+        fields = self.shadow.read_text().rstrip("\n").split(":")
+        if "--lock" in argv and not fields[1].startswith("!"):
+            fields[1] = "!" + fields[1]
+        if "--unlock" in argv:
+            fields[1] = fields[1].removeprefix("!")
+        fields[7] = argv[argv.index("--expiredate") + 1]
+        self.shadow.write_text(":".join(fields) + "\n")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+@pytest.mark.parametrize("together", [False, True], ids=["apart", "together"])
+@pytest.mark.parametrize("first", ["first", "second"])
+def test_an_account_locked_twice_is_put_back_as_it_was_when_both_are_undone(p, tmp_path, together, first):
+    enable(p, ["lock_account"], ["new-backdoor-account"])
+    # An account that exists, other than root and the account running this, which the guard never locks.
+    name = next(e.pw_name for e in pwd.getpwall() if e.pw_uid not in (0, os.getuid()) and ":" not in e.pw_name)
+    (tmp_path / "etc").mkdir()
+    shadow = tmp_path / "etc/shadow"
+    shadow.write_text(f"{name}:$6$salt$hash:19000:0:99999:7:::\n")
+    usermod = Usermod(shadow)
+    executor = en.Executor(root=str(tmp_path), run=usermod)
+    reports = [dict(checked_at=en._iso(en._now()), findings=[dict(
+        change=change, category="account", location=name, severity="CRITICAL")]) for change in ("added", "changed")]
+    ids = []
+    for report in ([reports[0] | dict(findings=reports[0]["findings"] + reports[1]["findings"])] if together
+                   else reports):
+        decide(p, re_.persistence_signals(report))
+        ids += [r["id"] for r in enforce(p, executor=executor)["applied"]]
+    assert len(ids) == 2 and shadow.read_text().startswith(f"{name}:!$6$salt$hash:"), "locked by both"
+    # Undoing one lock leaves the account locked for the other; undoing the last puts it back as it was before both.
+    ids = ids if first == "first" else ids[::-1]
+    ran = len(usermod.ran)
+    assert en.undo(ids[0], journal=p["journal"], executor=executor)["note"] == f"still locked by {ids[1]}"
+    assert len(usermod.ran) == ran and shadow.read_text().startswith(f"{name}:!"), "still locked"
+    en.undo(ids[1], journal=p["journal"], executor=executor)
+    assert shadow.read_text() == f"{name}:$6$salt$hash:19000:0:99999:7:::\n"
+    assert en.active(p["journal"]) == []
+
+
+
+def test_a_device_blocked_twice_stays_blocked_until_both_are_undone(p):
+    let_in = []
+
+    class Ports(en.Executor):
+        def undo_block_device(self, record):
+            let_in.append(record["id"])
+
+    target = "1-2:7:046d:c52b:serial"
+    en._journal(p["journal"], [dict(schema=en.SCHEMA, id=name, at=en._iso(en._now()), action="block_device",
+                                    target=target, status="applied", undo=dict(port="1-2", interfaces=[]))
+                               for name in ("one", "two")])
+    assert en.undo("one", journal=p["journal"], executor=Ports())["note"] == "still blocked by two"
+    assert let_in == [], "the other block still holds the device off"
+    en.undo("two", journal=p["journal"], executor=Ports())
+    assert let_in == ["two"]
 
 
 def test_one_run_at_a_time(p):

@@ -64,32 +64,78 @@ on every pass.
   (`/usr`, `/bin`, `/sbin`, the library folders, `/opt` and `/etc`) are
   searched first, then the temporary folders, `/var` and root's home, so a
   cut falls on bulk data in other homes.
+
+  Each value is read as the kernel reads it. A value of a size its revision
+  does not have, or of an unknown revision, grants nothing and is left out.
+  So is a revision 3 value whose root ID is not 0. That is a user namespace's
+  own, such as a rootless container's image layer in a home: the kernel gives
+  it to no program run outside that namespace.
 * **Root's command search path:**
   - **The search path.** It is read wherever something that runs as root
     gets one, and each finding says where:
     - **Logins and sudo:** the system default, `/etc/environment`,
-      `ENV_SUPATH` in `/etc/login.defs`, and sudo's `secure_path`.
+      `ENV_SUPATH` in `/etc/login.defs`, and sudo's `secure_path` in
+      `/etc/sudoers` and `/etc/sudoers.d`, wherever a `Defaults` line sets
+      it: after other options, on a continued line, or bound to some users,
+      hosts or commands (`Defaults:%admin`). As sudo does, a file in
+      `/etc/sudoers.d` whose name has a dot or ends in `~` (a `.bak` or an
+      editor's copy) is passed over. Every other file sudoers includes is
+      read too: `@include FILE`, `@includedir FOLDER`, and `#include` or
+      `#includedir` at the start of a line. A relative path is from the
+      including file's folder, and `%h` is this machine's short host name.
+      An indented `#include` is a comment to sudo, and to this check.
     - **Root's own shell files:** `~/.profile`, `~/.bash_profile`,
       `~/.bash_login`, `~/.bashrc`, `~/.zshenv`, `~/.zprofile` and `~/.zshrc`.
-      `$HOME` and `~` are `/root`, and `$PATH` is the path already read. A
-      part built from any other variable or a command is not known, and is
-      left out.
+      PATH is read as bash reads these files: `PATH=` or `PATH+=` in any
+      command of a line, also after `&&` or `then`
+      (`[ -d ~/bin ] && PATH=~/bin:$PATH`), and the assignments `export`,
+      `declare`, `typeset` and `readonly` make. `PATH=/x program` sets PATH
+      for that program only, and is not root's. A setting is read whether or
+      not its condition holds. Lines are joined, quoted and commented as bash
+      joins them: a backslash at the end of a comment does not continue it,
+      and `$'...'` is decoded. `$HOME` and `~` are `/root`, and `$PATH` is the
+      path already read. A part built from any other variable or a command
+      (`$(...)` or backticks) is not known, and is left out; the known parts
+      around it are still read.
     - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d`, `/etc/anacrontab` and root's own
       crontab.
+    - **`/etc/login.defs`** is read as util-linux's `su` reads it:
+      `ENV_SUPATH`, or `ENV_ROOTPATH` when that is not set, in any case and
+      with or without quotes, the last line of a name winning.
     - **Services:**
       - systemd's `DefaultEnvironment`, which every service gets.
       - The `PATH` each service that runs as root sets itself in
         `Environment=`, or in a file its `EnvironmentFile=` names. As in
         systemd, a `PATH` from such a file wins over `Environment=`, wherever
         the two lines are. Unit files are read where systemd reads them, `/etc`
-        first, and their drop-ins in order. A service with `User=` another account, or `DynamicUser=`,
+        first, and their drop-ins in order: the unit's own, its template's for
+        an instance (`worker@.service.d` for `worker@blue.service`), those for a
+        prefix of its name before any `@` (`web-.service.d` for `web-api.service`)
+        and `service.d`, which every service reads. A masked unit (linked to
+        `/dev/null`, or empty) is skipped. A service with `User=` another account, or `DynamicUser=`,
         does not run as root and is skipped.
+      - `Environment=` and `DefaultEnvironment=` are read as systemd reads
+        them: quotes may start anywhere in a word, and C escapes are decoded,
+        inside quotes too. `PATH=/usr/bin\x3a/opt/x` is two folders. An
+        escape systemd does not know, or unbalanced quotes, end the line: the
+        assignments before it still count, as in systemd. So does systemd's
+        rule that leaves out an assignment whose value is not valid UTF-8
+        (`\x80`, `\uD800`).
       - In a unit file, `%h` is `/root`. A part with any other specifier, or
         with one in an environment file, is left out.
+    - **`/etc/environment`** is read as pam_env reads it: `export ` and
+      either kind of quote are allowed, a space before the `=` is not, and
+      `#` starts a comment even inside quotes. A line ending in `\` goes on
+      to the next one. A blank line, or one that starts with `#`, is passed
+      over and does not end a line that goes on. A comment ends a line even
+      after a `\`.
   - **Folders.** Each folder on the path, and every folder above it, is checked
-    for whether an account other than root can write to it. A folder that is a
-    symlink is checked both ways: up from its own path, and up from where it
-    leads. Whatever lands
+    for whether an account other than root can write to it. That includes an
+    access ACL entry (`setfacl -m u:bob:rwx`), read as Linux checks it: only
+    while the group bits, the ACL's mask, allow writing, and then the owning
+    group's own entry, not the group bits, says whether that group can write.
+    A folder that is a symlink is checked both ways: up from its own path, and
+    up from where it leads. Whatever lands
     there, root runs.
   - **Sticky folders above the path.** A folder above a path folder, such as
     `/var/tmp`, is not reported in one case. It must have the sticky bit and
@@ -114,6 +160,7 @@ on every pass.
 | `PATH_HAS_RELATIVE_ENTRY` | HIGH | Root's search path gained an empty or relative entry |
 | `FILE_CAPABILITY_ADDED` | HIGH | Another program gained a capability that leads to root |
 | `HARDENING_WEAKENED` | HIGH for kernel and SSH protections, MEDIUM for updates and network settings | A hardening review check got worse |
+| `HARDENING_EVIDENCE_GAP` | MEDIUM | A previously usable automatic-update observation became unknown, or the automatic-update assessment method changed; investigate evidence rather than claiming confirmed weakening |
 | `FILE_CAPABILITY_CHANGED` | MEDIUM | A program gained another capability, such as `cap_net_raw`, or a permitted one was switched on (`+p` to `+ep`) |
 
 The **hardening-drift** response playbook covers the HIGH and CRITICAL rules.
@@ -137,8 +184,15 @@ administrator's to put back.
   can write to on its own path gives it nothing it does not have. A path set
   at run time, by a script that a service or job starts, is not seen
   either.
+  `DynamicUser=` is read as systemd reads it: `y` and `t` are yes too, a
+  later `DynamicUser=no`, as in a drop-in, runs the service as root again,
+  and a value systemd cannot read is ignored. With `User=root`, or in a unit
+  named `root.service`, it still runs as root: systemd uses an account of
+  that name that is already there.
 * **One search per run.** The capability search runs every check, at the
   scheduler's low CPU and I/O priority. A machine with many millions of files
   is searched only in part, and the report says so.
 * **Root is needed** to read every folder. Without it, folders it cannot open
   are skipped.
+
+Automatic-update assessment method changes require baseline compatibility review. Legacy baselines are preserved; they are not silently accepted or rewritten. An unknown observation is reported separately from a confirmed weakening and carries no new response authority.

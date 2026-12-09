@@ -45,6 +45,18 @@ def line(when, address, target, status):
 
 # ------------------------------------------------------------------ reading the log
 
+def test_a_request_as_long_as_a_line_may_be_is_read():
+    """nginx takes a request line of up to 8k by default: a scanner that pads each request with a long query is still
+    read, as is a lure page asked for with one."""
+    padding = "?q=" + "a" * 6000
+    lines = [line(NOW + timedelta(seconds=n), ATTACKER, f"/missing-{n:04d}{padding}", 404).encode() for n in range(40)]
+    lines.append(line(NOW + timedelta(seconds=41), OTHER, PAGE + padding, 404).encode())
+    assert all(len(text) < web_review.MAX_LINE_BYTES for text in lines)
+    report, _ = web_review.review(lines, source="placeholder", lure_pages=[PAGE])
+    assert report["input"]["requests"] == 41 and report["input"]["unrecognized_lines"] == 0
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [(RULE, ATTACKER), ("LURE_FOLLOWED", OTHER)]
+
+
 def test_the_status_is_read_from_both_formats_and_a_line_without_one_is_still_a_request():
     stamp = "[30/Nov/2026:12:00:00 +0000]"
     lines = [f'{ATTACKER} - - {stamp} "GET /placeholder-a HTTP/1.1" 404 153 "-" "-"\n'.encode(),
@@ -163,6 +175,20 @@ def test_this_machines_own_requests_are_not_counted(address):
     ask(reviewer, 200, address=address)
     assert reviewer.findings == [] and not reviewer.misses
     assert reviewer.report("placeholder")["path_scan"]["not_found_requests"] == 200
+
+
+def test_an_ipv4_client_logged_as_ipv4_mapped_is_that_ipv4_address():
+    """A server listening on IPv6 for IPv4 too (nginx's ipv6only=off) logs an IPv4 client as ::ffff:a.b.c.d: it is
+    that IPv4 address, and its loopback (a proxy on this machine) is loopback whatever Python reads it with."""
+    lines = []
+    for n in range(45):
+        when = NOW + timedelta(seconds=n)
+        lines += [line(when, f"::ffff:{ATTACKER}", f"/missing-{n:04d}", 404).encode(),
+                  line(when, "::ffff:127.0.0.1", f"/missing-{n:04d}", 404).encode()]
+    report, reviewer = web_review.review(lines, source="placeholder")
+    assert [(f["subject"], f["evidence"]["source"]) for f in scans(reviewer)] == [(ATTACKER, ATTACKER)]
+    assert list(reviewer.misses) == [ATTACKER]
+    assert report["path_scan"]["not_found_requests"] == 90
 
 
 def test_a_lures_page_that_is_not_there_is_the_lure_and_not_a_missing_page():

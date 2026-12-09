@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 import stat
 
+from .apt_update_evidence import operational_evidence
 from .provider_containment import _LISTEN_STATE, _TCP_TABLES, _parse_address
 
 SCHEMA = 'megalodon-hardening-review-v1'
@@ -30,7 +31,6 @@ MAX_SSH_INCLUDES = 32
 MAX_LISTENERS = 64
 MAX_TABLE_LINES = 65536
 STATES = ('pass', 'fail', 'review', 'unknown', 'not_applicable')
-_APT_BLOCK_COMMENT = re.compile(r'/\*.*?\*/', re.S)
 # (id, path under /proc/sys, accepted values, ATT&CK mitigation, title, remediation)
 SYSCTL = (
     ('aslr', 'kernel/randomize_va_space', {'2'}, 'M1050', 'Full address space layout randomization',
@@ -58,9 +58,13 @@ SYSCTL = (
     ('source_route', 'net/ipv4/conf/all/accept_source_route', {'0'}, 'M1037', 'Source-routed packets refused',
      'Set net.ipv4.conf.all.accept_source_route = 0.'),
 )
+# Two names sshd takes for one value, read as one: sshd -T prints prohibit-password as without-password too.
+SSH_ALIASES = {'without-password': 'prohibit-password'}
 # OpenSSH defaults applied when a keyword is not set before the first Match block.
 SSH = (
-    ('ssh_root_login', 'permitrootlogin', 'prohibit-password', {'no', 'prohibit-password', 'without-password'}, 'M1026',
+    # forced-commands-only lets root in only with a key that has a forced command: stricter than prohibit-password.
+    ('ssh_root_login', 'permitrootlogin', 'prohibit-password', {'no', 'prohibit-password', 'forced-commands-only'},
+     'M1026',
      'SSH root login without a password is refused', 'Set PermitRootLogin no in /etc/ssh/sshd_config.d/.'),
     ('ssh_password_auth', 'passwordauthentication', 'yes', {'no'}, 'M1032',
      'SSH password authentication disabled in favour of keys', 'Set PasswordAuthentication no after confirming key login works.'),
@@ -137,6 +141,97 @@ def sysctl_checks(root):
     return rows
 
 
+_SSH_BLANK = ' \t\r\n'
+
+
+def _sshd_lines(text):
+    """The lines of an sshd configuration file as sshd's load_server_config passes them on: each loses its leading
+    spaces, tabs and carriage returns, and a NUL ends a line's text and its newline both, so the next line joins it."""
+    pieces = text.split('\n')
+    kept = []
+    for index, piece in enumerate(pieces):
+        start, nul, _ = piece.lstrip(' \t\r').partition('\0')
+        kept.append(start if nul or index == len(pieces) - 1 else start + '\n')
+    return ''.join(kept).split('\n')
+
+
+def _sshd_word(text):
+    """sshd's strdelim: the first word of `text` and what follows the blanks (and one `=`) after it. A word ends at a
+    blank, a `=` or a double quote, and a double quote is dropped and runs the word to the next one; None when that
+    quote is not closed."""
+    at = next((index for index, char in enumerate(text) if char in _SSH_BLANK + '"='), len(text))
+    if at == len(text):
+        return text, ''
+    if text[at] == '"':
+        close = text.find('"', at + 1)
+        return None if close < 0 else (text[:at] + text[at + 1:close], text[close + 1:].lstrip(_SSH_BLANK))
+    rest = text[at + 1:].lstrip(_SSH_BLANK)
+    if text[at] != '=' and rest.startswith('='):
+        rest = rest[1:].lstrip(_SSH_BLANK)
+    return text[:at], rest
+
+
+def _sshd_arguments(text):
+    """sshd's argv_split: the words of `text`. Single or double quotes may wrap any part of a word; a backslash before
+    a quote, a backslash or (outside quotes) a space stands for that character, and is kept before anything else; a
+    `#` that starts a word ends the line. None when a quote is not closed."""
+    words, at = [], 0
+    while at < len(text):
+        if text[at] in ' \t':
+            at += 1
+            continue
+        if text[at] == '#':
+            break
+        word, quote = [], ''
+        while at < len(text) and (quote or text[at] not in ' \t'):
+            char, after = text[at], text[at + 1:at + 2]
+            if char == '\\' and (after in ('\'', '"', '\\') or (after == ' ' and not quote)):
+                word.append(after)
+                at += 1
+            elif char in '"\'' and not quote:
+                quote = char
+            elif char == quote:
+                quote = ''
+            else:
+                word.append(char)
+            at += 1
+        if quote:
+            return None
+        words.append(''.join(word))
+    return words
+
+
+def _sshd_line(line):
+    """(keyword, arguments) of a line as sshd's process_server_config_line reads it, or None for a line it skips
+    (blank, a comment, or a keyword whose quote is not closed). The arguments are None when sshd refuses the line:
+    nothing after the keyword, or a quote left open."""
+    word = _sshd_word(line.rstrip(_SSH_BLANK + '\f'))
+    if word and not word[0]:
+        word = _sshd_word(word[1])
+    if not word or not word[0] or word[0].startswith('#'):
+        return None
+    return word[0].lower(), (_sshd_arguments(word[1]) if word[1] else None)
+
+
+# Keywords for which sshd refuses a line with an empty argument ("missing argument", "empty argument", "Bad Match
+# condition"), wherever it stands on the line.
+_SSH_NO_EMPTY = {c[1] for c in SSH} | {'include', 'match'}
+
+
+def _sshd_glob(pattern):
+    """An Include pattern as Python's glob reads it. sshd hands it to glob(3), where a backslash makes the next
+    character literal (policy\\?.conf is the file policy?.conf); Python's glob has no escapes, only [?]."""
+    out, at = [], 0
+    while at < len(pattern):
+        if pattern[at] == '\\' and at + 1 < len(pattern):
+            out.append(glob.escape(pattern[at + 1]))
+            at += 2
+        else:
+            out.append(pattern[at])
+            at += 1
+    return ''.join(out)
+
+
 def _ssh_settings(root):
     """Return {keyword: (value, certain)}, coverage notes, and whether all text was read.
 
@@ -155,16 +250,24 @@ def _ssh_settings(root):
             gap('Some SSH include files were not read.'); return
         seen.add(path)
         text, truncated = _read(path)
+        lines = _sshd_lines(text)
         if truncated:
-            # The cut can land inside a directive; only complete lines are parsed.
-            text = text.rpartition('\n')[0]
-        for raw in text.splitlines():
-            line = raw.strip()
-            if not line or line.startswith('#'):
+            # The cut can land inside a directive; only complete lines are parsed. The last line sshd would see runs
+            # into the unread text, even past a newline the cut kept, when a NUL before that newline joins them.
+            lines = lines[:-1]
+        for line in lines:
+            if not (read := _sshd_line(line)):
                 continue
-            # sshd accepts spaces, tabs or a single "=" between keyword and value.
-            parts = line.replace('=', ' ', 1).split(None, 1)
-            key, value = parts[0].lower(), (parts[1] if len(parts) > 1 else '').split('#', 1)[0].strip()
+            key, arguments = read
+            if arguments is not None and key in _SSH_NO_EMPTY and '' in arguments:
+                # An empty argument (`PermitRootLogin ""`) is one sshd refuses for these keywords, not an unset value.
+                arguments = None
+            if arguments is None:
+                # sshd stops with an error on this line, so what it runs with is not this text.
+                gap('sshd refuses a line of its configuration (nothing after the keyword, an empty argument, '
+                    'or a quote left open).')
+                continue
+            value = ' '.join(arguments)
             if key == 'match':
                 # The rest of this file is the Match block. A Match in an included file ends with that file, and
                 # sshd goes on reading the file that included it ("included files [do not] clobber the containing
@@ -172,7 +275,7 @@ def _ssh_settings(root):
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
                 return
             if key == 'include':
-                for raw_pattern in value.split():
+                for raw_pattern in map(_sshd_glob, arguments):     # a backslash argv_split keeps escapes for glob(3)
                     pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
                     # Only follow includes that stay under /etc/ssh.
                     if not os.path.normpath(pattern).startswith('/etc/ssh/'):
@@ -219,17 +322,28 @@ def ssh_checks(root):
                                ' or '.join(sorted(accepted)), mitigation, remediation, note))
             continue
         observed = value if value is not None else f'{default} (OpenSSH default; not set)'
-        rows.append(_check(check_id, title, 'pass' if (value or default) in accepted else 'fail', observed,
+        effective = value or default
+        rows.append(_check(check_id, title, 'pass' if SSH_ALIASES.get(effective, effective) in accepted else 'fail',
+                           observed,
                            ' or '.join(sorted(accepted)), mitigation, remediation, note))
     return rows
 
 
 def update_checks(root):
     directory = Path(root, 'etc/apt/apt.conf.d')
-    if not directory.is_dir():
-        return [_check('auto_updates', 'Automatic security updates', 'not_applicable', 'no APT configuration', 'enabled', 'M1051',
-                       'Enable your distribution\'s automatic security update service.', 'Only APT-based systems are checked.')]
-    enabled, switched_off, total = None, False, 0
+    main = Path(root, 'etc/apt/apt.conf')
+    title = 'Automatic security updates'
+    advice = 'Review effective APT configuration and automatic-update execution.'
+    def row(state, observed, note=None):
+        return [dict(_check('auto_updates', title, state, observed, 'configured and verified', 'M1051', advice, note),
+                     update_evidence=operational_evidence(root))]
+    if not directory.is_dir() and not os.path.lexists(main):
+        return row('unknown', 'APT configuration unavailable',
+                   'The configuration view is absent; platform applicability is not established.')
+    if any(p.is_symlink() for p in (Path(root, 'etc'), directory.parent, directory)):
+        return row('unknown', 'APT configuration path is indirect')
+    settings, notes = {}, []
+    total = 0
     def names():
         nonlocal total
         with os.scandir(directory) as entries:
@@ -237,83 +351,154 @@ def update_checks(root):
                 if _apt_reads(entry.name):
                     total += 1
                     yield entry.name
-    # APT reads these files in name order, so the last setting wins.
-    unread = 0
-    for name in heapq.nsmallest(MAX_APT_FILES, names()):
-        try:
-            text, truncated = _read(directory/name)
-        except (OSError, ValueError):
-            unread += 1; continue
-        unread += truncated
-        for line in _apt_statements(text):
-            if (value := _apt_setting(line, 'APT::Periodic::Unattended-Upgrade')) is not None:
-                enabled = _interval_runs(value)
-            elif (value := _apt_setting(line, 'APT::Periodic::Enable')) is not None:
-                # apt.systemd.daily runs no periodic job at all while this is 0, whatever each job's interval.
-                switched_off = value.isdigit() and int(value) == 0
-    notes = []
+    try:
+        files = [directory/name for name in heapq.nsmallest(MAX_APT_FILES, names())] if directory.is_dir() else []
+    except OSError:
+        return row('unknown', 'APT configuration directory unreadable')
     if total > MAX_APT_FILES:
         notes.append(f'Only the first {MAX_APT_FILES} of {total} APT configuration files were read.')
+    if os.path.lexists(main):
+        files.append(main)
+    unread = 0
+    for path in files:
+        try:
+            text, truncated = _read(path)
+            if truncated or '\ufffd' in text:
+                raise ValueError('incomplete text')
+            settings.update(_apt_options(text))
+        except (OSError, ValueError):
+            unread += 1
     if unread:
         notes.append(f'{unread} APT configuration files could not be fully read.')
-    note = ' '.join(notes) or None
-    if enabled and switched_off:
-        return [_check('auto_updates', 'Automatic security updates', 'fail', 'disabled by APT::Periodic::Enable "0"',
-                       'enabled', 'M1051', 'Remove APT::Periodic::Enable "0" from /etc/apt/apt.conf.d.', note)]
-    if enabled and notes:
-        # A later, unread file could still disable the setting.
-        return [_check('auto_updates', 'Automatic security updates', 'unknown', 'enabled in the files that were read', 'enabled',
-                       'M1051', 'Set APT::Periodic::Unattended-Upgrade "1".', note)]
-    if enabled is None:
-        return [_check('auto_updates', 'Automatic security updates', 'fail', 'not configured', 'enabled', 'M1051',
-                       'Install unattended-upgrades and run "dpkg-reconfigure unattended-upgrades".', note)]
-    return [_check('auto_updates', 'Automatic security updates', 'pass' if enabled else 'fail', 'enabled' if enabled else 'disabled',
-                   'enabled', 'M1051', 'Set APT::Periodic::Unattended-Upgrade "1".', note)]
+    if any(k == 'dir' or k.startswith(('dir::etc', 'binary::')) for k in settings):
+        notes.append('Redirected configuration paths or binary-specific options were not evaluated.')
+    if notes:
+        return row('unknown', 'APT configuration incomplete', ' '.join(notes))
+    enable = settings.get('apt::periodic::enable', '1')
+    interval = settings.get('apt::periodic::unattended-upgrade')
+    # apt.systemd.daily asks `[ $AutoAptEnable -eq 0 ]`, the value unquoted: `00`, `-0` and `+0` are 0 too.
+    words = _shell_words(enable)
+    enable_number = _dash_number(words[0], arithmetic=False) if len(words) == 1 else None
+    if enable_number == 0:
+        return row('fail', f'disabled by APT::Periodic::Enable "{words[0]}"')
+    if enable_number is None:
+        return row('unknown', 'unsupported periodic enable value')
+    if interval is None:
+        return row('fail', 'not configured')
+    if not _interval_runs(interval):
+        if re.fullmatch(r'0+[smhd]', interval):
+            return row('unknown', 'zero interval with unit requires installed APT verification')
+        return row('fail', 'disabled', 'Interval is disabled or is not a supported interval.')
+    return row('review', 'configured; execution unverified',
+               'Default static APT configuration only; invocation overrides, timers and execution are not verified.')
 
 
 def _apt_reads(name):
-    """Whether APT reads a file of this name in apt.conf.d: letters, digits, `_`, `-`, `.` and `:`, not starting with a
-    dot, and no extension or `.conf`. A renamed copy such as `99-off.bak` or `x.dpkg-old` is not read."""
-    return re.fullmatch(r'[A-Za-z0-9_:-][A-Za-z0-9_.:-]*', name) is not None and ('.' not in name
-                                                                                  or name.endswith('.conf'))
+    return re.fullmatch(r'[A-Za-z0-9_:-][A-Za-z0-9_.:-]*', name) is not None and (
+        '.' not in name or name.endswith('.conf'))
 
 
-def _apt_statements(text):
-    """The statements of an APT configuration file, as APT reads them: each ends at a `;`, `{` or `}` outside quotes,
-    and may span lines or share one. `/* */` blocks are skipped, and `//` or `#` outside quotes starts a comment that
-    runs to the end of its line (`#include` and `#clear` are directives, kept as statements)."""
-    statements, current = [], []
-    for line in _APT_BLOCK_COMMENT.sub(' ', text).splitlines():
-        quoted = False
-        for at, char in enumerate(line):
-            if char == '"':
-                quoted = not quoted
-            elif not quoted and (line.startswith('//', at)
-                                 or (char == '#' and not line.startswith(('#include', '#clear'), at))):
-                break
-            elif not quoted and char in ';{}':
-                statements.append(''.join(current).strip())
-                current = []
-                continue
-            current.append(char)
-        current.append(' ')
-    statements.append(''.join(current).strip())
-    return [statement for statement in statements if statement]
+_APT_TOKEN = re.compile(
+    r'\s+|/\*.*?\*/|//[^\n]*|#(?:include|clear)\b|#[^\n]*|"(?:[^"\\]|\\.)*"|[{};]|[^\s{};"#]+',
+    re.S,
+)
 
 
-def _apt_setting(line, name):
-    """The value `line` gives `name`, quoted or not, up to its `;`; None when the line sets something else."""
-    if not line.startswith(name) or line[len(name):len(name) + 1] not in (' ', '\t', '"'):
+def _apt_options(text):
+    """Read bounded static assignments and scopes, not arbitrary includes or invocation overrides.
+
+    Unsupported directives and malformed syntax make the entire observation uncertain.
+    Anonymous list entries are not interpreted as scalar assignments.
+    """
+    scope, pending, options = [], [], {}
+    pos = 0
+    for match in _APT_TOKEN.finditer(text):
+        if match.start() != pos:
+            raise ValueError('invalid token')
+        pos = match.end()
+        token = match.group()
+        if token.startswith(('#include', '#clear')):
+            raise ValueError('unsupported APT directive')
+        if token.isspace() or token.startswith(('#', '//', '/*')):
+            if token.startswith('/*') and not token.endswith('*/'):
+                raise ValueError('unclosed comment')
+            continue
+        if token == '{':
+            if len(pending) != 1 or not re.fullmatch(r'[A-Za-z0-9_.:+-]+', pending[0]):
+                raise ValueError('invalid scope')
+            if len(scope) >= 32:
+                raise ValueError('scope limit')
+            scope.append(pending.pop().lower())
+        elif token == '}':
+            if pending or not scope:
+                raise ValueError('invalid scope close')
+            scope.pop()
+        elif token == ';':
+            if len(pending) == 2:
+                key, value = pending
+                if not re.fullmatch(r'[A-Za-z0-9_.:+-]+', key):
+                    raise ValueError('invalid key')
+                options['::'.join(scope + [key.lower()])] = value[1:-1] if value.startswith('"') else value
+            elif pending and not (scope and len(pending) == 1 and pending[0].startswith('"')):
+                raise ValueError('invalid statement')
+            pending.clear()
+        else:
+            pending.append(token)
+            if len(pending) > 2:
+                raise ValueError('unsupported statement')
+    if pos != len(text) or scope or pending:
+        raise ValueError('unfinished APT configuration')
+    return options
+
+
+_DASH_ARITHMETIC = re.compile(r'[+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
+_DASH_TEST = re.compile(r'[+-]?[0-9]+')
+
+
+def _shell_words(value):
+    """value as an unquoted shell word list: split at spaces, tabs and newlines."""
+    return [word for word in re.split(r'[ \t\n]+', value) if word]
+
+
+def _dash_number(text, *, arithmetic):
+    """The number dash reads from text, or None where it stops with an error. In `$(( ))` it reads a variable as
+    strtoimax with base 0 does (`010` is octal, `08` no number, `0x1f` hex); `test`'s `-eq` and `-ge` take base 10.
+    Either way the whole text must be read, and fit in 64 bits; leading zeros don't count towards that."""
+    if not (_DASH_ARITHMETIC if arithmetic else _DASH_TEST).fullmatch(text):
         return None
-    return line[len(name):].split(';', 1)[0].strip().strip('"').strip()
+    digits = text.lstrip('+-')
+    if not arithmetic:
+        base = 10
+    elif digits[:2] in ('0x', '0X'):
+        base = 16
+    else:
+        base = 8 if digits.startswith('0') else 10
+    significant = (digits[2:] if base == 16 else digits).lstrip('0') or '0'
+    if len(significant) > 22:  # past 64 bits in any of these bases, and too long for int() to read
+        return None
+    value = -int(significant, base) if text.startswith('-') else int(significant, base)
+    return value if -2 ** 63 <= value < 2 ** 63 else None
 
 
 def _interval_runs(value):
-    """Whether an APT::Periodic interval runs its job. apt.systemd.daily reads it as a number of days, or of seconds,
-    minutes, hours or days with s, m, h or d after it, or `always`; `0` turns the job off. So `"7"` (weekly) and
-    `"1d"` run unattended upgrades as `"1"` does. Its words are read as apt.systemd.daily reads them, case and all:
-    `ALWAYS`, `1H` or `true` stop it with an error instead."""
-    return value == 'always' or re.fullmatch(r'[0-9]*[1-9][0-9]*[smhd]?', value) is not None
+    """Whether an APT::Periodic interval runs its job, as apt.systemd.daily's check_stamp reads it under dash.
+    The value is passed unquoted, so only its first word counts. `always` runs, and `0` turns the job off. A
+    number with `s` after it is compared as it is, in base 10. Otherwise, after `m`, `h` or `d` is taken off, it
+    is multiplied out in `$(( ))`: there `010` is octal, and `08`, `1H` or `ALWAYS` stop the script with an error,
+    once it has run once. An interval of `00`, `-1` or `d` is 0 seconds or less, and runs each day. An empty value
+    is read as off, as these checks always have, although apt.systemd.daily runs it each day too."""
+    words = _shell_words(value)
+    if not words:
+        return False
+    interval = words[0]
+    if interval == 'always':
+        return True
+    if interval == '0':
+        return False
+    if interval.endswith('s'):
+        return _dash_number(interval[:-1], arithmetic=False) is not None
+    number = interval[:-1] if interval[-1:] in ('m', 'h', 'd') else interval
+    return number == '' or _dash_number(number, arithmetic=True) is not None
 
 
 def _loopback(address):

@@ -789,6 +789,32 @@ def test_capture_storage_limit_is_actionable_and_preserves_failure_receipt(manag
     assert reader.ingestion_runs()[0]['failure_code']=='CAPTURE_ERROR'
 
 
+def test_capture_receipt_survives_signal_refused_for_exited_helper(manager,monkeypatch):
+    # macOS refuses (EPERM) to signal a process group whose only member has
+    # exited but is not yet reaped; Linux accepts it. Simulate that refusal.
+    from megalodon import managed_capture
+    from megalodon.storage import StorageCapacityError
+    def full(*args,**kwargs):
+        raise StorageCapacityError('STORAGE_CAPACITY:HIGH_WATER')
+    monkeypatch.setattr(managed_capture.BufferedRecording,'process',full)
+    helpers={}
+    def spawn(argv,**kwargs):
+        code='pass' if argv[0].endswith('dumpcap') else 'print('+repr(field_row())+')'
+        process=subprocess.Popen([sys.executable,'-c',code],**kwargs)
+        helpers[process.pid]=process
+        return process
+    def refused(pid,sig):
+        helpers[pid].wait(timeout=5)
+        raise PermissionError('Operation not permitted')
+    monkeypatch.setattr(managed_capture.os,'killpg',refused)
+    capture=ManagedCapture(manager.settings,manager.home,popen=spawn)
+    capture.start('eth0');capture._thread.join(5)
+    assert not capture._thread.is_alive()
+    assert capture.snapshot()['message'].startswith('Packet storage limit reached.')
+    run=dashboard.UnconfiguredDashboardReader(manager.settings.db_path).ingestion_runs()[0]
+    assert run['failure_code']=='CAPTURE_ERROR'
+
+
 def test_reordered_capture_row_is_rejected_without_stopping_live_feed(manager):
     rows=[field_row(),field_row().replace('1788710400.123456','1788710399.123456'),field_row().replace('1788710400.123456','1788710401.123456')]
     def spawn(argv,**kwargs):

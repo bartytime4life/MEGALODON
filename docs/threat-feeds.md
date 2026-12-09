@@ -48,6 +48,9 @@ provider's current address and terms of use before relying on it.
 | `hosts` | hosts-file lines (`0.0.0.0 name`, `127.0.0.1 name`) or bare names | URLhaus hostfile, many DNS blocklists |
 | `ja3` | the first CSV column as a JA3 MD5 | abuse.ch SSLBL JA3 |
 
+A hosts-file line can give several names after the address, as
+"compressed" blocklists do. Every name on the line is read.
+
 A feed that needs a key takes `header_name = "Auth-Key"` and
 `token_file = "~/.config/megalodon/feeds/abusech.key"`. The token file holds
 one line, is owned by you and has mode 600, and the key is never logged. The
@@ -96,7 +99,10 @@ so a refreshed list applies from the next start.
 * **Last good copy.** A source fails when its download fails, it is not
   UTF-8, it yields no indicators, or more of its lines are unreadable than
   readable, such as an HTML error page. A failed source keeps its last good
-  copy in `state_dir`, so a bad download never empties coverage. `status`
+  copy in `state_dir`, so a bad download never empties coverage. A
+  download cut short fails too: fewer bytes than the server's
+  `Content-Length`, or a chunked reply that ends early. So does a reply that
+  is not HTTP. One source's failure does not stop the others. `status`
   reports each source's age since its last successful check, a download or a
   304 confirming nothing changed; failed attempts do not count. A cached copy
   belongs to one URL and format: changing either starts the source over.
