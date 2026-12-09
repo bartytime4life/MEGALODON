@@ -141,6 +141,55 @@ def sysctl_checks(root):
     return rows
 
 
+def _sshd_words(text):
+    """The words sshd splits a value into, as argv_split in OpenSSH's misc.c does: quotes group and are dropped,
+    only \\, \" and \' (and, outside quotes, an escaped space) are escapes, and any other backslash is kept. A word
+    that starts with # ends the line. ValueError for an unclosed quote, which sshd refuses."""
+    words, i = [], 0
+    while i < len(text):
+        if text[i] in ' \t':
+            i += 1
+            continue
+        if text[i] == '#':
+            break
+        quote, word = None, []
+        while i < len(text):
+            char, after = text[i], text[i + 1:i + 2]
+            if char == '\\':
+                if after in ("'", '"', '\\') or (quote is None and after == ' '):
+                    i += 1
+                    word.append(after)
+                else:
+                    word.append(char)                   # an escape sshd does not know: kept for glob(3)
+            elif quote is None and char in ' \t':
+                break
+            elif quote is None and char in '"\'':
+                quote = char
+            elif char == quote:
+                quote = None
+            else:
+                word.append(char)
+            i += 1
+        if quote is not None:
+            raise ValueError('unclosed quote')
+        words.append(''.join(word))
+    return words
+
+
+def _sshd_glob(pattern):
+    """An Include pattern as Python's glob reads it. sshd hands it to glob(3), where a backslash makes the next
+    character literal (policy\\?.conf is the file policy?.conf); Python's glob has no escapes, only [?]."""
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern[i] == '\\' and i + 1 < len(pattern):
+            out.append(glob.escape(pattern[i + 1]))
+            i += 2
+        else:
+            out.append(pattern[i])
+            i += 1
+    return ''.join(out)
+
+
 def _ssh_settings(root):
     """Return {keyword: (value, certain)}, coverage notes, and whether all text was read.
 
@@ -166,9 +215,15 @@ def _ssh_settings(root):
             line = raw.strip()
             if not line or line.startswith('#'):
                 continue
-            # sshd accepts spaces, tabs or a single "=" between keyword and value.
+            # sshd accepts spaces, tabs or a single "=" between keyword and value. It splits the value into words
+            # (_sshd_words): quotes group and are dropped (`"no"` is no), and a word starting with `#` ends it.
             parts = line.replace('=', ' ', 1).split(None, 1)
-            key, value = parts[0].lower(), (parts[1] if len(parts) > 1 else '').split('#', 1)[0].strip()
+            rest = parts[1] if len(parts) > 1 else ''
+            try:
+                words = _sshd_words(rest)
+            except ValueError:                          # unbalanced quotes: sshd refuses the file
+                words = rest.split('#', 1)[0].split()
+            key, value = parts[0].lower(), ' '.join(words)
             if key == 'match':
                 # The rest of this file is the Match block. A Match in an included file ends with that file, and
                 # sshd goes on reading the file that included it ("included files [do not] clobber the containing
@@ -176,7 +231,8 @@ def _ssh_settings(root):
                 notes.append('Settings inside Match blocks apply conditionally and were not evaluated.')
                 return
             if key == 'include':
-                for raw_pattern in value.split():
+                for word in words:
+                    raw_pattern = _sshd_glob(word)
                     pattern = raw_pattern if raw_pattern.startswith('/') else '/etc/ssh/'+raw_pattern
                     # Only follow includes that stay under /etc/ssh.
                     if not os.path.normpath(pattern).startswith('/etc/ssh/'):
