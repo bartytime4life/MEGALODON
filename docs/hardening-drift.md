@@ -95,6 +95,12 @@ on every pass.
         does not run as root and is skipped.
       - In a unit file, `%h` is `/root`. A part with any other specifier, or
         with one in an environment file, is left out.
+    - **`/etc/environment`** is read as pam_env reads it: `export ` and
+      either kind of quote are allowed, a space before the `=` is not, and
+      `#` starts a comment even inside quotes. A line ending in `\` goes on
+      to the next one. A blank line, or one that starts with `#`, is passed
+      over and does not end a line that goes on. A comment ends a line even
+      after a `\`.
   - **Folders.** Each folder on the path, and every folder above it, is checked
     for whether an account other than root can write to it. A folder that is a
     symlink is checked both ways: up from its own path, and up from where it

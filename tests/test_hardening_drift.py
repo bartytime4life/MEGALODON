@@ -128,6 +128,37 @@ def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/opt")]
 
 
+@pytest.mark.parametrize("text, paths", [
+    ("PATH='/tmp/a:/usr/bin'\n", ["/tmp/a:/usr/bin"]),
+    ("export PATH=/tmp/b:/usr/bin\nexport  PATH=/tmp/x\n", ["/tmp/b:/usr/bin"]),
+    ('PATH="/tmp/c#x:/usr/bin"\nPATH=/usr/bin:/tmp/d # note\n', ["/tmp/c", "/usr/bin:/tmp/d "]),
+    ("PATH = /tmp/e\n#PATH=/tmp/f\nPATHX=/tmp/g\n", []),
+    ("\tPATH=/tmp/h:\\\n/usr/bin\n", ["/tmp/h:/usr/bin"]),
+    ('PATH="/tmp/i"/x"\nPATH=/tmp/j:"/usr/bin"\n', ['/tmp/i"/x', '/tmp/j:"/usr/bin"']),
+    ("# comment \\\nPATH=/srv/env\n", ["/srv/env"]),              # a comment line is not continued
+    ("PATH=/a \\\n# c\n/b\n", ["/a /b"]),                       # nor does it end a continued line
+    ("PATH=/a:\\\n\n  /b\n", ["/a:  /b"]),                       # nor does a blank one
+    ("PATH=/a # x \\\nPATH=/b\n", ["/a ", "/b"]),                 # a `#` ends the line, `\` and all
+    ("PATH=/a:\\  \n/b\n", ["/a:/b"]),
+    ("PATH=/a\nPATH=/b:\\", ["/a"]),                             # the file ends inside a continued line
+    ("PATH=/a\x00x\nPATH=/b\n", []),                              # a NUL before the last line stops it
+    ("PATH=/a\nPATH=/b\x00x", ["/a", "/b"]),
+])
+def test_etc_environment_is_read_as_pam_env_reads_it(text, paths):
+    """Each case as pam_env 1.5.3 sets PATH from it (run through libpam with an `envfile`; it keeps the last)."""
+    assert hd._pam_env_paths(text) == paths
+
+
+def test_a_path_etc_environment_exports_in_single_quotes_counts(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/env").mkdir(parents=True)
+    os.chmod(root / "srv/env", 0o777)
+    (root / "etc/environment").write_text("export PATH='/usr/local/bin:/usr/bin:/srv/env'\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/env")]
+
+
 def test_a_folder_or_program_others_could_write_to_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
     # The account's own group stands in for another one, as Debian's `staff` group owns /usr/local/bin.
     monkeypatch.setattr(hd, "TRUSTED_GID", os.getgid() + 1)
