@@ -251,6 +251,23 @@ def snapshot(*, root='/'):
 
 _DPKG = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ')
 _ISO = re.compile(r'^\[?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})([+-]\d{4}|Z)?')
+# yum writes local time with no year (`Jun 12 14:15:03 Updated: kernel-3.10.0-1160.el7.x86_64`).
+_YEARLESS = re.compile(r'^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) ')
+_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def _yearless(match, written):
+    """A stamp with no year, in the latest year that does not put it after the log was last written (`written`, local
+    time): yum's log is kept a year, and a line from December read in January is last year's. None if no such day."""
+    month, day, hour, minute, second = _MONTHS.index(match.group(1)) + 1, *(int(g) for g in match.groups()[1:])
+    for year in range(written.year, written.year - 5, -1):
+        try:
+            stamp = datetime(year, month, day, hour, minute, second)
+        except ValueError:
+            continue                # February 29 of a year that has none, or a day no month has
+        if stamp <= written + timedelta(days=1):
+            return stamp.astimezone()
+    return None
 
 
 def package_activity(root='/'):
@@ -259,6 +276,7 @@ def package_activity(root='/'):
     for log in PACKAGE_LOGS:
         try:
             with open(_under(root, log), encoding='utf-8', errors='replace') as handle:
+                written = datetime.fromtimestamp(os.fstat(handle.fileno()).st_mtime)
                 lines = handle.readlines()[-200000:]
         except OSError:
             continue
@@ -276,6 +294,11 @@ def package_activity(root='/'):
                     stamp = stamp.replace(tzinfo=timezone(offset))
                 else:
                     stamp = stamp.replace(tzinfo=timezone.utc) if zone else stamp.astimezone()
+                times.append(stamp)
+                continue
+            match = _YEARLESS.match(line)
+            stamp = _yearless(match, written) if match else None
+            if stamp is not None:
                 times.append(stamp)
     return sorted(times)
 
