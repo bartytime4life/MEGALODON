@@ -346,20 +346,32 @@ def _service_paths(root, read):
 
 
 def _unit_lines(text):
-    """A unit file's lines as systemd reads them (systemd 255): a line that ends in an odd number of backslashes goes
-    on in the next, the last backslash read as a space, and a comment line is passed over, even inside one."""
-    held = None
-    for physical in text.splitlines():
-        if physical.lstrip(' \t\r\n')[:1] in ('#', ';'):
+    """A unit file's lines as systemd reads them (systemd 255). read_line ends a line at \\n, \\r, \\r\\n or a NUL.
+    config_parse then drops a line whose first mark past the blanks is # or ;, even inside a continued line, and a
+    line that ends in an odd number of backslashes goes on in the next, the last backslash read as a space. A
+    continued line the file ends in is still read. The parts are joined once, so many continued lines cost no more
+    than one long one."""
+    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    if lines and lines[-1] == '':
+        lines.pop()
+    parts = None
+    for physical in lines:
+        if physical.lstrip(' \t')[:1] in ('#', ';'):
             continue
-        line = physical if held is None else held + physical
-        if (len(line) - len(line.rstrip('\\'))) % 2:
-            held = line[:-1] + ' '
+        # What a continued line was joined to ends in a space, so only this line's own backslashes count.
+        if (len(physical) - len(physical.rstrip('\\'))) % 2:
+            if parts is None:
+                parts = []
+            parts.append(physical[:-1] + ' ')
             continue
-        held = None
-        yield line
-    if held is not None:
-        yield held                  # a file that ends inside a continued line: systemd reads what it has
+        if parts is None:
+            yield physical
+        else:
+            parts.append(physical)
+            yield ''.join(parts)
+        parts = None
+    if parts is not None:
+        yield ''.join(parts)                    # a file that ends inside a continued line: systemd reads what it has
 
 
 TRUSTED_UID, TRUSTED_GID = 0, 0
