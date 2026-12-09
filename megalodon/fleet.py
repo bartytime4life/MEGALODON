@@ -417,7 +417,9 @@ def fleet_groups(*, data=DEFAULT_DATA):
     named = {}
     for _root, items in groups.items():
         first = min(items, key=lambda e: str(e.get('at') or ''))
-        identifier = hashlib.sha256(f"{node(first)[0]}/{node(first)[1]}".encode()).hexdigest()[:12]
+        # An incident id received as JSON can hold any lone surrogate: surrogatepass encodes it, where UTF-8 stops.
+        seed = f"{node(first)[0]}/{node(first)[1]}".encode('utf-8', 'surrogatepass')
+        identifier = hashlib.sha256(seed).hexdigest()[:12]
         nodes = {node(e) for e in items}
         shared = sorted({a for pair, addresses in linked.items() if pair <= nodes for a in addresses})
         named[identifier] = dict(events=items, linked_by=shared)
@@ -527,7 +529,7 @@ def page(report):
                     f"<td>{e(', '.join(row['heartbeat_findings']) or '-')}</td><td>{e(alerts)}</td>"
                     f"<td>{recent or '-'}</td></tr>")
     summary = ', '.join(f'{n} {s}' for s, n in report['summary'].items())
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    shown = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="refresh" content="60"><title>MEGALODON fleet</title>'
             '<style>body{font:14px system-ui,sans-serif;margin:16px;color:#1f2328;background:#fff}'
@@ -539,6 +541,10 @@ def page(report):
             f'alerts from the last {report["window_hours"]} hour{"" if report["window_hours"] == 1 else "s"}</p>'
             '<table><tr><th>Machine</th><th>State</th><th>Last heartbeat</th><th>Heartbeat findings</th>'
             '<th>Alerts</th><th>Latest</th></tr>' + ''.join(rows) + '</table></body></html>')
+    # An enrolled machine's alert can name its rule with any lone surrogate, which UTF-8 cannot carry: shown as an
+    # escape, it no longer stops the page for every machine.
+    from . import timeline
+    return timeline._SURROGATE.sub(timeline._escaped, shown)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

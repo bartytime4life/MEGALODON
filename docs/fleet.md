@@ -155,6 +155,10 @@ be told when a machine goes quiet.
 - at `/status`, as JSON;
 - at `/`, as a page that refreshes every minute and has no scripts.
 
+A rule name in an alert that UTF-8 cannot carry, such as one holding a lone
+surrogate, shows on the page as `\uNNNN`. It no longer stops the page for
+every machine.
+
 The receiving listener never shows the view. A proxy in front of it forwards
 requests from loopback, and keeping the two apart means a proxy can only ever
 reach the receiving side. `--view off` turns the view off. Reach it from
@@ -244,6 +248,9 @@ megalodon fleet timeline --entity address:203.0.113.9
   machine's events in one order. With `--entity`, it shows every incident that
   involved that entity. `--format text|json|html` and `--output FILE` (mode
   600) work as for `timeline show`.
+  Text a machine sent that UTF-8 cannot carry, such as a name that is not
+  UTF-8 or an incident ID that holds a lone surrogate, shows as `\xNN` or
+  `\uNNNN` in text and HTML. It no longer stops the list or the view.
 * **The view also shows it:**
   - `/timeline` lists the incidents, as a page with no scripts;
   - `/timeline/ID` tells one;

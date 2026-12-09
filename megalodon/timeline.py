@@ -17,11 +17,13 @@ kept for as long as they are.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import functools
 import hashlib
 import html
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import tempfile
 
@@ -339,6 +341,25 @@ def _line(event):
     return f"{what}: {event.get('action')} {event.get('target') or ''}".rstrip() + f"  [undo of {event.get('undo_of')}]"
 
 
+def _printable(render):
+    """`render`, with each lone surrogate in what it returns shown as an escape. A file or program name that is not
+    UTF-8 holds its odd bytes as surrogates (\\xNN), and an event received as JSON can hold any (\\uNNNN): UTF-8
+    cannot encode them, so the page or text could not be written to a file, a strict terminal or the fleet view."""
+    @functools.wraps(render)
+    def shown(result):
+        return _SURROGATE.sub(_escaped, render(result))
+    return shown
+
+
+_SURROGATE = re.compile('[\ud800-\udfff]')
+
+
+def _escaped(match):
+    code = ord(match.group())
+    return f'\\x{code - 0xdc00:02x}' if 0xdc80 <= code <= 0xdcff else f'\\u{code:04x}'
+
+
+@_printable
 def text(result):
     lines = []
     if result['action'] == 'list':
@@ -370,6 +391,7 @@ def text(result):
     return '\n'.join(lines) + '\n'
 
 
+@_printable
 def page(result):
     """A static HTML page: no scripts, nothing loaded from elsewhere."""
     e = html.escape
@@ -399,6 +421,7 @@ tr.action td{{background:#3a2e10}}tr.undo td{{background:#10283a}}tr.decision td
 """
 
 
+@_printable
 def list_page(result):
     """Incidents as a static HTML page, each linking to its own page on the fleet view."""
     e = html.escape

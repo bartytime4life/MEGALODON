@@ -122,6 +122,21 @@ def test_forged_unknown_and_oversized_posts(collector, tmp_path):
     assert post(url + "/nowhere", alert) == 404
 
 
+def test_an_alert_whose_rule_holds_a_lone_surrogate_does_not_stop_the_page(collector, tmp_path):
+    """JSON can carry any lone surrogate (\\ud800), which UTF-8 cannot. One enrolled machine's alert naming its rule
+    that way stopped the view's page for every machine; the page now shows it as an escape."""
+    data, url, view = collector
+    tokens = {name: fleet.enroll(name, machine(tmp_path, url, name)[1], data=data)["alert_token"]
+              for name in ("web-1", "db-1")}
+    assert post(url + "/alert", dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH"),
+                {"Authorization": f"Bearer {tokens['web-1']}"}) == 200
+    assert post(url + "/alert", dict(rule_id="X\ud800", severity="HIGH"),
+                {"Authorization": f"Bearer {tokens['db-1']}"}) == 200
+    with urllib.request.urlopen(view + "/", timeout=5) as response:
+        page = response.read().decode()
+    assert "web-1" in page and "WEB_SHELL_PATTERN" in page and "X\\ud800" in page
+
+
 def test_json_nested_past_pythons_limit_is_refused_not_dropped(collector):
     """Anyone can reach the receiver: a body that only nests deeply gets a refusal, not a closed connection."""
     _data, url, _view = collector
