@@ -346,7 +346,16 @@ DROPPED = ('/tmp/', '/var/tmp/', '/dev/shm/', '/memfd:')
 def _link_key(key):
     """The key that joins this entity across machines ('address:...', 'name:...', 'file:...'), or None."""
     kind, _, value = key.partition(':')
-    if kind == 'address' or (kind == 'name' and value):
+    if kind == 'address':
+        # A loopback address is each machine's own: 127.0.0.1 on two machines is two places, such as the reverse
+        # proxy in front of each one's web server.
+        try:
+            parsed = ipaddress.ip_address(value)
+        except ValueError:
+            return key
+        mapped = getattr(parsed, 'ipv4_mapped', None)
+        return None if (mapped or parsed).is_loopback else key
+    if kind == 'name' and value:
         return key
     if kind in ('process', 'file'):
         path = value[:-len(' (deleted)')] if value.endswith(' (deleted)') else value
