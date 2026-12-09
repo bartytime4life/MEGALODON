@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import threading
+import time
 from typing import ClassVar
 
 import pytest
@@ -158,6 +159,22 @@ def test_stopped_disabled_and_overdue_watches_are_reported(world, tmp_path):
     assert "240 minutes ago" in next(f for f in report["findings"] if f["rule_id"] == "WATCH_OVERDUE")["detail"]
     recent = fake_systemctl({"megalodon-rootkit.timer": ("enabled", "active", 4 * hour)})
     assert tp.check(manifest, runner=recent, uptime=4.5 * 3600, **world)["findings"] == []
+
+
+
+def test_time_the_machine_slept_is_not_counted_as_a_watch_overdue(world, tmp_path, monkeypatch):
+    manifest = tmp_path / "tamper.json"
+    tp.baseline(manifest, **world)
+    # systemd times a timer's last run on CLOCK_MONOTONIC, which stops while the machine sleeps; CLOCK_BOOTTIME and
+    # /proc/uptime do not. Here the machine has been up 278 hours, 270 of them asleep.
+    clocks, real = {time.CLOCK_MONOTONIC: 8 * 3600.0, time.CLOCK_BOOTTIME: 278 * 3600.0}, time.clock_gettime
+    monkeypatch.setattr(time, "clock_gettime", lambda clock: clocks.get(clock) or real(clock))
+    hour = 3600 * 10**6
+    ran = fake_systemctl({"megalodon-rootkit.timer": ("enabled", "active", 8 * hour - 60 * 10**6)})
+    assert tp.check(manifest, runner=ran, **world)["findings"] == [], "it ran a minute ago"
+    stuck = fake_systemctl({"megalodon-rootkit.timer": ("enabled", "active", 4 * hour)})
+    assert rules(tp.check(manifest, runner=stuck, **world)) == [("WATCH_OVERDUE", "unit:megalodon-rootkit.timer")]
+    assert "240 minutes ago" in tp.check(manifest, runner=stuck, **world)["findings"][0]["detail"]
 
 
 class Receiver(BaseHTTPRequestHandler):

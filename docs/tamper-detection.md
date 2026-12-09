@@ -67,6 +67,13 @@ guided review](security-report.md) uses the saved results for the current accoun
 `accept` records the current state after an upgrade, or after you accepted a
 watch's baseline yourself.
 
+`WATCH_OVERDUE` counts time as systemd records a timer's last run, on the
+clock that stops while the machine is asleep. A laptop that was suspended for
+hours is not reported overdue when it wakes, while a timer that has not run in
+the time the machine was awake is. Before, the time asleep counted as well,
+so after a long enough suspend every check reported every timer overdue until
+the next reboot.
+
 | Rule | Severity | When |
 | --- | --- | --- |
 | `SENSOR_CODE_CHANGED` | CRITICAL | A MEGALODON program file changed |

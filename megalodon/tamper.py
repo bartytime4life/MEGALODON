@@ -30,6 +30,7 @@ import socket
 import stat
 import subprocess
 import tempfile
+import time
 import tomllib
 import urllib.request
 
@@ -272,11 +273,11 @@ def _systemctl(system, *args):
                           text=True, timeout=30)
 
 
-def _uptime(root='/'):
-    try:
-        return float(Path(root, 'proc/uptime').read_text().split()[0])
-    except (OSError, ValueError, IndexError):
-        return None
+def _uptime():
+    """Seconds since boot on CLOCK_MONOTONIC, the clock systemd's LastTriggerUSecMonotonic is on. /proc/uptime
+    counts the time the machine slept as well (CLOCK_BOOTTIME), so after a suspend a timer that has just run would
+    look overdue by as long as the machine slept."""
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
 
 
 def unit_states(units, system, runner=None, uptime=None):
