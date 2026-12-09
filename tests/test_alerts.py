@@ -118,6 +118,17 @@ def test_settings_parse_destinations_and_refuse_unknown_or_unsafe(tmp_path):
             load_settings(path)
 
 
+@pytest.mark.parametrize("host", ["2001:db8::5", "::1", "fe80::1%eth0", "::ffff:10.0.0.5"])
+def test_syslog_takes_an_ipv6_address(host):
+    assert AlertDestination(name="siem", kind="syslog", host=host).host == host
+
+
+@pytest.mark.parametrize("host", ["[::1]", "2001:db8::5:", "fe80::1%", "fe80::1%a\nb", "fe80::1%" + "e" * 16, ":"])
+def test_syslog_refuses_what_is_not_an_address(host):
+    with pytest.raises(AlertConfigError, match="host name or address"):
+        AlertDestination(name="siem", kind="syslog", host=host)
+
+
 def test_secret_files_must_be_private_single_lines(tmp_path):
     assert read_secret(secret(tmp_path, "ok", "https://ntfy.sh/topic")) == "https://ntfy.sh/topic"
     for path in (secret(tmp_path, "shared", "https://x", 0o644), secret(tmp_path, "two", "a\nb"),
@@ -176,17 +187,6 @@ def test_syslog_is_rfc5424_with_escaped_structured_data():
     assert 'rule="BRUTE_FORCE"' in message and 'src_ip="203.0.113.9"' in message and 'suppressed="2"' in message
     assert alerts.SYSLOG_PRIORITY["CRITICAL"] < alerts.SYSLOG_PRIORITY["LOW"]
 
-
-
-@pytest.mark.parametrize("host", ["2001:db8::5", "::1", "fe80::1%eth0", "::ffff:10.0.0.5"])
-def test_syslog_takes_an_ipv6_address(host):
-    assert AlertDestination(name="siem", kind="syslog", host=host).host == host
-
-
-@pytest.mark.parametrize("host", ["[::1]", "2001:db8::5:", "fe80::1%", "fe80::1%a\nb", "fe80::1%" + "e" * 16, ":"])
-def test_syslog_refuses_what_is_not_an_address(host):
-    with pytest.raises(AlertConfigError, match="host name or address"):
-        AlertDestination(name="siem", kind="syslog", host=host)
 
 # ------------------------------------------------------------------ delivery
 
