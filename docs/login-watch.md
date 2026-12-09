@@ -54,6 +54,10 @@ journalctl -o short-iso -t sshd -t sudo -t su --since -30d | megalodon logins le
 `wtmp` records logins without the method or key, so key and method rules
 need a text log.
 
+sshd, in its log and in `wtmp`, writes a client on a link-local IPv6
+address with the interface it came in on (`fe80::1%eth0`). The address is
+read and reported without the interface, as connections and blocks name it.
+
 ## What is reported
 
 | Rule | Severity | When |

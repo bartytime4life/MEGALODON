@@ -26,7 +26,7 @@ import stat
 import struct
 import tempfile
 
-from .auth_review import _CLASSIC, _ISO, _Clock, _address, _clean_user, read_lines
+from .auth_review import _CLASSIC, _IP, _ISO, _Clock, _address, _clean_user, read_lines
 
 SCHEMA = 'megalodon-login-watch-v1'
 REPORT_SCHEMA = 'megalodon-login-report-v1'
@@ -42,7 +42,7 @@ RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 NO_LOGIN_SHELLS = ('/usr/sbin/nologin', '/sbin/nologin', '/bin/false', '/usr/bin/false')
 
 _ACCEPTED = re.compile(
-    r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+'
+    r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from ' + _IP + r' port \d+'
     r'(?: ssh2)?(?:: (?P<keytype>[\w-]+) (?P<fingerprint>SHA256:[A-Za-z0-9+/=]+))?')
 _SUDO = re.compile(r'^\s*(?P<user>[^\s:]+) : (?P<rest>.*)$')
 # sudo writes its fields in order: a refusal's reason, then HOST= (only with log_host), TTY= (only with a terminal),

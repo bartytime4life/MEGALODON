@@ -116,6 +116,19 @@ def test_iso_and_journalctl_timestamps_and_ipv6_mapped():
     assert report["window"]["start"].startswith("2026-11-17T22:40:00.123456")
 
 
+def test_a_client_on_a_link_local_address_is_counted_by_that_address():
+    """sshd names a link-local client with the interface it came in on, as glibc's getnameinfo() writes it."""
+    near = "fe80::1c2b:3aff:fe4d:5e6f"
+    lines = [f"Nov 17 22:01:0{i} web sshd[{900 + i}]: Invalid user admin from {near}%eth0 port {50000 + i}"
+             for i in range(3)]
+    lines += [ssh_fail(1, 10 + i, ip=f"{near}%eth0", pid=910 + i) for i in range(3)]
+    lines.append(f"Nov 17 22:03:00 web sshd[920]: Accepted password for root from {near}%eth0 port 50100 ssh2")
+    report, reviewer = run(lines)
+    assert rules(report) == ["AUTH_FAILURE_BURST", "AUTH_SUCCESS_AFTER_FAILURES"]
+    assert {f["subject"] for f in report["findings"]} == {near}
+    assert reviewer.attacker_sources()[0][0] == near
+
+
 @pytest.mark.parametrize("stamp", ["0001-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00", "1969-12-31T23:59:59Z"])
 def test_a_time_before_1970_is_an_invalid_timestamp_not_the_end_of_the_review(stamp):
     """Near the calendar's start, a window reaching back from the line falls outside it; no log is that old."""
