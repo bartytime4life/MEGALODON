@@ -175,9 +175,11 @@ def _unescape(text):
 
 
 def mounts(text):
-    """[(device, root, mountpoint, options, fstype)] from a mountinfo table."""
+    """[(device, root, mountpoint, options, fstype)] from a mountinfo table. The kernel escapes only a space, tab,
+    newline and backslash in a path, so a line ends at a newline alone: a carriage return, form feed or other break
+    in a mount point is part of it."""
     out = []
-    for line in (text or '').splitlines():
+    for line in (text or '').split('\n'):
         fields = line.split(' ')
         if '-' not in fields or len(fields) < 7:
             continue

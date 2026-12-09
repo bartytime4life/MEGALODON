@@ -546,3 +546,18 @@ def test_an_accounts_own_acl_entry_comes_before_its_groups(root, tmp_path):
                               "limits alice to reading")]
     finally:
         server.close()
+
+
+# The mount point as the kernel writes it in mountinfo (seen with a bind mount in a scratch mount namespace): it
+# escapes only a space, tab, newline and backslash, so these characters are in the line as they are.
+@pytest.mark.parametrize("odd", ["\x1c", "\r", "\x85", "\v", "\f", "\u2028"])
+def test_a_mount_point_with_a_line_break_python_knows_is_still_read(root, tmp_path, odd):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    process(root, 400, exe="/bin/sh", **in_container(TOOLS, 20))
+    (root / "proc/400/mountinfo").write_bytes((
+        OWN_ROOT + f"102 100 8:1 / /host{odd}x rw - ext4 /dev/sda1 rw\n"
+        f"103 100 0:25 /docker.sock /run/docker.sock{odd}x rw - tmpfs tmpfs rw\n").encode())
+    assert rules(cw.check(manifest, api=API)) == [
+        ("CONTAINER_HOST_PATH_MOUNTED", "container:docker:tools:mount:/"),
+        ("CONTAINER_RUNTIME_SOCKET", "container:docker:tools:socket:/run/docker.sock")]

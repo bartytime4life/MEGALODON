@@ -76,7 +76,9 @@ each container with `docker-default` where AppArmor runs, so this is a container
 that left it off, as with `--security-opt apparmor=unconfined`. A privileged
 container, which runs without either, is reported as privileged instead. A host mount is recognized by its device and its path within that
 filesystem, so a bind mount is seen whatever path it is mounted at inside the
-container, including on a Btrfs subvolume root mounted from `/@`.
+container, including on a Btrfs subvolume root mounted from `/@`. A mount
+point holding a carriage return, form feed or other character that is not a
+newline is read whole, as the kernel writes it.
 
 A process in a container's control group that runs in the host's mount
 namespace is an escape. There are two exceptions:
