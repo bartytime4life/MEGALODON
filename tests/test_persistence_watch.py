@@ -369,3 +369,18 @@ def test_enabling_another_mount_named_snap_is_not_a_snap_refresh(tree, monkeypat
     found = check(manifest, options)
     assert found[("added", "systemd", "/etc/systemd/system/multi-user.target.wants/snap-data.mount")]["severity"] \
         == "MEDIUM"
+
+
+@pytest.mark.parametrize("data, lines", [
+    (b"/usr/lib/a.so\n", [1]),
+    (b"# none here\n", []),
+    (b"# " + b"x" * 30 + b"\n#libmark.so\n", [2]),        # glibc's loader reads this `#` as part of a name
+    (b"# a\n# b\n", [2]),
+    (b"/usr/lib/a.so\0\n/usr/lib/b.so\n", [1]),               # nothing after a NUL is read
+])
+def test_a_preload_library_sign_is_where_glibc_finds_a_library(tmp_path, data, lines):
+    path = tmp_path / "ld.so.preload"
+    path.write_bytes(data)
+    entry = pw._describe(str(path), "preload")
+    assert [s["line"] for s in entry.get("signs", [])] == lines
+    assert all(s["sign"] == "preload_library" for s in entry.get("signs", []))

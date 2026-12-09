@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 import errno
 import os
 from pathlib import Path
+import re
 import socket
 import stat
 
@@ -319,26 +320,86 @@ def hidden_directories(root='/', directories=DIRECTORIES):
                    if skipped else [])
 
 
+PRELOAD_BREAKS = re.compile(rb'[: \t\n]')
+
+
+def preload_names(data):
+    """The names glibc's loader loads from /etc/ld.so.preload (`data`, its bytes), each with its line number, as
+    elf/rtld.c reads the file.
+
+    Names are split only at `:`, space, tab and line feed: a carriage return, a form feed or any other character is
+    part of a name. A name ends at a NUL, and nothing after the first NUL is read but the file's last name. A `#`
+    starts a comment to the end of its line, but rtld.c looks for each next `#` only in the file's first bytes, as
+    many as were left after the comment before it (it never moves its starting point), so a `#` further on is part of
+    a name: after a long comment, `#lib.so` is a library, searched for as libraries are.
+    """
+    text, size = bytearray(data), len(data)
+    if not size:
+        return []
+    rest = size
+    while rest > 0:
+        at = text.find(b'#', 0, rest)
+        if at < 0:
+            break
+        rest -= at
+        # The comment is blanked up to its line feed, or until `rest` runs out, whichever comes first.
+        newline = text.find(b'\n', at + 1, at + rest)
+        end = newline if newline >= 0 else at + rest
+        text[at:end] = b' ' * (end - at)
+        rest -= end - at
+    last = None                 # the start of a last name with nothing after it, read on its own
+    if text[-1] not in b': \t\n':
+        last = size
+        while last > 0 and text[last - 1] not in b': \t\n':
+            last -= 1
+        if last > 0:
+            text[last - 1] = 0
+    else:
+        text[-1] = 0
+    names, line, counted = [], 1, 0      # the line number at `counted`, carried forward rather than recounted
+    if last != 0:
+        end = text.find(0)
+        at = 0
+        for name in PRELOAD_BREAKS.split(bytes(text[:end])):
+            if name:
+                line, counted = line + data.count(b'\n', counted, at), at
+                names.append((name, line))
+            at += len(name) + 1
+    if last is not None:
+        name = bytes(text[last:]).split(b'\0', 1)[0]
+        if name:
+            names.append((name, line + data.count(b'\n', counted, last)))
+    return names
+
+
+def _shown(name):
+    """A name from the file as text, with any control character written as \\xNN so it can be seen."""
+    return ''.join(c if c.isprintable() else f'\\x{ord(c):02x}' if ord(c) < 0x100 else c
+                   for c in name.decode('utf-8', 'backslashreplace'))
+
+
 def preload_findings(root='/'):
     path = Path(root, 'etc/ld.so.preload')
     try:
-        text = path.read_text('utf-8', 'replace')
+        data = path.read_bytes()
     except FileNotFoundError:
         return [], []
     except OSError as exc:
         return [], [f'/etc/ld.so.preload cannot be read: {exc.strerror}']
-    libraries = [word for line in text.splitlines() for word in line.split('#', 1)[0].replace(':', ' ').split()]
+    names = [name for name, _ in preload_names(data)]
+    libraries = [_shown(name) for name in names]
     found = []
     if libraries:
         found.append(_finding('PRELOAD_LIBRARY', '/etc/ld.so.preload',
                               f'/etc/ld.so.preload loads {", ".join(libraries[:8])}', libraries=libraries[:32]))
-    for library in libraries[:32]:
-        real = os.path.join(root, library.lstrip('/')) if root != '/' else library
-        folder, name = os.path.split(real)
+    for raw, library in zip(names[:32], libraries[:32], strict=True):
+        name = os.fsdecode(raw)         # the file's own bytes, so the library itself is looked at
+        real = os.path.join(root, name.lstrip('/')) if root != '/' else name
+        folder, base = os.path.split(real)
         try:
             os.stat(real)
             with os.scandir(folder) as listing:
-                visible = any(e.name == name for e in listing)
+                visible = any(e.name == base for e in listing)
         except OSError:
             continue
         if not visible:

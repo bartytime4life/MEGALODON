@@ -124,7 +124,7 @@ own arguments. A file a command writes to or reads from
 | `download_into_shell` | HIGH | A download (`curl`, `wget`...) is piped into a shell or interpreter, or substituted where its output is run: as the command (also behind `nohup`, `env`, `sudo` or `VAR=value`), by `eval`, by `sh -c` or `sh -ec`, or through `source <(...)` or `sh <(...)`. A download stored in a variable or passed as an argument is not |
 | `decoded_into_shell` | HIGH | `base64 -d` (or base32) output is piped into a shell |
 | `shell_network_redirect` | CRITICAL | A shell opens a network connection through `/dev/tcp` or `/dev/udp` |
-| `preload_library` | CRITICAL | `/etc/ld.so.preload` lists a library: every program loads it |
+| `preload_library` | CRITICAL | `/etc/ld.so.preload` lists a library: every program loads it. The file is read as glibc's loader reads it (see [Rootkit check](rootkit-check.md)), so a comment line it reads as names counts |
 | `second_uid_0` | CRITICAL | An account other than `root` has UID 0 |
 
 Each sign is stored as its name and line number, never the line. An added or

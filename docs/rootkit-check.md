@@ -34,6 +34,15 @@ finding. The report also lists the kernel's other taint flags
 (proprietary, out-of-tree and unsigned modules) under `kernel`, for
 information.
 
+`/etc/ld.so.preload` is read as glibc's loader reads it (`elf/rtld.c`).
+Names are split only at `:`, space, tab and line feed, so a carriage
+return or any other character is part of a name, and is shown as `\xNN`.
+A NUL ends a name, and nothing after the first NUL is read except the
+file's last name. A `#` starts a comment, but the loader looks for each
+next `#` only in the file's first bytes. A later comment line is then
+read as names: after `# a`, the line `# b` loads `b`, searched for as
+libraries are. Such a file is reported as loading those names.
+
 * `--skip-ports` leaves out the port test.
 * `--max-pid` limits how far process IDs are probed. The default is the
   kernel's `pid_max`; probing 4 million IDs takes about 12 seconds.
