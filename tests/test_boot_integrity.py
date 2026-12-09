@@ -201,3 +201,35 @@ def test_findings_reach_the_response_engine_and_the_cli(root, tmp_path, capsys):
     with pytest.raises(SystemExit) as exit_:
         main(["boot", "check", "--manifest", str(manifest)])
     assert exit_.value.code == 2
+
+
+@pytest.mark.parametrize("added, parameter", [
+    ("audit=off", "audit=off"),                     # audit= takes "off" in any case, as "0"
+    ("audit=OFF", "audit=OFF"),
+    ("apparmor=00", "apparmor=00"),                 # kstrtoul(value, 0): octal and hex zeros, a leading "+"
+    ("apparmor=0x0", "apparmor=0x0"),
+    ("selinux=+0", "selinux=+0"),
+    ("enforcing=0X00", "enforcing=0X00"),
+    ('apparmor="0"', "apparmor=0"),                 # the kernel drops quotes around a value
+    ("ima-appraise=off", "ima-appraise=off"),       # "-" and "_" are the same in a parameter's name
+    ("ima_appraise=offline", "ima_appraise=offline"),   # only "off" is compared
+    ("ima_appraise=log", "ima_appraise=log"),       # log and fix stop appraisal being enforced, as off does
+    ("ima_appraise=fix", "ima_appraise=fix"),
+])
+def test_a_protection_switched_off_however_the_kernel_reads_it_is_reported(root, tmp_path, added, parameter):
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    (root / "proc/cmdline").write_text(CMDLINE.strip() + f" {added}\n")
+    report = bi.check(manifest)
+    assert rules(report) == [("CMDLINE_WEAKENED", "kernel:cmdline")]
+    assert report["findings"][0]["parameters"] == [parameter]
+
+
+@pytest.mark.parametrize("added", ["audit=offline", "apparmor=0x", "apparmor=08", "selinux=01", "audit=1",
+                                   "mitigations=Off", "ima_appraise=enforce"])
+def test_a_value_the_kernel_does_not_read_as_off_is_only_a_change(root, tmp_path, added):
+    # The kernel refuses "offline", "0x" and "08" and so keeps the protection on; "Off" is not mitigations' "off".
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    (root / "proc/cmdline").write_text(CMDLINE.strip() + f" {added}\n")
+    assert rules(bi.check(manifest)) == [("CMDLINE_CHANGED", "kernel:cmdline")]
