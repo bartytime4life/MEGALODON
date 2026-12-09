@@ -225,10 +225,13 @@ reported.
 A hook's program is judged where the kernel finds it, with `..` and links
 followed. `|/usr/bin/../../tmp/x` runs `/tmp/x`, and so does a link in
 `/usr/bin` to it, so both count as programs outside the system folders.
-The report shows the path as written, then where it leads. The kernel
-splits only a `core_pattern` pipe into words. It runs the whole of
-`modprobe`, `uevent_helper` or `release_agent` as one path, spaces and
-all, and the hook is judged by that path.
+The report shows the path as written, then where it leads. The program
+must also be there by the path as written: the kernel cannot walk through
+a folder that is missing, or through a file, to reach `..`, so
+`/usr/absent/../bin/true` runs nothing the host has. The kernel splits
+only a `core_pattern` pipe into words. It runs the whole of `modprobe`,
+`uevent_helper` or `release_agent` as one path, spaces and all, and the
+hook is judged by that path.
 
 ## Response
 

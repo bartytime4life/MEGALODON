@@ -195,6 +195,21 @@ def test_a_hook_in_a_system_folder_through_a_link_or_dots_is_still_a_system_prog
     assert found == [("HIGH", "ESCAPE_HOOK_CHANGED")]
 
 
+@pytest.mark.parametrize("value", [
+    # The kernel cannot walk through a folder that is not there, nor through a file, to reach `..`.
+    "/usr/absent/../bin/true",
+    "/usr/bin/true/../true",
+])
+def test_a_hook_whose_path_the_kernel_cannot_walk_runs_nothing_the_host_has(root, tmp_path, value):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/true").write_text("")
+    (root / "proc/sys/kernel/modprobe").write_text(value + "\n")
+    found = [(f["severity"], f["rule_id"]) for f in cw.check(manifest, api=API)["findings"]]
+    assert found == [("CRITICAL", "ESCAPE_HOOK_SET")]
+
+
 def test_rootless_containers_and_runtimes_without_names(root, tmp_path):
     manifest = tmp_path / "containers.json"
     cw.baseline(manifest, root=str(root))

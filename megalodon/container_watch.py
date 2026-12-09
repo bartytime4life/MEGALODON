@@ -457,7 +457,10 @@ def _hook_findings(old, new, root):
             continue
         # `/usr/bin/../../tmp/x`, or a link in /usr/bin to it, runs /tmp/x: the folder is judged where it leads.
         found = _resolved(root, program)
-        if not found.startswith(SYSTEM_DIRS) or not os.path.exists(Path(root, found.lstrip('/'))):
+        # realpath drops `absent/..` and `file/..`, which the kernel cannot walk: whether the program is there is
+        # asked of the path as written, as the kernel walks it.
+        there = os.path.exists(Path(root, program.lstrip('/'))) and os.path.exists(Path(root, found.lstrip('/')))
+        if not found.startswith(SYSTEM_DIRS) or not there:
             shown = program if found == program else f'{program} ({found})'
             findings.append(_finding('ESCAPE_HOOK_SET', f'hook:{name}', f'{name} runs {shown}', value=value[:512]))
         elif old is not None and was is not None:
