@@ -105,7 +105,7 @@ own view.
 
   | Rule | Severity | When |
   | --- | --- | --- |
-  | `HEARTBEAT_SILENT` | CRITICAL | The machine sent no valid heartbeat for longer than `--max-gap` (default 900 s), or never sent one |
+  | `HEARTBEAT_SILENT` | CRITICAL | The machine sent no valid heartbeat for longer than `--max-gap` (default 900 s), or never sent one. A heartbeat dated more than 5 minutes ahead of the collector's clock does not count. |
   | `HEARTBEAT_FORGED` | CRITICAL | A heartbeat's signature does not match the machine's key. Kept and shown, and answered 401. |
   | `HEARTBEAT_REPLAYED` | HIGH | A heartbeat repeated or went back in sequence |
   | `HEARTBEAT_REPORTS_TAMPER` | HIGH | The machine's own tamper check reported findings |

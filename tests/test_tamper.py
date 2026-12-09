@@ -223,6 +223,28 @@ def test_signed_heartbeats_are_delivered_and_their_problems_seen(world, tmp_path
     assert tp.monitor(Receiver.bodies, "ab" * 32, now=NOW)["findings"][0]["rule_id"] == "HEARTBEAT_FORGED"
 
 
+def test_a_heartbeat_dated_ahead_of_the_monitor_does_not_hide_the_silence_after_it(world, tmp_path, receiver):
+    config, sequence, manifest = tmp_path / "heartbeat.json", tmp_path / "sequence.json", tmp_path / "tamper.json"
+    key = tp.init_heartbeat(receiver, config)["key"]
+    tp.baseline(manifest, **world)
+
+    def beat(at):       # signed with the machine's own key, as an intruder on it can
+        return json.dumps(tp.heartbeat(config, manifest=manifest, sequence_path=sequence, now=at,
+                                       runner=fake_systemctl({}), uptime=100.0, **world)[1])
+
+    lines = [beat(NOW), beat(NOW + timedelta(minutes=5)), beat(NOW + timedelta(days=365))]
+    assert tp.monitor(lines, key, now=NOW + timedelta(minutes=10))["findings"] == []
+    report = tp.monitor(lines, key, now=NOW + timedelta(hours=1))
+    assert rules(report) == [("HEARTBEAT_SILENT", "heartbeat:2")]
+    assert report["last_sent_at"] == "2026-11-19T02:05:00Z" and report["last_sequence"] == 3
+    assert "heartbeat 3 is dated 2027-11-19T02:00:00Z" in report["findings"][0]["detail"]
+    # Only ever dated ahead: nothing shows the machine alive.
+    assert rules(tp.monitor(lines[2:], key, now=NOW)) == [("HEARTBEAT_SILENT", "heartbeat:none")]
+    # A clock a few minutes fast still counts.
+    assert tp.monitor([beat(NOW + timedelta(days=365, minutes=4))], key,
+                      now=NOW + timedelta(days=365))["findings"] == []
+
+
 def test_the_schedule_includes_the_tamper_check_and_asks_for_heartbeat_setup(world, tmp_path):
     jobs = {row["job"]: row for row in sc.plan(system=False, directory=tmp_path / "u", launcher=["m"])["jobs"]}
     assert jobs["tamper"]["command"] == "m tamper check --alert"
