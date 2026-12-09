@@ -631,10 +631,18 @@ HIDING_PROC = frozenset({'hidepid=1', 'hidepid=2', 'hidepid=noaccess', 'hidepid=
 
 def _hidden_processes(root):
     """Whether the proc ps reads at /proc hides other users' processes. A file system mounted on /proc covers the one
-    under it, and /proc/mounts lists mounts in the order they were made, so the last /proc line is the one read."""
+    under it, and /proc/mounts lists mounts in the order they were made, so the last /proc line is the one read.
+
+    The kernel ends each line with a line feed and puts one space between fields, escaping only a space, a tab, a
+    line feed and a backslash: a carriage return, a no-break space or a Unicode separator in a mount's source is part
+    of it, and ends neither a line nor a field."""
     hidden = False
-    for line in _text(root, '/proc/mounts').splitlines():
-        fields = line.split()
+    try:
+        text = Path(root, 'proc/mounts').read_bytes().decode('utf-8', 'replace')
+    except OSError:
+        text = ''
+    for line in text.split('\n'):
+        fields = line.split(' ')
         if len(fields) > 3 and fields[1] == '/proc':
             hidden = fields[2] == 'proc' and bool(HIDING_PROC & set(fields[3].split(',')))
     return hidden

@@ -206,6 +206,9 @@ def test_command_lines(root):
 
 
 PROC = "proc /proc proc rw,nosuid,nodev,noexec,relatime{} 0 0\n"
+# Characters Python's splitlines() or split() takes for a line end or a field gap, which the kernel leaves as they are.
+ODD = ["\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\xa0", "\u1680", "\u2007", "\u2028",
+       "\u2029", "\u3000"]
 
 
 @pytest.mark.parametrize(("mounts", "hidden"), [
@@ -220,6 +223,10 @@ PROC = "proc /proc proc rw,nosuid,nodev,noexec,relatime{} 0 0\n"
     (PROC.format(",hidepid=invisible") + PROC.format(""), False),
     (PROC.format(",hidepid=invisible") + "tmpfs /proc tmpfs rw 0 0\n", False),
     (PROC.format(",hidepid=invisible") + "tmpfs /proc/sys tmpfs rw 0 0\n", True),
+    # The kernel escapes only space, tab, line feed and backslash: any other character in a source is part of it,
+    # and ends neither its line nor its field.
+    *[(PROC.format(",hidepid=invisible").replace("proc ", f"proc{odd}x ", 1), True) for odd in ODD],
+    *[(PROC.format(",hidepid=invisible") + PROC.format("").replace("proc ", f"proc{odd}x ", 1), False) for odd in ODD],
 ])
 def test_the_proc_that_is_read_decides_whether_command_lines_are_hidden(tmp_path, mounts, hidden):
     root = tmp_path / "root"
