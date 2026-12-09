@@ -217,6 +217,8 @@ def summarize(identifier, items):
             kind, _, value = key.partition(':')
             entities.setdefault(kind, set()).add(value)
     done = [e for e in items if e['kind'] == 'action' and e.get('status') == 'applied']
+    # A finding piped in can give its time with any offset (09:49+02:00 is 07:49Z): told in UTC, as the Z says.
+    times = [t.astimezone(timezone.utc) for t in times]
     return dict(incident=identifier,
                 first=min(times).strftime('%Y-%m-%dT%H:%M:%SZ') if times else None,
                 last=max(times).strftime('%Y-%m-%dT%H:%M:%SZ') if times else None,
