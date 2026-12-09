@@ -22,6 +22,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import importlib.machinery
 import json
 import os
 from pathlib import Path
@@ -134,12 +135,20 @@ def _sha256(path):
 
 # ------------------------------------------------------------------ state
 
+# What MEGALODON runs or reads as its own from the package folder. Python imports a module's extension module
+# (`name.cpython-313-x86_64-linux-gnu.so`, `name.abi3.so`, `name.so`) in place of `name.py` beside it, and a `name.pyc`
+# where there is no source; the dashboard serves `.mjs` modules as it does `.js` files, and serves the address map's
+# `.mjs.gz` and `.css.gz` unpacked to the browser without checking them against their recorded digests.
+CODE_SUFFIXES = tuple(dict.fromkeys(('.py', '.toml', '.json', '.js', '.mjs', '.css', '.html', '.pyc', '.so', '.pyd',
+                                     '.mjs.gz', '.css.gz', *importlib.machinery.EXTENSION_SUFFIXES)))
+
+
 def _code(package):
     files = {}
     for folder, dirs, names in os.walk(package):
         dirs[:] = sorted(d for d in dirs if d != '__pycache__')
         for name in sorted(names):
-            if name.endswith(('.py', '.toml', '.json', '.js', '.css', '.html')):
+            if name.endswith(CODE_SUFFIXES):
                 path = os.path.join(folder, name)
                 files[os.path.relpath(path, package)] = _sha256(path)
     return files
