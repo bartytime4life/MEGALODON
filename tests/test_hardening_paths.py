@@ -81,6 +81,43 @@ def test_a_unit_in_etc_overrides_and_drop_ins_apply_in_order(root):  # noqa: F81
         "a drop-in that sets another account applies; an empty Environment= clears the list"
 
 
+def test_drop_ins_for_every_service_and_for_a_name_prefix_apply_too(root):  # noqa: F811
+    """systemd 255 reads service.d for every service and web-.service.d for web-api.service. A drop-in of one name is
+    taken from the first place it looks: each unit folder in turn, and in it the unit's own folder, its prefixes'
+    longest first, then service.d (checked with `systemd-analyze verify --root`)."""
+    place(root, "/lib/systemd/system/web-api.service", "[Service]\nExecStart=/usr/bin/true\n")
+    place(root, "/lib/systemd/system/sshd.service", "[Service]\nExecStart=/usr/sbin/sshd -D\n")
+    place(root, "/lib/systemd/system/backup.service", "[Service]\nUser=backup\n")
+    place(root, "/etc/systemd/system/service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/all:/usr/bin\n")
+    place(root, "/etc/systemd/system/web-.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/web:/usr/bin\n")
+    place(root, "/lib/systemd/system/web-api.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/lib\n")
+    found = dict(hd._paths(str(root)))
+    assert found["sshd.service: /etc/systemd/system/service.d/10-path.conf Environment"] == "/srv/all:/usr/bin"
+    assert [(w, p) for w, p in found.items() if w.startswith("web-api.service")] == [
+        ("web-api.service: /etc/systemd/system/web-.service.d/10-path.conf Environment", "/srv/web:/usr/bin")], \
+        "the prefix's drop-in in /etc stands in for the others of its name"
+    assert not [w for w in found if w.startswith("backup.service")], "it runs as another account"
+
+
+def test_an_instance_reads_its_template_s_drop_ins_and_a_masked_service_none(root):  # noqa: F811
+    """systemd 255 gives worker@blue-green.service worker@.service.d, and name prefixes from before the @ only: never
+    worker@blue-.service.d. A same-named drop-in in the template's folder wins over service.d's. A masked unit (linked
+    to /dev/null, or empty) is not loaded, so no drop-in gives it a PATH (checked with `systemd-analyze verify`)."""
+    place(root, "/etc/systemd/system/worker@blue-green.service", "[Service]\nExecStart=/usr/bin/true\n")
+    place(root, "/etc/systemd/system/worker@blue-.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/usr/bin\n")
+    place(root, "/etc/systemd/system/service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/all:/usr/bin\n")
+    place(root, "/etc/systemd/system/web-api@x-y.service", "[Service]\nExecStart=/usr/bin/true\n")
+    place(root, "/etc/systemd/system/web-api@.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/tpl\n")
+    place(root, "/etc/systemd/system/empty.service", "")
+    os.symlink("/dev/null", root / "etc/systemd/system/gone.service")
+    found = dict(hd._paths(str(root)))
+    assert found["worker@blue-green.service: /etc/systemd/system/service.d/10-path.conf Environment"] == \
+        "/srv/all:/usr/bin", "worker@blue-.service.d is not read"
+    assert [(w, p) for w, p in found.items() if w.startswith("web-api@x-y.service")] == [
+        ("web-api@x-y.service: /etc/systemd/system/web-api@.service.d/10-path.conf Environment", "/srv/tpl")]
+    assert not [w for w in found if w.startswith(("empty.service", "gone.service"))], "masked units are not loaded"
+
+
 def test_a_path_from_an_environment_file_wins_over_environment_whatever_the_order(root):  # noqa: F811
     # systemd reads EnvironmentFile= after Environment=: the file's PATH is the one the service runs with.
     place(root, "/lib/systemd/system/agent.service", "[Service]\nEnvironmentFile=-/etc/default/agent\n"
