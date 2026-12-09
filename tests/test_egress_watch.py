@@ -379,6 +379,21 @@ def test_a_value_given_to_another_option_is_not_the_option_that_gives_code(path,
     ("/usr/bin/dash", ["sh", "-o", "errexit", "/tmp/tool.sh"], "/tmp/tool.sh"),
     ("/usr/bin/bash", ["bash", "--rcfile", "/etc/bash.bashrc", "/tmp/tool.sh"], "/tmp/tool.sh"),
     ("/usr/bin/node", ["node", "-r", "dotenv/config", "/tmp/tool.js"], "/tmp/tool.js"),
+    # node's own options take their value apart as well (node 22 ran the script after each of these).
+    ("/usr/bin/node", ["node", "--env-file", ".env", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/usr/bin/node", ["node", "--disable-warning", "ExperimentalWarning", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/usr/bin/node", ["node", "--report-directory", "/var/tmp", "--unhandled-rejections", "strict",
+                       "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/usr/bin/node", ["node", "--inspect-port", "9300", "--max-http-header-size=16384", "/tmp/tool.js"],
+     "/tmp/tool.js"),
+    # ... in either spelling, since node takes "_" for "-" in its option names (node 22 ran the script after each).
+    ("/usr/bin/node", ["node", "--env_file", ".env", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/usr/bin/node", ["node", "--inspect_port", "9300", "/tmp/tool.js"], "/tmp/tool.js"),
+    # bun 1.4 takes its own options' values apart too, but skips node's that it does not have, and has no -C.
+    ("/root/.bun/bin/bun", ["bun", "--env-file", ".env", "--cwd", "/srv", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/root/.bun/bin/bun", ["bun", "-d", "DEBUG:1", "--preload", "./setup.js", "/tmp/tool.js"], "/tmp/tool.js"),
+    ("/root/.bun/bin/bun", ["bun", "--input-type", "/tmp/tool.js", "/tmp/other.js"], "/tmp/tool.js"),
+    ("/root/.bun/bin/bun", ["bun", "--inspect", "/tmp/tool.js", "/tmp/other.js"], "/tmp/tool.js"),
     ("/usr/bin/php8.3", ["php8.3", "-f", "/tmp/tool.php"], "/tmp/tool.php"),
     ("/usr/bin/pwsh", ["pwsh", "-NoProfile", "-File", "/tmp/tool.ps1"], "/tmp/tool.ps1"),
     # What follows the script is its own: a `-m` there does not make it a module.
