@@ -247,11 +247,17 @@ class HostNotice:
 def _sendable(text):
     """`text` as every format can send it. A file name that is not UTF-8 holds its odd bytes as surrogates, which
     UTF-8 cannot encode: ntfy and syslog refused the whole alert, and JSON sent a lone surrogate escape. Each such
-    byte is shown as \\xNN instead, and any other lone surrogate as \\uNNNN."""
-    try:
-        return text.encode('utf-8', 'surrogateescape').decode('utf-8', 'backslashreplace')
-    except UnicodeEncodeError:
-        return text.encode('utf-8', 'backslashreplace').decode('utf-8')
+    byte is shown as \\xNN instead, and any other lone surrogate as \\uNNNN, one character at a time, so text that
+    holds both kinds still shows each byte as \\xNN."""
+    return _SURROGATE.sub(_escaped, text)
+
+
+_SURROGATE = re.compile('[\ud800-\udfff]')
+
+
+def _escaped(match):
+    code = ord(match.group())
+    return f'\\x{code - 0xdc00:02x}' if 0xdc80 <= code <= 0xdcff else f'\\u{code:04x}'
 
 
 def record(detection, detail='standard', sensor='', suppressed=0):

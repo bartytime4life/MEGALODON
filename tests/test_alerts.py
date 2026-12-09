@@ -194,6 +194,7 @@ def test_a_file_name_that_is_not_utf8_is_sent_in_every_format():
     assert "shell\\xff.php" in syslog_message(syslog, value).decode()
     # A lone surrogate that is no file name byte is shown by its code point.
     assert record(notice("odd \ud800 here"), "full", "s")["message"] == "odd \\ud800 here"
+    assert record(notice("both \udcff and \ud800"), "full", "s")["message"] == "both \\xff and \\ud800"
 
 
 # ------------------------------------------------------------------ delivery
