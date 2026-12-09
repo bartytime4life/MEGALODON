@@ -55,6 +55,20 @@ def _parse(text):
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
+def _utc(moment):
+    """A parsed time in UTC, or None where UTC has no such day: 0001-01-01T00:00+05:00 is still in year 0."""
+    try:
+        return moment.astimezone(timezone.utc)
+    except OverflowError:
+        return None
+
+
+def _stamp(moment):
+    """A UTC time as records give it. The year has four digits: strftime writes year 999 as '999', which no reader
+    takes back."""
+    return f'{moment.year:04d}' + moment.strftime('-%m-%dT%H:%M:%SZ')
+
+
 def _lines(path):
     """Every line of an owner-only file, read as a stream: the enforcement journal is not rotated and grows."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -219,11 +233,12 @@ def summarize(identifier, items):
             kind, _, value = key.partition(':')
             entities.setdefault(kind, set()).add(value)
     done = [e for e in items if e['kind'] == 'action' and e.get('status') == 'applied']
-    # A finding piped in can give its time with any offset (09:49+02:00 is 07:49Z): told in UTC, as the Z says.
-    times = [t.astimezone(timezone.utc) for t in times]
+    # A finding piped in can give its time with any offset (09:49+02:00 is 07:49Z): told in UTC, as the Z says. One
+    # that UTC cannot tell, received from a machine, is left out like one that does not parse, not the end of the view.
+    times = [t for t in map(_utc, times) if t]
     return dict(incident=identifier,
-                first=min(times).strftime('%Y-%m-%dT%H:%M:%SZ') if times else None,
-                last=max(times).strftime('%Y-%m-%dT%H:%M:%SZ') if times else None,
+                first=_stamp(min(times)) if times else None,
+                last=_stamp(max(times)) if times else None,
                 severity=min((e['severity'] for e in findings), key=RANK.index, default='INFO'),
                 sources=sorted({e['source'] for e in findings if e.get('source')}),
                 rules=sorted({e['rule_id'] for e in findings if e.get('rule_id')}),
@@ -315,7 +330,8 @@ def _happened_at(event):
 
 def _happened(event):
     observed = _happened_at(event)
-    return f" (happened {observed.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')})" if observed else ''
+    observed = observed and _utc(observed)
+    return f' (happened {_stamp(observed)})' if observed else ''
 
 
 def _line(event):
