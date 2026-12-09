@@ -613,6 +613,13 @@ def test_a_debugger_is_known_by_its_flag_and_a_service_by_its_name_before_its_po
     assert open_doors.recognise(listener(5901)) == [("vnc", "port")], "with no visible program, by port alone"
 
 
+@pytest.mark.parametrize("program", ["/usr/bin/X0tigervnc", "/usr/bin/x0vncserver"])
+def test_tigervnc_sharing_a_running_desktop_is_known_by_its_name_on_any_port(program):
+    """Debian's x0vncserver is a script that runs X0tigervnc; elsewhere x0vncserver is the program itself."""
+    sharing = process(program, os.path.basename(program), [program, "-rfbport", "5999"])
+    assert open_doors.recognise(listener(5999, sharing)) == [("vnc", "name")]
+
+
 def test_the_notebook_path_comes_from_its_base_url():
     lab = listener(8888, process(args=["jupyter-lab", "--NotebookApp.base_url=jupyter"]))
     assert open_doors._base_url(lab) == "/jupyter/"

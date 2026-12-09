@@ -50,7 +50,7 @@ loopback (`127.0.0.1`, `::1`), is named `listener:tcp:PORT`; one on any other ad
 
 Each listener in this machine's network namespace is recognised by:
 * its program's name (`dockerd`, `redis-server`, `ollama`, `Xvnc`,
-  `libvirtd` ...);
+  TigerVNC's `x0vncserver` or `X0tigervnc`, `libvirtd` ...);
 * how it was started: a program named `jupyter-lab`, `jupyter-notebook` or
   `jupyter-server` among its first arguments, a debugger flag
   (`--inspect`, `--remote-debugging-port`), or Open WebUI's app

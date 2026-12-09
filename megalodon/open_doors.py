@@ -104,7 +104,9 @@ SERVICES = {
     'open_webui': dict(rule='OPEN_CODE_RUNNER', ports=(3000, 8080), names=('open-webui',), runner=True),
     'redis': dict(rule='OPEN_DATA_STORE', ports=(6379,), names=('redis-server', 'valkey-server'), runner=False),
     'vnc': dict(rule='OPEN_REMOTE_DESKTOP', ports=range(5900, 5911),
-                names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server'),
+                # TigerVNC's server that shares a running desktop: x0vncserver, which Debian names X0tigervnc.
+                names=('Xvnc', 'x11vnc', 'Xtigervnc', 'vncserver', 'wayvnc', 'Xvnc-core', 'vino-server',
+                       'x0vncserver', 'X0tigervnc'),
                 runner=False),
     'ollama': dict(rule='OPEN_MODEL_SERVER', ports=(11434,), names=('ollama',), runner=False),
     # Vite's dev server takes 5173, or the next free port; it runs as node, so it is known by its command.
