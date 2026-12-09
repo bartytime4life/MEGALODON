@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import subprocess
 import sys
 import time
@@ -513,26 +514,28 @@ class Usermod(Commands):
 @pytest.mark.parametrize("first", ["first", "second"])
 def test_an_account_locked_twice_is_put_back_as_it_was_when_both_are_undone(p, tmp_path, together, first):
     enable(p, ["lock_account"], ["new-backdoor-account"])
+    # An account that exists, other than root and the account running this, which the guard never locks.
+    name = next(e.pw_name for e in pwd.getpwall() if e.pw_uid not in (0, os.getuid()) and ":" not in e.pw_name)
     (tmp_path / "etc").mkdir()
     shadow = tmp_path / "etc/shadow"
-    shadow.write_text("nobody:$6$salt$hash:19000:0:99999:7:::\n")
+    shadow.write_text(f"{name}:$6$salt$hash:19000:0:99999:7:::\n")
     usermod = Usermod(shadow)
     executor = en.Executor(root=str(tmp_path), run=usermod)
     reports = [dict(checked_at=en._iso(en._now()), findings=[dict(
-        change=change, category="account", location="nobody", severity="CRITICAL")]) for change in ("added", "changed")]
+        change=change, category="account", location=name, severity="CRITICAL")]) for change in ("added", "changed")]
     ids = []
     for report in ([reports[0] | dict(findings=reports[0]["findings"] + reports[1]["findings"])] if together
                    else reports):
         decide(p, re_.persistence_signals(report))
         ids += [r["id"] for r in enforce(p, executor=executor)["applied"]]
-    assert len(ids) == 2 and shadow.read_text().startswith("nobody:!$6$salt$hash:"), "locked by both"
+    assert len(ids) == 2 and shadow.read_text().startswith(f"{name}:!$6$salt$hash:"), "locked by both"
     # Undoing one lock leaves the account locked for the other; undoing the last puts it back as it was before both.
     ids = ids if first == "first" else ids[::-1]
     ran = len(usermod.ran)
     assert en.undo(ids[0], journal=p["journal"], executor=executor)["note"] == f"still locked by {ids[1]}"
-    assert len(usermod.ran) == ran and shadow.read_text().startswith("nobody:!"), "still locked"
+    assert len(usermod.ran) == ran and shadow.read_text().startswith(f"{name}:!"), "still locked"
     en.undo(ids[1], journal=p["journal"], executor=executor)
-    assert shadow.read_text() == "nobody:$6$salt$hash:19000:0:99999:7:::\n"
+    assert shadow.read_text() == f"{name}:$6$salt$hash:19000:0:99999:7:::\n"
     assert en.active(p["journal"]) == []
 
 
