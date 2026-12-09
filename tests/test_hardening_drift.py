@@ -62,6 +62,17 @@ def rules(report):
     ('ENV_SUPATH\t"PATH=/tmp/c:/usr/bin"\nenv_supath=PATH="/tmp/d" # note\n', ("ENV_SUPATH", "/tmp/d")),
     ("ENV_ROOTPATH\tPATH=/tmp/e\nENV_SUPATH\t/tmp/f\n", ("ENV_SUPATH", "/tmp/f")),
     ("#ENV_SUPATH PATH=/tmp/g\nENV_SUPATHX PATH=/tmp/h\n", None),
+    # su reads a line with fgets: only \n ends one, and a \r, \f, \v or \x1c inside a line stays in its value
+    ("ENV_SUPATH PATH=/usr/bin:/bin\r:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\r:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\f:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\f:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\v:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\v:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\x1c:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\x1c:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\x85:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\x85:/srv/w")),
+    ("ENV_SUPATH PATH=/srv/w\rENV_SUPATH PATH=/usr/bin\n", ("ENV_SUPATH", "/srv/w\rENV_SUPATH PATH=/usr/bin")),
+    ("X=1\fENV_SUPATH PATH=/srv/w\n", None),
+    ("X\rENV_SUPATH PATH=/srv/w\n", None),
+    ("ENV_SUPATH\x1cPATH=/srv/w\n", None),                       # \x1c is no space to C: one long name
+    ("ENV_SUPATH PATH=/usr/bin\r\n", ("ENV_SUPATH", "/usr/bin")),  # a space at the end goes
 ])
 def test_login_defs_is_read_as_su_reads_it(text, found):
     """Each case as util-linux 2.39's su sets root's PATH from it (run with the file bound over /etc/login.defs)."""
@@ -74,6 +85,16 @@ def test_a_root_path_login_defs_sets_only_as_env_rootpath_counts(root, tmp_path)
     (root / "srv/su").mkdir(parents=True)
     os.chmod(root / "srv/su", 0o777)
     (root / "etc/login.defs").write_text("ENV_PATH\tPATH=/usr/bin\nENV_ROOTPATH\tPATH=/usr/bin:/srv/su\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/su")]
+
+
+def test_a_carriage_return_in_login_defs_does_not_end_the_line(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/su").mkdir(parents=True)
+    os.chmod(root / "srv/su", 0o777)
+    (root / "etc/login.defs").write_bytes(b"ENV_SUPATH\tPATH=/usr/bin:/bin\r:/srv/su\n")
     assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/su")]
 
@@ -247,6 +268,20 @@ def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
 def test_etc_environment_is_read_as_pam_env_reads_it(text, paths):
     """Each case as pam_env 1.5.3 sets PATH from it (run through libpam with an `envfile`; it keeps the last)."""
     assert hd._pam_env_paths(text) == paths
+
+
+@pytest.mark.parametrize("text", [
+    b"PATH=/usr/local/bin:/usr/bin\r:/srv/env\n",            # pam_env keeps a \r inside the value
+    b"LANG=C \\\r\nPATH=/usr/bin:/srv/env\n",                # and a `\` before a \r does not go on
+])
+def test_a_carriage_return_in_etc_environment_does_not_end_the_line(root, tmp_path, text):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/env").mkdir(parents=True)
+    os.chmod(root / "srv/env", 0o777)
+    (root / "etc/environment").write_bytes(text)
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/env")]
 
 
 def test_a_path_etc_environment_exports_in_single_quotes_counts(root, tmp_path):
@@ -485,10 +520,27 @@ def test_a_folder_root_s_shell_puts_on_path_by_any_command_is_checked(root, tmp_
     ("echo $'it\\'s' >/dev/null; PATH=/opt/ah", ["/opt/ah"]),
     ("PATH=$'/opt/a\\x6b':$'/opt/\\141l'", ["/opt/ak", "/opt/al"]),
     ("echo $'unclosed\nPATH=/opt/ao", []),
+    # Only a space or tab ends a word: a carriage return stays in it.
+    ("PATH=/opt/ap\r:/opt/aq", ["/opt/ap\r", "/opt/aq"]),
+    ("export PATH=/opt/ar\r:/opt/as", ["/opt/ar\r", "/opt/as"]),
+    ("true\rPATH=/opt/at", []),
 ])
 def test_root_s_shell_files_set_path_as_bash_reads_them(line, folders):
     found = hd._shell_paths(lambda name: line + "\n" if name == "/root/.bashrc" else "")
     assert sorted(part for _where, value in found for part in value.split(":")) == folders
+
+
+def test_a_carriage_return_in_root_s_shell_file_does_not_end_the_line(root, tmp_path):
+    """bash ends a line at \\n alone, and keeps a \\r in its word: `PATH=/usr/bin\\r:/srv/bin` puts /srv/bin on root's
+    path. Text mode turned the \\r into a \\n first, and the part after it was taken for a command."""
+    (root / "srv/bin").mkdir(parents=True)
+    (root / "root").mkdir()
+    (root / "root/.bashrc").write_bytes(b"PATH=/usr/bin:/bin\r:/srv/bin\n")
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    os.chmod(root / "srv/bin", 0o777)
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/bin")]
 
 
 def test_a_symlinked_search_path_folder_is_checked_where_it_leads(root, tmp_path):
