@@ -95,7 +95,9 @@ written in those languages too.
 ## Containers and other network namespaces
 
 Run as root, the listeners of every network namespace are read, not only this
-one's, through one of each namespace's processes (`/proc/PID/net`). A listener
+one's, through one of each namespace's processes (`/proc/PID/net`), or through
+a thread when only a thread is in it (`/proc/PID/task/TID/net`): `unshare`
+and `setns` move only the calling thread. A listener
 in a container is recorded as `container/tcp:8080`, one in another namespace
 as `namespace/tcp:8080`. It never merges with the host's `tcp:8080`. All
 containers share one key per port, so a container recreated with a new ID is

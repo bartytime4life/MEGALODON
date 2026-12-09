@@ -156,6 +156,12 @@ Each network namespace has socket tables of its own, and a container with its
 own network (Docker and Podman by default, every Kubernetes pod) never shows in
 the host's. Run as root, the watch reads every namespace's tables through one
 of its processes (`/proc/PID/net`), without entering it or changing anything.
+A thread can be in a namespace of its own, because `unshare` and `setns` move
+only the calling thread, so each process's other threads are looked at too.
+A namespace that only a thread is in is read through that thread
+(`/proc/PID/task/TID/net`). A socket stays in the namespace it was made in.
+One whose namespace no thread is in any more, because its maker left that
+namespace, is not read.
 
 * **Named apart.** A connection from another namespace says which container
   it is in, from the process's control group (`docker:ab12cd34ef56`,
