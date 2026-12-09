@@ -116,6 +116,38 @@ def test_every_folder_systemd_loads_units_or_runs_generators_from_is_watched(tre
         assert pw.why_not_disabled(category, location) is None, location
 
 
+def test_the_settings_and_environment_systemd_gives_every_service_are_watched(tree):
+    """One DefaultEnvironment=LD_PRELOAD=... line in a manager's settings loads a library into every program that
+    manager starts, and environment.d does the same for every user service: none of these files were read."""
+    root, home, options, manifest = tree
+    put(root / "etc/systemd/system.conf", "[Manager]\n#DefaultEnvironment=\n")
+    put(root / "etc/systemd/user.conf", "[Manager]\n")
+    pw.baseline(manifest, **options)
+    preload = "[Manager]\nDefaultEnvironment=LD_PRELOAD=/var/lib/.cache/libx.so\n"
+    put(root / "etc/systemd/system.conf", preload)
+    put(root / "usr/local/lib/systemd/system.conf.d/10-env.conf", preload)
+    put(root / "etc/systemd/user.conf.d/10-env.conf", preload)
+    put(home / ".config/systemd/user.conf", preload)
+    put(home / ".config/systemd/user.conf.d/10-env.conf", preload)
+    put(root / "etc/environment.d/10-env.conf", "LD_PRELOAD=/var/lib/.cache/libx.so\n")
+    put(home / ".config/environment.d/10-env.conf", "LD_PRELOAD=/var/lib/.cache/libx.so\n")
+    found = check(manifest, options)
+    expect = {
+        ("changed", "systemd", "/etc/systemd/system.conf"),
+        ("added", "systemd", "/usr/local/lib/systemd/system.conf.d/10-env.conf"),
+        ("added", "systemd", "/etc/systemd/user.conf.d/10-env.conf"),
+        ("added", "systemd", "~/.config/systemd/user.conf"),
+        ("added", "systemd", "~/.config/systemd/user.conf.d/10-env.conf"),
+        ("added", "systemd", "/etc/environment.d/10-env.conf"),
+        ("added", "systemd", "~/.config/environment.d/10-env.conf"),
+    }
+    assert set(found) == expect
+    assert {f["severity"] for f in found.values()} == {"MEDIUM"}
+    for (change, category, location) in expect:
+        if change == "added":
+            assert pw.why_not_disabled(category, location) is None, location
+
+
 def test_a_key_behind_options_that_quote_a_key_type_is_read_as_sshd_reads_it(tree):
     """A key's options may quote anything, `ssh-rsa` too: the first word that looked like a key type was taken for
     the key. `command="echo x ssh-rsa y"` hid the key after it, and a key already there, quoted in the option, was
