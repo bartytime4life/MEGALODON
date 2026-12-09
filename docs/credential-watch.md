@@ -141,6 +141,10 @@ small reader started at once from a hidden temporary folder were all
 | wallet | Bitcoin, Electrum, Ethereum keystores, Exodus, Atomic | the wallets themselves |
 | system | `/etc/shadow`, `/etc/gshadow`, their backups, `/etc/security/opasswd`, SSH host keys | `sshd`, `login`, `passwd`, `su`, `sudo`, PAM helpers, account tools, `cron`, display managers, `dpkg` |
 
+The account tools include `newgrp` (and `sg`, a link to it), which opens
+`/etc/gshadow` and `/etc/shadow` to check a group's password, and
+`systemd-sysusers`, which rewrites both when a package adds a system user.
+
 The ClamAV virus scanners (`clamscan`, `clamdscan`, `clamd`, `clamonacc`)
 are expected readers of every kind: they open every file to scan it, and keep
 or send nothing of it. Without this, a scan of the home folders was reported
