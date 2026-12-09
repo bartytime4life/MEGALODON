@@ -173,7 +173,10 @@ Each machine's [incident timeline](incident-timeline.md) can be sent to the
 collector. The collector joins incidents on different machines when they share
 something only an intruder's activity would, seen by two machines within a
 day:
-- **an address:** the same outside address, or one machine reaching another;
+- **an address:** the same outside address, or one machine reaching another.
+  A loopback address (`127.0.0.1`, `::1`) is each machine's own, so it never
+  joins machines: behind a reverse proxy on each machine, every web request
+  comes from `127.0.0.1`;
 - **a domain name that is itself the finding:** one on your watchlist, or one
   spelled the way generated names are (`OUTBOUND_TO_WATCHLISTED_NAME` and
   `OUTBOUND_TO_GENERATED_NAME`). Case and a final dot do not matter. This
