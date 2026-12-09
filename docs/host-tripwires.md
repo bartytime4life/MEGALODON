@@ -326,6 +326,11 @@ the internet is scanned this way by strangers as a matter of course, so findings
 their missing pages count as that one address's. Fix the logging, or turn the scan off there (`web_scan = false`).
 This machine's own requests (127.0.0.1, ::1) are never counted for that reason.
 
+A server that listens on IPv6 for IPv4 clients too (nginx's `ipv6only=off`)
+logs an IPv4 client as `::ffff:203.0.113.5`. That is read as the IPv4 address
+`203.0.113.5`, and is named so in findings. `::ffff:127.0.0.1` is this
+machine's own, as 127.0.0.1 is.
+
 ### Web scans in the response engine
 
 With `web_log` set in the response policy and `web_scan = true`, every response pass reviews the access log and
