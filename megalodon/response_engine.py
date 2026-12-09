@@ -1679,6 +1679,12 @@ def collect(policy, state, now, *, root='/'):
 
 # ------------------------------------------------------------------ guards
 
+# The servers this machine asks for names. Where a local stub answers (systemd-resolved's 127.0.0.53, or
+# NetworkManager's dnsmasq), resolv.conf names only the stub, and the servers it forwards to are in the stub's own
+# list, in resolv.conf's form.
+RESOLV_FILES = ('etc/resolv.conf', 'run/systemd/resolve/resolv.conf', 'run/NetworkManager/no-stub-resolv.conf')
+
+
 def _nameserver(value):
     """The address a resolv.conf `nameserver` line names, as glibc reads it, or None for one it skips.
 
@@ -1704,16 +1710,17 @@ def _protected_addresses(root='/'):
                 found.add(str(ipaddress.IPv4Address(int(fields[2], 16).to_bytes(4, 'little'))))
     except (OSError, ValueError):
         pass
-    try:
-        lines = Path(root, 'etc/resolv.conf').read_text('utf-8', 'replace').splitlines()
-    except OSError:
-        lines = []
-    for line in lines:
-        parts = line.split()
-        if len(parts) >= 2 and parts[0] == 'nameserver':
-            address = _nameserver(parts[1])
-            if address:
-                found.add(address)
+    for name in RESOLV_FILES:
+        try:
+            lines = Path(root, name).read_text('utf-8', 'replace').splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == 'nameserver':
+                address = _nameserver(parts[1])
+                if address:
+                    found.add(address)
     try:
         for line in Path(root, 'proc/net/if_inet6').read_text().splitlines():
             hexed = line.split()[0]
