@@ -75,7 +75,9 @@ on every pass.
       part built from any other variable or a command is not known, and is
       left out.
     - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d` and root's own
-      crontab.
+      crontab, read as cron reads a setting line. The name and the value may
+      each be in quotes, with blanks around the `=`. A line that cron does not
+      take for a setting, such as `PATH=` with nothing after it, is not read.
     - **Services:**
       - systemd's `DefaultEnvironment`, which every service gets.
       - The `PATH` each service that runs as root sets itself in
