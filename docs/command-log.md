@@ -92,12 +92,13 @@ kernel dropped process events on a busy machine.
 
 **Secrets are blanked before they are written.** A value given with
 `--password` or `--token`, `mysql -p...`, `sshpass -p`, `curl -u user:pass`,
-or any token shape the [exposed secrets scan](exposed-secrets.md) recognizes
-is replaced by its length, where the program reads it: in `curl -ume:pass` the
-password inside the same argument, not the URL after it, in
-`wget -e http_password=pass` the password the command sets, and in
-`sshpass -pPASS ssh -p 41235 host` sshpass's password, not ssh's port. A login
-keeps its user name (`me:[hidden]`), and a client certificate its file name
+a PostgreSQL connection string's `password=...`, or any token shape the
+[exposed secrets scan](exposed-secrets.md) recognizes is replaced by its
+length, where the program reads it: in `curl -ume:pass` the password inside
+the same argument, not the URL after it, in `wget -e http_password=pass` the
+password the command sets, and in `sshpass -pPASS ssh -p 41235 host`
+sshpass's password, not ssh's port. A login keeps its user name
+(`me:[hidden]`), and a client certificate its file name
 (`curl -Eclient.pem:[hidden]`). `--keep-secrets` turns this off. Do so only if the
 log is kept as carefully as the secrets themselves.
 
