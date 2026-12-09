@@ -93,15 +93,24 @@ on every pass.
       for that program only, and is not root's. A setting is read whether or
       not its condition holds. Lines are joined, quoted and commented as bash
       joins them: a backslash at the end of a comment does not continue it,
-      and `$'...'` is decoded. `$HOME` and `~` are `/root`, and `$PATH` is the
+      and `$'...'` is decoded. Only a newline ends a line and only a space or
+      tab ends a word: a carriage return stays in its word, as in bash.
+      `$HOME` and `~` are `/root`, and `$PATH` is the
       path already read. A part built from any other variable or a command
       (`$(...)` or backticks) is not known, and is left out; the known parts
       around it are still read.
-    - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d`, `/etc/anacrontab` and root's own
-      crontab.
+    - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d` and root's own
+      crontab, read as cron reads a setting line. The name and the value may
+      each be in quotes, with blanks around the `=`. A line that cron does not
+      take for a setting, such as `PATH=` with nothing after it, is not read.
+      `/etc/anacrontab`'s `PATH=` is read as anacron reads it: the value as
+      written, with no quotes taken off.
     - **`/etc/login.defs`** is read as util-linux's `su` reads it:
       `ENV_SUPATH`, or `ENV_ROOTPATH` when that is not set, in any case and
       with or without quotes, the last line of a name winning.
+      Only a newline ends a line, and only a space, tab, carriage return,
+      form feed or vertical tab counts as a space: any other character,
+      a carriage return included, stays in the value.
     - **Services:**
       - systemd's `DefaultEnvironment`, which every service gets.
       - The `PATH` each service that runs as root sets itself in
@@ -128,7 +137,8 @@ on every pass.
       `#` starts a comment even inside quotes. A line ending in `\` goes on
       to the next one. A blank line, or one that starts with `#`, is passed
       over and does not end a line that goes on. A comment ends a line even
-      after a `\`.
+      after a `\`. Only a newline ends a line: a carriage return stays in
+      the value, as pam_env keeps it, and a `\` before one does not go on.
   - **Folders.** Each folder on the path, and every folder above it, is checked
     for whether an account other than root can write to it. That includes an
     access ACL entry (`setfacl -m u:bob:rwx`), read as Linux checks it: only
@@ -171,6 +181,14 @@ administrator's to put back.
 
 * **Live values only.** Settings changed at runtime and changed back between
   checks are not seen.
+* **cron as Debian's reads it.** A `PATH=` line in a crontab is read as
+  Debian's cron 3.0pl1 reads a setting line. The name and the value may each
+  be in quotes, with blanks around the `=`. A line that cron does not take for
+  a setting, such as `PATH=` with nothing after it, is not read. cron then
+  skips that whole file, but the file's other `PATH` lines are still read.
+  Only a newline ends a line, in a crontab and in anacron's table: a carriage
+  return or form feed stays in the value, as cron and anacron keep it.
+  Other crons, such as cronie, were not checked.
 * **Root's search paths only.** Other accounts' paths, and those of
   services that run as another account, are not read: a folder an account
   can write to on its own path gives it nothing it does not have. A path set
