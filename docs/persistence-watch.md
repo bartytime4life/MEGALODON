@@ -201,6 +201,11 @@ On this project's test machine, 775 legitimate files (every vendor systemd
 unit, the init scripts, udev rules, cron jobs, shell startup files and shell
 scripts in `/usr/bin` and `/usr/sbin`) showed no sign.
 
+A udev rule line is read as udev reads it: `RUN` (with `=`, `+=` or `:=`),
+`PROGRAM` and `IMPORT{program}` all run a program, a `\"` inside a value
+is a quote, and a program named without a path runs from `/usr/lib/udev`.
+A line udev cannot read is ignored, as udev ignores it.
+
 ## Every account's home
 
 The `~/` locations above are your own home folder. Run as root, each one is

@@ -308,8 +308,12 @@ def _commands(text, category, path):
                     yield number, _desktop_value(command), _desktop_value(command)
             continue
         if category == 'init' and name.endswith('.rules'):
-            for value in re.findall(r'\bRUN\{?[a-z]*\}?\s*\+?=\s*"([^"]*)"', line):
-                yield number, value, value
+            for key, attribute, operator, value in _udev_keys(line) or ():
+                if ((key == 'RUN' and attribute in (None, 'program') and operator in ('=', '+=', ':='))
+                        or (key == 'PROGRAM' and attribute is None and operator != '-=')
+                        or (key == 'IMPORT' and attribute == 'program' and operator != '-=')):
+                    command = _udev_command(value)
+                    yield number, command, command
             continue
         if category == 'cron' and not path.startswith(('/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/',
                                                        '/etc/cron.monthly/')):
@@ -709,6 +713,55 @@ def _preload_libraries(data):
     """One sign for each line where glibc's loader finds a library to load (rootkit_check.preload_names)."""
     return [dict(sign='preload_library', line=number)
             for number in sorted({line for _, line in preload_names(data)})][:MAX_SIGNS]
+
+
+# Where udev runs a program named without a path from: UDEVLIBEXECDIR.
+UDEV_PROGRAMS = '/usr/lib/udev'
+UDEV_KEY = re.compile(r'((?:[^\s={+!:-]|[+!:-](?!=))*)(?:\{([^}]*)\})?\s*(==|!=|\+=|-=|:=|=)\s*')
+
+
+def _udev_keys(line):
+    """(key, attribute, operator, value) for each key of a udev rule line, as udev's parse_line reads them, or
+    None for a line udev ignores because a key or value cannot be read. A plain value ends at the first `"` not
+    escaped as `\\"`; an `e"..."` value keeps its escapes here. A `\\` that ends the line, where it goes on with
+    the next, is left out."""
+    keys, at = [], 0
+    line = line.rstrip(' \t\n\r').removesuffix('\\')
+    while True:
+        # Offsets into the line, not copies of what is left of it: a long line of many keys costs no more than one.
+        while at < len(line) and line[at] in ' \t\n\r,':
+            at += 1
+        if at >= len(line):
+            return keys
+        match = UDEV_KEY.match(line, at)
+        if not match:
+            return None
+        key, attribute, operator = match.groups()
+        at = match.end()
+        escaped = line.startswith('e"', at)
+        at += escaped
+        if not line.startswith('"', at):
+            return None
+        value, index = [], at + 1
+        while index < len(line) and line[index] != '"':
+            if line[index] == '\\' and index + 1 < len(line) and (escaped or line[index + 1] == '"'):
+                value.append(line[index:index + 2] if escaped else '"')
+                index += 2
+                continue
+            value.append(line[index])
+            index += 1
+        if index >= len(line):
+            return None
+        keys.append((key, attribute, operator, ''.join(value)))
+        at = index + 1
+
+
+def _udev_command(value):
+    """A udev program's command line, with a program named without a path put where udev runs it from."""
+    words = _tokens(value)
+    if words and not words[0].startswith('/'):
+        return f'{UDEV_PROGRAMS}/{value.lstrip()}'
+    return value
 
 
 SIGN_CATEGORIES = ('systemd', 'cron', 'at', 'autostart', 'shell_startup', 'init')
