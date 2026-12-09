@@ -89,7 +89,13 @@ SOURCE_WEAKENING = {
 # apt hooks: each value is a command run as root.
 APT_HOOKS = ('dpkg::pre-invoke', 'dpkg::post-invoke', 'dpkg::post-invoke-success', 'dpkg::pre-install-pkgs',
              'apt::update::pre-invoke', 'apt::update::post-invoke', 'apt::update::post-invoke-success',
+             'apt::update::post-invoke-stats',
+             # The apt command's own: around an install or upgrade, and the hooks it hands each action to (Install,
+             # Upgrade, Search).
+             'apt::install::pre-invoke', 'apt::install::post-invoke-success', 'aptcli::hooks',
+             # The proxy command, in both of the spellings apt reads.
              'acquire::http::proxy-auto-detect', 'acquire::https::proxy-auto-detect',
+             'acquire::http::proxyautodetect', 'acquire::https::proxyautodetect',
              # Which programs apt runs in place of dpkg, gpgv and its download methods.
              'dir::bin')
 # Where apt reads its sources and keys from; set anywhere, they move what apt trusts out of sight.

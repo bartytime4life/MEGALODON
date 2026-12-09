@@ -97,8 +97,12 @@ reads.
     else again is reported.
 * **apt hooks.** These are commands run as root:
   - `DPkg::Pre-Invoke`, `Post-Invoke` and `Pre-Install-Pkgs`;
-  - `APT::Update::Pre-Invoke` and `Post-Invoke`;
-  - the proxy auto-detect command;
+  - `APT::Update::Pre-Invoke`, `Post-Invoke`, `Post-Invoke-Success` and
+    `Post-Invoke-Stats`;
+  - the `apt` command's own: `APT::Install::Pre-Invoke` and
+    `Post-Invoke-Success`, and `AptCli::Hooks` (`Install`, `Upgrade`,
+    `Search`);
+  - the proxy auto-detect command (`Proxy-Auto-Detect` or `ProxyAutoDetect`);
   - `Dir::Bin`, the programs apt runs in place of dpkg and its download methods.
 * **dnf and yum.** It reads `/etc/dnf/dnf.conf`, `/etc/yum.conf` and the
   enabled sources in the folders dnf reads: `/etc/yum.repos.d`,
