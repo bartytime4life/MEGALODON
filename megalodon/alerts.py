@@ -144,13 +144,15 @@ class AlertSettings:
             raise AlertConfigError('alerts.enabled needs at least one [[alerts.destination]]')
 
 
+SETTINGS = frozenset({'enabled', 'min_severity', 'detail', 'sensor_name', 'max_per_minute', 'destination'})
+
+
 def parse_settings(raw):
     """Typed [alerts] table; unknown keys refuse rather than being ignored."""
     if type(raw) is not dict:
         raise AlertConfigError('alerts must be a TOML table')
-    known = {'enabled', 'min_severity', 'detail', 'sensor_name', 'max_per_minute', 'destination'}
-    if set(raw) - known:
-        raise AlertConfigError('alerts contains unsupported settings: ' + ', '.join(sorted(set(raw) - known)))
+    if set(raw) - SETTINGS:
+        raise AlertConfigError('alerts contains unsupported settings: ' + ', '.join(sorted(set(raw) - SETTINGS)))
     items = raw.get('destination', [])
     if type(items) is not list or not all(type(item) is dict for item in items):
         raise AlertConfigError('alerts.destination must be an array of tables ([[alerts.destination]])')
