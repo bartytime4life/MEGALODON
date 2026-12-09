@@ -1,6 +1,6 @@
 # Linux dashboard browser acceptance
 
-> Maintained source: merged #779 at `dee4027a8541335f43460d6bef37024606f4bfdf` qualifies Playwright 1.65.2 and the fifteen-wheel closure. See [the current dependency profile](dependency-policy.md#hash-verified-browser-test-profile). The [November 17 candidate](repo-app-review-2026-11-17.md) adds a separate synthetic Help science journey; it does not replace the real CLI/SQLite/HTTP browser lane or rewrite older receipts.
+> Historical qualification: merged #779 at `dee4027a8541335f43460d6bef37024606f4bfdf` qualifies Playwright 1.65.2 and the fifteen-wheel closure. See [the current dependency profile](dependency-policy.md#hash-verified-browser-test-profile). The [November 17 candidate](repo-app-review-2026-11-17.md) adds a separate synthetic Help science journey; it does not replace the real CLI/SQLite/HTTP browser lane or rewrite older receipts.
 
 > **Historical source-head observation — October 22, 2026:** main `2cb706039724d9ea0bda09cbd3c17698b15ba55c`, [Linux browser run 39878396547](https://github.com/bartytime4life/MEGALODON/actions/runs/39878396547), succeeded with the merged Playwright 1.64.0 compatibility profile. CI and CodeQL also succeeded at that source pin. This is observed hosted evidence, not a documentation-candidate or installed-host run. The earlier `0acdf72` timeout, #660/#661 macOS failures and older passing receipts retain their own identities; #662 changes fixture qualification without relaxing production ancestry policy.
 
@@ -35,7 +35,7 @@ It complements the installed check and does not resolve print pagination.
 ## Prepared environment and execution
 
 From an installed repository checkout on non-root Linux, with Chrome stable,
-Xvfb/Openbox, and the test-only Playwright 1.65.2 package already installed,
+Xvfb/Openbox, and the test-only Playwright 1.65.3 package already installed,
 use an X display already managed by Openbox:
 
 ```bash
@@ -74,7 +74,7 @@ branch protection and does not supply an independent approval.
 ## Native-focus driver profile (issue #97)
 
 The test must remove automation's forced-visible behavior before measuring
-native visibility. The reviewed Playwright 1.65.2 driver core bundle sets
+native visibility. The reviewed Playwright 1.65.3 driver core bundle sets
 `Emulation.setFocusEmulationEnabled` to `true` on its own CDP session.
 [Chrome documents](https://developer.chrome.com/docs/devtools/rendering/apply-effects#emulate_a_focused_page)
 that focus emulation keeps visibility at `visible` and suppresses visibility
@@ -107,6 +107,17 @@ not MEGALODON acceptance; only the real-application lane establishes the latter.
 The profile still has to observe native hidden and visible states and demonstrate
 suspension/recovery through unchanged application logic. It never synthesizes
 visibility to make an assertion pass.
+
+## Playwright 1.65.3 dependency repair — December 8, 2026
+
+After #1203, the build-input inventory and native-focus profile rejected the
+new package. The repair keeps 1.65.3 and the single Linux wheel hash
+`e1615b0858acfc20ca2b81bfdb74a0792a5e614889f296300d222446a55a77bf`.
+The downloaded 1.65.2 and 1.65.3 Linux wheel driver modules were independently
+hash-verified and are byte-identical (3,626,940 bytes). The stock and transformed
+module digests below are unchanged; the profile now admits only 1.65.3.
+The existing browser assertions and refusal controls remain required. This
+static inspection is not a passing hosted browser or installed-host receipt.
 
 ## Playwright 1.65.2 dependency repair — November 17, 2026
 
