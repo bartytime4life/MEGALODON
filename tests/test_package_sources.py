@@ -172,6 +172,67 @@ def test_holes_already_there_are_reported_at_baseline(root, tmp_path):
     ], "the disabled repository, the vendor's '0' and 'yes' settings and the unused weak key are not reported"
 
 
+def test_dnf_sources_are_read_from_every_folder_dnf_reads(root, tmp_path):
+    """dnf reads sources from /etc/yum/repos.d and /etc/distro.repos.d as well as /etc/yum.repos.d, or from the folders
+    `reposdir` names in their place (libdnf 0.69's defaults; dnf 4.14 lists exactly these sources)."""
+    def repo(folder, name):
+        (root / folder).mkdir(parents=True, exist_ok=True)
+        (root / folder / f"{name}.repo").write_text(f"[{name}]\nbaseurl=http://rpm.example/{name}\ngpgcheck=0\n")
+    (root / "etc/dnf").mkdir()
+    (root / "etc/dnf/dnf.conf").write_text("[main]\ngpgcheck=1\n")
+    for folder, name in (("etc/yum.repos.d", "one"), ("etc/yum/repos.d", "two"), ("etc/distro.repos.d", "three"),
+                         ("srv/repos", "four")):
+        repo(folder, name)
+    os.chmod(root / "srv/repos", 0o777)
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
+    assert found == [("CRITICAL", "PACKAGE_SIGNATURES_OFF", f"dnf-repo:{name}") for name in ("one", "three", "two")]
+    (root / "etc/dnf/dnf.conf").write_text("[main]\ngpgcheck=1\nreposdir=/srv/repos, /etc/yum.repos.d\n")
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root), replace=True))
+    assert found == [("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/srv/repos"),
+                     ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:four"),
+                     ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:one")], "only the folders reposdir names"
+
+
+def test_a_reposdir_pattern_and_dnf_variables_are_read_as_dnf_reads_them(root, tmp_path):
+    """dnf 4.14 expands a `reposdir` pattern as `glob` does, and puts the variables in /etc/yum/vars and /etc/dnf/vars
+    (the latter's winning) into a source's settings before reading them; a name it does not know stays as written, and
+    is then passed over. dnf 4.14 checks signatures for exactly `ok`, and enables all of these sources but `off`."""
+    for folder in ("etc/yum.repos.d", "etc/yum.repos.x", "etc/dnf/vars", "etc/yum/vars"):
+        (root / folder).mkdir(parents=True)
+    (root / "etc/dnf/dnf.conf").write_text("[main]\nreposdir=/etc/yum.repos.*\n")
+    (root / "etc/yum/vars/checks").write_text("0\n")
+    (root / "etc/dnf/vars/checks").write_text("1\n")
+    (root / "etc/dnf/vars/no").write_text("0\n")
+    (root / "etc/yum.repos.d/v.repo").write_text("".join(
+        f"[{name}]\nbaseurl=http://rpm.example/{name}\n{settings}\n\n" for name, settings in (
+            ("ok", "gpgcheck=$checks"), ("braced", "gpgcheck=${no}"), ("unknown", "gpgcheck=$nosuch"),
+            ("longer", "gpgcheck=$checksx"), ("off", "enabled=$no\ngpgcheck=0"))))
+    (root / "etc/yum.repos.x/x.repo").write_text("[x]\nbaseurl=http://rpm.example/x\ngpgcheck=0\n")
+    os.chmod(root / "etc/dnf/vars/checks", 0o666)
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
+    assert found == [("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/etc/dnf/vars/checks")] + [
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", f"dnf-repo:{name}") for name in ("braced", "longer", "unknown", "x")]
+
+
+@pytest.mark.parametrize("main, unchecked", [
+    ("gpgcheck=1", ["dnf-repo:en2", "dnf-repo:enoff", "dnf-repo:enup", "dnf-repo:yesno"]),
+    ("", ["dnf-repo:cased", "dnf-repo:en2", "dnf-repo:enoff", "dnf-repo:enup", "dnf-repo:odd", "dnf-repo:yesno"]),
+])
+def test_dnf_settings_are_read_as_dnf_reads_them(root, tmp_path, main, unchecked):
+    """dnf's keys are case-sensitive, and a yes or no it cannot read is passed over, as if not set: dnf 4.14 enables
+    all of these sources, and checks signatures for exactly those not listed as unchecked."""
+    (root / "etc/dnf").mkdir()
+    (root / "etc/dnf/dnf.conf").write_text(f"[main]\n{main}\n")
+    (root / "etc/yum.repos.d").mkdir()
+    (root / "etc/yum.repos.d/odd.repo").write_text("".join(
+        f"[{name}]\nbaseurl=http://rpm.example/{name}\n{settings}\n\n" for name, settings in (
+            ("en2", "enabled=2\ngpgcheck=0"), ("enoff", "enabled = disabled\ngpgcheck=0"),
+            ("enup", "ENABLED=0\ngpgcheck=0"), ("odd", "gpgcheck=2"), ("cased", "GPGCHECK=0"),
+            ("yesno", "gpgcheck = No"), ("off", "enabled=Off\ngpgcheck=0"))))
+    found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
+    assert found == [("CRITICAL", "PACKAGE_SIGNATURES_OFF", subject) for subject in unchecked]
+
+
 def test_a_package_folder_others_could_change_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
     # The account's own group stands in for another one that may change the folder.
     monkeypatch.setattr(ps, "TRUSTED_GID", os.getgid() + 1)

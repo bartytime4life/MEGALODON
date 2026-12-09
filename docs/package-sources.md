@@ -95,7 +95,16 @@ reads.
   - the proxy auto-detect command;
   - `Dir::Bin`, the programs apt runs in place of dpkg and its download methods.
 * **dnf and yum.** It reads `/etc/dnf/dnf.conf`, `/etc/yum.conf` and the
-  enabled sources in `/etc/yum.repos.d`. These are reported:
+  enabled sources in the folders dnf reads: `/etc/yum.repos.d`,
+  `/etc/yum/repos.d` and `/etc/distro.repos.d`, or the folders `reposdir`
+  names in `[main]` in their place; a folder named with a wildcard
+  (`reposdir=/etc/yum.repos.*`) stands for every folder it matches, as for
+  dnf. Settings are read as dnf reads them: names are case-sensitive, the
+  variables in `/etc/yum/vars` and `/etc/dnf/vars` (or the folders `varsdir`
+  names) are put in first, as `gpgcheck=$checks`, and a yes or no dnf cannot
+  read (`enabled=2`, or a variable the scan cannot know, such as
+  `$releasever` or one set from dnf's environment) is passed over, as dnf
+  passes it over, leaving the source enabled. These are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
     reported, because dnf does not check by default.
@@ -233,7 +242,10 @@ reads.
   The folders checked are:
   - `/etc/apt` and its folders;
   - `/usr/share/keyrings`;
-  - `/etc/yum.repos.d`, `/etc/dnf`;
+  - `/etc/yum.repos.d`, `/etc/yum/repos.d`, `/etc/distro.repos.d` and any
+    folder `reposdir` names (for a wildcard, the folder above it too), and
+    `/etc/dnf`;
+  - dnf's variable folders and the files in them;
   - `/etc/pki/rpm-gpg`;
   - the system-wide pip and npm settings, flatpak's repository settings and
     its trusted keys, snapd's drop-ins, and root's own pip and npm settings;
