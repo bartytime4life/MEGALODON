@@ -1,8 +1,10 @@
 """Log integrity: rotation stays quiet; deletion, truncation, rewriting, replacement and permissions are found."""
 from __future__ import annotations
 
+import bz2
 import gzip
 import json
+import lzma
 import os
 from pathlib import Path
 import shutil
@@ -505,3 +507,35 @@ def test_the_floor_adds_nothing_for_a_log_unreadable_now(logs, monkeypatch):
     report = li.check(manifest, advance=True, **options)
     assert "/var/log/auth.log" in report["gaps"]
     assert all("compared_with" not in f["detail"] for f in report["findings"])
+
+
+@pytest.mark.parametrize("compressor, extension", [("lzma", ".xz"), ("bz2", ".bz2")])
+@pytest.mark.parametrize("edited", [False, True])
+def test_a_rotation_compressed_with_xz_or_bzip2_is_read_as_gzip_is(logs, compressor, extension, edited):
+    """logrotate compresses with whatever `compresscmd` names, under `compressext`: an xz or bzip2 copy that holds
+    the recorded content is a rotation, and one edited first is still not."""
+    opener = {"lzma": lzma.open, "bz2": bz2.open}[compressor]
+    folder, options, manifest = logs
+    log = folder / "auth.log"
+    if edited:
+        log.write_text(LINES.replace("entry 120\n", "entry 121\n"), encoding="utf-8")
+    with open(log, "rb") as source, opener(folder / f"auth.log.1{extension}", "wb") as target:
+        shutil.copyfileobj(source, target)
+    log.unlink()
+    found, report = rules(manifest, options)
+    if edited:
+        assert report["rotated"] == [] and found == {("LOG_DELETED", "/var/log/auth.log")}
+    else:
+        assert found == set()
+        assert report["rotated"] == [{"log": "/var/log/auth.log", "rotated_to": f"auth.log.1{extension}"}]
+
+
+def test_a_damaged_xz_rotation_explains_nothing_and_stops_nothing(logs):
+    folder, options, manifest = logs
+    (folder / "auth.log").rename(folder / "auth.log.1.xz")      # Named as xz, but not xz data.
+    (folder / "syslog.1.xz").write_bytes(b"\xfd7zXZ\x00" + b"\x00" * 64)  # An xz header, then nothing valid.
+    (folder / "syslog").unlink()
+    found, report = rules(manifest, options)
+    # The recorded file under a rotated name that no longer reads as the content: a rewritten copy, named.
+    assert found == {("LOG_REWRITTEN", "/var/log/auth.log"), ("LOG_DELETED", "/var/log/syslog")}
+    assert report["rotated"] == []
