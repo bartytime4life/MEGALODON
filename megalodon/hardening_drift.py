@@ -603,8 +603,9 @@ def _cron_paths(root, read):
             if setting and setting[0] == 'PATH':
                 found.append((f'{name} PATH', setting[1]))
     # anacron runs cron.daily, weekly and monthly as root with the PATH its table sets for the jobs after it, the
-    # value as written: anacron 2.3 drops the blanks around the name only, and no quotes.
-    for line in read('/etc/anacrontab').splitlines():
+    # value as written: anacron 2.3 drops the blanks around the name only, and no quotes. A line ends at a newline
+    # only: a \r, form feed or any other line break Python knows stays in the value.
+    for line in read('/etc/anacrontab').split('\n'):
         match = re.match(r'[ \t]*PATH[ \t]*=(.*)$', line)
         if match:
             found.append(('/etc/anacrontab PATH', match.group(1)))
