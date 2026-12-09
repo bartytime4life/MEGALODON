@@ -33,28 +33,6 @@ def test_a_process_hidden_from_the_proc_listing_is_found():
         child.wait()
 
 
-# The kernel escapes only a line feed and a backslash in the Name: line of /proc/PID/status, the name a process
-# gives itself; each of these it writes raw.
-@linux
-@pytest.mark.parametrize("mark", [b"\r", b"\x0b", b"\x0c", b"\x1c", b"\x1d", b"\x1e", b"\xc2\x85", b"\xe2\x80\xa8"],
-                         ids=["cr", "vt", "ff", "x1c", "x1d", "x1e", "u0085", "u2028"])
-def test_a_hidden_process_cannot_name_itself_a_thread_of_another(mark):
-    name = b"x" + mark + b"Tgid:\t1"
-    code = f"import ctypes, time; ctypes.CDLL(None).prctl(15, {name!r}, 0, 0, 0); time.sleep(30)"
-    child = subprocess.Popen([sys.executable, "-c", code])
-    try:
-        deadline = time.monotonic() + 10
-        while open(f"/proc/{child.pid}/comm", "rb").read() != name + b"\n" and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert open(f"/proc/{child.pid}/status", "rb").read().startswith(b"Name:\t" + name + b"\n")
-        hiding = lambda proc: rk._listed_pids(proc) - {child.pid}
-        found = rk.hidden_processes(max_pid=max(child.pid + 10, 32768), listed=hiding)
-        assert [(f["rule_id"], f["pid"]) for f in found] == [("HIDDEN_PROCESS", child.pid)]
-    finally:
-        child.kill()
-        child.wait()
-
-
 def test_a_process_proc_s_hidepid_hides_from_this_account_is_a_gap_not_a_finding(tmp_path):
     # Process 7 answers a signal probe and has no /proc entry, as every other account's process does for an
     # account without CAP_SYS_PTRACE when /proc is mounted hidepid=invisible. Process 9 opens directly but is not
@@ -389,3 +367,25 @@ def _ipv6_listener_on_a_port_free_for_ipv4(tries=20):
                 continue
         return listener
     pytest.skip(f"no port free for both IPv6 and IPv4 in {tries} tries")
+
+
+# The kernel escapes only a line feed and a backslash in the Name: line of /proc/PID/status, the name a process
+# gives itself; each of these it writes raw.
+@linux
+@pytest.mark.parametrize("mark", [b"\r", b"\x0b", b"\x0c", b"\x1c", b"\x1d", b"\x1e", b"\xc2\x85", b"\xe2\x80\xa8"],
+                         ids=["cr", "vt", "ff", "x1c", "x1d", "x1e", "u0085", "u2028"])
+def test_a_hidden_process_cannot_name_itself_a_thread_of_another(mark):
+    name = b"x" + mark + b"Tgid:\t1"
+    code = f"import ctypes, time; ctypes.CDLL(None).prctl(15, {name!r}, 0, 0, 0); time.sleep(30)"
+    child = subprocess.Popen([sys.executable, "-c", code])
+    try:
+        deadline = time.monotonic() + 10
+        while open(f"/proc/{child.pid}/comm", "rb").read() != name + b"\n" and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert open(f"/proc/{child.pid}/status", "rb").read().startswith(b"Name:\t" + name + b"\n")
+        hiding = lambda proc: rk._listed_pids(proc) - {child.pid}
+        found = rk.hidden_processes(max_pid=max(child.pid + 10, 32768), listed=hiding)
+        assert [(f["rule_id"], f["pid"]) for f in found] == [("HIDDEN_PROCESS", child.pid)]
+    finally:
+        child.kill()
+        child.wait()
