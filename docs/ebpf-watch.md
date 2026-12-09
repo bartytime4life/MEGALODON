@@ -69,6 +69,11 @@ process's open descriptors. With `--alert`, findings also go to the
 ## Limits
 
 * **Root is needed** to list programs. Without it, the check reports a gap.
+* **Python's own instruction set picks the system call.** Programs are
+  listed on x86-64, arm64, 64-bit RISC-V, i386 and 32-bit ARM. A 32-bit
+  Python on a 64-bit kernel, such as Raspberry Pi OS's armhf build on a
+  Pi's 64-bit kernel, calls the 32-bit table's `bpf()`, though `uname -m`
+  names the kernel's machine. Elsewhere the check reports a gap.
 * **At most 8,192 programs are listed.** Past that, the check reports a gap
   and does not look for hidden programs, because a list that was cut short
   cannot show what is missing from it.

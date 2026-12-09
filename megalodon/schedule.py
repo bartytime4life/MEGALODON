@@ -421,9 +421,10 @@ def _system_mode(system):
 def ebpf_missing():
     """Why the exec trace cannot be loaded here, as far as can be seen without loading it; None if it can."""
     import platform
-    from .connect_trace import BTF_PATH, SYSCALL_BPF
-    if platform.machine() not in SYSCALL_BPF:
-        return f'eBPF tracing supports x86-64 and arm64, not {platform.machine()}'
+    from .connect_trace import BTF_PATH, tracing_missing
+    reason = tracing_missing()
+    if reason:
+        return reason
     if not os.path.exists(BTF_PATH):
         return f'the kernel has no type information ({BTF_PATH})'
     try:
