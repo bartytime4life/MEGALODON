@@ -146,6 +146,21 @@ def test_unread_and_unprobed_regions_are_gaps(root, monkeypatch):
     assert any("more than 1 executable anonymous region; 1 was not looked at" in gap for gap in report["gaps"])
 
 
+def test_a_file_name_full_of_line_breaks_neither_hides_regions_nor_makes_them_up(root):
+    # The kernel escapes only '\n' in a mapped file's name: '\r' and '\x1c' are shown as they are. Twenty maps of a
+    # file named with 4000 of them would be 80000 lines to splitlines(), and the ELF image after them never read.
+    maps = root / "proc/300/maps"
+    name = "/srv/" + "\r\x1c" * 2000 + "x"
+    decoys = "".join(f"{0x100000 + i * 0x1000:08x}-{0x101000 + i * 0x1000:08x} r--p 00000000 08:01 14 {name}\n"
+                     for i in range(20))
+    forged = "00200000-00201000 r--p 00000000 08:01 15 /srv/a\r00009000-0000a000 rwxp 00000000 00:00 0 \n"
+    maps.write_text(decoys + forged + maps.read_text())
+    found = mc.regions(300, root=str(root))
+    assert len(found) == 27 and found[0]["path"] == name
+    assert not any(r["start"] == 0x9000 for r in found), "a line made up inside a file's name"
+    assert ("MEMORY_ELF_IN_ANONYMOUS", "1000-2000 r-xp") in rules(mc.inspect(300, root=str(root)))
+
+
 def test_root_is_not_told_to_run_as_root(root, monkeypatch):
     monkeypatch.setattr(mc, "_read_at", lambda handle, name, limit=0: None)
     for uid, said in ((1000, "; run as root"), (0, "; the kernel refused it even to root")):

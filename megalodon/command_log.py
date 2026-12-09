@@ -138,7 +138,7 @@ def _write_state(path, state):
 def read_state(path=DEFAULT_STATE):
     try:
         state = json.loads(_private_read(path, 'command log state'))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise CommandLogError('the command log state is not valid JSON') from None
     if type(state) is not dict or state.get('schema') != STATE_SCHEMA or type(state.get('next')) is not int or \
             any(type(state.get(key)) is not str for key in ('key', 'key_id', 'last_mac')) or not _hex(state['key']):
@@ -318,7 +318,7 @@ def _first_sequence(path):
     try:
         with open(path, 'rb') as stream:
             return int(json.loads(stream.readline()).get('seq', 0))
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         return int(time.time())          # an unreadable first line still gets a name of its own
 
 
@@ -336,7 +336,7 @@ def _tail(path, from_sequence):
     for line in data.splitlines():
         try:
             entry = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(entry, dict) and isinstance(entry.get('seq'), int) and entry['seq'] >= from_sequence:
             out.append(entry)
@@ -576,7 +576,9 @@ def entries(log=DEFAULT_LOG):
         for number, line in enumerate(_private_read(candidate, 'command log').splitlines(), 1):
             try:
                 entry = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
+                # JSON nested past Python's limit does not parse either: it is a line to report, not the end of
+                # the check. Anyone who can write the log can write one.
                 entry = None
             if not isinstance(entry, dict) or type(entry.get('seq')) is not int:
                 out.append(dict(seq=None, unreadable=True, file=candidate.name, line_number=number))

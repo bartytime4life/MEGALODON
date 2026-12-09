@@ -158,6 +158,24 @@ def test_a_file_is_quarantined_and_restored(p, tmp_path):
     assert not kept.exists()
 
 
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="only root's undo sets the owner, where the kernel clears the bits")
+@pytest.mark.parametrize("mode", [0o4755, 0o2750, 0o6711])
+def test_a_file_is_restored_with_its_setuid_and_setgid_bits(p, tmp_path, mode):
+    tool = tmp_path / "uploads/tool"
+    tool.parent.mkdir()
+    tool.write_bytes(b"#!/bin/sh\n")
+    os.chown(tool, 0, 0)
+    os.chmod(tool, mode)
+    enable(p, ["quarantine_file"], ["web-shell-file"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+                                                                    path=str(tool))])
+    decide(p, re_.path_signals(report, "webroot", "path"))
+    applied = enforce(p)["applied"][0]
+    assert applied["undo"]["mode"] == mode and not tool.exists()
+    en.undo(applied["id"], journal=p["journal"])
+    assert oct(os.stat(tool).st_mode & 0o7777) == oct(mode)
+
 def fills_at(monkeypatch, folder, room=65536):
     """A disk under `folder` with `room` bytes free, as the kernel fills one: a write that does not fit writes what
     does and raises nothing; only the next one fails with ENOSPC."""
@@ -408,6 +426,19 @@ def test_accounts_are_locked_with_their_expiry_and_root_never(tmp_path):
         and undo == dict(previous_expiry="", password_was_locked=False)
     executor.undo_lock_account(dict(target="nobody", undo=undo))
     assert commands.ran[-1] == ["usermod", "--unlock", "--expiredate", "", "nobody"]
+
+
+
+@pytest.mark.parametrize("before", [b"caf\xe9:*:19000:0:99999:7:::\n", "svc\u2028nobody:*:1:0:99999:7::1:\n".encode()],
+                         ids=["not-utf8", "line-separator"])
+def test_an_account_is_locked_whatever_bytes_another_line_holds(tmp_path, before):
+    commands = Commands()
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/shadow").write_bytes(before + b"nobody:!placeholder:19000:0:99999:7::20000:\n")
+    executor = en.Executor(root=str(tmp_path), run=commands)
+    undo = executor.lock_account("nobody", {})
+    assert commands.ran[-1] == ["usermod", "--lock", "--expiredate", "1", "nobody"]
+    assert undo == dict(previous_expiry="20000", password_was_locked=True)
 
 
 def test_rate_limit_dry_run_and_stage0(p, monkeypatch):

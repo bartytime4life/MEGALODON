@@ -57,6 +57,19 @@ def test_a_request_as_long_as_a_line_may_be_is_read():
     assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [(RULE, ATTACKER), ("LURE_FOLLOWED", OTHER)]
 
 
+
+# What Apache's access log holds for a request that asked for `?"`, `?a\"b` and `?<control byte>"`.
+@pytest.mark.parametrize("logged", ['?\\"', '?a\\\\\\"b', '?\\x01\\"'], ids=["quote", "backslash", "control-byte"])
+def test_a_quote_apache_escapes_in_the_request_does_not_end_it(logged):
+    """Apache's access log writes a `"` and a `\\` inside the request as `\"` and `\\`: a scanner that adds `?"` to
+    each page it asks for is answered 404 for each all the same, and its scan is read; so is a lure's page."""
+    lines = [line(NOW + timedelta(seconds=n), ATTACKER, f"/missing-{n:04d}{logged}", 404).encode() for n in range(40)]
+    lines.append(line(NOW + timedelta(seconds=41), OTHER, PAGE + logged, 200).encode())
+    report, _ = web_review.review(lines, source="placeholder", lure_pages=[PAGE])
+    assert report["input"]["requests"] == 41 and report["input"]["unrecognized_lines"] == 0
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [(RULE, ATTACKER), ("LURE_FOLLOWED", OTHER)]
+
+
 def test_the_status_is_read_from_both_formats_and_a_line_without_one_is_still_a_request():
     stamp = "[30/Nov/2026:12:00:00 +0000]"
     lines = [f'{ATTACKER} - - {stamp} "GET /placeholder-a HTTP/1.1" 404 153 "-" "-"\n'.encode(),
@@ -65,11 +78,11 @@ def test_the_status_is_read_from_both_formats_and_a_line_without_one_is_still_a_
              f'{ATTACKER} - - {stamp} "GET /placeholder-d HTTP/1.1"\n'.encode(),
              f'{ATTACKER} - - {stamp} "GET /placeholder-e HTTP/1.1" 4040 5\n'.encode(),
              f'{ATTACKER} - - {stamp} "GET /placeholder-f HTTP/1.1" 999 5\n'.encode(),
-             # Apache writes a quote in a request as \": the request is cut short there, and no status is read.
+             # Apache writes a quote in a request as \": it is part of the request, and the status after it is read.
              f'{ATTACKER} - - {stamp} "GET /placeholder-g\\"x HTTP/1.1" 404 5\n'.encode()]
     report, _ = web_review.review(lines, source="placeholder")
     assert report["input"]["requests"] == 7 and report["input"]["unrecognized_lines"] == 0
-    assert report["path_scan"] == dict(enabled=True, window_seconds=600, distinct_paths=40, not_found_requests=2)
+    assert report["path_scan"] == dict(enabled=True, window_seconds=600, distinct_paths=40, not_found_requests=3)
     assert report["findings"] == [] and report["lure_pages_watched"] == 0
 
 

@@ -76,7 +76,9 @@ each container with `docker-default` where AppArmor runs, so this is a container
 that left it off, as with `--security-opt apparmor=unconfined`. A privileged
 container, which runs without either, is reported as privileged instead. A host mount is recognized by its device and its path within that
 filesystem, so a bind mount is seen whatever path it is mounted at inside the
-container, including on a Btrfs subvolume root mounted from `/@`.
+container, including on a Btrfs subvolume root mounted from `/@`. A mount
+point holding a carriage return, form feed or other character that is not a
+newline is read whole, as the kernel writes it.
 
 A process in a container's control group that runs in the host's mount
 namespace is an escape. There are two exceptions:
@@ -227,8 +229,10 @@ other ways an account gets that:
 The root account and root-equivalent groups are left out: they control the
 runtime already. A socket that everyone can write to is
 `RUNTIME_SOCKET_WORLD_WRITABLE`'s. An account or group with no name in
-`/etc/passwd` or `/etc/group` is shown by number. Where a socket's ACL cannot
-be read or understood, the check says so under `gaps`.
+`/etc/passwd` or `/etc/group` is shown by number. There, too, IDs are read as
+glibc reads them: a line whose ID it rejects, such as a superscript digit
+(`²`) or an ID past 32 bits, names nobody. Where a socket's ACL cannot be read
+or understood, the check says so under `gaps`.
 
 ## What is reported
 

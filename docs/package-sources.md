@@ -280,6 +280,9 @@ reads.
     settings do not name.
   - **Plain HTTP.** A host reached over plain HTTP is reported as
     `PACKAGE_TRANSPORT_WEAKENED`.
+  - **Files that do not parse.** A lockfile, `pyproject.toml` or `Pipfile`
+    that does not parse is listed as a gap. That includes one nested deeper
+    than Python reads. The other projects are still read.
 * **flatpak.** It reads the remotes in `/var/lib/flatpak/repo/config` and in
   each account's `~/.local/share/flatpak/repo/config`. Disabled remotes are
   skipped: those set `xa.disable=true` or `xa.disable=1`, read as flatpak's

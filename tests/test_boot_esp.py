@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 import shutil
 
+import pytest
+
 from megalodon import boot_integrity as bi
 from test_boot_integrity import root  # noqa: F401
 
@@ -103,3 +105,31 @@ def test_a_fat_mount_where_the_partition_goes_is_enough_without_udev(root):  # n
     snapshot = bi.snapshot(root=str(root))                 # no /run/udev here, as in many containers
     assert snapshot["esp"] == [] and not [g for g in snapshot["gaps"] if "EFI system partition" in g]
     assert "/boot/efi/EFI/debian/grubx64.efi" in snapshot["files"]
+
+
+# Characters the kernel writes raw in the mount table, where Python's splitlines() or split() would end a line or field.
+RAW = {"cr": "\r", "vt": "\v", "ff": "\f", "x1c": "\x1c", "x1d": "\x1d", "x1e": "\x1e", "x1f": "\x1f",
+       "u0085": "\u0085", "u00a0": "\u00a0", "u2003": "\u2003", "u2028": "\u2028", "u2029": "\u2029"}
+
+
+@pytest.mark.parametrize("char", RAW.values(), ids=RAW.keys())
+def test_a_partition_mounted_where_the_name_holds_a_raw_character_is_read(root, char):  # noqa: F811
+    shutil.rmtree(root / "boot/efi")
+    (root / "proc/self").mkdir(parents=True)
+    where = f"/boot{char}loader"
+    esp = mount(root, where)
+    (esp / "EFI/BOOT").mkdir(parents=True)
+    (esp / "EFI/BOOT/BOOTX64.EFI").write_bytes(b"shim")
+    snapshot = bi.snapshot(root=str(root))
+    assert snapshot["esp"] == [where] and f"{where}/EFI/BOOT/BOOTX64.EFI" in snapshot["files"]
+
+
+@pytest.mark.parametrize("ends", ["\r", "\x1c", "\u0085", "\u2028"], ids=["cr", "x1c", "u0085", "u2028"])
+@pytest.mark.parametrize("gap", ["\u2003", "\u00a0", "\x1f"], ids=["u2003", "u00a0", "x1f"])
+def test_a_mount_source_cannot_add_a_fat_mount_of_its_own(root, ends, gap):  # noqa: F811
+    # A user's own FUSE mount, whose source names anything: it must not read as a FAT file system at /boot/efi.
+    (root / "proc/self").mkdir(parents=True)
+    forged = gap.join(["x", "/boot/efi", "vfat", "rw"])
+    (root / "proc/self/mounts").write_text(f"/dev/sda2 / ext4 rw 0 0\nsrc{ends}{forged} /home/u/m fuse.sshfs rw 0 0\n")
+    assert bi.fat_mounts(str(root)) == []
+    assert [g for g in bi.snapshot(root=str(root))["gaps"] if "EFI system partition is not mounted" in g]
