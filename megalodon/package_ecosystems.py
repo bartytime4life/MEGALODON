@@ -33,6 +33,9 @@ from urllib.parse import urlsplit
 PIP_SYSTEM = ('/etc/xdg/pip/pip.conf', '/etc/pip.conf')
 PIP_USER = ('.pip/pip.conf', '.config/pip/pip.conf')
 PIP_PROGRAMS = ('usr/bin/pip', 'usr/bin/pip3', 'usr/local/bin/pip', 'usr/local/bin/pip3')
+# Where the system's Pythons live (`sys.prefix`): pip reads `<prefix>/pip.conf` after every account's own files.
+# /usr for the distribution's Python, /usr/local for one built there, as the python container images are.
+PIP_PREFIXES = ('/usr', '/usr/local')
 PYPI = 'https://pypi.org/simple'
 # npm reads its own built-in settings, then the global file under its prefix, then the account's own.
 NPM_SYSTEM = ('/usr/lib/node_modules/npm/npmrc', '/usr/local/lib/node_modules/npm/npmrc', '/etc/npmrc',
@@ -475,7 +478,9 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
                 for account, home in _homes(root)]
     accounts = [(a, files, {k: v for k, v in env.items() if k.startswith('PIP_')}) for a, files, env in accounts]
     system_env = {k: v for k, v in system_env.items() if k.startswith('PIP_')}
-    if not system and not system_env and not any(files or env for _a, files, env in accounts) and \
+    sites = [(prefix, f'{prefix}/pip.conf') for prefix in PIP_PREFIXES
+             if _exists(root, f'{prefix}/pip.conf') and _exists(root, f'{prefix}/bin/python3')]
+    if not system and not system_env and not sites and not any(files or env for _a, files, env in accounts) and \
             not any(_exists(root, p) for p in PIP_PROGRAMS) and not (projects or {}).get('venvs') and \
             not (projects or {}).get('requirements') and not (projects or {}).get('python'):
         return
@@ -485,6 +490,11 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
         settings = _with_environment(_pip_settings(read, _pip_files(root, system, files, env, gaps), gaps), env,
                                      PIP_ENV)
         _pip_report(scope, settings, weaken, add_source)
+    # A system Python's own pip.conf, like a virtual environment's, wins over every account's files.
+    for prefix, own in sites:
+        settings = _with_environment(_pip_settings(read, _pip_files(root, system, [], system_env, gaps, own), gaps),
+                                     system_env, PIP_ENV)
+        _pip_report(f'Python under {prefix}', settings, weaken, add_source, own=own)
     # A virtual environment's pip.conf is read after the account's files, and the environment still wins over it.
     inherited = {account: (files, env) for account, files, env in accounts}
     for folder, account in (projects or {}).get('venvs', ()):
@@ -504,8 +514,9 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
 
 
 def _pip_files(root, system, user, env, gaps, site=None):
-    """The settings files in the order pip ranks them: the system's, the account's, a virtual environment's
-    (`site`), and last the one PIP_CONFIG_FILE names. When that file exists pip does not read the account's own."""
+    """The settings files in the order pip ranks them: the system's, the account's, the Python's own (`site`: a
+    virtual environment's, or a system Python's), and last the one PIP_CONFIG_FILE names. When that file exists
+    pip does not read the account's own."""
     extra = None
     if PIP_CONFIG_ENV in env:
         extra, where = env[PIP_CONFIG_ENV]

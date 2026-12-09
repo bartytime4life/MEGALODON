@@ -188,6 +188,12 @@ reads.
   - a virtual environment's own `pip.conf`, in the folder that holds its
     `pyvenv.cfg`, read after the account's files (a file `PIP_CONFIG_FILE`
     names still wins over it);
+  - a system Python's own `pip.conf`, in its `sys.prefix`: `/usr/pip.conf`
+    for the distribution's Python and `/usr/local/pip.conf` for one built
+    into `/usr/local`, as in the python container images. Each is read only
+    where that Python is (`bin/python3` under it). pip reads it after every
+    account's files, as it reads a virtual environment's. It is labelled
+    `pip for Python under /usr`;
   - a project's own `.npmrc`, read after the account's `~/.npmrc`;
   - the pip options in a `requirements*.txt` or `constraints*.txt` file, or
     a pip-tools `.in` file:

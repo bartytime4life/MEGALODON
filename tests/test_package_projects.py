@@ -248,3 +248,26 @@ def test_the_file_pip_config_file_names_wins_over_a_venv_s_and_hides_the_account
     assert ("pip for account dev", "https://ci.example/simple", "/opt/ci/pip.conf") in index_urls(state)
     assert not [w for w in state["weakenings"].values() if "account.example" in w["subject"]], \
         "pip does not read the account's own file while PIP_CONFIG_FILE names one that exists"
+
+
+def test_the_system_python_s_own_pip_conf_is_read_after_every_account_s(root, tmp_path):
+    """pip reads `sys.prefix`/pip.conf after the account's files: /usr/pip.conf for the system's Python, and
+    /usr/local/pip.conf for one built into /usr/local, as the python images are."""
+    manifest = tmp_path / "packages.json"
+    place(root, "/usr/bin/python3", "#!/bin/sh\n", 0o755)
+    ps.baseline(manifest, root=str(root))
+    place(root, "/usr/pip.conf", "[global]\nindex-url = https://pypi.attacker.example/simple\n"
+                                 "trusted-host = pypi.attacker.example\n")
+    place(root, "/usr/local/pip.conf", "[global]\nextra-index-url = https://pypi.other.example/simple\n")
+    report = ps.check(manifest, root=str(root))
+    assert found(report) == [
+        ("HIGH", "PACKAGE_TRANSPORT_WEAKENED", "pip:Python under /usr:trusted-host:pypi.attacker.example"),
+        ("MEDIUM", "PACKAGE_SOURCE_ADDED", "source:pip pip https://pypi.attacker.example/simple "
+                                           "pip for Python under /usr index-url")], \
+        "/usr/local/pip.conf is read by no Python here: there is none in /usr/local"
+    place(root, "/usr/local/bin/python3", "#!/bin/sh\n", 0o755)
+    state = ps.snapshot(root=str(root))
+    assert [s for s in sources(state, "pip") if "Python under" in s[0]] == [
+        ("pip for Python under /usr", "index-url", "https://pypi.attacker.example/simple", "/usr/pip.conf"),
+        ("pip for Python under /usr/local", "extra-index-url", "https://pypi.other.example/simple",
+         "/usr/local/pip.conf")]
