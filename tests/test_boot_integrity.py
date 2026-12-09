@@ -117,6 +117,21 @@ def test_a_yum_stamp_takes_the_year_the_log_was_written_in(tmp_path):
     assert [t.replace(tzinfo=None) for t in bi.package_activity(str(tmp_path))] == [
         datetime(2024, 2, 29, 8, 0), datetime(2024, 12, 31, 23, 50), datetime(2025, 1, 2, 9, 30)]
 
+def test_dnf_starting_is_not_package_activity(root, tmp_path):
+    """dnf writes its start to dnf.rpm.log on every run, the hourly `dnf makecache` too; only what it installs
+    explains a change."""
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
+    (root / "var/log/dnf.rpm.log").write_text(f"{stamp} INFO --- logging initialized ---\n")
+    (root / "boot/efi/EFI/debian/grubx64.efi").write_bytes(b"another bootloader")
+    assert rules(bi.check(manifest)) == [("BOOT_FILE_CHANGED", "/boot/efi/EFI/debian/grubx64.efi")]
+    with open(root / "var/log/dnf.rpm.log", "a") as log:
+        log.write(f"{stamp} SUBDEBUG Upgrade: grub2-efi-x64-1:2.12-10.fc41.x86_64\n")
+    report = bi.check(manifest)
+    assert report["findings"] == [] and [e["subject"] for e in report["explained"]] == [
+        "/boot/efi/EFI/debian/grubx64.efi"]
+
 
 def test_setting_the_modification_time_back_does_not_hide_a_change(root, tmp_path):
     manifest = tmp_path / "boot.json"

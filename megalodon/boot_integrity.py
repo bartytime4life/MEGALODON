@@ -47,6 +47,8 @@ FAT = ('vfat', 'msdos', 'fat')
 ESP_PLACES = ('/boot/efi', '/efi', '/boot')
 FILES = ('/etc/default/grub', '/etc/dracut.conf', '/etc/mkinitcpio.conf')
 PACKAGE_LOGS = ('/var/log/dpkg.log', '/var/log/dnf.rpm.log', '/var/log/pacman.log', '/var/log/yum.log')
+# dnf writes this to dnf.rpm.log each time it starts, whatever it then does: the hourly `dnf makecache` too.
+DNF_LOG_MARKER = '--- logging initialized ---'
 EXPLAIN_BEFORE = timedelta(minutes=30)
 EXPLAIN_AFTER = timedelta(minutes=5)
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
@@ -289,6 +291,8 @@ def package_activity(root='/'):
         except OSError:
             continue
         for line in lines:
+            if line.rstrip().endswith(DNF_LOG_MARKER):
+                continue        # dnf started; that is not a package installed
             match = _DPKG.match(line)
             if match:
                 times.append(datetime.strptime(match.group(1), '%Y-%m-%d %H:%M:%S').astimezone())
