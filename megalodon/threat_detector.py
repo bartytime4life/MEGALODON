@@ -79,6 +79,11 @@ _DHCP_REPLIES = frozenset({2, 5})
 _DHCPV6_REPLIES = frozenset({2, 7})
 
 
+# RFC 6052's well-known NAT64 prefix: the low 32 bits are the IPv4 host. The local-use 64:ff9b:1::/48 places it
+# where its operator chose, so it is not unwrapped.
+_NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
+
+
 def _microseconds(value: datetime) -> int:
     delta = value.astimezone(timezone.utc) - _UNIX_EPOCH
     return (delta.days * 86_400 + delta.seconds) * _US + delta.microseconds
@@ -1126,8 +1131,13 @@ class ThreatDetector:
 
     def _allowlisted(self, address: str) -> bool:
         parsed = _canonical(address)
-        return any(parsed in network for network in self.allowlist
-                   if network.version == parsed.version)
+        forms = [parsed]
+        if parsed in _NAT64_WELL_KNOWN:
+            # An IPv4 host reached through NAT64 is allowlisted by its IPv4 address, as the watchlist matches it
+            # and as the core detector's allowlist reads a source.
+            forms.append(ipaddress.IPv4Address(int(parsed) & 0xFFFFFFFF))
+        return any(form in network for form in forms for network in self.allowlist
+                   if network.version == form.version)
 
     def _result(self, event, rule_id, target, message, evidence, *, severity=None):
         description = BY_ID[rule_id]

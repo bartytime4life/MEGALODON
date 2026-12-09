@@ -242,6 +242,21 @@ def test_watchlist_matches_an_ipv4_host_reached_through_nat64():
     assert found[0].evidence["matched_direction"] == "destination"
 
 
+def test_allowlisted_ipv4_host_reached_through_nat64_is_suppressed():
+    # The allow list names IPv4 hosts; one reached through the well-known NAT64 prefix is still that host.
+    allow = (ipaddress.ip_network("203.0.113.0/24"),)
+    watchlist = Watchlist(parse_lines(["203.0.113.66"]))
+    detector = ThreatDetector(allowlist=allow, watchlist=watchlist)
+    found = detector.analyze(syn("2001:db8::10", "64:ff9b::cb00:7142", 443, T0))
+    assert rules(found) == ["IOC_MATCH"]
+    assert found[0].suppressed_reason == "target_allowlisted"
+    assert found[0].evidence["response_target"] == "64:ff9b::cb00:7142"
+    # The local-use prefix is not unwrapped, here or in the watchlist.
+    other = ThreatDetector(allowlist=allow, watchlist=Watchlist(parse_lines(["64:ff9b:1::cb00:7142"])))
+    found = other.analyze(syn("2001:db8::10", "64:ff9b:1::cb00:7142", 443, T0))
+    assert rules(found) == ["IOC_MATCH"] and found[0].suppressed_reason is None
+
+
 @pytest.mark.parametrize("line", ["0.0.0.0/0", "10.0.0.0/7", "::/0", "2001::/15",
                                   "not-an-ip", "fe80::1%eth0", "1.2.3.4 5.6.7.8"])
 def test_watchlist_refuses_broad_or_malformed_indicators(line):

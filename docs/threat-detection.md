@@ -449,7 +449,9 @@ An address in the NAT64 well-known prefix `64:ff9b::/96`, which is how an
 IPv6-only network with DNS64 reaches an IPv4 host, also matches the IPv4
 indicators for the host in its last 32 bits, after any IPv6 indicator for
 the address itself. The local-use prefix `64:ff9b:1::/48` places the IPv4
-host where its operator chose, so it is not unwrapped.
+host where its operator chose, so it is not unwrapped. The same NAT64
+address is also suppressed as allowlisted when its IPv4 host is in
+`[blocking] allowlist`.
 
 ```bash
 megalodon watchlist check --path ~/.config/megalodon/watchlist.txt
