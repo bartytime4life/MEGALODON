@@ -249,14 +249,24 @@ def listeners(root='/'):
 # ------------------------------------------------------------------ the kernel
 
 def _version_key(text):
-    return tuple(int(n) for n in re.findall(r'\d+', text))
+    """The numbers of a kernel release up to the first part, between - and +, that starts with a letter:
+    6.8.0-45-generic is (6, 8, 0, 45) and Debian's 6.1.0-0.deb11.48-amd64 is (6, 1, 0, 0, 11, 48). What follows
+    names the flavour, and its digits are not a version: Raspberry Pi OS installs 6.6.31+rpt-rpi-v8 and
+    6.6.31+rpt-rpi-2712 side by side, and the firmware boots the one made for the board."""
+    numbers = []
+    for part in re.split(r'[-+]', text):
+        if not part[:1].isdigit():
+            break
+        numbers += (int(n) for n in re.findall(r'\d+', part))
+    return tuple(numbers)
 
 
 def kernel(root='/', release=None):
     """(running, newest installed, reboot asked for, packages that asked)."""
     running = release or platform.release()
     images = [p.name[len('vmlinuz-'):] for p in Path(root, 'boot').glob('vmlinuz-*')]
-    newest = max(images, key=_version_key) if images else None
+    # Of equal versions, the running one: the others are other flavours of it.
+    newest = max(images, key=lambda image: (_version_key(image), image == running)) if images else None
     asked = Path(root, 'var/run/reboot-required').exists() or Path(root, 'run/reboot-required').exists()
     packages = []
     for name in ('var/run/reboot-required.pkgs', 'run/reboot-required.pkgs'):

@@ -151,6 +151,41 @@ def test_dnf_hosts_and_a_clean_machine(tmp_path, host):
     assert rules(clean) == [("MEDIUM", "FIX_NOT_RUNNING", "process:302")], "only the program not yet restarted"
 
 
+@pytest.mark.parametrize(("running", "installed"), [
+    ("6.6.31+rpt-rpi-v8", ("6.6.31+rpt-rpi-v8", "6.6.31+rpt-rpi-2712")),   # Raspberry Pi OS, 64-bit, on a Pi 4
+    ("6.6.31+rpt-rpi-v6", ("6.6.31+rpt-rpi-v6", "6.6.31+rpt-rpi-v7", "6.6.31+rpt-rpi-v7l")),   # 32-bit, Pi Zero
+    ("6.8.0-45-generic", ("6.8.0-45-generic", "6.8.0-45-generic-64k")),
+])
+def test_another_flavour_of_the_running_kernel_is_not_a_newer_kernel(tmp_path, running, installed):
+    root = tmp_path / "pi"
+    (root / "proc").mkdir(parents=True)
+    (root / "boot").mkdir()
+    for version in installed:
+        (root / f"boot/vmlinuz-{version}").write_text("")
+    report = vc.check(str(root), run=runner(""), release=running)
+    assert rules(report) == [] and report["kernel"]["newest_installed"] == running
+    (root / f"boot/vmlinuz-{installed[-1].replace('6.31', '6.51').replace('0-45', '0-47')}").write_text("")
+    newer = vc.check(str(root), run=runner(""), release=running)
+    assert rules(newer) == [("HIGH", "KERNEL_FIX_NOT_RUNNING", "kernel")], "a newer version of any flavour still is"
+
+
+@pytest.mark.parametrize(("running", "flavour", "newer"), [
+    ("6.1.0-0.deb11.48-amd64", "6.1.0-0.deb11.48-rt-amd64", "6.1.0-0.deb11.49-amd64"),   # Debian 11, 6.1 kernels
+    ("5.10.0-0.bpo.15-amd64", "5.10.0-0.bpo.15-cloud-amd64", "5.10.0-0.bpo.16-amd64"),   # older backports
+])
+def test_a_debian_abi_revision_after_a_release_name_is_part_of_the_version(tmp_path, running, flavour, newer):
+    root = tmp_path / "bullseye"
+    (root / "proc").mkdir(parents=True)
+    (root / "boot").mkdir()
+    for version in (running, flavour):
+        (root / f"boot/vmlinuz-{version}").write_text("")
+    assert rules(vc.check(str(root), run=runner(""), release=running)) == [], "another flavour is not newer"
+    (root / f"boot/vmlinuz-{newer}").write_text("")
+    report = vc.check(str(root), run=runner(""), release=running)
+    assert rules(report) == [("HIGH", "KERNEL_FIX_NOT_RUNNING", "kernel")]
+    assert report["kernel"]["newest_installed"] == newer
+
+
 def test_the_cli(host, capsys, monkeypatch):
     from megalodon.cli import main
     real = vc.check
