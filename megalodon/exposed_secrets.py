@@ -14,7 +14,7 @@ it.
 Read-only. A file is read only when someone other than its owner can reach and
 read it, or when it is under a web root. Secret values never appear in a
 report: a finding names the kind of secret, where it is, its length and, for
-tokens, a short fingerprint.
+tokens, a keyed fingerprint scoped to the scan or protected baseline.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ import base64
 from datetime import datetime, timezone
 import glob
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -30,7 +31,8 @@ import stat
 import tempfile
 import time
 
-SCHEMA = 'megalodon-secrets-scan-v1'
+LEGACY_SCHEMA = 'megalodon-secrets-scan-v1'
+SCHEMA = 'megalodon-secrets-scan-v2'
 REPORT_SCHEMA = 'megalodon-secrets-report-v1'
 DEFAULT_MANIFEST = '~/.config/megalodon/secrets.json'
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
@@ -168,17 +170,15 @@ def _placeholder(value):
             or re.fullmatch(r'[x*.#-]+|\$\{?[\w.]+\}?|<[^>]*>|%\(?\w+\)?s?|\{\{.*\}\}|\$\(.*\)', plain) is not None)
 
 
-def _fingerprint(value):
-    return hashlib.sha256(value.encode()).hexdigest()[:12]
+def _fingerprint(value, key):
+    """An opaque token identifier, not an unkeyed digest or a password verifier."""
+    return hmac.new(key, value.encode(), 'sha256').hexdigest()[:32]
 
 
-def _shown(kind, value, *, token):
-    """What a report says about a secret: its kind and length, and for tokens a fingerprint.
-
-    A password's fingerprint would let anyone holding the report test guesses against it, so passwords get none.
-    """
-    text = f'{kind} ({len(value)} characters'
-    return text + (f', sha256 {_fingerprint(value)})' if token else ')')
+def _shown(kind, length, *, fingerprint=None):
+    """Format only metadata; this function never receives the secret value."""
+    text = f'{kind} ({length} characters'
+    return text + (f', hmac-sha256 {fingerprint})' if fingerprint is not None else ')')
 
 
 def _openssh_encrypted(body):
@@ -199,13 +199,14 @@ def _key_body(body):
     return len(data) >= 64 and re.fullmatch(r'[A-Za-z0-9+/=]+', data) is not None
 
 
-def secrets_in(text, *, passwords=True):
+def secrets_in(text, *, passwords=True, fingerprint_key=None):
     """[(kind, shown, fingerprint or None, line)] for every secret in a text; tokens only are fingerprinted.
 
     passwords=False leaves out the LOOSE kinds: library code and documentation are full of example passwords in
     URLs, and SDKs ship Google API keys that are public by design.
     """
     found = []
+    key = os.urandom(32) if fingerprint_key is None else fingerprint_key
 
     def line_of(index):
         return text.count('\n', 0, index) + 1
@@ -225,13 +226,15 @@ def secrets_in(text, *, passwords=True):
             value = match.group(0)
             tokens.append(value)
             if not _placeholder(value[4:]):
-                found.append((kind, _shown(kind, value, token=True), _fingerprint(value), line_of(match.start())))
+                fingerprint = _fingerprint(value, key)
+                found.append((kind, _shown(kind, len(value), fingerprint=fingerprint), fingerprint,
+                              line_of(match.start())))
     for match in URL_PASSWORD.finditer(text) if passwords and '://' in text and '@' in text else ():
         # A token used as the password in a URL is one secret, already reported as the token.
         if any(token in match.group(1) for token in tokens):
             continue
         if not _placeholder(match.group(1)) and not EXAMPLE_HOSTS.search(match.group(2)):
-            found.append(('password in a URL', _shown('password in a URL', match.group(1), token=False), None,
+            found.append(('password in a URL', _shown('password in a URL', len(match.group(1))), None,
                           line_of(match.start())))
     return found
 
@@ -397,8 +400,9 @@ def _history(name):
                     '.mysql_history', '.sqlite_history', '.node_repl_history', '.lesshst', '.viminfo')
 
 
-def scan_files(root='/', *, search=SEARCH, budget=MAX_SECONDS):
+def scan_files(root='/', *, search=SEARCH, budget=MAX_SECONDS, fingerprint_key=None):
     """Findings for files, and gaps."""
+    fingerprint_key = os.urandom(32) if fingerprint_key is None else fingerprint_key
     real = os.path.realpath(root)
     accounts = _Accounts(real)
     reach = _Reach(real, accounts)
@@ -429,7 +433,7 @@ def scan_files(root='/', *, search=SEARCH, budget=MAX_SECONDS):
         configuration = lower.endswith(CONFIG_TYPES) or _history(name) or '.' not in lower.lstrip('.') \
             or _sensitive_name(name) is not None
         reported = set()
-        for kind, said, fingerprint, line in secrets_in(text, passwords=configuration):
+        for kind, said, fingerprint, line in secrets_in(text, passwords=configuration, fingerprint_key=fingerprint_key):
             # One finding per secret kind and file: a dump with a hundred keys is one exposure to fix.
             if (kind, fingerprint) in reported:
                 continue
@@ -571,9 +575,10 @@ def _secret_reference(program, argv, index, value):
     return all(word.startswith('-') or word in CONTAINER_COMMANDS for word in argv[1:index])
 
 
-def command_line_secrets(argv):
+def command_line_secrets(argv, *, fingerprint_key=None):
     """[(kind, shown, fingerprint or None, argument index)] in one command line."""
     found = []
+    key = os.urandom(32) if fingerprint_key is None else fingerprint_key
     program = os.path.basename(argv[0]) if argv else ''
     for index, arg in enumerate(argv[1:], 1):
         option, sep, inline = arg.partition('=')
@@ -597,14 +602,15 @@ def command_line_secrets(argv):
             if ':' in given:
                 value, kind = given.split(':', 1)[1], 'password given with --user'
         if value and not _placeholder(value):
-            found.append((kind, _shown(kind, value, token=False), None, index))
-        for kind, said, fingerprint, _line in secrets_in(arg):
+            found.append((kind, _shown(kind, len(value)), None, index))
+        for kind, said, fingerprint, _line in secrets_in(arg, fingerprint_key=key):
             found.append((kind, said, fingerprint, index))
     return found
 
 
-def scan_processes(root='/'):
+def scan_processes(root='/', *, fingerprint_key=None):
     """Findings for secrets on command lines, and gaps."""
+    key = os.urandom(32) if fingerprint_key is None else fingerprint_key
     if _hidden_processes(root):
         return [], ['process command lines are hidden from other users (hidepid); they were not checked']
     findings = []
@@ -624,7 +630,7 @@ def scan_processes(root='/'):
             program = os.readlink(proc / str(pid) / 'exe')
         except OSError:
             program = argv[0]
-        for kind, said, fingerprint, index in command_line_secrets(argv):
+        for kind, said, fingerprint, index in command_line_secrets(argv, fingerprint_key=key):
             findings.append(_finding('SECRET_IN_COMMAND_LINE', f'process:{pid}',
                                      f'{program} (pid {pid}) argument {index} holds {_a(said)}; anyone on this machine '
                                      f'can read it with ps', program=program, argument=index, kind=kind,
@@ -633,9 +639,10 @@ def scan_processes(root='/'):
     return _unique(findings), []
 
 
-def scan(root='/', *, search=SEARCH, budget=MAX_SECONDS):
-    files, gaps = scan_files(root, search=search, budget=budget)
-    processes, more = scan_processes(root)
+def scan(root='/', *, search=SEARCH, budget=MAX_SECONDS, fingerprint_key=None):
+    key = os.urandom(32) if fingerprint_key is None else fingerprint_key
+    files, gaps = scan_files(root, search=search, budget=budget, fingerprint_key=key)
+    processes, more = scan_processes(root, fingerprint_key=key)
     findings = sorted(files + processes, key=lambda f: (RANK.index(f['severity']), f['subject']))
     if os.geteuid() and root in ('/', ''):
         gaps.append('not run as root: other accounts\' home folders could not be searched')
@@ -691,9 +698,13 @@ def _load(path):
         raise SecretsError('secrets baseline is not valid JSON') from None
     # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback.
-    if type(value) is not dict or value.get('schema') != SCHEMA or not _strings(value.get('accepted')) or \
-            type(value.get('root', '/')) is not str or \
-            not _strings(value.get('search') or []):
+    if (type(value) is not dict or value.get('schema') not in (SCHEMA, LEGACY_SCHEMA)
+            or not _strings(value.get('accepted')) or type(value.get('root', '/')) is not str
+            or not _strings(value.get('search') or [])):
+        raise SecretsError('secrets baseline has an unsupported format')
+    if value['schema'] == SCHEMA and (
+            type(value.get('fingerprint_key')) is not str
+            or re.fullmatch(r'[0-9a-f]{64}', value['fingerprint_key']) is None):
         raise SecretsError('secrets baseline has an unsupported format')
     return value
 
@@ -713,17 +724,27 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, root='/', search=SEARC
     path = Path(manifest).expanduser()
     if path.exists() and not replace:
         raise SecretsError(f'{path} exists; use accept to record the reviewed state')
-    findings, gaps = scan(root, search=search, budget=budget)
+    return _record_baseline(path, root, search, budget, os.urandom(32), 'baseline')
+
+
+def _record_baseline(path, root, search, budget, key, action):
+    findings, gaps = scan(root, search=search, budget=budget, fingerprint_key=key)
     _write(path, dict(schema=SCHEMA, recorded_at=_now(), root=os.path.realpath(root), search=list(search),
-                      accepted=sorted({_identity(f) for f in findings})))
-    # Everything found is reported now: an exposed secret is never normal, only reviewed.
-    return report(findings, gaps, 'baseline', manifest=str(path))
+                      fingerprint_key=key.hex(), accepted=sorted({_identity(f) for f in findings})))
+    # The key is confined to the owner-only baseline; no report contains it.
+    return report(findings, gaps, action, manifest=str(path))
 
 
 def check(manifest=DEFAULT_MANIFEST, *, root=None, budget=MAX_SECONDS):
     old = _load(manifest)
-    findings, gaps = scan(root or old.get('root', '/'), search=tuple(old.get('search') or SEARCH), budget=budget)
-    accepted = set(old['accepted'])
+    legacy = old['schema'] == LEGACY_SCHEMA
+    key = os.urandom(32) if legacy else bytes.fromhex(old['fingerprint_key'])
+    findings, gaps = scan(root or old.get('root', '/'), search=tuple(old.get('search') or SEARCH),
+                          budget=budget, fingerprint_key=key)
+    if legacy:
+        gaps.append('legacy secrets baseline: review all current findings and run megalodon secrets accept '
+                    'to record keyed fingerprints')
+    accepted = set() if legacy else set(old['accepted'])
     new = [f for f in findings if _identity(f) not in accepted]
     return report(new, gaps, 'check', manifest=str(Path(manifest).expanduser()),
                   baseline_recorded_at=old.get('recorded_at'), still_present=len(findings) - len(new))
@@ -731,5 +752,6 @@ def check(manifest=DEFAULT_MANIFEST, *, root=None, budget=MAX_SECONDS):
 
 def accept(manifest=DEFAULT_MANIFEST, *, root=None, budget=MAX_SECONDS):
     old = _load(manifest)
-    return dict(baseline(manifest, replace=True, root=root or old.get('root', '/'),
-                         search=tuple(old.get('search') or SEARCH), budget=budget), action='accept')
+    key = os.urandom(32) if old['schema'] == LEGACY_SCHEMA else bytes.fromhex(old['fingerprint_key'])
+    return _record_baseline(Path(manifest).expanduser(), root or old.get('root', '/'),
+                            tuple(old.get('search') or SEARCH), budget, key, 'accept')

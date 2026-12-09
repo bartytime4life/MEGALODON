@@ -45,10 +45,19 @@ reads it on every pass.
 ## Secret values never leave the file
 
 A report names the kind of secret, where it is, its length, and who can read
-it. For tokens it adds a short SHA-256 fingerprint, so the same token can be
-recognized in two places. A password gets no fingerprint: a hash of a short
-password lets anyone holding the report test guesses against it. Values are
-not stored in the baseline either.
+it. Recognized tokens have a keyed HMAC-SHA-256 fingerprint (128 bits), so
+the same token can be recognized within one scan or across checks using the
+same baseline. Standalone scans use a fresh, in-memory random key and write
+nothing. The baseline uses a random 256-bit key kept in its existing owner-only
+mode-600 file; reports and alerts never include that key. Password-only
+findings and private keys get no fingerprint. No raw secret value is recorded.
+
+Keep the baseline private: possession of its key removes the protection of
+the keyed identifier. Do not share the baseline itself. Older v1 baselines
+used unkeyed token fingerprints. Checking one reports all current findings
+as unreviewed with a migration gap and leaves the file unchanged. Review
+the results before explicitly running `secrets accept` to migrate it.
+Previously emitted reports are not rewritten by an upgrade.
 
 ## What is checked
 
