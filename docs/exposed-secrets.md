@@ -112,7 +112,9 @@ Previously emitted reports are not rewritten by an upgrade.
   - copies of scripts or configuration files, such as `wp-config.php.bak`, which
     a server hands out as plain text;
   - database files and dumps, backup archives, key stores and credential
-    files;
+    files. A dump or archive compressed by any suffix GNU tar's `-a` knows
+    counts: `.sql.zst` and `site-backup.tar.xz`, or a short form such as
+    `.txz` or `.tbz2`;
   - `.git`, `.svn` and `.hg` folders;
   - tokens or private keys in any file that is not a server-side script.
 * **Command lines.** Every process's command line is checked. It flags options

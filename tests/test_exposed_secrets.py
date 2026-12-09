@@ -129,6 +129,18 @@ def test_web_roots_hand_out_what_is_under_them(root):
     ] and gaps == []
 
 
+@pytest.mark.parametrize("name", [
+    "site-backup.tar.xz", "db-dump.tar.bz2", "backup.tar.zst", "backup.tar.lzma", "backup.tar.Z", "backup.txz",
+    "backup.tbz2", "backup.tbz", "backup.tz2", "backup.tlz", "backup.tzst", "backup.taz", "site.sql.zst", "site.sql.lz",
+])
+def test_an_archive_or_dump_tar_compresses_by_its_name_is_reported(root, name):
+    # The suffixes GNU tar's -a compresses by: `tar -caf site-backup.tar.xz site` writes an xz archive.
+    put(root, f"/var/www/html/{name}", "x")
+    put(root, "/var/www/html/photos.tar.xz", "x")       # an archive, but not named as a backup or dump
+    findings, _ = scan(root, search=("/var/www",))
+    assert rules(findings) == [("CRITICAL", "SECRET_FILE_IN_WEB_ROOT", f"file:/var/www/html/{name}")]
+
+
 def test_credential_files_and_keys_by_who_can_read_them(root):
     put(root, "/home/alice/.aws/credentials", f"[default]\naws_access_key_id = {AWS}\n")
     put(root, "/home/alice/.ssh/id_ed25519", private_key("aes256-ctr"))
