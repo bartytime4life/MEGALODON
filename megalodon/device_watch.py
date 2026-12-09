@@ -166,6 +166,23 @@ def keyboards(sysfs, *, besides=None):
     return found
 
 
+def _adapter(sysfs, target):
+    """Which hardware a network adapter is: the identity of the USB device it is part of, or its place on its bus.
+
+    Not its address: software sets that (NetworkManager's cloned and per-network random addresses, systemd's
+    MACAddressPolicy=random, drivers that pick one at random), and changing it does not make the adapter new."""
+    usb_base, folder = Path(sysfs, 'bus/usb/devices'), target
+    while folder not in ('', os.sep):
+        port = os.path.basename(folder)
+        if ':' not in port and (usb_base / port / 'idVendor').exists():
+            found = usb_device(sysfs, port)
+            if found:
+                return found[0]
+        folder = os.path.dirname(folder)
+    devices = os.path.realpath(Path(sysfs, 'devices'))
+    return os.path.relpath(target, devices) if target.startswith(devices + os.sep) else target
+
+
 def _network(sysfs):
     devices, base = {}, Path(sysfs, 'class/net')
     try:
@@ -182,9 +199,14 @@ def _network(sysfs):
             continue
         address = _text(base / name / 'address')
         bus = 'usb' if '/usb' in target else ('pci' if '/pci' in target else 'other')
-        devices[f'net:{address or name}'] = dict(kind='network', interface=name, address=address, bus=bus,
-                                                 driver=os.path.basename(os.path.realpath(base / name / 'device/driver'))
-                                                 if os.path.exists(base / name / 'device/driver') else '')
+        hardware = _adapter(sysfs, target)
+        port = _text(base / name / 'dev_port')
+        if port not in ('', '0'):
+            hardware += f'#port{port}'     # one device with several ports, each its own adapter
+        devices[f'net:{hardware}'] = dict(kind='network', interface=name, address=address, bus=bus,
+                                          hardware=hardware,
+                                          driver=os.path.basename(os.path.realpath(base / name / 'device/driver'))
+                                          if os.path.exists(base / name / 'device/driver') else '')
     return devices
 
 
@@ -317,11 +339,22 @@ def _describe(entry):
     return f"{entry.get('vendor', '')} {entry.get('name', '')}".strip()
 
 
+def _recorded_by_address(old):
+    """{address: key} of network adapters in a baseline recorded before adapters were known by their hardware."""
+    return {entry.get('address'): key for key, entry in old.items()
+            if entry.get('kind') == 'network' and 'hardware' not in entry and entry.get('address')}
+
+
 def compare(old, new):
-    findings, removed = [], sorted(set(old) - set(new))
+    findings, matched = [], set()
+    by_address = _recorded_by_address(old)
     for key in sorted(set(new)):
         entry = new[key]
         before = old.get(key)
+        if before is None and entry['kind'] == 'network' and by_address.get(entry.get('address')):
+            # Such a baseline knew the adapter by its address, so it is matched the same way until it is accepted.
+            before = old[by_address[entry['address']]]
+            matched.add(by_address[entry['address']])
         if before is None:
             if entry['kind'] == 'usb':
                 classes = _classes(entry)
@@ -343,7 +376,7 @@ def compare(old, new):
                 findings.append(_finding('DEVICE_GAINED_FUNCTIONS', key, entry,
                                          f"{_describe(entry)} now also offers {', '.join(gained)}"))
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['device']))
-    return findings, removed
+    return findings, sorted(set(old) - set(new) - matched)
 
 
 def check(manifest=DEFAULT_MANIFEST, **options):
