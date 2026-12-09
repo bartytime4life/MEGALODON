@@ -212,7 +212,8 @@ reads.
   as a no-break space. Each remote's trusted keys, `NAME.trustedkeys.gpg`, are
   read and recorded like apt keys, so a key added to a remote is reported.
   `gpg-verify=false` turns signature checks off. `gpg-verify-summary=false`
-  leaves the remote's list of apps unchecked.
+  leaves the remote's list of apps unchecked. A remote's `url` and these keys
+  are its own: a `[DEFAULT]` group lends them to no remote, as in GLib.
 * **snap.** A snap installed with `snap install --dangerous` has a revision
   starting with `x`, and its signature was not checked. `SNAPPY_FORCE_API_URL`
   and snapd's other store variables, set in a `snapd.service.d` drop-in, send
