@@ -98,6 +98,17 @@ def test_who_can_read_a_file(root):
         "ssl-cert members are meant to read TLS keys"
 
 
+@pytest.mark.parametrize("members", ["alice, bob", "alice,\tbob", "alice,  bob,"])
+def test_a_group_member_written_after_white_space_can_read(root, members):
+    # glibc 2.39 drops the white space before a member's name: given `deploy:x:2000:alice, bob`, `id bob` named the
+    # group and bob read a file only it could read.
+    open_file = put(root, "/home/alice/notes.conf", "x", 0o640)
+    os.chmod(root / "home/alice", 0o750)
+    put(root, "/etc/group", f"deploy:x:{os.getgid()}:{members}\n")
+    reach = sc._Reach(str(root), sc._Accounts(str(root)))
+    assert reach.who("/home/alice/notes.conf", open_file.stat()) == "accounts bob"
+
+
 def test_web_roots_hand_out_what_is_under_them(root):
     put(root, "/var/www/html/.env", "APP_ENV=production\n")
     put(root, "/var/www/html/wp-config.php.bak", "<?php define('DB_PASSWORD', 'x');\n")

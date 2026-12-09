@@ -64,7 +64,9 @@ Previously emitted reports are not rewritten by an upgrade.
 * **Who can read a file.** A file counts as exposed only if another account
   can actually reach and read it. Each account other than the owner and root
   is judged as the kernel judges it, by the owner, group or other bits of the
-  file and of every folder on the way. That covers:
+  file and of every folder on the way. A group's members are read from
+  `/etc/group` as glibc gives them at login: white space before a name is not
+  part of it (`deploy:x:2000:alice, bob` lists bob). That covers:
   - a file anyone can read;
   - a file readable by its group;
   - a file anyone could read, inside a folder only one group can enter. Then
