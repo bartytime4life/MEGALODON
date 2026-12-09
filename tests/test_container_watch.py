@@ -153,6 +153,48 @@ def test_a_hook_that_appears_after_the_baseline_is_judged(root, tmp_path):
     assert rules(cw.check(manifest, api=API)) == [("ESCAPE_HOOK_SET", "hook:release_agent:rdma")]
 
 
+@pytest.mark.parametrize("hook, value", [
+    # `..` climbs out of the system folder the name starts in.
+    ("proc/sys/kernel/modprobe", "/usr/bin/../../tmp/payload"),
+    ("proc/sys/kernel/core_pattern", "|/usr/share/../../var/lib/docker/overlay2/x/diff/payload %P"),
+    ("sys/fs/cgroup/memory/release_agent", "/lib/../tmp/payload"),
+    # A link in a system folder to a program outside them.
+    ("proc/sys/kernel/modprobe", "/usr/lib/helper"),
+    ("proc/sys/kernel/core_pattern", "|/usr/lib/helper %P"),
+    # modprobe and release_agent run their whole value as one path: `/usr/bin/true x`, not /usr/bin/true.
+    ("proc/sys/kernel/modprobe", "/usr/bin/true x"),
+    ("sys/fs/cgroup/memory/release_agent", "/usr/bin/true --help"),
+])
+def test_a_hook_is_judged_by_the_program_the_kernel_runs(root, tmp_path, hook, value):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    (root / "tmp").mkdir()
+    (root / "tmp/payload").write_text("")
+    (root / "var/lib/docker/overlay2/x/diff").mkdir(parents=True)
+    (root / "var/lib/docker/overlay2/x/diff/payload").write_text("")
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/true").write_text("")
+    (root / "usr/lib").mkdir(parents=True)
+    os.symlink("../../tmp/payload", root / "usr/lib/helper")
+    (root / hook).write_text(value + "\n")
+    found = [(f["severity"], f["rule_id"]) for f in cw.check(manifest, api=API)["findings"]]
+    assert found == [("CRITICAL", "ESCAPE_HOOK_SET")]
+
+
+def test_a_hook_in_a_system_folder_through_a_link_or_dots_is_still_a_system_program(root, tmp_path):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    # Merged /usr: /sbin is a link to usr/sbin, and modprobe a link to kmod.
+    (root / "usr/sbin").mkdir(parents=True)
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/kmod").write_text("")
+    os.symlink("../bin/kmod", root / "usr/sbin/modprobe")
+    os.symlink("usr/sbin", root / "sbin")
+    (root / "proc/sys/kernel/modprobe").write_text("/usr/bin/../sbin/modprobe\n")
+    found = [(f["severity"], f["rule_id"]) for f in cw.check(manifest, api=API)["findings"]]
+    assert found == [("HIGH", "ESCAPE_HOOK_CHANGED")]
+
+
 def test_rootless_containers_and_runtimes_without_names(root, tmp_path):
     manifest = tmp_path / "containers.json"
     cw.baseline(manifest, root=str(root))

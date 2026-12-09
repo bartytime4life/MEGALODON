@@ -420,12 +420,30 @@ def hooks(root='/'):
 
 
 def _hook_program(name, value):
-    """The program a hook runs, or None when it runs nothing (or the kernel's own default)."""
+    """The program a hook runs, or None when it runs nothing (or the kernel's own default).
+
+    The kernel splits only core_pattern's pipe into words; modprobe, uevent_helper and release_agent are each run
+    as one path, spaces and all."""
     if name == 'core_pattern':
         return value[1:].split()[0] if value.startswith('|') and value[1:].split() else None
     if name == 'modprobe' and value == '/sbin/modprobe':
         return None
-    return value.split()[0] if value.strip() else None
+    return value if value.strip() else None
+
+
+def _resolved(root, program):
+    """Where the program a hook names is, as the kernel finds it: with `..` and symbolic links followed.
+
+    A relative name is left as it is: it is not in a system folder, wherever the kernel would look for it."""
+    if not program.startswith('/'):
+        return program
+    if root == '/':
+        return os.path.realpath(program)
+    base = os.path.realpath(root)
+    found = os.path.realpath(Path(base, program.lstrip('/')))
+    if found.startswith(base + os.sep):
+        return '/' + os.path.relpath(found, base)
+    return os.path.normpath(program)     # a link out of the root being read: what it names there is not known
 
 
 def _hook_findings(old, new, root):
@@ -437,8 +455,11 @@ def _hook_findings(old, new, root):
         # Unchanged values were judged when recorded; a hook first seen now (a new cgroup hierarchy) is judged now.
         if program is None or (old is not None and was == value):
             continue
-        if not program.startswith(SYSTEM_DIRS) or not os.path.exists(Path(root, program.lstrip('/'))):
-            findings.append(_finding('ESCAPE_HOOK_SET', f'hook:{name}', f'{name} runs {program}', value=value[:512]))
+        # `/usr/bin/../../tmp/x`, or a link in /usr/bin to it, runs /tmp/x: the folder is judged where it leads.
+        found = _resolved(root, program)
+        if not found.startswith(SYSTEM_DIRS) or not os.path.exists(Path(root, found.lstrip('/'))):
+            shown = program if found == program else f'{program} ({found})'
+            findings.append(_finding('ESCAPE_HOOK_SET', f'hook:{name}', f'{name} runs {shown}', value=value[:512]))
         elif old is not None and was is not None:
             findings.append(_finding('ESCAPE_HOOK_CHANGED', f'hook:{name}', f'{name} changed from {was!r} to {value!r}',
                                      value=value[:512]))
