@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
+from megalodon import package_ecosystems as pe
 from megalodon import package_sources as ps
 from test_package_sources import armor, keyring, root  # noqa: F401
 
@@ -64,6 +67,33 @@ def test_npm_registry_scopes_and_strict_ssl(root, tmp_path):
             "are not signed") in added, "a scope's own registry"
     assert "account root" in next(f["detail"] for f in report["findings"]
                                   if f["rule_id"] == "PACKAGE_TRANSPORT_WEAKENED")
+
+
+def test_strict_ssl_turned_off_with_a_comment_after_it_is_found(root, tmp_path):
+    """npm cuts a value at a `;` or `#` (npm 10.9: `strict-ssl=false ; behind the proxy` is false), but the comment was
+    read as part of the value, so certificate checks turned off that way were not reported."""
+    manifest = tmp_path / "packages.json"
+    place(root, "/usr/bin/npm", "#!/bin/sh\n", 0o755)
+    ps.baseline(manifest, root=str(root))
+    place(root, "/root/.npmrc", "strict-ssl=false ; behind the proxy\n", 0o600)
+    report = ps.check(manifest, root=str(root))
+    assert {(f["rule_id"], f["severity"]) for f in report["findings"]} == {("PACKAGE_TRANSPORT_WEAKENED", "HIGH")}
+
+
+@pytest.mark.parametrize(("text", "settings"), [
+    # Each as npm 10.9 (`npm config get`) read it.
+    ("strict-ssl = false # behind the proxy\n", {"strict-ssl": "false"}),
+    ("registry=https://npm.corp.example/ ; mirror\n", {"registry": "https://npm.corp.example/"}),
+    ("registry='http://npm.lan.example/;x'\n", {"registry": "http://npm.lan.example/;x"}),
+    ('registry="http://npm.lan.example/"\n', {"registry": "http://npm.lan.example/"}),
+    ("registry=http://npm.lan.example/\\;x\n", {"registry": "http://npm.lan.example/;x"}),
+    # A value under a [section] is not a setting, and names keep their case: npm knows no `Registry`.
+    ("[corp]\nstrict-ssl=false\nregistry=http://npm.lan.example/\n", {}),
+    ("Registry=http://npm.lan.example/\nSTRICT-SSL=false\n", {}),
+])
+def test_npmrc_values_are_read_as_npm_reads_them(text, settings):
+    found = pe._npm_settings(lambda path: text.encode(), ["/root/.npmrc"])
+    assert {name: value for name, (value, _path) in found.items()} == settings
 
 
 def test_flatpak_remotes_their_keys_and_signature_checks(root, tmp_path):

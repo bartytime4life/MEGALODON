@@ -138,7 +138,11 @@ reads.
   `/usr/local/etc/npmrc` and each account's `~/.npmrc`. It records `registry`,
   with the npm registry when it is not set, and every scoped registry, such as
   `@corp:registry`. npm packages are checked only by TLS too, so a
-  plain-HTTP registry and `strict-ssl=false` are reported.
+  plain-HTTP registry and `strict-ssl=false` are reported. Each line is read
+  as npm reads it: a value ends at a `;` or `#` not escaped with `\`
+  (`strict-ssl=false ; behind the proxy` is false), quotes around it are
+  dropped, names keep their case (npm has no `Registry`), and a value after a
+  `[section]` line is not a setting.
 * **pip and npm environment variables.** These override the settings files,
   so they are read where a login sets them:
   - for every account: `/etc/environment`, `/etc/environment.d/*.conf`,
