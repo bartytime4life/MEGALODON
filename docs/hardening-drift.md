@@ -91,6 +91,9 @@ on every pass.
       left out.
     - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d`, `/etc/anacrontab` and root's own
       crontab.
+    - **`/etc/login.defs`** is read as util-linux's `su` reads it:
+      `ENV_SUPATH`, or `ENV_ROOTPATH` when that is not set, in any case and
+      with or without quotes, the last line of a name winning.
     - **Services:**
       - systemd's `DefaultEnvironment`, which every service gets.
       - The `PATH` each service that runs as root sets itself in

@@ -238,6 +238,25 @@ def _pam_env_paths(text):
             found.append(value)
     return found
 
+def _login_defs_path(text):
+    """The PATH su gives root from /etc/login.defs, read as util-linux 2.39's su reads it: `ENV_SUPATH`, or else
+    `ENV_ROOTPATH`; names in any case, ending at a space or `=`; `#` starting a comment anywhere; quotes and spaces
+    around the value dropped, then a leading `PATH=` and a quote after it; the last line of a name winning."""
+    settings = {}
+    for raw in text.splitlines():
+        if raw.startswith('#'):
+            continue
+        match = re.match(r'([^\s=]+)[\s="]*(.*)', raw.split('#', 1)[0].lstrip())
+        if match:
+            settings[match.group(1).upper()] = match.group(2).rstrip(' \t\r\n\v\f"')
+    for name in ('ENV_SUPATH', 'ENV_ROOTPATH'):
+        value = settings.get(name)
+        if value is not None:
+            if value.startswith('PATH') and value.partition('=')[2]:
+                value = value.partition('=')[2].removeprefix('"')
+            return [(f'/etc/login.defs {name}', value)]
+    return []
+
 
 def _paths(root):
     """[(where it is set, PATH value)] for root's sessions, sudo and services."""
@@ -249,10 +268,7 @@ def _paths(root):
         except OSError:
             return ''
     found += [('/etc/environment', value) for value in _pam_env_paths(read('/etc/environment'))]
-    for line in read('/etc/login.defs').splitlines():
-        match = re.match(r'\s*ENV_SUPATH\s+(?:PATH=)?(\S+)', line)
-        if match:
-            found.append(('/etc/login.defs ENV_SUPATH', match.group(1)))
+    found += _login_defs_path(read('/etc/login.defs'))
     sudoers = ['/etc/sudoers']
     # What it includes, in sudo's order; /etc/sudoers.d is read even when /etc/sudoers cannot be, as before.
     for name in _sudoers_files(root, read)[1:] + _sudoers_folder(root, '/etc/sudoers.d'):

@@ -56,6 +56,28 @@ def rules(report):
     return sorted((f["severity"], f["rule_id"], f["subject"]) for f in report["findings"])
 
 
+@pytest.mark.parametrize("text, found", [
+    ("ENV_SUPATH\tPATH=/tmp/a:/usr/bin\n", ("ENV_SUPATH", "/tmp/a:/usr/bin")),
+    ("ENV_ROOTPATH\tPATH=/tmp/b:/usr/bin\n", ("ENV_ROOTPATH", "/tmp/b:/usr/bin")),
+    ('ENV_SUPATH\t"PATH=/tmp/c:/usr/bin"\nenv_supath=PATH="/tmp/d" # note\n', ("ENV_SUPATH", "/tmp/d")),
+    ("ENV_ROOTPATH\tPATH=/tmp/e\nENV_SUPATH\t/tmp/f\n", ("ENV_SUPATH", "/tmp/f")),
+    ("#ENV_SUPATH PATH=/tmp/g\nENV_SUPATHX PATH=/tmp/h\n", None),
+])
+def test_login_defs_is_read_as_su_reads_it(text, found):
+    """Each case as util-linux 2.39's su sets root's PATH from it (run with the file bound over /etc/login.defs)."""
+    assert hd._login_defs_path(text) == ([(f"/etc/login.defs {found[0]}", found[1])] if found else [])
+
+
+def test_a_root_path_login_defs_sets_only_as_env_rootpath_counts(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/su").mkdir(parents=True)
+    os.chmod(root / "srv/su", 0o777)
+    (root / "etc/login.defs").write_text("ENV_PATH\tPATH=/usr/bin\nENV_ROOTPATH\tPATH=/usr/bin:/srv/su\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/su")]
+
+
 def test_capability_values_are_decoded():
     assert hd.capabilities(cap_value(SETUID, BPF)) == (["BPF", "SETUID"], True)
     assert hd.capabilities(cap_value(NET_RAW, effective=False)) == (["NET_RAW"], False)
