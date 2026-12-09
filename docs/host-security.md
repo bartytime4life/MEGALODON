@@ -591,6 +591,7 @@ needed to stop using these checks. Feed refresh has no scheduler by default.
   IP reputation context, rather than attacker identity or a probability score.
 
 The automatic-update check does not run APT or systemd commands. It reads static scalar assignments and nested scopes; unsupported includes, clearing directives, redirected configuration and malformed or incomplete input remain unknown. A configured interval alone never establishes scheduling, execution, repository coverage or patch freshness.
+
 ### Passive automatic-update evidence
 
 The review also reports a fixed-path systemd timer artifact (not effective runtime state), and modification timestamps of existing APT stamps and the unattended-upgrades log. A static mask is an observation, not proof that the running manager has reloaded it. Missing, inaccessible, indirect or non-regular paths are not proof of absence or failure. Timestamps are not successful executions. Scheduler, execution, security coverage and patch currentness remain unverified without separately admitted evidence. No log contents, service-manager queries, package operations, or privileges are used.
