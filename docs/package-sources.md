@@ -270,8 +270,21 @@ reads.
   leaves the remote's list of apps unchecked.
 * **snap.** A snap installed with `snap install --dangerous` has a revision
   starting with `x`, and its signature was not checked. `SNAPPY_FORCE_API_URL`
-  and snapd's other store variables, set in a `snapd.service.d` drop-in, send
-  snapd to another store.
+  and snapd's other store variables send snapd to another store. They are
+  read from every file systemd builds snapd's service from:
+  - `snapd.service` itself, the first copy found along systemd's unit
+    folders (an `/etc/systemd/system` copy replaces the one shipped in
+    `/usr/lib`);
+  - the `snapd.service.d/*.conf` drop-ins in each of those folders, then
+    the `service.d/*.conf` drop-ins every service takes.
+
+  The folders are those `systemd-analyze unit-paths` lists for systemd 255,
+  such as `/etc/systemd/system`, `/run/systemd/system` and
+  `/usr/lib/systemd/system`, plus `/lib/systemd/system`. Of two drop-ins with
+  the same name, only the first is read. One in `/etc` hides one in
+  `/usr/lib`, and any `snapd.service.d` drop-in hides a `service.d` one.
+  systemd 255, asked with `systemd-analyze --root verify`, read exactly those
+  files.
 * **When these tools are present.** pip and npm are recorded when the
   program or a settings file is there, flatpak when it has a repository, and
   snap when snapd has a state folder. A tool's default index, first seen after
@@ -290,7 +303,8 @@ reads.
   - dnf's variable folders and the files in them;
   - `/etc/pki/rpm-gpg`;
   - the system-wide pip and npm settings, flatpak's repository settings and
-    its trusted keys, snapd's drop-ins, and root's own pip and npm settings;
+    its trusted keys, snapd's unit file and drop-ins with the folders they
+    are read from, and root's own pip and npm settings;
   - the system's environment and login files listed above, since whoever
     can change them can point every install elsewhere.
 

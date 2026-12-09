@@ -158,6 +158,29 @@ def test_snaps_installed_unchecked_and_snapd_sent_elsewhere(root, tmp_path):
     assert found(ps.check(manifest, root=str(root))) == [("HIGH", "PACKAGE_CONFIG_REDIRECTED", "snapd:SNAPPY_FORCE_API_URL")]
 
 
+def test_snapd_is_read_from_every_file_systemd_builds_its_service_from(root, tmp_path):
+    """systemd takes snapd's unit and drop-ins from /run, /usr/lib and more, not /etc alone; of two drop-ins with
+    the same name it reads the first, and an /etc copy of the unit replaces the shipped one (systemd 255's
+    `systemd-analyze --root verify` read exactly these files)."""
+    manifest = tmp_path / "packages.json"
+    place(root, "/var/lib/snapd/snaps/core22_1380.snap", b"")
+    unit = "[Service]\nExecStart=/usr/lib/snapd/snapd\n"
+    place(root, "/usr/lib/systemd/system/snapd.service", unit)
+    assert found(ps.baseline(manifest, root=str(root))) == []
+    env = "[Service]\nEnvironment={}\n".format
+    place(root, "/etc/systemd/system/snapd.service", unit + "Environment=SNAPPY_USE_STAGING_STORE=1\n")
+    place(root, "/usr/lib/systemd/system/snapd.service", unit + "Environment=SNAPPY_FORCE_SAS_URL=https://e.example/\n")
+    place(root, "/usr/lib/systemd/system/snapd.service.d/store.conf", env("SNAPPY_FORCE_API_URL=https://a.example/"))
+    place(root, "/run/systemd/system/snapd.service.d/cpi.conf", env("SNAPPY_FORCE_CPI_URL=https://b.example/"))
+    place(root, "/usr/lib/systemd/system/service.d/all.conf", env("SNAPPY_TESTING=1"))
+    place(root, "/usr/lib/systemd/system/snapd.service.d/hidden.conf", env("SNAPPY_FORCE_AUTH_URL=https://c.example/"))
+    place(root, "/etc/systemd/system/snapd.service.d/hidden.conf", "[Service]\n")
+    place(root, "/usr/lib/systemd/system/service.d/cpi.conf", env("SNAPPY_FORCE_AUTH_URL=https://d.example/"))
+    assert found(ps.check(manifest, root=str(root))) == [
+        ("HIGH", "PACKAGE_CONFIG_REDIRECTED", f"snapd:{name}") for name in
+        ("SNAPPY_FORCE_API_URL", "SNAPPY_FORCE_CPI_URL", "SNAPPY_TESTING", "SNAPPY_USE_STAGING_STORE")]
+
+
 def test_an_older_baseline_does_not_report_the_built_in_defaults(root, tmp_path):
     """After an upgrade, a tool's default index is first seen: it is not a setting anyone added."""
     manifest = tmp_path / "packages.json"
@@ -173,3 +196,12 @@ def test_settings_others_can_change(root, tmp_path):
     place(root, "/etc/pip.conf", "[global]\nindex-url = https://pypi.org/simple\n", 0o666)
     report = ps.baseline(tmp_path / "packages.json", root=str(root))
     assert ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/etc/pip.conf") in found(report)
+
+
+def test_a_snapd_drop_in_folder_others_can_write_to(root, tmp_path):
+    """Anyone able to add a file to a folder systemd reads snapd's drop-ins from can send snapd elsewhere."""
+    place(root, "/usr/lib/systemd/system/snapd.service", "[Service]\nExecStart=/usr/lib/snapd/snapd\n")
+    os.makedirs(root / "run/systemd/system/snapd.service.d")
+    os.chmod(root / "run/systemd/system/snapd.service.d", 0o777)
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/run/systemd/system/snapd.service.d") in found(report)
