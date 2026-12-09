@@ -35,8 +35,10 @@ MAX_FILES = 20000
 MAX_FILE_BYTES = 512 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 # /efi is where systemd-boot and the UAPI boot specification mount the EFI system partition.
-FOLDERS = ('/boot', '/efi', '/etc/grub.d', '/etc/kernel', '/etc/initramfs-tools', '/etc/dracut.conf.d',
-           '/etc/mkinitcpio.d')
+# grub-mkconfig reads /etc/default/grub, then each /etc/default/grub.d/*.cfg (Debian and Ubuntu; cloud images set
+# the kernel command line there).
+FOLDERS = ('/boot', '/efi', '/etc/grub.d', '/etc/default/grub.d', '/etc/kernel', '/etc/initramfs-tools',
+           '/etc/dracut.conf.d', '/etc/mkinitcpio.d')
 # The EFI system partition's GPT partition type, as udev records it for each partition (ID_PART_ENTRY_TYPE).
 ESP_TYPE = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
 MAX_MOUNTS = 4096
@@ -348,6 +350,13 @@ def _is_config(path):
     return path.startswith('/etc/') or path.endswith(('grub.cfg', '.conf', 'grubenv'))
 
 
+def _sets_cmdline(path):
+    """Whether `path` sets a kernel command line: GRUB's settings and the grub.cfg made from them, systemd-boot's
+    loader entries, and kernel-install's /etc/kernel/cmdline."""
+    return (path.endswith(('grub.cfg', '/etc/default/grub', '/etc/kernel/cmdline')) or '/loader/entries/' in path
+            or (path.startswith('/etc/default/grub.d/') and path.endswith('.cfg')))
+
+
 def _weakening(text):
     return sorted(set(m.group(1) for m in WEAKENING.finditer(text or '')))
 
@@ -378,7 +387,7 @@ def compare(old, new, *, activity=(), packaged=None):
             rule = 'BOOT_CONFIG_CHANGED' if _is_config(path) else ('BOOT_FILE_CHANGED' if before else 'BOOT_FILE_ADDED')
             findings.append(_finding(rule, path, f'{path} {"changed" if before else "appeared"} at {_iso(moment)} '
                                                  'with no package update near that time'))
-        if path.endswith(('grub.cfg', '/etc/default/grub', '/etc/kernel/cmdline')) or '/loader/entries/' in path:
+        if _sets_cmdline(path):
             text = _text(_under(new.get('root', '/'), path)) or ''
             added = sorted(set(_weakening(text)) - set(old.get('weakening', {}).get(path, [])))
             if added:
@@ -419,7 +428,7 @@ def lost_protections(was, now):
 def _weakening_by_file(root, files):
     out = {}
     for path in files:
-        if path.endswith(('grub.cfg', '/etc/default/grub', '/etc/kernel/cmdline')) or '/loader/entries/' in path:
+        if _sets_cmdline(path):
             found = _weakening(_text(_under(root, path)))
             if found:
                 out[path] = found
