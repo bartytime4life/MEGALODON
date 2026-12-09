@@ -461,7 +461,7 @@ class _Deadline:
 
     def _stop(self):
         self.passed = True
-        held = self.socket_of() or self.held
+        held = self.held or self.socket_of()   # one handed over: a TLS socket takes its stream's descriptor
         if held is not None:
             try:
                 socket.socket.shutdown(held, socket.SHUT_RDWR)   # the descriptor itself, also under TLS
@@ -528,14 +528,16 @@ def _ask_http(connection, host, port, path):
                                              'Connection': 'close'})
 
 
-def _exchange(host, port, send, receive):
-    """Connect, send `send` (or nothing), and return what `receive(stream)` reads; None when nothing answered."""
+def _exchange(host, port, send, receive, tls=False):
+    """Connect, send `send` (or nothing), and return what `receive(stream)` reads; None when nothing answered.
+
+    With `tls`, `receive(stream, deadline)`: a TLS socket it makes from the stream is handed to `deadline.hold`."""
     try:
         with socket.create_connection((host, port), timeout=TIMEOUT) as connection:
             with _Deadline(lambda: connection) as deadline:
                 if send:
                     connection.sendall(send)
-                answer = receive(connection)
+                answer = receive(connection, deadline) if tls else receive(connection)
             return None if deadline.passed else answer
     except OSError:
         return None
@@ -677,9 +679,55 @@ def ask_redis(host, port, base='/'):
     return 'no_answer'
 
 
+VNC_NONE, VENCRYPT = 1, 19                       # RFB security types
+VENCRYPT_TLS_NONE, VENCRYPT_X509_NONE = 257, 260  # VeNCrypt's own: TLS, and then no password
+
+
+def _vencrypt(connection, deadline, result_follows):
+    """'open' or 'closed' for a VNC server that offers VeNCrypt, which lists logins of its own.
+
+    VeNCrypt's list is read and nothing in it is chosen, unless X509None is all that may be open: TLS with the server's
+    certificate and no password, which is a login only where the server also demands a certificate of the client. That
+    is chosen, TLS is spoken with no client certificate, and only the server's verdict on the login step is read (RFB
+    3.8 sends it). A server that demands a certificate ends the handshake, or the connection after it."""
+    connection.sendall(bytes([VENCRYPT]))
+    if _read_exactly(connection, 2) != b'\0\2':
+        return 'closed'                          # not VeNCrypt 0.2, whose list this reads
+    connection.sendall(b'\0\2')
+    if _read_exactly(connection, 1) != b'\0':
+        return 'closed'
+    count = _read_exactly(connection, 1)
+    listed = _read_exactly(connection, 4 * count[0]) if count else b''
+    if not count or not count[0] or len(listed) != 4 * count[0]:
+        return 'closed'
+    offered = set(struct.unpack(f'>{count[0]}I', listed))
+    if VNC_NONE in offered:
+        return Open('it offers VeNCrypt with no password')
+    if VENCRYPT_TLS_NONE in offered:
+        return Open('it offers VeNCrypt TLSNone: anonymous TLS, with no certificate and no password')
+    if VENCRYPT_X509_NONE not in offered or not result_follows:
+        return 'closed'
+    connection.sendall(struct.pack('>I', VENCRYPT_X509_NONE))
+    if _read_exactly(connection, 1) != b'\1':
+        return 'closed'
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with context.wrap_socket(connection) as tls:
+            deadline.hold(tls)
+            verdict = _read_exactly(tls, 4)
+    except (ssl.SSLError, OSError, ValueError):
+        return 'closed'
+    if verdict != b'\0\0\0\0':
+        return 'closed'
+    return Open('it took VeNCrypt X509None, TLS with no client certificate, and asked no password')
+
+
 def ask_vnc(host, port, base='/'):
-    """The RFB handshake up to the server's offer of security types; none is chosen, and nothing is sent after."""
-    def receive(connection):
+    """The RFB handshake up to the server's offer of security types. None is chosen, and nothing is sent after,
+    except where it offers VeNCrypt, which lists logins of its own (see `_vencrypt`)."""
+    def receive(connection, deadline):
         banner = _read_exactly(connection, 12)
         match = re.fullmatch(rb'RFB (\d{3})\.(\d{3})\n', banner)
         if not match:
@@ -691,14 +739,18 @@ def ask_vnc(host, port, base='/'):
             if len(offered) != 4:
                 return 'no_answer'
             kind = int.from_bytes(offered, 'big')
-            return 'open' if kind == 1 else 'closed'
+            return 'open' if kind == VNC_NONE else 'closed'
         connection.sendall(b'RFB 003.008\n' if (major, minor) >= (3, 8) else b'RFB 003.007\n')
         count = _read_exactly(connection, 1)
         if len(count) != 1 or count[0] == 0:
             return 'closed' if count else 'no_answer'
         kinds = _read_exactly(connection, count[0])
-        return 'open' if 1 in kinds else 'closed'
-    return _exchange(host, port, None, receive) or 'no_answer'
+        if VNC_NONE in kinds:
+            return 'open'
+        if len(kinds) == count[0] and VENCRYPT in kinds:
+            return _vencrypt(connection, deadline, (major, minor) >= (3, 8))
+        return 'closed'
+    return _exchange(host, port, None, receive, tls=True) or 'no_answer'
 
 
 def ask_libvirt(host, port, base='/'):

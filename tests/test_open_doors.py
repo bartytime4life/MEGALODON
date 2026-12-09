@@ -89,6 +89,58 @@ def vnc(version, offered):
     return answer
 
 
+def vencrypt(subtypes, version=b"\0\2", rfb=b"RFB 003.008\n", then=None):
+    """A VNC server offering only VeNCrypt, with `subtypes`. `then(connection)` serves the subtype chosen."""
+    def answer(connection):
+        connection.sendall(rfb)
+        connection.recv(12)
+        connection.sendall(bytes([1, 19]))
+        if connection.recv(1) != bytes([19]):
+            return
+        connection.sendall(version)
+        if version != b"\0\2" or connection.recv(2) != b"\0\2":
+            return
+        connection.sendall(b"\0" + bytes([len(subtypes)]) + struct.pack(f">{len(subtypes)}I", *subtypes))
+        chosen = connection.recv(4)
+        if then and len(chosen) == 4:
+            then(connection, struct.unpack(">I", chosen)[0])
+    return answer
+
+
+@pytest.fixture
+def stand_in_certificate(tmp_path):
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is not installed to make a stand-in certificate")
+    key, cert = tmp_path / "stand-in.key", tmp_path / "stand-in.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=stand-in"],
+                   check=True, capture_output=True)
+    return cert, key
+
+
+def x509_none(certificate, verdict=b"\0\0\0\0", demand_client=False, trickle=False):
+    """Serves VeNCrypt X509None as TigerVNC does: 1 to accept the choice, TLS, then the login step's verdict."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(*certificate)
+    if demand_client:
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.load_verify_locations(certificate[0])
+
+    def then(connection, chosen):
+        if chosen != 260:
+            return
+        connection.sendall(b"\1")
+        with context.wrap_socket(connection, server_side=True) as tls:
+            # Trickled, each byte of the verdict comes just inside the socket timeout, which bounds each read (and
+            # the TLS handshake as a whole), not the four of them.
+            for byte in [verdict[i:i + 1] for i in range(4)] if trickle else [verdict]:
+                if trickle:
+                    time.sleep(2.5)
+                tls.sendall(byte)
+            time.sleep(0.2)
+    return then
+
+
 def redis(reply):
     def answer(connection):
         connection.recv(64)
@@ -294,6 +346,51 @@ def test_vnc_that_offers_no_password_is_open(version):
         assert open_doors.ask_vnc("127.0.0.1", port) == "open"
     with raw_service(vnc(version, [2])) as port:
         assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+@pytest.mark.parametrize("subtypes, expected", [
+    ([257], "open"),             # TLSNone: anonymous TLS, so no certificate can be asked of anyone
+    ([259, 1], "open"),          # VeNCrypt also lists plain None
+    ([256, 258, 259, 261, 262], "closed"),   # a user name and password, or a VNC password, inside or outside TLS
+])
+def test_vnc_that_offers_vencrypt_is_judged_by_vencrypt_s_own_list(subtypes, expected):
+    with raw_service(vencrypt(subtypes)) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == expected
+
+
+def test_vnc_whose_vencrypt_this_does_not_read_is_closed_as_before():
+    with raw_service(vencrypt([257], version=b"\0\1")) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+def test_vnc_that_takes_x509none_without_a_client_certificate_is_open(stand_in_certificate):
+    with raw_service(vencrypt([260, 262], then=x509_none(stand_in_certificate))) as port:
+        answer = open_doors.ask_vnc("127.0.0.1", port)
+    assert answer == "open" and "X509None" in answer.why
+
+
+@pytest.mark.parametrize("server", [
+    dict(demand_client=True),          # the server asks a certificate of the client: that is a login
+    dict(verdict=b"\0\0\0\1"),        # the server says the login step failed
+])
+def test_vnc_that_takes_x509none_only_with_a_client_certificate_is_closed(stand_in_certificate, server):
+    with raw_service(vencrypt([260], then=x509_none(stand_in_certificate, **server))) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+def test_vnc_x509none_is_not_chosen_where_rfb_3_7_sends_no_verdict(stand_in_certificate):
+    chosen = []
+    with raw_service(vencrypt([260], rfb=b"RFB 003.007\n", then=lambda c, kind: chosen.append(kind))) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+    assert chosen == []
+
+
+def test_vnc_x509none_verdict_that_trickles_in_is_cut_off_at_the_deadline(stand_in_certificate, monkeypatch):
+    monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
+    with raw_service(vencrypt([260], then=x509_none(stand_in_certificate, trickle=True))) as port:
+        began = time.monotonic()
+        assert open_doors.ask_vnc("127.0.0.1", port) == "no_answer"
+        assert time.monotonic() - began < 6
 
 
 def test_old_vnc_that_chooses_no_password_itself_is_open():
