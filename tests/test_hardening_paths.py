@@ -81,6 +81,19 @@ def test_a_unit_in_etc_overrides_and_drop_ins_apply_in_order(root):  # noqa: F81
         "a drop-in that sets another account applies; an empty Environment= clears the list"
 
 
+def test_dynamic_user_is_yes_or_no_as_systemd_reads_it(root):  # noqa: F811
+    """systemd takes y and t as yes, a later no as no again, and ignores a value it cannot read (systemd 255)."""
+    for name, lines in (("short", "DynamicUser=y\n"), ("upper", "DynamicUser=T\n"),
+                        ("undone", "DynamicUser=yes\nDynamicUser=n\n"), ("kept", "DynamicUser=yes\nDynamicUser=\n"),
+                        ("unread", "DynamicUser=yes\nDynamicUser=maybe\n")):
+        place(root, f"/lib/systemd/system/{name}.service", f"[Service]\nEnvironment=PATH=/srv/{name}\n{lines}")
+    place(root, "/lib/systemd/system/later.service", "[Service]\nDynamicUser=yes\nEnvironment=PATH=/srv/later\n")
+    place(root, "/etc/systemd/system/later.service.d/10-root.conf", "[Service]\nDynamicUser=no\n")
+    found = dict(hd._paths(str(root)))
+    assert sorted(found[w] for w in found if ".service: " in w) == ["/srv/later", "/srv/undone"], \
+        "only the services a later no runs as root again"
+
+
 def test_a_path_from_an_environment_file_wins_over_environment_whatever_the_order(root):  # noqa: F811
     # systemd reads EnvironmentFile= after Environment=: the file's PATH is the one the service runs with.
     place(root, "/lib/systemd/system/agent.service", "[Service]\nEnvironmentFile=-/etc/default/agent\n"

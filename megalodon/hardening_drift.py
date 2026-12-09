@@ -268,6 +268,11 @@ def _assignments(text):
     return [word.split('=', 1) for word in words if '=' in word]
 
 
+# Yes and no as systemd reads them (parse_boolean), in any case.
+SYSTEMD_BOOLEANS = dict.fromkeys(('1', 'yes', 'y', 'true', 't', 'on'), True) | dict.fromkeys(
+    ('0', 'no', 'n', 'false', 'f', 'off'), False)
+
+
 def _service_paths(root, read):
     """PATH for every service: systemd's default environment, and the PATH each service that runs as root sets
     itself, in its unit file, its drop-ins or an environment file they name."""
@@ -305,6 +310,7 @@ def _service_paths(root, read):
         files = [units[name]] + [path for _conf, path in sorted(drop_ins.get(name, {}).items())]
         # systemd applies EnvironmentFile= after Environment=, whatever their order, so a PATH from a file wins.
         user, set_by = None, dict(environment=None, file=None)   # each: (path, where it was set, in the unit)
+        dynamic = False
         for file in files:
             section = None
             for raw_line in read(file).splitlines():
@@ -317,8 +323,10 @@ def _service_paths(root, read):
                 key, _, value = (part.strip() for part in line.partition('='))
                 if key == 'User':
                     user = value or None
-                elif key == 'DynamicUser' and value.lower() in ('yes', 'true', '1', 'on'):
-                    user = 'dynamic'
+                elif key == 'DynamicUser':
+                    # A later DynamicUser=no, as in a drop-in, runs the service as root again; a value systemd
+                    # cannot read as yes or no is ignored, and the one before it stands.
+                    dynamic = SYSTEMD_BOOLEANS.get(value.lower(), dynamic)
                 elif key == 'Environment':
                     if not value:
                         set_by['environment'] = None                  # an empty assignment resets the list
@@ -335,7 +343,7 @@ def _service_paths(root, read):
                             if match:
                                 set_by['file'] = (match.group(1).strip().strip('"\''),
                                                   f'{env_file} (EnvironmentFile of {name})', False)
-        if not (set_by['file'] or set_by['environment']) or user not in (None, 'root', '0'):
+        if not (set_by['file'] or set_by['environment']) or dynamic or user not in (None, 'root', '0'):
             continue                # the default path, or a service that does not run as root
         path, where, in_unit = set_by['file'] or set_by['environment']
         # In a unit file, %h is the home of the account the service runs as: root's. A part with any other
