@@ -314,7 +314,10 @@ Guards apply whatever the playbooks say:
   machine's own blocks do not stop routed traffic, so the block is made
   inside that namespace, under the same guards.
 * **Programs.** init, systemd, sshd and dbus, and anything in
-  `never_touch_programs`, are never suspended. A plan names the processes
+  `never_touch_programs`, are never suspended. That includes the
+  `sshd-session` and `sshd-auth` programs a connection runs from
+  OpenSSH 9.8, and `/usr/bin/sshd` where `/usr/sbin` is merged into it
+  (Arch, and Fedora from 42). A plan names the processes
   behind the finding (`pid@start:program`; the start time keeps a reused
   process ID from matching). Without one, a whole program is planned only
   when nothing else shares it: a shell, an interpreter or anything in a
