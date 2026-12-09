@@ -861,6 +861,52 @@ def test_libvirt_is_judged_by_the_transport_of_its_port(tmp_path, port, settings
     assert (f"libvirt:{port}" in result["closed"]) == (rule is None)
 
 
+@pytest.mark.parametrize("port, settings, rule", [
+    # The first time a setting is given is the one libvirt uses (virConfGetValue looks from the top).
+    (16509, 'auth_tcp = "none"\nauth_tcp = "sasl"\n', "OPEN_CODE_RUNNER"),
+    (16509, 'auth_tcp = "sasl"\nauth_tcp = "none"\n', None),
+    # `;` ends a statement as a line end does.
+    (16509, 'listen_tcp = 1; auth_tcp = "none"\n', "OPEN_CODE_RUNNER"),
+    # A string may be in single or triple quotes.
+    (16509, "auth_tcp = 'none'\n", "OPEN_CODE_RUNNER"),
+    (16509, 'auth_tcp = """none"""\n', "OPEN_CODE_RUNNER"),
+    (16509, 'auth_tcp = "none" # no login on the LAN\r\n', "OPEN_CODE_RUNNER"),
+    # A number may have a `+`: 1, no certificate check.
+    (16514, 'tls_no_verify_certificate = +1\n', "OPEN_CODE_RUNNER"),
+    (16514, 'tls_no_verify_certificate = 01\nauth_tls = "none"\n', "OPEN_CODE_RUNNER"),
+    # Inside a triple-quoted string, a line is only text.
+    (16509, 'unix_sock_group = """\nauth_tcp = "none"\n"""\n', None),
+    # A file libvirt refuses, so no daemon starts with it, says nothing about this one.
+    (16509, 'auth_tcp = "sasl" x\n', "REMOTE_CONTROL_UNVERIFIED"),          # a statement without a separator
+    (16509, 'auth_tcp = "Sasl"\n', "REMOTE_CONTROL_UNVERIFIED"),            # a login libvirt doesn't know
+    (16509, 'auth_tcp = " sasl"\n', "REMOTE_CONTROL_UNVERIFIED"),
+    (16509, 'tcp_port = 16509\nauth_tcp = "sasl"\n', "REMOTE_CONTROL_UNVERIFIED"),   # a port must be a string
+    (16514, 'tls_no_verify_certificate = -0\n', "REMOTE_CONTROL_UNVERIFIED"),         # a yes or no can't be signed
+    (16514, 'tls_no_verify_certificate = 2\n', "REMOTE_CONTROL_UNVERIFIED"),
+    (16509, 'auth_tcp = "sasl\nauth_tcp = "none"\n', "REMOTE_CONTROL_UNVERIFIED"),   # a string ends on its line
+])
+def test_libvirt_settings_are_read_as_libvirt_reads_them(tmp_path, port, settings, rule):
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text(settings)
+    libvirtd = process("/usr/sbin/libvirtd", "libvirtd", uid=0)
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=answers()[0],
+                              found=[listener(port, libvirtd)])
+    assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+
+
+def test_a_settings_file_libvirt_refuses_does_not_agree_with_the_other(tmp_path):
+    """A socket systemd holds is judged by both of the system's files; one libvirt would refuse says nothing, so the
+    other's login can't stand for both."""
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "sasl" ; ; \n')
+    (tmp_path / "etc/libvirt/virtproxyd.conf").write_text('auth_tcp = "sasl"\n')
+    assert open_doors.libvirt_login(str(tmp_path)) is None
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "sasl" ;\n')
+    assert open_doors.libvirt_login(str(tmp_path)) == "set"
+    (tmp_path / "etc/libvirt/libvirtd.conf").unlink()
+    assert open_doors.libvirt_login(str(tmp_path)) == "set", "a file that isn't there is not counted, as before"
+
+
 @pytest.mark.parametrize("settings, rule", [
     ('tls_no_verify_certificate = 1\nauth_tls = "none"\n', "OPEN_CODE_RUNNER"),   # no certificate check, no login
     ('', None),                                                                   # a client certificate is checked
