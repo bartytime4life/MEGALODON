@@ -103,7 +103,7 @@ def test_flatpak_remotes_their_keys_and_signature_checks(root, tmp_path):
     place(root, f"{repo}/flathub.trustedkeys.gpg", remote_keys)
     place(root, f"{repo}/config", '[core]\nrepo_version=1\n\n[remote "flathub"]\nurl=https://dl.flathub.org/repo/\n'
                                   'gpg-verify=true\n\n[remote "old"]\nurl=http://old.example/\ngpg-verify=false\n'
-                                  'disable=true\n')
+                                  'xa.disable=true\n')
     assert found(ps.baseline(manifest, root=str(root))) == [], "a disabled remote installs nothing"
     state = ps.snapshot(root=str(root))
     flathub = next(sid for sid, s in state["sources"].items() if s["manager"] == "flatpak")
@@ -118,6 +118,32 @@ def test_flatpak_remotes_their_keys_and_signature_checks(root, tmp_path):
         ("PACKAGE_SIGNATURES_OFF", "CRITICAL"), ("PACKAGE_SIGNATURE_CHECK_WEAKENED", "HIGH"),
         ("PACKAGE_SOURCE_REDIRECTED", "HIGH"), ("PACKAGE_SOURCE_ADDED", "MEDIUM"), ("SIGNING_KEY_ADDED", "HIGH")}
     assert next(f for f in report["findings"] if f["rule_id"] == "SIGNING_KEY_ADDED")["fingerprint"] == added
+
+
+def test_only_a_flatpak_remote_that_flatpak_itself_turns_off_is_skipped(root, tmp_path):
+    """Flatpak reads xa.disable case-sensitively, as GLib's true or 1, the last of repeated keys winning: any
+    other spelling leaves the remote in use, so it must not hide one from the check."""
+    remotes = {"plain": "disable=true", "upper": "XA.DISABLE=true", "yes": "xa.disable=yes",
+               "capital": "xa.disable=True", "undone": "xa.disable=true\nxa.disable=false",
+               "off": "xa.disable=1", "redone": "xa.disable=false\nxa.disable=true ", "tab": "xa.disable=true\t",
+               # GLib takes only a space, tab, form feed or line end around a value: true with any other is not true.
+               "nbsp": "xa.disable=true\u00a0", "vtab": "xa.disable=true\v", "wide": "xa.disable=\u3000true"}
+    place(root, "/var/lib/flatpak/repo/config", "[core]\nrepo_version=1\n" + "".join(
+        f'\n[remote "{name}"]\nurl=https://{name}.example/repo/\ngpg-verify=false\n{keys}\n'
+        for name, keys in remotes.items()))
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert sorted(f["subject"] for f in report["findings"] if f["rule_id"] == "PACKAGE_SIGNATURES_OFF") == [
+        f"flatpak:the system:{name}:gpg-verify"
+        for name in ("capital", "nbsp", "plain", "undone", "upper", "vtab", "wide", "yes")]
+
+
+def test_a_flatpak_default_group_turns_no_remote_off(root, tmp_path):
+    """GLib reads `[DEFAULT]` as a group like any other: its xa.disable is no remote's."""
+    place(root, "/var/lib/flatpak/repo/config", '[core]\nrepo_version=1\n\n[DEFAULT]\nxa.disable=true\n\n'
+                                                '[remote "kept"]\nurl=https://kept.example/repo/\ngpg-verify=false\n')
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert [f["subject"] for f in report["findings"] if f["rule_id"] == "PACKAGE_SIGNATURES_OFF"] == [
+        "flatpak:the system:kept:gpg-verify"]
 
 
 def test_snaps_installed_unchecked_and_snapd_sent_elsewhere(root, tmp_path):

@@ -703,6 +703,35 @@ def _npm_report(scope, settings, weaken, add_source, gaps, own=None):
 
 # ------------------------------------------------------------------ flatpak
 
+# The white space GLib takes around a value. Python's configparser and str.strip take any Unicode space as well.
+_NOT_GLIB_SPACE = re.compile(r'[^\S \t\n\r\f]')
+
+
+def _glib_keys(raw):
+    """The configuration as flatpak's GLib reads it: a key keeps its case, and a repeated key's last value wins.
+    `[DEFAULT]` is a group like any other, which lends no remote its keys. White space GLib does not take (a
+    no-break space, a vertical tab) stays in a value, so `true` followed by one is not true.
+
+    None when this stricter reading fails; no remote then counts as disabled, so every one is still checked.
+    """
+    # A section header is one line, so no group is named by a line break.
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',), default_section='\n')
+    parser.optionxform = str
+    try:
+        parser.read_string(_NOT_GLIB_SPACE.sub('\ufffd', raw.decode('utf-8', 'replace')))
+    except configparser.Error:
+        return None
+    return parser
+
+
+def _flatpak_disabled(exact, section):
+    """Whether flatpak skips the remote: only xa.disable turns one off (flatpak-remote(5)), and GLib reads a
+    boolean as true only when it is exactly true or 1. A plain disable= key, True or yes leaves it in use."""
+    if exact is None or not exact.has_section(section):
+        return False
+    return exact[section].get('xa.disable', 'false').strip() in ('true', '1')
+
+
 def _flatpak(root, read, gaps, weaken, add_source, keyring):
     repos = [('the system', FLATPAK_SYSTEM)] + [(f'account {a}', f'{home}/{FLATPAK_USER}')
                                                 for a, home in _homes(root)]
@@ -716,12 +745,13 @@ def _flatpak(root, read, gaps, weaken, add_source, keyring):
         except configparser.Error as exc:
             gaps.append(f'{config} is not a valid flatpak configuration: {exc.__class__.__name__}')
             continue
+        exact = _glib_keys(raw)
         for section in parser.sections():
             match = re.fullmatch(r'remote\s+"(.+)"', section.strip())
             if not match:
                 continue
             name, options = match.group(1), parser[section]
-            if options.get('disable', 'false').strip().lower() in ('true', 'yes', '1'):
+            if _flatpak_disabled(exact, section):
                 continue                    # a disabled remote installs nothing
             uri = options.get('url', '')
             keys_file = f'{repo}/{name}.trustedkeys.gpg'

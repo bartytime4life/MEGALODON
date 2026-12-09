@@ -259,8 +259,13 @@ reads.
     `PACKAGE_TRANSPORT_WEAKENED`.
 * **flatpak.** It reads the remotes in `/var/lib/flatpak/repo/config` and in
   each account's `~/.local/share/flatpak/repo/config`. Disabled remotes are
-  skipped. Each remote's trusted keys, `NAME.trustedkeys.gpg`, are read and
-  recorded like apt keys, so a key added to a remote is reported.
+  skipped: those set `xa.disable=true` or `xa.disable=1`, read as flatpak's
+  GLib reads them, case-sensitive and the last repeated key winning. A plain
+  `disable=` key, or `True` or `yes`, leaves a remote in use, so the remote is
+  still checked. So does `xa.disable` in a `[DEFAULT]` group, which GLib reads
+  as a group like any other, and `true` with a space GLib does not take, such
+  as a no-break space. Each remote's trusted keys, `NAME.trustedkeys.gpg`, are
+  read and recorded like apt keys, so a key added to a remote is reported.
   `gpg-verify=false` turns signature checks off. `gpg-verify-summary=false`
   leaves the remote's list of apps unchecked.
 * **snap.** A snap installed with `snap install --dangerous` has a revision
