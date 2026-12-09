@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 import stat
 
+from .apt_update_evidence import operational_evidence
 from .provider_containment import _LISTEN_STATE, _TCP_TABLES, _parse_address
 
 SCHEMA = 'megalodon-hardening-review-v1'
@@ -303,7 +304,8 @@ def update_checks(root):
     title = 'Automatic security updates'
     advice = 'Review effective APT configuration and automatic-update execution.'
     def row(state, observed, note=None):
-        return [_check('auto_updates', title, state, observed, 'configured and verified', 'M1051', advice, note)]
+        return [dict(_check('auto_updates', title, state, observed, 'configured and verified', 'M1051', advice, note),
+                     update_evidence=operational_evidence(root))]
     if not directory.is_dir() and not os.path.lexists(main):
         return row('unknown', 'APT configuration unavailable',
                    'The configuration view is absent; platform applicability is not established.')
