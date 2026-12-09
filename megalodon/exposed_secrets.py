@@ -780,6 +780,34 @@ def _secret_reference(program, argv, index, value):
     return all(word.startswith('-') or word in CONTAINER_COMMANDS for word in argv[1:index])
 
 
+SSHPASS_VALUED = 'fdpP'    # sshpass's own options that take a value: getopt("+f:d:p:P:heVv")
+
+
+def _sshpass_passwords(argv):
+    """sshpass's -p values, read as its getopt does: options may be grouped (`-vp`), a value may be attached
+    (`-pPASS`), and its options end at `--` or at the first word that is not an option, the command it runs, whose
+    own `-p` (ssh's port) is not sshpass's."""
+    found, index = [], 1
+    while index < len(argv):
+        arg = argv[index]
+        if arg == '--' or not arg.startswith('-') or arg == '-':
+            break
+        option, at = index, 1
+        while at < len(arg) and arg[at] not in SSHPASS_VALUED:
+            at += 1
+        if at + 1 < len(arg):
+            value, holder, start = arg[at + 1:], option, at + 1
+        elif at < len(arg) and index + 1 < len(argv):
+            index += 1
+            value, holder, start = argv[index], index, 0
+        else:
+            value = None
+        if value is not None and arg[at] == 'p':
+            found.append(('password given with sshpass -p', value, option, holder, start))
+        index += 1
+    return found
+
+
 def _option_values(argv, program):
     """[(kind, value, option's argument, value's argument, where the value starts in it)] on one command line."""
     found = []
@@ -804,6 +832,8 @@ def _option_values(argv, program):
             found.append((f'password given with -e {name}', command[begin:end], index, holder, start + begin))
     # A command is read as one, not as options: `-e --password=X` runs the .wgetrc command `--password`.
     run = {holder for _, at, holder, _ in commands if holder != at}
+    if program == 'sshpass':
+        found += _sshpass_passwords(argv)
     for index, arg in enumerate(argv[1:], 1):
         if index in run:
             continue
@@ -819,8 +849,6 @@ def _option_values(argv, program):
                 found.append((f'value of {option}', value, index, holder, start))
         elif program in PASSWORD_DASH_P and arg.startswith('-p') and len(arg) > 2 and not arg.startswith('--'):
             found.append(('password given with -p', arg[2:], index, index, 2))
-        elif program == 'sshpass' and arg == '-p' and index + 1 < len(argv):
-            found.append(('password given with sshpass -p', argv[index + 1], index, index + 1, 0))
         elif program == 'wget' and option.startswith('--') and _long_option(option, WGET_SECRETS + ('--password',)):
             name = _long_option(option, WGET_SECRETS + ('--password',))
             if sep:

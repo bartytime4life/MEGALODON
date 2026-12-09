@@ -158,6 +158,11 @@ def test_restarts_lost_events_and_recording(log):
      ["wget", "--user=me:[hidden]", "http://mirror.internal:8080/f"]),
     (["wget", "--http-password={pw}", "http://mirror.internal:8080/f"],
      ["wget", "--http-password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
+    # sshpass's options end at the command it runs: ssh's own -p is its port.
+    (["sshpass", "-p{pw}", "ssh", "-p", "41235", "db.internal"],
+     ["sshpass", "-p[hidden: 11 characters]", "ssh", "-p", "41235", "db.internal"]),
+    (["sshpass", "-p", "{pw}", "ssh", "-p", "41235", "db.internal"],
+     ["sshpass", "-p", "[hidden: 11 characters]", "ssh", "-p", "41235", "db.internal"]),
 ])
 def test_a_password_is_blanked_where_the_program_reads_it(argv, logged):
     secret = "Hunter" + "2pass"

@@ -138,7 +138,11 @@ Previously emitted reports are not rewritten by an upgrade.
   after the first colon a backslash does not keep in the file's name
   (`cli\:x.pem:pass`); a `pkcs11:` name has none. The value of an option
   such as `-o`, `-H` or `--header` is not read as an option, and after `--`
-  every argument is a URL. For PostgreSQL's
+  every argument is a URL. sshpass's
+  `-p` is read as sshpass reads it: also attached (`-pPASS`) or after
+  another switch (`-vp`), and only among sshpass's own options, before the
+  command it runs. In `sshpass -f FILE ssh -p 41235 host` the `-p` is ssh's
+  port, not a password. For PostgreSQL's
   tools (`psql`, `pg_dump`, ...) and MySQL's, `--password` alone asks for the
   password, so the argument after it is not read as one: only a value written
   as `--password=...` is. A container tool's own `--secret` names a secret

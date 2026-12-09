@@ -341,6 +341,31 @@ def test_wget_execute_commands_that_set_a_password_are_read(argv, kind, password
 def test_wget_execute_commands_that_set_no_password_are_not_read(argv):
     assert sc.command_line_secrets(list(argv)) == []
 
+# Each as sshpass 1.09 reads it: it hid these passwords in its own command line, and ran the command after them.
+@pytest.mark.parametrize(("argv", "argument"), [
+    (("sshpass", "-p", PASSWORD, "ssh", "-p", "41235", "admin@db.internal"), 1),
+    (("sshpass", "-p" + PASSWORD, "ssh", "admin@db.internal"), 1),
+    # getopt takes options grouped in one word, and a value after another option's.
+    (("sshpass", "-vp" + PASSWORD, "ssh", "admin@db.internal"), 1),
+    (("sshpass", "-vp", PASSWORD, "ssh", "admin@db.internal"), 1),
+    (("sshpass", "-P", "assword:", "-p", PASSWORD, "ssh", "admin@db.internal"), 3),
+])
+def test_sshpass_reads_its_password_where_its_getopt_does(argv, argument):
+    found = sc.command_line_secrets(list(argv))
+    assert [(kind, index) for kind, _said, _print, index in found] == [("password given with sshpass -p", argument)]
+
+
+@pytest.mark.parametrize("argv", [
+    # sshpass's options end at the command it runs: a -p after it is that command's, ssh's port or scp's flag.
+    ("sshpass", "-f", "/root/.ssh/db.pass", "ssh", "-p", "41235", "admin@db.internal"),
+    ("sshpass", "-e", "scp", "-p", "report.csv", "backup@db.internal:/srv"),
+    ("sshpass", "-d", "3", "--", "ssh", "-p", "41235", "admin@db.internal"),
+    # -f takes the next word as its file, whatever it looks like.
+    ("sshpass", "-f", "-p", "ssh", "admin@db.internal"),
+])
+def test_a_p_that_sshpass_does_not_read_is_not_its_password(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
 
 @pytest.mark.parametrize("argv", [
     # -o takes the rest of the word: the file is `u`, and `me:...` is the URL.
