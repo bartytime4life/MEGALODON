@@ -278,6 +278,10 @@ connection to or from those addresses raises `IOC_MATCH` in the network view.
   `--utc` when the log was written in UTC.
 - **Counting:** one connection that logs both `Invalid user X` and `Failed password for invalid user X` counts once. Repeated password guesses on one connection each count.
 - **Untrusted usernames:** attackers choose them, so they are bounded to 64 printable characters and only reported as data. sshd logs the name a client asked for as it was sent, spaces included, so a name can read like another message: `Invalid user Accepted password for root from 10.9.9.9 port 1 from 203.0.113.5 port 4242`. Each sshd and PAM message is read from its start, and the address is the one sshd writes after the name, at the end of the line; a name is never read as a login, a refusal or an address.
+- **Link-local clients:** sshd writes a client on a link-local IPv6 address
+  with the interface it came in on: `from fe80::1%eth0 port 4242`. The
+  address is counted and reported without the interface, as connections,
+  the watchlist and blocks name it.
 - **Size and state limits:** input up to 64 MiB, lines up to 4 KiB (longer lines are counted and skipped), at most 50 000 tracked addresses, and at most 500 findings (`truncated` is set when the limit is hit).
 - **Blind spots:** logins outside the supplied log (rotated files, other hosts, services that do not log through syslog) are invisible. A quiet log does not establish that a host is safe.
 

@@ -268,6 +268,20 @@ def test_the_cursor_keeps_fractional_seconds(paths, tmp_path):
     assert lw.check(paths["manifest"], logs=[precise], cursor=paths["cursor"])["events"] == 1
 
 
+def test_a_login_from_a_link_local_address_is_read_with_its_address_alone(tmp_path):
+    """sshd, and the wtmp record it writes, name a link-local client with its interface: `fe80::1%eth0`."""
+    near = "fe80::1c2b:3aff:fe4d:5e6f"
+    events = lw.events_from_lines([f"2026-11-28T10:00:00+00:00 web sshd[77]: Accepted publickey for alice from "
+                                   f"{near}%wlan0 port 50150 ssh2: ED25519 {KEY}"],
+                                  reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["user"], e["source"], e["key"]) for e in events] == [("alice", near, KEY)]
+    stamp = int(datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc).timestamp())
+    wtmp = tmp_path / "wtmp"
+    wtmp.write_bytes(struct.pack(lw.UTMP_FORMAT, 7, 100, b"pts/0", b"", b"alice", f"{near}%wlan0".encode(), 0, 0, 0,
+                                 stamp, 0, b"\0" * 16))
+    assert [(e["source"], e["via"]) for e in lw.read_events([str(wtmp)])] == [(near, "ssh")]
+
+
 def test_a_name_a_client_asks_for_is_not_read_as_a_login():
     # What OpenSSH 9.6 wrote when a client, refused, had asked for a name that reads like a login.
     name = "Accepted password for root from 10.9.9.9 port 1"
