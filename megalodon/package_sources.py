@@ -637,7 +637,7 @@ def snapshot(*, root='/', runner=None):
     settings = {}
     apt_files = _apt_conf_files(root, gaps) if has_apt else []
     options = [option for path in apt_files for option in _apt_conf_options(root, path, gaps)]
-    # Files apt reads because a setting file includes them: whoever can write one can add a hook.
+    # Files apt reads because a setting file includes them.
     included = sorted({path for path, _name, _value in options} - set(apt_files))
     for path, raw_name, value in options:
         name = raw_name.rstrip(':')
@@ -793,8 +793,10 @@ def snapshot(*, root='/', runner=None):
         weaken=weaken, add_source=add_source, keyring=fingerprints)
 
     signed_files = [p for s in sources.values() for p in re.split(r'[\s,]+', s['signed_by']) if p.startswith('/')]
-    writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + included
-                                 + ecosystem_files)
+    writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files)
+    if included:
+        # Whoever can write a file a setting file includes can add a hook.
+        writable.update(_guarded_writable(root, included))
     for entry in keys.values():
         entry['files'].sort()
         entry['used_by'].sort()
