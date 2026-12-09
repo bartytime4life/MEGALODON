@@ -114,6 +114,20 @@ def test_etc_environment_is_read_as_pam_env_reads_it(text, paths):
     assert hd._pam_env_paths(text) == paths
 
 
+@pytest.mark.parametrize("text", [
+    b"PATH=/usr/local/bin:/usr/bin\r:/srv/env\n",            # pam_env keeps a \r inside the value
+    b"LANG=C \\\r\nPATH=/usr/bin:/srv/env\n",                # and a `\` before a \r does not go on
+])
+def test_a_carriage_return_in_etc_environment_does_not_end_the_line(root, tmp_path, text):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/env").mkdir(parents=True)
+    os.chmod(root / "srv/env", 0o777)
+    (root / "etc/environment").write_bytes(text)
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/env")]
+
+
 def test_a_path_etc_environment_exports_in_single_quotes_counts(root, tmp_path):
     manifest = tmp_path / "hardening.json"
     hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)

@@ -231,7 +231,12 @@ def _paths(root):
             return Path(root, path.lstrip('/')).read_text('utf-8', 'replace')
         except OSError:
             return ''
-    found += [('/etc/environment', value) for value in _pam_env_paths(read('/etc/environment'))]
+    try:
+        # The bytes as they are: pam_env ends a line at \n alone, and text mode would turn a \r into a \n.
+        environment = Path(root, 'etc/environment').read_bytes().decode('utf-8', 'replace')
+    except OSError:
+        environment = ''
+    found += [('/etc/environment', value) for value in _pam_env_paths(environment)]
     for line in read('/etc/login.defs').splitlines():
         match = re.match(r'\s*ENV_SUPATH\s+(?:PATH=)?(\S+)', line)
         if match:
