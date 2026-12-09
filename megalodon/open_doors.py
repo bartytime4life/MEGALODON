@@ -713,6 +713,7 @@ def _vencrypt(connection, deadline, result_follows):
     if _read_exactly(connection, 1) != b'\1':
         return 'closed'
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2   # Python's own default since 3.10, said outright
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     try:
