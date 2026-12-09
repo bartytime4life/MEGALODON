@@ -380,6 +380,9 @@ class _Inotify:
         if self.fd < 0:
             raise WatchError(ctypes.get_errno(), 'inotify is unavailable')
         self.paths: dict[int, str] = {}
+        # When each watch was last added: a folder moved away and back in one batch keeps its watch, re-added.
+        self.added: dict[int, int] = {}
+        self.adds = 0
 
     def add(self, path):
         wd = self.libc.inotify_add_watch(self.fd, os.fsencode(path), WATCH_MASK)
@@ -390,17 +393,22 @@ class _Inotify:
             return False
         fresh = wd not in self.paths
         self.paths[wd] = path  # Re-adding a moved folder's inode updates its path.
+        self.adds += 1
+        self.added[wd] = self.adds
         return fresh
 
     def under(self, folder):
-        """The watches on a folder and on every folder under it."""
+        """The watches on a folder and on every folder under it, each with when it was last added."""
         prefix = folder.rstrip('/') + '/'
-        return [wd for wd, path in self.paths.items() if path == folder or path.startswith(prefix)]
+        return [(wd, self.added.get(wd)) for wd, path in self.paths.items()
+                if path == folder or path.startswith(prefix)]
 
     def drop(self, watches):
-        """Stop these watches. The kernel answers each with IN_IGNORED, which forgets its path."""
-        for wd in watches:
-            if wd in self.paths:
+        """Stop the watches `under` gave that were not added again since: a folder that came back is watched.
+
+        The kernel answers each one stopped with IN_IGNORED, which forgets its path."""
+        for wd, added in watches:
+            if wd in self.paths and self.added.get(wd) == added:
                 self.libc.inotify_rm_watch(self.fd, wd)
 
     def events(self, timeout):
@@ -419,6 +427,7 @@ class _Inotify:
             folder = self.paths.get(wd)
             if mask & IN_IGNORED:
                 self.paths.pop(wd, None)
+                self.added.pop(wd, None)
             out.append((mask, cookie, folder, os.fsdecode(name) if name else ''))
         return out
 

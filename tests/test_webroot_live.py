@@ -300,6 +300,41 @@ def test_a_folder_moved_out_gives_up_its_place_under_the_folder_limit(site, tmp_
 
 
 @linux
+def test_a_folder_moved_out_and_back_before_the_watch_reads_stays_watched(site, tmp_path):  # noqa: F811
+    watcher, _found, _ = watching(site, tmp_path)
+    try:
+        (site / "html/kit/inner").mkdir(parents=True)
+        settle(watcher)
+        before = sorted(watcher.notify.paths.values())
+        os.rename(site / "html/kit", tmp_path / "kit")                # out and back in one batch: two cookies
+        os.rename(tmp_path / "kit", site / "html/kit")
+        settle(watcher)
+        assert sorted(watcher.notify.paths.values()) == before
+        (site / "html/kit/inner/a.php").write_text("<?php echo 7;\n")
+        assert ("WEB_SCRIPT_ADDED", "a.php") in rules(settle(watcher))
+    finally:
+        watcher.close()
+
+
+@linux
+def test_a_folder_that_takes_the_place_of_one_moved_out_does_not_keep_its_watches(site, tmp_path):  # noqa: F811
+    watcher, _found, _ = watching(site, tmp_path)
+    try:
+        (site / "html/kit/inner").mkdir(parents=True)
+        (tmp_path / "other").mkdir()
+        settle(watcher)
+        before = watcher.watched
+        os.rename(site / "html/kit", tmp_path / "kit")                # out, and another folder in its place
+        os.rename(tmp_path / "other", site / "html/kit")
+        settle(watcher)
+        assert watcher.watched == before - 1                          # kit and kit/inner gave way to one folder
+        (tmp_path / "kit/inner/b.php").write_text("<?php echo 8;\n")   # outside the root now
+        assert settle(watcher) == []
+    finally:
+        watcher.close()
+
+
+@linux
 def test_folders_made_while_events_were_lost_are_watched_again(site, tmp_path):  # noqa: F811
     from megalodon.ransomware_watch import IN_Q_OVERFLOW
     watcher, _found, _warned = watching(site, tmp_path)
