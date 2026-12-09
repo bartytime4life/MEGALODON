@@ -408,7 +408,9 @@ def fleet_groups(*, data=DEFAULT_DATA):
     named = {}
     for _root, items in groups.items():
         first = min(items, key=lambda e: str(e.get('at') or ''))
-        identifier = hashlib.sha256(f"{node(first)[0]}/{node(first)[1]}".encode()).hexdigest()[:12]
+        # An incident id received as JSON can hold any lone surrogate: surrogatepass encodes it, where UTF-8 stops.
+        seed = f"{node(first)[0]}/{node(first)[1]}".encode('utf-8', 'surrogatepass')
+        identifier = hashlib.sha256(seed).hexdigest()[:12]
         nodes = {node(e) for e in items}
         shared = sorted({a for pair, addresses in linked.items() if pair <= nodes for a in addresses})
         named[identifier] = dict(events=items, linked_by=shared)
