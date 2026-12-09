@@ -346,6 +346,28 @@ def test_apt_reads_yes_and_no_as_its_string_to_bool_does():
         assert ps._apt_bool(value, None) is None, value[:20]
 
 
+@pytest.mark.parametrize(("setting", "value", "weak"), [
+    ("APT::Get::AllowUnauthenticated", "with", True),
+    ("APT::Get::AllowUnauthenticated", "0x1", True),
+    ("Acquire::AllowInsecureRepositories", "01", True),
+    ("Acquire::AllowWeakRepositories", "+1", True),
+    ("Acquire::https::Verify-Peer", "without", True),
+    ("Acquire::https::Verify-Host", "0x0", True),
+    ("Acquire::https::mirror.example::Verify-Peer", "00", True),
+    ("Acquire::Check-Valid-Until", "-0", True),
+    ("APT::Get::AllowUnauthenticated", "yes ", False),
+    ("APT::Get::AllowUnauthenticated", "2", False),
+    ("Acquire::https::Verify-Peer", "no ", False),
+    ("Acquire::Check-Valid-Until", "maybe", False),
+])
+def test_apt_settings_are_yes_or_no_as_apt_reads_them(root, tmp_path, setting, value, weak):
+    """apt reads these with StringToBool: a value that is neither is the setting's default, on for a check."""
+    (root / "etc/apt/apt.conf.d/99local").write_text(f'{setting} "{value}";\n')
+    found = [rule for _, rule, _ in rules(ps.baseline(tmp_path / "packages.json", root=str(root)))]
+    assert bool(set(found) & {"PACKAGE_SIGNATURES_OFF", "PACKAGE_SIGNATURE_CHECK_WEAKENED",
+                              "PACKAGE_TRANSPORT_WEAKENED"}) is weak, found
+
+
 def test_a_signing_key_name_with_a_nul_is_a_gap_and_the_scan_goes_on(root, tmp_path):
     """apt takes `%00` in signed-by; the name cannot be opened, which is reported, and the other sources are read."""
     (root / "etc/apt/sources.list.d/x.list").write_text(
