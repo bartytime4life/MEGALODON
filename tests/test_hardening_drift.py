@@ -142,6 +142,30 @@ def test_a_search_path_folder_an_acl_lets_another_account_write_is_reported(root
     assert f"UID {other} (by its ACL)" in report["findings"][0]["detail"]
 
 
+def test_fewer_acl_writers_or_the_same_ones_named_by_an_acl_is_not_wider(root, tmp_path, monkeypatch):
+    manifest = tmp_path / "hardening.json"
+    one, two, three = os.getuid() + 1, os.getuid() + 2, os.getuid() + 3
+    acl = [(USER_OBJ, 7, ANY), (GROUP_OBJ, 5, ANY), (MASK, 7, ANY), (OTHER, 5, ANY)]
+    set_acl(root / "opt/tools", [*acl, (USER, 7, one), (USER, 7, two)])
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    hd.accept(manifest, review=reviewer(GOOD), budget=30)
+    set_acl(root / "opt/tools", [*acl, (USER, 7, one)])                           # a grant taken away
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+    set_acl(root / "opt/tools", [*acl, (USER, 7, one), (USER, 7, three)])         # another account let in
+    report = hd.check(manifest, review=reviewer(GOOD), budget=30)
+    assert rules(report) == [("HIGH", "PATH_FOLDER_WRITABLE", "file:/opt/tools")]
+    assert f"UID {three} (by its ACL)" in report["findings"][0]["detail"]
+    # A folder another group can write, recorded without an ACL; a read-only entry for one account adds an ACL,
+    # and the same group can write through it.
+    monkeypatch.setattr(hd, "TRUSTED_GID", os.getgid() + 1)
+    os.removexattr(root / "opt/tools", "system.posix_acl_access")
+    os.chmod(root / "opt/tools", 0o775)
+    hd.accept(manifest, review=reviewer(GOOD), budget=30)
+    set_acl(root / "opt/tools", [(USER_OBJ, 7, ANY), (USER, 5, one), (GROUP_OBJ, 7, ANY), (MASK, 7, ANY),
+                                 (OTHER, 5, ANY)])
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+
+
 def test_with_an_acl_its_group_bits_are_the_mask_not_the_group_s(root, tmp_path, monkeypatch):
     # The folder's group is another one here. An ACL entry for root itself widens the mask, the group bits, to
     # rwx; the group's own entry still lets it only read, so no other account can write.
