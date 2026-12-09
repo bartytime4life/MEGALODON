@@ -277,7 +277,7 @@ def _paths(root):
             sudoers.append(name)
     for name in sudoers:
         found += [(f'{name} secure_path', value) for value in _secure_paths(read(name))]
-    found += _shell_paths(lambda name: _read_as_is(root, name))
+    found += _shell_paths(read)
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
     return found
@@ -395,15 +395,6 @@ MAX_UNITS = 4096
 # Yes and no as systemd reads them (parse_boolean), in any case.
 SYSTEMD_BOOLEANS = dict.fromkeys(('1', 'yes', 'y', 'true', 't', 'on'), True) | dict.fromkeys(
     ('0', 'no', 'n', 'false', 'f', 'off'), False)
-
-
-def _read_as_is(root, path):
-    """A file's text with its line ends as they are. bash ends a line at \\n alone; text mode would turn a \\r,
-    which bash keeps in its word, into a \\n."""
-    try:
-        return Path(root, path.lstrip('/')).read_bytes().decode('utf-8', 'replace')
-    except OSError:
-        return ''
 
 
 def _shell_paths(read):
