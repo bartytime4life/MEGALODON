@@ -45,6 +45,18 @@ def line(when, address, target, status):
 
 # ------------------------------------------------------------------ reading the log
 
+def test_a_request_as_long_as_a_line_may_be_is_read():
+    """nginx takes a request line of up to 8k by default: a scanner that pads each request with a long query is still
+    read, as is a lure page asked for with one."""
+    padding = "?q=" + "a" * 6000
+    lines = [line(NOW + timedelta(seconds=n), ATTACKER, f"/missing-{n:04d}{padding}", 404).encode() for n in range(40)]
+    lines.append(line(NOW + timedelta(seconds=41), OTHER, PAGE + padding, 404).encode())
+    assert all(len(text) < web_review.MAX_LINE_BYTES for text in lines)
+    report, _ = web_review.review(lines, source="placeholder", lure_pages=[PAGE])
+    assert report["input"]["requests"] == 41 and report["input"]["unrecognized_lines"] == 0
+    assert [(f["rule_id"], f["subject"]) for f in report["findings"]] == [(RULE, ATTACKER), ("LURE_FOLLOWED", OTHER)]
+
+
 def test_the_status_is_read_from_both_formats_and_a_line_without_one_is_still_a_request():
     stamp = "[30/Nov/2026:12:00:00 +0000]"
     lines = [f'{ATTACKER} - - {stamp} "GET /placeholder-a HTTP/1.1" 404 153 "-" "-"\n'.encode(),
