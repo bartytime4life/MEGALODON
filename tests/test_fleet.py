@@ -151,8 +151,11 @@ def _ipv6_loopback():
 
 
 @pytest.mark.skipif(not _ipv6_loopback(), reason="this machine's kernel has no IPv6 loopback")
-def test_a_collector_and_view_on_ipv6_loopback(tmp_path):
+def test_a_collector_and_view_on_ipv6_loopback(tmp_path, monkeypatch):
     """A collector on `::1` receives a real heartbeat, and its view on `::1` shows it."""
+    # urllib does not match the URL's `[::1]` against `::1` in no_proxy: with a proxy set, both requests would go to it.
+    for name in [name for name in os.environ if name.lower().endswith("_proxy")]:
+        monkeypatch.delenv(name)
     data = tmp_path / "fleet"
     httpd = fleet.server("::1", 0, data=data)
     view = fleet.view_server("::1", 0, data=data)
