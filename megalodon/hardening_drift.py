@@ -197,17 +197,62 @@ def _paths(root):
             found.append(('/etc/login.defs ENV_SUPATH', match.group(1)))
     sudoers = ['/etc/sudoers']
     try:
-        sudoers += sorted('/etc/sudoers.d/' + n for n in os.listdir(Path(root, 'etc/sudoers.d')))[:64]
+        # sudo's includedir skips a name with a dot or ending in `~`: a `.bak`, `.dpkg-old` or editor copy is not read.
+        sudoers += sorted('/etc/sudoers.d/' + n for n in os.listdir(Path(root, 'etc/sudoers.d'))
+                          if '.' not in n and not n.endswith('~'))[:64]
     except OSError:
         pass
     for name in sudoers:
-        for line in read(name).splitlines():
-            match = re.match(r'\s*Defaults\s+secure_path\s*=\s*"?([^"\n]*)"?', line)
-            if match:
-                found.append((f'{name} secure_path', match.group(1)))
+        found += [(f'{name} secure_path', value) for value in _secure_paths(read(name))]
     found += _shell_paths(read)
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
+    return found
+
+
+# A Defaults line, for everyone or bound to users, hosts, commands or run-as users (`Defaults:%admin`), and its options.
+_SUDO_DEFAULTS = re.compile(r'Defaults(?:([:@!>])\s*([^\s,]+(?:\s*,\s*[^\s,]+)*))?\s+(.*)', re.S)
+# A run-as name that can only be another account: a plain user name other than root, or a #uid other than 0. Groups,
+# aliases (upper case), ALL and negations may include root.
+_NOT_ROOT_RUNAS = re.compile(r'(?!root$)[a-z_][a-z0-9_.-]*\$?|#(?!0+$)[0-9]+')
+
+
+def _not_for_root(binding, names):
+    """Whether a Defaults line bound to these run-as users (`Defaults>nobody`) cannot apply to commands run as root:
+    sudo applies it only when running as one of them, as `sudo env` shows."""
+    return binding == '>' and all(_NOT_ROOT_RUNAS.fullmatch(n.strip()) for n in names.split(','))
+
+
+def _secure_paths(text):
+    """The `secure_path` values a sudoers file's Defaults lines set for root, read as sudo 1.9.15's cvtsudoers reads
+    them: a line continued with `\\`, options split at commas, `#` starting a comment outside quotes, and `\\`
+    escaping. A line bound only to run-as users other than root (`Defaults>nobody`) is left out."""
+    found = []
+    for line in re.sub(r'\\\n', ' ', text).splitlines():
+        match = _SUDO_DEFAULTS.match(line.strip())
+        if not match or _not_for_root(match.group(1), match.group(2) or ''):
+            continue
+        options, current, quoted, escaped = [], '', False, False
+        for char in match.group(3):
+            if escaped:
+                current, escaped = current + char, False
+            elif char == '\\':
+                current, escaped = current + char, True
+            elif char == '"':
+                current, quoted = current + char, not quoted
+            elif char == '#' and not quoted:
+                break
+            elif char == ',' and not quoted:
+                options, current = [*options, current], ''
+            else:
+                current += char
+        for option in [*options, current]:
+            name, equals, value = option.partition('=')
+            if equals and name.strip() == 'secure_path':
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    value = value[1:-1]
+                found.append(re.sub(r'\\(.)', r'\1', value))
     return found
 
 
