@@ -59,7 +59,7 @@ def test_hardened_tree_passes_and_reports_shape(root):
     assert result['schema'] == SCHEMA and result['action_authority'] == 'none'
     checks = by_id(result)
     assert all(checks[c[0]]['state'] == 'pass' for c in hardening_review.SYSCTL)
-    assert checks['ip_forward']['state'] == 'pass' and checks['auto_updates']['state'] == 'pass'
+    assert checks['ip_forward']['state'] == 'pass' and checks['auto_updates']['state'] == 'review'
     assert checks['exposed_listeners']['state'] == 'pass'
     assert {checks[c[0]]['state'] for c in hardening_review.SSH} == {'not_applicable'}
     assert all(c['action_status'] == 'not_attempted' and c['state'] in STATES for c in result['checks'])
@@ -190,7 +190,19 @@ def test_apt_last_setting_wins_and_non_apt_hosts(root):
     for path in (root/'etc/apt/apt.conf.d').iterdir():
         path.unlink()
     (root/'etc/apt/apt.conf.d').rmdir()
-    assert by_id(review(root))['auto_updates']['state'] == 'not_applicable'
+    assert by_id(review(root))['auto_updates']['state'] == 'unknown'
+
+
+def test_apt_conf_is_read_after_apt_conf_d(root):
+    """APT reads /etc/apt/apt.conf after apt.conf.d, so its setting wins (`apt-config dump` with APT 2.7 gives
+    Unattended-Upgrade "0" for this tree)."""
+    (root/'etc/apt/apt.conf').write_text('APT::Periodic::Unattended-Upgrade "0";\n')
+    check = by_id(review(root))['auto_updates']
+    assert (check['state'], check['observed']) == ('fail', 'disabled')
+    (root/'etc/apt/apt.conf').write_text('APT::Periodic::Enable "0";\n')
+    assert by_id(review(root))['auto_updates']['observed'] == 'disabled by APT::Periodic::Enable "0"'
+    (root/'etc/apt/apt.conf').write_text('// nothing set here\n')
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
 
 
 def test_listeners_exclude_loopback_and_non_listening_sockets(root):
@@ -295,8 +307,8 @@ def test_truncated_ssh_config_does_not_assume_defaults(root, monkeypatch):
 
 @pytest.mark.parametrize('value,state', [
     # apt.systemd.daily runs unattended-upgrade every n days, or n s/m/h/d, or always; "0" turns it off.
-    ('"7"', 'pass'), ('"1d"', 'pass'), ('"12h"', 'pass'), ('"always"', 'pass'), ('"10"', 'pass'), ('2', 'pass'),
-    ('"1"', 'pass'), ('"0"', 'fail'), ('""', 'fail'),
+    ('"7"', 'review'), ('"1d"', 'review'), ('"12h"', 'review'), ('"always"', 'review'), ('"10"', 'review'), ('2', 'review'),
+    ('"1"', 'review'), ('"0"', 'fail'), ('""', 'fail'),
     # apt.systemd.daily stops with "Illegal number" on these: its units and `always` are lowercase, and `true` is no
     # interval.
     ('"ALWAYS"', 'fail'), ('"1H"', 'fail'), ('"7D"', 'fail'), ('"true"', 'fail'),
@@ -304,7 +316,7 @@ def test_truncated_ssh_config_does_not_assume_defaults(root, monkeypatch):
 def test_an_unattended_upgrade_interval_other_than_daily_is_enabled(root, value, state):
     (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(f'APT::Periodic::Unattended-Upgrade {value};\n')
     check = by_id(review(root))['auto_updates']
-    assert (check['state'], check['observed']) == (state, 'enabled' if state == 'pass' else 'disabled')
+    assert (check['state'], check['observed']) == (state, 'configured; execution unverified' if state == 'review' else 'disabled')
 
 
 def test_an_unattended_upgrade_value_is_read_up_to_its_semicolon(root):
@@ -313,7 +325,7 @@ def test_an_unattended_upgrade_value_is_read_up_to_its_semicolon(root):
     assert by_id(review(root))['auto_updates']['state'] == 'fail'
     (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text(
         'APT::Periodic::Unattended-Upgrade "7"; APT::Periodic::Update-Package-Lists "0";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
 
 
 def test_periodic_jobs_switched_off_do_not_run_unattended_upgrades(root):
@@ -323,7 +335,7 @@ def test_periodic_jobs_switched_off_do_not_run_unattended_upgrades(root):
     check = by_id(review(root))['auto_updates']
     assert (check['state'], check['observed']) == ('fail', 'disabled by APT::Periodic::Enable "0"')
     (root/'etc/apt/apt.conf.d/docker-disable-periodic-update').write_text('APT::Periodic::Enable "1";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
 
 
 def test_every_apt_statement_is_read_wherever_it_is_written(root):
@@ -334,7 +346,7 @@ def test_every_apt_statement_is_read_wherever_it_is_written(root):
     assert by_id(review(root))['auto_updates']['state'] == 'fail'
     upgrades.write_text('APT::Periodic::Unattended-Upgrade "1"; # APT::Periodic::Enable "0";\n'
                         'Acquire::http::Proxy "http://proxy:3128"; APT::Periodic::Enable\n  "1";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
 
 
 def test_files_apt_does_not_read_are_not_read(root):
@@ -343,7 +355,7 @@ def test_files_apt_does_not_read_are_not_read(root):
     for name in ('99-disable-periodic.bak', '99-off.dpkg-old', '99-off.conf~', '.99-hidden'):
         (root/'etc/apt/apt.conf.d'/name).write_text(
             'APT::Periodic::Enable "0";\nAPT::Periodic::Unattended-Upgrade "0";\n')
-    assert by_id(review(root))['auto_updates']['state'] == 'pass'
+    assert by_id(review(root))['auto_updates']['state'] == 'review'
     (root/'etc/apt/apt.conf.d/99-local.conf').write_text('APT::Periodic::Enable "0";\n')
     assert by_id(review(root))['auto_updates']['state'] == 'fail'
 
@@ -400,3 +412,23 @@ def test_partial_final_line_of_a_truncated_ssh_file_is_not_parsed(root, monkeypa
     assert checks['ssh_root_login']['state'] == 'pass'  # a complete line before the cut
     # The cut-off Include is not mistaken for the existing 10-safe file.
     assert checks['ssh_password_auth']['state'] == 'unknown'
+
+
+@pytest.mark.parametrize('contents,state', [
+    ('APT { Periodic { Unattended-Upgrade "7"; Enable "1"; }; };', 'review'),
+    ('APT::Periodic { Unattended-Upgrade "7"; Enable "0"; };', 'fail'),
+    ('apt::periodic::enable "0";', 'fail'),
+    ('#clear APT::Periodic;', 'unknown'),
+    ('#include "/not-read";', 'unknown'),
+    ('APT { Periodic { Enable "0";', 'unknown'),
+    ('Dir::Etc::Parts "/not-read";', 'unknown'),
+])
+def test_apt_scope_and_unsupported_evidence(root, contents, state):
+    (root/'etc/apt/apt.conf').write_text(contents)
+    assert by_id(review(root))['auto_updates']['state'] == state
+
+
+def test_apt_incomplete_even_when_known_setting_is_disabled(root):
+    (root/'etc/apt/apt.conf.d/20auto-upgrades').write_text('APT::Periodic::Unattended-Upgrade "0";')
+    (root/'etc/apt/apt.conf.d/99-unread').mkdir()
+    assert by_id(review(root))['auto_updates']['state'] == 'unknown'
