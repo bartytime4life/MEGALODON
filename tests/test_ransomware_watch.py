@@ -253,6 +253,47 @@ def test_staged_encrypted_files_renamed_to_new_enc_names_are_not_new_encryption(
     assert "RANSOMWARE_ENCRYPTION" not in [f.rule_id for f in found]
 
 
+@pytest.mark.parametrize("staged, final", [
+    ("db{i}.sql.gpg.part", "db{i}.sql.gpg"),          # a browser's download, renamed when done
+    ("key{i}.age.tmp", "key{i}.age"),
+    ("vault{i}.bin.3f2a9c1e.partial", "vault{i}.bin"),  # rclone's partial name
+])
+def test_a_staged_file_renamed_to_its_own_final_name_is_not_new_encryption(tmp_path, staged, final):
+    """The watcher reports a rename as the old name moved away, then the new one moved in. The new name extends
+    the old one's stem, but the file that moved away is this one: nothing was replaced, and one file counts once."""
+    d, _clock = detector(min_files=3)
+    d.seed([tmp_path])
+    found = []
+    for i in range(5):
+        temp = write(tmp_path / staged.format(i=i), encrypted())
+        found += d.written(temp)
+        target = str(tmp_path / final.format(i=i))
+        os.replace(temp, target)
+        found += d.moved_away(temp)
+        found += d.written(target, previous_path=temp)
+    assert found == []
+
+
+def test_an_encrypted_copy_renamed_over_a_deleted_original_still_counts(tmp_path):
+    """Ransomware that writes an encrypted copy, deletes the original and renames the copy to the original's name
+    plus an extension of its own is still caught: the deleted original is what the new name replaces."""
+    d, _clock = detector(min_files=3)
+    originals = [write(tmp_path / f"plan{i}.docx", b"PK\x03\x04" + os.urandom(8000)) for i in range(3)]
+    d.seed([tmp_path])
+    found = []
+    for original in originals:
+        temp = write(original + ".tmp", encrypted())
+        found += d.written(temp)
+        os.unlink(original)
+        found += d.deleted(original)
+        target = original + ".x7k2q"
+        os.replace(temp, target)
+        found += d.moved_away(temp)
+        found += d.written(target, previous_path=temp)
+    assert [f.rule_id for f in found] == ["RANSOMWARE_ENCRYPTION"]
+    assert found[0].evidence["files"] == 3
+
+
 def test_a_renamed_folder_keeps_its_files_history(tmp_path):
     d, _ = detector(min_files=2)
     (tmp_path / "old").mkdir()
