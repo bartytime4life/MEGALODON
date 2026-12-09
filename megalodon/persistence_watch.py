@@ -160,8 +160,9 @@ MAX_SIGNS = 20
 
 
 def _physical_lines(text):
-    """Lines as systemd's read_line ends them: at \\n, \\r, \\r\\n or a NUL."""
-    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    """Lines as systemd's read_line ends them: at \\n, \\r or a NUL. A \\n and a \\r next to each other, either way
+    round, and a NUL right after them, end one line, not two."""
+    lines = re.split(r'(?:\n\r?|\r\n?)\0?|\0', text.removeprefix('\ufeff'))
     if lines and lines[-1] == '':
         lines.pop()
     return lines
@@ -224,7 +225,9 @@ def _commands(text, category, path):
     elif category == 'init' and name.endswith('.rules'):
         lines = _udev_lines(text)
     else:
-        lines = enumerate(text.splitlines(), 1)
+        # cron, anacron, the shells and GLib's key files end a line at \n alone; splitlines() would also end one at
+        # a form feed, \x1c and others, and so cut a command in two.
+        lines = enumerate(text.split('\n'), 1)
     for number, raw in lines:
         line = raw.strip()
         if not line or line.startswith(('#', ';')):

@@ -106,7 +106,12 @@ unit's or autostart file's `Exec` lines, a crontab's commands, a udev rule's
 that ends in `\` goes on with the next, as systemd and udev read it: a comment
 line in between is skipped, systemd puts a space where the `\` was and still
 reads a line the file ends in, and udev joins the next line straight on and
-ignores a line the file ends in. A program counts as run when it
+ignores a line the file ends in. A line ends where the program that reads the
+file ends it. For systemd and udev that is at `\n`, `\r` or a NUL, and a `\n`
+and a `\r` together, or a NUL right after them, end one line. For cron,
+anacron, the shells and desktop files it is at `\n` alone, so a form feed or
+another control character does not start a new line. A program counts as run
+when it
 starts a command (after `;`, `&&`, `|`, `$(`), when it is handed to a shell or
 interpreter as a script (also on its input, `sh < file`), or when it is run
 from a `sh -c "..."` string (also combined options such as `-ec` or `-lc`).
