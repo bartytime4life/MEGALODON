@@ -132,7 +132,10 @@ also reads, passively, the two places the machine says which name it means:
 * **The server name in each TLS ClientHello** a program sends. This is kept
   for that one connection (the address, the port and this machine's port) for
   an hour, and shown first. Another program reaching the same address and port
-  may have asked for a different service, and does not get this name.
+  may have asked for a different service, and does not get this name. Only
+  ClientHellos this machine sends are kept. One sent to it names a service it
+  serves, and a busy server here would push out the names of its own
+  connections. The listener counts them.
 
 A packet that cannot be read is skipped; it never stops the listener.
 
