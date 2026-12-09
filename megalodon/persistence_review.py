@@ -83,7 +83,7 @@ def _now():
 
 def _modified_at(seconds):
     """A file's modification time as an ISO date, or as seconds since 1970 (`@N`, as `date -d @N` reads it) when it is
-    not in the years 1 to 9999: tmpfs, btrfs and others keep any time a file's owner sets, and one planted with it
+    not in the years 1 to 9999: tmpfs, among others, keeps any time a file's owner sets, and one planted with it
     must not stop the review."""
     try:
         return datetime.fromtimestamp(seconds, timezone.utc).isoformat().replace('+00:00', 'Z')

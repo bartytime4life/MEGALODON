@@ -78,7 +78,7 @@ def _iso(moment):
 
 def _file_time(nanoseconds):
     """A file's time as an ISO date, or as whole seconds since 1970 (`@N`, as `date -d @N` reads it) when it is not
-    in the years 1 to 9999. tmpfs, btrfs and others keep any time a file's owner sets, so a file planted with one
+    in the years 1 to 9999. tmpfs, among others, keeps any time a file's owner sets, so a file planted with one
     is shown, not the end of the collection."""
     try:
         return _iso(datetime.fromtimestamp(nanoseconds / 1e9, timezone.utc))
