@@ -36,6 +36,9 @@ protocol = "udp"             # udp or tcp
 facility = "local0"
 ```
 
+A syslog `host` is a host name, an IPv4 address or an IPv6 address written
+without brackets, such as `2001:db8::5` or `fe80::1%eth0`.
+
 Webhook URLs usually contain a secret (a Slack or Discord token, an ntfy topic),
 so they are never written in the settings file. Put each URL on one line in its
 own file, readable only by you:

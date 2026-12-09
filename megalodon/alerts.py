@@ -47,6 +47,7 @@ PROTOCOLS = ('udp', 'tcp')
 FACILITIES = {f'local{i}': 16 + i for i in range(8)} | {'user': 1, 'daemon': 3, 'auth': 4, 'security': 4}
 NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 HOST = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?')
+ZONE = re.compile(r'[A-Za-z0-9_.-]{1,15}')
 MAX_DESTINATIONS = 8
 MAX_QUEUE = 256
 MAX_SECRET_BYTES = 4096
@@ -76,6 +77,21 @@ class NoDesktopSession(OSError):
 
 class DesktopHelperFailed(OSError):
     """notify-send ran and did not succeed, or did not finish in time."""
+
+
+def _syslog_host(host):
+    """A host name, an IPv4 address or an IPv6 address (`2001:db8::5`, `fe80::1%eth0`), written bare as the
+    address lookup takes it. A zone is an interface name: up to 15 letters, digits, dots, dashes or underscores."""
+    if HOST.fullmatch(host):
+        return True
+    address, _, zone = host.partition('%')
+    if '%' in host and not ZONE.fullmatch(zone):
+        return False
+    try:
+        ipaddress.IPv6Address(address)
+    except ValueError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -108,7 +124,7 @@ class AlertDestination:
                 raise AlertConfigError(f'alert destination {self.name}: a webhook needs url_file '
                                        '(an owner-private file holding the URL)')
         else:
-            if type(self.host) is not str or not HOST.fullmatch(self.host):
+            if type(self.host) is not str or not _syslog_host(self.host):
                 raise AlertConfigError(f'alert destination {self.name}: syslog needs a host name or address')
             if type(self.port) is not int or not 1 <= self.port <= 65535:
                 raise AlertConfigError(f'alert destination {self.name}: port must be 1-65535')
