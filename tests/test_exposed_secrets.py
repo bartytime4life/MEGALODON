@@ -12,6 +12,7 @@ import pytest
 
 from megalodon import response_engine as re_
 from megalodon import exposed_secrets as sc
+from megalodon import posix_acl as pa
 from test_process_network import proc
 
 GITHUB = "gh" + "p_" + "Zq7rT2" * 6
@@ -697,3 +698,51 @@ def test_a_password_in_a_libpq_connection_string_is_found(argv, password):
 ])
 def test_what_libpq_does_not_read_as_a_connection_string_is_not_one(argv):
     assert sc.command_line_secrets(list(argv)) == []
+
+def set_acl(path, entries):
+    """Write an access ACL as setfacl does: (tag, permissions, id) entries, sorted."""
+    import struct
+    raw = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", tag, perm, who) for tag, perm, who in sorted(entries))
+    try:
+        os.setxattr(path, "system.posix_acl_access", raw)
+    except OSError as exc:
+        pytest.skip(f"this filesystem takes no ACLs: {exc.strerror}")
+
+
+ANY = 0xFFFFFFFF
+
+
+def test_an_account_an_acl_lets_read_a_credential_file_is_named(root):
+    # alice's .pgpass is 640 in her own group, which only she is in, so by its mode only she reads it. An ACL entry
+    # (`setfacl -m u:bob:r`) lets bob read it too, as the kernel checks it.
+    bob = os.getuid() + 1
+    pgpass = put(root, "/home/alice/.pgpass", "db.internal:5432:*:app:" + PASSWORD + "\n", 0o640)
+    assert [f["rule_id"] for f in scan(root, search=())[0]] == []
+    set_acl(pgpass, [(pa.USER_OBJ, 6, ANY), (pa.USER, 4, bob), (pa.GROUP_OBJ, 0, ANY),
+                     (pa.MASK, 4, ANY), (pa.OTHER, 0, ANY)])
+    found = scan(root, search=())[0]
+    assert [(f["rule_id"], f["readable_by"]) for f in found] == [("CREDENTIAL_FILE_EXPOSED", "accounts bob")]
+
+
+@pytest.mark.parametrize(("mode", "acl", "groups", "readable"), [
+    # Its own entry decides for an account, whatever its groups or other's allow.
+    (0o644, [(0x02, 4, 7)], {50}, True),
+    (0o644, [(0x02, 0, 7), (0x04, 4, ANY)], {50}, False),
+    # Any group entry it matches is enough; matching one shuts it out of other's.
+    (0o640, [(0x08, 4, 60)], {60}, True),
+    (0o644, [(0x04, 0, ANY), (0x08, 0, 60)], {60}, False),
+    # The mask, which the group bits show, cuts named and group entries.
+    (0o624, [(0x02, 4, 7), (0x10, 2, ANY)], {60}, False),
+    # Linux reads no ACL while the mask (the group bits) allows nothing: the mode bits decide.
+    (0o604, [(0x02, 0, 7), (0x10, 0, ANY)], {60}, True),
+])
+def test_an_acl_is_read_as_linux_checks_it(mode, acl, groups, readable):
+    from types import SimpleNamespace as Info
+    entries = [(pa.USER_OBJ, 6, ANY), *acl, (pa.OTHER, mode & 7, ANY)]
+    if not any(tag == pa.GROUP_OBJ for tag, _p, _i in entries):
+        entries.append((pa.GROUP_OBJ, (mode >> 3) & 7, ANY))
+    if any(tag in (pa.USER, pa.GROUP) for tag, _p, _i in entries) and \
+            not any(tag == pa.MASK for tag, _p, _i in entries):
+        entries.append((pa.MASK, (mode >> 3) & 7, ANY))
+    info = Info(st_mode=0o100000 | mode, st_uid=0, st_gid=50)
+    assert sc._Reach._allowed(info, 7, frozenset(groups), 0o4, sorted(entries)) is readable

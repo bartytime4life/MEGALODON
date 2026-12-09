@@ -31,6 +31,8 @@ import stat
 import tempfile
 import time
 
+from . import posix_acl
+
 LEGACY_SCHEMA = 'megalodon-secrets-scan-v1'
 SCHEMA = 'megalodon-secrets-scan-v2'
 REPORT_SCHEMA = 'megalodon-secrets-report-v1'
@@ -353,10 +355,23 @@ class _Reach:
                 self.stats[path] = None
         return self.stats[path]
 
+    def _acl(self, path):
+        """The file's access ACL as [(tag, permissions, id)], or None when it has none beyond its mode."""
+        key = ('acl', path)
+        if key not in self.stats:
+            try:
+                self.stats[key] = posix_acl.read(os.path.join(self.root, path.lstrip('/')))
+            except (OSError, ValueError):
+                self.stats[key] = None
+        return self.stats[key]
+
     @staticmethod
-    def _allowed(info, uid, groups, bit):
+    def _allowed(info, uid, groups, bit, acl=None):
         if uid == info.st_uid:
             return bool(info.st_mode & (bit << 6))
+        # Linux reads an ACL only while the group bits, its mask, allow something (acl_permission_check).
+        if acl and info.st_mode & 0o070:
+            return posix_acl.allows(acl, uid, groups, info.st_gid, bit)
         if info.st_gid in groups:
             return bool(info.st_mode & (bit << 3))
         return bool(info.st_mode & bit)
@@ -367,20 +382,23 @@ class _Reach:
         if key not in self.through:
             info = self._stat(folder)
             above = True if folder == '/' else self._can_enter(os.path.dirname(folder), uid, groups)
-            self.through[key] = above and info is not None and self._allowed(info, uid, groups, 0o1)
+            self.through[key] = above and info is not None and self._allowed(info, uid, groups, 0o1,
+                                                                             self._acl(folder))
         return self.through[key]
 
     def who(self, path, info):
         """'everyone', 'accounts A, B', or None."""
+        # With an ACL, the group bits are its mask: every entry but the owner's and other's is cut to them.
         if not info.st_mode & 0o044:
             return None
         folder = os.path.dirname(path)
         # Any account in none of the groups involved: the other bits, all the way down.
         if info.st_mode & 0o004 and self._can_enter(folder, -1, frozenset()):
             return 'everyone'
+        acl = self._acl(path)
         readers = []
         for name, uid, groups in self.accounts.people:
-            if uid in (0, info.st_uid) or not self._allowed(info, uid, groups, 0o4):
+            if uid in (0, info.st_uid) or not self._allowed(info, uid, groups, 0o4, acl):
                 continue
             # Members of shadow and ssl-cert are meant to read the password files and TLS keys.
             if info.st_gid in groups and self.accounts.name(info.st_gid) in DESIGNED_GROUPS:

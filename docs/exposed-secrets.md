@@ -74,7 +74,12 @@ Previously emitted reports are not rewritten by an upgrade.
   - a file anyone can read;
   - a file readable by its group;
   - a file anyone could read, inside a folder only one group can enter. Then
-    the members of that group can read it.
+    the members of that group can read it;
+  - a file or folder with an access ACL (`setfacl -m u:bob:r`). Its entries
+    are read in the kernel's order: the account's own entry, else any group
+    entry it matches, else other's. A named or group entry is cut to the ACL's
+    mask, the group bits. While the mask allows nothing, the kernel ignores
+    the ACL, and so does the scan.
 
   The report names the accounts, or says `everyone`. Members of `shadow`
   reading the password files, and of `ssl-cert` reading TLS keys, do not count:
