@@ -309,8 +309,9 @@ def weak(key):
 # ------------------------------------------------------------------ apt
 
 def _tokens(text):
-    """apt configuration tokens, with comments removed."""
-    pattern = re.compile(r'"([^"]*)"|(/\*.*?\*/)|((?://|#)[^\n]*)|([{};])|([^\s{};"]+)', re.S)
+    """apt configuration tokens, with comments removed. `#include` and `#clear` are apt's directives, not comments,
+    and come out as words."""
+    pattern = re.compile(r'"([^"]*)"|(/\*.*?\*/)|((?://|#(?!include|clear))[^\n]*)|([{};])|([^\s{};"]+)', re.S)
     for match in pattern.finditer(text):
         quoted, _block, _comment, punct, word = match.groups()
         if quoted is not None:
@@ -358,6 +359,51 @@ def apt_reads(name, extensions):
         return False
     return any(name.endswith(extension) for extension in extensions if extension) or (
         '' in extensions and '.' not in name)
+
+
+MAX_APT_INCLUDE_DEPTH = 10          # apt refuses deeper nesting
+
+
+def _apt_conf_options(root, path, gaps, depth=0, includes=None):
+    """[(file, name, value)] for every value apt reads from `path`, in its order: a file or folder it `#include`s is
+    read in place, as apt reads it, and `#clear NAME` comes out as ('#clear', NAME) for the caller to erase. Every
+    file and folder included is added to `includes`, empty ones too: whoever can write one can add settings."""
+    includes = [] if includes is None else includes
+    raw = _read(root, path, gaps)
+    if raw is None:
+        if depth:       # apt stops with an error on an included file it cannot open
+            gaps.append(f'{path}, which apt is told to include, is missing: apt stops with an error')
+        return []
+    found = []
+    for name, value in apt_options(raw.decode('utf-8', 'replace')):
+        if name.endswith(('::#include', '::#clear')):
+            gaps.append(f'{path} has a {name.rpartition("::")[2]} inside a block: apt stops with an error')
+        elif name == '#clear':
+            found.append((path, name, value))
+        elif name != '#include':
+            found.append((path, name, value))
+        elif depth >= MAX_APT_INCLUDE_DEPTH:
+            gaps.append(f'{path} includes {value} more than {MAX_APT_INCLUDE_DEPTH} levels deep: apt stops with an '
+                        'error')
+        elif not value.startswith('/'):
+            # apt opens it from whatever folder apt was started in.
+            gaps.append(f'{path} includes {value}, a relative path apt reads from the folder it runs in: not read')
+        elif value.endswith('/') and len(value) > 2:
+            # A folder is read as apt.conf.d is: its files apt reads, in name order.
+            folder = value.strip('/')
+            includes.append('/' + folder)
+            if not os.path.isdir(_under(root, folder)):
+                # apt stops with an error: "List of files can't be created".
+                gaps.append(f'{path} includes {value}, which is not a folder: apt stops with an error')
+                continue
+            for each in _listing(root, folder, gaps):
+                if apt_reads(each.rsplit('/', 1)[1], ('', '.conf')):
+                    includes.append(each)
+                    found += _apt_conf_options(root, each, gaps, depth + 1, includes)
+        else:
+            includes.append(value)
+            found += _apt_conf_options(root, value, gaps, depth + 1, includes)
+    return found
 
 
 def _apt_conf_files(root, gaps):
@@ -809,18 +855,31 @@ def snapshot(*, root='/', runner=None):
     has_apt = os.path.isdir(_under(root, 'etc/apt'))
     # A setting assigned more than once takes its last value, in apt's reading order: what apt uses is judged.
     settings = {}
-    for path in _apt_conf_files(root, gaps) if has_apt else []:
-        raw = _read(root, path, gaps)
-        if raw is None:
+    apt_files = _apt_conf_files(root, gaps) if has_apt else []
+    # Files and folders apt reads because a setting file includes them.
+    includes = []
+    options = [option for path in apt_files for option in _apt_conf_options(root, path, gaps, includes=includes)]
+    included = sorted(set(includes) - set(apt_files))
+    for path, raw_name, value in options:
+        name = raw_name.rstrip(':')
+        if name == '#clear':
+            # apt erases that part of its settings: what was set there before is no longer used. A name ending in
+            # `::` names an unnamed item under it, and apt-config dump shows it erases nothing, list items included.
+            if value.endswith('::'):
+                continue
+            erased = value.lower()
+            for key in [k for k in settings if k == erased or k.startswith(erased + '::')]:
+                del settings[key]
+            for key in [k for k, hook in hooks.items()
+                        if hook['option'] == erased or hook['option'].startswith(erased + '::')]:
+                del hooks[key]
             continue
-        for raw_name, value in apt_options(raw.decode('utf-8', 'replace')):
-            name = raw_name.rstrip(':')
-            if (name in APT_HOOKS or any(name.startswith(h + '::') for h in APT_HOOKS)):
-                # Hooks are lists: every item runs. An empty value only clears or opens a list; it runs nothing.
-                if value.strip():
-                    hooks[_hook_id(path, name, value)] = dict(file=path, option=name, command=value[:4096])
-            else:
-                settings[name] = (value, path)
+        if (name in APT_HOOKS or any(name.startswith(h + '::') for h in APT_HOOKS)):
+            # Hooks are lists: every item runs. An empty value only clears or opens a list; it runs nothing.
+            if value.strip():
+                hooks[_hook_id(path, name, value)] = dict(file=path, option=name, command=value[:4096])
+        else:
+            settings[name] = (value, path)
     for name, (value, path) in sorted(settings.items()):
         # A setting for one host, such as Acquire::https::example.com::Verify-Peer, weakens that host.
         host = re.fullmatch(r'acquire::https::(.+)::(verify-peer|verify-host)', name)
@@ -972,6 +1031,9 @@ def snapshot(*, root='/', runner=None):
     for entry in keys.values():
         entry['files'].sort()
         entry['used_by'].sort()
+    if included:
+        # Whoever can write a file a setting file includes can add a hook.
+        writable.update(_guarded_writable(root, included))
     return dict(sources=sources, keys=keys, hooks=hooks, weakenings=weakenings, writable=writable, gaps=gaps)
 
 
