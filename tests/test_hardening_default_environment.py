@@ -47,6 +47,23 @@ def test_system_conf_is_read_as_systemd_reads_it(root, text, path):  # noqa: F81
     assert [value for _where, value in default_paths(root)] == ([path] if path else [])
 
 
+# As systemd 255's own config_parse_config_file read each (libsystemd-shared-255 through ctypes): a control
+# character, quote, backslash, DEL or a byte that is not UTF-8 in a section header's name stops the reading there;
+# a space, `$`, brackets, valid UTF-8 or an empty name do not.
+@pytest.mark.parametrize("name, path", [
+    (b"Manager\t", "/srv/w"), (b"M\x01x", "/srv/w"), (b"M\x1fx", "/srv/w"), (b'M"x', "/srv/w"), (b"M'x", "/srv/w"),
+    (b"M\\x", "/srv/w"), (b"M\x7fx", "/srv/w"), (b"M\x80x", "/srv/w"), (b"M\xc3x", "/srv/w"),
+    (b"M x", "/usr/bin"), (b"M$x", "/usr/bin"), (b"M[x]", "/usr/bin"), (b"M\xc3\xa9x", "/usr/bin"), (b"", "/usr/bin"),
+], ids=["tab", "x01", "x1f", "double-quote", "single-quote", "backslash", "del", "x80", "lone-xc3", "space", "dollar",
+        "brackets", "utf-8", "empty"])
+def test_a_section_header_systemd_refuses_stops_the_reading(root, name, path):  # noqa: F811
+    conf = root / "etc/systemd/system.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_bytes(b"[Manager]\nDefaultEnvironment=PATH=/srv/w\n[" + name + b"]\n"
+                     b"[Manager]\nDefaultEnvironment=PATH=/usr/bin\n")
+    assert [value for _where, value in default_paths(root)] == [path]
+
+
 @pytest.mark.parametrize("files, found", [
     ({"/etc/systemd/system.conf": M + "PATH=/usr/bin\n",
       "/usr/lib/systemd/system.conf.d/50-a.conf": M + "PATH=/srv/w\n"},
@@ -67,6 +84,14 @@ def test_system_conf_is_read_as_systemd_reads_it(root, text, path):  # noqa: F81
      ("/etc/systemd/system.conf DefaultEnvironment", "/usr/bin")),
     ({"/run/systemd/system.conf": M + "PATH=/srv/w\n", "/usr/lib/systemd/system.conf": M + "PATH=/srv/w\n",
       "/etc/systemd/system.conf.d/50-a.conf.bak": M + "PATH=/srv/w\n"}, None),
+    # A drop-in whose name starts with a dot is not read (systemd 255's conf_files_list skips hidden files).
+    ({"/etc/systemd/system.conf": M + "PATH=/srv/w\n",
+      "/etc/systemd/system.conf.d/.90-local.conf": M + "PATH=/usr/bin\n",
+      "/run/systemd/system.conf.d/.conf": M + "\n"},
+     ("/etc/systemd/system.conf DefaultEnvironment", "/srv/w")),
+    ({"/etc/systemd/system.conf": M + "PATH=/usr/bin\n",
+      "/etc/systemd/system.conf.d/x~.conf": M + "PATH=/srv/w\n"},
+     ("/etc/systemd/system.conf.d/x~.conf DefaultEnvironment", "/srv/w")),
 ])
 def test_system_conf_drop_ins_are_read_where_and_in_the_order_systemd_reads_them(root, files, found):  # noqa: F811
     """/etc/systemd/system.conf, then the .conf drop-ins of /etc, /run, /usr/local/lib and /usr/lib in name order; one in

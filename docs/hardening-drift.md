@@ -106,12 +106,14 @@ on every pass.
       - systemd's `DefaultEnvironment`, which every service gets, read as
         systemd's manager reads it: `/etc/systemd/system.conf`, then the
         `.conf` drop-ins in `system.conf.d` under `/etc`, `/run`,
-        `/usr/local/lib` and `/usr/lib`, in name order. A drop-in in `/etc`
-        hides one of the same name further on. Lines are put together as in a
-        unit file, and only a setting in `[Manager]` counts. An empty
-        `DefaultEnvironment=` empties the list, and a later `PATH` replaces an
-        earlier one. A section header without its `]` stops the reading there,
-        and no later file is read.
+        `/usr/local/lib` and `/usr/lib`, in name order. A drop-in whose name
+        starts with a dot is not read. A drop-in in `/etc` hides one of the
+        same name further on. Lines are put together as in a unit file, and
+        only a setting in `[Manager]` counts. An empty `DefaultEnvironment=`
+        empties the list, and a later `PATH` replaces an earlier one. A section
+        header stops the reading there, and no later file is read, if it has
+        no `]` or its name holds a control character (a tab too), a quote, a
+        backslash, DEL or a byte that is not UTF-8.
       - The `PATH` each service that runs as root sets itself in
         `Environment=`, or in a file its `EnvironmentFile=` names. As in
         systemd, a `PATH` from such a file wins over `Environment=`, wherever

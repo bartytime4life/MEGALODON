@@ -615,14 +615,18 @@ def _masked(path):
 # Where systemd 255 looks for system.conf's drop-ins, first to last: a drop-in hides one of the same name further on.
 SYSTEM_CONF_DROP_IN_FOLDERS = ('/etc/systemd/system.conf.d', '/run/systemd/system.conf.d',
                                '/usr/local/lib/systemd/system.conf.d', '/usr/lib/systemd/system.conf.d')
+# What systemd 255 refuses in a section header's name (string_is_safe, and valid UTF-8): a control character, a
+# quote, a backslash or DEL; U+FFFD stands for bytes that are not UTF-8, which `read` replaced.
+_UNSAFE_SECTION = re.compile('[\x00-\x1f\x7f"\'\\\\\ufffd]')
 
 
 def _default_environment_path(root, read):
     """[(where it is set, PATH)] for the PATH in systemd's DefaultEnvironment=, which every service gets, read as
     systemd 255's manager reads it: /etc/systemd/system.conf, then the .conf drop-ins of every folder in name order.
     Lines are put together as in a unit file, and only a setting in [Manager] counts. An empty DefaultEnvironment=
-    empties the list, and a later PATH replaces an earlier one. A section header without its `]` stops the reading
-    there, and no later file is read."""
+    empties the list, and a later PATH replaces an earlier one. A section header without its `]`, or with a control
+    character, quote, backslash or byte that is not UTF-8 in its name, stops the reading there, and no later file is
+    read. A drop-in whose name starts with a dot is not read."""
     chosen = {}
     for folder in SYSTEM_CONF_DROP_IN_FOLDERS:
         try:
@@ -630,7 +634,7 @@ def _default_environment_path(root, read):
         except OSError:
             continue
         for conf in names:
-            if conf.endswith('.conf'):
+            if conf.endswith('.conf') and not conf.startswith('.'):
                 chosen.setdefault(conf, f'{folder}/{conf}')
     path = None
     for name in ['/etc/systemd/system.conf'] + [chosen[conf] for conf in sorted(chosen)]:
@@ -638,7 +642,7 @@ def _default_environment_path(root, read):
         for raw_line in _unit_lines(read(name)):
             line = raw_line.strip(' \t\n\r')
             if line.startswith('['):
-                if not line.endswith(']'):
+                if not line.endswith(']') or _UNSAFE_SECTION.search(line[1:-1]):
                     return [path] if path else []
                 section = line[1:-1]
                 continue
