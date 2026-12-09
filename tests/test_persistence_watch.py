@@ -193,6 +193,23 @@ def test_the_settings_and_environment_systemd_gives_every_service_are_watched(tr
             assert pw.why_not_disabled(category, location) is None, location
 
 
+def test_module_settings_in_usr_local_lib_are_watched(tree):
+    """systemd-modules-load loads the modules /usr/local/lib/modules-load.d names at boot, and libkmod runs the
+    `install` command /usr/local/lib/modprobe.d gives for one: neither folder was read."""
+    root, _home, options, manifest = tree
+    pw.baseline(manifest, **options)
+    put(root / "usr/local/lib/modules-load.d/10-x.conf", "dummy\n")
+    put(root / "usr/local/lib/modprobe.d/10-x.conf",
+        "install dummy /bin/sh -c '/var/lib/.cache/x; /sbin/modprobe --ignore-install dummy'\n")
+    found = check(manifest, options)
+    expect = {("added", "module_config", "/usr/local/lib/modules-load.d/10-x.conf"),
+              ("added", "module_config", "/usr/local/lib/modprobe.d/10-x.conf")}
+    assert set(found) == expect
+    assert {f["severity"] for f in found.values()} == {"MEDIUM"}
+    for (_change, category, location) in expect:
+        assert pw.why_not_disabled(category, location) is None, location
+
+
 def as_taken_before_baselines_recorded_what_they_watched(manifest):
     """Rewrite a baseline as an older version wrote it: no `watched`, and nothing from the locations added since."""
     value = json.loads(manifest.read_text())

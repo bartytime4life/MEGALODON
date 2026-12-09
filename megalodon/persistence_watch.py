@@ -110,7 +110,11 @@ LOCATIONS = (
         '/usr/local/lib/systemd/user-generators/*', '/etc/systemd/system-environment-generators/*',
         '/usr/local/lib/systemd/system-environment-generators/*', '/etc/systemd/user-environment-generators/*',
         '/usr/local/lib/systemd/user-environment-generators/*')),
-    ('module_config', 'T1547.006', 'MEDIUM', ('/etc/modules', '/etc/modules-load.d/*', '/etc/modprobe.d/*')),
+    # systemd-modules-load and libkmod also read /usr/local/lib's folders, and a modprobe.d `install` line runs a
+    # command whenever its module is asked for: at boot, if a modules-load.d file names it.
+    ('module_config', 'T1547.006', 'MEDIUM', (
+        '/etc/modules', '/etc/modules-load.d/*', '/etc/modprobe.d/*', '/usr/local/lib/modules-load.d/*',
+        '/usr/local/lib/modprobe.d/*')),
 )
 TECHNIQUES = {category: technique for category, technique, _, _ in LOCATIONS} | {
     'kernel_module': 'T1547.006', 'setuid': 'T1548.001', 'account': 'T1136.001'}
