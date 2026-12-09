@@ -97,6 +97,43 @@ def test_a_sudoers_file_sudo_passes_over_sets_no_search_path(root, tmp_path):
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/dev")]
 
 
+def test_a_search_path_in_a_file_sudoers_includes_counts(root, tmp_path):
+    """sudo reads what `@include` and `#includedir` name, in place (sudo 1.9.15's cvtsudoers shows their Defaults)."""
+    manifest = tmp_path / "hardening.json"
+    (root / "etc/sudoers").write_text('Defaults\tsecure_path="/usr/local/bin:/usr/bin"\n'
+                                      '@include sudoers.local\n#includedir /etc/sudoers.site\n')
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    for folder in ("local", "site"):
+        (root / "srv" / folder).mkdir(parents=True)
+        os.chmod(root / "srv" / folder, 0o777)
+    (root / "etc/sudoers.local").write_text('Defaults secure_path="/usr/bin:/srv/local"\n')
+    (root / "etc/sudoers.site").mkdir()
+    (root / "etc/sudoers.site/ops").write_text('Defaults:root secure_path="/srv/site:/usr/bin"\n')
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/local"), ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/site")]
+
+
+@pytest.mark.parametrize("line, included", [
+    ("@include /etc/extra", ["/etc/extra"]),
+    ("   @include extra", ["/etc/extra"]),                 # from the including file's folder
+    ("#include  /etc/extra  # a note", ["/etc/extra"]),
+    ('@include "/etc/sp ace"', ["/etc/sp ace"]),
+    ("@include /etc/host-%h", ["/etc/host-web1"]),
+    ("@includedir /etc/more", ["/etc/more/a"]),           # not a.bak, nor b~
+    ("   #include /etc/extra", []),                       # indented, a comment
+    ("#includex /etc/extra", []),
+    ("@INCLUDE /etc/extra", []),
+])
+def test_sudoers_includes_are_found_as_sudo_finds_them(tmp_path, line, included):
+    """Each case as sudo 1.9.15's `cvtsudoers -f sudoers` reads it."""
+    (tmp_path / "etc/more").mkdir(parents=True)
+    for name in ("a", "a.bak", "b~"):
+        (tmp_path / "etc/more" / name).write_text("")
+    (tmp_path / "etc/hostname").write_text("web1.example.org\n")
+    files = {"/etc/sudoers": line + "\n"}
+    assert hd._sudoers_files(str(tmp_path), lambda path: files.get(path, "")) == ["/etc/sudoers", *included]
+
+
 @pytest.mark.parametrize("text, paths", [
     ('Defaults env_reset, secure_path="/tmp/a:/usr/bin"\n', ["/tmp/a:/usr/bin"]),
     ("Defaults\tsecure_path = /tmp/b:/usr/bin, mail_badpass\n", ["/tmp/b:/usr/bin"]),
