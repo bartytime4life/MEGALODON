@@ -228,6 +228,23 @@ def test_a_folder_root_s_shell_puts_on_path_by_any_command_is_checked(root, tmp_
     ("export -n X; export PATH=/opt/r", ["/opt/r"]),
     ("case x in x) PATH=/opt/u;; esac", ["/opt/u"]),
     ("PATH=`cat /etc/paths`", []),                              # built by a command: not known
+    # A command substitution is one unknown part of its word; the known folders around it are still read.
+    ("PATH=/opt/v:$(printf /usr/bin):/opt/w", ["/opt/v", "/opt/w"]),
+    ("PATH=/opt/v:`printf /usr/bin`:/opt/w", ["/opt/v", "/opt/w"]),
+    ('PATH=/opt/ac:"$(echo ")")"', ["/opt/ac"]),
+    ("PATH=/opt/ae:$((1+(2))):/opt/af", ["/opt/ae", "/opt/af"]),
+    # A backslash at the end of a comment, or in single quotes, does not continue the line; elsewhere it does.
+    ("# site tools \\\nPATH=/opt/x:$PATH", ["/opt/x"]),
+    ("PATH=/opt/y:\\\n/opt/z", ["/opt/y", "/opt/z"]),
+    ("echo '\\\nPATH=/opt/ad' >/dev/null", []),
+    # A newline in quotes stays in its command; a quote never closed ends what bash runs.
+    ('echo "a\nb" >/dev/null; PATH=/opt/aa', ["/opt/aa"]),
+    ('echo "unclosed\nPATH=/opt/ag', []),
+    ("echo a\\ #b >/dev/null; PATH=/opt/ab", ["/opt/ab"]),      # an escaped space: `#` does not begin a word
+    # $'...' decodes backslash escapes, an escaped quote among them.
+    ("echo $'it\\'s' >/dev/null; PATH=/opt/ah", ["/opt/ah"]),
+    ("PATH=$'/opt/a\\x6b':$'/opt/\\141l'", ["/opt/ak", "/opt/al"]),
+    ("echo $'unclosed\nPATH=/opt/ao", []),
 ])
 def test_root_s_shell_files_set_path_as_bash_reads_them(line, folders):
     found = hd._shell_paths(lambda name: line + "\n" if name == "/root/.bashrc" else "")
