@@ -72,7 +72,10 @@ MOUNTED_PROC = "22 1 0:5 / {point} rw,nosuid,nodev,noexec,relatime shared:13 - p
     ([",hidepid=invisible", ""], "0000000000000000", None),
     ([",hidepid=invisible", "tmpfs"], "0000000000000000", None),          # something else mounted on top
 ])
-def test_which_hidepid_hides_other_processes_from_this_account(tmp_path, mounts, capabilities, hides):
+def test_which_hidepid_hides_other_processes_from_this_account(tmp_path, monkeypatch, mounts, capabilities, hides):
+    # An account outside group 0, which the kernel exempts when the mount gives no gid=.
+    monkeypatch.setattr(rk.os, "getegid", lambda: 1000)
+    monkeypatch.setattr(rk.os, "getgroups", lambda: [1000, 27])
     proc = tmp_path / "my proc"                                              # mountinfo escapes the space
     (proc / "self").mkdir(parents=True)
     point = str(proc).replace(" ", "\\040")
@@ -85,6 +88,23 @@ def test_which_hidepid_hides_other_processes_from_this_account(tmp_path, mounts,
     (proc / "self/mountinfo").write_text(lines)
     (proc / "self/status").write_text(f"Name:\tpython3\nCapInh:\t0000000000000000\nCapEff:\t{capabilities}\n")
     assert rk._hidepid(str(proc)) == hides
+
+
+@pytest.mark.parametrize("egid, groups, hides", [
+    (0, [0], None),                                   # root without CAP_SYS_PTRACE still has group 0
+    (1000, [1000, 0], None),                          # a member of group 0
+    (1000, [1000], "hidepid=invisible"),
+])
+def test_hidepid_invisible_with_no_gid_exempts_group_0_as_the_kernel_does(tmp_path, monkeypatch, egid, groups, hides):
+    # The kernel's exemption group defaults to 0 and mountinfo leaves gid=0 out: `hidepid=invisible` alone.
+    monkeypatch.setattr(rk.os, "getegid", lambda: egid)
+    monkeypatch.setattr(rk.os, "getgroups", lambda: groups)
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self/mountinfo").write_text(MOUNTED_PROC.format(point=tmp_path, options=",hidepid=invisible"))
+    (tmp_path / "self/status").write_text("Name:\tpython3\nCapEff:\t0000000000000000\n")
+    assert rk._hidepid(str(tmp_path)) == hides
+    (tmp_path / "self/mountinfo").write_text(MOUNTED_PROC.format(point=tmp_path, options=",hidepid=ptraceable"))
+    assert rk._hidepid(str(tmp_path)) == "hidepid=ptraceable", "ptraceable exempts no group"
 
 
 @linux

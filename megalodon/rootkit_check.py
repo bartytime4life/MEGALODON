@@ -118,7 +118,8 @@ def _hidepid(proc='/proc'):
     With hidepid=invisible (2) or ptraceable (4) the kernel leaves out of the listing, and will not open, every
     process the caller may not read as a tracer would. Without CAP_SYS_PTRACE that is every other account's process
     and some of its own (those that cannot be traced, such as ssh-agent). They still answer a signal probe. With
-    invisible, the members of the mount's gid= group see every process."""
+    invisible, the members of the mount's gid= group see every process: group 0 when none is given, as the kernel's
+    default, which mountinfo leaves out."""
     try:
         lines = Path(proc, 'self/mountinfo').read_text('utf-8', 'replace').splitlines()
     except OSError:
@@ -141,8 +142,8 @@ def _hidepid(proc='/proc'):
         effective = 0
     if effective >> CAP_SYS_PTRACE & 1:
         return None
-    if hides == 'invisible' and setting.get('gid', '').isdigit() and \
-            int(setting['gid']) in {os.getegid(), *os.getgroups()}:
+    exempt = setting.get('gid', '0')
+    if hides == 'invisible' and exempt.isdigit() and int(exempt) in {os.getegid(), *os.getgroups()}:
         return None
     return f'hidepid={hides}'
 

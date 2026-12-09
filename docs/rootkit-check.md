@@ -68,7 +68,9 @@ when nothing is starting. Without root, ports below the unprivileged limit
   leaves out of its listing, and will not open, every process the account
   running the check may not trace: without root (CAP_SYS_PTRACE), every
   other account's process and some of its own, such as `ssh-agent`. With
-  `invisible`, members of the mount's `gid=` group see them all. Such a
+  `invisible`, members of the mount's `gid=` group see them all: group 0
+  when the mount names none, as the kernel's default (`/proc/self/mountinfo`
+  leaves `gid=0` out). Such a
   process still answers the signal probe, exactly as a hidden one would,
   so it is not reported: the report counts these processes under `gaps`
   instead. Run the check as root to compare them.
