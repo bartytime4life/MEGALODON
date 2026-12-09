@@ -37,6 +37,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import ssl
 import stat
 import tempfile
@@ -633,6 +634,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._reply(code, dict(result=message))
 
 
+class _ListenerIPv6(http.server.ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
+def _listener(host, port, handler):
+    """An HTTP listener on `host`. The standard library's server opens an IPv4 socket, which cannot take an IPv6
+    address (`::1`, or `::` for every address), so one of those gets an IPv6 socket."""
+    try:
+        ipv6 = ipaddress.ip_address(host.split('%')[0]).version == 6
+    except ValueError:
+        ipv6 = False                        # localhost or a name: an IPv4 socket, as before
+    return (_ListenerIPv6 if ipv6 else http.server.ThreadingHTTPServer)((host, port), handler)
+
+
 def server(host='127.0.0.1', port=8650, *, data=DEFAULT_DATA, certificate=None, private_key=None, max_gap=900,
            plain_http=False):
     """A ready (not yet serving) collector. Off loopback, TLS is required unless plain_http says otherwise."""
@@ -642,7 +657,7 @@ def server(host='127.0.0.1', port=8650, *, data=DEFAULT_DATA, certificate=None, 
                          'would cross the network in the clear')
     machines(data)                                  # refuse to start on an unreadable or shared registry
     handler = type('FleetHandler', (Handler,), dict(data=data, max_gap=max_gap))
-    httpd = http.server.ThreadingHTTPServer((host, port), handler)
+    httpd = _listener(host, port, handler)
     httpd.daemon_threads = True
     if certificate:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -662,7 +677,7 @@ def view_server(host='127.0.0.1', port=8651, *, data=DEFAULT_DATA, max_gap=900):
         raise FleetError('the view listens on loopback only; reach it through an SSH tunnel')
     machines(data)
     handler = type('FleetViewHandler', (Handler,), dict(data=data, max_gap=max_gap, view=True))
-    httpd = http.server.ThreadingHTTPServer((host, port), handler)
+    httpd = _listener(host, port, handler)
     httpd.daemon_threads = True
     return httpd
 
