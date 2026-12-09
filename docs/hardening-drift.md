@@ -86,9 +86,6 @@ on every pass.
         does not run as root and is skipped.
       - In a unit file, `%h` is `/root`. A part with any other specifier, or
         with one in an environment file, is left out.
-      - `DynamicUser=` is read as systemd reads it: `y` and `t` are yes too,
-        a later `DynamicUser=no` runs the service as root again, and a value
-        systemd cannot read is ignored.
   - **Folders.** Each folder on the path, and every folder above it, is checked
     for whether an account other than root can write to it. A folder that is a
     symlink is checked both ways: up from its own path, and up from where it
@@ -132,6 +129,9 @@ administrator's to put back.
   can write to on its own path gives it nothing it does not have. A path set
   at run time, by a script that a service or job starts, is not seen
   either.
+  `DynamicUser=` is read as systemd reads it: `y` and `t` are yes too, a
+  later `DynamicUser=no`, as in a drop-in, runs the service as root again,
+  and a value systemd cannot read is ignored.
 * **One search per run.** The capability search runs every check, at the
   scheduler's low CPU and I/O priority. A machine with many millions of files
   is searched only in part, and the report says so.

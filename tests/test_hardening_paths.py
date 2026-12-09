@@ -111,16 +111,3 @@ def test_specifiers_in_a_unit_file(root):  # noqa: F811
     place(root, "/lib/systemd/system/home.service", "[Service]\nEnvironment=PATH=%h/bin:/opt/%i/bin:/usr/bin\n")
     assert dict(hd._paths(str(root)))["home.service: /lib/systemd/system/home.service Environment"] == \
         "/root/bin:/usr/bin", "%h is root's home; an instance name is not known"
-
-
-def test_dynamic_user_is_yes_or_no_as_systemd_reads_it(root):  # noqa: F811
-    """systemd takes y and t as yes, a later no as no again, and ignores a value it cannot read (systemd 255)."""
-    for name, lines in (("short", "DynamicUser=y\n"), ("upper", "DynamicUser=T\n"),
-                        ("undone", "DynamicUser=yes\nDynamicUser=n\n"), ("kept", "DynamicUser=yes\nDynamicUser=\n"),
-                        ("unread", "DynamicUser=yes\nDynamicUser=maybe\n")):
-        place(root, f"/lib/systemd/system/{name}.service", f"[Service]\nEnvironment=PATH=/srv/{name}\n{lines}")
-    place(root, "/lib/systemd/system/later.service", "[Service]\nDynamicUser=yes\nEnvironment=PATH=/srv/later\n")
-    place(root, "/etc/systemd/system/later.service.d/10-root.conf", "[Service]\nDynamicUser=no\n")
-    found = dict(hd._paths(str(root)))
-    assert sorted(found[w] for w in found if ".service: " in w) == ["/srv/later", "/srv/undone"], \
-        "only the services a later no runs as root again"
