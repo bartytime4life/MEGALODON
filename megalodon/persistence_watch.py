@@ -388,14 +388,24 @@ def _display(path, root, home):
     return '/' + os.path.relpath(path, root) if root != '/' else path
 
 
-def _ssh_key(parts):
-    """(type, blob, comment) when `parts` begin with a key type and its base64 key, else None."""
-    if len(parts) < 2 or not parts[0].startswith(('ssh-', 'ecdsa-', 'sk-')):
+# What a key type in authorized_keys begins with: OpenSSH's key types, which include rsa-sha2-256 and rsa-sha2-512
+# (sshd reads either as ssh-rsa) and webauthn-sk-ecdsa-sha2-nistp256@openssh.com.
+SSH_KEY_TYPES = ('ssh-', 'ecdsa-', 'sk-', 'rsa-sha2-', 'webauthn-')
+# sshd splits a key line into words at spaces and tabs only. Its base64 decoder skips any other white space.
+SSH_WORD_BREAK = re.compile(r'[ \t]+')
+SSH_BASE64_SPACE = str.maketrans('', '', '\n\r\v\f')
+
+
+def _ssh_key(text):
+    """(type, blob, comment) when `text` begins with a key type and its base64 key, else None."""
+    parts = [part for part in SSH_WORD_BREAK.split(text) if part]
+    if len(parts) < 2 or not parts[0].startswith(SSH_KEY_TYPES):
         return None
     try:
-        return parts[0], base64.b64decode(parts[1], validate=True), ' '.join(parts[2:])
+        blob = base64.b64decode(parts[1].translate(SSH_BASE64_SPACE), validate=True)
     except ValueError:
         return None
+    return parts[0], blob, ' '.join(parts[2:]).strip()
 
 
 def _past_options(line):
@@ -413,13 +423,16 @@ def _past_options(line):
 
 def _ssh_keys(data):
     """(type, SHA256 fingerprint, comment) for each key line; options are not kept. A line is read as sshd reads it:
-    a key, or else options and then a key."""
+    a key, or else options and then a key. A line ends only at a newline, or for sshd at a NUL: a form feed or
+    carriage return inside a quoted option does not end it."""
     keys = []
-    for raw in data.decode('utf-8', 'replace').splitlines():
-        line = raw.strip()
-        if not line or line.startswith('#'):
-            continue    # sshd skips a comment: a key commented out is not one, and putting it back adds it
-        found = _ssh_key(line.split()) or _ssh_key(_past_options(line).split())
+    for raw in data.decode('utf-8', 'replace').split('\n'):
+        line = raw.split('\0', 1)[0].lstrip(' \t')
+        if not line.strip() or line.lstrip().startswith('#'):
+            # sshd skips a comment: a key commented out is not one, and putting it back adds it. Behind other white
+            # space (a form feed), # is an unknown option to sshd, which then skips the line too.
+            continue
+        found = _ssh_key(line) or _ssh_key(_past_options(line))
         if found:
             kind, blob, comment = found
             fingerprint = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')

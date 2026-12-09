@@ -104,6 +104,41 @@ def test_a_key_behind_options_that_quote_a_key_type_is_read_as_sshd_reads_it(tre
         k["fingerprint"] for k in pw._ssh_keys(key_line(7, "x").encode())}
 
 
+def test_keys_sshd_takes_that_did_not_look_like_keys_are_read(tree):
+    """sshd 9.6 lets a key in under the type rsa-sha2-256 or rsa-sha2-512, and reads a line up to its newline only:
+    a form feed or carriage return inside a quoted option is part of the option. Neither key was recorded, so adding
+    one was a HIGH change with no keys_added rather than a CRITICAL new key."""
+    _root, home, options, manifest = tree
+    pw.baseline(manifest, **options)
+    blob = [key_line(seed, "").split()[1] for seed in (11, 12, 13, 14, 15, 16)]
+    # A key holds the type sshd checks it against: an RSA key under rsa-sha2-*, a security key's under webauthn.
+    held = {kind: [base64.b64encode(len(kind).to_bytes(4, "big") + kind + bytes([seed]) * 36).decode()
+                   for seed in (11, 12)] for kind in (b"ssh-rsa", b"sk-ecdsa-sha2-nistp256@openssh.com")}
+    put(home / ".ssh/authorized_keys", key_line(1, "me@laptop")
+        + f"rsa-sha2-256 {held[b'ssh-rsa'][0]} sha256\n"
+        + f"rsa-sha2-512\t{held[b'ssh-rsa'][1]} sha512\r\n"
+        + f"webauthn-sk-ecdsa-sha2-nistp256@openssh.com {held[b'sk-ecdsa-sha2-nistp256@openssh.com'][0]} webauthn\n"
+        + f'command="echo in\f" ssh-ed25519 {blob[3]} form-feed\n'
+        + f'command="echo \r\x1c\x85 " ssh-ed25519 {blob[4]} other-breaks\n'
+        + f"ssh-ed25519 {blob[5][:20]}\r{blob[5][20:]}\n", 0o600)
+    changed = check(manifest, options)[("changed", "ssh", "~/.ssh/authorized_keys")]
+    assert changed["severity"] == "CRITICAL"
+    assert [(k["type"], k["comment"]) for k in changed["detail"]["keys_added"]] == [
+        ("rsa-sha2-256", "sha256"), ("rsa-sha2-512", "sha512"),
+        ("webauthn-sk-ecdsa-sha2-nistp256@openssh.com", "webauthn"), ("ssh-ed25519", "form-feed"),
+        ("ssh-ed25519", "other-breaks"), ("ssh-ed25519", "")]
+
+
+@pytest.mark.parametrize("line", [
+    "\f# {line}", "\r# {line}", " \t# {line}", "\v{line}", "ssh-ed25519\f{key} joined", "x\0 {line}",
+    'command="echo\0" {line}'])
+def test_lines_sshd_takes_no_key_from_hold_none(line):
+    """sshd skips a comment, refuses an unknown option (a word that begins with a form feed), splits words at spaces
+    and tabs only, and reads a line up to a NUL."""
+    key = key_line(3, "").split()[1]
+    assert pw._ssh_keys(line.format(line=f"ssh-ed25519 {key} c", key=key).encode()) == []
+
+
 @pytest.mark.parametrize("line, comment", [
     ('from="10.0.0.1",environment="A=b c" ssh-ed25519 {key} plain-options', "plain-options"),
     ("cert-authority ssh-ed25519 {key} ca", "ca"),
