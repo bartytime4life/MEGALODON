@@ -607,9 +607,13 @@ class Executor:
 
     # --- accounts
     def _shadow(self, user):
-        """(whether the password is already locked, the expiry day) from the shadow file."""
+        """(whether the password is already locked, the expiry day) from the shadow file.
+
+        Read as bytes, each line ending at a line feed only, as glibc ends them. One account's name in bytes that are
+        not UTF-8 must not stop another account being locked, nor one holding a character Python also ends a line at
+        (U+2028, \\x1c, ...) give the end of its name as another account's line."""
         try:
-            for line in Path(self.root, 'etc/shadow').read_text().splitlines():
+            for line in Path(self.root, 'etc/shadow').read_bytes().decode('utf-8', 'surrogateescape').split('\n'):
                 fields = line.split(':')
                 if fields[0] == user and len(fields) > 7:
                     return fields[1].startswith('!'), fields[7]

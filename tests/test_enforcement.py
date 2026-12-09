@@ -410,6 +410,19 @@ def test_accounts_are_locked_with_their_expiry_and_root_never(tmp_path):
     assert commands.ran[-1] == ["usermod", "--unlock", "--expiredate", "", "nobody"]
 
 
+
+@pytest.mark.parametrize("before", [b"caf\xe9:*:19000:0:99999:7:::\n", "svc\u2028nobody:*:1:0:99999:7::1:\n".encode()],
+                         ids=["not-utf8", "line-separator"])
+def test_an_account_is_locked_whatever_bytes_another_line_holds(tmp_path, before):
+    commands = Commands()
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/shadow").write_bytes(before + b"nobody:!placeholder:19000:0:99999:7::20000:\n")
+    executor = en.Executor(root=str(tmp_path), run=commands)
+    undo = executor.lock_account("nobody", {})
+    assert commands.ran[-1] == ["usermod", "--lock", "--expiredate", "1", "nobody"]
+    assert undo == dict(previous_expiry="20000", password_was_locked=True)
+
+
 def test_rate_limit_dry_run_and_stage0(p, monkeypatch):
     calls = []
 
