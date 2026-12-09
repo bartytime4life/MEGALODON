@@ -53,7 +53,7 @@ as a gap.
 
 | Category | Locations | ATT&CK | Severity |
 | --- | --- | --- | --- |
-| systemd | every unit folder outside `/usr/lib` (below): units, timers, drop-ins and enablement links | T1543.002 | MEDIUM |
+| systemd | every unit folder outside `/usr/lib` (below): units, timers, drop-ins and enablement links; the managers' settings and environment | T1543.002 | MEDIUM |
 | cron | `/etc/crontab`, `/etc/cron.d`, `/etc/cron.{hourly,daily,weekly,monthly}`, `/var/spool/cron`, `/etc/anacrontab` | T1053.003 | MEDIUM |
 | at | `/var/spool/cron/atjobs`, `/var/spool/at` | T1053.002 | MEDIUM |
 | autostart | `/etc/xdg/autostart`, `~/.config/autostart` | T1547.013 | MEDIUM |
@@ -116,6 +116,17 @@ packaged `/usr/lib`:
 Each folder's `.wants` links count: a unit enabled from its own folder
 starts without anything in the others changing. `/etc/xdg/systemd/user` is
 not read separately, since distributions link it to `/etc/systemd/user`.
+
+The managers' own settings are watched too: `/etc/systemd/system.conf` and
+`/etc/systemd/user.conf`, `~/.config/systemd/user.conf`, and the
+`system.conf.d` and `user.conf.d` folders in `/etc/systemd`,
+`/usr/local/lib/systemd` and (for `user.conf.d`) `~/.config/systemd`. So is
+the environment the user manager gives every service: `environment.d` in
+`/etc`, `/usr/local/lib` and `~/.config`. One line there, such as
+`DefaultEnvironment=LD_PRELOAD=/path/lib.so`, loads a library into every
+program that manager starts. A baseline taken before these files were watched
+lists the ones already there, such as `system.conf`, under
+`newly_watched_entries` rather than as added (see below).
 
 A generator is a program systemd runs as root at every boot and reload,
 before any unit, to write units. The generator folders

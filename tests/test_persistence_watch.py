@@ -131,9 +131,6 @@ def test_a_lookup_by_name_finds_the_first_line_with_it(tree):
     put(root / "etc/passwd", ROOT_LINE + "svc::0:0::/root:/bin/sh\nsvc:x:998:998::/var/lib/svc:/usr/sbin/nologin\n")
     changed = check(manifest, options)[("changed", "account", "svc")]
     assert changed["severity"] == "CRITICAL"
-
-
-
 def test_every_folder_systemd_loads_units_or_runs_generators_from_is_watched(tree):
     root, home, options, manifest = tree
     pw.baseline(manifest, **options)
@@ -162,6 +159,38 @@ def test_every_folder_systemd_loads_units_or_runs_generators_from_is_watched(tre
     assert [s["sign"] for s in signs] == ["runs_from_temporary"], "a generator is read as a script"
     for (_, category, location) in expect:
         assert pw.why_not_disabled(category, location) is None, location
+
+
+def test_the_settings_and_environment_systemd_gives_every_service_are_watched(tree):
+    """One DefaultEnvironment=LD_PRELOAD=... line in a manager's settings loads a library into every program that
+    manager starts, and environment.d does the same for every user service: none of these files were read."""
+    root, home, options, manifest = tree
+    put(root / "etc/systemd/system.conf", "[Manager]\n#DefaultEnvironment=\n")
+    put(root / "etc/systemd/user.conf", "[Manager]\n")
+    pw.baseline(manifest, **options)
+    preload = "[Manager]\nDefaultEnvironment=LD_PRELOAD=/var/lib/.cache/libx.so\n"
+    put(root / "etc/systemd/system.conf", preload)
+    put(root / "usr/local/lib/systemd/system.conf.d/10-env.conf", preload)
+    put(root / "etc/systemd/user.conf.d/10-env.conf", preload)
+    put(home / ".config/systemd/user.conf", preload)
+    put(home / ".config/systemd/user.conf.d/10-env.conf", preload)
+    put(root / "etc/environment.d/10-env.conf", "LD_PRELOAD=/var/lib/.cache/libx.so\n")
+    put(home / ".config/environment.d/10-env.conf", "LD_PRELOAD=/var/lib/.cache/libx.so\n")
+    found = check(manifest, options)
+    expect = {
+        ("changed", "systemd", "/etc/systemd/system.conf"),
+        ("added", "systemd", "/usr/local/lib/systemd/system.conf.d/10-env.conf"),
+        ("added", "systemd", "/etc/systemd/user.conf.d/10-env.conf"),
+        ("added", "systemd", "~/.config/systemd/user.conf"),
+        ("added", "systemd", "~/.config/systemd/user.conf.d/10-env.conf"),
+        ("added", "systemd", "/etc/environment.d/10-env.conf"),
+        ("added", "systemd", "~/.config/environment.d/10-env.conf"),
+    }
+    assert set(found) == expect
+    assert {f["severity"] for f in found.values()} == {"MEDIUM"}
+    for (change, category, location) in expect:
+        if change == "added":
+            assert pw.why_not_disabled(category, location) is None, location
 
 
 def as_taken_before_baselines_recorded_what_they_watched(manifest):
@@ -201,6 +230,20 @@ def test_entries_in_locations_the_baseline_did_not_watch_are_listed_not_added(tr
     assert [(f["change"], f["location"]) for f in report["findings"]] == [
         ("changed", "/etc/systemd/system.attached/portable.service")]
     assert "newly_watched_entries" not in report
+
+
+def test_the_managers_settings_files_already_there_are_not_added_to_an_older_baseline(tree):
+    """system.conf and user.conf are on every systemd machine: reported as added after an upgrade, the first enforce
+    pass with disable_persistence allowed would move them aside."""
+    root, _home, options, manifest = tree
+    put(root / "etc/systemd/system.conf", "[Manager]\n")
+    put(root / "etc/systemd/user.conf", "[Manager]\n")
+    pw.baseline(manifest, **options)
+    as_taken_before_baselines_recorded_what_they_watched(manifest)
+    report = pw.check(manifest, **options)
+    assert report["findings"] == []
+    assert [item["location"] for item in report["newly_watched_entries"]] == [
+        "/etc/systemd/system.conf", "/etc/systemd/user.conf"]
 
 
 def test_a_baseline_records_what_it_watched_and_an_entry_added_there_later_is_added(tree):

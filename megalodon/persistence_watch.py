@@ -5,7 +5,8 @@ location into an owner-private manifest. ``megalodon persistence check``
 compares the current state and reports every entry that was added, changed or
 removed, each mapped to its ATT&CK technique:
 
-* **systemd** units, timers and enablement links: system and user (T1543.002, T1053.006)
+* **systemd** units, timers and enablement links: system and user (T1543.002, T1053.006); the managers'
+  settings and environment
 * **cron** tables and the hourly, daily, weekly and monthly folders (T1053.003)
 * **at** jobs (T1053.002)
 * **autostart** desktop entries (T1547.013)
@@ -79,7 +80,13 @@ LOCATIONS = (
         '~/.config/systemd/user.control/*', '~/.config/systemd/user.control/*/*',
         '/etc/systemd/user/*', '/etc/systemd/user/*/*', '~/.config/systemd/user/*', '~/.config/systemd/user/*/*',
         '~/.local/share/systemd/user/*', '~/.local/share/systemd/user/*/*', '/usr/local/share/systemd/user/*',
-        '/usr/local/share/systemd/user/*/*', '/usr/local/lib/systemd/user/*', '/usr/local/lib/systemd/user/*/*')),
+        '/usr/local/share/systemd/user/*/*', '/usr/local/lib/systemd/user/*', '/usr/local/lib/systemd/user/*/*',
+        # The managers' own settings, and the environment the user manager gives every service: one line there
+        # (DefaultEnvironment=LD_PRELOAD=...) loads a library into every program the manager starts.
+        '/etc/systemd/system.conf', '/etc/systemd/system.conf.d/*', '/usr/local/lib/systemd/system.conf.d/*',
+        '/etc/systemd/user.conf', '/etc/systemd/user.conf.d/*', '/usr/local/lib/systemd/user.conf.d/*',
+        '~/.config/systemd/user.conf', '~/.config/systemd/user.conf.d/*', '/etc/environment.d/*',
+        '/usr/local/lib/environment.d/*', '~/.config/environment.d/*')),
     ('cron', 'T1053.003', 'MEDIUM', (
         '/etc/crontab', '/etc/cron.d/*', '/etc/cron.hourly/*', '/etc/cron.daily/*', '/etc/cron.weekly/*',
         '/etc/cron.monthly/*', '/var/spool/cron/*', '/var/spool/cron/crontabs/*', '/etc/anacrontab')),
