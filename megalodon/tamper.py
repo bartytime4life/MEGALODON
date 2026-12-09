@@ -754,10 +754,13 @@ def monitor(lines, key, *, max_gap=900, now=None, sensor=None):
         if digest is not None and body.get('state_digest') != digest:
             findings.append(_finding('SENSOR_STATE_CHANGED', f'heartbeat:{sequence}',
                                      f'the state digest changed at heartbeat {sequence}'))
-        current = frozenset((f.get('rule_id'), f.get('subject')) for f in body.get('findings') or []
-                            if isinstance(f, dict))
+        # Read as the sender writes them, a list of findings, each a dict. A signed heartbeat in another shape (its
+        # key is on the machine, where an intruder can use it) must not stop the view of every machine's.
+        reports = [f for f in body.get('findings') if isinstance(f, dict)] \
+            if type(body.get('findings')) is list else []
+        current = frozenset((str(f.get('rule_id')), str(f.get('subject'))) for f in reports)
         if current and current != reported:      # each new set once, not every heartbeat that repeats it
-            listed = ', '.join(f"{f.get('rule_id')} {f.get('subject')}" for f in body['findings'][:5])
+            listed = ', '.join(f"{f.get('rule_id')} {f.get('subject')}" for f in reports[:5])
             findings.append(_finding('HEARTBEAT_REPORTS_TAMPER', f'heartbeat:{sequence}',
                                      f'heartbeat {sequence} reports: {listed}'))
         reported = current
