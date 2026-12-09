@@ -2,6 +2,8 @@
 
 **Get started** · [Install on Linux](https://github.com/bartytime4life/MEGALODON/blob/main/INSTALL.md#linux-reference-desktop) · [Update your copy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/updating.md) · [Uninstall](https://github.com/bartytime4life/MEGALODON/blob/main/UNINSTALL.md) · [Evaluate on Windows or macOS](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md)
 
+**New by December 8** · [Evidence assistant for a selected finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#ask-for-another-perspective) · [Prepare and check your Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) · [Local AI help pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md) · [From the first commit to today](visual-tour.md#from-the-first-commit-to-today)
+
 ## December 8 visual edition
 
 The current diagrams use source `7ed6bfb1`, with exact input and image digests in the [visual asset register](visual-assets.md). Coverage still uses the December 6 assessment; the October benchmark and historical browser captures retain their original dates and limits. The new rendering does not establish a current test, deployed build or installed-host acceptance.
@@ -18,7 +20,7 @@ The current diagrams use source `7ed6bfb1`, with exact input and image digests i
 
 To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## A workspace you can inspect
 

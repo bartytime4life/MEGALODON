@@ -14,6 +14,17 @@ This edition refreshes **16 assets** and retains **nine historical or editorial 
 
 The model-authority diagram now distinguishes the available rules-based Evidence assistant from general model analysis held at **UNBOUND/HOLD**. Selecting a model or preparing an artifact does not lift that hold. The lifecycle explainer separates installation identity, exact-revision review, confirmed update and separately confirmed uninstall. No command, service, model, sensor or user-data operation is performed by rendering.
 
+## Project evolution chart
+
+Two further images sit outside the 25-image manifest above. [project-evolution.png](https://raw.githubusercontent.com/bartytime4life/MEGALODON/9f63f03353c2cdff58f933d102906c80c0b8f25a/assets/docs/project-evolution.png) and its [narrow layout](https://raw.githubusercontent.com/bartytime4life/MEGALODON/9f63f03353c2cdff58f933d102906c80c0b8f25a/assets/docs/project-evolution-mobile.png) plot commits on `main` from September 6 through `7ed6bfb1` on December 8. Every figure comes from the [evolution ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/project-evolution.tsv). The chart counts commits and guide dates. It does not measure quality, test coverage or readiness.
+
+```bash
+python tools/render_project_evolution.py --check
+python tools/render_project_evolution.py --verify-git
+```
+
+The second command recounts the ledger from a full local history and needs an unshallow clone. These images pin asset commit [`9f63f03353c2cdff58f933d102906c80c0b8f25a`](https://github.com/bartytime4life/MEGALODON/commit/9f63f03353c2cdff58f933d102906c80c0b8f25a).
+
 ## Reproduce and check
 
 Use a documentation environment with Pillow and local DejaVu Sans fonts. The recorded rendering environment used Python 3.14 and Pillow 12.1.1; neither is added to the application dependencies by this change.
