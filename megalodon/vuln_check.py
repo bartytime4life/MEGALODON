@@ -200,7 +200,7 @@ def listeners(root='/'):
     """{pid: [address:port]} for sockets that listen beyond loopback.
 
     A program that binds 127.0.0.1 through an IPv6 socket, as Java does, is listed in tcp6 as ::ffff:127.0.0.1:
-    loopback too, though Python before 3.13 does not call it that."""
+    loopback too, though some Python releases (Ubuntu 24.04's 3.12.3, for one) do not call it that."""
     from .listener_watch import _listening
     from .process_network import _loopback
     found, _ = _listening(root)

@@ -194,8 +194,8 @@ def test_one_unreadable_process_is_said_as_one(host, monkeypatch):
 
 
 def test_a_service_on_ipv4_mapped_loopback_is_not_exposed(host):
-    """Java binds 127.0.0.1 through an IPv6 socket: the kernel lists it in tcp6 as ::ffff:127.0.0.1, which Python
-    before 3.13 does not call loopback."""
+    """Java binds 127.0.0.1 through an IPv6 socket: the kernel lists it in tcp6 as ::ffff:127.0.0.1, which some
+    Python releases (Ubuntu 24.04's 3.12.3, for one) do not call loopback."""
     tables(host, tcp=[row(("127.0.0.1", 8080), ("0.0.0.0", 0), "0A", 802)],
            tcp6=[row(("::ffff:127.0.0.1", 8443), ("::", 0), "0A", 803),
                  row(("::ffff:192.0.2.7", 9443), ("::", 0), "0A", 804)])
