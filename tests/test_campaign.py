@@ -144,6 +144,18 @@ def test_a_program_whose_name_is_not_utf8_is_followed_like_any_other(paths):
     assert list(json.loads(Path(paths["state_path"]).read_text())["campaigns"]) == [ATTACKER]
 
 
+def test_a_piped_finding_holding_any_lone_surrogate_is_followed_like_any_other(paths):
+    """JSON can escape any lone surrogate, not only the ones a file name that is not UTF-8 becomes. A finding piped
+    in with one is still an attempt by its address, and the pass does not stop on it."""
+    line = json.dumps(dict(rule_id="OUTBOUND_FROM_TEMPORARY\ud800", severity="HIGH", src_ip=ATTACKER, dst_ip=HOSTS[0],
+                           detected_at=at(0), message="m",
+                           evidence=dict(processes=[dict(pid=7, start=9, program="/tmp/\ud800x")])))
+    signals, refused = re_.ingest_signals([line], NOW)
+    assert refused == 0 and "/tmp/\ud800x" in signals[0].entities["process"]
+    run(paths, signals)
+    assert list(json.loads(Path(paths["state_path"]).read_text())["campaigns"]) == [ATTACKER]
+
+
 def test_it_counts_across_passes_by_when_attempts_happened_not_when_they_were_read(paths):
     attempts = sweep()
     run(paths, attempts[:4], now=NOW + timedelta(minutes=1))

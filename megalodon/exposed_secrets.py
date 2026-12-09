@@ -652,9 +652,9 @@ def _identity(finding):
         # A file's secrets keep their identity when lines above them are added or removed.
         where = f"{finding.get('path')}|{finding.get('kind', '')}|{finding.get('fingerprint') or ''}|" \
                 f"{finding.get('readable_by', '')}"
-    # A path or program name that is not UTF-8 holds its bytes as surrogates (how Python reads file names): hash
-    # those bytes, as for any other name, rather than fail on them.
-    return hashlib.sha256(f"{finding['rule_id']}|{where}".encode('utf-8', 'surrogateescape')).hexdigest()
+    # A path or program name that is not UTF-8 holds its odd bytes as surrogates (how Python reads file names), which
+    # plain UTF-8 cannot encode: surrogatepass encodes them, so such a name is hashed as any other.
+    return hashlib.sha256(f"{finding['rule_id']}|{where}".encode('utf-8', 'surrogatepass')).hexdigest()
 
 
 def _write(path, value):

@@ -1831,8 +1831,9 @@ def correlate(state, signals, now, window_minutes, merges=None, *, exclude=froze
                     if previous is other:
                         assigned[key] = incident
         else:
-            # A signal's key can hold a file name that is not UTF-8, its bytes kept as surrogates: hash those bytes.
-            seed = f'{signal.key}{_iso(now)}'.encode('utf-8', 'surrogateescape')
+            # A signal's key can hold a file name that is not UTF-8 (its odd bytes kept as surrogates), or any lone
+            # surrogate a finding piped in as JSON holds: surrogatepass encodes them, where plain UTF-8 stops.
+            seed = f'{signal.key}{_iso(now)}'.encode('utf-8', 'surrogatepass')
             incident = dict(id=hashlib.sha256(seed).hexdigest()[:12],
                             opened_at=_iso(now), entities=[], sources=[], signals=[])
             incidents.append(incident)
