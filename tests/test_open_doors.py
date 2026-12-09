@@ -288,6 +288,18 @@ def test_redis_that_answers_ping_is_open_and_one_that_asks_for_a_password_is_clo
         assert open_doors.ask_redis("127.0.0.1", port) == "no_answer"
 
 
+@pytest.mark.parametrize("reply, answer", [
+    (b"-ERR operation not permitted\r\n", "closed"),                    # an older Redis asking for a password
+    (b"-DENIED Redis is running in protected mode\r\n", "closed"),
+    # A full server says nothing of a login: with no password and its clients at maxclients, Redis 7.0.15 answers so.
+    (b"-ERR max number of clients reached\r\n", "no_answer"),
+    (b"-ERR unknown command 'PING', with args beginning with: \r\n", "no_answer"),   # PING renamed
+])
+def test_only_a_redis_error_about_a_login_is_closed(reply, answer):
+    with raw_service(redis(reply)) as port:
+        assert open_doors.ask_redis("127.0.0.1", port) == answer
+
+
 @pytest.mark.parametrize("version", [b"RFB 003.008\n", b"RFB 003.007\n"])
 def test_vnc_that_offers_no_password_is_open(version):
     with raw_service(vnc(version, [1, 2])) as port:
