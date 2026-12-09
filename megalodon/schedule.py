@@ -219,30 +219,18 @@ def _source_root(module_file, path, environment_path=''):
 TRUSTED = frozenset({0})     # the accounts, and groups, whose files root's units may run
 
 
-ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK = 0x02, 0x04, 0x08, 0x10     # linux/posix_acl_xattr.h
-
-
 def _acl_writers(path):
     """Whether a POSIX ACL on ``path`` lets an account or group other than root's write to it (the mode's group bits
     are then only the ACL's mask). False without one; True where it cannot be read or understood."""
-    import errno
-    import struct
+    from . import posix_acl
     try:
-        raw = os.getxattr(path, 'system.posix_acl_access', follow_symlinks=False)
-    except OSError as exc:
-        return exc.errno not in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP)
-    if len(raw) < 4 or (len(raw) - 4) % 8 or struct.unpack_from('<I', raw)[0] != 2:
+        acl = posix_acl.read(path, follow_symlinks=False)
+    except (OSError, ValueError):
         return True
-    entries = [struct.unpack_from('<HHI', raw, offset) for offset in range(4, len(raw), 8)]
-    mask = next((perm for tag, perm, _ in entries if tag == ACL_MASK), 0o7)
-    owner_group = os.lstat(path).st_gid
-    for tag, perm, ident in entries:
-        if not perm & mask & 0o2:
-            continue
-        if (tag in (ACL_USER, ACL_GROUP) and ident not in TRUSTED) or (tag == ACL_GROUP_OBJ and
-                                                                        owner_group not in TRUSTED):
-            return True
-    return False
+    if acl is None:
+        return False
+    users, groups, owning_group = posix_acl.granted(acl, 0o2)
+    return bool(users - TRUSTED or groups - TRUSTED or (owning_group and os.lstat(path).st_gid not in TRUSTED))
 
 
 def _changeable(info, path):
