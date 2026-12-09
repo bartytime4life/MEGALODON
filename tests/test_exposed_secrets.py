@@ -191,6 +191,32 @@ def test_command_lines(root):
         "process command lines are hidden from other users (hidepid); they were not checked"])
 
 
+
+PROC = "proc /proc proc rw,nosuid,nodev,noexec,relatime{} 0 0\n"
+
+
+@pytest.mark.parametrize(("mounts", "hidden"), [
+    # Linux 5.8's hidepid mode: a process its reader could not trace is hidden (`ps` as another user sees none).
+    (PROC.format(",hidepid=ptraceable"), True),
+    (PROC.format(",hidepid=noaccess"), True),
+    (PROC.format(",hidepid=2"), True),
+    (PROC.format(",hidepid=off"), False),
+    (PROC.format(""), False),
+    # A proc mounted on /proc covers the one under it: the last /proc line is the one ps reads.
+    (PROC.format("") + PROC.format(",hidepid=invisible"), True),
+    (PROC.format(",hidepid=invisible") + PROC.format(""), False),
+    (PROC.format(",hidepid=invisible") + "tmpfs /proc tmpfs rw 0 0\n", False),
+    (PROC.format(",hidepid=invisible") + "tmpfs /proc/sys tmpfs rw 0 0\n", True),
+])
+def test_the_proc_that_is_read_decides_whether_command_lines_are_hidden(tmp_path, mounts, hidden):
+    root = tmp_path / "root"
+    proc(root, 4242, "/usr/bin/mysql", [], cmdline=b"\0".join([b"mysql", b"-p" + PASSWORD.encode()]))
+    put(root, "/proc/mounts", mounts)
+    findings, gaps = sc.scan_processes(str(root))
+    assert (findings == [] and gaps == [
+        "process command lines are hidden from other users (hidepid); they were not checked"]) is hidden
+    assert len(findings) == (0 if hidden else 1)
+
 @pytest.mark.parametrize("argv", [
     ("curl", "-s", "-ume:" + PASSWORD, "file:///dev/stdin"),
     ("curl", "-ume:" + PASSWORD, "https://api.internal:8443/v1"),
