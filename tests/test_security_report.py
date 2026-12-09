@@ -273,6 +273,26 @@ def test_a_hostile_name_cannot_become_a_second_command(home):
     assert "\x1b" not in json.dumps(finding) and "‮" not in json.dumps(finding)
 
 
+def test_a_name_that_is_not_utf8_is_shown_and_its_commands_name_that_file(home):
+    """A file name is bytes: one that is not UTF-8 holds the bytes UTF-8 cannot read as surrogates (\\udcff), which
+    stopped the text and HTML report. Shown, such a byte reads \\xff; the shell command writes it as $'\\xff', which
+    the shell reads back as that byte; `megalodon review` runs the file's own name."""
+    name = "/var/www/up/sh\udcffell's.php"
+    keep("webroot", [dict(rule_id="WEB_SHELL_PATTERN", severity="CRITICAL", path=name),
+                     dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH", path="/var/www/odd\ud800.php")])
+    report = build()
+    for rendered in (sr.text(report), sr.page(report), json.dumps(report)):
+        rendered.encode("utf-8")
+    assert "/var/www/up/sh\\xffell's.php" in sr.text(report) and "/var/www/odd\\ud800.php" in sr.text(report)
+    finding = view(report, "webroot")["findings"][0]
+    timeline = next(c for c in finding["choices"] if "timeline" in c["command"])
+    assert timeline["argv"][-1] == "file:" + name, "run without a shell, the command names the file itself"
+    shell = subprocess.run(["bash", "-c", f"printf %s {timeline['command'].split()[-1]}"], capture_output=True)
+    assert shell.stdout == os.fsencode("file:" + name), "copied into a shell, it names the file itself"
+    other = view(report, "webroot")["findings"][1]
+    assert next(c for c in other["choices"] if "timeline" in c["command"])["argv"][-1] == "file:/var/www/odd?.php"
+
+
 def test_the_page_escapes_everything_and_loads_nothing(home):
     keep("webroot", [dict(rule_id="SCRIPT_IN_UPLOADS", severity="CRITICAL", path="/var/www/<script>alert(1)</script>.php",
                           detail="<img src=x onerror=alert(1)>")])
