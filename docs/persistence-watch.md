@@ -58,7 +58,7 @@ as a gap.
 | at | `/var/spool/cron/atjobs`, `/var/spool/at` | T1053.002 | MEDIUM |
 | autostart | `/etc/xdg/autostart`, `~/.config/autostart` | T1547.013 | MEDIUM |
 | shell startup | `~/.bashrc`, `~/.profile`, `~/.zshrc` and similar; `/etc/profile`, `/etc/profile.d`, `/etc/bash.bashrc`, `/etc/zsh`, `/etc/environment` | T1546.004 | MEDIUM |
-| ssh | `authorized_keys` (yours and root's; as root, every account's), `~/.ssh/rc`, `/etc/ssh/sshd_config` and `sshd_config.d` | T1098.004 | HIGH; CRITICAL for a new key |
+| ssh | `authorized_keys` (yours and root's; as root, every account's), the [key files `sshd_config` names](#the-key-files-sshd_config-names), `~/.ssh/rc`, `/etc/ssh/sshd_config` and `sshd_config.d` | T1098.004 | HIGH; CRITICAL for a new key |
 | preload | `/etc/ld.so.preload`, `/etc/ld.so.conf`, `/etc/ld.so.conf.d` | T1574.006 | CRITICAL |
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
@@ -140,6 +140,53 @@ The module settings are read where the programs that use them read them:
 so a `modules-load.d` file naming that module runs the command at every boot.
 A baseline taken before `/usr/local/lib` was watched lists the files already
 there under `newly_watched_entries` rather than as added.
+
+## The key files sshd_config names
+
+sshd reads keys from the files its `AuthorizedKeysFile` setting names, not
+only from `~/.ssh/authorized_keys`. With
+`AuthorizedKeysFile /etc/ssh/keys/%u .ssh/authorized_keys`, a key added to
+`/etc/ssh/keys/root` lets its holder log in as root. The watch reads the
+setting from `/etc/ssh/sshd_config` as sshd (OpenSSH 9.6) does, and watches
+the files it names like `authorized_keys`: each account's file is recorded
+and its keys fingerprinted. A key added to one is reported CRITICAL; a new
+file is HIGH, with its keys.
+
+* **Which value.** The first `AuthorizedKeysFile` line outside a `Match`
+  block wins, with all its files. An `Include` counts where it stands: on
+  Ubuntu, `sshd_config` includes `sshd_config.d/*.conf` on its first line,
+  so a value there wins over one later in the main file. With no value,
+  sshd's default, `.ssh/authorized_keys .ssh/authorized_keys2`, is watched
+  as before.
+* **Match blocks.** A `Match` block can set another value for some
+  connections, by user, group, address or host. Which connections a block
+  applies to is not known in advance, so the files every block names are
+  read, for every account. After `Match all`, a value is the one for every
+  connection, as outside a block.
+* **Each account's file.** `%u` is the account name, `%U` its UID, `%h` its
+  home and `%%` a `%`. A path that does not start with `/` is in the home.
+  `~` and `~NAME` are root's home and NAME's, as sshd replaces them when it
+  reads its settings. `none` names no file. sshd fails the login at any
+  other `%` token, so neither that file nor the ones after it are read. A
+  file in a home is recorded as `~/...` or `~NAME/...`, any other under its
+  path, such as `/etc/ssh/keys/alice`.
+* **Root and others.** Run as root, every account's file is read, also for
+  accounts without a home folder, which sshd still lets in by key. Without
+  root, only your own is read, and the value, such as `/etc/ssh/keys/%u`,
+  is listed as a gap. An `sshd_config` file that cannot be read is a gap
+  too: only the default key files are watched then.
+* **A changed value.** A baseline records the files it was taken over.
+  When `AuthorizedKeysFile` changes, the change to `sshd_config` is
+  reported, and the key files at the new paths are listed under
+  `newly_watched_entries`, with their keys' fingerprints, until you run
+  `accept`. So are the files already at a configured path when a baseline
+  taken before this was read is checked.
+* **Not read.** Another settings file given to sshd with `-f`,
+  `AuthorizedKeysCommand` and `AuthorizedPrincipalsFile`. Changing any of
+  them in `sshd_config` is reported as a change to that file.
+* **Response.** `disable_persistence` moves aside only files in the
+  locations in the table above. A key file at a configured path is
+  reported, not moved aside.
 
 ## Signs of an intruder's entry
 
