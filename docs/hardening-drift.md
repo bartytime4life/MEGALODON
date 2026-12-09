@@ -97,8 +97,12 @@ on every pass.
       path already read. A part built from any other variable or a command
       (`$(...)` or backticks) is not known, and is left out; the known parts
       around it are still read.
-    - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d`, `/etc/anacrontab` and root's own
-      crontab.
+    - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d` and root's own
+      crontab, read as cron reads a setting line. The name and the value may
+      each be in quotes, with blanks around the `=`. A line that cron does not
+      take for a setting, such as `PATH=` with nothing after it, is not read.
+      `/etc/anacrontab`'s `PATH=` is read as anacron reads it: the value as
+      written, with no quotes taken off.
     - **`/etc/login.defs`** is read as util-linux's `su` reads it:
       `ENV_SUPATH`, or `ENV_ROOTPATH` when that is not set, in any case and
       with or without quotes, the last line of a name winning.
