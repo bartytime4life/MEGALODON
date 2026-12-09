@@ -23,9 +23,11 @@ def test_dynamic_user_named_root_is_root(root):  # noqa: F811
     """An account of the name DynamicUser= takes that is already there is used: root is always there."""
     place(root, "/lib/systemd/system/named.service",
           "[Service]\nDynamicUser=yes\nUser=root\nEnvironment=PATH=/srv/named\n")
+    place(root, "/lib/systemd/system/first.service",
+          "[Service]\nUser=root\nDynamicUser=yes\nEnvironment=PATH=/srv/first\n")
     place(root, "/lib/systemd/system/root.service", "[Service]\nDynamicUser=yes\nEnvironment=PATH=/srv/root\n")
     place(root, "/lib/systemd/system/other.service",
           "[Service]\nUser=root\nDynamicUser=yes\nEnvironment=PATH=/srv/other\nUser=\n")
     found = dict(hd._paths(str(root)))
-    assert sorted(found[w] for w in found if ".service: " in w) == ["/srv/named", "/srv/root"], \
+    assert sorted(found[w] for w in found if ".service: " in w) == ["/srv/first", "/srv/named", "/srv/root"], \
         "User=root, or a unit named root, runs as root; with User= emptied again the name is the unit's"
