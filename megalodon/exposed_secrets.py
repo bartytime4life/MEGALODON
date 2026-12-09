@@ -539,13 +539,21 @@ def _unique(findings):
     return out
 
 
+# The proc mount options that keep other users' processes from being read: `noaccess` (1) and `invisible` (2), and
+# Linux 5.8's `ptraceable`, which hides every process its reader could not trace (any other user's, for one without
+# privilege). Since 5.8 the kernel writes the names in /proc/mounts; older kernels wrote the numbers.
+HIDING_PROC = frozenset({'hidepid=1', 'hidepid=2', 'hidepid=noaccess', 'hidepid=invisible', 'hidepid=ptraceable'})
+
+
 def _hidden_processes(root):
+    """Whether the proc ps reads at /proc hides other users' processes. A file system mounted on /proc covers the one
+    under it, and /proc/mounts lists mounts in the order they were made, so the last /proc line is the one read."""
+    hidden = False
     for line in _text(root, '/proc/mounts').splitlines():
         fields = line.split()
-        if len(fields) > 3 and fields[1] == '/proc' and fields[2] == 'proc':
-            return any(o in ('hidepid=1', 'hidepid=2', 'hidepid=noaccess', 'hidepid=invisible')
-                       for o in fields[3].split(','))
-    return False
+        if len(fields) > 3 and fields[1] == '/proc':
+            hidden = fields[2] == 'proc' and bool(HIDING_PROC & set(fields[3].split(',')))
+    return hidden
 
 
 def _curl_attached(program, arg):

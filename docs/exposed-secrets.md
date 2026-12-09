@@ -115,8 +115,9 @@ not stored in the baseline either.
   --secret NAME IMAGE`). Its value is not reported unless it has a token's
   shape. A `--secret` after the image belongs to the container's command
   and is reported. When `/proc`
-  is mounted with `hidepid`, other users cannot see command lines, and none
-  are reported.
+  is mounted with `hidepid` (`noaccess`, `invisible` or `ptraceable`), other
+  users cannot see command lines, and none are reported. When one `/proc` is
+  mounted over another, the one on top decides.
 
 ## What is reported
 
