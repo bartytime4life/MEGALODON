@@ -165,7 +165,8 @@ MAX_SIGNS = 20
 
 
 def _commands(text, category, path):
-    """(line number, command text) for what an entry runs; comments and settings are left out."""
+    """(line number, command text, the same as plain text for the patterns) for what an entry runs; comments and
+    settings are left out."""
     name = os.path.basename(path)
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
@@ -174,11 +175,12 @@ def _commands(text, category, path):
         if category == 'systemd' or (category == 'autostart' and name.endswith('.desktop')):
             key, _, value = line.partition('=')
             if re.fullmatch(r'Exec[A-Za-z]*|TryExec', key.strip()):
-                yield number, value.strip().lstrip('@-:+!|')
+                command = value.strip().lstrip('@-:+!|')
+                yield (number, *_unit_command(command, path)) if category == 'systemd' else (number, command, command)
             continue
         if category == 'init' and name.endswith('.rules'):
             for value in re.findall(r'\bRUN\{?[a-z]*\}?\s*\+?=\s*"([^"]*)"', line):
-                yield number, value
+                yield number, value, value
             continue
         if category == 'cron' and not path.startswith(('/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/',
                                                        '/etc/cron.monthly/')):
@@ -199,9 +201,9 @@ def _commands(text, category, path):
                 command = fields[5:]
             if command and path.startswith(SYSTEM_CRONTABS) and not command[0].startswith(('/', '$', '~', '.')):
                 command = command[1:]  # The user field of a system crontab.
-            yield number, ' '.join(command)
+            yield number, ' '.join(command), ' '.join(command)
             continue
-        yield number, line  # A script, an at job, a shell startup file, ~/.ssh/rc.
+        yield number, line, line  # A script, an at job, a shell startup file, ~/.ssh/rc.
 
 
 def _tokens(command):
@@ -213,6 +215,95 @@ def _tokens(command):
         return list(lexer)
     except ValueError:
         return command.split()
+
+
+# A unit's specifiers that name a folder, as the system's service manager gives them; a user's manager gives the
+# temporary folders the same, and the others under the user's home.
+SYSTEM_SPECIFIERS = {'T': '/tmp', 'V': '/var/tmp', 'S': '/var/lib', 'C': '/var/cache', 'L': '/var/log', 'E': '/etc',
+                     't': '/run', 'h': '/root', '%': '%'}
+USER_SPECIFIERS = {'T': '/tmp', 'V': '/var/tmp', '%': '%'}
+C_ESCAPES = {'a': b'\a', 'b': b'\b', 'f': b'\f', 'n': b'\n', 'r': b'\r', 't': b'\t', 'v': b'\v', '\\': b'\\',
+             '"': b'"', "'": b"'", 's': b' '}
+
+
+def _unichar_ok(code):
+    """Whether systemd's unichar_is_valid takes ``code``: no UTF-16 surrogate, no noncharacter, no more than
+    U+10FFFF."""
+    return code < 0x110000 and not 0xD800 <= code <= 0xDFFF and not 0xFDD0 <= code <= 0xFDEF \
+        and code & 0xFFFE != 0xFFFE
+
+
+def _c_unescape(text, index):
+    r"""(bytes, length) for the escape after a backslash at text[index - 1], as systemd's cunescape_one reads it, or
+    (None, 0) for one it does not know. `\x` and octal give a byte; `\u` and `\U` give a character's UTF-8, `\u`
+    any but NUL (a surrogate too), `\U` only one unichar_is_valid takes."""
+    char = text[index:index + 1]
+    if char in C_ESCAPES:
+        return C_ESCAPES[char], 1
+    for letter, digits in (('x', 2), ('u', 4), ('U', 8)):
+        if char == letter:
+            code = text[index + 1:index + 1 + digits]
+            if len(code) != digits or not re.fullmatch(r'[0-9A-Fa-f]+', code) or not int(code, 16):
+                return None, 0
+            value = int(code, 16)
+            if letter == 'x':
+                return bytes([value]), 3
+            if letter == 'U' and not _unichar_ok(value):
+                return None, 0
+            return chr(value).encode('utf-8', 'surrogatepass'), 1 + digits
+    code = text[index:index + 3]
+    if re.fullmatch(r'[0-7]{3}', code) and 0 < int(code, 8) < 256:
+        return bytes([int(code, 8)]), 3
+    return None, 0
+
+
+def _unit_words(command, *, strict=False):
+    r"""The words of a unit's setting as systemd reads them: quotes anywhere in a word, C escapes decoded, inside
+    quotes too, as bytes (a word that is not UTF-8 keeps its bytes, as a file name would).
+
+    An Exec line is read as systemd's config_parse_exec reads it: an escape it does not know stays as it is written
+    (`\q`), and unbalanced quotes refuse the line (None). With ``strict``, as for Environment=, either stops the
+    reading: the words before it are kept."""
+    words, word, quote, index = [], None, None, 0
+    while index < len(command):
+        char = command[index]
+        index += 1
+        if char == '\\':
+            decoded, length = _c_unescape(command, index)
+            if decoded is None and strict:
+                return [w.decode('utf-8', 'surrogateescape') for w in words]
+            if decoded is None:
+                decoded, length = ('\\' + command[index:index + 1]).encode('utf-8', 'surrogateescape'), 1
+            word, index = (word or b'') + decoded, index + length
+        elif quote:
+            if char == quote:
+                quote = None
+            else:
+                word += char.encode('utf-8', 'surrogateescape')
+        elif char in '"\'':
+            quote, word = char, word or b''
+        elif char in ' \t\n':
+            if word is not None:
+                words.append(word)
+            word = None
+        else:
+            word = (word or b'') + char.encode('utf-8', 'surrogateescape')
+    if quote:
+        return [w.decode('utf-8', 'surrogateescape') for w in words] if strict else None
+    return [w.decode('utf-8', 'surrogateescape') for w in words + ([word] if word is not None else [])]
+
+
+def _unit_command(command, path):
+    """(the words systemd runs, quoted for the shell reading that follows; the same words as plain text, for the
+    patterns) for a unit's Exec line: escapes decoded, then the specifiers that name a folder put in (`%T/x` is
+    `/tmp/x`). A word that is only `;` or another separator stays bare. A line systemd refuses is left as it is."""
+    words = _unit_words(command)
+    if words is None:
+        return command, command
+    folders = USER_SPECIFIERS if '/systemd/user/' in path else SYSTEM_SPECIFIERS
+    words = [re.sub(r'%(.)', lambda m: folders.get(m[1], m[0]), word) for word in words]
+    quoted = ' '.join(word if word and set(word) <= set(';&|()<>`') else shlex.quote(word) for word in words)
+    return quoted, ' '.join(words)
 
 
 def _run_words(command, depth=0):
@@ -283,7 +374,7 @@ def _script_words(kind, rest, depth, inputs):
 def _signs(text, category, path):
     """Signs of an intruder's entry in what it runs, as {sign, line}."""
     found = []
-    for number, command in _commands(text, category, path):
+    for number, command, plain in _commands(text, category, path):
         for word in _run_words(command):
             if not PLAIN_PATH.fullmatch(word):
                 continue  # A pattern, a variable or a quoted fragment, not a program it runs.
@@ -295,7 +386,7 @@ def _signs(text, category, path):
                      for path in (word, program)):
                 found.append(dict(sign='runs_from_hidden_folder', line=number))
         for sign, pattern in PATTERNS:
-            if pattern.search(command):
+            if pattern.search(plain):
                 found.append(dict(sign=sign, line=number))
     unique = []
     for item in found:
