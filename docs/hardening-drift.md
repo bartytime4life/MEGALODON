@@ -164,6 +164,11 @@ administrator's to put back.
   can write to on its own path gives it nothing it does not have. A path set
   at run time, by a script that a service or job starts, is not seen
   either.
+  `DynamicUser=` is read as systemd reads it: `y` and `t` are yes too, a
+  later `DynamicUser=no`, as in a drop-in, runs the service as root again,
+  and a value systemd cannot read is ignored. With `User=root`, or in a unit
+  named `root.service`, it still runs as root: systemd uses an account of
+  that name that is already there.
 * **One search per run.** The capability search runs every check, at the
   scheduler's low CPU and I/O priority. A machine with many millions of files
   is searched only in part, and the report says so.
