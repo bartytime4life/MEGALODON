@@ -473,7 +473,7 @@ class Executor:
         """(category, location, the path on this machine) for a persistence target the watch covers."""
         from . import persistence_watch
         category, _, location = (target or '').partition(':')
-        if why := persistence_watch.why_not_disabled(category, location):
+        if why := persistence_watch.why_not_disabled(category, location, root=self.files_root, home=self.home):
             raise EnforcementError(why)
         if location.startswith('~/'):
             return category, location, os.path.join(self.home, location[2:])
@@ -937,7 +937,7 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
     state = _state(state_path)
     decisions = _decisions(ledger, state)
     executor = executor or Executor(quarantine=policy['quarantine'])
-    guards = engine.Guards(rules, {}, now, protected=protected)
+    guards = engine.Guards(rules, {}, now, root=executor.files_root, protected=protected)
     applied_keys = set(state.get('applied', []))
     history = entries(journal)
     # The journal, unlike the cursor, is written before a suspension can take effect. A restart after the

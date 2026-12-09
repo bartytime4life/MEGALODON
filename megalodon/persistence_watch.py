@@ -352,19 +352,29 @@ DISABLE_CATEGORIES = ('systemd', 'cron', 'at', 'autostart', 'shell_startup', 'ss
                       'init', 'module_config')
 
 
-def why_not_disabled(category, location):
-    """Why an entry cannot be disabled by moving it aside, or None. Only locations this watch covers qualify."""
+def why_not_disabled(category, location, *, root='/', home=None):
+    """Why an entry cannot be disabled by moving it aside, or None. Only locations this watch covers qualify: those
+    in LOCATIONS, and the key files sshd_config's AuthorizedKeysFile names on the machine at ROOT, where ~/ is HOME."""
     if category not in DISABLE_CATEGORIES:
         return 'not a service, job or startup entry'
     parts = location.split('/')
     if any(part in ('', '.', '..') for part in parts[1:]) or not (location.startswith('/') or
                                                                   location.startswith('~/') or _owner(location)):
         return 'not a plain path'
-    if not _covers(watched_now(), category, location):
+    if not _covers(watched_now(), category, location) and not (
+            category == 'ssh' and _configured_key_file(location, root, home or str(Path.home()))):
         return 'not a location the persistence watch covers'
     if os.path.basename(location).startswith('megalodon'):
         return "MEGALODON's own: disabling it would turn off a watch"
     return None
+
+
+def _configured_key_file(location, root, home):
+    """Whether sshd's AuthorizedKeysFile names LOCATION for some account: the files a check run as root records,
+    keyed as it keys them, so only a file sshd reads keys from now, never any file in the same folder."""
+    accounts = _accounts(root)
+    keys = _key_files(root, home, accounts, other_homes(root, accounts, home), True, [], set())
+    return any(key == location for _path, key in keys)
 
 
 def watched_now():

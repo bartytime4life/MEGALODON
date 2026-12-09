@@ -5,12 +5,17 @@ applies, and a login through a scratch sshd (`sshd -D -d`) for the files it open
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 
 import pytest
 
+from megalodon import enforcement as en
 from megalodon import persistence_watch as pw
+from megalodon import response_engine as re_
+from test_enforcement import enable, enforce, p, stat_mode  # noqa: F401
+from test_enforcement_persistence import Machine, found
 from test_persistence_watch import key_line, put
 
 ME = os.geteuid()
@@ -211,3 +216,71 @@ def test_a_pattern_covers_every_account_s_file_and_only_a_home_at_the_start_make
     assert pattern(".ssh/k[1]") == "~/.ssh/k[[]1]"
     assert pattern("u%u") == "~/u*"
     assert pattern("/srv%h/k") is None
+
+
+# ------------------------------------------------------------------ disable_persistence
+
+def decided(p, machine, signals):
+    """A response pass over the machine at machine.root: its guards look the target up there."""
+    re_.run(policy_path=p["policy"], ledger=p["ledger"], state_path=p["state"], signals=signals, protected=set(),
+            root=str(machine.root))
+
+
+def keyed_machine(tmp_path, p, settings):
+    machine = Machine(tmp_path, p)
+    put(machine.root / "etc/passwd",
+        f"root:x:0:0:root:/root:/bin/bash\nalice:x:{ALICE}:{ALICE}::/home/alice:/bin/bash\n")
+    (machine.root / "home/alice").mkdir(parents=True)
+    config(machine.root, settings)
+    return machine
+
+
+def test_a_key_file_added_at_a_configured_path_is_moved_aside_and_put_back(p, tmp_path):
+    machine = keyed_machine(tmp_path, p, "AuthorizedKeysFile /etc/ssh/keys/%u .ssh/authorized_keys\n")
+    keys = put(machine.root / "etc/ssh/keys/alice", key_line(9, "intruder"), 0o600)
+    digest = hashlib.sha256(keys.read_bytes()).hexdigest()
+    enable(p, ["disable_persistence"], ["new-persistence-entry"])
+    decided(p, machine, found("added", "ssh", "/etc/ssh/keys/alice", "HIGH"))
+    result = enforce(p, executor=machine.executor)
+    [applied] = result["applied"]
+    assert applied["action"] == "disable_persistence" and not keys.exists()
+    en.undo(applied["id"], journal=p["journal"], executor=machine.executor)
+    assert hashlib.sha256(keys.read_bytes()).hexdigest() == digest and stat_mode(keys) == 0o600
+
+
+def test_a_configured_key_file_in_a_home_is_moved_aside(p, tmp_path):
+    machine = keyed_machine(tmp_path, p, "AuthorizedKeysFile .ssh/team_keys\n")
+    keys = put(machine.root / "home/alice/.ssh/team_keys", key_line(9, "intruder"), 0o600)
+    enable(p, ["disable_persistence"], ["new-persistence-entry"])
+    decided(p, machine, found("added", "ssh", "~alice/.ssh/team_keys", "HIGH"))
+    [applied] = enforce(p, executor=machine.executor)["applied"]
+    assert applied["undo"]["path"] == str(keys) and not keys.exists()
+
+
+@pytest.mark.parametrize(("settings", "category", "location"), [
+    # Only the file sshd reads for an account, not any file in that folder.
+    ("AuthorizedKeysFile /etc/ssh/keys/%u\n", "ssh", "/etc/ssh/keys/nobody-by-that-name"),
+    ("AuthorizedKeysFile /etc/ssh/keys/%u\n", "ssh", "/etc/ssh/keys/alice.bak"),
+    # sshd no longer reads it: the setting changed since the check, or never named it.
+    ("AuthorizedKeysFile /srv/keys/%u\n", "ssh", "/etc/ssh/keys/alice"),
+    ("AuthorizedKeysFile none\n", "ssh", "/etc/ssh/keys/alice"),
+    # A key file is an ssh entry, and a path through .. is refused before sshd_config is read.
+    ("AuthorizedKeysFile /etc/ssh/keys/%u\n", "cron", "/etc/ssh/keys/alice"),
+    ("AuthorizedKeysFile /etc/ssh/keys/%u\n", "ssh", "/etc/ssh/keys/../keys/alice"),
+])
+def test_only_a_file_sshd_reads_keys_from_now_can_be_moved_aside(p, tmp_path, settings, category, location):
+    machine = keyed_machine(tmp_path, p, settings)
+    put(machine.root / location[1:], key_line(9, "intruder"), 0o600)
+    assert pw.why_not_disabled(category, location, root=str(machine.root), home=str(machine.home)) is not None
+    with pytest.raises(en.EnforcementError):
+        machine.executor._entry(f"{category}:{location}")
+
+
+def test_the_guards_refuse_a_file_the_machine_s_sshd_config_does_not_name(p, tmp_path):
+    machine = keyed_machine(tmp_path, p, "AuthorizedKeysFile /etc/ssh/keys/%u\n")
+    keys = put(machine.root / "etc/ssh/keys/alice", key_line(9, "intruder"), 0o600)
+    config(machine.root, "AuthorizedKeysFile .ssh/authorized_keys\n")   # changed after the check reported it
+    enable(p, ["disable_persistence"], ["new-persistence-entry"])
+    decided(p, machine, found("added", "ssh", "/etc/ssh/keys/alice", "HIGH"))
+    assert "not a location the persistence watch covers" in p["ledger"].read_text()
+    assert enforce(p, executor=machine.executor)["applied"] == [] and keys.exists()

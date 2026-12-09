@@ -1708,6 +1708,7 @@ def _protected_addresses(root='/'):
 class Guards:
     def __init__(self, policy, state, now, *, root='/', protected=None):
         self.policy, self.state, self.now = policy, state, now
+        self.root = root                # the machine's files: a persistence target is looked up there
         self.protected = set(protected if protected is not None else _protected_addresses(root))
         self.networks = [ipaddress.ip_network(n) for n in policy.never_touch_addresses]
         self.me = {'root', _account_name()}
@@ -1760,7 +1761,7 @@ class Guards:
         elif action == 'disable_persistence':
             from .persistence_watch import why_not_disabled
             category, _, location = target.partition(':')
-            if why := why_not_disabled(category, location):
+            if why := why_not_disabled(category, location, root=self.root):
                 return why
         return self._rate(action, target)
 

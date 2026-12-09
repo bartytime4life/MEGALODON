@@ -184,9 +184,12 @@ file is HIGH, with its keys.
 * **Not read.** Another settings file given to sshd with `-f`,
   `AuthorizedKeysCommand` and `AuthorizedPrincipalsFile`. Changing any of
   them in `sshd_config` is reported as a change to that file.
-* **Response.** `disable_persistence` moves aside only files in the
-  locations in the table above. A key file at a configured path is
-  reported, not moved aside.
+* **Response.** `disable_persistence` moves an added key file at a
+  configured path aside, as it does an added `authorized_keys`. It reads
+  `sshd_config` again when it acts, and moves the file only if sshd reads
+  keys from it for some account then. A file `AuthorizedKeysFile` no longer
+  names, or another file in the same folder, such as
+  `/etc/ssh/keys/alice.bak`, is refused with the reason recorded.
 
 ## Signs of an intruder's entry
 
