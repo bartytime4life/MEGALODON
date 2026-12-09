@@ -108,10 +108,10 @@ def review(report, *, ask=input, say=print, run=None, log=DEFAULT_LOG, now=None)
         answer = ask('Your choice: ').strip().lower()
         if answer in ('q', 'quit'):
             break
-        number = _number(answer)
-        if not 1 <= number <= len(item['choices']):
+        picked = _number(answer)
+        if not 1 <= picked <= len(item['choices']):
             continue
-        choice = item['choices'][number - 1]
+        choice = item['choices'][picked - 1]
         entry = dict(schema=SCHEMA, at=(now or datetime.now(timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ'),
                      choice=choice['choice'], label=choice['label'], command=choice['command'], **item['record'])
         if choice.get('note'):
