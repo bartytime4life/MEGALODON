@@ -250,11 +250,12 @@ def _kept(attempts, settings):
     never push out a different attempt and sensor labels never push out another actor's latest witness."""
     if not attempts:
         return []
-    start = _time(attempts[-1][0], None) - timedelta(hours=KEEP_HOURS)
+    # Measured back from the newest, not as a time KEEP_HOURS before it: in the calendar's first day there is none.
+    newest, keep = _time(attempts[-1][0], None), timedelta(hours=KEEP_HOURS)
     width = timedelta(seconds=settings.window_seconds)
     seen = {}
     for attempt in attempts:
-        if _time(attempt[0], None) >= start:
+        if newest - _time(attempt[0], None) <= keep:
             # Identity counts rule/target once; its sensor/actor observation timelines retain coverage separately.
             seen.setdefault((attempt[1], attempt[3], attempt[2], *attempt[4:5]), []).append(attempt)
     groups = {}

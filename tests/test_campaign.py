@@ -171,6 +171,21 @@ def test_a_finding_from_before_year_1000_does_not_stop_the_pass(paths, when):
     assert all(campaign._time(a[0], None) for a in kept)
 
 
+@pytest.mark.parametrize("when", ["0001-01-01T00:00:00Z", "0001-01-01T00:00:00-23:59"])
+def test_a_finding_in_the_calendars_first_day_alone_does_not_stop_the_pass(paths, when):
+    """An address whose newest attempt is in year 1's first day: what is kept is measured back from it, and no time
+    a day earlier is needed, which the calendar does not have."""
+    line = json.dumps(dict(rule_id="PORT_SCAN", severity="MEDIUM", src_ip=ATTACKER, dst_ip=HOSTS[0],
+                           detected_at=when, message="m"))
+    signals, _ = re_.ingest_signals([line], NOW)
+    run(paths, signals)
+    # The pass ends, and the address, a day older than now, is let go.
+    assert json.loads(Path(paths["state_path"]).read_text())["campaigns"] == {}
+    stamp = campaign._iso(datetime.fromisoformat(when.replace("Z", "+00:00")))
+    assert campaign._kept([[stamp, "PORT_SCAN", "ingest", "t"]], campaign.Settings()) == [
+        [stamp, "PORT_SCAN", "ingest", "t"]]
+
+
 def test_it_counts_across_passes_by_when_attempts_happened_not_when_they_were_read(paths):
     attempts = sweep()
     run(paths, attempts[:4], now=NOW + timedelta(minutes=1))
