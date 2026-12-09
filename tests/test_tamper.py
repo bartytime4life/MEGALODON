@@ -36,6 +36,9 @@ def world(tmp_path, monkeypatch):
     sc.install(system=False, only=["rootkit"], directory=units, launcher=["/usr/bin/megalodon"],
                runner=lambda system, *a: subprocess.CompletedProcess(a, 0, "", ""))
     (config / "settings.toml").write_text(settings)
+    # The service manager's search path: a folder before the units' own, and one after it.
+    monkeypatch.setattr(tp, "_unit_folders", lambda system: (str(tmp_path / "high"), str(units), str(tmp_path / "low")),
+                        raising=False)
     return dict(package=str(package), config_dir=str(config), unit_dir=str(units), system=False)
 
 
@@ -82,6 +85,66 @@ def test_changes_to_code_schedule_and_configuration_are_reported(world, tmp_path
     with pytest.raises(tp.TamperError, match="mode-600"):
         tp.check(manifest, runner=healthy, **world)
 
+
+
+def test_drop_ins_and_earlier_copies_of_a_scheduled_unit_are_reported(world, tmp_path):
+    """systemd 255 (`systemd-analyze --root=… verify`) applies a unit's own drop-in folder, its name's prefix's
+    and its type's, in any folder, and runs a copy of the unit from an earlier folder instead of the recorded one; it
+    does not read a longer prefix's folder, another unit's, a file not named .conf, or a copy in a later folder."""
+    manifest = tmp_path / "tamper.json"
+    units, high, low = Path(world["unit_dir"]), tmp_path / "high", tmp_path / "low"
+    tp.baseline(manifest, **world)
+    healthy = fake_systemctl({})
+    unread = [units / "megalodon-rootkit-.service.d/50-x.conf", high / "other.service.d/50-x.conf",
+              units / "megalodon-rootkit.service.d/notes.txt", low / "megalodon-rootkit.service"]
+    for path in unread:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("[Service]\nExecStartPre=/bin/true\n")
+    assert tp.check(manifest, runner=healthy, uptime=100.0, **world)["findings"] == []
+    override = units / "megalodon-rootkit.service.d/override.conf"
+    read = {override: "[Service]\nExecStart=\nExecStart=/bin/true\n",
+            low / "megalodon-.service.d/50-x.conf": "[Service]\nExecStartPre=/bin/true\n",
+            low / "timer.d/50-x.conf": "[Timer]\nOnCalendar=yearly\n",
+            high / "megalodon-rootkit.service": "[Service]\nExecStart=/bin/true\n"}
+    for path, text in read.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    report = tp.check(manifest, runner=healthy, uptime=100.0, **world)
+    assert rules(report) == sorted(("SCHEDULE_CHANGED", f"unit:{path}") for path in read)
+    assert {f["severity"] for f in report["findings"]} == {"HIGH"}
+    details = [f["detail"] for f in report["findings"]]
+    assert f"{override}, which systemd reads for the scheduled units, is new" in details
+    assert report["state_digest"] != tp.state_digest(tp.snapshot(**{**world, "unit_dir": str(tmp_path / "none")}))
+    tp.accept(manifest, **world)
+    assert tp.check(manifest, runner=healthy, uptime=100.0, **world)["findings"] == []
+    override.write_text("[Service]\nExecStart=\nExecStart=/bin/false\n")
+    (low / "timer.d/50-x.conf").unlink()
+    (high / "megalodon-rootkit.service").unlink()
+    (high / "megalodon-rootkit.service").symlink_to("/dev/null")
+    report = tp.check(manifest, runner=healthy, uptime=100.0, **world)
+    assert sorted((f["subject"], f["detail"].rsplit(", ", 1)[1]) for f in report["findings"]) == sorted([
+        (f"unit:{override}", "changed"), (f"unit:{high / 'megalodon-rootkit.service'}", "changed"),
+        (f"unit:{low / 'timer.d/50-x.conf'}", "was removed")])
+
+
+def test_a_user_schedule_is_looked_up_where_the_user_service_manager_looks(monkeypatch):
+    """The order `systemd-analyze --user unit-paths` prints with systemd 255, for these settings."""
+    for name in ("XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_DATA_HOME", "XDG_DATA_DIRS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", "/home/u")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    assert tp._unit_folders(False) == (
+        "/home/u/.config/systemd/user.control", "/run/user/1000/systemd/user.control",
+        "/run/user/1000/systemd/transient", "/run/user/1000/systemd/generator.early", "/home/u/.config/systemd/user",
+        "/etc/xdg/systemd/user", "/etc/systemd/user", "/run/user/1000/systemd/user", "/run/systemd/user",
+        "/run/user/1000/systemd/generator", "/home/u/.local/share/systemd/user", "/usr/local/share/systemd/user",
+        "/usr/share/systemd/user", "/usr/local/lib/systemd/user", "/usr/lib/systemd/user",
+        "/run/user/1000/systemd/generator.late")
+    assert tp._unit_folders(True)[:5] == ("/etc/systemd/system.control", "/run/systemd/system.control",
+                                         "/run/systemd/transient", "/run/systemd/generator.early",
+                                         "/etc/systemd/system")
+    assert tp._drop_in_folders("megalodon-file-integrity.timer") == [
+        "megalodon-file-integrity.timer.d", "megalodon-file-.timer.d", "megalodon-.timer.d", "timer.d"]
 
 def test_stopped_disabled_and_overdue_watches_are_reported(world, tmp_path):
     manifest = tmp_path / "tamper.json"
