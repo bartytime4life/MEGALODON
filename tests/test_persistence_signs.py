@@ -95,12 +95,17 @@ SIGNED = [
     # script, or `bash -c` (seen with dash as SHELL). Which of a job's programs are bash scripts is not known here.
     ("cron", "/etc/cron.d/s2", "SHELL=/bin/dash\nBASH_ENV=/tmp/hook\n* * * * * root /usr/local/bin/backup\n",
      "runs_from_temporary"),
+    # cron takes the name in quotes too: these set SHELL and BASH_ENV.
+    ("cron", "/etc/cron.d/s3", '"SHELL"=/tmp/.x/sh\n* * * * * root echo one\n', "runs_from_temporary"),
+    ("cron", "/etc/cron.d/s4", "SHELL=/bin/bash\n'BASH_ENV' = '/dev/shm/env'\n* * * * * root true\n",
+     "runs_from_temporary"),
 ]
 
 QUIET = [
     ("cron", "/etc/cron.d/clean", "# rm /tmp/x\nMAILTO=root\n17 3 * * * root find /tmp -mtime +7 -delete\n"),
     ("cron", "/etc/cron.d/settings",
      "SHELL = /bin/bash\nTMPDIR = /tmp/x\nPATH=/usr/bin:/tmp/bin\n* * * * * root true\n"),
+    ("cron", "/etc/cron.d/quoted", '"TMPDIR"=/tmp/x\n\'PATH\' = "/usr/bin:/tmp/bin"\n* * * * * root true\n'),
     ("systemd", "/etc/systemd/system/x.service", "[Unit]\nDescription=/tmp/.x is mentioned, not run\n"
                                                  "[Service]\nExecStart=/usr/bin/true\nEnvironment=TMPDIR=/tmp/x\n"),
     ("shell_startup", "/etc/profile.d/quoted.sh",
