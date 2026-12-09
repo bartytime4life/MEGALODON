@@ -161,6 +161,23 @@ def test_a_quoted_grub_default_that_weakens_the_kernel_is_reported_during_an_upd
     assert report["findings"][0]["parameters"] == ["audit=0", "module.sig_enforce=0"]
 
 
+
+def test_a_grub_settings_drop_in_is_watched_as_the_settings_file_is(root, tmp_path):
+    # grub-mkconfig reads /etc/default/grub, then each /etc/default/grub.d/*.cfg: a drop-in sets the command line as
+    # the main file does, and the next update-grub puts it in grub.cfg.
+    drop_ins = root / "etc/default/grub.d"
+    drop_ins.mkdir()
+    (drop_ins / "50-cloudimg-settings.cfg").write_text('GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0"\n')
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    assert "/etc/default/grub.d/50-cloudimg-settings.cfg" in json.loads(manifest.read_text())["files"]
+    (drop_ins / "99-quiet.cfg").write_text('GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT lockdown=none"\n')
+    report = bi.check(manifest)
+    assert rules(report) == [("BOOT_CONFIG_CHANGED", "/etc/default/grub.d/99-quiet.cfg"),
+                             ("CMDLINE_WEAKENED", "/etc/default/grub.d/99-quiet.cfg")]
+    assert next(f for f in report["findings"] if f["rule_id"] == "CMDLINE_WEAKENED")["parameters"] == ["lockdown=none"]
+
+
 def test_a_protection_that_can_no_longer_be_read_is_a_gap(root, tmp_path):
     manifest = tmp_path / "boot.json"
     assert bi.baseline(manifest, root=str(root))["kernel"]["lockdown"] == "integrity"

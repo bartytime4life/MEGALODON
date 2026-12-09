@@ -31,8 +31,9 @@ sudo megalodon boot accept
     partition's type (`ID_PART_ENTRY_TYPE`
     `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`). A FAT USB stick is not that
     partition, and is not read. Bootkits plant their loaders here;
-  - `/etc/default/grub`, `/etc/grub.d`, `/etc/kernel` and the initramfs-tools,
-    dracut and mkinitcpio configuration;
+  - `/etc/default/grub` and the `/etc/default/grub.d` files read after it,
+    `/etc/grub.d`, `/etc/kernel` and the initramfs-tools, dracut and
+    mkinitcpio configuration;
   - the running kernel's command line, Secure Boot, kernel lockdown,
     module-signature enforcement and whether module loading is disabled.
 
@@ -77,6 +78,13 @@ to match an update, but not its change time.
 | `BOOT_CONFIG_CHANGED` | MEDIUM | Bootloader or initramfs configuration changed with no package update near that time |
 | `CMDLINE_CHANGED` | MEDIUM | The running kernel's command line changed in another way |
 | `BOOT_FILE_REMOVED` | MEDIUM | A recorded boot file was removed |
+
+A `.cfg` file in `/etc/default/grub.d` is read for `CMDLINE_WEAKENED` as
+`/etc/default/grub` is. On Debian and Ubuntu, `grub-mkconfig` reads each of
+these files after `/etc/default/grub`, and Ubuntu's cloud images set the
+kernel command line in one. Before, the folder was not recorded at all: a
+file added there was not reported until `update-grub` wrote its parameters
+into `grub.cfg`.
 
 The **boot-tampering** response playbook covers the HIGH and CRITICAL rules.
 It collects evidence and notifies you: what runs before every defense cannot
