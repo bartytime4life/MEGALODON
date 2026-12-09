@@ -30,7 +30,13 @@ sudo megalodon containers accept
   - the kernel hooks that escapes overwrite;
   - the members of root-equivalent groups: those listed in `/etc/group`,
     and the accounts whose own (primary) group in `/etc/passwd` is one of
-    them, which have its access without being listed.
+    them, which have its access without being listed. These are read as
+    glibc gives an account its groups at login. A group's ID is the one
+    the first line with its name gives. An account listed in any line
+    with that ID is a member, whatever that line's name, even a line
+    starting with `#`, because login reads every line by its ID. IDs are
+    read as numbers (`0999` and `+999` are 999), white space before a
+    line or a member is dropped, and a carriage return is part of a name.
 
   An escape, an open runtime API or socket, or a hook that already runs a
   program from outside the system folders is reported at once.
