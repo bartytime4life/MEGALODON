@@ -94,6 +94,12 @@ one user is weighed as each of them: `SUDO_NEW_TARGET` names any that is new,
 and the finding lists them all. A line read with more than one command lists
 each of them (`commands`), each kept from its own start.
 
+An account has no login shell when its shell is `nologin` or `false`,
+wherever the system keeps it: `/usr/sbin/nologin` on Debian, `/sbin/nologin`
+on Fedora and Alpine, `/usr/bin/nologin` on Arch (where `nobody`, UID 65534,
+has it), or a store path on NixOS. sshd still lets such an account in: the
+shell refuses a session, but `ssh -N` asks for none and can forward ports.
+
 ## Response
 
 The [response engine](response-engine.md) reads the check on every pass,
