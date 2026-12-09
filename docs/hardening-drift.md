@@ -83,12 +83,12 @@ on every pass.
         systemd, a `PATH` from such a file wins over `Environment=`, wherever
         the two lines are. Unit files are read where systemd reads them, `/etc`
         first, and their drop-ins in order. A service with `User=` another account, or `DynamicUser=`,
-        does not run as root and is skipped. `DynamicUser=` is read as
-        systemd reads it: `y` and `t` are yes too, a later `DynamicUser=no`
-        runs the service as root again, and a value systemd cannot read is
-        ignored.
+        does not run as root and is skipped.
       - In a unit file, `%h` is `/root`. A part with any other specifier, or
         with one in an environment file, is left out.
+      - `DynamicUser=` is read as systemd reads it: `y` and `t` are yes too,
+        a later `DynamicUser=no` runs the service as root again, and a value
+        systemd cannot read is ignored.
   - **Folders.** Each folder on the path, and every folder above it, is checked
     for whether an account other than root can write to it. A folder that is a
     symlink is checked both ways: up from its own path, and up from where it

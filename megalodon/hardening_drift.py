@@ -217,6 +217,9 @@ _SHELL_PATH = re.compile(r'^\s*(?:export\s+)?PATH=(.*)$')
 UNIT_FOLDERS = ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/systemd/system', '/usr/lib/systemd/system',
                 '/lib/systemd/system')
 MAX_UNITS = 4096
+# Yes and no as systemd reads them (parse_boolean), in any case.
+SYSTEMD_BOOLEANS = dict.fromkeys(('1', 'yes', 'y', 'true', 't', 'on'), True) | dict.fromkeys(
+    ('0', 'no', 'n', 'false', 'f', 'off'), False)
 
 
 def _shell_paths(read):
@@ -266,11 +269,6 @@ def _assignments(text):
     except ValueError:
         return []
     return [word.split('=', 1) for word in words if '=' in word]
-
-
-# Yes and no as systemd reads them (parse_boolean), in any case.
-SYSTEMD_BOOLEANS = dict.fromkeys(('1', 'yes', 'y', 'true', 't', 'on'), True) | dict.fromkeys(
-    ('0', 'no', 'n', 'false', 'f', 'off'), False)
 
 
 def _service_paths(root, read):
