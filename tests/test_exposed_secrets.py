@@ -12,6 +12,7 @@ import pytest
 
 from megalodon import response_engine as re_
 from megalodon import exposed_secrets as sc
+from megalodon import posix_acl as pa
 from test_process_network import proc
 
 GITHUB = "gh" + "p_" + "Zq7rT2" * 6
@@ -356,8 +357,8 @@ def test_an_account_an_acl_lets_read_a_credential_file_is_named(root):
     bob = os.getuid() + 1
     pgpass = put(root, "/home/alice/.pgpass", "db.internal:5432:*:app:" + PASSWORD + "\n", 0o640)
     assert [f["rule_id"] for f in scan(root, search=())[0]] == []
-    set_acl(pgpass, [(sc.ACL_USER_OBJ, 6, ANY), (sc.ACL_USER, 4, bob), (sc.ACL_GROUP_OBJ, 0, ANY),
-                     (sc.ACL_MASK, 4, ANY), (sc.ACL_OTHER, 0, ANY)])
+    set_acl(pgpass, [(pa.USER_OBJ, 6, ANY), (pa.USER, 4, bob), (pa.GROUP_OBJ, 0, ANY),
+                     (pa.MASK, 4, ANY), (pa.OTHER, 0, ANY)])
     found = scan(root, search=())[0]
     assert [(f["rule_id"], f["readable_by"]) for f in found] == [("CREDENTIAL_FILE_EXPOSED", "accounts bob")]
 
@@ -376,11 +377,11 @@ def test_an_account_an_acl_lets_read_a_credential_file_is_named(root):
 ])
 def test_an_acl_is_read_as_linux_checks_it(mode, acl, groups, readable):
     from types import SimpleNamespace as Info
-    entries = [(sc.ACL_USER_OBJ, 6, ANY), *acl, (sc.ACL_OTHER, mode & 7, ANY)]
-    if not any(tag == sc.ACL_GROUP_OBJ for tag, _p, _i in entries):
-        entries.append((sc.ACL_GROUP_OBJ, (mode >> 3) & 7, ANY))
-    if any(tag in (sc.ACL_USER, sc.ACL_GROUP) for tag, _p, _i in entries) and \
-            not any(tag == sc.ACL_MASK for tag, _p, _i in entries):
-        entries.append((sc.ACL_MASK, (mode >> 3) & 7, ANY))
+    entries = [(pa.USER_OBJ, 6, ANY), *acl, (pa.OTHER, mode & 7, ANY)]
+    if not any(tag == pa.GROUP_OBJ for tag, _p, _i in entries):
+        entries.append((pa.GROUP_OBJ, (mode >> 3) & 7, ANY))
+    if any(tag in (pa.USER, pa.GROUP) for tag, _p, _i in entries) and \
+            not any(tag == pa.MASK for tag, _p, _i in entries):
+        entries.append((pa.MASK, (mode >> 3) & 7, ANY))
     info = Info(st_mode=0o100000 | mode, st_uid=0, st_gid=50)
     assert sc._Reach._allowed(info, 7, frozenset(groups), 0o4, sorted(entries)) is readable

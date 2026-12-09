@@ -27,9 +27,10 @@ import os
 from pathlib import Path
 import re
 import stat
-import struct
 import tempfile
 import time
+
+from . import posix_acl
 
 SCHEMA = 'megalodon-secrets-scan-v1'
 REPORT_SCHEMA = 'megalodon-secrets-report-v1'
@@ -294,13 +295,9 @@ class _Reach:
         key = ('acl', path)
         if key not in self.stats:
             try:
-                raw = os.getxattr(os.path.join(self.root, path.lstrip('/')), 'system.posix_acl_access')
-            except (OSError, AttributeError):
-                raw = b''
-            entries = None
-            if len(raw) >= 4 and (len(raw) - 4) % 8 == 0 and struct.unpack_from('<I', raw)[0] == 2:
-                entries = [struct.unpack_from('<HHI', raw, at) for at in range(4, len(raw), 8)]
-            self.stats[key] = entries
+                self.stats[key] = posix_acl.read(os.path.join(self.root, path.lstrip('/')))
+            except (OSError, ValueError):
+                self.stats[key] = None
         return self.stats[key]
 
     @staticmethod
@@ -309,7 +306,7 @@ class _Reach:
             return bool(info.st_mode & (bit << 6))
         # Linux reads an ACL only while the group bits, its mask, allow something (acl_permission_check).
         if acl and info.st_mode & 0o070:
-            return _acl_allows(acl, info, uid, groups, bit)
+            return posix_acl.allows(acl, uid, groups, info.st_gid, bit)
         if info.st_gid in groups:
             return bool(info.st_mode & (bit << 3))
         return bool(info.st_mode & bit)
@@ -347,24 +344,6 @@ class _Reach:
             return None
         readers.sort()
         return 'accounts ' + ', '.join(readers[:4]) + (f' and {len(readers) - 4} more' if len(readers) > 4 else '')
-
-
-ACL_USER_OBJ, ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK, ACL_OTHER = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
-
-
-def _acl_allows(acl, info, uid, groups, bit):
-    """Whether an account other than the owner gets `bit` from an access ACL, in the order Linux's
-    posix_acl_permission checks it: its own named entry, else every group entry it matches (any one is enough, but a
-    match denies other's), else other's; a named or group entry is cut to the mask."""
-    mask = next((perm for tag, perm, _id in acl if tag == ACL_MASK), 0o7)
-    named = [perm for tag, perm, who in acl if tag == ACL_USER and who == uid]
-    if named:
-        return bool(named[0] & mask & bit)
-    matched = [perm for tag, perm, who in acl
-               if (tag == ACL_GROUP_OBJ and info.st_gid in groups) or (tag == ACL_GROUP and who in groups)]
-    if matched:
-        return any(perm & mask & bit for perm in matched)
-    return any(tag == ACL_OTHER and perm & bit for tag, perm, _id in acl)
 
 
 def _severity(rule, who, encrypted=False):
