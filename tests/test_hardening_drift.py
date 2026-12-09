@@ -118,6 +118,8 @@ def test_a_search_path_in_a_file_sudoers_includes_counts(root, tmp_path):
     ("   @include extra", ["/etc/extra"]),                 # from the including file's folder
     ("#include  /etc/extra  # a note", ["/etc/extra"]),
     ('@include "/etc/sp ace"', ["/etc/sp ace"]),
+    ("@include /etc/sudoers\\ local", ["/etc/sudoers local"]),   # sudo 1.9.15p5 reads the file with the space
+    ("@include /etc/x\\y", ["/etc/xy"]),                        # and drops a `\` before any other character
     ("@include /etc/host-%h", ["/etc/host-web1"]),
     ("@includedir /etc/more", ["/etc/more/a"]),           # not a.bak, nor b~
     ("   #include /etc/extra", []),                       # indented, a comment
@@ -132,6 +134,13 @@ def test_sudoers_includes_are_found_as_sudo_finds_them(tmp_path, line, included)
     (tmp_path / "etc/hostname").write_text("web1.example.org\n")
     files = {"/etc/sudoers": line + "\n"}
     assert hd._sudoers_files(str(tmp_path), lambda path: files.get(path, "")) == ["/etc/sudoers", *included]
+
+
+def test_every_file_sudoers_includes_is_read_however_many(tmp_path):
+    # cvtsudoers 1.9.15p5 reads a sudoers with 260 includes to the last; each file is still read once.
+    files = {"/etc/sudoers": "".join(f"@include /etc/part{n}\n" for n in range(300)) + "@include /etc/sudoers\n"}
+    found = hd._sudoers_files(str(tmp_path), lambda path: files.get(path, ""))
+    assert found == ["/etc/sudoers", *(f"/etc/part{n}" for n in range(300))]
 
 
 @pytest.mark.parametrize("text, paths", [

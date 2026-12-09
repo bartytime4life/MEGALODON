@@ -209,10 +209,10 @@ def _paths(root):
 
 
 # sudo's include lines: `@include` and `@includedir` may be indented, `#include` and `#includedir` start the line
-# (indented, they are comments). The path is quoted, or runs to white space.
-_SUDO_INCLUDE = re.compile(r'(?:#|[ \t]*@)include(dir)?[ \t]+(?:"((?:[^"\\\n]|\\.)*)"|([^\s"]+))')
+# (indented, they are comments). The path is quoted, or runs to white space that no `\` escapes. Either way sudo
+# drops each `\` and keeps the character after it: `@include /etc/sudoers\ local` and `x\y` read `x y` and `xy`.
+_SUDO_INCLUDE = re.compile(r'(?:#|[ \t]*@)include(dir)?[ \t]+(?:"((?:[^"\\\n]|\\.)*)"|((?:[^\s"\\]|\\.)+))')
 MAX_SUDOERS_DEPTH = 128     # sudo's own limit
-MAX_SUDOERS_FILES = 256
 
 
 def _sudoers_folder(root, folder):
@@ -239,7 +239,8 @@ def _sudoers_files(root, read, path='/etc/sudoers', depth=0, seen=None):
     """The sudoers files sudo reads, in its order: each file with what it includes in place. An included path that
     is not absolute is from the including file's folder, and `%h` is this machine's short host name."""
     seen = [] if seen is None else seen
-    if path in seen or len(seen) >= MAX_SUDOERS_FILES:
+    # Each file once: that ends a loop. sudo sets no limit on how many files there are, so neither does this.
+    if path in seen:
         return seen
     seen.append(path)
     if depth >= MAX_SUDOERS_DEPTH:
@@ -248,7 +249,7 @@ def _sudoers_files(root, read, path='/etc/sudoers', depth=0, seen=None):
         match = _SUDO_INCLUDE.match(line)
         if not match:
             continue
-        target = re.sub(r'\\(.)', r'\1', match.group(2)) if match.group(2) is not None else match.group(3)
+        target = re.sub(r'\\(.)', r'\1', match.group(2) if match.group(2) is not None else match.group(3))
         if '%h' in target:
             host = _host_name(root)
             if host is None:
