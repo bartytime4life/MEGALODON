@@ -86,13 +86,26 @@ def _now():
 
 # ------------------------------------------------------------------ file capabilities
 
+# The security.capability revisions the kernel reads, and the size each must be exactly.
+CAP_REVISIONS = {0x01000000: 12, 0x02000000: 20, 0x03000000: 24}
+
+
 def capabilities(raw):
-    """Capability names a security.capability value grants, '+e' when effective; None if it cannot be read."""
-    if len(raw) < 12:
+    """Capability names a security.capability value grants, '+e' when effective; None if it grants none here.
+
+    Read as the kernel reads it (get_vfs_caps_from_disk): revision 1, 2 or 3, each exactly its size, or it is no
+    capability at all. A revision 3 value whose root ID is not 0 belongs to a user namespace whose root that ID is,
+    such as a rootless container's: the kernel gives it to no program run outside that namespace."""
+    if len(raw) < 4:
         return None
-    magic, low = struct.unpack_from('<II', raw, 0)
+    magic = struct.unpack_from('<I', raw, 0)[0]
     version = magic & 0xFF000000
-    high = struct.unpack_from('<I', raw, 12)[0] if version in (0x02000000, 0x03000000) and len(raw) >= 20 else 0
+    if CAP_REVISIONS.get(version) != len(raw):
+        return None
+    if version == 0x03000000 and struct.unpack_from('<I', raw, 20)[0] != 0:
+        return None
+    low = struct.unpack_from('<I', raw, 4)[0]
+    high = struct.unpack_from('<I', raw, 12)[0] if version != 0x01000000 else 0
     permitted = low | high << 32
     names = [CAPS[i] if i < len(CAPS) else str(i) for i in range(64) if permitted >> i & 1]
     return sorted(names), bool(magic & 1)
