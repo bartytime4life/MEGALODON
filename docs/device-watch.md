@@ -76,7 +76,10 @@ device that has several. Software sets adapter addresses:
 NetworkManager's cloned and per-network random addresses, systemd's
 `MACAddressPolicy=random`, and drivers that pick one at random. A new
 address on a known adapter is not a finding. An adapter that takes a known
-adapter's address is still new. A baseline recorded before this knew
+adapter's address is still new. USB adapters of one make and model
+without serial numbers report the same identity, so they are counted: a
+second one plugged in beside the first is new (`…#copy2`), and which of
+them is in which port does not matter. A baseline recorded before this knew
 adapters by their address, and it goes on matching them that way until
 you run `accept`.
 

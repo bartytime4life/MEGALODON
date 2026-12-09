@@ -147,6 +147,28 @@ def test_each_port_of_one_network_device_is_its_own_adapter(sysfs, tmp_path):
     assert rules(dw.check(manifest, sysfs=str(sysfs))) == [("NEW_NETWORK_ADAPTER", "net:pci0/0000:05:00.0#port1")]
 
 
+def test_a_second_adapter_of_a_make_without_serial_numbers_is_new(sysfs, tmp_path):
+    manifest = tmp_path / "devices.json"
+    usb(sysfs, "1-5", "0bda", "8153", "USB 10/100/1000 LAN", ["ff/ff/00"])
+    netdev(sysfs, "usb0", "8a:00:00:00:00:09", "devices/pci0/usb1/1-5/1-5:1.0")
+    dw.baseline(manifest, sysfs=str(sysfs))
+    # A monitor interface added to the same adapter is not another adapter.
+    netdev(sysfs, "mon0", "8a:00:00:00:00:09", "devices/pci0/usb1/1-5/1-5:1.0")
+    assert dw.check(manifest, sysfs=str(sysfs))["findings"] == []
+    # The same make and model, also without a serial number, plugged in beside it.
+    usb(sysfs, "1-6", "0bda", "8153", "USB 10/100/1000 LAN", ["ff/ff/00"])
+    netdev(sysfs, "usb1", "8a:00:00:00:00:0a", "devices/pci0/usb1/1-6/1-6:1.0")
+    key = "net:usb:0bda:8153:USB 10/100/1000 LAN#copy2"
+    assert rules(dw.check(manifest, sysfs=str(sysfs))) == [("NEW_NETWORK_ADAPTER", key)]
+    dw.accept(manifest, sysfs=str(sysfs))
+    # Which of the two is in which port does not matter.
+    for name, port in (("usb0", "1-6"), ("usb1", "1-5")):
+        (sysfs / "class/net" / name / "device").unlink()
+        os.symlink(sysfs / f"devices/pci0/usb1/{port}/{port}:1.0", sysfs / "class/net" / name / "device")
+    report = dw.check(manifest, sysfs=str(sysfs))
+    assert report["findings"] == [] and report["removed"] == []
+
+
 def test_a_baseline_that_knew_adapters_by_address_still_knows_them(sysfs, tmp_path):
     manifest = tmp_path / "devices.json"
     dw.baseline(manifest, sysfs=str(sysfs))

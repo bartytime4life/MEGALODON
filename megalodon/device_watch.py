@@ -184,7 +184,7 @@ def _adapter(sysfs, target):
 
 
 def _network(sysfs):
-    devices, base = {}, Path(sysfs, 'class/net')
+    devices, base, found = {}, Path(sysfs, 'class/net'), {}
     try:
         names = sorted(os.listdir(base))
     except OSError:
@@ -203,10 +203,17 @@ def _network(sysfs):
         port = _text(base / name / 'dev_port')
         if port not in ('', '0'):
             hardware += f'#port{port}'     # one device with several ports, each its own adapter
-        devices[f'net:{hardware}'] = dict(kind='network', interface=name, address=address, bus=bus,
-                                          hardware=hardware,
-                                          driver=os.path.basename(os.path.realpath(base / name / 'device/driver'))
-                                          if os.path.exists(base / name / 'device/driver') else '')
+        # Interfaces on one device's function and port (a monitor interface added to a Wi-Fi card) are one adapter.
+        found.setdefault((hardware, target, port), dict(
+            kind='network', interface=name, address=address, bus=bus, hardware=hardware,
+            driver=os.path.basename(os.path.realpath(base / name / 'device/driver'))
+            if os.path.exists(base / name / 'device/driver') else ''))
+    # USB adapters of one make and model without serial numbers say the same identity: they are counted, so a
+    # second one plugged in is new, and which port each is in does not matter.
+    count = {}
+    for (hardware, _, _), entry in sorted(found.items()):
+        count[hardware] = count.get(hardware, 0) + 1
+        devices[f'net:{hardware}' if count[hardware] == 1 else f'net:{hardware}#copy{count[hardware]}'] = entry
     return devices
 
 
