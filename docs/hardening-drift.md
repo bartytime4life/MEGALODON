@@ -99,6 +99,13 @@ on every pass.
         and `service.d`, which every service reads. A masked unit (linked to
         `/dev/null`, or empty) is skipped. A service with `User=` another account, or `DynamicUser=`,
         does not run as root and is skipped.
+      - `Environment=` and `DefaultEnvironment=` are read as systemd reads
+        them: quotes may start anywhere in a word, and C escapes are decoded,
+        inside quotes too. `PATH=/usr/bin\x3a/opt/x` is two folders. An
+        escape systemd does not know, or unbalanced quotes, end the line: the
+        assignments before it still count, as in systemd. So does systemd's
+        rule that leaves out an assignment whose value is not valid UTF-8
+        (`\x80`, `\uD800`).
       - In a unit file, `%h` is `/root`. A part with any other specifier, or
         with one in an environment file, is left out.
     - **`/etc/environment`** is read as pam_env reads it: `export ` and

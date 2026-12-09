@@ -148,3 +148,33 @@ def test_specifiers_in_a_unit_file(root):  # noqa: F811
     place(root, "/lib/systemd/system/home.service", "[Service]\nEnvironment=PATH=%h/bin:/opt/%i/bin:/usr/bin\n")
     assert dict(hd._paths(str(root)))["home.service: /lib/systemd/system/home.service Environment"] == \
         "/root/bin:/usr/bin", "%h is root's home; an instance name is not known"
+
+
+def test_a_unit_s_environment_is_read_with_systemd_s_escapes(root, tmp_path):  # noqa: F811
+    """systemd decodes C escapes in Environment=, inside quotes too: `\\x3a` is a `:` there, so a writable folder
+    can be put on a root service's path behind one. A line with an escape systemd does not know sets nothing."""
+    place(root, "/lib/systemd/system/hex.service", "[Service]\nEnvironment=PATH=/usr/bin\\x3a/opt/hex\n")
+    place(root, "/lib/systemd/system/octal.service", '[Service]\nEnvironment="PATH=/usr/bin\\072/opt/oct"\n')
+    place(root, "/lib/systemd/system/wide.service", "[Service]\nEnvironment=PATH=\\u002fopt/wide\n")
+    place(root, "/lib/systemd/system/bad.service", "[Service]\nEnvironment=PATH=/opt/bad\\q\n")
+    found = dict(hd._paths(str(root)))
+    assert found["hex.service: /lib/systemd/system/hex.service Environment"] == "/usr/bin:/opt/hex"
+    assert found["octal.service: /lib/systemd/system/octal.service Environment"] == "/usr/bin:/opt/oct"
+    assert found["wide.service: /lib/systemd/system/wide.service Environment"] == "/opt/wide"
+    assert not [w for w in found if w.startswith("bad.service")], "systemd ignores a line it cannot read"
+    # From review, as systemd 255 keeps them: the assignments before a word it cannot read, and none whose value is
+    # not UTF-8 it takes (a surrogate here would have stopped the whole check).
+    place(root, "/lib/systemd/system/kept.service",
+          "[Service]\nEnvironment=PATH=/usr/bin:/opt/review OTHER=bad\\q\n")
+    place(root, "/lib/systemd/system/surrogate.service", "[Service]\nEnvironment=PATH=/opt/\\uD800\n")
+    place(root, "/lib/systemd/system/byte.service", "[Service]\nEnvironment=PATH=/opt/\\x80 LANG=C\n")
+    found = dict(hd._paths(str(root)))
+    assert found["kept.service: /lib/systemd/system/kept.service Environment"] == "/usr/bin:/opt/review"
+    assert not [w for w in found if w.startswith(("surrogate.service", "byte.service"))]
+    manifest = tmp_path / "hardening.json"
+    place(root, "/lib/systemd/system/hex.service", "[Service]\nEnvironment=PATH=/usr/bin\n")
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    place(root, "/lib/systemd/system/hex.service", "[Service]\nEnvironment=PATH=/usr/bin\\x3a/opt/hex\n")
+    writable(root, "/opt/hex")
+    report = hd.check(manifest, review=reviewer(GOOD), budget=30)
+    assert ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/opt/hex") in rules(report)
