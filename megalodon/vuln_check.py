@@ -228,11 +228,16 @@ def listeners(root='/'):
 # ------------------------------------------------------------------ the kernel
 
 def _version_key(text):
-    """The numbers of a kernel release up to its first letter: 6.8.0-45-generic is (6, 8, 0, 45) and
-    6.11.4-301.fc41.x86_64 is (6, 11, 4, 301). What follows names the flavour, and its digits are not a version:
-    Raspberry Pi OS installs 6.6.31+rpt-rpi-v8 and 6.6.31+rpt-rpi-2712 side by side, and the firmware boots the
-    one made for the board."""
-    return tuple(int(n) for n in re.findall(r'\d+', re.match(r'[^A-Za-z]*', text)[0]))
+    """The numbers of a kernel release up to the first part, between - and +, that starts with a letter:
+    6.8.0-45-generic is (6, 8, 0, 45) and Debian's 6.1.0-0.deb11.48-amd64 is (6, 1, 0, 0, 11, 48). What follows
+    names the flavour, and its digits are not a version: Raspberry Pi OS installs 6.6.31+rpt-rpi-v8 and
+    6.6.31+rpt-rpi-2712 side by side, and the firmware boots the one made for the board."""
+    numbers = []
+    for part in re.split(r'[-+]', text):
+        if not part[:1].isdigit():
+            break
+        numbers += (int(n) for n in re.findall(r'\d+', part))
+    return tuple(numbers)
 
 
 def kernel(root='/', release=None):
