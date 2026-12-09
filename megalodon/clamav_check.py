@@ -11,6 +11,9 @@ from .clamav_summary import MARKER, summarize_report
 EICAR_SHA256 = '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f'
 CONTROL = b'MEGALODON ordinary file for the local scanner check.\n'
 SCANNER = '/usr/bin/clamscan'
+# The names ClamAV gives the EICAR file: its built-in signature, and those of the official databases it loads
+# first (main.hdb, a hash of the whole file: `eicar.com: Win.Test.EICAR_HDB-1 FOUND`).
+EICAR_NAMES = re.compile(r'Eicar-Test-Signature|Eicar-Signature|Win\.Test\.EICAR_H[DS]B-[1-9][0-9]{0,3}', re.I)
 PREPARE = ('Save the official 68-byte EICAR file as eicar.com in Downloads, then try again. '
            'If another security tool stopped the download, this check could not reach ClamAV.')
 
@@ -62,7 +65,7 @@ def _scan(root, name, data, engine, run):
     detection = re.fullmatch(re.escape(os.fsencode(path)) + rb': ([A-Za-z0-9_.-]{1,128}) FOUND', before)
     if (matches and not detection) or (not matches and before):
         raise ValueError('File output and scan counts disagree.')
-    return dict(scanned=1, matched=matches), bool(detection and detection[1].lower() == b'eicar-test-signature')
+    return dict(scanned=1, matched=matches), bool(detection and EICAR_NAMES.fullmatch(detection[1].decode('ascii')))
 
 
 def run_check(home, run):
