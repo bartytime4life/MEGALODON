@@ -195,9 +195,10 @@ def _paths(root):
         match = re.match(r'\s*ENV_SUPATH\s+(?:PATH=)?(\S+)', line)
         if match:
             found.append(('/etc/login.defs ENV_SUPATH', match.group(1)))
-    sudoers = _sudoers_files(root, read)
-    for name in _sudoers_folder(root, '/etc/sudoers.d'):
-        if name not in sudoers:     # read even when /etc/sudoers cannot be, as before
+    sudoers = ['/etc/sudoers']
+    # What it includes, in sudo's order; /etc/sudoers.d is read even when /etc/sudoers cannot be, as before.
+    for name in _sudoers_files(root, read)[1:] + _sudoers_folder(root, '/etc/sudoers.d'):
+        if name not in sudoers:
             sudoers.append(name)
     for name in sudoers:
         found += [(f'{name} secure_path', value) for value in _secure_paths(read(name))]
