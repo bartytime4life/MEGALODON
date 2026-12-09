@@ -62,7 +62,7 @@ as a gap.
 | preload | `/etc/ld.so.preload`, `/etc/ld.so.conf`, `/etc/ld.so.conf.d` | T1574.006 | CRITICAL |
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
-| init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, systemd generators (below) | T1037.004 | MEDIUM |
+| init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, `/etc/update-motd.d`, systemd generators (below) | T1037.004 | MEDIUM |
 | kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `modules-load.d` and `modprobe.d` (below) | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
 | setuid | setuid/setgid programs in `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/usr/local/*bin`, `/usr/lib`, `/usr/libexec`, `/opt` | T1548.001 | HIGH |
 | accounts | `/etc/passwd`: new accounts; a new UID 0; a login shell given to a service account | T1136.001 | MEDIUM; HIGH; CRITICAL for UID 0 |
@@ -134,6 +134,11 @@ before any unit, to write units. The generator folders
 `*-environment-generators`, in `/etc/systemd` and
 `/usr/local/lib/systemd`) are watched as init scripts, and each generator is
 read line by line for the signs below.
+
+So is each script in `/etc/update-motd.d`. On Debian and Ubuntu, `pam_motd`
+in the `sshd` and `login` PAM stacks runs them all as root at every login,
+to write the login message. A baseline taken before they were watched lists
+the distribution's own scripts under `newly_watched_entries`.
 
 The module settings are read where the programs that use them read them:
 `modules-load.d`, the modules systemd-modules-load loads at boot, and
