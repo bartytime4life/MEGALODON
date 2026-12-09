@@ -523,6 +523,38 @@ def _writable_sqlite_connection_path(
     return expected, None
 
 
+def _connect_darwin_admitted_sqlite(
+    path: Path,
+    descriptor: int,
+    directory_descriptor: int | None,
+    parameters: str,
+    prefix: str,
+    **kwargs: Any,
+) -> tuple[sqlite3.Connection, Path]:
+    """Open an admitted database by its canonical pathname on native Darwin.
+
+    Darwin SQLite cannot coordinate a WAL reader or create a rollback journal
+    through /dev/fd/N (SQLITE_CANTOPEN), and reports that descriptor path back
+    literally. As DashboardStore and the Darwin Store writer do, open the
+    admitted, alias-canonicalized pathname through _connect_verified_sqlite,
+    which proves SQLite opened the admitted inode. Returns the connection and
+    that canonical pathname, which _validate_connection_path must then see.
+    """
+
+    if directory_descriptor is None:
+        _raise_path_error(prefix, "DESCRIPTOR_PATH_UNAVAILABLE")
+    canonical = _resolve_top_level_system_alias(path)
+    connection = _connect_verified_sqlite(
+        f"{canonical.as_uri()}?{parameters}",
+        canonical,
+        descriptor,
+        directory_descriptor,
+        prefix,
+        **kwargs,
+    )
+    return connection, canonical
+
+
 # Serializes in-process opens of admitted database files. While held, the only
 # new descriptor to an admitted inode can be the one SQLite itself opened, so
 # _connect_verified_sqlite cannot be satisfied by another thread's open.
@@ -1409,9 +1441,39 @@ def migrate_database(path: str | Path) -> dict[str, object]:
     backup_path = source_path.with_name(source_path.name + MIGRATION_BACKUP_SUFFIX)
     source_descriptor: int | None = None
     backup_descriptor: int | None = None
+    directory_descriptor: int | None = None
     source: sqlite3.Connection | None = None
     backup: sqlite3.Connection | None = None
     backup_attempted = False
+
+    def connect_admitted(
+        descriptor: int, admitted: Path, changed: str, failed: str, **kwargs: Any
+    ) -> sqlite3.Connection:
+        """Connect SQLite to an admitted, already-open migration file.
+
+        Linux passes the descriptor path. Darwin SQLite cannot coordinate WAL
+        or create a rollback journal through /dev/fd/N, so it opens the
+        canonical pathname and proves SQLite opened the admitted inode; a
+        refusal keeps this function's fixed, detail-free error codes.
+        """
+
+        if sys.platform != "darwin":
+            return sqlite3.connect(
+                _descriptor_database_path(descriptor, admitted), **kwargs
+            )
+        try:
+            connection, _ = _connect_darwin_admitted_sqlite(
+                admitted,
+                descriptor,
+                directory_descriptor,
+                "mode=rw",
+                "STORAGE_MIGRATION",
+                **kwargs,
+            )
+        except StorageSchemaError as exc:
+            code = changed if str(exc).endswith("_CHANGED") else failed
+            raise StorageSchemaError(f"STORAGE_MIGRATION:{code}") from exc
+        return connection
     backup_created = False
     migration_started = False
 
@@ -1441,9 +1503,26 @@ def migrate_database(path: str | Path) -> dict[str, object]:
 
     try:
         try:
+            if sys.platform == "darwin":
+                # The verified Darwin connect proves the pathname resolves
+                # through this descriptor of the already-validated directory.
+                directory_descriptor = os.open(
+                    source_path.parent,
+                    os.O_RDONLY
+                    | getattr(os, "O_DIRECTORY", 0)
+                    | getattr(os, "O_NOFOLLOW", 0)
+                    | getattr(os, "O_CLOEXEC", 0),
+                )
+                _validate_private_directory_stat(
+                    os.fstat(directory_descriptor), "STORAGE_MIGRATION"
+                )
             source_descriptor = _open_regular_file(source_path, os.O_RDWR)
-            source = sqlite3.connect(
-                _descriptor_database_path(source_descriptor, source_path), timeout=10
+            source = connect_admitted(
+                source_descriptor,
+                source_path,
+                "SOURCE_CHANGED",
+                "SOURCE_OPEN_FAILED",
+                timeout=10,
             )
         except (OSError, sqlite3.Error) as exc:
             raise StorageSchemaError(
@@ -1475,8 +1554,8 @@ def migrate_database(path: str | Path) -> dict[str, object]:
             backup_path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600
         )
         backup_created = True
-        backup = sqlite3.connect(
-            _descriptor_database_path(backup_descriptor, backup_path)
+        backup = connect_admitted(
+            backup_descriptor, backup_path, "BACKUP_CHANGED", "BACKUP_FAILED"
         )
         source.backup(backup)
         backup.commit()
@@ -1608,6 +1687,8 @@ def migrate_database(path: str | Path) -> dict[str, object]:
             os.close(backup_descriptor)
         if source_descriptor is not None:
             os.close(source_descriptor)
+        if directory_descriptor is not None:
+            os.close(directory_descriptor)
 
 
 class Store:

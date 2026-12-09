@@ -12,14 +12,16 @@ import errno
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import time
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
 from .storage import (
     PRIVATE_DATABASE_MODE,
     StorageSchemaError,
     _absolute_database_path,
     _anchored_database_path,
+    _connect_darwin_admitted_sqlite,
     _open_private_database,
     _open_private_directory,
     _path_matches_descriptor,
@@ -194,7 +196,7 @@ class _SuricataReaderHandle:
 
 
 def _set_sqlite_region_lock(database_descriptor: int, *, unlock: bool = False) -> bool:
-    """Set or clear a nonblocking Linux OFD read lock on SQLite's lock region.
+    """Set or clear a nonblocking OFD read lock on SQLite's lock region.
 
     Returns False only when another process holds a conflicting SQLite write
     lock. Every other failure is a fixed unavailable-lock refusal.
@@ -207,6 +209,8 @@ def _set_sqlite_region_lock(database_descriptor: int, *, unlock: bool = False) -
         raise SuricataStoreError(
             "SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE"
         ) from exc
+    if sys.platform == "darwin":
+        return _set_darwin_sqlite_region_lock(database_descriptor, unlock)
     # Linux defines F_OFD_SETLK as 37. Python exposed the name only in newer
     # runtimes, so retain the kernel ABI value for supported older CPython.
     command = getattr(fcntl, "F_OFD_SETLK", 37)
@@ -239,8 +243,49 @@ def _set_sqlite_region_lock(database_descriptor: int, *, unlock: bool = False) -
     raise SuricataStoreError("SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE")
 
 
+def _set_darwin_sqlite_region_lock(database_descriptor: int, unlock: bool) -> bool:
+    """Darwin form of the OFD read lock on SQLite's lock region.
+
+    Darwin's ``struct flock`` orders its fields differently from Linux's, and
+    on arm64 a variadic ``fcntl()`` takes its argument on the stack, which a
+    ctypes call does not do. Python's ``fcntl`` module makes the call itself,
+    with the structure packed in Darwin's layout. Darwin OFD locks conflict
+    with SQLite's own POSIX locks, from this process too, like Linux's.
+    """
+
+    import fcntl
+    import struct
+
+    command = getattr(fcntl, "F_OFD_SETLK", None)
+    if command is None:
+        raise SuricataStoreError("SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE")
+    # l_start, l_len, l_pid, l_type, l_whence: the same region as on Linux.
+    lock = struct.pack(
+        "qqihh",
+        0x40000000,
+        512,
+        0,
+        fcntl.F_UNLCK if unlock else fcntl.F_RDLCK,
+        os.SEEK_SET,
+    )
+    try:
+        fcntl.fcntl(database_descriptor, command, lock)
+    except OSError as exc:
+        if not unlock and exc.errno in (errno.EACCES, errno.EAGAIN):
+            return False
+        raise SuricataStoreError(
+            "SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE"
+        ) from exc
+    except (OverflowError, TypeError, ValueError) as exc:
+        # fcntl refuses a descriptor it cannot pass before any system call.
+        raise SuricataStoreError(
+            "SURICATA_STORE:SNAPSHOT_LOCK_UNAVAILABLE"
+        ) from exc
+    return True
+
+
 def _lock_suricata_read_snapshot(database_descriptor: int) -> None:
-    """Hold a Linux OFD read lock across SQLite's complete locking region."""
+    """Hold an OFD read lock across SQLite's complete locking region."""
 
     if not _set_sqlite_region_lock(database_descriptor):
         raise SuricataStoreError("SURICATA_STORE:SNAPSHOT_LOCKED")
@@ -296,6 +341,39 @@ def _require_rollback_store_header(database_descriptor: int) -> None:
         raise SuricataStoreError("SURICATA_STORE:CAPACITY_EXCEEDED")
 
 
+def _connect_store(
+    database_path: Path,
+    database_descriptor: int,
+    directory_descriptor: int | None,
+    parameters: str,
+    **kwargs: Any,
+) -> tuple[sqlite3.Connection, Path]:
+    """Connect SQLite to the admitted store file.
+
+    Returns the connection and the pathname that PRAGMA database_list must
+    report, for _validate_connection_path. Linux opens the descriptor path.
+    Darwin SQLite cannot create the rollback journal or coordinate WAL through
+    /dev/fd/N, so it opens the canonical pathname and proves the inode.
+    """
+
+    if sys.platform == "darwin":
+        return _connect_darwin_admitted_sqlite(
+            database_path,
+            database_descriptor,
+            directory_descriptor,
+            parameters,
+            "SURICATA_STORE",
+            **kwargs,
+        )
+    sqlite_path = _anchored_database_path(
+        database_descriptor, database_path, "SURICATA_STORE"
+    )
+    connection = sqlite3.connect(
+        f"{sqlite_path.as_uri()}?{parameters}", uri=True, **kwargs
+    )
+    return connection, database_path
+
+
 @contextmanager
 def _open_suricata_store_reader(
     path: str | Path,
@@ -347,17 +425,16 @@ def _open_suricata_store_reader(
                 raise SuricataStoreError("SURICATA_STORE:ACTIVE_JOURNAL_REFUSED")
             if require_sidecar_free:
                 _require_rollback_store_header(database_descriptor)
-            sqlite_path = _anchored_database_path(
-                database_descriptor, database_path, "SURICATA_STORE"
-            )
             timeout_ms = (
                 remaining_milliseconds()
                 if remaining_milliseconds is not None
                 else 10_000
             )
-            connection = sqlite3.connect(
-                f"{sqlite_path.as_uri()}?mode=ro&cache=private",
-                uri=True,
+            connection, reported_path = _connect_store(
+                database_path,
+                database_descriptor,
+                directory_descriptor,
+                "mode=ro&cache=private",
                 timeout=timeout_ms / 1_000,
                 isolation_level=None,
             )
@@ -371,7 +448,7 @@ def _open_suricata_store_reader(
                 raise SuricataStoreError("SURICATA_STORE:BUSY_TIMEOUT_FAILED")
             if progress_handler is not None:
                 connection.set_progress_handler(progress_handler, 1_000)
-            _validate_connection_path(connection, database_path, "SURICATA_STORE")
+            _validate_connection_path(connection, reported_path, "SURICATA_STORE")
             _assert_path_identity(
                 database_path, database_descriptor, directory_descriptor
             )
@@ -465,17 +542,16 @@ def _open_suricata_store_writer(
             finally:
                 # SQLite's own write locks on this file conflict with the probe.
                 _set_sqlite_region_lock(database_descriptor, unlock=True)
-            sqlite_path = _anchored_database_path(
-                database_descriptor, database_path, "SURICATA_STORE"
-            )
-            connection = sqlite3.connect(
-                f"{sqlite_path.as_uri()}?mode=rw&cache=private",
-                uri=True,
+            connection, reported_path = _connect_store(
+                database_path,
+                database_descriptor,
+                directory_descriptor,
+                "mode=rw&cache=private",
                 timeout=0,
                 isolation_level=None,
             )
             connection.execute("PRAGMA busy_timeout=0")
-            _validate_connection_path(connection, database_path, "SURICATA_STORE")
+            _validate_connection_path(connection, reported_path, "SURICATA_STORE")
             _assert_path_identity(
                 database_path, database_descriptor, directory_descriptor
             )
@@ -656,16 +732,15 @@ def initialize_suricata_store(path: str | Path) -> dict[str, object]:
             database_path, database_descriptor, directory_descriptor
         )
         _refuse_orphaned_sidecars(database_path, directory_descriptor)
-        sqlite_path = _anchored_database_path(
-            database_descriptor, database_path, "SURICATA_STORE"
-        )
-        connection = sqlite3.connect(
-            f"{sqlite_path.as_uri()}?mode=rw&cache=private",
-            uri=True,
+        connection, reported_path = _connect_store(
+            database_path,
+            database_descriptor,
+            directory_descriptor,
+            "mode=rw&cache=private",
             timeout=10,
             isolation_level=None,
         )
-        _validate_connection_path(connection, database_path, "SURICATA_STORE")
+        _validate_connection_path(connection, reported_path, "SURICATA_STORE")
         _assert_path_identity(
             database_path, database_descriptor, directory_descriptor
         )
@@ -756,16 +831,15 @@ def validate_suricata_store(path: str | Path) -> dict[str, object]:
         if sidecars:
             raise SuricataStoreError("SURICATA_STORE:ACTIVE_SIDECAR_REFUSED")
         _require_rollback_store_header(database_descriptor)
-        sqlite_path = _anchored_database_path(
-            database_descriptor, database_path, "SURICATA_STORE"
-        )
-        connection = sqlite3.connect(
-            f"{sqlite_path.as_uri()}?mode=ro&cache=private",
-            uri=True,
+        connection, reported_path = _connect_store(
+            database_path,
+            database_descriptor,
+            directory_descriptor,
+            "mode=ro&cache=private",
             timeout=10,
             isolation_level=None,
         )
-        _validate_connection_path(connection, database_path, "SURICATA_STORE")
+        _validate_connection_path(connection, reported_path, "SURICATA_STORE")
         _assert_path_identity(
             database_path, database_descriptor, directory_descriptor
         )

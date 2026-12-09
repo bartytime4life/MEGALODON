@@ -115,6 +115,38 @@ def test_guards_refuse_what_would_cut_off_or_break_the_machine(paths):
     assert not any(a["action"] == "suspend_process" and a["target"] == "/bin/bash" for a in last["actions"])
 
 
+def test_the_dns_servers_guarded_are_those_glibc_reads_from_resolv_conf(tmp_path):
+    # Each as glibc 2.39 read it: it skipped the lines it could not read and asked the servers after them, and took
+    # `1.0.257` as inet_aton does, for 1.0.1.1. A line the guard could not read used to hide every one after it.
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/resolv.conf").write_bytes(
+        b"# written by hand\n"
+        b"nameserver dns.quad9.net\n"
+        b"nameserver 9.9.9.9;quad9\n"
+        b"nameserver [2620:fe::fe]\n"
+        b"nameserver caf\xe9\n"
+        b"nameserver 1.1.1.1\n"
+        b"nameserver 1.0.257\n"
+        b"nameserver 2620:fe::9 # second\n"
+        b"nameserver fe80::1%eth0\n"
+        b"options edns0 trust-ad\n")
+    assert re_._protected_addresses(str(tmp_path)) == {"1.1.1.1", "1.0.1.1", "2620:fe::9", "fe80::1"}
+
+
+@pytest.mark.parametrize("stub, upstream", [
+    ("127.0.0.53", "run/systemd/resolve/resolv.conf"),          # systemd-resolved
+    ("127.0.1.1", "run/NetworkManager/no-stub-resolv.conf"),    # NetworkManager's dnsmasq
+])
+def test_the_dns_servers_behind_a_local_stub_are_guarded_too(tmp_path, stub, upstream):
+    """resolv.conf names only the stub; the servers it forwards to, the ones a block would cut off, are in its list."""
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/resolv.conf").write_text(f"nameserver {stub}\noptions edns0 trust-ad\nsearch .\n")
+    (tmp_path / upstream).parent.mkdir(parents=True)
+    (tmp_path / upstream).write_text("# This is a dynamic resolv.conf file\nnameserver 1.1.1.1\n"
+                                     "nameserver 2606:4700:4700::1111\nsearch example.net\n")
+    assert re_._protected_addresses(str(tmp_path)) == {stub, "1.1.1.1", "2606:4700:4700::1111"}
+
+
 def test_corroboration_turns_a_network_signal_into_an_action(paths):
     re_.run(signals=[network_signal("BEACONING", C2)], now=NOW, **paths)
     first = ledger(paths)[0]
@@ -127,6 +159,17 @@ def test_corroboration_turns_a_network_signal_into_an_action(paths):
     third = ledger(paths)[-1]
     assert third["incident"]["corroborated"] is True and third["incident"]["sources"] == ["network", "process_review"]
     assert ("block_address", C2, "would_apply") in actions(third)
+
+
+@pytest.mark.parametrize("program", ["/usr/lib/openssh/sshd-session", "/usr/libexec/openssh/sshd-session",
+                                     "/usr/lib/openssh/sshd-auth", "/usr/bin/sshd"])
+def test_the_process_sshd_runs_a_connection_in_is_sshd(paths, program):
+    # From OpenSSH 9.8 a connection's process runs sshd-session, not sshd: pausing it is pausing sshd.
+    re_.run(signals=process_signal(exe=program, remotes=["203.0.113.9:4444"], pids=["4242@987654"]), now=NOW,
+            **paths)
+    suspended = [a for d in ledger(paths) for a in d["actions"] if a["action"] == "suspend_process"]
+    assert [(a["target"], a["status"]) for a in suspended] == [(f"4242@987654:{program}", "refused")]
+    assert "system program" in suspended[0]["guard"]
 
 
 @pytest.mark.parametrize("shared", ["192.168.1.20", "2001:db8::20", "8.8.8.8"])

@@ -86,8 +86,9 @@ instead, and all 20 were reported, each with its arguments.
   stops count them as `trace_dropped`.
 * **What it changes.** As with the other watches, the programs only read, and
   are removed when the watch stops. It needs root, a kernel with BTF and BPF
-  ring buffers (Linux 5.8 or later), on x86-64 or arm64. Where they cannot be
-  loaded, the watch says why and uses the process events. The
+  ring buffers (Linux 5.8 or later), on x86-64 or arm64 by a 64-bit Python.
+  Where they cannot be loaded, the watch says why and uses the process
+  events. The
   [scheduler](scheduling.md) runs `ancestry watch` with it.
 
 ## What is reported

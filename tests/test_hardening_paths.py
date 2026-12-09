@@ -81,6 +81,43 @@ def test_a_unit_in_etc_overrides_and_drop_ins_apply_in_order(root):  # noqa: F81
         "a drop-in that sets another account applies; an empty Environment= clears the list"
 
 
+def test_drop_ins_for_every_service_and_for_a_name_prefix_apply_too(root):  # noqa: F811
+    """systemd 255 reads service.d for every service and web-.service.d for web-api.service. A drop-in of one name is
+    taken from the first place it looks: each unit folder in turn, and in it the unit's own folder, its prefixes'
+    longest first, then service.d (checked with `systemd-analyze verify --root`)."""
+    place(root, "/lib/systemd/system/web-api.service", "[Service]\nExecStart=/usr/bin/true\n")
+    place(root, "/lib/systemd/system/sshd.service", "[Service]\nExecStart=/usr/sbin/sshd -D\n")
+    place(root, "/lib/systemd/system/backup.service", "[Service]\nUser=backup\n")
+    place(root, "/etc/systemd/system/service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/all:/usr/bin\n")
+    place(root, "/etc/systemd/system/web-.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/web:/usr/bin\n")
+    place(root, "/lib/systemd/system/web-api.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/lib\n")
+    found = dict(hd._paths(str(root)))
+    assert found["sshd.service: /etc/systemd/system/service.d/10-path.conf Environment"] == "/srv/all:/usr/bin"
+    assert [(w, p) for w, p in found.items() if w.startswith("web-api.service")] == [
+        ("web-api.service: /etc/systemd/system/web-.service.d/10-path.conf Environment", "/srv/web:/usr/bin")], \
+        "the prefix's drop-in in /etc stands in for the others of its name"
+    assert not [w for w in found if w.startswith("backup.service")], "it runs as another account"
+
+
+def test_an_instance_reads_its_template_s_drop_ins_and_a_masked_service_none(root):  # noqa: F811
+    """systemd 255 gives worker@blue-green.service worker@.service.d, and name prefixes from before the @ only: never
+    worker@blue-.service.d. A same-named drop-in in the template's folder wins over service.d's. A masked unit (linked
+    to /dev/null, or empty) is not loaded, so no drop-in gives it a PATH (checked with `systemd-analyze verify`)."""
+    place(root, "/etc/systemd/system/worker@blue-green.service", "[Service]\nExecStart=/usr/bin/true\n")
+    place(root, "/etc/systemd/system/worker@blue-.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/usr/bin\n")
+    place(root, "/etc/systemd/system/service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/all:/usr/bin\n")
+    place(root, "/etc/systemd/system/web-api@x-y.service", "[Service]\nExecStart=/usr/bin/true\n")
+    place(root, "/etc/systemd/system/web-api@.service.d/10-path.conf", "[Service]\nEnvironment=PATH=/srv/tpl\n")
+    place(root, "/etc/systemd/system/empty.service", "")
+    os.symlink("/dev/null", root / "etc/systemd/system/gone.service")
+    found = dict(hd._paths(str(root)))
+    assert found["worker@blue-green.service: /etc/systemd/system/service.d/10-path.conf Environment"] == \
+        "/srv/all:/usr/bin", "worker@blue-.service.d is not read"
+    assert [(w, p) for w, p in found.items() if w.startswith("web-api@x-y.service")] == [
+        ("web-api@x-y.service: /etc/systemd/system/web-api@.service.d/10-path.conf Environment", "/srv/tpl")]
+    assert not [w for w in found if w.startswith(("empty.service", "gone.service"))], "masked units are not loaded"
+
+
 def test_a_path_from_an_environment_file_wins_over_environment_whatever_the_order(root):  # noqa: F811
     # systemd reads EnvironmentFile= after Environment=: the file's PATH is the one the service runs with.
     place(root, "/lib/systemd/system/agent.service", "[Service]\nEnvironmentFile=-/etc/default/agent\n"
@@ -111,3 +148,33 @@ def test_specifiers_in_a_unit_file(root):  # noqa: F811
     place(root, "/lib/systemd/system/home.service", "[Service]\nEnvironment=PATH=%h/bin:/opt/%i/bin:/usr/bin\n")
     assert dict(hd._paths(str(root)))["home.service: /lib/systemd/system/home.service Environment"] == \
         "/root/bin:/usr/bin", "%h is root's home; an instance name is not known"
+
+
+def test_a_unit_s_environment_is_read_with_systemd_s_escapes(root, tmp_path):  # noqa: F811
+    """systemd decodes C escapes in Environment=, inside quotes too: `\\x3a` is a `:` there, so a writable folder
+    can be put on a root service's path behind one. A line with an escape systemd does not know sets nothing."""
+    place(root, "/lib/systemd/system/hex.service", "[Service]\nEnvironment=PATH=/usr/bin\\x3a/opt/hex\n")
+    place(root, "/lib/systemd/system/octal.service", '[Service]\nEnvironment="PATH=/usr/bin\\072/opt/oct"\n')
+    place(root, "/lib/systemd/system/wide.service", "[Service]\nEnvironment=PATH=\\u002fopt/wide\n")
+    place(root, "/lib/systemd/system/bad.service", "[Service]\nEnvironment=PATH=/opt/bad\\q\n")
+    found = dict(hd._paths(str(root)))
+    assert found["hex.service: /lib/systemd/system/hex.service Environment"] == "/usr/bin:/opt/hex"
+    assert found["octal.service: /lib/systemd/system/octal.service Environment"] == "/usr/bin:/opt/oct"
+    assert found["wide.service: /lib/systemd/system/wide.service Environment"] == "/opt/wide"
+    assert not [w for w in found if w.startswith("bad.service")], "systemd ignores a line it cannot read"
+    # From review, as systemd 255 keeps them: the assignments before a word it cannot read, and none whose value is
+    # not UTF-8 it takes (a surrogate here would have stopped the whole check).
+    place(root, "/lib/systemd/system/kept.service",
+          "[Service]\nEnvironment=PATH=/usr/bin:/opt/review OTHER=bad\\q\n")
+    place(root, "/lib/systemd/system/surrogate.service", "[Service]\nEnvironment=PATH=/opt/\\uD800\n")
+    place(root, "/lib/systemd/system/byte.service", "[Service]\nEnvironment=PATH=/opt/\\x80 LANG=C\n")
+    found = dict(hd._paths(str(root)))
+    assert found["kept.service: /lib/systemd/system/kept.service Environment"] == "/usr/bin:/opt/review"
+    assert not [w for w in found if w.startswith(("surrogate.service", "byte.service"))]
+    manifest = tmp_path / "hardening.json"
+    place(root, "/lib/systemd/system/hex.service", "[Service]\nEnvironment=PATH=/usr/bin\n")
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    place(root, "/lib/systemd/system/hex.service", "[Service]\nEnvironment=PATH=/usr/bin\\x3a/opt/hex\n")
+    writable(root, "/opt/hex")
+    report = hd.check(manifest, review=reviewer(GOOD), budget=30)
+    assert ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/opt/hex") in rules(report)

@@ -4,7 +4,7 @@ The packet inspector binds a saved selection to its recording and row. Returning
 segment, run, interface and endpoint constraints for a linked packet's bounded
 conversation.
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 **Historical November 11 source reading:** [`418fa54474f3f77d0758e94aab5735a516d8c43b`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b), November 11, 2026 (America/Chicago).
 These are implemented source boundaries. Regression tests and hosted results
@@ -34,11 +34,11 @@ not recast older workflow results as post-merge runs.
 ## The evidence path
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/evidence-flow.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/evidence-flow.gif" alt="Bounded metadata is admitted, analyzed by fixed heuristics, retained in private SQLite and inspected locally with source and clock limits." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/evidence-flow.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/evidence-flow.gif" alt="Bounded metadata is admitted, analyzed by fixed heuristics, retained in private SQLite and inspected locally with source and clock limits." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
 
 | Stage | Contract / implementation | Why the boundary matters |
 | --- | --- | --- |
@@ -98,11 +98,11 @@ The older diagram and advisory boundaries below describe their recorded design
 and history, not an enabled operational model path in this release.
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/model-authority.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/model-authority.gif" alt="Listener posture and model identity precede bounded untrusted advice; explicit operator action remains separate and canonical Qwen acceptance is held." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/model-authority.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/model-authority.gif" alt="Rules-based Evidence assistant, general model analysis held at UNBOUND/HOLD, and separate operator authorization." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.
 
 The provider's fixed literal-loopback endpoint is separate from the process
 that operates Ollama. [PR #663](https://github.com/bartytime4life/MEGALODON/pull/663) makes model inventory use the
@@ -117,11 +117,11 @@ attempt. Closed proposal vocabulary cannot become arbitrary command execution.
 ## Recovery evidence without a restore engine
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/recovery-evidence.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/recovery-evidence.gif" alt="AIDE change evidence, pinned external records and held host restoration remain separate." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/recovery-evidence.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/recovery-evidence.gif" alt="AIDE change evidence, pinned external records and held host restoration remain separate." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/b24c1d38e1d30b108a021a9ef1d78ef5afdd120c/assets/docs/recovery-evidence.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/0f94a390709258b24e63069be25a6805ec5ef59f/assets/docs/recovery-evidence.png). Brief motion repeats twice and stops; all labels remain visible.
 
 The `megalodon-recovery-readiness-v1` projection validates the already-loaded
 host-security snapshot. It distinguishes initial baseline from comparison,
@@ -170,3 +170,5 @@ parity and installed-host recovery evidence remain separate.
 
 [Practical applications](practical-applications.md) · [Evidence index](evidence-index.md) ·
 [Security boundaries](security-boundaries.md)
+
+[Visual assets and provenance](visual-assets.md).

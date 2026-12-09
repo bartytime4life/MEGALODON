@@ -135,6 +135,41 @@ def test_restarts_lost_events_and_recording(log):
     assert mine and mine[0]["program"] == os.readlink("/proc/self/exe")
 
 
+@pytest.mark.parametrize(("argv", "logged"), [
+    # The password is in -u's own word: the URL after it, port and all, is kept.
+    (["curl", "-ume:{pw}", "https://api.internal:8443/v1"], ["curl", "-ume:[hidden]", "https://api.internal:8443/v1"]),
+    (["curl", "-su", "me:{pw}", "https://api.internal"], ["curl", "-su", "me:[hidden]", "https://api.internal"]),
+    (["curl", "-U", "me:{pw}", "https://example.org"], ["curl", "-U", "me:[hidden]", "https://example.org"]),
+    (["curl", "--header", "-o", "--user", "me:{pw}", "https://example.org"],
+     ["curl", "--header", "-o", "--user", "me:[hidden]", "https://example.org"]),
+    (["curl", "--oauth2-bearer", "{pw}", "https://api.internal"],
+     ["curl", "--oauth2-bearer", "[hidden: 11 characters]", "https://api.internal"]),
+    (["curl", "-Eclient.pem:{pw}", "https://api.internal"], ["curl", "-Eclient.pem:[hidden]", "https://api.internal"]),
+    (["curl", "--cert", "cli\\:x.pem:{pw}", "https://api.internal"],
+     ["curl", "--cert", "cli\\:x.pem:[hidden]", "https://api.internal"]),
+    (["wget", "-qehttp_password={pw}", "http://mirror.internal:8080/f"],
+     ["wget", "-qehttp_password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
+    (["wget", "-e", "--password={pw}", "http://mirror.internal:8080/f"],
+     ["wget", "-e", "--password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
+    (["curl", "--user=me:{pw}", "https://api.internal"], ["curl", "--user=me:[hidden]", "https://api.internal"]),
+    (["curl", "--oauth2-bearer={pw}", "https://api.internal"],
+     ["curl", "--oauth2-bearer=[hidden: 11 characters]", "https://api.internal"]),
+    (["wget", "--user=me:{pw}", "http://mirror.internal:8080/f"],
+     ["wget", "--user=me:[hidden]", "http://mirror.internal:8080/f"]),
+    (["wget", "--http-password={pw}", "http://mirror.internal:8080/f"],
+     ["wget", "--http-password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
+    # sshpass's options end at the command it runs: ssh's own -p is its port.
+    (["sshpass", "-p{pw}", "ssh", "-p", "41235", "db.internal"],
+     ["sshpass", "-p[hidden: 11 characters]", "ssh", "-p", "41235", "db.internal"]),
+    (["sshpass", "-p", "{pw}", "ssh", "-p", "41235", "db.internal"],
+     ["sshpass", "-p", "[hidden: 11 characters]", "ssh", "-p", "41235", "db.internal"]),
+])
+def test_a_password_is_blanked_where_the_program_reads_it(argv, logged):
+    secret = "Hunter" + "2pass"
+    out, hidden = cl._redact([arg.format(pw=secret) for arg in argv])
+    assert out == logged and hidden == 1
+
+
 def test_passwords_and_tokens_are_blanked(tmp_path):
     secret = "Hunter" + "2pass"
     argv, hidden = cl._redact(["mysql", "-uroot", "-p" + secret, "db"])
@@ -387,3 +422,57 @@ def test_a_line_torn_by_a_crash_does_not_swallow_the_next(log):
     # The torn bytes are reported as they are, and the line after them is read and verified.
     assert report["unreadable"] == 1 and report["verified"] == report["lines"] == 8
     assert [f["rule_id"] for f in report["findings"]] == ["COMMAND_LOG_FORGED"], "and no line is missing"
+
+
+@pytest.mark.parametrize("mac", ["é" + "0" * 63, "٠" * 64, 12345, None])
+def test_a_signature_that_is_not_ascii_text_fails_as_forged(log, mac):
+    def forge(lines):
+        lines[2]["mac"] = mac                   # one edited character can be all it takes
+        return lines
+    rewrite(log["log"], forge)
+    report = cl.verify(log["key"], log=log["log"])
+    assert rules(report) == [("COMMAND_LOG_FORGED", "line:3"), ("COMMAND_LOG_FORGED", "line:4")], \
+        "line 3 does not match its signature, and line 4 no longer follows it"
+    assert (report["lines"], report["verified"]) == (7, 5)
+
+
+def test_a_recorder_catching_up_stops_at_a_signature_that_is_not_ascii_text(log):
+    saved = log["state"].read_text()
+    recorder = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    recorder.add("start", mode="given")
+    recorder.add("exec", pid=2001, program="/usr/bin/id", argv=["id"])
+    recorder.flush()
+    recorder.close()
+    log["state"].write_text(saved)                  # the lines reached the disk, the state did not
+    os.chmod(log["state"], 0o600)
+
+    def forge(lines):
+        lines[8]["mac"] = "é" + lines[8]["mac"][1:]
+        return lines
+    rewrite(log["log"], forge)
+    again = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    assert again.next == 9, "the key moved past line 8 only: line 9 is not taken as signed"
+    again.close()
+
+@pytest.mark.parametrize(("argv", "logged"), [
+    (["psql", "host=db.internal user=app password={pw} dbname=sales"],
+     ["psql", "host=db.internal user=app password=[hidden: 11 characters] dbname=sales"]),
+    (["psql", "postgresql://app@db.internal/sales?password={pw}&sslmode=require"],
+     ["psql", "postgresql://app@db.internal/sales?password=[hidden: 11 characters]&sslmode=require"]),
+])
+def test_a_password_in_a_connection_string_is_blanked_where_libpq_reads_it(argv, logged):
+    secret = "Hunter" + "2pass"
+    out, hidden = cl._redact([arg.format(pw=secret) for arg in argv])
+    assert out == logged and hidden == 1
+
+
+@pytest.mark.parametrize("arg, logged", [
+    ("host=db.internal password={a} password={b}",
+     "host=db.internal password=[hidden: 13 characters] password=[hidden: 14 characters]"),
+    ("postgresql://app@db.internal/app?password={a}&password={b}",
+     "postgresql://app@db.internal/app?password=[hidden: 13 characters]&password=[hidden: 14 characters]"),
+])
+def test_every_password_in_one_argument_is_blanked(arg, logged):
+    # libpq takes the last; the log keeps neither.
+    out, hidden = cl._redact(["psql", arg.format(a="First" + "Secret23", b="Actual" + "Secret45")])
+    assert out == ["psql", logged] and hidden == 2

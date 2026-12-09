@@ -41,7 +41,7 @@ The program is never launched or unpacked; results give no safety verdict.
 | --- | --- |
 | **Ubuntu / Linux desktop** | [Install the private desktop app](INSTALL.md#linux-reference-desktop) · [Open the HUD](docs/gui-quick-start.md) |
 | **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
-| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) |
+| **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
 ### Manage the Linux desktop
 
@@ -68,6 +68,16 @@ The program is never launched or unpacked; results give no safety verdict.
 
 [Installation guide](INSTALL.md) · [Update MEGALODON](docs/updating.md) · [Uninstall MEGALODON](UNINSTALL.md) · [Release downloads](https://github.com/bartytime4life/MEGALODON/releases). Windows and macOS currently offer core evaluation. The [unsigned CI kits](docs/native-installer-kits.md) are candidate packaging evidence.
 
+### Lifecycle, at a glance
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/maintenance-lifecycle-mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/maintenance-lifecycle.png">
+  <img src="assets/docs/maintenance-lifecycle.gif" alt="Source diagram: identify the Linux installation, review an exact revision, confirm an update and treat uninstall as a separate choice. No action is performed." width="1200">
+</picture>
+
+[Still image](assets/docs/maintenance-lifecycle.png) · [Narrow still](assets/docs/maintenance-lifecycle-mobile.png). One short play, then a still. This explains the source workflow; it does not perform maintenance. [Visual sources and retained historical captures](assets/docs/README.md).
+
 ## Understand what happened
 
 ![How to open an exact finding from a saved packet, recheck its recording on return, or inspect capture bytes in Wireshark desktop.](assets/docs/packet-review-workflow.png)
@@ -88,9 +98,11 @@ This browser capture shows why the recording receipt matters. Two packets were r
 | Local resources, source status, connection atlas and retained history | Linked findings, event metadata, run receipts and recorded times | Source-specific reports, local advice and separately authorized fixed workflows |
 | [Monitoring guide](docs/live-connection-globe.md) | [Finding inspector](docs/control-room-contract.md#qualified-finding-evidence-inspector) | [Operator guide](docs/wiki/operator-guide.md) |
 
+The [December 8 visual edition](docs/wiki/visual-assets.md) refreshes diagrams and animations at source `7ed6bfb1`. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
+
 ## What works today
 
-The [December 6 change log](docs/documentation-refresh-2026-12-06.md) covers saved-packet investigations, account-scoped reports, offline model checks and desktop maintenance through [`ea186ada`](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af). It links every commit since the [December 4 log](docs/documentation-refresh-2026-12-04.md) and the checks behind each feature group.
+The [December 8 change log](docs/documentation-refresh-2026-12-08.md) covers the rules-based Evidence assistant, guided Mac evaluation, records that survive a full disk and the offline Local AI help pilot through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). It links every commit since the [December 6 log](docs/documentation-refresh-2026-12-06.md) and the checks behind each feature group. Required checks fail at that newest commit; [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction.
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/cybersecurity-coverage-mobile.png">
@@ -171,6 +183,15 @@ observations** reads the local snapshot; **Resume view** resumes dashboard refre
 Neither starts a collector. Expand **Supporting apps · optional tools and status
 details** when you need the inventory. [Guided workflow](docs/dashboard-operations.md#read-the-interface-in-evidence-order).
 
+## How MEGALODON got here
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
+</picture>
+
+MEGALODON began on September 6, 2026. By December 8 `main` held 1,101 commits and 254 Markdown documents. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [Month-by-month summary](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+
 ## Open it on Linux
 
 Run from the root of a **reviewed checkout**, as your ordinary user:
@@ -242,7 +263,7 @@ features, not customer deployments or certifications.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/model-authority.png">
-  <img src="assets/docs/model-authority.gif" alt="Explanatory AI boundary: listener admission and model identity, bounded untrusted advice, separate explicit operator workflow. Canonical Qwen acceptance remains unbound." width="1200">
+  <img src="assets/docs/model-authority.gif" alt="Rules-based Evidence assistant, general model analysis held at UNBOUND/HOLD, and separate operator authorization." width="1200">
 </picture>
 
 [Still image](assets/docs/model-authority.png). Brief motion repeats twice and stops; all labels remain visible.
@@ -299,7 +320,7 @@ it is not a promise of comprehensive malware elimination.
 Visuals contain public source constants and a historical synthetic capture.
 [Still images and provenance](assets/docs/README.md) are available for every animation.
 No private coordination content or workstation observations are used as public
-examples. [Current documentation scope and validation](docs/documentation-refresh-2026-12-06.md).
+examples. [Current documentation scope and validation](docs/documentation-refresh-2026-12-08.md).
 The [October 27](docs/documentation-refresh-2026-10-27.md) and
 [October 22](docs/documentation-polish-2026-10-22.md) records retain their dated meaning.
 

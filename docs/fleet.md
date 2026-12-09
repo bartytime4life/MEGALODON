@@ -40,7 +40,9 @@ nothing else. Off loopback it needs TLS, because alert tokens would otherwise
 cross the network in the clear. `--plain-http` is only for running behind a
 TLS proxy. Each connection is handled on its own: one that stays silent for
 30 seconds, in its TLS handshake or partway through a request, is closed,
-and it holds up no other machine's.
+and it holds up no other machine's. An IPv6 address goes in brackets:
+`--listen [::]:8650` listens on IPv6, and `--view [::1]:8651` puts the
+view on IPv6 loopback.
 
 ## Setting up each machine
 
@@ -105,7 +107,7 @@ own view.
 
   | Rule | Severity | When |
   | --- | --- | --- |
-  | `HEARTBEAT_SILENT` | CRITICAL | The machine sent no valid heartbeat for longer than `--max-gap` (default 900 s), or never sent one |
+  | `HEARTBEAT_SILENT` | CRITICAL | The machine sent no valid heartbeat for longer than `--max-gap` (default 900 s), or never sent one. A heartbeat dated more than 5 minutes ahead of the collector's clock does not count. |
   | `HEARTBEAT_FORGED` | CRITICAL | A heartbeat's signature does not match the machine's key. Kept and shown, and answered 401. |
   | `HEARTBEAT_REPLAYED` | HIGH | A heartbeat repeated or went back in sequence |
   | `HEARTBEAT_REPORTS_TAMPER` | HIGH | The machine's own tamper check reported findings |
@@ -155,6 +157,10 @@ be told when a machine goes quiet.
 - at `/status`, as JSON;
 - at `/`, as a page that refreshes every minute and has no scripts.
 
+A rule name in an alert that UTF-8 cannot carry, such as one holding a lone
+surrogate, shows on the page as `\uNNNN`. It no longer stops the page for
+every machine.
+
 The receiving listener never shows the view. A proxy in front of it forwards
 requests from loopback, and keeping the two apart means a proxy can only ever
 reach the receiving side. `--view off` turns the view off. Reach it from
@@ -173,7 +179,10 @@ Each machine's [incident timeline](incident-timeline.md) can be sent to the
 collector. The collector joins incidents on different machines when they share
 something only an intruder's activity would, seen by two machines within a
 day:
-- **an address:** the same outside address, or one machine reaching another;
+- **an address:** the same outside address, or one machine reaching another.
+  A loopback address (`127.0.0.1`, `::1`) is each machine's own, so it never
+  joins machines: behind a reverse proxy on each machine, every web request
+  comes from `127.0.0.1`;
 - **a domain name that is itself the finding:** one on your watchlist, or one
   spelled the way generated names are (`OUTBOUND_TO_WATCHLISTED_NAME` and
   `OUTBOUND_TO_GENERATED_NAME`). Case and a final dot do not matter. This
@@ -241,6 +250,9 @@ megalodon fleet timeline --entity address:203.0.113.9
   machine's events in one order. With `--entity`, it shows every incident that
   involved that entity. `--format text|json|html` and `--output FILE` (mode
   600) work as for `timeline show`.
+  Text a machine sent that UTF-8 cannot carry, such as a name that is not
+  UTF-8 or an incident ID that holds a lone surrogate, shows as `\xNN` or
+  `\uNNNN` in text and HTML. It no longer stops the list or the view.
 * **The view also shows it:**
   - `/timeline` lists the incidents, as a page with no scripts;
   - `/timeline/ID` tells one;

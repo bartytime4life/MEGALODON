@@ -24,9 +24,14 @@ fetched or installed:
     from a `-security` suite.
   - On dnf systems, from the cached update notices
     (`dnf --cacheonly updateinfo list --security`), with their severity.
+    Both dnf 4 and dnf5 (`dnf` from Fedora 41 on) are read.
 * **The kernel.** A newer kernel in `/boot` than the one running, or a
   reboot the system asked for (`/run/reboot-required`), together with the
-  packages that asked.
+  packages that asked. Versions are compared up to the flavour name, so
+  another flavour of the same version is not newer. Raspberry Pi OS, for
+  example, installs `6.6.31+rpt-rpi-v8` and `6.6.31+rpt-rpi-2712` side by
+  side. A Debian ABI number after the release name is part of the version:
+  `6.1.0-0.deb11.49-amd64` is newer than `6.1.0-0.deb11.48-amd64`.
 * **Code still running after an update.** Programs that still map a program
   or library from the system folders which an update has since replaced on
   disk. The fix is installed but not in effect for them until they restart. Replaced data files,
@@ -36,7 +41,8 @@ fetched or installed:
   On a machine with more than one architecture, a package is matched by its
   architecture too: a fix waiting for `libssl3:i386` does not mark a service
   that loads the amd64 library. Its sockets show whether it listens beyond
-  loopback.
+  loopback. A program that binds 127.0.0.1 through an IPv6 socket, as Java
+  does, is listed as `::ffff:127.0.0.1`: that is loopback too.
 
 ## What is reported
 
