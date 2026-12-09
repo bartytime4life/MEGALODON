@@ -143,6 +143,14 @@ def test_sudoers_includes_are_found_as_sudo_finds_them(tmp_path, line, included)
     ('Defaults secure_path="/tmp/h#x:/usr/bin" # note\n', ["/tmp/h#x:/usr/bin"]),
     ("Defaults secure_path=/tmp/i\\,x:/usr/bin\n", ["/tmp/i,x:/usr/bin"]),
     ('Defaults env_keep += "A B", !lecture, secure_path="/tmp/j"\n', ["/tmp/j"]),
+    # Run as another account only: sudo applies it to `sudo -u nobody`, not to root (sudo 1.9.15p5's `sudo env`).
+    ('Defaults>nobody secure_path="/tmp/k"\nDefaults>nobody, www-data secure_path="/tmp/l"\n'
+     'Defaults>#65534 secure_path="/tmp/m"\n', []),
+    # These can be root, and sudo applies them to root.
+    ('Defaults>#0 secure_path="/tmp/n"\nDefaults>nobody, root secure_path="/tmp/o"\n'
+     'Defaults>%wheel secure_path="/tmp/p"\nDefaults>ADMINS secure_path="/tmp/q"\nDefaults>ALL secure_path="/tmp/r"\n',
+     ["/tmp/n", "/tmp/o", "/tmp/p", "/tmp/q", "/tmp/r"]),
+    ('Defaults:nobody secure_path="/tmp/s"\n', ["/tmp/s"]),                       # nobody running sudo, as root
 ])
 def test_secure_path_is_read_wherever_a_defaults_line_sets_it(text, paths):
     """Each case as sudo 1.9.15's `cvtsudoers -f json` reads it."""

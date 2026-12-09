@@ -261,19 +261,29 @@ def _sudoers_files(root, read, path='/etc/sudoers', depth=0, seen=None):
 
 
 # A Defaults line, for everyone or bound to users, hosts, commands or run-as users (`Defaults:%admin`), and its options.
-_SUDO_DEFAULTS = re.compile(r'Defaults(?:[:@!>]\s*[^\s,]+(?:\s*,\s*[^\s,]+)*)?\s+(.*)', re.S)
+_SUDO_DEFAULTS = re.compile(r'Defaults(?:([:@!>])\s*([^\s,]+(?:\s*,\s*[^\s,]+)*))?\s+(.*)', re.S)
+# A run-as name that can only be another account: a plain user name other than root, or a #uid other than 0. Groups,
+# aliases (upper case), ALL and negations may include root.
+_NOT_ROOT_RUNAS = re.compile(r'(?!root$)[a-z_][a-z0-9_.-]*\$?|#(?!0+$)[0-9]+')
+
+
+def _not_for_root(binding, names):
+    """Whether a Defaults line bound to these run-as users (`Defaults>nobody`) cannot apply to commands run as root:
+    sudo applies it only when running as one of them, as `sudo env` shows."""
+    return binding == '>' and all(_NOT_ROOT_RUNAS.fullmatch(n.strip()) for n in names.split(','))
 
 
 def _secure_paths(text):
-    """The `secure_path` values a sudoers file's Defaults lines set, read as sudo 1.9.15's cvtsudoers reads them: a
-    line continued with `\\`, options split at commas, `#` starting a comment outside quotes, and `\\` escaping."""
+    """The `secure_path` values a sudoers file's Defaults lines set for root, read as sudo 1.9.15's cvtsudoers reads
+    them: a line continued with `\\`, options split at commas, `#` starting a comment outside quotes, and `\\`
+    escaping. A line bound only to run-as users other than root (`Defaults>nobody`) is left out."""
     found = []
     for line in re.sub(r'\\\n', ' ', text).splitlines():
         match = _SUDO_DEFAULTS.match(line.strip())
-        if not match:
+        if not match or _not_for_root(match.group(1), match.group(2) or ''):
             continue
         options, current, quoted, escaped = [], '', False, False
-        for char in match.group(1):
+        for char in match.group(3):
             if escaped:
                 current, escaped = current + char, False
             elif char == '\\':
