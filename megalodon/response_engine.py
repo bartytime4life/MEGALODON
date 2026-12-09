@@ -1414,7 +1414,8 @@ def ingest_signals(lines, now):
             continue
         try:
             item = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
+            # A line nested past Python's limit does not parse either: refused, and the pipe goes on.
             refused += 1
             continue
         if not isinstance(item, dict) or not isinstance(item.get('rule_id'), str):

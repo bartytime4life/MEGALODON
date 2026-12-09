@@ -321,8 +321,9 @@ def test_piped_findings_such_as_ransomware_are_decided(paths):
                        "detected_at": re_._iso(NOW),
                        "severity": "CRITICAL", "message": "files encrypted", "evidence": {
                            "folder": "/home/u/Documents", "processes": [{"pid": 4242, "program": "/tmp/enc"}]}})
-    result = re_.ingest([line, "not json", "{}"], now=NOW, **paths)
-    assert result["refused_lines"] == 2 and result["decisions"] == 1
+    # JSON nested past Python's limit does not parse either: refused like the rest, and the pipe goes on.
+    result = re_.ingest([line, "not json", "{}", "[" * 100_000], now=NOW, **paths)
+    assert result["refused_lines"] == 3 and result["decisions"] == 1
     assert ("suspend_process", "/tmp/enc", "would_apply") in actions(ledger(paths)[0])
 
 
