@@ -102,7 +102,8 @@ def test_hidepid_is_read_from_a_proc_mount_line_as_the_kernel_writes_it(tmp_path
     monkeypatch.setattr(rk.os, "getgroups", lambda: [1000])
     (tmp_path / "self").mkdir()
     (tmp_path / "self/status").write_text("Name:\tpython3\nCapEff:\t0000000000000000\n")
-    line = MOUNTED_PROC.format(point=tmp_path, options=",hidepid=invisible").replace(" - proc proc ", f" - proc {source} ")
+    line = MOUNTED_PROC.format(point=tmp_path, options=",hidepid=invisible")
+    line = line.replace(" - proc proc ", f" - proc {source} ")
     (tmp_path / "self/mountinfo").write_bytes(line.encode())
     assert rk._hidepid(str(tmp_path)) == "hidepid=invisible"
     # A mount line before it with the same characters does not change which line is read last.
