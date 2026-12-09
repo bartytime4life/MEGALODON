@@ -345,9 +345,12 @@ def update_checks(root):
         return row('unknown', 'APT configuration incomplete', ' '.join(notes))
     enable = settings.get('apt::periodic::enable', '1')
     interval = settings.get('apt::periodic::unattended-upgrade')
-    if enable == '0':
-        return row('fail', 'disabled by APT::Periodic::Enable "0"')
-    if enable != '1':
+    # apt.systemd.daily asks `[ $AutoAptEnable -eq 0 ]`, the value unquoted: `00`, `-0` and `+0` are 0 too.
+    words = _shell_words(enable)
+    enable_number = _dash_number(words[0], arithmetic=False) if len(words) == 1 else None
+    if enable_number == 0:
+        return row('fail', f'disabled by APT::Periodic::Enable "{words[0]}"')
+    if enable_number is None:
         return row('unknown', 'unsupported periodic enable value')
     if interval is None:
         return row('fail', 'not configured')
@@ -417,8 +420,54 @@ def _apt_options(text):
     return options
 
 
+_DASH_ARITHMETIC = re.compile(r'[+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)')
+_DASH_TEST = re.compile(r'[+-]?[0-9]+')
+
+
+def _shell_words(value):
+    """value as an unquoted shell word list: split at spaces, tabs and newlines."""
+    return [word for word in re.split(r'[ \t\n]+', value) if word]
+
+
+def _dash_number(text, *, arithmetic):
+    """The number dash reads from text, or None where it stops with an error. In `$(( ))` it reads a variable as
+    strtoimax with base 0 does (`010` is octal, `08` no number, `0x1f` hex); `test`'s `-eq` and `-ge` take base 10.
+    Either way the whole text must be read, and fit in 64 bits; leading zeros don't count towards that."""
+    if not (_DASH_ARITHMETIC if arithmetic else _DASH_TEST).fullmatch(text):
+        return None
+    digits = text.lstrip('+-')
+    if not arithmetic:
+        base = 10
+    elif digits[:2] in ('0x', '0X'):
+        base = 16
+    else:
+        base = 8 if digits.startswith('0') else 10
+    significant = (digits[2:] if base == 16 else digits).lstrip('0') or '0'
+    if len(significant) > 22:  # past 64 bits in any of these bases, and too long for int() to read
+        return None
+    value = -int(significant, base) if text.startswith('-') else int(significant, base)
+    return value if -2 ** 63 <= value < 2 ** 63 else None
+
+
 def _interval_runs(value):
-    return value == 'always' or re.fullmatch(r'[0-9]*[1-9][0-9]*[smhd]?', value) is not None
+    """Whether an APT::Periodic interval runs its job, as apt.systemd.daily's check_stamp reads it under dash.
+    The value is passed unquoted, so only its first word counts. `always` runs, and `0` turns the job off. A
+    number with `s` after it is compared as it is, in base 10. Otherwise, after `m`, `h` or `d` is taken off, it
+    is multiplied out in `$(( ))`: there `010` is octal, and `08`, `1H` or `ALWAYS` stop the script with an error,
+    once it has run once. An interval of `00`, `-1` or `d` is 0 seconds or less, and runs each day. An empty value
+    is read as off, as these checks always have, although apt.systemd.daily runs it each day too."""
+    words = _shell_words(value)
+    if not words:
+        return False
+    interval = words[0]
+    if interval == 'always':
+        return True
+    if interval == '0':
+        return False
+    if interval.endswith('s'):
+        return _dash_number(interval[:-1], arithmetic=False) is not None
+    number = interval[:-1] if interval[-1:] in ('m', 'h', 'd') else interval
+    return number == '' or _dash_number(number, arithmetic=True) is not None
 
 
 def _loopback(address):
