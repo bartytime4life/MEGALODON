@@ -69,6 +69,13 @@ as a gap.
 
 Removals are reported as LOW.
 
+`/etc/passwd` is read as glibc reads it for `su`, `sshd` and `login`. Four
+fields are an account (`extra::0:0::/root` is a UID 0 account `su` enters
+with no password), white space before a line is dropped, and a line ends only
+at a line feed. A line whose user or group ID glibc refuses (`0_0`, `0 `, or
+past 4294967295) is not an account. Where two lines have the same name, the
+first is the account, as a lookup by name finds it.
+
 A newly loaded module is LOW when the kernel itself vouches for it: its taint
 (`/sys/module/NAME/taint`) has none of `O` (built outside the kernel's tree),
 `E` (unsigned), `F` (loaded by force) or `P` (proprietary), and the kernel
