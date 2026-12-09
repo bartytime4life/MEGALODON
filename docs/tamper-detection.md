@@ -36,6 +36,17 @@ megalodon tamper accept
   response policy, the process ancestry allow list, the heartbeat
   configuration, every watch's baseline, and the YARA rules.
 
+The program files include what runs in place of a source file:
+- a compiled extension module (`name.cpython-313-x86_64-linux-gnu.so`,
+  `name.abi3.so` or `name.so`), which Python imports instead of the
+  `name.py` beside it;
+- a `.pyc` outside `__pycache__`, which Python imports where there is no
+  source;
+- the dashboard's `.mjs` modules and the address map's packed `.mjs.gz`
+  and `.css.gz` files, which it serves to the browser unpacked.
+
+Python's own `__pycache__` folders are not recorded.
+
 The dashboard's own settings files change in normal use and are not
 recorded.
 

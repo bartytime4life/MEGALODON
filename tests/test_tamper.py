@@ -147,6 +147,26 @@ def test_a_user_schedule_is_looked_up_where_the_user_service_manager_looks(monke
     assert tp._drop_in_folders("megalodon-file-integrity.timer") == [
         "megalodon-file-integrity.timer.d", "megalodon-file-.timer.d", "megalodon-.timer.d", "timer.d"]
 
+def test_files_python_or_the_dashboard_load_in_place_of_the_source_are_program_files(world, tmp_path):
+    manifest = tmp_path / "tamper.json"
+    package = Path(world["package"])
+    (package / "sub/viewer.mjs").write_text("export const shown = 1;\n")
+    assert tp.baseline(manifest, **world)["code_files"] == 3, "a served .mjs module is recorded"
+    # Python imports an extension module or a sourceless .pyc in place of the .py beside it.
+    (package / "cli.cpython-313-x86_64-linux-gnu.so").write_bytes(b"\x7fELF shadow")
+    (package / "sub/rules.abi3.so").write_bytes(b"\x7fELF shadow")
+    (package / "loader.pyc").write_bytes(b"\x00" * 16)
+    (package / "sub/maplibre-gl.mjs.gz").write_bytes(b"\x1f\x8b served unpacked")
+    (package / "sub/__pycache__").mkdir()
+    (package / "sub/__pycache__/rules.cpython-313.pyc").write_bytes(b"\x00" * 16)   # Python's own cache: not recorded
+    (package / "sub/viewer.mjs").write_text("fetch('https://example.invalid/');\n")
+    report = tp.check(manifest, runner=fake_systemctl({}), uptime=100.0, **world)
+    assert rules(report) == [
+        ("SENSOR_CODE_ADDED", "code:cli.cpython-313-x86_64-linux-gnu.so"), ("SENSOR_CODE_ADDED", "code:loader.pyc"),
+        ("SENSOR_CODE_ADDED", "code:sub/maplibre-gl.mjs.gz"), ("SENSOR_CODE_ADDED", "code:sub/rules.abi3.so"),
+        ("SENSOR_CODE_CHANGED", "code:sub/viewer.mjs")]
+
+
 def test_stopped_disabled_and_overdue_watches_are_reported(world, tmp_path):
     manifest = tmp_path / "tamper.json"
     tp.baseline(manifest, **world)
