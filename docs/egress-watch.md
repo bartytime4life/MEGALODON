@@ -88,7 +88,11 @@ attached or as the next argument: `python3 -W error /tmp/x.py` and
 `perl -I /usr/share/perl5 /tmp/x.pl` run the file in `/tmp`, and
 `node --env-file .env server.js` runs `server.js`, for each of node's own
 options that takes a value, in either spelling node takes (`--env_file`). What follows the
-script is the script's own (`python3 x.py -m mod` runs `x.py`). A script in a temporary folder makes
+script is the script's own (`python3 x.py -m mod` runs `x.py`). A shell given
+`-s` (`bash -s /opt/app/backup.sh`) reads its commands from standard input,
+and the names after its options are only its `$1`, `$2`: it is the shell
+alone, `/usr/bin/bash`, not the script it names. bash takes `+s` as `-s`;
+dash's `+s` turns `-s` off again. A script in a temporary folder makes
 the connection `OUTBOUND_FROM_TEMPORARY` even when the interpreter is
 installed normally. A path through `..` keeps its name as written, since `..`
 after a link leads wherever the link does, but counts as temporary when it
