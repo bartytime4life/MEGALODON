@@ -349,10 +349,10 @@ def _unit_lines(text):
     """A unit file's lines as systemd reads them (systemd 255): a line that ends in an odd number of backslashes goes
     on in the next, the last backslash read as a space, and a comment line is passed over, even inside one."""
     held = None
-    for line in text.splitlines():
-        if line.lstrip(' \t\r\n')[:1] in ('#', ';'):
+    for physical in text.splitlines():
+        if physical.lstrip(' \t\r\n')[:1] in ('#', ';'):
             continue
-        line = line if held is None else held + line
+        line = physical if held is None else held + physical
         if (len(line) - len(line.rstrip('\\'))) % 2:
             held = line[:-1] + ' '
             continue
