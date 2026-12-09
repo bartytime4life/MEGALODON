@@ -70,7 +70,10 @@ Previously emitted reports are not rewritten by an upgrade.
   is judged as the kernel judges it, by the owner, group or other bits of the
   file and of every folder on the way. A group's members are read from
   `/etc/group` as glibc gives them at login: white space before a name is not
-  part of it (`deploy:x:2000:alice, bob` lists bob). That covers:
+  part of it (`deploy:x:2000:alice, bob` lists bob). User and group IDs are
+  read as glibc reads them (`0999` and `+999` are 999). A line whose ID it
+  rejects, such as a superscript digit (`²`) or an ID past 32 bits, names
+  nobody, and the scan goes on. That covers:
   - a file anyone can read;
   - a file readable by its group;
   - a file anyone could read, inside a folder only one group can enter. Then
