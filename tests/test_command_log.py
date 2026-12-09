@@ -135,6 +135,29 @@ def test_restarts_lost_events_and_recording(log):
     assert mine and mine[0]["program"] == os.readlink("/proc/self/exe")
 
 
+@pytest.mark.parametrize(("argv", "logged"), [
+    # The password is in -u's own word: the URL after it, port and all, is kept.
+    (["curl", "-ume:{pw}", "https://api.internal:8443/v1"], ["curl", "-ume:[hidden]", "https://api.internal:8443/v1"]),
+    (["curl", "-su", "me:{pw}", "https://api.internal"], ["curl", "-su", "me:[hidden]", "https://api.internal"]),
+    (["curl", "-U", "me:{pw}", "https://example.org"], ["curl", "-U", "me:[hidden]", "https://example.org"]),
+    (["curl", "--header", "-o", "--user", "me:{pw}", "https://example.org"],
+     ["curl", "--header", "-o", "--user", "me:[hidden]", "https://example.org"]),
+    (["curl", "--oauth2-bearer", "{pw}", "https://api.internal"],
+     ["curl", "--oauth2-bearer", "[hidden: 11 characters]", "https://api.internal"]),
+    (["curl", "--user=me:{pw}", "https://api.internal"], ["curl", "--user=me:[hidden]", "https://api.internal"]),
+    (["curl", "--oauth2-bearer={pw}", "https://api.internal"],
+     ["curl", "--oauth2-bearer=[hidden: 11 characters]", "https://api.internal"]),
+    (["wget", "--user=me:{pw}", "http://mirror.internal:8080/f"],
+     ["wget", "--user=me:[hidden]", "http://mirror.internal:8080/f"]),
+    (["wget", "--http-password={pw}", "http://mirror.internal:8080/f"],
+     ["wget", "--http-password=[hidden: 11 characters]", "http://mirror.internal:8080/f"]),
+])
+def test_a_password_is_blanked_where_the_program_reads_it(argv, logged):
+    secret = "Hunter" + "2pass"
+    out, hidden = cl._redact([arg.format(pw=secret) for arg in argv])
+    assert out == logged and hidden == 1
+
+
 def test_passwords_and_tokens_are_blanked(tmp_path):
     secret = "Hunter" + "2pass"
     argv, hidden = cl._redact(["mysql", "-uroot", "-p" + secret, "db"])

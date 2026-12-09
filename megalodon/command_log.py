@@ -345,25 +345,20 @@ def _tail(path, from_sequence):
 
 def _redact(argv):
     """Blank the values of passwords and tokens on a command line, as the exposed secrets scan finds them."""
-    from .exposed_secrets import command_line_secrets
+    from .exposed_secrets import command_line_findings
     out = list(argv)
     hidden = 0
-    for kind, _shown, _fingerprint, index in command_line_secrets(argv):
-        arg = out[index]
-        option, sep, value = arg.partition('=')
-        if kind.startswith('value of ') and not sep and index + 1 < len(out):
-            out[index + 1], hidden = f'[hidden: {len(out[index + 1])} characters]', hidden + 1
-        elif sep and kind.startswith('value of '):
-            out[index], hidden = f'{option}=[hidden: {len(value)} characters]', hidden + 1
-        elif kind == 'password given with -p':
-            out[index], hidden = f'-p[hidden: {len(arg) - 2} characters]', hidden + 1
-        elif kind == 'password given with sshpass -p' and index + 1 < len(out):
-            out[index + 1], hidden = f'[hidden: {len(out[index + 1])} characters]', hidden + 1
-        elif kind == 'password given with --user' and index + 1 < len(out) and ':' in out[index + 1]:
-            user = out[index + 1].split(':', 1)[0]
-            out[index + 1], hidden = f'{user}:[hidden]', hidden + 1
+    for kind, _shown, _fingerprint, index, where in command_line_findings(argv):
+        if where is None:
+            out[index] = f'[hidden {kind}: {len(argv[index])} characters]'
         else:
-            out[index], hidden = f'[hidden {kind}: {len(arg)} characters]', hidden + 1
+            holder, start, end = where
+            if out[holder] != argv[holder]:
+                continue  # already blanked
+            # A login keeps its user name (`me:[hidden]`); other values show their length.
+            blank = '[hidden]' if kind.startswith('password given with --') else f'[hidden: {end - start} characters]'
+            out[holder] = argv[holder][:start] + blank + argv[holder][end:]
+        hidden += 1
     return out, hidden
 
 

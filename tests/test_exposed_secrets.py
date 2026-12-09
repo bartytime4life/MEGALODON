@@ -241,6 +241,72 @@ def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
         ("password given with --user", f"password given with --user ({len(PASSWORD)} characters)")]
 
 
+# Each as curl 8.5 reads it: it sent these passwords and tokens to a test server.
+@pytest.mark.parametrize(("argv", "kind"), [
+    # Switches written together, the last taking the rest of the word or else the next argument.
+    (("curl", "-su", "me:" + PASSWORD, "https://api.internal/v1"), "password given with --user"),
+    (("curl", "-sume:" + PASSWORD, "https://api.internal:8443/v1"), "password given with --user"),
+    (("curl", "-svu", "me:" + PASSWORD, "https://api.internal/v1"), "password given with --user"),
+    # The proxy's login, and the tokens and passwords curl's other options take.
+    (("curl", "-U", "me:" + PASSWORD, "-x", "http://proxy.internal:3128", "https://example.org"),
+     "password given with --proxy-user"),
+    (("curl", "-sU", "me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+    (("curl", "--proxy-user", "me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+    (("curl", "--oauth2-bearer", PASSWORD, "https://api.internal"), "value of --oauth2-bearer"),
+    (("curl", "--proxy-pass", PASSWORD, "--proxy-key", "k.pem", "https://example.org"), "value of --proxy-pass"),
+    (("curl", "--tlspassword", PASSWORD, "--tlsuser", "me", "https://example.org"), "value of --tlspassword"),
+    # curl takes a long option's name cut short while only one option starts so.
+    (("curl", "--oauth2-b", PASSWORD, "https://api.internal"), "value of --oauth2-bearer"),
+    (("curl", "--proxy-use", "me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+    # Every long option that takes a value takes the next argument, even one that looks like an option.
+    (("curl", "--header", "-o", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    (("curl", "--data", "-u", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    # A name in any case; an exact name before a longer one (--head, not --header); --expand- before a name.
+    (("curl", "--HEADER", "-o", "--User", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    (("curl", "--head", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    (("curl", "--expand-user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
+    # curl 8.16 and later also take a long option's value after `=` (tool_getparam.c).
+    (("curl", "--user=me:" + PASSWORD, "https://api.internal"), "password given with --user"),
+    (("curl", "--pass=" + PASSWORD, "--key", "k.pem", "https://example.org"), "value of --pass"),
+    (("curl", "--proxy-user=me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+])
+def test_curl_options_are_read_as_curl_reads_them(argv, kind):
+    assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
+
+
+# Each as wget 1.21 reads it: it sent these passwords to a test server, and keeps them on its command line.
+@pytest.mark.parametrize(("argv", "kind"), [
+    (("wget", "--http-user=me", "--http-password=" + PASSWORD, "http://mirror.internal/f"), "value of --http-password"),
+    (("wget", "--http-user", "me", "--http-password", PASSWORD, "http://mirror.internal/f"),
+     "value of --http-password"),
+    (("wget", "--user=me", "--http-passwd=" + PASSWORD, "http://mirror.internal/f"), "value of --http-passwd"),
+    (("wget", "--proxy-user=me", "--proxy-password=" + PASSWORD, "http://mirror.internal/f"),
+     "value of --proxy-password"),
+    (("wget", "--ftp-user=me", "--ftp-password", PASSWORD, "ftp://mirror.internal/f"), "value of --ftp-password"),
+    # getopt takes a long option's name cut short while only one option starts so.
+    (("wget", "--user=me", "--passw=" + PASSWORD, "http://mirror.internal/f"), "value of --password"),
+])
+def test_wget_password_options_are_read(argv, kind):
+    assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
+
+
+@pytest.mark.parametrize("argv", [
+    # -o takes the rest of the word: the file is `u`, and `me:...` is the URL.
+    ("curl", "-sou", "me:" + PASSWORD),
+    # -H takes the next argument, whatever it looks like.
+    ("curl", "-H", "-ume:" + PASSWORD, "https://api.internal"),
+    ("curl", "--header", "--user", "me:" + PASSWORD),
+    # After `--` every argument is a URL.
+    ("curl", "-s", "--", "-u", "me:" + PASSWORD),
+    # --proxy is an option of its own, not --proxy-user cut short.
+    ("curl", "--proxy", "proxy.internal:3128", "https://example.org"),
+    # `=` gives --user-agent its value, not --user's.
+    ("curl", "--user-agent=me:" + PASSWORD, "https://example.org"),
+])
+def test_what_curl_does_not_read_as_a_login_is_not_one(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
 @pytest.mark.parametrize("argv", [
     # wget's `--user=name` holds the name; its password is given with --password, if at all.
     ("wget", "--user=alice", "http://mirror.internal:8080/file"),
@@ -249,6 +315,23 @@ def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
 ])
 def test_a_user_name_alone_does_not_make_the_next_url_a_password(argv):
     assert sc.command_line_secrets(list(argv)) == []
+
+
+def test_each_option_value_on_a_long_command_line_is_looked_at_once(monkeypatch):
+    # A command line with thousands of options must not be read once per argument: /proc gives it whole.
+    looked = []
+
+    class Values(list):
+        def __iter__(self):
+            for value in super().__iter__():
+                looked.append(value)
+                yield value
+
+    option_values = sc._option_values
+    monkeypatch.setattr(sc, "_option_values", lambda argv, program: Values(option_values(argv, program)))
+    argv = ["tool"] + [f"--password={PASSWORD}{n}" for n in range(500)]
+    assert len(sc.command_line_secrets(argv)) == 500
+    assert len(looked) == 500
 
 
 @pytest.mark.parametrize("argv", [
