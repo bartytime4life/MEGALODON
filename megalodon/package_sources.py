@@ -748,8 +748,9 @@ def snapshot(*, root='/', runner=None):
             rule, effect = APT_WEAKENING[general]
             # apt reads it with StringToBool, and a value that is no yes or no as the setting's default: on for the
             # checks, off for what allows more. So `with` and `0x1` allow, and `yes ` with its space is the default.
+            # An empty value is the default too: apt's FindB gives it before StringToBool, which reads "" as 0.
             default = general in APT_WEAK_WHEN_FALSE
-            if _apt_bool(value, default) is not default:
+            if value and _apt_bool(value, default) is not default:
                 scope = f'for {host.group(1)}' if host else 'for every source'
                 weaken(rule, f'apt:{general}' + (f':{host.group(1)}' if host else ''),
                        f'{path} sets {general} "{value}": apt {effect} {scope}', path)

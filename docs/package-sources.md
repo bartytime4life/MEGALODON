@@ -94,8 +94,8 @@ reads.
 
   Yes and no are read as apt reads them. Yes is also `with`, `0x1`, `01` or
   `+1`, and no is also `without`, `0x0` or `00`. apt reads any other value,
-  such as `"yes "` with a space, as the setting's default. Checks are on by
-  default, and what allows more is off.
+  such as `"yes "` with a space, or an empty `""`, as the setting's default.
+  Checks are on by default, and what allows more is off.
 * **apt hooks.** These are commands run as root:
   - `DPkg::Pre-Invoke`, `Post-Invoke` and `Pre-Install-Pkgs`;
   - `APT::Update::Pre-Invoke` and `Post-Invoke`;

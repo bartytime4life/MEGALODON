@@ -359,6 +359,9 @@ def test_apt_reads_yes_and_no_as_its_string_to_bool_does():
     ("APT::Get::AllowUnauthenticated", "2", False),
     ("Acquire::https::Verify-Peer", "no ", False),
     ("Acquire::Check-Valid-Until", "maybe", False),
+    ("Acquire::https::Verify-Peer", "", False),
+    ("Acquire::Check-Valid-Until", "", False),
+    ("APT::Get::AllowUnauthenticated", "", False),
 ])
 def test_apt_settings_are_yes_or_no_as_apt_reads_them(root, tmp_path, setting, value, weak):
     """apt reads these with StringToBool: a value that is neither is the setting's default, on for a check."""
