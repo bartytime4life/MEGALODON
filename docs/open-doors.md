@@ -95,6 +95,12 @@ answer as expected, or answers "not found", is neither: the check tries the
 next candidate, if any. Nothing is changed, logged into or run. The answers
 are not kept; only whether the door was open.
 
+Redis is closed only when it asks for a password (`-NOAUTH`, or
+`-ERR operation not permitted` from older versions) or protected mode refuses
+(`-DENIED`). Its other errors say nothing of a login, so they are no answer:
+`-ERR max number of clients reached` from a full server, or
+`-ERR unknown command` where `PING` was renamed.
+
 Every answer is treated as untrusted:
 * at most 64 KiB is read;
 * each request has 6 seconds of wall-clock time, however its answer trickles

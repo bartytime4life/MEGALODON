@@ -674,7 +674,10 @@ def ask_redis(host, port, base='/'):
         return 'no_answer'
     if line.startswith(b'+PONG'):
         return 'open'
-    if line.startswith((b'-NOAUTH', b'-DENIED', b'-ERR', b'-WRONGPASS')):
+    # It asks for a password (older Redis said so as `-ERR operation not permitted`), or protected mode refuses this
+    # address. Any other error says nothing of a login: `-ERR max number of clients reached` from a full server, or
+    # `-ERR unknown command` where PING was renamed.
+    if line.startswith((b'-NOAUTH', b'-DENIED', b'-WRONGPASS', b'-ERR operation not permitted')):
         return 'closed'
     return 'no_answer'
 
