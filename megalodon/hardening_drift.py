@@ -383,7 +383,11 @@ def _secure_paths(text):
 
 ROOT_SHELL_FILES = ('/root/.profile', '/root/.bash_profile', '/root/.bash_login', '/root/.bashrc', '/root/.zshenv',
                     '/root/.zprofile', '/root/.zshrc')
-_SHELL_PATH = re.compile(r'^\s*(?:export\s+)?PATH=(.*)$')
+# The builtins that set a variable from an assignment word, and the words that may come before a command.
+_DECLARE = ('export', 'declare', 'typeset', 'readonly')
+_SHELL_KEYWORDS = ('{', '}', '!', 'then', 'do', 'else', 'elif', 'if', 'while', 'until')
+_ASSIGNMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*(?:\[[^]]*\])?\+?=')
+_PATH_ASSIGNMENT = re.compile(r'PATH(\+?)=(.*)', re.S)
 UNIT_FOLDERS = ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/systemd/system', '/usr/lib/systemd/system',
                 '/lib/systemd/system')
 MAX_UNITS = 4096
@@ -397,13 +401,7 @@ def _shell_paths(read):
     extends, already read. A part built from any other variable or a command is unknown and left out."""
     found = []
     for name in ROOT_SHELL_FILES:
-        for line in read(name).splitlines():
-            match = _SHELL_PATH.match(line.split(' #', 1)[0].strip().rstrip(';'))
-            if not match:
-                continue
-            value = match.group(1).strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
-                value = value[1:-1]
+        for value in _shell_path_values(read(name)):
             parts = []
             for raw_part in value.split(':'):
                 part = re.sub(r'^~(?=/|$)', '/root', raw_part.replace('${HOME}', '/root').replace('$HOME', '/root'))
@@ -414,6 +412,149 @@ def _shell_paths(read):
                 found.append((f'{name} PATH', ':'.join(parts)))
     return found
 
+
+
+def _shell_path_values(text):
+    """The values a shell file gives PATH, as bash reads its commands: `PATH=` or `PATH+=` (after $PATH) as the only
+    words of any command on a line (`[ -d ~/bin ] && PATH=~/bin:$PATH`), or among the assignments export, declare,
+    typeset or readonly make (`export LANG=C PATH=/opt/bin:$PATH`). Assignments before a command word set PATH for
+    that command alone. A value a command builds is not known."""
+    from .persistence_watch import _tokens
+    values = []
+    for line in _shell_lines(text):
+        segment = []
+        for token in _tokens(line) + [';']:
+            if token and set(token) <= set(';&|()<>`'):
+                values += _segment_paths(segment)
+                segment = []
+            else:
+                segment.append(token)
+    return values
+
+
+def _shell_lines(text):
+    """The command lines of a shell file as bash reads them. A backslash before a newline joins the lines, except in
+    single quotes or a comment; a newline in quotes stays in its line; a comment, from a `#` that begins a word
+    outside quotes, is dropped; `$'...'` is decoded as bash decodes it; and a command substitution, `$(...)` or
+    `...` in backticks, stays in its word as the unknown value `$_`. Text left in an open quote or substitution at
+    the end is not run (bash stops there)."""
+    lines, line, quote, at = [], [], '', 0
+    while at < len(text):
+        char = text[at]
+        if quote == "'":
+            line.append(char)
+            quote = '' if char == "'" else quote
+        elif char == '\\' and text[at + 1:at + 2] == '\n':
+            at += 1                     # a continued line
+        elif char == '\\':
+            line.append(text[at:at + 2])
+            at += 1
+        elif char == '`' or text.startswith('$(', at):
+            end = _substitution_end(text, at)
+            if end is None:
+                return lines
+            line.append('$_')
+            at = end
+            continue
+        elif quote:
+            line.append(char)
+            quote = '' if char == quote else quote
+        elif char == "'" and line[-1:] == ['$']:
+            if (read := _ansi_c(text, at + 1)) is None:
+                return lines
+            value, at = read
+            line[-1] = "'" + value.replace("'", "'\\''") + "'"
+            continue
+        elif char in '"\'':
+            line.append(char)
+            quote = char
+        elif char == '#' and (not line or line[-1] in (' ', '\t', ';', '&', '|', '(', ')', '<', '>')):
+            at = text.find('\n', at)
+            at = len(text) if at < 0 else at
+            continue
+        elif char == '\n':
+            lines.append(''.join(line))
+            line = []
+        else:
+            line.append(char)
+        at += 1
+    if not quote:
+        lines.append(''.join(line))
+    return lines
+
+
+_ANSI_C = {'a': '\a', 'b': '\b', 'e': '\x1b', 'E': '\x1b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v',
+           '\\': '\\', "'": "'", '"': '"', '?': '?'}
+
+
+def _ansi_c(text, at):
+    """The text of a `$'...'` string whose body starts at `at`, as bash decodes its backslash escapes, and the index
+    after its closing quote; None when it is not closed."""
+    out = []
+    while at < len(text):
+        char = text[at]
+        if char == "'":
+            return ''.join(out), at + 1
+        if char != '\\' or at + 1 >= len(text):
+            out.append(char)
+            at += 1
+            continue
+        kind = text[at + 1]
+        number = (re.compile(r'[0-7]{1,3}').match(text, at + 1) if kind in '01234567' else
+                  re.compile({'x': r'[0-9a-fA-F]{1,2}', 'u': r'[0-9a-fA-F]{1,4}', 'U': r'[0-9a-fA-F]{1,8}'}[kind])
+                  .match(text, at + 2) if kind in 'xuU' else None)
+        if number:
+            code = int(number.group(), 8 if kind in '01234567' else 16)
+            out.append(chr(code) if code < 0x110000 else '')
+            at = number.end()
+        elif kind == 'c' and at + 2 < len(text):
+            out.append(chr(ord(text[at + 2]) & 0x1f))
+            at += 3
+        else:
+            out.append(_ANSI_C.get(kind, '\\' + kind))
+            at += 2
+    return None
+
+
+def _substitution_end(text, at):
+    """Where the command substitution starting at `at` ends (the index after it), or None when it is not closed."""
+    if text[at] == '`':
+        while (at := at + 1) < len(text):
+            if text[at] == '\\':
+                at += 1
+            elif text[at] == '`':
+                return at + 1
+        return None
+    depth, quote, at = 0, '', at + 1
+    while at < len(text):
+        char = text[at]
+        if quote == "'":
+            quote = '' if char == "'" else quote
+        elif char == '\\':
+            at += 1
+        elif quote:
+            quote = '' if char == quote else quote
+        elif char in '"\'':
+            quote = char
+        elif char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+            if not depth:
+                return at + 1
+        at += 1
+    return None
+
+
+def _segment_paths(words):
+    """The PATH values one simple command's words set in the shell itself."""
+    while words and words[0] in _SHELL_KEYWORDS:
+        words = words[1:]
+    if words and words[0] in _DECLARE:
+        words = [word for word in words[1:] if not word.startswith(('-', '+'))]
+    elif not all(_ASSIGNMENT.match(word) for word in words):
+        return []
+    return [('$PATH' if match[1] else '') + match[2] for match in map(_PATH_ASSIGNMENT.fullmatch, words) if match]
 
 def _cron_paths(root, read):
     """PATH set in the system crontab, /etc/cron.d, root's own crontab and anacron's table, for the jobs there."""

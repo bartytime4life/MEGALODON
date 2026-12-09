@@ -432,6 +432,65 @@ def test_findings_become_shadow_decisions_and_the_cli(root, tmp_path, capsys, mo
         "PATH_FOLDER_WRITABLE", "HARDENING_WEAKENED"}
 
 
+def test_a_folder_root_s_shell_puts_on_path_by_any_command_is_checked(root, tmp_path):
+    """Only a line that was `PATH=...` or `export PATH=...` was read: `[ -d /srv/bin ] && PATH=/srv/bin:$PATH`
+    in root's .bashrc, which bash runs on every login, put a folder anyone can write to on root's search path
+    unseen."""
+    (root / "srv/bin").mkdir(parents=True)
+    (root / "root").mkdir()
+    (root / "root/.bashrc").write_text("[ -d /srv/bin ] && PATH=/srv/bin:$PATH   # site tools\n")
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    os.chmod(root / "srv/bin", 0o777)
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/bin")]
+
+
+# Each line was sourced by bash 5.2 with PATH=/base and HOME=/root; the folders are what it added to PATH.
+@pytest.mark.parametrize("line, folders", [
+    ('export PATH="/opt/a:$PATH"', ["/opt/a"]),
+    ("PATH+=:/opt/b", ["/opt/b"]),
+    ("[ -d / ] && PATH=/opt/c:$PATH", ["/opt/c"]),
+    ("export LANG=C PATH=/opt/d", ["/opt/d"]),
+    ("PATH=/opt/e true", []),                                   # PATH for that command alone
+    ("PATH=/opt/f # x", ["/opt/f"]),
+    ("# PATH=/opt/g", []),
+    ('echo "#" >/dev/null; PATH=/opt/h', ["/opt/h"]),
+    ("declare -x PATH=/opt/i", ["/opt/i"]),
+    ("export \\\nPATH=/opt/j", ["/opt/j"]),
+    ("if true; then PATH=/opt/k; fi", ["/opt/k"]),
+    ("PATH='/opt/l'#x", ["/opt/l#x"]),
+    ("typeset PATH=/opt/m", ["/opt/m"]),
+    ("readonly PATH=/opt/n", ["/opt/n"]),
+    ('test -d / || :; PATH="$HOME/bin:$PATH"', ["/root/bin"]),
+    ("{ PATH=/opt/o; }", ["/opt/o"]),
+    ("A=1 PATH=/opt/q", ["/opt/q"]),
+    ("export -n X; export PATH=/opt/r", ["/opt/r"]),
+    ("case x in x) PATH=/opt/u;; esac", ["/opt/u"]),
+    ("PATH=`cat /etc/paths`", []),                              # built by a command: not known
+    # A command substitution is one unknown part of its word; the known folders around it are still read.
+    ("PATH=/opt/v:$(printf /usr/bin):/opt/w", ["/opt/v", "/opt/w"]),
+    ("PATH=/opt/v:`printf /usr/bin`:/opt/w", ["/opt/v", "/opt/w"]),
+    ('PATH=/opt/ac:"$(echo ")")"', ["/opt/ac"]),
+    ("PATH=/opt/ae:$((1+(2))):/opt/af", ["/opt/ae", "/opt/af"]),
+    # A backslash at the end of a comment, or in single quotes, does not continue the line; elsewhere it does.
+    ("# site tools \\\nPATH=/opt/x:$PATH", ["/opt/x"]),
+    ("PATH=/opt/y:\\\n/opt/z", ["/opt/y", "/opt/z"]),
+    ("echo '\\\nPATH=/opt/ad' >/dev/null", []),
+    # A newline in quotes stays in its command; a quote never closed ends what bash runs.
+    ('echo "a\nb" >/dev/null; PATH=/opt/aa', ["/opt/aa"]),
+    ('echo "unclosed\nPATH=/opt/ag', []),
+    ("echo a\\ #b >/dev/null; PATH=/opt/ab", ["/opt/ab"]),      # an escaped space: `#` does not begin a word
+    # $'...' decodes backslash escapes, an escaped quote among them.
+    ("echo $'it\\'s' >/dev/null; PATH=/opt/ah", ["/opt/ah"]),
+    ("PATH=$'/opt/a\\x6b':$'/opt/\\141l'", ["/opt/ak", "/opt/al"]),
+    ("echo $'unclosed\nPATH=/opt/ao", []),
+])
+def test_root_s_shell_files_set_path_as_bash_reads_them(line, folders):
+    found = hd._shell_paths(lambda name: line + "\n" if name == "/root/.bashrc" else "")
+    assert sorted(part for _where, value in found for part in value.split(":")) == folders
+
+
 def test_a_symlinked_search_path_folder_is_checked_where_it_leads(root, tmp_path):
     (root / "opt/owner/bin").mkdir(parents=True)
     os.symlink("/opt/owner/bin", root / "usr/local/tools")

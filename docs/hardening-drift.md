@@ -86,9 +86,17 @@ on every pass.
       An indented `#include` is a comment to sudo, and to this check.
     - **Root's own shell files:** `~/.profile`, `~/.bash_profile`,
       `~/.bash_login`, `~/.bashrc`, `~/.zshenv`, `~/.zprofile` and `~/.zshrc`.
-      `$HOME` and `~` are `/root`, and `$PATH` is the path already read. A
-      part built from any other variable or a command is not known, and is
-      left out.
+      PATH is read as bash reads these files: `PATH=` or `PATH+=` in any
+      command of a line, also after `&&` or `then`
+      (`[ -d ~/bin ] && PATH=~/bin:$PATH`), and the assignments `export`,
+      `declare`, `typeset` and `readonly` make. `PATH=/x program` sets PATH
+      for that program only, and is not root's. A setting is read whether or
+      not its condition holds. Lines are joined, quoted and commented as bash
+      joins them: a backslash at the end of a comment does not continue it,
+      and `$'...'` is decoded. `$HOME` and `~` are `/root`, and `$PATH` is the
+      path already read. A part built from any other variable or a command
+      (`$(...)` or backticks) is not known, and is left out; the known parts
+      around it are still read.
     - **cron:** `PATH=` in `/etc/crontab`, `/etc/cron.d`, `/etc/anacrontab` and root's own
       crontab.
     - **`/etc/login.defs`** is read as util-linux's `su` reads it:
