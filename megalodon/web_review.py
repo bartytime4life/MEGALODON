@@ -171,10 +171,13 @@ class WebReviewer:
                 self.stats["invalid_timestamps"] += 1
                 continue
             try:
-                address = str(ipaddress.ip_address(match["ip"]))
+                parsed = ipaddress.ip_address(match["ip"])
             except ValueError:
                 self.stats["unrecognized_lines"] += 1
                 continue
+            # A server listening on IPv6 for IPv4 too (nginx's ipv6only=off) logs an IPv4 client as ::ffff:a.b.c.d.
+            # It is that IPv4 address: named so, and its loopback is loopback whatever Python reads it with.
+            address = str(getattr(parsed, "ipv4_mapped", None) or parsed)
             self.first = min(self.first, when) if self.first else when
             self.last = max(self.last, when) if self.last else when
             self._request(when, address, match["method"], match["target"],

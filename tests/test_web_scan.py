@@ -177,6 +177,20 @@ def test_this_machines_own_requests_are_not_counted(address):
     assert reviewer.report("placeholder")["path_scan"]["not_found_requests"] == 200
 
 
+def test_an_ipv4_client_logged_as_ipv4_mapped_is_that_ipv4_address():
+    """A server listening on IPv6 for IPv4 too (nginx's ipv6only=off) logs an IPv4 client as ::ffff:a.b.c.d: it is
+    that IPv4 address, and its loopback (a proxy on this machine) is loopback whatever Python reads it with."""
+    lines = []
+    for n in range(45):
+        when = NOW + timedelta(seconds=n)
+        lines += [line(when, f"::ffff:{ATTACKER}", f"/missing-{n:04d}", 404).encode(),
+                  line(when, "::ffff:127.0.0.1", f"/missing-{n:04d}", 404).encode()]
+    report, reviewer = web_review.review(lines, source="placeholder")
+    assert [(f["subject"], f["evidence"]["source"]) for f in scans(reviewer)] == [(ATTACKER, ATTACKER)]
+    assert list(reviewer.misses) == [ATTACKER]
+    assert report["path_scan"]["not_found_requests"] == 90
+
+
 def test_a_lures_page_that_is_not_there_is_the_lure_and_not_a_missing_page():
     reviewer = web_review.WebReviewer([PAGE])
     ask(reviewer, 39)
