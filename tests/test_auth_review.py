@@ -159,6 +159,23 @@ def test_a_classic_stamp_takes_the_local_offset_of_its_own_date(new_york):
     assert reviewer.first.isoformat() == "2026-12-31T23:59:59-05:00"
 
 
+@pytest.mark.parametrize("reference, year", [
+    (datetime(2025, 1, 10, tzinfo=UTC), 2024),     # the year after a leap year has no February 29
+    (datetime(2024, 3, 1, tzinfo=UTC), 2024),
+    (datetime(2028, 1, 10, tzinfo=UTC), 2024),     # read in January of a leap year: the last one before
+    (datetime(2101, 1, 10, tzinfo=UTC), 2096),     # 2100 is not a leap year
+])
+def test_a_february_29_line_belongs_to_the_last_leap_year(reference, year):
+    _, reviewer = review([b"Feb 29 12:00:00 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2\n"],
+                         source="t", reference=reference, zone=UTC)
+    assert reviewer.first == datetime(year, 2, 29, 12, tzinfo=UTC)
+
+
+def test_a_date_no_year_has_is_an_invalid_timestamp():
+    report, _ = run(["Feb 30 12:00:00 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2"])
+    assert report["input"]["invalid_timestamps"] == 1
+
+
 def test_hostile_usernames_are_bounded_data():
     evil = "\x1b[31mroot" + "A" * 500
     lines = [f"Nov 17 22:50:{i:02d} web sshd[{i}]: Invalid user {evil}{i} from {ATTACKER} port 1"

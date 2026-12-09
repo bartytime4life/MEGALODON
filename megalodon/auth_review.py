@@ -263,15 +263,16 @@ class _Clock:
         if month is None:
             return None
         hour, minute, second = (int(part) for part in clock.split(":"))
-        year = self.reference.year
-        try:
-            stamp = datetime(year, month, int(day), hour, minute, second)
-            # A December line read in January belongs to the previous year.
-            if self._zoned(stamp) > self.reference + timedelta(days=1):
-                stamp = stamp.replace(year=year - 1)
-            return self._zoned(stamp)
-        except (ValueError, OverflowError, OSError):
-            return None
+        # The latest year, from this one back, that has the date and does not put it in the future: a December line
+        # read in January belongs to the previous year, and a February 29 line to the last leap year (at most 8 back).
+        for year in range(self.reference.year, self.reference.year - 9, -1):
+            try:
+                stamp = self._zoned(datetime(year, month, int(day), hour, minute, second))
+            except (ValueError, OverflowError, OSError):
+                continue
+            if stamp <= self.reference + timedelta(days=1):
+                return stamp
+        return None
 
     @staticmethod
     def iso(text: str) -> datetime | None:
