@@ -68,7 +68,7 @@ def _argument(value, limit=500):
 
 def _quoted(value):
     """`value` for a shell. A name that is not UTF-8 is written as $'...' with each such byte as \\xNN, which bash,
-    zsh and ksh read back as that byte, so the command copied names the file itself."""
+    zsh and ksh read back as that byte (dash does not), so the command copied names the file itself."""
     text = _argument(value)
     if not NAME_BYTE.search(text):
         return shlex.quote(text)

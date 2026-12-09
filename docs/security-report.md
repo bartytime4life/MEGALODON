@@ -193,7 +193,7 @@ be chosen by an attacker. In the report:
 * every value in a command is shell-quoted, so a file name cannot run a
   second command when you copy the line. A name that is not UTF-8 is written
   as `$'shell\xff.php'`: bash, zsh and ksh read it back as the file's own
-  name, and `megalodon review` runs it with that name;
+  name (dash does not), and `megalodon review` runs it with that name;
 * the HTML page escapes everything, runs no script, and forbids loading
   anything (a Content-Security-Policy of `default-src 'none'`).
 
