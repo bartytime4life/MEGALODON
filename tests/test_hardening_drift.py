@@ -485,10 +485,27 @@ def test_a_folder_root_s_shell_puts_on_path_by_any_command_is_checked(root, tmp_
     ("echo $'it\\'s' >/dev/null; PATH=/opt/ah", ["/opt/ah"]),
     ("PATH=$'/opt/a\\x6b':$'/opt/\\141l'", ["/opt/ak", "/opt/al"]),
     ("echo $'unclosed\nPATH=/opt/ao", []),
+    # Only a space or tab ends a word: a carriage return stays in it.
+    ("PATH=/opt/ap\r:/opt/aq", ["/opt/ap\r", "/opt/aq"]),
+    ("export PATH=/opt/ar\r:/opt/as", ["/opt/ar\r", "/opt/as"]),
+    ("true\rPATH=/opt/at", []),
 ])
 def test_root_s_shell_files_set_path_as_bash_reads_them(line, folders):
     found = hd._shell_paths(lambda name: line + "\n" if name == "/root/.bashrc" else "")
     assert sorted(part for _where, value in found for part in value.split(":")) == folders
+
+
+def test_a_carriage_return_in_root_s_shell_file_does_not_end_the_line(root, tmp_path):
+    """bash ends a line at \\n alone, and keeps a \\r in its word: `PATH=/usr/bin\\r:/srv/bin` puts /srv/bin on root's
+    path. Text mode turned the \\r into a \\n first, and the part after it was taken for a command."""
+    (root / "srv/bin").mkdir(parents=True)
+    (root / "root").mkdir()
+    (root / "root/.bashrc").write_bytes(b"PATH=/usr/bin:/bin\r:/srv/bin\n")
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    os.chmod(root / "srv/bin", 0o777)
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/bin")]
 
 
 def test_a_symlinked_search_path_folder_is_checked_where_it_leads(root, tmp_path):

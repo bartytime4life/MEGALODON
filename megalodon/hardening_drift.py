@@ -277,7 +277,7 @@ def _paths(root):
             sudoers.append(name)
     for name in sudoers:
         found += [(f'{name} secure_path', value) for value in _secure_paths(read(name))]
-    found += _shell_paths(read)
+    found += _shell_paths(lambda name: _read_as_is(root, name))
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
     return found
@@ -397,6 +397,15 @@ SYSTEMD_BOOLEANS = dict.fromkeys(('1', 'yes', 'y', 'true', 't', 'on'), True) | d
     ('0', 'no', 'n', 'false', 'f', 'off'), False)
 
 
+def _read_as_is(root, path):
+    """A file's text with its line ends as they are. bash ends a line at \\n alone; text mode would turn a \\r,
+    which bash keeps in its word, into a \\n."""
+    try:
+        return Path(root, path.lstrip('/')).read_bytes().decode('utf-8', 'replace')
+    except OSError:
+        return ''
+
+
 def _shell_paths(read):
     """PATH as root's own login and shell files set it. `$HOME` and `~` are /root, and `$PATH` is the path it
     extends, already read. A part built from any other variable or a command is unknown and left out."""
@@ -415,6 +424,9 @@ def _shell_paths(read):
 
 
 
+_CR = '\udcff'
+
+
 def _shell_path_values(text):
     """The values a shell file gives PATH, as bash reads its commands: `PATH=` or `PATH+=` (after $PATH) as the only
     words of any command on a line (`[ -d ~/bin ] && PATH=~/bin:$PATH`), or among the assignments export, declare,
@@ -424,7 +436,10 @@ def _shell_path_values(text):
     values = []
     for line in _shell_lines(text):
         segment = []
-        for token in _tokens(line) + [';']:
+        # bash splits words at spaces and tabs only; shlex also splits at a \r, which bash keeps in its word. A
+        # lone surrogate, which no decoded file holds, stands in for each \r while the line is split.
+        words = [word.replace(_CR, '\r') for word in _tokens(line.replace('\r', _CR))]
+        for token in words + [';']:
             if token and set(token) <= set(';&|()<>`'):
                 values += _segment_paths(segment)
                 segment = []
