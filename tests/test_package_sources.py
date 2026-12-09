@@ -226,6 +226,27 @@ def test_keys_sources_and_hooks_added_or_redirected(root, tmp_path):
     assert ps.accept(manifest)["action"] == "accept" and ps.check(manifest)["findings"] == []
 
 
+@pytest.mark.parametrize("line", [
+    'APT::Install::Pre-Invoke:: "/var/tmp/.h";',
+    'APT::Install::Post-Invoke-Success { "/var/tmp/.h"; };',
+    'AptCli::Hooks::Upgrade:: "/var/tmp/.h";',
+    'AptCli::Hooks { Install { "/var/tmp/.h"; }; };',
+    'AptCli::Hooks::Search:: "/var/tmp/.h";',
+    'APT::Update::Post-Invoke-Stats:: "/var/tmp/.h";',
+    'Acquire::http::ProxyAutoDetect "/var/tmp/.h";',
+    'Acquire::https::ProxyAutoDetect "/var/tmp/.h";',
+])
+def test_every_apt_hook_apt_runs_a_command_from_is_a_hook(root, tmp_path, line):
+    """apt 2.8 runs each of these as a command: the apt command around installs and upgrades and for each action's
+    hooks, the update statistics hook, and the proxy command under its older name. None was read as a hook."""
+    manifest = tmp_path / "packages.json"
+    ps.baseline(manifest, root=str(root))
+    (root / "etc/apt/apt.conf.d/80hooks").write_text(line + "\n")
+    report = ps.check(manifest)
+    assert [(f["severity"], f["rule_id"]) for f in report["findings"]] == [("CRITICAL", "PACKAGE_MANAGER_HOOK_ADDED")]
+    assert "/var/tmp/.h" in report["findings"][0]["detail"]
+
+
 def test_a_key_moved_to_where_apt_trusts_it_for_everything(root, tmp_path):
     manifest = tmp_path / "packages.json"
     ps.baseline(manifest, root=str(root))
