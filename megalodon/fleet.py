@@ -520,7 +520,7 @@ def page(report):
                     f"<td>{e(', '.join(row['heartbeat_findings']) or '-')}</td><td>{e(alerts)}</td>"
                     f"<td>{recent or '-'}</td></tr>")
     summary = ', '.join(f'{n} {s}' for s, n in report['summary'].items())
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    shown = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="refresh" content="60"><title>MEGALODON fleet</title>'
             '<style>body{font:14px system-ui,sans-serif;margin:16px;color:#1f2328;background:#fff}'
@@ -532,6 +532,10 @@ def page(report):
             f'alerts from the last {report["window_hours"]} hour{"" if report["window_hours"] == 1 else "s"}</p>'
             '<table><tr><th>Machine</th><th>State</th><th>Last heartbeat</th><th>Heartbeat findings</th>'
             '<th>Alerts</th><th>Latest</th></tr>' + ''.join(rows) + '</table></body></html>')
+    # An enrolled machine's alert can name its rule with any lone surrogate, which UTF-8 cannot carry: shown as an
+    # escape, it no longer stops the page for every machine.
+    from . import timeline
+    return timeline._SURROGATE.sub(timeline._escaped, shown)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

@@ -155,6 +155,10 @@ be told when a machine goes quiet.
 - at `/status`, as JSON;
 - at `/`, as a page that refreshes every minute and has no scripts.
 
+A rule name in an alert that UTF-8 cannot carry, such as one holding a lone
+surrogate, shows on the page as `\uNNNN`. It no longer stops the page for
+every machine.
+
 The receiving listener never shows the view. A proxy in front of it forwards
 requests from loopback, and keeping the two apart means a proxy can only ever
 reach the receiving side. `--view off` turns the view off. Reach it from
