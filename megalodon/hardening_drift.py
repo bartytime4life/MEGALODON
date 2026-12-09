@@ -341,7 +341,10 @@ def _service_paths(root, read):
                             if match:
                                 set_by['file'] = (match.group(1).strip().strip('"\''),
                                                   f'{env_file} (EnvironmentFile of {name})', False)
-        if not (set_by['file'] or set_by['environment']) or dynamic or user not in (None, 'root', '0'):
+        if dynamic and user is None:
+            user = name.removesuffix('.service')    # the name systemd gives the dynamic account
+        # An account of that name that is already there is used, not a dynamic one: User=root runs as root.
+        if not (set_by['file'] or set_by['environment']) or user not in (None, 'root', '0'):
             continue                # the default path, or a service that does not run as root
         path, where, in_unit = set_by['file'] or set_by['environment']
         # In a unit file, %h is the home of the account the service runs as: root's. A part with any other
