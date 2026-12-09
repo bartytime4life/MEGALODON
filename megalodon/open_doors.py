@@ -120,7 +120,9 @@ _SNAP = re.compile(r'/snap/([a-z0-9][a-z0-9_-]{0,63})/')
 # libvirtd's and virtproxyd's long options, and whether each takes a value (src/remote/remote_daemon.c).
 _LIBVIRT_OPTIONS = {'verbose': False, 'daemon': False, 'listen': False, 'config': True, 'timeout': True,
                     'pid-file': True, 'version': False, 'help': False}
-_DEBUG_FLAG = re.compile(r'^--(inspect(-brk|-wait)?|remote-debugging-(port|address|pipe))(=|$)')
+# Node takes "_" for "-" inside its option names (--inspect_brk); Chromium takes one "-" before a switch as well
+# as two (-remote-debugging-port), but no "_" for "-".
+_DEBUG_FLAG = re.compile(r'^(--inspect([-_](brk|wait))?|--?remote-debugging-(port|address|pipe))(=|$)')
 _BASE_URL = re.compile(r'^--(?:(?:ServerApp|NotebookApp)\.)?base[_-]url(?:=(.*))?$')
 
 

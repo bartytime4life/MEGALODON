@@ -53,7 +53,9 @@ Each listener in this machine's network namespace is recognised by:
   `libvirtd` ...);
 * how it was started: a program named `jupyter-lab`, `jupyter-notebook` or
   `jupyter-server` among its first arguments, a debugger flag
-  (`--inspect`, `--remote-debugging-port`), or Open WebUI's app
+  (`--inspect`, `--remote-debugging-port`, in every spelling its program
+  takes: node's `--inspect_brk`, Chromium's `-remote-debugging-port`), or
+  Open WebUI's app
   (`uvicorn open_webui.main:app` in its image, `open-webui serve` from pip),
   or Vite (`node_modules/.bin/vite` or `vite/bin/vite.js`, as `npm run dev`
   starts it);
