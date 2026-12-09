@@ -794,12 +794,12 @@ def snapshot(*, root='/', runner=None):
 
     signed_files = [p for s in sources.values() for p in re.split(r'[\s,]+', s['signed_by']) if p.startswith('/')]
     writable = _guarded_writable(root, signed_files + (sorted(where.values()) if has_apt else []) + ecosystem_files)
-    if included:
-        # Whoever can write a file a setting file includes can add a hook.
-        writable.update(_guarded_writable(root, included))
     for entry in keys.values():
         entry['files'].sort()
         entry['used_by'].sort()
+    if included:
+        # Whoever can write a file a setting file includes can add a hook.
+        writable.update(_guarded_writable(root, included))
     return dict(sources=sources, keys=keys, hooks=hooks, weakenings=weakenings, writable=writable, gaps=gaps)
 
 
