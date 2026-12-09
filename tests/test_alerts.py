@@ -177,6 +177,26 @@ def test_syslog_is_rfc5424_with_escaped_structured_data():
     assert alerts.SYSLOG_PRIORITY["CRITICAL"] < alerts.SYSLOG_PRIORITY["LOW"]
 
 
+def test_a_file_name_that_is_not_utf8_is_sent_in_every_format():
+    """A finding about a file whose name is not UTF-8 carries surrogates for its odd bytes. Every format sends it,
+    with each such byte shown as \\xNN; ntfy and syslog refused it (UnicodeEncodeError) and the alert was lost."""
+    def notice(message):    # as `webroot check --alert` sends one
+        return alerts.HostNotice("WEB_SCRIPT_ADDED", "HIGH", datetime(2026, 11, 18, tzinfo=timezone.utc), message)
+    value = record(notice("new script /var/www/html/shell\udcff.php"), "full", "s")
+    assert value["message"] == "new script /var/www/html/shell\\xff.php"
+    dest = lambda fmt: AlertDestination(name=fmt, kind="webhook", format=fmt, url_file="unused")  # noqa: E731
+    for fmt, field in (("json", "message"), ("slack", "text"), ("discord", "content")):
+        body, _ = webhook_request(dest(fmt), "u", None, value)
+        assert "shell\\xff.php" in json.loads(body)[field]
+    body, _ = webhook_request(dest("ntfy"), "u", None, value)
+    assert "shell\\xff.php" in body.decode()
+    syslog = AlertDestination(name="siem", kind="syslog", host="10.0.0.5", facility="local3")
+    assert "shell\\xff.php" in syslog_message(syslog, value).decode()
+    # A lone surrogate that is no file name byte is shown by its code point.
+    assert record(notice("odd \ud800 here"), "full", "s")["message"] == "odd \\ud800 here"
+    assert record(notice("both \udcff and \ud800"), "full", "s")["message"] == "both \\xff and \\ud800"
+
+
 # ------------------------------------------------------------------ delivery
 
 def test_webhook_delivery_to_a_real_endpoint(tmp_path, receiver):

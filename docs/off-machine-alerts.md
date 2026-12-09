@@ -85,6 +85,9 @@ were held back by the rate limit, a full queue or a failed delivery. An
 [evidence collection](evidence-collection.md) notice carries `digest`, the
 bundle's manifest SHA-256, at every detail level and in every format.
 
+A file name in the message need not be UTF-8. Each byte of it that is not
+UTF-8 is written as `\xNN`, so every format can send the alert.
+
 ### Desktop pop-ups
 
 A `desktop` destination shows each finding as a pop-up on this computer's desktop, through

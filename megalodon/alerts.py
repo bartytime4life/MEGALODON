@@ -246,6 +246,22 @@ class HostNotice:
     dst_ip: None = None
 
 
+def _sendable(text):
+    """`text` as every format can send it. A file name that is not UTF-8 holds its odd bytes as surrogates, which
+    UTF-8 cannot encode: ntfy and syslog refused the whole alert, and JSON sent a lone surrogate escape. Each such
+    byte is shown as \\xNN instead, and any other lone surrogate as \\uNNNN, one character at a time, so text that
+    holds both kinds still shows each byte as \\xNN."""
+    return _SURROGATE.sub(_escaped, text)
+
+
+_SURROGATE = re.compile('[\ud800-\udfff]')
+
+
+def _escaped(match):
+    code = ord(match.group())
+    return f'\\x{code - 0xdc00:02x}' if 0xdc80 <= code <= 0xdcff else f'\\u{code:04x}'
+
+
 def record(detection, detail='standard', sensor='', suppressed=0):
     rule = rule_catalog.BY_ID.get(detection.rule_id)
     attack = list(rule.attack) if rule else list(getattr(detection, 'attack', ()))
@@ -257,7 +273,7 @@ def record(detection, detail='standard', sensor='', suppressed=0):
     if detail in ('standard', 'full') and detection.src_ip is not None:
         value.update(src_ip=detection.src_ip, dst_ip=detection.dst_ip)
     if detail == 'full':
-        value['message'] = detection.message
+        value['message'] = _sendable(detection.message)
     digest = getattr(detection, 'digest', '')
     if isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest):
         value['digest'] = digest
