@@ -127,6 +127,46 @@ def test_without_root_listing_is_a_gap(root, tmp_path):
         ew.baseline(tmp_path / "ebpf.json", root=str(root), bpf=Refused([]))
 
 
+def _as_python(monkeypatch, machine, bits, multiarch):
+    """Make this process look like a `bits`-bit Python built for `multiarch`, on a kernel uname calls `machine`."""
+    import platform
+    import struct
+    import sysconfig
+    calcsize, config = struct.calcsize, sysconfig.get_config_var
+    monkeypatch.setattr(platform, "machine", lambda: machine)
+    monkeypatch.setattr(struct, "calcsize", lambda form: bits // 8 if form == "P" else calcsize(form))
+    monkeypatch.setattr(sysconfig, "get_config_var", lambda name: multiarch if name == "MULTIARCH" else config(name))
+
+
+@pytest.mark.parametrize("machine, bits, multiarch, number", [
+    ("x86_64", 64, "x86_64-linux-gnu", 321),
+    ("x86_64", 32, "i386-linux-gnu", 357),              # an i386 Python on an x86-64 kernel
+    ("x86_64", 32, None, 357),
+    ("x86_64", 32, "x86_64-linux-gnux32", 321),         # x32 programs call the x86-64 table's numbers
+    ("i686", 32, "i386-linux-gnu", 357),
+    ("aarch64", 64, "aarch64-linux-gnu", 280),
+    ("arm64", 64, "aarch64-linux-gnu", 280),
+    ("aarch64", 32, "arm-linux-gnueabihf", 386),        # armhf Raspberry Pi OS on its 64-bit kernel
+    ("armv8l", 32, "arm-linux-gnueabihf", 386),
+    ("armv7l", 32, "arm-linux-gnueabihf", 386),
+    ("armv6l", 32, "arm-linux-gnueabihf", 386),         # Raspberry Pi Zero and 1
+    ("riscv64", 64, "riscv64-linux-gnu", 280),
+])
+def test_bpf_is_called_by_the_number_of_this_pythons_own_instruction_set(monkeypatch, machine, bits, multiarch,
+                                                                          number):
+    # uname names the kernel's machine; a 32-bit program calls through the 32-bit table, where the 64-bit number is
+    # another call (waitid on arm, signalfd on i386).
+    _as_python(monkeypatch, machine, bits, multiarch)
+    assert ew.Bpf().number == number
+
+
+def test_bpf_on_an_instruction_set_it_does_not_know_is_named(monkeypatch):
+    _as_python(monkeypatch, "aarch64", 32, "arm-linux-gnueabihf")
+    monkeypatch.delitem(ew.BPF_NUMBERS, "arm")
+    with pytest.raises(ew.EbpfError, match=r"^bpf\(\) is not known on arm \(a 32-bit Python on an aarch64 kernel\)$"):
+        ew.Bpf()
+
+
 def _can_load():
     try:
         kernel = ew.Bpf()
@@ -141,7 +181,7 @@ def test_a_real_program_loaded_by_a_dropped_script_is_reported(tmp_path):
     manifest = tmp_path / "ebpf.json"
     ew.baseline(manifest)
     loader = tmp_path / "loader.py"           # under a temporary folder: a dropped tool
-    number = ew._SYSCALL[__import__("platform").machine()]
+    number = ew.BPF_NUMBERS[ew.abi()]
     loader.write_text(
         "import ctypes, struct, time\n"
         "libc = ctypes.CDLL(None, use_errno=True)\n"
