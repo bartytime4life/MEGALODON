@@ -115,19 +115,6 @@ def test_ssh_values_are_split_into_words_as_sshd_splits_them(root):
 def test_an_escaped_glob_character_in_an_include_is_literal(root):
     """sshd keeps a backslash it does not know as an escape and glob(3) reads `\\?` as a plain `?`: Include
     policy\\?.conf reads only the file policy?.conf (sshd -T on OpenSSH 9.6: passwordauthentication yes), not
-    policy1.conf, which sorts first."""
-    ssh = root/'etc/ssh'
-    ssh.mkdir(parents=True)
-    (ssh/'policy?.conf').write_text('PasswordAuthentication yes\n')
-    (ssh/'policy1.conf').write_text('PasswordAuthentication no\n')
-    (ssh/'sshd_config').write_text('Include policy\\?.conf\n')
-    assert by_id(review(root))['ssh_password_auth']['observed'] == 'yes'
-    (ssh/'sshd_config').write_text('Include policy?.conf\n')
-    assert by_id(review(root))['ssh_password_auth']['observed'] == 'no'
-
-def test_an_escaped_glob_character_in_an_include_is_literal(root):
-    """sshd keeps a backslash it does not know as an escape and glob(3) reads `\\?` as a plain `?`: Include
-    policy\\?.conf reads only the file policy?.conf (sshd -T on OpenSSH 9.6: passwordauthentication yes), not
     policy1.conf, which sorts first. (The same test as in #1212, whose word splitting this reader includes.)"""
     ssh = root/'etc/ssh'
     ssh.mkdir(parents=True)
