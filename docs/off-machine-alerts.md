@@ -137,7 +137,8 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   10 seconds for queued alerts.
 * **HTTPS only.** Webhooks must use `https://`. Plain `http://` is accepted only
   for a literal loopback or private address, such as a self-hosted ntfy on your
-  LAN. URLs with `user:password@` are refused. A redirect counts as a failure,
+  LAN, and never for a link-local one. An IPv4-mapped address such as
+  `[::ffff:192.168.1.5]` follows the rule for the IPv4 address. URLs with `user:password@` are refused. A redirect counts as a failure,
   so a secret URL is never forwarded to another host.
 * **Secrets stay put.** URL and token files must be regular, single-line,
   owned by you and mode 600. Links, FIFOs and shared files are refused. Logs
