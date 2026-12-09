@@ -68,9 +68,17 @@ NOT_HOMES = ('/', '/nonexistent', '/proc', '/sys', '/dev', '/run')
 
 # (category, ATT&CK technique, severity when added/changed, glob patterns; ~ is the home folder)
 LOCATIONS = (
+    # Every folder outside /usr/lib that systemd 255 loads units, drop-ins and .wants links from, the user manager's
+    # too: a unit enabled by a link in its own folder's .wants starts without anything in the others changing.
+    # /etc/xdg/systemd/user is left out: distributions make it a link to /etc/systemd/user.
     ('systemd', 'T1543.002', 'MEDIUM', (
-        '/etc/systemd/system/*', '/etc/systemd/system/*/*', '/usr/local/lib/systemd/system/*',
-        '/etc/systemd/user/*', '/etc/systemd/user/*/*', '~/.config/systemd/user/*', '~/.config/systemd/user/*/*')),
+        '/etc/systemd/system.control/*', '/etc/systemd/system.control/*/*',
+        '/etc/systemd/system/*', '/etc/systemd/system/*/*', '/etc/systemd/system.attached/*',
+        '/etc/systemd/system.attached/*/*', '/usr/local/lib/systemd/system/*', '/usr/local/lib/systemd/system/*/*',
+        '~/.config/systemd/user.control/*', '~/.config/systemd/user.control/*/*',
+        '/etc/systemd/user/*', '/etc/systemd/user/*/*', '~/.config/systemd/user/*', '~/.config/systemd/user/*/*',
+        '~/.local/share/systemd/user/*', '~/.local/share/systemd/user/*/*', '/usr/local/share/systemd/user/*',
+        '/usr/local/share/systemd/user/*/*', '/usr/local/lib/systemd/user/*', '/usr/local/lib/systemd/user/*/*')),
     ('cron', 'T1053.003', 'MEDIUM', (
         '/etc/crontab', '/etc/cron.d/*', '/etc/cron.hourly/*', '/etc/cron.daily/*', '/etc/cron.weekly/*',
         '/etc/cron.monthly/*', '/var/spool/cron/*', '/var/spool/cron/crontabs/*', '/etc/anacrontab')),
@@ -86,7 +94,14 @@ LOCATIONS = (
     ('preload', 'T1574.006', 'CRITICAL', ('/etc/ld.so.preload', '/etc/ld.so.conf', '/etc/ld.so.conf.d/*')),
     ('sudoers', 'T1548.003', 'HIGH', ('/etc/sudoers', '/etc/sudoers.d/*')),
     ('pam', 'T1556.003', 'HIGH', ('/etc/pam.d/*', '/etc/security/pam_env.conf')),
-    ('init', 'T1037.004', 'MEDIUM', ('/etc/rc.local', '/etc/init.d/*', '/etc/udev/rules.d/*')),
+    # A generator is a program systemd runs as root at every boot and reload, before any unit, to write units: it is
+    # read as a script, as an init script is.
+    ('init', 'T1037.004', 'MEDIUM', (
+        '/etc/rc.local', '/etc/init.d/*', '/etc/udev/rules.d/*', '/etc/systemd/system-generators/*',
+        '/usr/local/lib/systemd/system-generators/*', '/etc/systemd/user-generators/*',
+        '/usr/local/lib/systemd/user-generators/*', '/etc/systemd/system-environment-generators/*',
+        '/usr/local/lib/systemd/system-environment-generators/*', '/etc/systemd/user-environment-generators/*',
+        '/usr/local/lib/systemd/user-environment-generators/*')),
     ('module_config', 'T1547.006', 'MEDIUM', ('/etc/modules', '/etc/modules-load.d/*', '/etc/modprobe.d/*')),
 )
 TECHNIQUES = {category: technique for category, technique, _, _ in LOCATIONS} | {
@@ -94,6 +109,25 @@ TECHNIQUES = {category: technique for category, technique, _, _ in LOCATIONS} | 
 SEVERITY = {category: severity for category, _, severity, _ in LOCATIONS} | {
     'kernel_module': 'HIGH', 'setuid': 'HIGH', 'account': 'MEDIUM'}
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
+# What a baseline from before baselines recorded what they watched was taken over: these LOCATIONS patterns.
+LEGACY_WATCHED = frozenset((
+    'systemd:/etc/systemd/system/*', 'systemd:/etc/systemd/system/*/*', 'systemd:/usr/local/lib/systemd/system/*',
+    'systemd:/etc/systemd/user/*', 'systemd:/etc/systemd/user/*/*', 'systemd:~/.config/systemd/user/*',
+    'systemd:~/.config/systemd/user/*/*', 'cron:/etc/crontab', 'cron:/etc/cron.d/*', 'cron:/etc/cron.hourly/*',
+    'cron:/etc/cron.daily/*', 'cron:/etc/cron.weekly/*', 'cron:/etc/cron.monthly/*', 'cron:/var/spool/cron/*',
+    'cron:/var/spool/cron/crontabs/*', 'cron:/etc/anacrontab', 'at:/var/spool/cron/atjobs/*', 'at:/var/spool/at/*',
+    'autostart:/etc/xdg/autostart/*', 'autostart:~/.config/autostart/*', 'shell_startup:~/.bashrc',
+    'shell_startup:~/.bash_profile', 'shell_startup:~/.bash_login', 'shell_startup:~/.profile',
+    'shell_startup:~/.bash_logout', 'shell_startup:~/.zshrc', 'shell_startup:~/.zprofile', 'shell_startup:~/.zshenv',
+    'shell_startup:~/.zlogin', 'shell_startup:~/.config/fish/config.fish', 'shell_startup:/etc/profile',
+    'shell_startup:/etc/profile.d/*', 'shell_startup:/etc/bash.bashrc', 'shell_startup:/etc/bashrc',
+    'shell_startup:/etc/zsh/*', 'shell_startup:/etc/environment', 'ssh:~/.ssh/authorized_keys',
+    'ssh:~/.ssh/authorized_keys2', 'ssh:~/.ssh/rc', 'ssh:/etc/ssh/sshd_config', 'ssh:/etc/ssh/sshd_config.d/*',
+    'ssh:/etc/ssh/sshrc', 'ssh:/root/.ssh/authorized_keys', 'preload:/etc/ld.so.preload', 'preload:/etc/ld.so.conf',
+    'preload:/etc/ld.so.conf.d/*', 'sudoers:/etc/sudoers', 'sudoers:/etc/sudoers.d/*', 'pam:/etc/pam.d/*',
+    'pam:/etc/security/pam_env.conf', 'init:/etc/rc.local', 'init:/etc/init.d/*', 'init:/etc/udev/rules.d/*',
+    'module_config:/etc/modules', 'module_config:/etc/modules-load.d/*', 'module_config:/etc/modprobe.d/*'
+))
 
 
 class PersistenceError(ValueError):
@@ -440,16 +474,30 @@ def why_not_disabled(category, location):
     if any(part in ('', '.', '..') for part in parts[1:]) or not (location.startswith('/') or
                                                                   location.startswith('~/') or _owner(location)):
         return 'not a plain path'
-    patterns = next(p for c, _t, _s, p in LOCATIONS if c == category)
-    # ~NAME/... is the same location in another account's home: it matches the pattern's ~/....
-    first = '~' if _owner(location) else parts[0]
-    if not any(len(pattern.split('/')) == len(parts) and
-               all(fnmatch.fnmatchcase(part, piece) for part, piece in zip([first, *parts[1:]], pattern.split('/'), strict=True))
-               for pattern in patterns):
+    if not _covers(watched_now(), category, location):
         return 'not a location the persistence watch covers'
     if os.path.basename(location).startswith('megalodon'):
         return "MEGALODON's own: disabling it would turn off a watch"
     return None
+
+
+def watched_now():
+    """Every location pattern this version reads, as CATEGORY:PATTERN: what a baseline records it was taken over."""
+    return sorted(f'{category}:{pattern}' for category, _t, _s, patterns in LOCATIONS for pattern in patterns)
+
+
+def _covers(watched, category, location):
+    """Whether a CATEGORY:PATTERN in WATCHED matches LOCATION. ~NAME/... is the same location in another account's
+    home: it matches the pattern's ~/...."""
+    parts = location.split('/')
+    parts = ['~' if _owner(location) else parts[0], *parts[1:]]
+    for item in watched:
+        kind, _, pattern = item.partition(':')
+        pieces = pattern.split('/')
+        if kind == category and len(pieces) == len(parts) and \
+                all(fnmatch.fnmatchcase(part, piece) for part, piece in zip(parts, pieces, strict=True)):
+            return True
+    return False
 
 
 def _now():
@@ -851,7 +899,9 @@ def _read(path):
             not all(type(entry) is dict for entry in value['setuid'].values()) or \
             not all(type(entry) is dict and 'uid' in entry and 'shell' in entry
                     for entry in value['accounts'].values()) or \
-            not all(_entry_kept(entry) for entry in value['entries'].values()):
+            not all(_entry_kept(entry) for entry in value['entries'].values()) or \
+            ('watched' in value and (type(value['watched']) is not list or
+                                     not all(type(item) is str for item in value['watched']))):
         raise PersistenceError('persistence baseline has an unsupported format')
     return value
 
@@ -891,7 +941,8 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, **options):
     if path.exists() and not replace:
         raise PersistenceError(f'{path} exists; use accept to record the reviewed state')
     state = snapshot(**options)
-    _write(path, dict(schema=SCHEMA, recorded_at=_now(), user=os.geteuid(), signs_reviewed=True, **state))
+    _write(path, dict(schema=SCHEMA, recorded_at=_now(), user=os.geteuid(), signs_reviewed=True,
+                      watched=watched_now(), **state))
     report = dict(schema=REPORT_SCHEMA, action='baseline', manifest=str(path), entries=len(state['entries']),
                   accounts=len(state['accounts']), modules=len(state['modules']), setuid=len(state['setuid']),
                   homes=sorted(state['homes']), gaps=state['gaps'], suspicious=suspicious(state))
@@ -992,13 +1043,36 @@ def newly_watched(old, new):
     return [found[name] for name in sorted(found)]
 
 
+def _unwatched_before(old, new):
+    """Keys of entries in locations the baseline was not taken over: this version reads them, the baseline's did
+    not, so they are new to the watch, not new to the machine."""
+    watched = old.get('watched', LEGACY_WATCHED)
+    return {key for key in set(new['entries']) - set(old['entries']) if not _covers(watched, *key.split(':', 1))}
+
+
+def newly_watched_entries(old, new):
+    """Entries in locations the baseline was not taken over, listed, not reported as added: a baseline from before
+    this version watched them could not have them. Signs of an intruder's are listed with them."""
+    found = []
+    for key in sorted(_unwatched_before(old, new) - {key for key in new['entries'] if _skip_home(old, new, key)}):
+        category, location = key.split(':', 1)
+        item = dict(category=category, location=location, technique=TECHNIQUES[category])
+        if new['entries'][key].get('signs'):
+            item.update(severity=_worst(new['entries'][key]['signs']), signs=new['entries'][key]['signs'])
+        found.append(item)
+    return found
+
+
+def _skip_home(old, new, key):
+    """Other accounts' homes are compared only when both sides read them: without root they cannot be read (that
+    is a gap, not a removal), and a baseline that never read them has nothing to compare with."""
+    return (not new.get('all_homes') or old.get('all_homes') is not True) and _in_other_home(key)
+
+
 def compare(old, new):
     findings = []
-    keys = set(old['entries']) | set(new['entries'])
-    if not new.get('all_homes') or old.get('all_homes') is not True:
-        # Other accounts' homes are compared only when both sides read them: without root they cannot be read
-        # (that is a gap, not a removal), and a baseline that never read them has nothing to compare with.
-        keys = {key for key in keys if not _in_other_home(key)}
+    keys = {key for key in set(old['entries']) | set(new['entries']) if not _skip_home(old, new, key)}
+    keys -= _unwatched_before(old, new)
     for key in sorted(keys):
         item = _compare_entry(key, old['entries'].get(key), new['entries'].get(key), new['entries'])
         if item:
@@ -1070,6 +1144,19 @@ def check(manifest=DEFAULT_MANIFEST, **options):
                           f'{len(watched)} other accounts\' homes are read now but were not in the baseline: their '
                           'entries are listed under newly_watched, not compared. Review them, then run accept to '
                           'start watching them.')
+    unwatched = newly_watched_entries(old, new)
+    if unwatched:
+        report['newly_watched_entries'] = unwatched
+        # One with signs of an intruder's is suspicious as well, as an entry the baseline never reviewed is: the
+        # check still exits 1 for it, and the security report shows it.
+        listed = {(item['category'], item['location']) for item in report.get('suspicious', [])}
+        signed = [item for item in unwatched if 'signs' in item and (item['category'], item['location']) not in listed]
+        if signed:
+            report['suspicious'] = sorted(report.get('suspicious', []) + signed, key=lambda item: (
+                -RANK[item['severity']], item['category'], item['location']))
+        report['note'] += (f' {len(unwatched)} entries are in locations this version watches and the baseline\'s did '
+                           'not: they are listed under newly_watched_entries, not reported as added. Review them, '
+                           'then run accept to start comparing them.')
     return report
 
 

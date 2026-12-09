@@ -53,7 +53,7 @@ as a gap.
 
 | Category | Locations | ATT&CK | Severity |
 | --- | --- | --- | --- |
-| systemd | `/etc/systemd/system`, `/etc/systemd/user`, `/usr/local/lib/systemd/system`, `~/.config/systemd/user` (units, timers and enablement links) | T1543.002 | MEDIUM |
+| systemd | every unit folder outside `/usr/lib` (below): units, timers, drop-ins and enablement links | T1543.002 | MEDIUM |
 | cron | `/etc/crontab`, `/etc/cron.d`, `/etc/cron.{hourly,daily,weekly,monthly}`, `/var/spool/cron`, `/etc/anacrontab` | T1053.003 | MEDIUM |
 | at | `/var/spool/cron/atjobs`, `/var/spool/at` | T1053.002 | MEDIUM |
 | autostart | `/etc/xdg/autostart`, `~/.config/autostart` | T1547.013 | MEDIUM |
@@ -62,7 +62,7 @@ as a gap.
 | preload | `/etc/ld.so.preload`, `/etc/ld.so.conf`, `/etc/ld.so.conf.d` | T1574.006 | CRITICAL |
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
-| init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d` | T1037.004 | MEDIUM |
+| init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, systemd generators (below) | T1037.004 | MEDIUM |
 | kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `/etc/modules-load.d`, `/etc/modprobe.d` | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
 | setuid | setuid/setgid programs in `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/usr/local/*bin`, `/usr/lib`, `/usr/libexec`, `/opt` | T1548.001 | HIGH |
 | accounts | `/etc/passwd`: new accounts; a new UID 0; a login shell given to a service account | T1136.001 | MEDIUM; HIGH; CRITICAL for UID 0 |
@@ -102,6 +102,27 @@ only when all of these hold:
 A unit that differs in any of these stays MEDIUM, or HIGH where it shows the
 signs below. A snap's service units (`snap.NAME.*.service`) run programs and
 stay MEDIUM when a refresh changes them.
+
+The systemd folders are the ones systemd 255 loads units from, outside the
+packaged `/usr/lib`:
+- for the system manager: `/etc/systemd/system.control`,
+  `/etc/systemd/system`, `/etc/systemd/system.attached` and
+  `/usr/local/lib/systemd/system`;
+- for each user's manager: `~/.config/systemd/user.control`,
+  `~/.config/systemd/user`, `/etc/systemd/user`,
+  `~/.local/share/systemd/user`, `/usr/local/share/systemd/user` and
+  `/usr/local/lib/systemd/user`.
+
+Each folder's `.wants` links count: a unit enabled from its own folder
+starts without anything in the others changing. `/etc/xdg/systemd/user` is
+not read separately, since distributions link it to `/etc/systemd/user`.
+
+A generator is a program systemd runs as root at every boot and reload,
+before any unit, to write units. The generator folders
+(`system-generators`, `user-generators` and the two
+`*-environment-generators`, in `/etc/systemd` and
+`/usr/local/lib/systemd`) are watched as init scripts, and each generator is
+read line by line for the signs below.
 
 ## Signs of an intruder's entry
 
@@ -185,6 +206,15 @@ one in root's.
   entries it has, and the fingerprints of the SSH keys already there. Review
   those, then run `accept`. Until you do, changes in those homes are not
   compared.
+* **Locations added in a newer version.** A baseline records the locations
+  it was taken over (`watched`). When a newer version reads more of them, an
+  entry already in a newly read location is new to the watch, not to the
+  machine. It is not reported as added, so `disable_persistence` never moves
+  it aside on the first pass after an upgrade. `check` lists it under
+  `newly_watched_entries`, with any signs of an intruder's entry. Review
+  those, then run `accept`. Until you do, changes there are not compared. A
+  baseline from before `watched` was recorded counts as taken over the
+  locations every version before it read.
 * **A new account.** An account created after the baseline is reported as an
   added account, and the entries in its home as added.
 * **Without root.** Other accounts' homes cannot be read. They are listed as
