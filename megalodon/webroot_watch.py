@@ -116,9 +116,13 @@ def roots(given=None):
     return found
 
 
-def _read_head(fd):
+def _read_ends(fd, size):
+    """The file's first and last SNIFF_BYTES: PHP runs code wherever `<?php` opens it, so code is hidden in an image's
+    metadata near its start, or added to its end (`cat shell.php >> photo.jpg`), and the image still shows."""
     try:
-        return os.pread(fd, SNIFF_BYTES, 0)
+        head = os.pread(fd, SNIFF_BYTES, 0)
+        # A NUL between them: no opener is made of the head's last bytes and the tail's first.
+        return head + (b'\0' + os.pread(fd, SNIFF_BYTES, size - SNIFF_BYTES) if size > SNIFF_BYTES else b'')
     except OSError:
         return b''
 
@@ -200,7 +204,7 @@ def examine(path, info=None):
                         mode=oct(stat.S_IMODE(info.st_mode)), uid=info.st_uid, indicators=[], unreadable=True)
         return None
     try:
-        kind = _classify(path, _read_head(fd))
+        kind = _classify(path, _read_ends(fd, info.st_size))
         if kind is None:
             return None
         digest, indicators = _hash_and_match(fd, info.st_size)

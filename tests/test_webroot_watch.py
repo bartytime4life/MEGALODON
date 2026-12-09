@@ -54,6 +54,28 @@ def test_dropped_scripts_hidden_code_and_web_shell_shapes(site, tmp_path):
     assert "request input" in patterns["cache.php"] and "decoded" in patterns["logo.png"]
 
 
+@pytest.mark.parametrize("where", ["end", "start"])
+def test_code_added_to_a_large_image_is_found_at_either_end(site, tmp_path, where):
+    manifest = tmp_path / "webroot.json"
+    ww.baseline(manifest, web_roots=[str(site)])
+    image = b"\xff\xd8\xff\xe0JFIF" + bytes(range(256)) * 64       # 16 KiB of picture
+    code = SHELL_CALL.encode()
+    photo = site / "html/wp-content/uploads/2026/holiday.jpg"
+    # PHP runs code wherever it is: added to the end (`cat shell.php >> photo.jpg`) or in the image's metadata.
+    photo.write_bytes(image + code if where == "end" else image[:20] + code + image[20:])
+    assert ("CODE_IN_NON_SCRIPT_FILE", "holiday.jpg") in rules(ww.check(manifest))
+
+
+def test_an_opener_split_between_the_two_ends_read_is_not_one(site, tmp_path):
+    manifest = tmp_path / "webroot.json"
+    ww.baseline(manifest, web_roots=[str(site)])
+    # `<?` ends the first 4 KiB and `php` starts the last: in the file they are 4 KiB apart.
+    gap = b"\0" * ww.SNIFF_BYTES
+    image = b"\xff\xd8" + gap[4:] + b"<?" + gap + b"php" + gap[3:]
+    (site / "html/wp-content/uploads/2026/scan.jpg").write_bytes(image)
+    assert ww.check(manifest)["findings"] == []
+
+
 def test_a_web_shell_already_present_is_reported_at_baseline(site, tmp_path):
     (site / "html/legacy.jsp").write_text(JSP_CALL)
     result = ww.baseline(tmp_path / "webroot.json", web_roots=[str(site)])

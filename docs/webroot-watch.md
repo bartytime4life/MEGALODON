@@ -81,8 +81,12 @@ web root or loop, and the report lists it under `gaps`.
 
 A script is a file with a server-side extension (`.php` and its variants,
 `.phtml`, `.phar`, `.jsp`, `.asp`, `.aspx`, `.ashx`, `.cfm`, `.cgi`, `.pl`,
-`.py`, `.sh` and others), or any file whose first 4 KiB open server-side
-code. `.git`, `node_modules` and other version-control folders are skipped.
+`.py`, `.sh` and others), or any file whose first or last 4 KiB open
+server-side code. PHP runs code wherever `<?php` opens it, so code is hidden
+in an image's metadata near its start, or added to its end
+(`cat shell.php >> photo.jpg`), and the image still shows. Code only in the
+middle of a large file is not looked for. `.git`, `node_modules` and other
+version-control folders are skipped.
 
 ### Web-shell shapes
 
