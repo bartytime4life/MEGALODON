@@ -405,3 +405,25 @@ def test_a_runtime_socket_acl_that_cannot_be_read_is_a_gap(accounts, tmp_path, m
     assert state["socket_access"] == {}
     assert "the ACL on /run/docker.sock cannot be read, so the accounts it lets control containers are not known" \
         in state["gaps"]
+
+
+def test_an_accounts_own_acl_entry_comes_before_its_groups(root, tmp_path):
+    """`setfacl -m u:alice:r` on a socket its group `users` can write: Linux reads alice's own entry first, so alice
+    cannot write it. Taking that entry away lets alice in through the group, which is reported."""
+    manifest = tmp_path / "containers.json"
+    (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\nalice:x:1000:1000::/home/alice:/bin/bash\n"
+                                     "bob:x:1001:1001::/home/bob:/bin/bash\n")
+    (root / "etc/group").write_text(f"users:x:{os.getgid()}:alice,bob\ndocker:x:999:\n")
+    server = runtime_socket(root)
+    try:
+        set_acl(root / "run/docker.sock", (ACL_USER, 4, 1000))
+        cw.baseline(manifest, root=str(root), api=API)
+        recorded = json.loads(manifest.read_text())
+        assert recorded["socket_access"] == {"/run/docker.sock": dict(users=[], groups=["users"], limited=["alice"])}
+        assert recorded["groups"]["users"] == ["bob"]
+        set_acl(root / "run/docker.sock")
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:alice", "alice is in the users group, which can write /run/docker.sock, and the ACL no longer "
+                              "limits alice to reading")]
+    finally:
+        server.close()

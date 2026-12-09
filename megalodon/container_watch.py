@@ -99,6 +99,7 @@ SYSTEM_DIRS = ('/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/lib32/')
 HOST_SOCKETS = ('/run/docker.sock', '/var/run/docker.sock', '/run/containerd/containerd.sock',
                 '/run/podman/podman.sock', '/run/crio/crio.sock')
 ROOT_GROUPS = ('docker', 'lxd', 'incus-admin', 'microk8s')
+SOCKET_ACCESS_KINDS = ('users', 'groups', 'limited')     # who a runtime socket's ACL and group let write
 API_PORT = 2375
 # Docker loads this AppArmor profile for its containers, letting only its own daemon's label signal them, and keeps
 # one already loaded: two daemons under different labels share whichever loaded first.
@@ -492,9 +493,11 @@ def _ids(root):
 def _socket_access(root):
     """Who, besides root and the root-equivalent groups, can write each runtime socket, and what could not be read.
 
-    ({socket: dict(users=[accounts], groups=[groups])}, gaps). Connecting to a Unix socket needs only write
-    permission. The accounts are those the socket's POSIX ACL names with write; the groups are its own group, where
-    its group bits (with an ACL, the ACL's owning-group entry, cut to its mask) let it write, and those its ACL names.
+    ({socket: dict(users=[accounts], groups=[groups], limited=[accounts])}, gaps). Connecting to a Unix socket needs
+    only write permission. The accounts are those the socket's POSIX ACL names with write; the groups are its own
+    group, where its group bits (with an ACL, the ACL's owning-group entry, cut to its mask) let it write, and those
+    its ACL names. ``limited`` (where there are any) are the accounts the ACL names without write: Linux reads an
+    account's own entry before any group's, so a group that can write does not let them.
     A number with no name in /etc/passwd or /etc/group is shown as the number. Everyone is
     RUNTIME_SOCKET_WORLD_WRITABLE's, and the root account is left out: it controls every container already."""
     users, groups = _ids(root)
@@ -520,8 +523,10 @@ def _socket_access(root):
         accounts = sorted(users.get(uid, str(uid)) for uid in grants.users if uid != 0)
         gids = grants.groups | ({info.st_gid} if grants.owning_group else set())
         named = sorted({groups.get(gid, str(gid)) for gid in gids} - set(ROOT_GROUPS))
+        limited = sorted(users.get(uid, str(uid)) for uid in
+                         {ident for tag, _, ident in acl or () if tag == posix_acl.USER} - grants.users - {0})
         if accounts or named:
-            access[shown] = dict(users=accounts, groups=named)
+            access[shown] = dict(users=accounts, groups=named, **(dict(limited=limited) if limited else {}))
     return access, gaps
 
 
@@ -667,6 +672,14 @@ def snapshot(*, root='/', api=None, settle=None):
                     f'whether they share {DOCKER_PROFILE} cannot be told' + _why())
     access, unread = _socket_access(root)
     members, primary = _group_members(root, {group for entry in access.values() for group in entry['groups']})
+    for group, sockets in _socket_holders(dict(socket_access=access), 'groups').items():
+        # An account the ACL names without write on every socket the group can write gets nothing from the group.
+        held = set.intersection(*(set(access[path].get('limited', [])) for path in sockets))
+        members[group] = [m for m in members.get(group, []) if m not in held]
+        if group in primary:
+            primary[group] = [m for m in primary[group] if m not in held]
+            if not primary[group]:
+                del primary[group]
     return dict(containers=containers, escaped=escaped, hooks=hooks(root), api_listeners=_api_listeners(root),
                 open_sockets=_open_sockets(root), groups=members, primary_groups=primary, socket_access=access,
                 docker_daemons=daemons, gaps=gaps + unread)
@@ -737,7 +750,7 @@ def _read(path):
             not all(type(entry) is dict and _strings(entry.get('risks', []))
                     for entry in value['containers'].values()) or \
             not all(_strings(members) for members in value.get('groups', {}).values()) or \
-            not all(type(entry) is dict and _strings(entry.get('users', [])) and _strings(entry.get('groups', []))
+            not all(type(entry) is dict and all(_strings(entry.get(kind, [])) for kind in SOCKET_ACCESS_KINDS)
                     for entry in value.get('socket_access', {}).values()):
         raise ContainerError('container baseline has an unsupported format')
     return value
@@ -834,6 +847,8 @@ def _control_findings(old, new):
                 # The group is followed for the first time: its members did not join it, it gained the socket.
                 own = 'has the {} group as its own (primary) group' if member in primary else 'is in the {} group'
                 detail, late = f'{member} {own.format(group)}{where}', first
+            elif any(member in old.get('socket_access', {}).get(path, {}).get('limited', []) for path in sockets or ()):
+                detail = f'{member} is in the {group} group{where}, and the ACL no longer limits {member} to reading'
             elif member not in primary:
                 detail = f'{member} joined the {group} group{where}'
             elif 'primary_groups' in old:

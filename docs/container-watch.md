@@ -214,6 +214,9 @@ other ways an account gets that:
   mode's other bits at 0, yet alice controls the runtime. Each account the
   ACL names with write is recorded, and each group it names is followed as
   `docker` is. An entry the ACL's mask cuts to reading only lets nothing in.
+  Linux reads an account's own entry before any group's, so an account the
+  ACL names for reading only (`u:alice:r`) does not get write through a
+  group. If that entry is taken away, the account is reported.
 
 The root account and root-equivalent groups are left out: they control the
 runtime already. A socket that everyone can write to is
