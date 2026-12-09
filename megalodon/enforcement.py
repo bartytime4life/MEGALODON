@@ -1040,8 +1040,15 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
                 _journal(journal, [dict(base, status='pending', reason='suspension outcome not yet recorded')])
                 recent += 1
             applied_keys.add(key)
+            # Locked already, by a decision whose lock is still in force: what the account was like before then is
+            # what this lock's undo, if it is the last one undone, has to put back, not the lock found now.
+            earlier = plan['action'] == 'lock_account' and next(
+                (r['undo'] for r in (*active(journal, now), *applied) if r['action'] == 'lock_account'
+                 and r['target'] == plan['target'] and r.get('status') == 'applied'), None)
             try:
                 undo = getattr(executor, plan['action'])(plan.get('target'), decision)
+                if earlier:
+                    undo = dict(earlier)
                 record = dict(base, status='applied', undo=undo)
                 if plan['action'] not in ('collect_evidence', 'notify') and not suspension:
                     recent += 1
@@ -1068,7 +1075,8 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
 
 
 # Actions that another applied action on the same target can still hold after one of them is undone.
-HELD = {'suspend_process': 'paused', 'block_address': 'blocked'}
+HELD = {'suspend_process': 'paused', 'block_address': 'blocked', 'lock_account': 'locked',
+        'block_device': 'blocked'}
 # One element of an nftables set as `nft list` shows it, with the time it has left: 203.0.113.9 timeout 1h
 # expires 59m59s996ms.
 _ELEMENT = re.compile(r'([0-9A-Fa-f:.]+) timeout [0-9a-z]+ expires ([0-9a-z]+)')
