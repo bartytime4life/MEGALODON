@@ -248,11 +248,15 @@ class _SourceState:
 
 
 class _Clock:
-    """Turn classic syslog stamps (no year, local time) into aware datetimes."""
+    """Turn classic syslog stamps (no year, local time) into aware datetimes. With no zone given, a stamp is this
+    machine's local time as it was on that date: a July line read in December keeps summer time's offset."""
 
-    def __init__(self, reference: datetime, zone) -> None:
+    def __init__(self, reference: datetime, zone=None) -> None:
         self.reference = reference
         self.zone = zone
+
+    def _zoned(self, stamp: datetime) -> datetime:
+        return stamp.replace(tzinfo=self.zone) if self.zone is not None else stamp.astimezone()
 
     def classic(self, mon: str, day: str, clock: str) -> datetime | None:
         month = _MONTHS.get(mon)
@@ -261,13 +265,13 @@ class _Clock:
         hour, minute, second = (int(part) for part in clock.split(":"))
         year = self.reference.year
         try:
-            stamp = datetime(year, month, int(day), hour, minute, second, tzinfo=self.zone)
+            stamp = datetime(year, month, int(day), hour, minute, second)
             # A December line read in January belongs to the previous year.
-            if stamp > self.reference + timedelta(days=1):
+            if self._zoned(stamp) > self.reference + timedelta(days=1):
                 stamp = stamp.replace(year=year - 1)
-        except ValueError:
+            return self._zoned(stamp)
+        except (ValueError, OverflowError, OSError):
             return None
-        return stamp
 
     @staticmethod
     def iso(text: str) -> datetime | None:
@@ -299,8 +303,7 @@ class AuthReviewer:
         # Plain lures' accounts, stated as facts: a login tried as one is LURE_USED. A person would try it too.
         self.plain_lure_users = frozenset(_clean_user(str(user)).casefold() for user in plain_lure_users)
         reference = reference or datetime.now(timezone.utc)
-        self.clock = _Clock(reference.astimezone(zone) if zone else reference.astimezone(),
-                            zone or reference.astimezone().tzinfo)
+        self.clock = _Clock(reference.astimezone(zone) if zone else reference.astimezone(), zone)
         # Per source: burst-window stamps, lookback-window stamps, user -> last seen.
         self.failures: OrderedDict[str, _SourceState] = OrderedDict()
         self.sudo: OrderedDict[str, deque[datetime]] = OrderedDict()

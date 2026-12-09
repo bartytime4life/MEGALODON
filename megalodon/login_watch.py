@@ -117,7 +117,7 @@ def events_from_lines(lines, *, reference=None):
     """Successful logins, sudo and su from syslog or journal text."""
     # Classic syslog stamps carry no zone: they are local time, as in the auth reviewer.
     reference = (reference or _now()).astimezone()
-    clock = _Clock(reference, reference.tzinfo)
+    clock = _Clock(reference)
     out = []
     for raw in lines:
         text = raw.decode('utf-8', 'replace').rstrip('\r\n') if isinstance(raw, bytes) else raw.rstrip('\r\n')
