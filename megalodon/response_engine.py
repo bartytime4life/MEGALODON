@@ -919,7 +919,8 @@ def _host(endpoint):
 
 
 def _severity(value):
-    return value if value in RANK else 'MEDIUM'
+    # A finding piped in can give any JSON as its severity: a list or an object is no known one either.
+    return value if isinstance(value, str) and value in RANK else 'MEDIUM'
 
 
 def network_signals(db_path, cursor, now):

@@ -326,6 +326,23 @@ def test_piped_findings_such_as_ransomware_are_decided(paths):
     assert ("suspend_process", "/tmp/enc", "would_apply") in actions(ledger(paths)[0])
 
 
+
+@pytest.mark.parametrize("severity", [{}, [], ["CRITICAL"], {"level": "HIGH"}, 3, None, True])
+def test_a_piped_finding_whose_severity_is_not_text_is_decided_as_medium(paths, severity):
+    """A line piped in can give any JSON as its severity. One that is no known severity name is MEDIUM, as an
+    unknown name already was: a list or an object is not one either, and the pipe goes on to the next line."""
+    line = json.dumps({"rule_id": "RANSOMWARE_ENCRYPTION", "detected_at": re_._iso(NOW), "severity": severity,
+                       "message": "files encrypted", "evidence": {
+                           "folder": "/home/u/Documents", "processes": [{"pid": 4242, "program": "/tmp/enc"}]}})
+    [signal], refused = re_.ingest_signals([line], NOW)
+    assert refused == 0 and signal.severity == "MEDIUM"
+    # Below the ransomware playbook's severity, it is recorded without a decision; the finding after it is decided.
+    critical = line.replace(json.dumps({"severity": severity})[1:-1], '"severity": "CRITICAL"').replace("/tmp/enc",
+                                                                                                     "/tmp/enc2")
+    result = re_.ingest([line, critical], now=NOW, **paths)
+    assert result["signals"] == 2 and result["decisions"] == 1
+    assert ledger(paths)[0]["signal"]["severity"] == "CRITICAL"
+
 # ------------------------------------------------------------- ledger, report, and no action
 
 def test_ledger_and_report(paths):
