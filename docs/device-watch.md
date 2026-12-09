@@ -69,6 +69,20 @@ Moving a known device to another port is not a finding. Virtual network
 adapters (bridges, `veth`, tunnels) come and go with containers and VPNs,
 and are left out.
 
+A physical network adapter is known by its hardware, not by its address.
+That is the identity of the USB device it is part of, or else its place on
+its bus (such as `pci0000:00/0000:00:14.3`), with the port number for a
+device that has several. Software sets adapter addresses:
+NetworkManager's cloned and per-network random addresses, systemd's
+`MACAddressPolicy=random`, and drivers that pick one at random. A new
+address on a known adapter is not a finding. An adapter that takes a known
+adapter's address is still new. USB adapters of one make and model
+without serial numbers report the same identity, so they are counted: a
+second one plugged in beside the first is new (`…#copy2`), and which of
+them is in which port does not matter. A baseline recorded before this knew
+adapters by their address, and it goes on matching them that way until
+you run `accept`.
+
 ## Cut it off at once
 
 A keystroke-injection device types within a second or two of being plugged

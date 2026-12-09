@@ -1,5 +1,9 @@
 # Evidence Index
 
+## December 8 source evidence
+
+The [complete change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) covers 66 commits through `7ed6bfb1`. Required checks fail at that newest commit because of one dependency constraint. The [source and wheel CI](https://github.com/bartytime4life/MEGALODON/actions/runs/47982969638) and [Linux browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47982969585) passed at `64f8f767`, the last revision with every push workflow green. Hosted Mac rows and their cancelled jobs are recorded separately in the log.
+
 ## December 6 source evidence
 
 The [complete change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) covers 60 commits through `ea186ada`. The [source and wheel CI](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344746) and [Linux browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) passed at that revision. The [native Linux installer rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/47716719042) ran on the desktop-maintenance PR candidate. Its scope and the restricted-runner fixture results are recorded separately in the log.
@@ -11,8 +15,7 @@ links all 59 intervening commits and their scoped acceptance evidence.
 The [browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) covers synthetic packet navigation and Findings.
 The installed-package check is a separate observation.
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
-
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## December 2 source and owner-PC checks
 
@@ -143,3 +146,5 @@ They play twice for 4.8 seconds total with fixed labels; reduced-motion pictures
 and still links are supplied. The inspector uses an annotated historical still;
 the other three are explanatory diagrams. They do not fabricate live telemetry
 or execute a workflow. Asset links pin `b24c1d38e1d30b108a021a9ef1d78ef5afdd120c`.
+
+[Visual assets and provenance](visual-assets.md).

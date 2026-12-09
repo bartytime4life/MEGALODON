@@ -30,7 +30,15 @@ sudo megalodon containers accept
   - the kernel hooks that escapes overwrite;
   - the members of root-equivalent groups: those listed in `/etc/group`,
     and the accounts whose own (primary) group in `/etc/passwd` is one of
-    them, which have its access without being listed.
+    them, which have its access without being listed. These are read as
+    glibc gives an account its groups at login. A group's ID is the one
+    the first line with its name gives. An account listed in any line
+    with that ID is a member, whatever that line's name, even a line
+    starting with `#`, because login reads every line by its ID. IDs are
+    read as numbers (`0999` and `+999` are 999), white space before a
+    line or a member is dropped, and a carriage return is part of a name;
+  - who else can write a runtime socket, which is all it takes to control
+    the runtime (see [who controls the runtime](#who-controls-the-runtime)).
 
   An escape, an open runtime API or socket, or a hook that already runs a
   program from outside the system folders is reported at once.
@@ -194,6 +202,34 @@ since it was gone within a second; `watch` reported it.
   [scheduler](scheduling.md) runs it as root, as the `container-escapes`
   job, where the kernel has what it needs.
 
+## Who controls the runtime
+
+Anyone who can write the Docker, containerd, Podman or CRI-O socket can start
+a privileged container with the host's root mounted, so they are as good as
+root. Connecting to a Unix socket needs only write permission. Besides the
+`docker`, `lxd`, `incus-admin` and `microk8s` groups, the check follows the
+other ways an account gets that:
+
+* **The socket's own group,** where it is not one of those, and its group
+  bits let it write. `dockerd -G users`, `"group": "users"` in
+  `/etc/docker/daemon.json` and `SocketGroup=users` in `docker.socket` make
+  every member of `users` root. Its members are followed as those of
+  `docker` are.
+* **The socket's POSIX ACL.** `setfacl -m u:alice:rw /var/run/docker.sock`,
+  a widely copied way to use Docker without the docker group, leaves the
+  mode's other bits at 0, yet alice controls the runtime. Each account the
+  ACL names with write is recorded, and each group it names is followed as
+  `docker` is. An entry the ACL's mask cuts to reading only lets nothing in.
+  Linux reads an account's own entry before any group's, so an account the
+  ACL names for reading only (`u:alice:r`) does not get write through a
+  group. If that entry is taken away, the account is reported.
+
+The root account and root-equivalent groups are left out: they control the
+runtime already. A socket that everyone can write to is
+`RUNTIME_SOCKET_WORLD_WRITABLE`'s. An account or group with no name in
+`/etc/passwd` or `/etc/group` is shown by number. Where a socket's ACL cannot
+be read or understood, the check says so under `gaps`.
+
 ## What is reported
 
 | Rule | Severity | When |
@@ -208,7 +244,7 @@ since it was gone within a second; `watch` reported it.
 | `CONTAINER_DANGEROUS_CAPABILITY` | HIGH | A container holds `SYS_ADMIN`, `SYS_PTRACE`, `SYS_MODULE`, `SYS_RAWIO`, `DAC_READ_SEARCH`, `MAC_ADMIN`, `MAC_OVERRIDE` or `BPF` |
 | `CONTAINER_HOST_PID` | HIGH | A container shares the host's process namespace |
 | `ESCAPE_HOOK_CHANGED` | HIGH | One of those hooks changed to another program in the system folders |
-| `RUNTIME_GROUP_MEMBER_ADDED` | HIGH | An account joined `docker`, `lxd`, `incus-admin` or `microk8s`, each as good as root, or now has one as its own (primary) group. Against a baseline from before primary groups were read, such an account is reported once, as first checked now. |
+| `RUNTIME_GROUP_MEMBER_ADDED` | HIGH | An account now controls containers, which is as good as root. It joined `docker`, `lxd`, `incus-admin` or `microk8s`, or now has one as its own (primary) group. Or it joined a group that can write a runtime socket (the socket's own group, or one its ACL names), or is in one that now can. Or a runtime socket's ACL now names it with write. The finding names the `group`, where there is one, and the `sockets`. Against a baseline from before primary groups were read, or before the sockets' groups and ACLs were read, such an account is reported once, as first checked now. |
 | `CONTAINER_HOST_NETWORK` | MEDIUM | A container shares the host's network namespace |
 | `CONTAINER_UNCONFINED` | MEDIUM | A container runs with seccomp off, or with AppArmor off where the kernel runs AppArmor. A baseline from before AppArmor was read reports each container already running without it, once |
 | `CONTAINER_UNLISTED` | MEDIUM | A Docker container runs with the host's root, but the Docker API answering its socket does not list it, so `docker ps` does not show it. A baseline from before this was read reports each such container once |
@@ -221,6 +257,17 @@ restarted with more.
 A container in its own user namespace, such as rootless Podman, holds its
 capabilities only inside that namespace. Its capabilities are therefore not
 reported.
+
+A hook's program is judged where the kernel finds it, with `..` and links
+followed. `|/usr/bin/../../tmp/x` runs `/tmp/x`, and so does a link in
+`/usr/bin` to it, so both count as programs outside the system folders.
+The report shows the path as written, then where it leads. The program
+must also be there by the path as written: the kernel cannot walk through
+a folder that is missing, or through a file, to reach `..`, so
+`/usr/absent/../bin/true` runs nothing the host has. The kernel splits
+only a `core_pattern` pipe into words. It runs the whole of `modprobe`,
+`uevent_helper` or `release_agent` as one path, spaces and all, and the
+hook is judged by that path.
 
 ## Response
 
@@ -254,3 +301,9 @@ reported.
 * **Local accounts and groups only.** Members are read from `/etc/group` and
   `/etc/passwd`. Accounts and groups from a directory service (LDAP, SSSD)
   are not read.
+* **The runtime sockets at their usual paths.** Who can write a socket is
+  read for `/run/docker.sock`, `/var/run/docker.sock`,
+  `/run/containerd/containerd.sock`, `/run/podman/podman.sock` and
+  `/run/crio/crio.sock`. A socket elsewhere, such as rootless Docker's under
+  `/run/user`, is not judged, and nor is a socket owned by an account other
+  than root.

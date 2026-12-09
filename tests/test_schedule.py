@@ -197,6 +197,10 @@ def test_where_ebpf_cannot_run_the_container_escape_watch_is_left_out(home, tmp_
     ("x86_64", "6.18.4", True, None),
     ("aarch64", "5.8.0-63-generic", True, None),
     ("riscv64", "6.1.0", True, "eBPF tracing supports x86-64 and arm64, not riscv64"),
+    ("aarch64/32", "6.12.25+rpt-rpi-v8", True,
+     "eBPF tracing supports x86-64 and arm64, not arm (a 32-bit Python on an aarch64 kernel)"),
+    ("x86_64/32", "6.1.0", True,
+     "eBPF tracing supports x86-64 and arm64, not i386 (a 32-bit Python on an x86_64 kernel)"),
     ("x86_64", "6.1.0", False, "the kernel has no type information (/sys/kernel/btf/vmlinux)"),
     ("x86_64", "5.4.0-150-generic", True, "BPF ring buffers need Linux 5.8 or later, not 5.4.0-150-generic"),
     ("x86_64", "5.4-rc7", True, "BPF ring buffers need Linux 5.8 or later, not 5.4-rc7"),
@@ -205,6 +209,10 @@ def test_where_ebpf_cannot_run_the_container_escape_watch_is_left_out(home, tmp_
 def test_what_ebpf_needs_is_seen_without_loading_it(monkeypatch, machine, release, btf, reason):
     import platform
     from megalodon import connect_trace
+    import struct
+    machine, _, bits = machine.partition("/")       # /32: a 32-bit Python on that kernel
+    calcsize = struct.calcsize
+    monkeypatch.setattr(struct, "calcsize", lambda form: int(bits or 64) // 8 if form == "P" else calcsize(form))
     monkeypatch.setattr(platform, "machine", lambda: machine)
     monkeypatch.setattr(platform, "release", lambda: release)
     real = sc.os.path.exists

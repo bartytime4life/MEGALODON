@@ -1,5 +1,8 @@
 # MEGALODON cybersecurity coverage
 
+
+**Visual refresh:** rendered December 8, 2026. Assessment remains December 6; classifications are unchanged. [Visual provenance](wiki/visual-assets.md).
+
 Reviewed December 6, 2026 (Central), against [`main@819deb8e`](https://github.com/bartytime4life/MEGALODON/commit/819deb8e30d4cd7526e63b5be2de2990967d016a). The same 36 outcomes were assessed on [December 4](https://github.com/bartytime4life/MEGALODON/blob/e45816423510ac5a6fb9117a0c165d20ca557cdb/docs/cybersecurity-coverage.md). The totals hold at **15 implemented, 15 partial or held, and 6 proposed**. [Source change log](documentation-refresh-2026-12-06.md).
 
 <picture>

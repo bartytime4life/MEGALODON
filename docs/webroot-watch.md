@@ -47,7 +47,10 @@ megalodon webroot accept
   `WEB_SCRIPT_DROPPED_AND_REMOVED`, with the hash it had: a web shell
   dropped, used and removed between two checks. That includes a script in a
   folder moved out of the web roots, and a rename within them keeps the
-  time the script first appeared. A file put there by a hard link (`ln`),
+  time the script first appeared. A folder moved out is no longer watched,
+  and gives up its place under the folder limit; one moved back before
+  the watch reads the moves stays watched. A file put there by a hard
+  link (`ln`),
   which is never written in its new place, is looked at when it appears. It looks at every file once when it
   starts and every 15 minutes; when the kernel drops file events under
   load, it watches every folder again and looks at every file. An `accept` made while it runs is
@@ -81,8 +84,21 @@ web root or loop, and the report lists it under `gaps`.
 
 A script is a file with a server-side extension (`.php` and its variants,
 `.phtml`, `.phar`, `.jsp`, `.asp`, `.aspx`, `.ashx`, `.cfm`, `.cgi`, `.pl`,
-`.py`, `.sh` and others), or any file whose first 4 KiB open server-side
-code. `.git`, `node_modules` and other version-control folders are skipped.
+`.py`, `.sh` and others), or any file whose first or last 4 KiB open
+server-side code. PHP runs code wherever `<?php` opens it, so code is hidden
+in an image's metadata near its start, or added to its end
+(`cat shell.php >> photo.jpg`), and the image still shows. Code only in the
+middle of a large file is not looked for. `.git`, `node_modules` and other
+version-control folders are skipped.
+
+The per-folder settings files `.htaccess` (Apache) and `.user.ini` (PHP
+under CGI and FastCGI, such as PHP-FPM) are recorded as scripts too. They
+decide what runs:
+- `AddType application/x-httpd-php .jpg` makes uploaded images run;
+- `auto_prepend_file=/tmp/x.php` (`php_value auto_prepend_file` in
+  `.htaccess`) runs a file from outside the web root before every page.
+
+A new one in an upload folder is reported as `SCRIPT_IN_UPLOAD_FOLDER`.
 
 ### Web-shell shapes
 

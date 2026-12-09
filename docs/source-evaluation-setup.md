@@ -49,6 +49,21 @@ is refused; a failed partial environment is not deleted automatically.
 
 ## macOS details
 
+### Open the Mac core evaluation after setup
+
+After guided setup finishes, double-click `Open-MEGALODON-Evaluation.command`
+in the same reviewed checkout. Type `OPEN SYNTHETIC EVALUATION` to confirm.
+The launcher creates a fresh synthetic sample in its own temporary folder
+inside the checkout, checks the 13-event completion receipt, and starts the
+read-only dashboard on `127.0.0.1:8797` with sign-in and no automatic
+companion tools. Open that address in your browser. The password stays in
+the terminal. Stop with Ctrl+C. The temporary folder is removed when the
+session ends, and your existing data and settings are left alone.
+
+This launcher is separate from the Linux `hud` command and from a native
+desktop installation. Native browser and installed-Mac acceptance remain
+separate gates.
+
 ### Choosing Python on a Mac
 
 The Mac lane is qualified with CPython **3.15**, **3.14**, **3.13**, **3.12** and **3.11**, each

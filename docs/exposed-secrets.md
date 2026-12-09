@@ -37,6 +37,10 @@ sudo megalodon secrets accept
   on findings and 2 on an error.
 * **`accept`** records the current findings after review.
 
+A file name need not be UTF-8: one with other bytes in it is scanned,
+recorded and checked like any other, and the response engine opens an
+incident for it as usual.
+
 With `--alert`, findings also go to the
 [off-machine alerts](off-machine-alerts.md). The [scheduler](scheduling.md)
 runs the check daily at 04:23, and the [response engine](response-engine.md)
@@ -45,21 +49,37 @@ reads it on every pass.
 ## Secret values never leave the file
 
 A report names the kind of secret, where it is, its length, and who can read
-it. For tokens it adds a short SHA-256 fingerprint, so the same token can be
-recognized in two places. A password gets no fingerprint: a hash of a short
-password lets anyone holding the report test guesses against it. Values are
-not stored in the baseline either.
+it. Recognized tokens have a keyed HMAC-SHA-256 fingerprint (128 bits), so
+the same token can be recognized within one scan or across checks using the
+same baseline. Standalone scans use a fresh, in-memory random key and write
+nothing. The baseline uses a random 256-bit key kept in its existing owner-only
+mode-600 file; reports and alerts never include that key. Password-only
+findings and private keys get no fingerprint. No raw secret value is recorded.
+
+Keep the baseline private: possession of its key removes the protection of
+the keyed identifier. Do not share the baseline itself. Older v1 baselines
+used unkeyed token fingerprints. Checking one reports all current findings
+as unreviewed with a migration gap and leaves the file unchanged. Review
+the results before explicitly running `secrets accept` to migrate it.
+Previously emitted reports are not rewritten by an upgrade.
 
 ## What is checked
 
 * **Who can read a file.** A file counts as exposed only if another account
   can actually reach and read it. Each account other than the owner and root
   is judged as the kernel judges it, by the owner, group or other bits of the
-  file and of every folder on the way. That covers:
+  file and of every folder on the way. A group's members are read from
+  `/etc/group` as glibc gives them at login: white space before a name is not
+  part of it (`deploy:x:2000:alice, bob` lists bob). That covers:
   - a file anyone can read;
   - a file readable by its group;
   - a file anyone could read, inside a folder only one group can enter. Then
-    the members of that group can read it.
+    the members of that group can read it;
+  - a file or folder with an access ACL (`setfacl -m u:bob:r`). Its entries
+    are read in the kernel's order: the account's own entry, else any group
+    entry it matches, else other's. A named or group entry is cut to the ACL's
+    mask, the group bits. While the mask allows nothing, the kernel ignores
+    the ACL, and so does the scan.
 
   The report names the accounts, or says `everyone`. Members of `shadow`
   reading the password files, and of `ssl-cert` reading TLS keys, do not count:
@@ -101,22 +121,47 @@ not stored in the baseline either.
   - copies of scripts or configuration files, such as `wp-config.php.bak`, which
     a server hands out as plain text;
   - database files and dumps, backup archives, key stores and credential
-    files;
+    files. A dump or archive compressed by any suffix GNU tar's `-a` knows
+    counts: `.sql.zst` and `site-backup.tar.xz`, or a short form such as
+    `.txz` or `.tbz2`;
   - `.git`, `.svn` and `.hg` folders;
   - tokens or private keys in any file that is not a server-side script.
 * **Command lines.** Every process's command line is checked. It flags options
   such as `--password` and `--token`, `mysql -p...`, `sshpass -p`,
-  `curl -u user:pass` or `-uuser:pass`, and any token shape. For PostgreSQL's
+  wget's `--user user:pass`, `--http-password`, `--proxy-password` and
+  `--ftp-password` (also cut short, `--passw`), the password a `-e` command
+  sets (`-e http_password=pass`, its name in any case and with or without
+  `_` and `-`, as wget reads it), and any token shape. wget keeps these on its
+  command line for the whole download. curl's options are
+  read as curl reads them: the password in `-u user:pass`, `-uuser:pass` or
+  switches written together (`-su user:pass`, `-sume:pass`), the proxy's in `-U` or
+  `--proxy-user`, and the values of `--oauth2-bearer`, `--pass`,
+  `--proxy-pass`, `--tlspassword` and `--proxy-tlspassword`, also when the
+  name is cut short as curl allows (`--oauth2-b`) or written in capitals
+  (`--User`). A client certificate's
+  password in `-E`, `--cert` or `--proxy-cert` (`client.pem:pass`) is the part
+  after the first colon a backslash does not keep in the file's name
+  (`cli\:x.pem:pass`); a `pkcs11:` name has none. The value of an option
+  such as `-o`, `-H` or `--header` is not read as an option, and after `--`
+  every argument is a URL. sshpass's
+  `-p` is read as sshpass reads it: also attached (`-pPASS`) or after
+  another switch (`-vp`), and only among sshpass's own options, before the
+  command it runs. In `sshpass -f FILE ssh -p 41235 host` the `-p` is ssh's
+  port, not a password. For PostgreSQL's
   tools (`psql`, `pg_dump`, ...) and MySQL's, `--password` alone asks for the
   password, so the argument after it is not read as one: only a value written
-  as `--password=...` is. A container tool's own `--secret` names a secret
+  as `--password=...` is. Their connection strings are read as libpq reads
+  them: the `password` in `"host=db user=app password=..."` (also
+  `'quoted'`, given with `-d` or `--dbname=`) and in a URI's
+  `?password=...`. A container tool's own `--secret` names a secret
   instead of holding one: a BuildKit reference (`docker build --secret
   id=npmrc,src=FILE`) anywhere, or a name before the image (`podman run
   --secret NAME IMAGE`). Its value is not reported unless it has a token's
   shape. A `--secret` after the image belongs to the container's command
   and is reported. When `/proc`
-  is mounted with `hidepid`, other users cannot see command lines, and none
-  are reported.
+  is mounted with `hidepid` (`noaccess`, `invisible` or `ptraceable`), other
+  users cannot see command lines, and none are reported. When one `/proc` is
+  mounted over another, the one on top decides.
 
 ## What is reported
 

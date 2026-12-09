@@ -20,6 +20,13 @@ DNF = """FEDORA-2026-1a2b3c Important/Sec. openssl-libs-1:3.1.4-2.fc41.x86_64
 FEDORA-2026-4d5e6f Moderate/Sec.  kernel-6.11.4-301.fc41.x86_64
 """
 
+# dnf5 (`dnf` from Fedora 41 on): libdnf5-cli's advisory table, Name Type Severity Package Issued; Severity may be empty.
+DNF5 = """Name                   Type     Severity                             Package              Issued
+FEDORA-2026-1a2b3c     security Important    openssl-libs-1:3.1.4-2.fc41.x86_64 2026-11-02 03:14:07
+FEDORA-2026-4d5e6f     security Moderate          kernel-6.11.4-301.fc41.x86_64 2026-11-03 10:00:00
+FEDORA-2026-7a8b9c     security                    python3-idna-3.7-1.fc41.noarch 2026-11-04 08:30:00
+"""
+
 
 def runner(text):
     calls = []
@@ -39,6 +46,34 @@ def test_update_lists_are_read():
     assert found["libssl3"]["available"] == "3.0.2-0ubuntu1.12"
     found = vc.dnf_updates(DNF)
     assert sorted(found) == ["kernel", "openssl-libs"] and found["openssl-libs"]["severity"] == "Important"
+
+
+def test_dnf5_advisory_table_is_read(tmp_path):
+    """dnf5 prints a table, not dnf 4's Severity/Sec. label: every security advisory in it is a waiting fix."""
+    found = vc.dnf_updates(DNF5)
+    assert sorted(found) == ["kernel", "openssl-libs", "python3-idna"]
+    assert found["openssl-libs"] == dict(available="openssl-libs-1:3.1.4-2.fc41.x86_64", security=True,
+                                         advisory="FEDORA-2026-1a2b3c", severity="Important")
+    assert (found["kernel"]["severity"], found["python3-idna"]["severity"]) == ("Moderate", "Unknown")
+    assert found["python3-idna"]["available"] == "python3-idna-3.7-1.fc41.noarch"
+    (tmp_path / "proc").mkdir()
+    report = vc.check(str(tmp_path), run=runner(DNF5), release="6.11.4-301.fc41.x86_64")
+    assert report["manager"] == "dnf" and rules(report) == [("HIGH", "SECURITY_UPDATES_PENDING", "packages:dnf")]
+    # dnf5 keeps its metadata in /var/cache/libdnf5: how old it is is read there, and only there when `dnf` is dnf5.
+    (tmp_path / "usr/bin").mkdir(parents=True)
+    os.symlink("dnf5", tmp_path / "usr/bin/dnf")
+    for cache, days in (("libdnf5", 10), ("dnf", 1)):        # dnf 4's cache, left from before the upgrade
+        repomd = tmp_path / f"var/cache/{cache}/updates-0123456789abcdef/repodata/repomd.xml"
+        repomd.parent.mkdir(parents=True)
+        repomd.write_text("")
+        old = time.time() - days * 86400
+        os.utime(repomd, (old, old))
+    report = vc.check(str(tmp_path), run=runner(DNF5), release="6.11.4-301.fc41.x86_64")
+    assert report["lists_age_days"] == 10.0 and ("MEDIUM", "PACKAGE_LISTS_STALE", "packages:dnf") in rules(report)
+    # dnf 4 (/usr/bin/dnf -> dnf-3) reads its own cache, whatever dnf5's says.
+    os.unlink(tmp_path / "usr/bin/dnf")
+    os.symlink("dnf-3", tmp_path / "usr/bin/dnf")
+    assert vc.check(str(tmp_path), run=runner(DNF5), release="6.11.4-301.fc41.x86_64")["lists_age_days"] == 1.0
 
 
 def maps(root, pid, *paths):
@@ -116,6 +151,41 @@ def test_dnf_hosts_and_a_clean_machine(tmp_path, host):
     assert rules(clean) == [("MEDIUM", "FIX_NOT_RUNNING", "process:302")], "only the program not yet restarted"
 
 
+@pytest.mark.parametrize(("running", "installed"), [
+    ("6.6.31+rpt-rpi-v8", ("6.6.31+rpt-rpi-v8", "6.6.31+rpt-rpi-2712")),   # Raspberry Pi OS, 64-bit, on a Pi 4
+    ("6.6.31+rpt-rpi-v6", ("6.6.31+rpt-rpi-v6", "6.6.31+rpt-rpi-v7", "6.6.31+rpt-rpi-v7l")),   # 32-bit, Pi Zero
+    ("6.8.0-45-generic", ("6.8.0-45-generic", "6.8.0-45-generic-64k")),
+])
+def test_another_flavour_of_the_running_kernel_is_not_a_newer_kernel(tmp_path, running, installed):
+    root = tmp_path / "pi"
+    (root / "proc").mkdir(parents=True)
+    (root / "boot").mkdir()
+    for version in installed:
+        (root / f"boot/vmlinuz-{version}").write_text("")
+    report = vc.check(str(root), run=runner(""), release=running)
+    assert rules(report) == [] and report["kernel"]["newest_installed"] == running
+    (root / f"boot/vmlinuz-{installed[-1].replace('6.31', '6.51').replace('0-45', '0-47')}").write_text("")
+    newer = vc.check(str(root), run=runner(""), release=running)
+    assert rules(newer) == [("HIGH", "KERNEL_FIX_NOT_RUNNING", "kernel")], "a newer version of any flavour still is"
+
+
+@pytest.mark.parametrize(("running", "flavour", "newer"), [
+    ("6.1.0-0.deb11.48-amd64", "6.1.0-0.deb11.48-rt-amd64", "6.1.0-0.deb11.49-amd64"),   # Debian 11, 6.1 kernels
+    ("5.10.0-0.bpo.15-amd64", "5.10.0-0.bpo.15-cloud-amd64", "5.10.0-0.bpo.16-amd64"),   # older backports
+])
+def test_a_debian_abi_revision_after_a_release_name_is_part_of_the_version(tmp_path, running, flavour, newer):
+    root = tmp_path / "bullseye"
+    (root / "proc").mkdir(parents=True)
+    (root / "boot").mkdir()
+    for version in (running, flavour):
+        (root / f"boot/vmlinuz-{version}").write_text("")
+    assert rules(vc.check(str(root), run=runner(""), release=running)) == [], "another flavour is not newer"
+    (root / f"boot/vmlinuz-{newer}").write_text("")
+    report = vc.check(str(root), run=runner(""), release=running)
+    assert rules(report) == [("HIGH", "KERNEL_FIX_NOT_RUNNING", "kernel")]
+    assert report["kernel"]["newest_installed"] == newer
+
+
 def test_the_cli(host, capsys, monkeypatch):
     from megalodon.cli import main
     real = vc.check
@@ -191,3 +261,21 @@ def test_one_unreadable_process_is_said_as_one(host, monkeypatch):
     (host / "proc/304").mkdir()
     assert vc.check(str(host), run=runner(""), release="6.1.0-10-amd64")["gaps"] == [
         "2 processes could not be read; run as root to see every service"]
+
+
+def test_a_service_on_ipv4_mapped_loopback_is_not_exposed(host):
+    """Java binds 127.0.0.1 through an IPv6 socket: the kernel lists it in tcp6 as ::ffff:127.0.0.1, which some
+    Python releases (Ubuntu 24.04's 3.12.3, for one) do not call loopback."""
+    tables(host, tcp=[row(("127.0.0.1", 8080), ("0.0.0.0", 0), "0A", 802)],
+           tcp6=[row(("::ffff:127.0.0.1", 8443), ("::", 0), "0A", 803),
+                 row(("::ffff:192.0.2.7", 9443), ("::", 0), "0A", 804)])
+    (host / "proc/300").rename(host / "proc/old-300")                  # nginx is not running
+    proc(host, 303, "/usr/lib/jvm/java-17/bin/java", [803])            # loopback only
+    maps(host, 303, "/usr/lib/jvm/java-17/bin/java", "/usr/lib/x86_64-linux-gnu/libssl.so.3")
+    report = vc.check(str(host), run=runner(APT), release="6.1.0-10-amd64")
+    assert "VULNERABLE_EXPOSED_SERVICE" not in {f["rule_id"] for f in report["findings"]}
+    # The same program on an IPv4-mapped address of the network is still exposed.
+    proc(host, 304, "/usr/lib/jvm/java-17/bin/java", [804])
+    maps(host, 304, "/usr/lib/jvm/java-17/bin/java", "/usr/lib/x86_64-linux-gnu/libssl.so.3")
+    exposed = vc.check(str(host), run=runner(APT), release="6.1.0-10-amd64")["findings"][0]
+    assert (exposed["rule_id"], exposed["subject"]) == ("VULNERABLE_EXPOSED_SERVICE", "process:304")

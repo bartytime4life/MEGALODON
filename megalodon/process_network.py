@@ -147,17 +147,64 @@ _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|
 #   attached: letters that take a value only if attached (`perl -i.bak`, `perl -Mstrict`): the rest of the argument;
 #   digits: letters followed by optional digits (`perl -l`, `perl -0777`), then more letters;
 #   stop: letters or words whose value is the module or file run (`python3 -m mod`, `php -f x.php`, `pwsh -File x`);
-#   code_words, value_words: whole options, compared without case for PowerShell.
-_SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
+#   code_words, value_words, stop_words: whole options, compared without case for PowerShell;
+#   underscores: the program takes "_" for "-" inside a long option's name (node);
+#   stdin: letters after which a shell reads its commands from standard input (`bash -s x`: x is only its $1).
+_SHELL_OPTIONS = dict(code='c', value='oO', stdin='s', value_words=('--rcfile', '--init-file'))
+# fish has no -s. bash and rbash take `+s` as `-s` (dash's `+s` turns it off again).
+_FISH_OPTIONS = dict(_SHELL_OPTIONS, stdin='')
+_PLUS_S_READS_STDIN = frozenset({'bash', 'rbash'})
+# node's own options that take a value (node 22's `--help`, `--title=...`): node takes it as the next argument too, so
+# `node --env-file .env server.js` runs server.js. (A V8 option, such as --max-old-space-size, takes its value only
+# after `=`: given apart, node refuses it and runs nothing.)
+_NODE_VALUE_WORDS = ('--allow-fs-read', '--allow-fs-write', '--build-snapshot-config', '--conditions',
+                     '--cpu-prof-dir', '--cpu-prof-interval', '--cpu-prof-name', '--debug-port', '--diagnostic-dir',
+                     '--disable-proto', '--disable-warning', '--dns-result-order', '--env-file',
+                     '--env-file-if-exists', '--experimental-config-file', '--experimental-default-type',
+                     '--experimental-loader', '--experimental-sea-config', '--experimental-test-isolation',
+                     '--heap-prof-dir', '--heap-prof-interval', '--heap-prof-name', '--heapsnapshot-near-heap-limit',
+                     '--heapsnapshot-signal', '--icu-data-dir', '--import', '--input-type', '--inspect-port',
+                     '--inspect-publish-uid', '--loader', '--localstorage-file', '--max-http-header-size',
+                     '--max-old-space-size-percentage', '--network-family-autoselection-attempt-timeout',
+                     '--openssl-config', '--redirect-warnings', '--report-dir', '--report-directory',
+                     '--report-filename', '--report-signal', '--require', '--run', '--secure-heap',
+                     '--secure-heap-min', '--snapshot-blob', '--test-concurrency', '--test-coverage-branches',
+                     '--test-coverage-exclude', '--test-coverage-functions', '--test-coverage-include',
+                     '--test-coverage-lines', '--test-name-pattern', '--test-reporter', '--test-reporter-destination',
+                     '--test-shard', '--test-skip-pattern', '--test-timeout', '--title', '--tls-cipher-list',
+                     '--tls-keylog', '--trace-event-categories', '--trace-event-file-pattern',
+                     '--trace-require-module', '--unhandled-rejections', '--use-largepages', '--v8-pool-size',
+                     '--watch-kill-signal', '--watch-path')
 _INLINE = (
     (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m', value_words=('--check-hash-based-pycs',))),
     (re.compile(r'perl[0-9.]*'), dict(code='eE', value='I', attached='CdDFiMmx', digits='l0')),
-    (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW')),
+    # ruby 3.3 takes each of these long options' value as the next argument too: `ruby --disable gems x.rb`.
+    (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW', value_words=(
+        '--enable', '--disable', '--encoding', '--external-encoding', '--internal-encoding', '--dump', '--parser',
+        '--backtrace-limit', '--crash-report'))),
     (re.compile(r'lua[0-9.]*'), dict(code='e', value='l')),
-    (re.compile(r'php[0-9.]*'), dict(code='r', value='cdzt', stop='fF')),
-    (re.compile(r'node|nodejs|bun'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
-                                          value_words=('--require', '--import', '--loader', '--experimental-loader',
-                                                       '--conditions', '--input-type'))),
+    # php 8.3: -r, -B, -R and -E each give code (before, for and after each input line); -S HOST:PORT serves the
+    # router script after it. Its long options take their value apart too.
+    (re.compile(r'php[0-9.]*'), dict(
+        code='rBRE', value='cdztS', stop='fF',
+        code_words=('--run', '--process-begin', '--process-code', '--process-end'),
+        value_words=('--define', '--php-ini', '--zend-extension', '--docroot', '--server', '--rf', '--rfunction',
+                     '--rc', '--rclass', '--re', '--rextension', '--rz', '--rzendextension', '--ri', '--rextinfo'),
+        stop_words=('--file', '--process-file'))),
+    # node takes "_" for "-" inside its option names: `node --env_file .env x.js` runs x.js.
+    (re.compile(r'node|nodejs'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
+                                      value_words=_NODE_VALUE_WORDS, underscores=True)),
+    # bun 1.4's options that take their value apart (`bun --env-file .env x.js` runs x.js). It has no -C, takes
+    # --config, --inspect and the like only with `=`, skips options it does not know (`--input-type`), and takes no
+    # "_" for "-".
+    (re.compile(r'bun'), dict(code='ep', value='rdlF', code_words=('--eval', '--print'), value_words=(
+        '--conditions', '--console-depth', '--cpu-prof-dir', '--cpu-prof-interval', '--cpu-prof-name', '--cron-period',
+        '--cron-title', '--cwd', '--define', '--disable-warning', '--dns-result-order', '--drop', '--elide-lines',
+        '--env-file', '--extension-order', '--feature', '--fetch-preconnect', '--filter', '--heap-prof-dir',
+        '--heap-prof-interval', '--heap-prof-name', '--import', '--install', '--jsx-factory', '--jsx-fragment',
+        '--jsx-import-source', '--jsx-runtime', '--loader', '--main-fields', '--max-http-header-size', '--port',
+        '--preload', '--redirect-warnings', '--require', '--shell', '--title', '--tsconfig-override',
+        '--unhandled-rejections', '--user-agent', '--watch-kill-signal'))),
     (re.compile(r'pwsh[0-9.]*|powershell'), dict(
         code_words=('-c', '-command', '-commandwithargs', '-cwa', '-encodedcommand', '-e', '-ec'),
         stop=('-file', '-f'),
@@ -179,29 +226,34 @@ def inline(path, argv):
 def runs(path, argv):
     """What an interpreter or shell runs, read from its options as it reads them: ('code', option) for a program
     given as text, ('module', name) for `python3 -m name`, ('file', operand) for the first argument after the options
-    (`python3 -W error x.py` runs `x.py`, not `error`), or (None, None) when the options name none of these. None
-    for a program whose options are not known here. Arguments after the one that names what runs are that program's
-    own, whatever they look like (`python3 x.py -m mod` runs `x.py`)."""
+    (`python3 -W error x.py` runs `x.py`, not `error`), or (None, None) when the options name none of these: a shell
+    given `-s` reads its commands from standard input, and the arguments after its options are only its `$1`, `$2`
+    (`bash -s x.sh` does not run x.sh). None for a program whose options are not known here. Arguments after the one
+    that names what runs are that program's own, whatever they look like (`python3 x.py -m mod` runs `x.py`)."""
     name = (path or '').rsplit('/', 1)[-1]
-    spec = _SHELL_OPTIONS if name in SHELLS else next((s for p, s in _INLINE if p.fullmatch(name)), None)
+    spec = ((_FISH_OPTIONS if name == 'fish' else _SHELL_OPTIONS) if name in SHELLS
+            else next((s for p, s in _INLINE if p.fullmatch(name)), None))
     if spec is None:
         return None
     words = name.startswith(('pwsh', 'powershell'))
     stop = spec.get('stop', '')
     args = iter(argv[1:])
+    stdin = False
     for arg in args:
         signed = arg.startswith('+') and len(arg) > 1 and name in SHELLS     # bash +O extglob
         if arg == '--':
             after = next(args, None)
-            return ('file', after) if after else (None, None)
+            return ('file', after) if after and not stdin else (None, None)
         if arg == '-':
             if name in SHELLS:              # a shell takes `-` as `--`: `bash - x.sh` runs x.sh
                 after = next(args, None)
-                return ('file', after) if after else (None, None)
+                return ('file', after) if after and not stdin else (None, None)
             return None, None               # an interpreter reads the program from standard input
         if not (arg.startswith('-') or signed):
-            return 'file', arg
+            return (None, None) if stdin else ('file', arg)
         word = arg.lower() if words else arg
+        if spec.get('underscores') and arg.startswith('--'):
+            word = '--' + arg[2:].replace('_', '-')
         if word in spec.get('code_words', ()):
             return 'code', word
         if words and word in stop:
@@ -210,6 +262,9 @@ def runs(path, argv):
         if word in spec.get('value_words', ()):
             next(args, None)
             continue
+        if word in spec.get('stop_words', ()):
+            after = next(args, None)
+            return ('file', after) if after else (None, None)
         if words or arg.startswith('--'):
             continue                        # a long option, its value after `=` if any
         index = 1
@@ -217,6 +272,8 @@ def runs(path, argv):
             letter = arg[index]
             if letter in spec.get('code', '') and not signed:
                 return 'code', '-' + letter
+            if letter in spec.get('stdin', ''):
+                stdin = not signed or name in _PLUS_S_READS_STDIN
             if letter in stop:
                 given = arg[index + 1:] or next(args, None)
                 return ('module' if letter == 'm' else 'file', given) if given else (None, None)

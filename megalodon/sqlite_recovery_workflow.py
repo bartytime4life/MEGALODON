@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
+import sys
 import time
 from typing import Callable, TypeVar
 
@@ -21,6 +22,7 @@ from .storage import (
     StorageSchemaError,
     _absolute_database_path,
     _anchored_database_path,
+    _connect_darwin_admitted_sqlite,
     _open_private_directory,
     _path_matches_descriptor,
     _schema_contract,
@@ -298,14 +300,30 @@ def _open_source_database(path: Path, *, immutable: bool) -> _Database:
         parameters = "mode=ro&cache=private"
         if immutable:
             parameters += "&immutable=1"
-        connection = sqlite3.connect(
-            f"{sqlite_path.as_uri()}?{parameters}",
-            uri=True,
-            timeout=0,
-            isolation_level=None,
-            check_same_thread=False,
-        )
-        _validate_connection_path(connection, path, "RECOVERY_SOURCE")
+        reported_path = path
+        if sys.platform == "darwin":
+            # Darwin SQLite cannot coordinate a WAL reader through /dev/fd/N;
+            # open the admitted canonical pathname and prove its inode.
+            connection, reported_path = _connect_darwin_admitted_sqlite(
+                path,
+                descriptor,
+                directory_descriptor,
+                parameters,
+                "RECOVERY_SOURCE",
+                timeout=0,
+                isolation_level=None,
+                check_same_thread=False,
+            )
+            sqlite_path = reported_path
+        else:
+            connection = sqlite3.connect(
+                f"{sqlite_path.as_uri()}?{parameters}",
+                uri=True,
+                timeout=0,
+                isolation_level=None,
+                check_same_thread=False,
+            )
+        _validate_connection_path(connection, reported_path, "RECOVERY_SOURCE")
         connection.execute("PRAGMA query_only=ON")
         if int(connection.execute("PRAGMA query_only").fetchone()[0]) != 1:
             raise _RecoveryFailure("SOURCE_UNSAFE", source_state="unsafe")
@@ -393,14 +411,32 @@ def _create_destination(
         _validate_private_file(descriptor, source=False)
         sqlite_path = _anchored_database_path(descriptor, path, "RECOVERY_DESTINATION")
         database.sqlite_path = sqlite_path
-        database.connection = sqlite3.connect(
-            f"{sqlite_path.as_uri()}?mode=rw&cache=private",
-            uri=True,
-            timeout=0,
-            isolation_level=None,
-            check_same_thread=False,
+        reported_path = path
+        if sys.platform == "darwin":
+            # Darwin SQLite cannot create the rollback journal through
+            # /dev/fd/N; open the admitted canonical pathname and prove it.
+            database.connection, reported_path = _connect_darwin_admitted_sqlite(
+                path,
+                descriptor,
+                directory_descriptor,
+                "mode=rw&cache=private",
+                "RECOVERY_DESTINATION",
+                timeout=0,
+                isolation_level=None,
+                check_same_thread=False,
+            )
+            database.sqlite_path = reported_path
+        else:
+            database.connection = sqlite3.connect(
+                f"{sqlite_path.as_uri()}?mode=rw&cache=private",
+                uri=True,
+                timeout=0,
+                isolation_level=None,
+                check_same_thread=False,
+            )
+        _validate_connection_path(
+            database.connection, reported_path, "RECOVERY_DESTINATION"
         )
-        _validate_connection_path(database.connection, path, "RECOVERY_DESTINATION")
         _assert_database_identity(database, source=False)
         completed = True
         return database

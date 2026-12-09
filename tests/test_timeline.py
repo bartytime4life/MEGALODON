@@ -81,6 +81,18 @@ def test_a_finding_read_late_is_told_by_when_it_happened(p):
                                                                                     **recorded(p)))
 
 
+def test_a_finding_with_an_offset_is_told_in_utc(p):
+    """A finding piped in with its own offset (the time it happened, 09:30+02:00, is 07:30Z): the incident began
+    then, before the engine read it at 12:00Z, and its first time is said in UTC as the Z says, not 09:30Z."""
+    at = (T0 - timedelta(hours=4, minutes=30)).astimezone(timezone(timedelta(hours=2)))
+    assert at.isoformat() == "2026-11-19T09:30:00+02:00"
+    run(p, [re_.Signal("ingest:1", "ingest", "RANSOMWARE_ENCRYPTION", "HIGH", at.isoformat(), "x",
+                       re_._entities(file=["/srv/share"]))], 0)
+    row, = tl.incidents(now=T0 + timedelta(hours=1), **recorded(p))["incidents"]
+    assert (row["first"], row["last"]) == ("2026-11-19T07:30:00Z", "2026-11-19T12:00:00Z")
+    assert "(happened 2026-11-19T07:30:00Z)" in tl.text(tl.show(row["incident"], **recorded(p)))
+
+
 def test_merged_incidents_tell_one_story(p):
     run(p, [signal("a", "egress", "OUTBOUND_FROM_TEMPORARY", "HIGH", "a", address=["198.51.100.4"])], 0)
     run(p, [signal("b", "webroot", "WEB_SHELL_PATTERN", "HIGH", "b", file=["/var/www/up/b.php"])], 1)

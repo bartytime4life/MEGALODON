@@ -6,6 +6,21 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 8 status and evidence
+
+The [December 8 change log](documentation-refresh-2026-12-08.md) covers all 66 first-parent commits after the December 6 source cutoff through [`main@7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). The first published the previous log. The other 65 changed the application, packaging, tests or guides. Its [evolution chart](documentation-refresh-2026-12-08.md#the-project-so-far) places this cutoff in the full history since September 6.
+
+Required checks fail at `7ed6bfb1` because [#1203](https://github.com/bartytime4life/MEGALODON/pull/1203) changed one dependency constraint alone. Every push workflow last passed at [`64f8f767`](https://github.com/bartytime4life/MEGALODON/commit/64f8f767234a153f273c7be6c0990a934645e671). [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction.
+
+| In the application | Verified scope |
+| --- | --- |
+| Ask the rules-based Evidence assistant about a selected finding while general Local AI analysis is held. | The [Findings guide](findings-review.md#ask-for-another-perspective) lists its fixed questions. It reads returned facts and runs no model. |
+| Evaluate the core on a Mac with guided setup and a signed-in readiness view. Linux-only watches refuse on macOS. | [Hosted rows](macos-install-readiness.md#script-and-os-qualification-checklist) cover macOS 15 and 26 on both architectures with Python 3.11 through 3.15. Owned-Mac receipts are still required. |
+| Keep the command log, response ledger, quarantine, evidence bundles and fleet history intact when the disk fills. | Source tests passed at `64f8f767`. A current installed run on the owner's PC has its own gate in the [response guide](response-engine.md). |
+| Score supplied documentation-help answers offline and compare handoff records. | The [pilot](local-ai-first-value.md) is preparation only. General Local AI remains [UNBOUND](qwen-runtime-unbound.md). |
+
+The [coverage chart](cybersecurity-coverage.md) keeps its December 6 assessment of 36 outcomes. The later commits improve ID-05, DE-04, RS-03, RS-04 and RC-05 inside their existing classifications.
+
 ## December 6 status and evidence
 
 The [December 6 change log](documentation-refresh-2026-12-06.md) covers all 60 first-parent commits after the December 4 source cutoff through [`main@ea186ada`](https://github.com/bartytime4life/MEGALODON/commit/ea186ada1f348a428f19aacb60ecd6bae772b5af). The first published the previous log. The other 59 changed the application, packaging, tests or guides.
