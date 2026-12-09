@@ -82,7 +82,10 @@ when nothing is starting. Without root, ports below the unprivileged limit
   leaves `gid=0` out). Such a
   process still answers the signal probe, exactly as a hidden one would,
   so it is not reported: the report counts these processes under `gaps`
-  instead. Run the check as root to compare them.
+  instead. Run the check as root to compare them. `mountinfo` is read as
+  the kernel writes it: a line ends only at a line feed and fields are
+  split only at a space. A carriage return, a form feed or a Unicode
+  separator in a mount's source or path is part of that field.
 * **A TCP socket that is bound but neither listening nor connected** holds
   its port without being in any socket table, so its port is reported too.
   Programs do this only for a moment, between binding and connecting or
