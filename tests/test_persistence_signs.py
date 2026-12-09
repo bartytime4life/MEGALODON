@@ -179,6 +179,10 @@ SIGNED = [
     ("init", "/etc/udev/rules.d/91-j.rules", 'ACTION=="add", RUN+="/tmp/\\\n  .x/run"\n', "runs_from_temporary"),
     ("init", "/etc/udev/rules.d/92-j.rules", 'ACTION=="add", \\\n# a note\n RUN+="/var/tmp/hook"\n',
      "runs_from_temporary"),
+    # cron takes the name in quotes too: these set SHELL and BASH_ENV.
+    ("cron", "/etc/cron.d/s3", '"SHELL"=/tmp/.x/sh\n* * * * * root echo one\n', "runs_from_temporary"),
+    ("cron", "/etc/cron.d/s4", "SHELL=/bin/bash\n'BASH_ENV' = '/dev/shm/env'\n* * * * * root true\n",
+     "runs_from_temporary"),
 ]
 
 QUIET = [
@@ -188,6 +192,7 @@ QUIET = [
 
     # udev ignores a rule line it cannot read, and RUN with a match operator.
     ("init", "/etc/udev/rules.d/96-bad.rules", 'KERNEL=="sd*", RUN+="/tmp/.x/a", OPTIONS\nRUN=="/tmp/.x/b"\n'),
+    ("cron", "/etc/cron.d/quoted", '"TMPDIR"=/tmp/x\n\'PATH\' = "/usr/bin:/tmp/bin"\n* * * * * root true\n'),
     ("systemd", "/etc/systemd/system/x.service", "[Unit]\nDescription=/tmp/.x is mentioned, not run\n"
                                                  "[Service]\nExecStart=/usr/bin/true\nEnvironment=TMPDIR=/tmp/x\n"),
     ("shell_startup", "/etc/profile.d/quoted.sh",
