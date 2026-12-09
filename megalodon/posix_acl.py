@@ -64,3 +64,20 @@ def granted(entries, bit):
     return Grants(users=frozenset(ident for tag, perm, ident in entries if tag == USER and perm & allowed),
                   groups=frozenset(ident for tag, perm, ident in entries if tag == GROUP and perm & allowed),
                   owning_group=any(tag == GROUP_OBJ and perm & allowed for tag, perm, _ in entries))
+
+
+def allows(entries, uid, groups, owning_gid, bit):
+    """Whether an account other than the file's owner gets ``bit`` from its access ACL, in the order Linux's
+    posix_acl_permission checks it: its own named entry, else every group entry it matches (any one is enough, but a
+    match shuts it out of other's), else other's. A named or group entry is cut to the mask. ``groups`` are all the
+    account's groups, ``owning_gid`` the file's group. Linux reads the ACL only while the mode's group bits (its
+    mask) allow something: with none, the mode alone decides, which is the caller's to judge."""
+    allowed = mask(entries) & bit
+    named = [perm for tag, perm, ident in entries if tag == USER and ident == uid]
+    if named:
+        return bool(named[0] & allowed)
+    matched = [perm for tag, perm, ident in entries
+               if (tag == GROUP_OBJ and owning_gid in groups) or (tag == GROUP and ident in groups)]
+    if matched:
+        return any(perm & allowed for perm in matched)
+    return any(tag == OTHER and perm & bit for tag, perm, _ in entries)

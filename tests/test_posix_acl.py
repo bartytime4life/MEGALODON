@@ -63,3 +63,17 @@ def test_an_acl_set_on_a_file_is_read_back(tmp_path):
         pytest.skip(f"no POSIX ACLs here: {exc}")
     assert pa.granted(pa.read(path), 0o2).users == {1000}
     assert pa.read(path, follow_symlinks=False) == pa.read(path)
+
+
+@pytest.mark.parametrize(("acl", "uid", "groups", "allowed"), [
+    (ACL, 1000, {50}, True),                                 # its own entry
+    (ACL, 1001, {50}, False),                                # its own entry, read only: its groups do not count
+    (ACL, 1002, {50}, True),                                 # no entry of its own: a group entry it matches
+    (ACL, 1002, {7}, True),                                  # the owning group, its entry
+    (ACL, 1002, {60}, False),                                # no group: other's
+    (ACL[:3] + ((pa.GROUP_OBJ, 4, ANY), (pa.MASK, 6, ANY), (pa.OTHER, 2, ANY)), 1002, {7}, False),
+    (ACL[:5] + ((pa.MASK, 4, ANY), (pa.OTHER, 0, ANY)), 1000, set(), False),   # the mask cuts it
+])
+def test_one_account_is_judged_as_linux_does(acl, uid, groups, allowed):
+    """A group entry that matches shuts the account out of other's, even where other's would let it write."""
+    assert pa.allows(acl, uid, frozenset(groups), 7, 0o2) is allowed
