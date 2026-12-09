@@ -115,6 +115,24 @@ def test_guards_refuse_what_would_cut_off_or_break_the_machine(paths):
     assert not any(a["action"] == "suspend_process" and a["target"] == "/bin/bash" for a in last["actions"])
 
 
+def test_the_dns_servers_guarded_are_those_glibc_reads_from_resolv_conf(tmp_path):
+    # Each as glibc 2.39 read it: it skipped the lines it could not read and asked the servers after them, and took
+    # `1.0.257` as inet_aton does, for 1.0.1.1. A line the guard could not read used to hide every one after it.
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/resolv.conf").write_bytes(
+        b"# written by hand\n"
+        b"nameserver dns.quad9.net\n"
+        b"nameserver 9.9.9.9;quad9\n"
+        b"nameserver [2620:fe::fe]\n"
+        b"nameserver caf\xe9\n"
+        b"nameserver 1.1.1.1\n"
+        b"nameserver 1.0.257\n"
+        b"nameserver 2620:fe::9 # second\n"
+        b"nameserver fe80::1%eth0\n"
+        b"options edns0 trust-ad\n")
+    assert re_._protected_addresses(str(tmp_path)) == {"1.1.1.1", "1.0.1.1", "2620:fe::9", "fe80::1"}
+
+
 def test_corroboration_turns_a_network_signal_into_an_action(paths):
     re_.run(signals=[network_signal("BEACONING", C2)], now=NOW, **paths)
     first = ledger(paths)[0]
