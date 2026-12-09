@@ -118,8 +118,8 @@ the environment the user manager gives every service: `environment.d` in
 `/etc`, `/usr/local/lib` and `~/.config`. One line there, such as
 `DefaultEnvironment=LD_PRELOAD=/path/lib.so`, loads a library into every
 program that manager starts. A baseline taken before these files were watched
-reports the ones already there as added, once: review them, then run
-`accept`.
+lists the ones already there, such as `system.conf`, under
+`newly_watched_entries` rather than as added (see below).
 
 A generator is a program systemd runs as root at every boot and reload,
 before any unit, to write units. The generator folders
@@ -133,8 +133,8 @@ The module settings are read where the programs that use them read them:
 `modprobe.d`, in `/etc` and `/usr/local/lib`, and `/etc/modules`. A
 `modprobe.d` `install` line runs any command when its module is asked for,
 so a `modules-load.d` file naming that module runs the command at every boot.
-A baseline taken before `/usr/local/lib` was watched reports the files
-already there as added, once: review them, then run `accept`.
+A baseline taken before `/usr/local/lib` was watched lists the files already
+there under `newly_watched_entries` rather than as added.
 
 ## Signs of an intruder's entry
 
@@ -195,6 +195,15 @@ one in root's.
   entries it has, and the fingerprints of the SSH keys already there. Review
   those, then run `accept`. Until you do, changes in those homes are not
   compared.
+* **Locations added in a newer version.** A baseline records the locations
+  it was taken over (`watched`). When a newer version reads more of them, an
+  entry already in a newly read location is new to the watch, not to the
+  machine. It is not reported as added, so `disable_persistence` never moves
+  it aside on the first pass after an upgrade. `check` lists it under
+  `newly_watched_entries`, with any signs of an intruder's entry. Review
+  those, then run `accept`. Until you do, changes there are not compared. A
+  baseline from before `watched` was recorded counts as taken over the
+  locations every version before it read.
 * **A new account.** An account created after the baseline is reported as an
   added account, and the entries in its home as added.
 * **Without root.** Other accounts' homes cannot be read. They are listed as
