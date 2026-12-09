@@ -24,6 +24,7 @@ fetched or installed:
     from a `-security` suite.
   - On dnf systems, from the cached update notices
     (`dnf --cacheonly updateinfo list --security`), with their severity.
+    Both dnf 4 and dnf5 (`dnf` from Fedora 41 on) are read.
 * **The kernel.** A newer kernel in `/boot` than the one running, or a
   reboot the system asked for (`/run/reboot-required`), together with the
   packages that asked.

@@ -38,6 +38,8 @@ RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SYSTEM_DIRS = ('/usr/', '/lib/', '/lib64/', '/lib32/', '/bin/', '/sbin/')
 _APT = re.compile(r'^Inst (\S+) (?:\[(\S+)\] )?\((\S+) (.+?)(?: \[([^\]]*)\])?\)(?: \[[^\]]*\])?\s*$')
 _DNF = re.compile(r'^(\S+)\s+(\S+)/Sec\.\s+(\S+)\s*$')
+# dnf5 (Fedora 41 on) prints a table instead: Name, Type, Severity (may be empty), Package, Issued (date and time).
+_DNF5 = re.compile(r'^(\S+)\s+security\s+(?:(\S+)\s+)?(\S+-\S+\.\S+)\s+\d{4}-\d\d-\d\d\s+\d\d:\d\d:\d\d\s*$')
 
 RULES = {
     'VULNERABLE_EXPOSED_SERVICE': ('CRITICAL', ['T1190'],
@@ -95,14 +97,33 @@ def _rpm_name(nevra):
 
 
 def dnf_updates(text):
-    """{package: {available, security, advisory, severity}} from `dnf updateinfo list --security` output."""
+    """{package: {available, security, advisory, severity}} from `dnf updateinfo list --security` output.
+
+    dnf 4 prints `ADVISORY Severity/Sec. NEVRA`; dnf5, which is `dnf` from Fedora 41 on, prints a table of
+    `ADVISORY security [Severity] NEVRA DATE TIME`. A severity dnf5 leaves empty is Unknown, as dnf 4 shows it.
+    """
     found = {}
     for line in (text or '').splitlines():
         match = _DNF.match(line.strip())
         if match:
-            found[_rpm_name(match.group(3))] = dict(available=match.group(3), security=True,
-                                                    advisory=match.group(1), severity=match.group(2))
+            advisory, severity, nevra = match.groups()
+        elif match := _DNF5.match(line.strip()):
+            advisory, severity, nevra = match.group(1), match.group(2) or 'Unknown', match.group(3)
+        else:
+            continue
+        found[_rpm_name(nevra)] = dict(available=nevra, security=True, advisory=advisory, severity=severity)
     return found
+
+
+def _dnf_cache(root):
+    """The metadata cache of the dnf that `dnf` runs. dnf 4 keeps it in /var/cache/dnf, dnf5 in /var/cache/libdnf5;
+    from Fedora 41 on, /usr/bin/dnf is a link to dnf5 (`ln -sr` in dnf5.spec). The other cache, left from before an
+    upgrade, says nothing about how old the notices dnf reads are."""
+    try:
+        target = os.readlink(Path(root, 'usr/bin/dnf'))
+    except OSError:
+        target = ''
+    return Path(root, 'var/cache/libdnf5' if os.path.basename(target) == 'dnf5' else 'var/cache/dnf')
 
 
 def pending(root='/', run=_run):
@@ -118,7 +139,7 @@ def pending(root='/', run=_run):
         return apt_updates(text), 'apt', age, ([f'apt-get could not simulate an upgrade: {error}'] if error else [])
     if run is not _run or shutil.which('dnf'):
         text, error = run(['dnf', '-q', '--cacheonly', 'updateinfo', 'list', '--security', '--available'])
-        cache = Path(root, 'var/cache/dnf')
+        cache = _dnf_cache(root)
         try:
             age = (time.time() - max(p.stat().st_mtime for p in cache.rglob('repomd.xml'))) / 86400
         except (OSError, ValueError):
