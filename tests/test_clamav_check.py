@@ -23,7 +23,7 @@ def source(home, blob):
 
 
 # Unit fixtures are inert bytes. The real check accepts only the published EICAR digest.
-def simulated(home, monkeypatch, *, mode='recognized'):
+def simulated(home, monkeypatch, *, mode='recognized', signature='Eicar-Test-Signature'):
     data = b'x'*68
     source(home, data)
     monkeypatch.setattr(check, 'EICAR_SHA256', sha256(data).hexdigest())
@@ -41,7 +41,7 @@ def simulated(home, monkeypatch, *, mode='recognized'):
         assert p.read_bytes() == (check.CONTROL if ordinary else data)
         if mode=='intercepted' and not ordinary:p.unlink()
         hit=(ordinary and mode=='control') or (not ordinary and mode!='missed')
-        name='Unexpected.Sig' if mode=='other' else 'Eicar-Test-Signature'
+        name='Unexpected.Sig' if mode=='other' else signature
         header=(str(p)+': '+name+' FOUND\n').encode() if hit else b''
         raw=header+report(int(hit)).partition(b'\n')[2].replace(b'directories: 2',b'directories: 0').replace(b'files: 10',b'files: 1')
         if mode=='no_signatures':raw=raw.replace(b'Known viruses: 8000000',b'Known viruses: 0')
@@ -60,6 +60,17 @@ def test_control_and_exact_reference_results(tmp_path,monkeypatch,mode,outcome):
         assert result['clean']==dict(scanned=1,matched=0)
         assert result['test']==dict(scanned=1,matched=int(outcome=='recognized'))
         assert (result['engine'],result['database'])==('1.4.3','42')
+
+
+@pytest.mark.parametrize('signature,outcome', [('Win.Test.EICAR_HDB-1', 'recognized'),
+    ('Win.Test.EICAR_HSB-1', 'recognized'), ('Eicar-Signature', 'recognized'), ('Eicar-Test-Signature', 'recognized'),
+    ('Win.Test.EICAR_HDB-1.UNOFFICIAL', 'unavailable'), ('Win.Trojan.Agent-1', 'unavailable')])
+def test_the_names_clamav_gives_eicar(tmp_path, monkeypatch, signature, outcome):
+    """ClamAV's official databases name the EICAR file Win.Test.EICAR_HDB-1 (main.hdb), which it reports before its
+    built-in Eicar-Test-Signature: that is a recognition. A name from an unofficial database, or another one, is not."""
+    result = check.run_check(tmp_path, simulated(tmp_path, monkeypatch, signature=signature))
+    assert result['state'] == outcome
+    assert result['test'] == dict(scanned=1, matched=1)
 
 
 def test_unapproved_inputs_never_reach_scanner(tmp_path):

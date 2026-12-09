@@ -146,15 +146,20 @@ it starts, stops or changes a setting.
 | Filesystem | `fs.protected_symlinks`, `fs.protected_hardlinks` | M1028 |
 | Network stack | `tcp_syncookies`, `rp_filter`, IPv4 and IPv6 `accept_redirects`, `accept_source_route`; `ip_forward` is `review`, not `fail`, because container runtimes, VPNs and routers enable it on purpose | M1037 |
 | OpenSSH server | `PermitRootLogin`, `PasswordAuthentication`, `PermitEmptyPasswords`, using OpenSSH defaults when unset | M1026, M1032, M1027 |
-| Updates | APT `Unattended-Upgrade`, last setting in `/etc/apt/apt.conf.d` wins; it is an interval as `apt.systemd.daily` reads it (`"1"`, `"7"`, `"1d"`, `"always"` run it, `"0"` does not), and `APT::Periodic::Enable "0"` turns it off; files and statements are read as APT reads them (a renamed `.bak` copy is not), and values case and all (`"1H"` and `"ALWAYS"` stop `apt.systemd.daily`); other package managers are `not_applicable` | M1051 |
+| Updates | Bounded static APT configuration (fragments then main file); configured intervals are `review`, not operational proof; unsupported directives or incomplete evidence are `unknown`. An interval is read as `apt.systemd.daily` reads it under dash (`"1"`, `"7"`, `"1d"`, `"always"` run it, `"0"` does not; a leading `0` is octal, so `"08"` stops it and `"00"` or `"-1"` runs it every day), and `APT::Periodic::Enable "0"`, or `"00"`, `"-0"` or `"+0"`, turns it off | M1051 |
 | Listeners | Non-loopback TCP listeners from `/proc/net/tcp` and `tcp6`, at most 64, reported as `review` | M1042 |
 
 Kernel values come from `/proc/sys`, so they are what is running now, which
 can differ from boot configuration. Every file is opened without following a
 final symlink. Settings files are read to at most 64 KiB and the socket tables
 to at most 16 MiB; a cut-off read is never treated as complete. The SSH reader
-accepts space, tab or `=` separators, applies the first value of each keyword,
-follows `Include` only for paths that stay under `/etc/ssh`, refuses symlinked
+reads each line as sshd 9.6 does: space, tab or one `=` separates the keyword,
+double quotes in a keyword are dropped, values may be quoted with either quote
+and escape a quote, space or backslash with a backslash, `#` starts a comment
+only where a word starts, and only a newline ends a line (a NUL ends a line's
+text and joins the next line to it). It applies the first value of each keyword,
+follows `Include` only for paths that stay under `/etc/ssh` (a backslash in its
+pattern makes the next character literal, as glob(3) reads it), refuses symlinked
 include files, and skips `Match` blocks because conditional settings are not
 evaluated. A `Match` block runs to the end of its file: in `sshd_config` that
 ends the read, but one in an included file ends with that file, and the file
@@ -168,10 +173,14 @@ missing IPv6 table while `/proc/net/if_inet6` exists, makes the listener check
 `unknown`. An unavailable `ip_forward` is reported as `unknown` rather than
 omitted. sshd reads includes in place and keeps the first value, so the review
 tracks where any SSH text was skipped: a truncated file, a refused or
-unreadable include, an include outside `/etc/ssh`, or an include pattern
-matching more than 32 files. A truncated file is parsed only up to its last
-complete line. A value found before the first skip is evaluated; a value found after one is `unknown`, because the skipped text
-could set it first; and a keyword not found at all after a skip is `unknown`
+unreadable include, a line sshd itself refuses (a keyword with nothing after it,
+an empty argument such as `PermitRootLogin ""` for a checked keyword, `Include`
+or `Match`, or a quote left open), an include outside `/etc/ssh`, or an include
+pattern matching more than 32 files. A truncated file is parsed only up to its
+last complete line, as sshd joins lines: a NUL before the last kept newline
+makes that line run on into the unread text, so it is not parsed. A value
+found before the first skip is evaluated; a value found after one is `unknown`,
+because the skipped text could set it first; and a keyword not found at all after a skip is `unknown`
 instead of its OpenSSH default. Automatic
 updates enabled in the files that were read are `unknown` when any APT file was
 unreadable, truncated or past the 256-file bound, since a later file could
@@ -586,3 +595,9 @@ needed to stop using these checks. Feed refresh has no scheduler by default.
   do not use the publisher name for commercial promotion.
 - [IPsum](https://github.com/stamparm/ipsum) and its repository license: aggregated
   IP reputation context, rather than attacker identity or a probability score.
+
+The automatic-update check does not run APT or systemd commands. It reads static scalar assignments and nested scopes; unsupported includes, clearing directives, redirected configuration and malformed or incomplete input remain unknown. A configured interval alone never establishes scheduling, execution, repository coverage or patch freshness.
+
+### Passive automatic-update evidence
+
+The review also reports a fixed-path systemd timer artifact (not effective runtime state), and modification timestamps of existing APT stamps and the unattended-upgrades log. A static mask is an observation, not proof that the running manager has reloaded it. Missing, inaccessible, indirect or non-regular paths are not proof of absence or failure. Timestamps are not successful executions. Scheduler, execution, security coverage and patch currentness remain unverified without separately admitted evidence. No log contents, service-manager queries, package operations, or privileges are used.

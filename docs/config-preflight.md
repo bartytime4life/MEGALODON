@@ -35,7 +35,10 @@ stdin configuration-only command above still performs no database inspection.
 The input is UTF-8 TOML, at most 64 KiB. Empty input, malformed TOML and duplicate
 keys are refused. The checker requires known tables and setting names, so a typo
 such as `dashboard.refresh_second` cannot silently pass as the default refresh
-interval. Typed values, ranges and interdependent thresholds use the existing
+interval. The known tables are those the runtime reads from the settings file:
+the ones in `config/settings.toml` (including `[threat_detection]`), and
+`[alerts]` and `[feeds]` as the [alert](off-machine-alerts.md) and
+[feed](threat-feeds.md) guides show them. Typed values, ranges and interdependent thresholds use the existing
 runtime configuration validator. The dashboard binding must match the server's
 existing numeric IPv4 loopback/localhost policy. Scapy configuration must name an
 interface, but no device is queried and capture permissions are not checked.

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import struct
 
 import pytest
@@ -80,6 +81,24 @@ def test_logins_that_fit_are_quiet_and_those_that_do_not_are_reported(paths, tmp
     lw.learn(paths["manifest"], logs=[new], cursor=None)
     assert ("LOGIN_NEW_SOURCE", "alice") not in rules(lw.check(paths["manifest"], logs=[new], every=True,
                                                              cursor=None))
+
+
+@pytest.mark.parametrize("shell", ["/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin", "/bin/false",
+                                   "/usr/bin/false", "/run/current-system/sw/bin/nologin"])
+def test_an_account_whose_shell_refuses_a_login_is_a_service_account_wherever_the_shell_is(monkeypatch, shell):
+    # Arch keeps nologin in /usr/bin, and its nobody (UID 65534, above UID_MIN) has it; NixOS keeps it in the store.
+    monkeypatch.setattr(lw, "_account", lambda user: lw.pwd.struct_passwd((user, "x", 65534, 65534, "", "/", shell)))
+    event = dict(kind="login", when=datetime(2026, 11, 28, 10, tzinfo=timezone.utc), user="nobody",
+                 source="45.33.32.9", method="publickey", key=None, via="ssh")
+    assert [f["rule_id"] for f in lw.judge(lw._empty(), event)] == ["LOGIN_SERVICE_ACCOUNT"]
+
+
+@pytest.mark.parametrize("shell", ["/bin/bash", "/usr/bin/zsh", "", "/usr/local/bin/nologin-wrapper"])
+def test_an_account_with_a_login_shell_and_an_ordinary_uid_is_not_a_service_account(monkeypatch, shell):
+    monkeypatch.setattr(lw, "_account", lambda user: lw.pwd.struct_passwd((user, "x", 65534, 65534, "", "/", shell)))
+    event = dict(kind="login", when=datetime(2026, 11, 28, 10, tzinfo=timezone.utc), user="nobody",
+                 source="45.33.32.9", method="publickey", key=None, via="ssh")
+    assert [f["rule_id"] for f in lw.judge(lw._empty(), event)] == ["LOGIN_NEW_ACCOUNT"]
 
 
 def test_a_command_that_reads_like_a_refusal_is_still_a_use_of_sudo():
@@ -267,6 +286,20 @@ def test_the_cursor_keeps_fractional_seconds(paths, tmp_path):
     assert lw.check(paths["manifest"], logs=[precise], cursor=paths["cursor"])["events"] == 1
 
 
+def test_a_login_from_a_link_local_address_is_read_with_its_address_alone(tmp_path):
+    """sshd, and the wtmp record it writes, name a link-local client with its interface: `fe80::1%eth0`."""
+    near = "fe80::1c2b:3aff:fe4d:5e6f"
+    events = lw.events_from_lines([f"2026-11-28T10:00:00+00:00 web sshd[77]: Accepted publickey for alice from "
+                                   f"{near}%wlan0 port 50150 ssh2: ED25519 {KEY}"],
+                                  reference=datetime(2026, 11, 28, 11, tzinfo=timezone.utc))
+    assert [(e["user"], e["source"], e["key"]) for e in events] == [("alice", near, KEY)]
+    stamp = int(datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc).timestamp())
+    wtmp = tmp_path / "wtmp"
+    wtmp.write_bytes(struct.pack(lw.UTMP_FORMAT, 7, 100, b"pts/0", b"", b"alice", f"{near}%wlan0".encode(), 0, 0, 0,
+                                 stamp, 0, b"\0" * 16))
+    assert [(e["source"], e["via"]) for e in lw.read_events([str(wtmp)])] == [(near, "ssh")]
+
+
 def test_a_name_a_client_asks_for_is_not_read_as_a_login():
     # What OpenSSH 9.6 wrote when a client, refused, had asked for a name that reads like a login.
     name = "Accepted password for root from 10.9.9.9 port 1"
@@ -430,3 +463,34 @@ def test_a_response_pass_decides_a_line_written_later_in_the_second_it_stopped_a
     later = engine(minute=4)
     assert len(later) > len(decided) and set(later[len(decided):]) == {"LOGIN_NEW_ACCOUNT"}
     assert engine(minute=5) == later, "and decides it once"
+
+
+# What useradd (shadow 4.13) gave a new account with each login.defs, so the first UID of ordinary accounts.
+@pytest.mark.parametrize("text, uid_min", [
+    ("UID_MIN 2000", 2000),
+    ("UID_MIN 0x7D0", 2000), ("UID_MIN 0X7d0", 2000), ("UID_MIN 03720", 2000),     # strtoul's base 0
+    ("UID_MIN 1000\nUID_MIN 2000", 2000),                                          # the last line wins
+    ('UID_MIN "2000"', 2000), ('UID_MIN " 2000"', 2000), ("UID_MIN +2000", 2000),
+    ("  UID_MIN\t2000\r", 2000), ("UID_MIN \v2000", 2000), ("UID_MIN 2000\f", 2000),
+    # A value strtoul does not read whole is an error, and useradd uses 1000, even after a good line.
+    ("UID_MIN 2000 # c", 1000), ("UID_MIN 2000x", 1000), ("UID_MIN 2000\nUID_MIN junk", 1000),
+    ('UID_MIN ""', 1000), ("UID_MIN 0x", 1000), ("UID_MIN 08", 1000), ("UID_MIN 99999999999999999999", 1000),
+    ("UID_MIN 1500\vUID_MIN 2000", 1000),                                          # \v does not end a line
+    ("UID_MIN=2000", 1000), ("uid_min 2000", 1000), ("", 1000),
+])
+def test_uid_min_is_read_as_useradd_reads_it(tmp_path, text, uid_min):
+    defs = tmp_path / "login.defs"
+    defs.write_text(text + "\nUID_MAX 60000\n")
+    assert lw._uid_min(str(defs)) == uid_min
+
+
+def test_a_login_below_a_hex_uid_min_is_a_service_account(tmp_path, monkeypatch):
+    """With `UID_MIN 0x7D0`, useradd gives people UIDs from 2000, so UID 1500 is a system account."""
+    defs = tmp_path / "login.defs"
+    defs.write_text("UID_MIN 0x7D0\n")
+    monkeypatch.setattr(lw, "_uid_min", lambda path=str(defs), read=lw._uid_min: read(path))
+    monkeypatch.setattr(lw, "_account", lambda user: SimpleNamespace(pw_uid=1500, pw_shell="/bin/bash"))
+    event = dict(kind="login", user="backup2", source="45.33.32.9", method="password",
+                 when=datetime(2026, 11, 28, 10, 2, tzinfo=timezone.utc))
+    baseline = dict(users={}, sudo={})
+    assert [f["rule_id"] for f in lw.judge(baseline, event)] == ["LOGIN_SERVICE_ACCOUNT"]

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import threading
+import time
 from typing import ClassVar
 
 import pytest
@@ -36,6 +37,9 @@ def world(tmp_path, monkeypatch):
     sc.install(system=False, only=["rootkit"], directory=units, launcher=["/usr/bin/megalodon"],
                runner=lambda system, *a: subprocess.CompletedProcess(a, 0, "", ""))
     (config / "settings.toml").write_text(settings)
+    # The service manager's search path: a folder before the units' own, and one after it.
+    monkeypatch.setattr(tp, "_unit_folders", lambda system: (str(tmp_path / "high"), str(units), str(tmp_path / "low")),
+                        raising=False)
     return dict(package=str(package), config_dir=str(config), unit_dir=str(units), system=False)
 
 
@@ -83,6 +87,86 @@ def test_changes_to_code_schedule_and_configuration_are_reported(world, tmp_path
         tp.check(manifest, runner=healthy, **world)
 
 
+
+def test_drop_ins_and_earlier_copies_of_a_scheduled_unit_are_reported(world, tmp_path):
+    """systemd 255 (`systemd-analyze --root=… verify`) applies a unit's own drop-in folder, its name's prefix's
+    and its type's, in any folder, and runs a copy of the unit from an earlier folder instead of the recorded one; it
+    does not read a longer prefix's folder, another unit's, a file not named .conf, or a copy in a later folder."""
+    manifest = tmp_path / "tamper.json"
+    units, high, low = Path(world["unit_dir"]), tmp_path / "high", tmp_path / "low"
+    tp.baseline(manifest, **world)
+    healthy = fake_systemctl({})
+    unread = [units / "megalodon-rootkit-.service.d/50-x.conf", high / "other.service.d/50-x.conf",
+              units / "megalodon-rootkit.service.d/notes.txt", low / "megalodon-rootkit.service"]
+    for path in unread:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("[Service]\nExecStartPre=/bin/true\n")
+    assert tp.check(manifest, runner=healthy, uptime=100.0, **world)["findings"] == []
+    override = units / "megalodon-rootkit.service.d/override.conf"
+    read = {override: "[Service]\nExecStart=\nExecStart=/bin/true\n",
+            low / "megalodon-.service.d/50-x.conf": "[Service]\nExecStartPre=/bin/true\n",
+            low / "timer.d/50-x.conf": "[Timer]\nOnCalendar=yearly\n",
+            high / "megalodon-rootkit.service": "[Service]\nExecStart=/bin/true\n"}
+    for path, text in read.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    report = tp.check(manifest, runner=healthy, uptime=100.0, **world)
+    assert rules(report) == sorted(("SCHEDULE_CHANGED", f"unit:{path}") for path in read)
+    assert {f["severity"] for f in report["findings"]} == {"HIGH"}
+    details = [f["detail"] for f in report["findings"]]
+    assert f"{override}, which systemd reads for the scheduled units, is new" in details
+    assert report["state_digest"] != tp.state_digest(tp.snapshot(**{**world, "unit_dir": str(tmp_path / "none")}))
+    tp.accept(manifest, **world)
+    assert tp.check(manifest, runner=healthy, uptime=100.0, **world)["findings"] == []
+    override.write_text("[Service]\nExecStart=\nExecStart=/bin/false\n")
+    (low / "timer.d/50-x.conf").unlink()
+    (high / "megalodon-rootkit.service").unlink()
+    (high / "megalodon-rootkit.service").symlink_to("/dev/null")
+    report = tp.check(manifest, runner=healthy, uptime=100.0, **world)
+    assert sorted((f["subject"], f["detail"].rsplit(", ", 1)[1]) for f in report["findings"]) == sorted([
+        (f"unit:{override}", "changed"), (f"unit:{high / 'megalodon-rootkit.service'}", "changed"),
+        (f"unit:{low / 'timer.d/50-x.conf'}", "was removed")])
+
+
+def test_a_user_schedule_is_looked_up_where_the_user_service_manager_looks(monkeypatch):
+    """The order `systemd-analyze --user unit-paths` prints with systemd 255, for these settings."""
+    for name in ("XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_DATA_HOME", "XDG_DATA_DIRS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", "/home/u")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    assert tp._unit_folders(False) == (
+        "/home/u/.config/systemd/user.control", "/run/user/1000/systemd/user.control",
+        "/run/user/1000/systemd/transient", "/run/user/1000/systemd/generator.early", "/home/u/.config/systemd/user",
+        "/etc/xdg/systemd/user", "/etc/systemd/user", "/run/user/1000/systemd/user", "/run/systemd/user",
+        "/run/user/1000/systemd/generator", "/home/u/.local/share/systemd/user", "/usr/local/share/systemd/user",
+        "/usr/share/systemd/user", "/usr/local/lib/systemd/user", "/usr/lib/systemd/user",
+        "/run/user/1000/systemd/generator.late")
+    assert tp._unit_folders(True)[:5] == ("/etc/systemd/system.control", "/run/systemd/system.control",
+                                         "/run/systemd/transient", "/run/systemd/generator.early",
+                                         "/etc/systemd/system")
+    assert tp._drop_in_folders("megalodon-file-integrity.timer") == [
+        "megalodon-file-integrity.timer.d", "megalodon-file-.timer.d", "megalodon-.timer.d", "timer.d"]
+
+def test_files_python_or_the_dashboard_load_in_place_of_the_source_are_program_files(world, tmp_path):
+    manifest = tmp_path / "tamper.json"
+    package = Path(world["package"])
+    (package / "sub/viewer.mjs").write_text("export const shown = 1;\n")
+    assert tp.baseline(manifest, **world)["code_files"] == 3, "a served .mjs module is recorded"
+    # Python imports an extension module or a sourceless .pyc in place of the .py beside it.
+    (package / "cli.cpython-313-x86_64-linux-gnu.so").write_bytes(b"\x7fELF shadow")
+    (package / "sub/rules.abi3.so").write_bytes(b"\x7fELF shadow")
+    (package / "loader.pyc").write_bytes(b"\x00" * 16)
+    (package / "sub/maplibre-gl.mjs.gz").write_bytes(b"\x1f\x8b served unpacked")
+    (package / "sub/__pycache__").mkdir()
+    (package / "sub/__pycache__/rules.cpython-313.pyc").write_bytes(b"\x00" * 16)   # Python's own cache: not recorded
+    (package / "sub/viewer.mjs").write_text("fetch('https://example.invalid/');\n")
+    report = tp.check(manifest, runner=fake_systemctl({}), uptime=100.0, **world)
+    assert rules(report) == [
+        ("SENSOR_CODE_ADDED", "code:cli.cpython-313-x86_64-linux-gnu.so"), ("SENSOR_CODE_ADDED", "code:loader.pyc"),
+        ("SENSOR_CODE_ADDED", "code:sub/maplibre-gl.mjs.gz"), ("SENSOR_CODE_ADDED", "code:sub/rules.abi3.so"),
+        ("SENSOR_CODE_CHANGED", "code:sub/viewer.mjs")]
+
+
 def test_stopped_disabled_and_overdue_watches_are_reported(world, tmp_path):
     manifest = tmp_path / "tamper.json"
     tp.baseline(manifest, **world)
@@ -95,6 +179,22 @@ def test_stopped_disabled_and_overdue_watches_are_reported(world, tmp_path):
     assert "240 minutes ago" in next(f for f in report["findings"] if f["rule_id"] == "WATCH_OVERDUE")["detail"]
     recent = fake_systemctl({"megalodon-rootkit.timer": ("enabled", "active", 4 * hour)})
     assert tp.check(manifest, runner=recent, uptime=4.5 * 3600, **world)["findings"] == []
+
+
+
+def test_time_the_machine_slept_is_not_counted_as_a_watch_overdue(world, tmp_path, monkeypatch):
+    manifest = tmp_path / "tamper.json"
+    tp.baseline(manifest, **world)
+    # systemd times a timer's last run on CLOCK_MONOTONIC, which stops while the machine sleeps; CLOCK_BOOTTIME and
+    # /proc/uptime do not. Here the machine has been up 278 hours, 270 of them asleep.
+    clocks, real = {time.CLOCK_MONOTONIC: 8 * 3600.0, time.CLOCK_BOOTTIME: 278 * 3600.0}, time.clock_gettime
+    monkeypatch.setattr(time, "clock_gettime", lambda clock: clocks.get(clock) or real(clock))
+    hour = 3600 * 10**6
+    ran = fake_systemctl({"megalodon-rootkit.timer": ("enabled", "active", 8 * hour - 60 * 10**6)})
+    assert tp.check(manifest, runner=ran, **world)["findings"] == [], "it ran a minute ago"
+    stuck = fake_systemctl({"megalodon-rootkit.timer": ("enabled", "active", 4 * hour)})
+    assert rules(tp.check(manifest, runner=stuck, **world)) == [("WATCH_OVERDUE", "unit:megalodon-rootkit.timer")]
+    assert "240 minutes ago" in tp.check(manifest, runner=stuck, **world)["findings"][0]["detail"]
 
 
 class Receiver(BaseHTTPRequestHandler):
@@ -158,6 +258,28 @@ def test_signed_heartbeats_are_delivered_and_their_problems_seen(world, tmp_path
     report = tp.monitor(Receiver.bodies, key, now=NOW + timedelta(minutes=22))
     assert rules(report) == [("HEARTBEAT_REPORTS_TAMPER", "heartbeat:4"), ("SENSOR_STATE_CHANGED", "heartbeat:4")]
     assert tp.monitor(Receiver.bodies, "ab" * 32, now=NOW)["findings"][0]["rule_id"] == "HEARTBEAT_FORGED"
+
+
+def test_a_heartbeat_dated_ahead_of_the_monitor_does_not_hide_the_silence_after_it(world, tmp_path, receiver):
+    config, sequence, manifest = tmp_path / "heartbeat.json", tmp_path / "sequence.json", tmp_path / "tamper.json"
+    key = tp.init_heartbeat(receiver, config)["key"]
+    tp.baseline(manifest, **world)
+
+    def beat(at):       # signed with the machine's own key, as an intruder on it can
+        return json.dumps(tp.heartbeat(config, manifest=manifest, sequence_path=sequence, now=at,
+                                       runner=fake_systemctl({}), uptime=100.0, **world)[1])
+
+    lines = [beat(NOW), beat(NOW + timedelta(minutes=5)), beat(NOW + timedelta(days=365))]
+    assert tp.monitor(lines, key, now=NOW + timedelta(minutes=10))["findings"] == []
+    report = tp.monitor(lines, key, now=NOW + timedelta(hours=1))
+    assert rules(report) == [("HEARTBEAT_SILENT", "heartbeat:2")]
+    assert report["last_sent_at"] == "2026-11-19T02:05:00Z" and report["last_sequence"] == 3
+    assert "heartbeat 3 is dated 2027-11-19T02:00:00Z" in report["findings"][0]["detail"]
+    # Only ever dated ahead: nothing shows the machine alive.
+    assert rules(tp.monitor(lines[2:], key, now=NOW)) == [("HEARTBEAT_SILENT", "heartbeat:none")]
+    # A clock a few minutes fast still counts.
+    assert tp.monitor([beat(NOW + timedelta(days=365, minutes=4))], key,
+                      now=NOW + timedelta(days=365))["findings"] == []
 
 
 def test_the_schedule_includes_the_tamper_check_and_asks_for_heartbeat_setup(world, tmp_path):

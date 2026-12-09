@@ -118,6 +118,17 @@ def test_settings_parse_destinations_and_refuse_unknown_or_unsafe(tmp_path):
             load_settings(path)
 
 
+@pytest.mark.parametrize("host", ["2001:db8::5", "::1", "fe80::1%eth0", "::ffff:10.0.0.5"])
+def test_syslog_takes_an_ipv6_address(host):
+    assert AlertDestination(name="siem", kind="syslog", host=host).host == host
+
+
+@pytest.mark.parametrize("host", ["[::1]", "2001:db8::5:", "fe80::1%", "fe80::1%a\nb", "fe80::1%" + "e" * 16, ":"])
+def test_syslog_refuses_what_is_not_an_address(host):
+    with pytest.raises(AlertConfigError, match="host name or address"):
+        AlertDestination(name="siem", kind="syslog", host=host)
+
+
 def test_secret_files_must_be_private_single_lines(tmp_path):
     assert read_secret(secret(tmp_path, "ok", "https://ntfy.sh/topic")) == "https://ntfy.sh/topic"
     for path in (secret(tmp_path, "shared", "https://x", 0o644), secret(tmp_path, "two", "a\nb"),
@@ -141,6 +152,17 @@ def test_urls_need_https_except_to_private_literal_addresses():
                 "http://169.254.1.1/x", "https:///nohost"):
         with pytest.raises(AlertConfigError):
             check_url(url, "s")
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "192.168.1.5", "10.0.0.5", "169.254.169.254", "8.8.8.8"])
+def test_an_ipv4_mapped_url_follows_its_ipv4_addresss_rule(address):
+    def allowed(url):
+        try:
+            return check_url(url, "s") == url
+        except AlertConfigError:
+            return False
+    assert allowed(f"http://[::ffff:{address}]/x") == allowed(f"http://{address}/x")
+    assert allowed(f"http://[::ffff:{address}]/x") == (address not in ("169.254.169.254", "8.8.8.8"))
 
 
 # ------------------------------------------------------------------ payloads
@@ -175,6 +197,26 @@ def test_syslog_is_rfc5424_with_escaped_structured_data():
     assert message.startswith("<155>1 2026-11-18T00:00:00Z sensor-1 megalodon - BRUTE_FORCE [megalodon@32473 ")
     assert 'rule="BRUTE_FORCE"' in message and 'src_ip="203.0.113.9"' in message and 'suppressed="2"' in message
     assert alerts.SYSLOG_PRIORITY["CRITICAL"] < alerts.SYSLOG_PRIORITY["LOW"]
+
+
+def test_a_file_name_that_is_not_utf8_is_sent_in_every_format():
+    """A finding about a file whose name is not UTF-8 carries surrogates for its odd bytes. Every format sends it,
+    with each such byte shown as \\xNN; ntfy and syslog refused it (UnicodeEncodeError) and the alert was lost."""
+    def notice(message):    # as `webroot check --alert` sends one
+        return alerts.HostNotice("WEB_SCRIPT_ADDED", "HIGH", datetime(2026, 11, 18, tzinfo=timezone.utc), message)
+    value = record(notice("new script /var/www/html/shell\udcff.php"), "full", "s")
+    assert value["message"] == "new script /var/www/html/shell\\xff.php"
+    dest = lambda fmt: AlertDestination(name=fmt, kind="webhook", format=fmt, url_file="unused")  # noqa: E731
+    for fmt, field in (("json", "message"), ("slack", "text"), ("discord", "content")):
+        body, _ = webhook_request(dest(fmt), "u", None, value)
+        assert "shell\\xff.php" in json.loads(body)[field]
+    body, _ = webhook_request(dest("ntfy"), "u", None, value)
+    assert "shell\\xff.php" in body.decode()
+    syslog = AlertDestination(name="siem", kind="syslog", host="10.0.0.5", facility="local3")
+    assert "shell\\xff.php" in syslog_message(syslog, value).decode()
+    # A lone surrogate that is no file name byte is shown by its code point.
+    assert record(notice("odd \ud800 here"), "full", "s")["message"] == "odd \\ud800 here"
+    assert record(notice("both \udcff and \ud800"), "full", "s")["message"] == "both \\xff and \\ud800"
 
 
 # ------------------------------------------------------------------ delivery

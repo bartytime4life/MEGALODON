@@ -166,6 +166,50 @@ def test_a_container_s_address_is_never_a_block_target(machine, tmp_path):
     assert not piped.entities["address"] and piped.entities["peer"] == {"203.0.113.9"}
 
 
+def thread_in(root, pid, tid, space, tcp=()):
+    """Thread `tid` of process `pid` in namespace `space`, with that namespace's tables (/proc/PID/task/TID)."""
+    folder = root / f"proc/{pid}/task/{tid}"
+    (folder / "ns").mkdir(parents=True, exist_ok=True)
+    os.symlink(space, folder / "ns/net")
+    own_tables(root, f"{pid}/task/{tid}", tcp=tcp)
+
+
+def test_a_namespace_only_a_thread_is_in_is_read_through_that_thread(machine, tmp_path):
+    # unshare() and setns() move only the thread that calls them: the main thread, which /proc/PID/ns/net shows, is
+    # still in the host's namespace, and the listener is in the thread's.
+    proc(machine, 400, "/usr/bin/python3", [990], cmdline=b"python3\0/opt/agent.py\0")
+    stat_line(machine, 400, 9900)
+    namespace(machine, 400, HOST_NS)
+    own_tables(machine, 400)
+    thread_in(machine, 400, 400, HOST_NS)            # the main thread is listed under task/ too
+    thread_in(machine, 400, 402, OTHER_NS, tcp=[row(("0.0.0.0", 4444), ("0.0.0.0", 0), "0A", 990)])
+    thread_in(machine, 400, 403, OTHER_NS)
+    spaces, gaps = nn.namespaces(str(machine))
+    assert [(s["id"], s["net"], s["pid"]) for s in spaces] == [
+        (HOST_NS, "proc/net", None), (CONTAINER_NS, "proc/300/net", 300), (OTHER_NS, "proc/400/task/402/net", 402)]
+    assert gaps == [] and nn.label(spaces[2]) == f"namespace {OTHER_NS}"
+    state = lw.snapshot(root=str(machine), all_namespaces=True)
+    assert state["listeners"]["namespace/tcp:4444"]["where"] == [OTHER_NS]
+    manifest = tmp_path / "listeners.json"
+    os.remove(machine / "proc/400/task/402/ns/net")      # before the thread moved
+    os.remove(machine / "proc/400/task/403/ns/net")
+    lw.baseline(manifest, root=str(machine), all_namespaces=True)
+    os.symlink(OTHER_NS, machine / "proc/400/task/402/ns/net")
+    report = lw.check(manifest, root=str(machine), all_namespaces=True)
+    assert [(f["rule_id"], f["listener"]) for f in report["findings"]] == [("NEW_LISTENER", "namespace/tcp:4444")]
+
+
+def test_threads_past_the_limit_are_a_gap(machine, monkeypatch):
+    monkeypatch.setattr(nn, "MAX_THREADS", 2)
+    namespace(machine, 400, HOST_NS)
+    own_tables(machine, 400)
+    for tid in (401, 402, 403):
+        thread_in(machine, 400, tid, OTHER_NS if tid == 403 else HOST_NS)
+    spaces, gaps = nn.namespaces(str(machine))
+    assert OTHER_NS not in [s["id"] for s in spaces]
+    assert gaps == ["more than 2 threads: the network namespaces of the rest were not looked for"]
+
+
 def test_without_root_other_accounts_namespaces_are_a_gap(machine, monkeypatch):
     os.remove(machine / "proc/300/ns/net")
     monkeypatch.setattr(nn.os, "geteuid", lambda: 1000)

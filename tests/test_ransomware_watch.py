@@ -253,6 +253,47 @@ def test_staged_encrypted_files_renamed_to_new_enc_names_are_not_new_encryption(
     assert "RANSOMWARE_ENCRYPTION" not in [f.rule_id for f in found]
 
 
+@pytest.mark.parametrize("staged, final", [
+    ("db{i}.sql.gpg.part", "db{i}.sql.gpg"),          # a browser's download, renamed when done
+    ("key{i}.age.tmp", "key{i}.age"),
+    ("vault{i}.bin.3f2a9c1e.partial", "vault{i}.bin"),  # rclone's partial name
+])
+def test_a_staged_file_renamed_to_its_own_final_name_is_not_new_encryption(tmp_path, staged, final):
+    """The watcher reports a rename as the old name moved away, then the new one moved in. The new name extends
+    the old one's stem, but the file that moved away is this one: nothing was replaced, and one file counts once."""
+    d, _clock = detector(min_files=3)
+    d.seed([tmp_path])
+    found = []
+    for i in range(5):
+        temp = write(tmp_path / staged.format(i=i), encrypted())
+        found += d.written(temp)
+        target = str(tmp_path / final.format(i=i))
+        os.replace(temp, target)
+        found += d.moved_away(temp)
+        found += d.written(target, previous_path=temp)
+    assert found == []
+
+
+def test_an_encrypted_copy_renamed_over_a_deleted_original_still_counts(tmp_path):
+    """Ransomware that writes an encrypted copy, deletes the original and renames the copy to the original's name
+    plus an extension of its own is still caught: the deleted original is what the new name replaces."""
+    d, _clock = detector(min_files=3)
+    originals = [write(tmp_path / f"plan{i}.docx", b"PK\x03\x04" + os.urandom(8000)) for i in range(3)]
+    d.seed([tmp_path])
+    found = []
+    for original in originals:
+        temp = write(original + ".tmp", encrypted())
+        found += d.written(temp)
+        os.unlink(original)
+        found += d.deleted(original)
+        target = original + ".x7k2q"
+        os.replace(temp, target)
+        found += d.moved_away(temp)
+        found += d.written(target, previous_path=temp)
+    assert [f.rule_id for f in found] == ["RANSOMWARE_ENCRYPTION"]
+    assert found[0].evidence["files"] == 3
+
+
 def test_a_renamed_folder_keeps_its_files_history(tmp_path):
     d, _ = detector(min_files=2)
     (tmp_path / "old").mkdir()
@@ -292,6 +333,72 @@ def test_real_watch_follows_a_folder_rename(tmp_path):
         thread.join(2)
         watcher.close()
     assert [f.rule_id for f in found] == ["RANSOMWARE_ENCRYPTION"]
+
+
+@linux
+def test_a_folder_moved_out_or_hidden_is_no_longer_watched_by_its_old_path(tmp_path):
+    """Its watches would name what happens there by its old path, inside the watched folders."""
+    home, away = tmp_path / "home", tmp_path / "away"
+    for folder in (home / "docs", home / "music", away):
+        folder.mkdir(parents=True)
+    d = RansomwareDetector(min_files=2, window_seconds=60)
+    found = []
+    watcher = rw.Watcher([home], d, found.append, suspects_fn=lambda roots: [])
+    assert watcher.watched == 3
+    stop = Event()
+    thread = Thread(target=watcher.run, args=(stop,), kwargs=dict(poll=0.05), daemon=True)
+    thread.start()
+    try:
+        os.rename(home / "docs", away / "docs")                  # moved out of the watched folders
+        os.rename(home / "music", home / ".music")               # a hidden folder is not watched
+        time.sleep(0.3)
+        write(away / "docs" / "HOW_TO_DECRYPT.txt", b"pay")
+        write(home / ".music" / "RESTORE_FILES.txt", b"pay")
+        write(home / "README_TO_RECOVER.txt", b"pay")             # the watch itself still works
+        deadline = time.monotonic() + 5
+        while not found and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.3)
+    finally:
+        stop.set()
+        thread.join(2)
+        watcher.close()
+    assert [(f.rule_id, f.evidence["file"], f.evidence["folder"]) for f in found] == [
+        ("RANSOM_NOTE", "README_TO_RECOVER.txt", str(home))]
+    assert watcher.watched == 1 and list(watcher.notify.paths.values()) == [str(home)]
+
+
+@linux
+@pytest.mark.parametrize("returning", ["docs", "other"])
+def test_a_folder_moved_out_and_one_moved_in_before_the_watch_reads(tmp_path, returning):
+    """Back in its place, a folder keeps its watches; another folder there does not keep the old one's."""
+    home, away = tmp_path / "home", tmp_path / "away"
+    for folder in (home / "docs" / "deep", away / "other"):
+        folder.mkdir(parents=True)
+    found = []
+    watcher = rw.Watcher([home], RansomwareDetector(min_files=2, window_seconds=60), found.append,
+                         suspects_fn=lambda roots: [])
+    os.rename(home / "docs", away / "docs")                      # two moves, two cookies, one batch
+    os.rename(away / returning, home / "docs")
+    stop = Event()
+    thread = Thread(target=watcher.run, args=(stop,), kwargs=dict(poll=0.05), daemon=True)
+    thread.start()
+    try:
+        time.sleep(0.3)
+        if returning != "docs":
+            write(away / "docs" / "deep" / "RESTORE_FILES.txt", b"pay")  # the old docs, away now
+        write(home / "docs" / "HOW_TO_DECRYPT.txt", b"pay")
+        deadline = time.monotonic() + 5
+        while not found and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.3)
+    finally:
+        stop.set()
+        thread.join(2)
+        watcher.close()
+    assert [(f.rule_id, f.evidence["file"]) for f in found] == [("RANSOM_NOTE", "HOW_TO_DECRYPT.txt")]
+    watched = sorted(os.path.relpath(path, home) for path in watcher.notify.paths.values())
+    assert watched == ([".", "docs", "docs/deep"] if returning == "docs" else [".", "docs"])
 
 
 @linux

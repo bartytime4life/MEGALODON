@@ -112,7 +112,9 @@ def _target(signal, address):
     counts whichever role it was given ('peer' from the network store, 'address' when both ends are piped in)."""
     parts = sorted(f'{"address" if kind == "peer" else kind}:{value}' for kind, values in signal.entities.items()
                    for value in values if value != address)
-    return hashlib.sha256('\n'.join(parts).encode()).hexdigest()[:12]
+    # A program or file name that is not UTF-8 holds its odd bytes as surrogates, and a finding piped in as JSON can
+    # hold any lone surrogate: surrogatepass encodes each of them, where plain UTF-8 stops on it.
+    return hashlib.sha256('\n'.join(parts).encode('utf-8', 'surrogatepass')).hexdigest()[:12]
 
 
 def observe(state, signals, now, settings, make_signal, *, exclude=frozenset()):

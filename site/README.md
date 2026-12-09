@@ -10,7 +10,7 @@ the local HUD's Advanced exports. Import keeps the data in tab memory; Clear
 or reload removes it. The Site starts empty, performs no local network requests,
 and cannot start sensors, services, models or firewall actions.
 
-Packet inspection, linked findings and recording quality are [local HUD views](../docs/hud-workflow.md). The [December 6 change log](../docs/documentation-refresh-2026-12-06.md) records their source and browser-test evidence.
+Packet inspection, linked findings and recording quality are [local HUD views](../docs/hud-workflow.md). The [December 8 change log](../docs/documentation-refresh-2026-12-08.md) records the current source and test evidence.
 
 The dated summary describes a bounded evidence window, not live PC activity
 or proof that a network is safe. IP addresses, ports, packet payloads, raw

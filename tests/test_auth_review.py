@@ -116,6 +116,19 @@ def test_iso_and_journalctl_timestamps_and_ipv6_mapped():
     assert report["window"]["start"].startswith("2026-11-17T22:40:00.123456")
 
 
+def test_a_client_on_a_link_local_address_is_counted_by_that_address():
+    """sshd names a link-local client with the interface it came in on, as glibc's getnameinfo() writes it."""
+    near = "fe80::1c2b:3aff:fe4d:5e6f"
+    lines = [f"Nov 17 22:01:0{i} web sshd[{900 + i}]: Invalid user admin from {near}%eth0 port {50000 + i}"
+             for i in range(3)]
+    lines += [ssh_fail(1, 10 + i, ip=f"{near}%eth0", pid=910 + i) for i in range(3)]
+    lines.append(f"Nov 17 22:03:00 web sshd[920]: Accepted password for root from {near}%eth0 port 50100 ssh2")
+    report, reviewer = run(lines)
+    assert rules(report) == ["AUTH_FAILURE_BURST", "AUTH_SUCCESS_AFTER_FAILURES"]
+    assert {f["subject"] for f in report["findings"]} == {near}
+    assert reviewer.attacker_sources()[0][0] == near
+
+
 @pytest.mark.parametrize("stamp", ["0001-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00", "1969-12-31T23:59:59Z"])
 def test_a_time_before_1970_is_an_invalid_timestamp_not_the_end_of_the_review(stamp):
     """Near the calendar's start, a window reaching back from the line falls outside it; no log is that old."""
@@ -129,6 +142,51 @@ def test_classic_year_rolls_back_across_new_year():
     _, reviewer = review([b"Dec 31 23:59:59 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2\n"],
                          source="t", reference=datetime(2027, 1, 1, 0, 5, tzinfo=UTC), zone=UTC)
     assert reviewer.first.year == 2026
+
+
+@pytest.fixture
+def new_york(monkeypatch):
+    """This machine's local time is New York's, summer time and all (a POSIX rule: no zone files needed)."""
+    import time
+    monkeypatch.setenv("TZ", "EST5EDT,M3.2.0,M11.1.0")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_a_classic_stamp_takes_the_local_offset_of_its_own_date(new_york):
+    """A July line read in December was written in summer time: its offset is summer's, not today's. The engine's
+    cursor compares these times, so a stamp an hour off around a change of clocks drops a finding or repeats one."""
+    from megalodon.login_watch import events_from_lines
+    december = datetime(2026, 12, 8, 17, 0, tzinfo=UTC)
+    lines = [b"Jul 10 12:00:00 web useradd[1]: new user: name=eve, UID=1001, GID=1001\n",
+             b"Dec  8 11:00:00 web useradd[2]: new user: name=mal, UID=1002, GID=1002\n"]
+    report, _ = review(lines, source="t", reference=december)
+    assert [f["observed_at"] for f in report["findings"]] == ["2026-07-10T12:00:00-04:00", "2026-12-08T11:00:00-05:00"]
+    login = b"Jul 10 12:00:00 web sshd[3]: Accepted publickey for eve from 203.0.113.5 port 22 ssh2\n"
+    assert events_from_lines([login], reference=december)[0]["when"].isoformat() == "2026-07-10T12:00:00-04:00"
+    # A December line read just after New Year is still last year's, in its own offset.
+    _, reviewer = review([b"Dec 31 23:59:59 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2\n"],
+                         source="t", reference=datetime(2027, 1, 1, 5, 5, tzinfo=UTC))
+    assert reviewer.first.isoformat() == "2026-12-31T23:59:59-05:00"
+
+
+@pytest.mark.parametrize("reference, year", [
+    (datetime(2025, 1, 10, tzinfo=UTC), 2024),     # the year after a leap year has no February 29
+    (datetime(2024, 3, 1, tzinfo=UTC), 2024),
+    (datetime(2028, 1, 10, tzinfo=UTC), 2024),     # read in January of a leap year: the last one before
+    (datetime(2101, 1, 10, tzinfo=UTC), 2096),     # 2100 is not a leap year
+])
+def test_a_february_29_line_belongs_to_the_last_leap_year(reference, year):
+    _, reviewer = review([b"Feb 29 12:00:00 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2\n"],
+                         source="t", reference=reference, zone=UTC)
+    assert reviewer.first == datetime(year, 2, 29, 12, tzinfo=UTC)
+
+
+def test_a_date_no_year_has_is_an_invalid_timestamp():
+    report, _ = run(["Feb 30 12:00:00 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2"])
+    assert report["input"]["invalid_timestamps"] == 1
 
 
 def test_hostile_usernames_are_bounded_data():

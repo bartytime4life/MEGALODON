@@ -157,8 +157,9 @@ reports any that point to a checkout owned by another account.
 [connect trace](egress-watch.md#naming-the-program-watch---trace-connects),
 so a connection too short for a scan is named by its program. Where it
 cannot be loaded (no root, no kernel type information, before Linux 5.8, not
-x86-64 or arm64), each of those watches says why on standard error and goes
-on as without it. The container escape watch has no such fallback:
+a 64-bit Python on x86-64 or arm64), each of those watches says why on
+standard error and goes on as without it. The container escape watch has no
+such fallback:
 `schedule plan` lists it as skipped where the kernel lacks what it needs.
 If it cannot be loaded anyway, it exits 2 and is restarted every 10
 seconds, as the other watches are, and the tamper check reports it
