@@ -188,8 +188,12 @@ Everything a finding names (a path, a program, an address, a log line) can
 be chosen by an attacker. In the report:
 
 * control and text-direction characters are replaced, and long values cut;
+* a byte of a file name that is not UTF-8 is shown as `\xNN`, such as
+  `shell\xff.php`;
 * every value in a command is shell-quoted, so a file name cannot run a
-  second command when you copy the line;
+  second command when you copy the line. A name that is not UTF-8 is written
+  as `$'shell\xff.php'`: bash, zsh and ksh read it back as the file's own
+  name, and `megalodon review` runs it with that name;
 * the HTML page escapes everything, runs no script, and forbids loading
   anything (a Content-Security-Policy of `default-src 'none'`).
 

@@ -40,10 +40,40 @@ ALL_FINDINGS = 'megalodon report --all'
 CONTROL = re.compile(r'[\x00-\x1f\x7f-\x9f  ‪-‮⁦-⁩]')
 
 
+# A file name that is not UTF-8 holds each byte UTF-8 cannot read as a surrogate (\udc80-\udcff); JSON read from
+# elsewhere can hold any lone surrogate. UTF-8 can carry neither, so printing or writing the report stopped on them.
+SURROGATE = re.compile('[\ud800-\udfff]')
+NAME_BYTE = re.compile('[\udc80-\udcff]')
+
+
+def _escaped(match):
+    code = ord(match.group())
+    return f'\\x{code - 0xdc00:02x}' if 0xdc80 <= code <= 0xdcff else f'\\u{code:04x}'
+
+
 def clean(value, limit=300):
-    """Text from a finding, safe to print: control and direction characters replaced, length bounded."""
-    text = CONTROL.sub('?', str(value))
+    """Text from a finding, safe to print: control and direction characters replaced, a byte of a name that is not
+    UTF-8 shown as \\xNN (any other lone surrogate as \\uNNNN), length bounded."""
+    text = SURROGATE.sub(_escaped, CONTROL.sub('?', str(value)))
     return text if len(text) <= limit else text[:limit - 1] + '…'
+
+
+def _argument(value, limit=500):
+    """A value as `megalodon review` passes it, with no shell: cleaned as for printing, except that a name that is
+    not UTF-8 keeps its own bytes, so the command acts on that file. Any other lone surrogate names no file."""
+    text = CONTROL.sub('?', str(value))
+    text = SURROGATE.sub(lambda m: m.group() if NAME_BYTE.fullmatch(m.group()) else '?', text)
+    return text if len(text) <= limit else text[:limit - 1] + '…'
+
+
+def _quoted(value):
+    """`value` for a shell. A name that is not UTF-8 is written as $'...' with each such byte as \\xNN, which bash,
+    zsh and ksh read back as that byte, so the command copied names the file itself."""
+    text = _argument(value)
+    if not NAME_BYTE.search(text):
+        return shlex.quote(text)
+    return "$'" + ''.join(f'\\x{ord(c) - 0xdc00:02x}' if NAME_BYTE.fullmatch(c) else '\\' + c if c in "\\'" else c
+                          for c in text) + "'"
 
 
 def count(number, noun):
@@ -53,7 +83,7 @@ def count(number, noun):
 
 def command(*parts):
     """A command a person may copy: every value cleaned and shell-quoted."""
-    return ' '.join(part if index < 2 and re.fullmatch(r'[a-z-]+', part) else shlex.quote(clean(part, 500))
+    return ' '.join(part if index < 2 and re.fullmatch(r'[a-z-]+', part) else _quoted(part)
                     for index, part in enumerate(parts))
 
 
@@ -65,7 +95,7 @@ ROOT_GAP = re.compile(r'\b(as root|needs? root|without root)\b')
 def _choice(kind, label, *parts, note=None):
     """One choice: the command shown (shell-quoted) and the same command as arguments, which `megalodon review`
     runs without a shell when you confirm it. A choice with no arguments is yours to adapt and run."""
-    item = dict(choice=kind, label=label, command=command(*parts), argv=[clean(part, 500) for part in parts])
+    item = dict(choice=kind, label=label, command=command(*parts), argv=[_argument(part) for part in parts])
     if note:
         item['note'] = note
     return item
