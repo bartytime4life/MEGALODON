@@ -54,6 +54,16 @@ SIGNED = [
     ("systemd", "/etc/systemd/system/e5.service", '[Service]\nExecStart=/bin/sh -c "cd / && /\\x64ev/shm/.k"\n',
      "runs_from_temporary"),
     ("systemd", "/etc/systemd/user/e6.service", "[Service]\nExecStart=/\\x25V/.x/run\n", "runs_from_temporary"),
+    # An autostart file's Exec escapes, decoded as systemd's autostart generator and GLib decode them.
+    ("autostart", "/etc/xdg/autostart/s1.desktop", "[Desktop Entry]\nExec=sh\\s/tmp/payload\n", "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s2.desktop", "[Desktop Entry]\nExec=/usr/bin/python3\\t/dev/shm/x.py\n",
+     "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s3.desktop", "[Desktop Entry]\nExec=env\\sLANG=C\\s/var/tmp/.d/run\n",
+     "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s4.desktop", '[Desktop Entry]\nExec=bash\\s-c\\s"/dev/shm/j\\s&"\n',
+     "runs_from_temporary"),
+    ("autostart", "/etc/xdg/autostart/s5.desktop", "[Desktop Entry]\nExec=sh\\n/var/lib/.cache/agent\n",
+     "runs_from_hidden_folder"),
     # From review: an escape systemd does not know stays as written and the line still runs, and the patterns read
     # the words, not the quoting put around them for the shell reading.
     ("systemd", "/etc/systemd/system/e7.service", "[Service]\nExecStart=/\\x74mp/.x/run --opt=\\q\n",
@@ -123,6 +133,9 @@ QUIET = [
     # `%%` is a plain `%`, and a user's manager puts its state folder under the user's home, not in /var/lib.
     ("systemd", "/etc/systemd/system/pct.service", "[Service]\nExecStart=/usr/bin/printf %%T/.x/run\n"),
     ("systemd", "/etc/systemd/user/state.service", "[Service]\nExecStart=%S/.app/run\n"),
+    # An escaped `;` is part of a word, not a new command; a value with an escape both launchers refuse runs nothing.
+    ("autostart", "/etc/xdg/autostart/q1.desktop", "[Desktop Entry]\nExec=/usr/bin/app --sep=a\\;/tmp/x\n"),
+    ("autostart", "/etc/xdg/autostart/q2.desktop", "[Desktop Entry]\nExec=/usr/bin/app\\s/opt/a\\q/tmp/x\n"),
     # From review: files a command writes to or reads from, and downloads only stored or passed on.
     ("shell_startup", "/etc/profile.d/redirects.sh",
      "echo ready > /tmp/ready.log\ncat < /tmp/input.txt\nrun 2>/tmp/err.log\n"

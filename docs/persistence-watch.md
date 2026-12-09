@@ -145,6 +145,13 @@ is still read, as systemd still runs it. A line with unbalanced quotes,
 which systemd refuses, is read as it is written. The patterns (a download
 piped into a shell, `eval "$(curl ...)"`) are matched against the words.
 
+An autostart file's `Exec` value has its own escapes, which systemd's
+autostart generator and GLib both decode before splitting it into words:
+`\s` is a space, `\t` a tab, `\n` and `\r` break words, and `\\` is one
+backslash. So `Exec=sh\s/tmp/payload` runs `/tmp/payload`. To the
+generator a `\;` is a `;` inside a word; GLib refuses it. A value with any
+other escape is refused by both launchers, and is read as it is written.
+
 On this project's test machine, 775 legitimate files (every vendor systemd
 unit, the init scripts, udev rules, cron jobs, shell startup files and shell
 scripts in `/usr/bin` and `/usr/sbin`) showed no sign.

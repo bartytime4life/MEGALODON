@@ -176,7 +176,10 @@ def _commands(text, category, path):
             key, _, value = line.partition('=')
             if re.fullmatch(r'Exec[A-Za-z]*|TryExec', key.strip()):
                 command = value.strip().lstrip('@-:+!|')
-                yield (number, *_unit_command(command, path)) if category == 'systemd' else (number, command, command)
+                if category == 'systemd':
+                    yield (number, *_unit_command(command, path))
+                else:
+                    yield number, _desktop_value(command), _desktop_value(command)
             continue
         if category == 'init' and name.endswith('.rules'):
             for value in re.findall(r'\bRUN\{?[a-z]*\}?\s*\+?=\s*"([^"]*)"', line):
@@ -301,6 +304,29 @@ def _unit_command(command, path):
     words = [re.sub(r'%(.)', lambda m: folders.get(m[1], m[0]), word) for word in words]
     quoted = ' '.join(word if word and set(word) <= set(';&|()<>`') else shlex.quote(word) for word in words)
     return quoted, ' '.join(words)
+
+
+# An autostart file's string escapes, which its launchers decode before they split Exec into words. A `\;` is a
+# `;` inside a word to systemd's autostart generator (GLib refuses it); it stays escaped for the shell reading.
+DESKTOP_ESCAPES = {'s': ' ', 'n': '\n', 't': '\t', 'r': '\r', '\\': '\\', ';': '\\;'}
+
+
+def _desktop_value(value):
+    """An autostart file's Exec value as its launchers read it before splitting it into words: `\\s`, `\\t`,
+    `\\n`, `\\r` and `\\\\` decoded, as systemd's autostart generator and GLib do (`sh\\s/tmp/x` runs /tmp/x). A
+    value with any other escape is refused by both, and is left as it is."""
+    out, index = [], 0
+    while index < len(value):
+        if value[index] != '\\':
+            out.append(value[index])
+            index += 1
+            continue
+        decoded = DESKTOP_ESCAPES.get(value[index + 1:index + 2])
+        if decoded is None:
+            return value
+        out.append(decoded)
+        index += 2
+    return ''.join(out)
 
 
 def _run_words(command, depth=0):
