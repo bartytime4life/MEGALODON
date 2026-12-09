@@ -129,6 +129,8 @@ administrator's to put back.
   be in quotes, with blanks around the `=`. A line that cron does not take for
   a setting, such as `PATH=` with nothing after it, is not read. cron then
   skips that whole file, but the file's other `PATH` lines are still read.
+  Only a newline ends a line, in a crontab and in anacron's table: a carriage
+  return or form feed stays in the value, as cron and anacron keep it.
   Other crons, such as cronie, were not checked.
 * **Root's search paths only.** Other accounts' paths, and those of
   services that run as another account, are not read: a folder an account
