@@ -253,6 +253,8 @@ megalodon fleet timeline --entity address:203.0.113.9
   Text a machine sent that UTF-8 cannot carry, such as a name that is not
   UTF-8 or an incident ID that holds a lone surrogate, shows as `\xNN` or
   `\uNNNN` in text and HTML. It no longer stops the list or the view.
+  Nor does a time that UTC cannot tell, such as year 1 at +05:00: that event
+  is shown, and its time is left out, like one that does not parse.
 * **The view also shows it:**
   - `/timeline` lists the incidents, as a page with no scripts;
   - `/timeline/ID` tells one;
