@@ -701,7 +701,8 @@ def monitor(lines, key, *, max_gap=900, now=None, sensor=None):
             continue
         try:
             body = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
+            # Whoever can post to the receiver writes these lines: one nested past Python's limit is refused too.
             refused += 1
             continue
         if type(body) is not dict or body.get('schema') != HEARTBEAT_SCHEMA:
