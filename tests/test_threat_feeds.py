@@ -107,6 +107,14 @@ def test_formats_parse_strictly_and_count_unreadable_lines():
     assert parse_feed("evil.example\ncom\n", "domain") == (["evil.example"], 1)
 
 
+def test_a_hosts_line_names_every_host_after_the_address():
+    # hosts(5) gives one address then any number of names; compressed blocklists put several on a line.
+    text = ("0.0.0.0 ads.example tracker.example c2.example # three on a line\n"
+            "127.0.0.1 localhost localhost.localdomain\n"
+            "0.0.0.0 good.example -bad-\n")
+    assert parse_feed(text, "hosts") == (["ads.example", "tracker.example", "c2.example", "good.example"], 1)
+
+
 def test_settings_parse_and_refuse(tmp_path):
     path = tmp_path / "settings.toml"
     path.write_text('[feeds]\nbase = "~/watch.txt"\n[[feeds.source]]\nname = "feodo"\n'

@@ -162,14 +162,19 @@ def parse_feed(text, fmt):
             elif fmt == 'hosts':
                 parts = line.split('#', 1)[0].split()
                 if len(parts) == 1:
-                    name = parts[0]
+                    names = parts
                 elif len(parts) >= 2 and parts[0] in _HOSTS_SINKS:
-                    name = parts[1]
+                    names = parts[1:]             # hosts(5): the address, then every name it gives that address
                 else:
                     raise ValidationError('not a hosts-file line')
-                if name.lower() in _HOSTS_SKIP:
-                    continue
-                value = parse_domain(name)
+                for name in names:
+                    if name.lower() in _HOSTS_SKIP:
+                        continue
+                    try:
+                        found.append(parse_domain(name))
+                    except (ValidationError, ValueError):
+                        invalid += 1
+                continue
             else:
                 value = ('ja3', parse_ja3(_first_token(line)))
         except (ValidationError, ValueError, IndexError):
