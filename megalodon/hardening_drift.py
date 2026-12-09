@@ -178,17 +178,22 @@ def _backdoor(path, caps):
 
 # ------------------------------------------------------------------ the command search path
 
+_C_SPACE = ' \t\n\v\f\r'           # what C's isspace takes as a space
+
+
 def _login_defs_path(text):
     """The PATH su gives root from /etc/login.defs, read as util-linux 2.39's su reads it: `ENV_SUPATH`, or else
     `ENV_ROOTPATH`; names in any case, ending at a space or `=`; `#` starting a comment anywhere; quotes and spaces
-    around the value dropped, then a leading `PATH=` and a quote after it; the last line of a name winning."""
+    around the value dropped, then a leading `PATH=` and a quote after it; the last line of a name winning. su reads
+    a line with fgets, so only \\n ends one, and a space is C's isspace: a \\r, form feed or \\x1c inside a line
+    stays in it."""
     settings = {}
-    for raw in text.splitlines():
+    for raw in text.split('\n'):
         if raw.startswith('#'):
             continue
-        match = re.match(r'([^\s=]+)[\s="]*(.*)', raw.split('#', 1)[0].lstrip())
+        match = re.match(r'([^ \t\n\v\f\r=]+)[ \t\n\v\f\r="]*(.*)', raw.split('#', 1)[0].lstrip(_C_SPACE))
         if match:
-            settings[match.group(1).upper()] = match.group(2).rstrip(' \t\r\n\v\f"')
+            settings[match.group(1).upper()] = match.group(2).rstrip(_C_SPACE + '"')
     for name in ('ENV_SUPATH', 'ENV_ROOTPATH'):
         value = settings.get(name)
         if value is not None:
@@ -211,7 +216,12 @@ def _paths(root):
         match = re.match(r'\s*PATH\s*=\s*"?([^"\n]*)"?', line)
         if match:
             found.append(('/etc/environment', match.group(1)))
-    found += _login_defs_path(read('/etc/login.defs'))
+    try:
+        # The bytes as they are: su ends a line at \n alone, and text mode would turn a \r into a \n.
+        login_defs = Path(root, 'etc/login.defs').read_bytes().decode('utf-8', 'replace')
+    except OSError:
+        login_defs = ''
+    found += _login_defs_path(login_defs)
     sudoers = ['/etc/sudoers']
     try:
         sudoers += sorted('/etc/sudoers.d/' + n for n in os.listdir(Path(root, 'etc/sudoers.d')))[:64]

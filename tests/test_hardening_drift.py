@@ -62,6 +62,17 @@ def rules(report):
     ('ENV_SUPATH\t"PATH=/tmp/c:/usr/bin"\nenv_supath=PATH="/tmp/d" # note\n', ("ENV_SUPATH", "/tmp/d")),
     ("ENV_ROOTPATH\tPATH=/tmp/e\nENV_SUPATH\t/tmp/f\n", ("ENV_SUPATH", "/tmp/f")),
     ("#ENV_SUPATH PATH=/tmp/g\nENV_SUPATHX PATH=/tmp/h\n", None),
+    # su reads a line with fgets: only \n ends one, and a \r, \f, \v or \x1c inside a line stays in its value
+    ("ENV_SUPATH PATH=/usr/bin:/bin\r:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\r:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\f:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\f:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\v:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\v:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\x1c:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\x1c:/srv/w")),
+    ("ENV_SUPATH PATH=/usr/bin:/bin\x85:/srv/w\n", ("ENV_SUPATH", "/usr/bin:/bin\x85:/srv/w")),
+    ("ENV_SUPATH PATH=/srv/w\rENV_SUPATH PATH=/usr/bin\n", ("ENV_SUPATH", "/srv/w\rENV_SUPATH PATH=/usr/bin")),
+    ("X=1\fENV_SUPATH PATH=/srv/w\n", None),
+    ("X\rENV_SUPATH PATH=/srv/w\n", None),
+    ("ENV_SUPATH\x1cPATH=/srv/w\n", None),                       # \x1c is no space to C: one long name
+    ("ENV_SUPATH PATH=/usr/bin\r\n", ("ENV_SUPATH", "/usr/bin")),  # a space at the end goes
 ])
 def test_login_defs_is_read_as_su_reads_it(text, found):
     """Each case as util-linux 2.39's su sets root's PATH from it (run with the file bound over /etc/login.defs)."""
@@ -74,6 +85,16 @@ def test_a_root_path_login_defs_sets_only_as_env_rootpath_counts(root, tmp_path)
     (root / "srv/su").mkdir(parents=True)
     os.chmod(root / "srv/su", 0o777)
     (root / "etc/login.defs").write_text("ENV_PATH\tPATH=/usr/bin\nENV_ROOTPATH\tPATH=/usr/bin:/srv/su\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/su")]
+
+
+def test_a_carriage_return_in_login_defs_does_not_end_the_line(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/su").mkdir(parents=True)
+    os.chmod(root / "srv/su", 0o777)
+    (root / "etc/login.defs").write_bytes(b"ENV_SUPATH\tPATH=/usr/bin:/bin\r:/srv/su\n")
     assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/su")]
 
