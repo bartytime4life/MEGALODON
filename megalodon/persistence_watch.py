@@ -90,10 +90,15 @@ LOCATIONS = (
         '/etc/cron.monthly/*', '/var/spool/cron/*', '/var/spool/cron/crontabs/*', '/etc/anacrontab')),
     ('at', 'T1053.002', 'MEDIUM', ('/var/spool/cron/atjobs/*', '/var/spool/at/*')),
     ('autostart', 'T1547.013', 'MEDIUM', ('/etc/xdg/autostart/*', '~/.config/autostart/*')),
+    # zsh reads /etc/zshenv, /etc/zprofile, /etc/zshrc, /etc/zlogin and /etc/zlogout as built upstream (Fedora, Arch);
+    # Debian moves them to /etc/zsh. fish sources every conf.d snippet at each start, and loads a function from
+    # functions/NAME.fish when NAME runs: fish_prompt at every prompt, or one named after a command such as sudo.
     ('shell_startup', 'T1546.004', 'MEDIUM', (
         '~/.bashrc', '~/.bash_profile', '~/.bash_login', '~/.profile', '~/.bash_logout', '~/.zshrc', '~/.zprofile',
-        '~/.zshenv', '~/.zlogin', '~/.config/fish/config.fish', '/etc/profile', '/etc/profile.d/*',
-        '/etc/bash.bashrc', '/etc/bashrc', '/etc/zsh/*', '/etc/environment')),
+        '~/.zshenv', '~/.zlogin', '~/.zlogout', '~/.config/fish/config.fish', '~/.config/fish/conf.d/*',
+        '~/.config/fish/functions/*', '/etc/profile', '/etc/profile.d/*', '/etc/bash.bashrc', '/etc/bashrc',
+        '/etc/zsh/*', '/etc/zshenv', '/etc/zprofile', '/etc/zshrc', '/etc/zlogin', '/etc/zlogout',
+        '/etc/fish/config.fish', '/etc/fish/conf.d/*', '/etc/fish/functions/*', '/etc/environment')),
     ('ssh', 'T1098.004', 'HIGH', (
         '~/.ssh/authorized_keys', '~/.ssh/authorized_keys2', '~/.ssh/rc', '/etc/ssh/sshd_config',
         '/etc/ssh/sshd_config.d/*', '/etc/ssh/sshrc', '/root/.ssh/authorized_keys')),
