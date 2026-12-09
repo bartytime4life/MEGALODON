@@ -117,6 +117,10 @@ _REFERENCE_KEYS = frozenset({'id', 'src', 'source', 'env', 'type', 'target', 're
 # Under a web root, anything but a server-side script may be handed out as it is.
 SCRIPTS = ('.php', '.py', '.rb', '.jsp', '.asp', '.aspx', '.cgi', '.pl')
 COPY_SUFFIXES = ('.bak', '.old', '.orig', '.save', '.swp', '~', '.backup', '.copy', '.1', '.tmp')
+# The suffixes GNU tar's -a (--auto-compress) compresses by, and its one-word names for a compressed archive.
+COMPRESSED = ('.gz', '.z', '.bz2', '.lz', '.lzma', '.lzo', '.xz', '.zst')
+ARCHIVES = ('.zip', '.tar', *('.tar' + s for s in COMPRESSED),
+            '.tgz', '.taz', '.tbz', '.tbz2', '.tz2', '.tlz', '.txz', '.tzst', '.7z', '.rar')
 CONFIG_NAMES = ('config', 'settings', 'database', 'wp-config', 'local_settings', 'configuration', '.env')
 
 RULES = {
@@ -361,14 +365,14 @@ def _sensitive_name(name):
         return 'a credential file'
     if lower.endswith(('.p12', '.pfx', '.ppk', '.jks', '.keystore', '.kdbx')):
         return 'a key store'
-    if lower.endswith(('.sql', '.sql.gz', '.sql.bz2', '.sql.xz', '.sqlite', '.sqlite3', '.db', '.dump')):
+    if lower.endswith(('.sql', *('.sql' + s for s in COMPRESSED), '.sqlite', '.sqlite3', '.db', '.dump')):
         return 'a database file or dump'
     for suffix in COPY_SUFFIXES:
         if lower.endswith(suffix) and len(lower) > len(suffix):
             base = lower[:-len(suffix)]
             if base.endswith(SCRIPTS) or os.path.splitext(base)[0] in CONFIG_NAMES or base in CONFIG_NAMES:
                 return 'a copy of a script or configuration file, served as plain text'
-    if ('backup' in lower or 'dump' in lower) and lower.endswith(('.zip', '.tar', '.tar.gz', '.tgz', '.7z', '.rar')):
+    if ('backup' in lower or 'dump' in lower) and lower.endswith(ARCHIVES):
         return 'a backup archive'
     return None
 
