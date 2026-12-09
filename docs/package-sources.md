@@ -62,7 +62,13 @@ reads.
 
   A source with `trusted=yes` is not checked at all. `allow-insecure`,
   `allow-downgrade-to-insecure`, `allow-weak` and `check-valid-until=no`
-  check it less strictly.
+  check it less strictly. Sources and their options are read as apt reads
+  them. A line ends only at a newline, and a `#` inside `[...]` does not start
+  a comment. An option's quotes are dropped and `%79` is `y`. Yes is also `1`,
+  `0x1` or `with`, as apt reads it. A deb822 stanza ends only at an empty line,
+  not at a line of spaces or a form feed, and a value may start on the line
+  after its field name. A signing key name with `%00` in it cannot be opened,
+  so it is listed as a gap.
 * **apt keys.** apt trusts keys in `/etc/apt/trusted.gpg` and
   `/etc/apt/trusted.gpg.d` for every source that does not name its own key.
   Keys in `/etc/apt/keyrings` and `/usr/share/keyrings` are used only by the
@@ -71,8 +77,27 @@ reads.
   read. A GnuPG keybox, which apt cannot use, is listed as a gap.
 * **apt settings.** `apt.conf.d` (in name order) and then `/etc/apt/apt.conf`
   are read with apt's own rules: nested blocks, lists, comments, and the files
-  apt skips. A setting assigned more than once is judged by its last value, the
-  one apt uses. Hook lists keep every item. These settings are reported:
+  apt skips. apt reads a name of letters, digits, `_`, `-`, `.` and `:` that
+  does not start with a dot and has no extension or `.conf`: it runs a hook in
+  `50local:hook`, and skips `60local.cfg`, `.local` and `local.conf.bak`. The
+  same rule, with `.list` or `.sources`, picks the files of `sources.list.d`.
+  A setting assigned more than once is judged by its last value, the
+  one apt uses. Hook lists keep every item.
+  apt's two directives are followed as apt follows them:
+  - `#include "FILE";` reads that file in place. A name ending in `/` reads
+    that folder's files by the rule above. An included file or folder, and
+    each folder above it, is checked for who can change it, as the files of
+    `apt.conf.d` are, even while it sets nothing yet. A relative path,
+    which apt reads from whatever folder it was started in, is not read.
+    apt stops with an error on a missing file or folder, an include inside
+    a block, or more than 10 levels of includes. Each of these is listed as
+    a gap.
+  - `#clear NAME;` erases what was set under that name before it. A hook
+    list cleared that way is not reported, as apt no longer runs it. A name
+    that ends in `::`, as in `#clear DPkg::Pre-Invoke::;`, erases nothing,
+    as `apt-config dump` shows, so what was set there is still reported.
+
+  These settings are reported:
   - **Signature checks off:** `APT::Get::AllowUnauthenticated`.
   - **Signature checks weakened:** `Acquire::AllowInsecureRepositories`,
     `Acquire::AllowDowngradeToInsecureRepositories`,
@@ -85,24 +110,64 @@ reads.
     so sources and keys at the new place are recorded and reported like any
     others. A relocation is recorded with its value, so pointing it somewhere
     else again is reported.
+
+  Yes and no are read as apt reads them. Yes is also `with`, `0x1`, `01` or
+  `+1`, and no is also `without`, `0x0` or `00`. apt reads any other value,
+  such as `"yes "` with a space, or an empty `""`, as the setting's default.
+  Checks are on by default, and what allows more is off.
 * **apt hooks.** These are commands run as root:
   - `DPkg::Pre-Invoke`, `Post-Invoke` and `Pre-Install-Pkgs`;
-  - `APT::Update::Pre-Invoke` and `Post-Invoke`;
-  - the proxy auto-detect command;
+  - `APT::Update::Pre-Invoke`, `Post-Invoke`, `Post-Invoke-Success` and
+    `Post-Invoke-Stats`;
+  - the `apt` command's own: `APT::Install::Pre-Invoke` and
+    `Post-Invoke-Success`, and `AptCli::Hooks` (`Install`, `Upgrade`,
+    `Search`);
+  - the proxy auto-detect command (`Proxy-Auto-Detect` or `ProxyAutoDetect`);
   - `Dir::Bin`, the programs apt runs in place of dpkg and its download methods.
 * **dnf and yum.** It reads `/etc/dnf/dnf.conf`, `/etc/yum.conf` and the
-  enabled sources in `/etc/yum.repos.d`. These are reported:
+  enabled sources in the folders dnf reads: `/etc/yum.repos.d`,
+  `/etc/yum/repos.d` and `/etc/distro.repos.d`, or the folders `reposdir`
+  names in `[main]` in their place; a folder named with a wildcard
+  (`reposdir=/etc/yum.repos.*`) stands for every folder it matches, as for
+  dnf. Files are read as dnf 4 (libdnf) reads them:
+  - A section of `dnf.conf` other than `[main]` is a source too.
+  - Names are case-sensitive.
+  - `$name` and `${name}` in a source's values are replaced with the first line
+    of the file of that name in `/etc/yum/vars` and `/etc/dnf/vars` (or the
+    folders `varsdir` names), as in `gpgcheck=$checks`. The values in `[main]`
+    keep them as written, because dnf reads `[main]` before its variables.
+  - One pair of quotes around a whole value is dropped.
+  - A yes-or-no value that dnf does not read as `1`, `yes`, `true` or `on`, or
+    as `0`, `no`, `false` or `off` (`enabled=2`, or a variable the scan cannot
+    know, such as `$releasever`), counts as not set, as dnf passes it over. So
+    a source with such an `enabled` stays on, and one with such a `gpgcheck`
+    takes `[main]`'s.
+  - Lines that start with a blank continue the value above them.
+  - A file dnf cannot parse is a gap.
+
+  These are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
-    reported, because dnf does not check by default.
+    reported, because dnf does not check by default. dnf5 from 5.2.7 reads
+    `pkg_gpgcheck` as another name for `gpgcheck`, and the one written last
+    wins. dnf 4 does not know it, and nor does libdnf, which PackageKit and
+    microdnf use. A source is reported if any of these programs on the
+    machine would not check. dnf5's version comes from rpm on the running
+    system; where it is not known, both readings count. dnf takes only
+    `1`, `yes`, `true` or `on`, and `0`, `no`, `false` or `off`, and passes
+    over any other value.
   - **Connections not verified:** `sslverify=0`.
   - **Keys over plain connections:** a `gpgkey` fetched over plain HTTP or FTP.
 
   The keys are those in `/etc/pki/rpm-gpg` and those imported into rpm.
   Hooks are the commands in dnf's post-transaction actions.
-* **pip.** It reads `/etc/pip.conf`, `/etc/xdg/pip/pip.conf` and each
-  account's own `~/.config/pip/pip.conf` and `~/.pip/pip.conf`, the last value
-  winning, as pip does. Accounts with no settings of their own use the
+* **pip.** It reads `/etc/xdg/pip/pip.conf`, `/etc/pip.conf` and each
+  account's own `~/.pip/pip.conf` and `~/.config/pip/pip.conf`, the last value
+  winning, as pip does. As in pip, a value under `[install]` in any of them
+  wins over one under `[global]` in any of them. A value the last file
+  leaves empty (`trusted-host =`) is dropped first, so it hides nothing. A file that
+  `PIP_CONFIG_FILE` names is read last, and while it exists the account's own
+  files are not read. Accounts with no settings of their own use the
   system's and are not listed apart. It records `index-url`, with PyPI when it
   is not set, and every `extra-index-url`. pip packages are not signed: TLS is
   their only check. So these are reported:
@@ -115,7 +180,11 @@ reads.
   `/usr/local/etc/npmrc` and each account's `~/.npmrc`. It records `registry`,
   with the npm registry when it is not set, and every scoped registry, such as
   `@corp:registry`. npm packages are checked only by TLS too, so a
-  plain-HTTP registry and `strict-ssl=false` are reported.
+  plain-HTTP registry and `strict-ssl=false` are reported. Each line is read
+  as npm reads it: a value ends at a `;` or `#` not escaped with `\`
+  (`strict-ssl=false ; behind the proxy` is false), quotes around it are
+  dropped, names keep their case (npm has no `Registry`), and a value after a
+  `[section]` line is not a setting.
 * **pip and npm environment variables.** These override the settings files,
   so they are read where a login sets them:
   - for every account: `/etc/environment`, `/etc/environment.d/*.conf`,
@@ -125,10 +194,12 @@ reads.
     `~/.config/environment.d/*.conf`, `~/.profile`, `~/.bash_profile`,
     `~/.bashrc`, `~/.zshenv` and `~/.zshrc`.
 
-  The variables read are `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`,
-  `PIP_TRUSTED_HOST`, npm's `npm_config_registry` and `npm_config_strict_ssl`
-  in any letter case, and the variables that name another settings file:
-  `PIP_CONFIG_FILE`, `npm_config_userconfig` and `npm_config_globalconfig`.
+  The variables read are `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL` and
+  `PIP_TRUSTED_HOST` (as pip reads them: `PIP_` in upper case, the rest in
+  any case, so `PIP_Index_Url` is the index too), npm's `npm_config_registry`
+  and `npm_config_strict_ssl` in any letter case, and the variables that name
+  another settings file: `PIP_CONFIG_FILE` (only in upper case, as pip reads
+  it), `npm_config_userconfig` and `npm_config_globalconfig`.
   That file is then read too. A source or setting found this way says where
   it was set, for example `/etc/environment (PIP_INDEX_URL)`. An index set
   for every login is reported like one set in `/etc/pip.conf`: a move away
@@ -138,7 +209,14 @@ reads.
 * **Projects and virtual environments.** These have settings of their own,
   which win over the system's and the account's:
   - a virtual environment's own `pip.conf`, in the folder that holds its
-    `pyvenv.cfg`, read after the account's files;
+    `pyvenv.cfg`, read after the account's files (a file `PIP_CONFIG_FILE`
+    names still wins over it);
+  - a system Python's own `pip.conf`, in its `sys.prefix`: `/usr/pip.conf`
+    for the distribution's Python and `/usr/local/pip.conf` for one built
+    into `/usr/local`, as in the python container images. Each is read only
+    where that Python is (`bin/python3` under it). pip reads it after every
+    account's files, as it reads a virtual environment's. It is labelled
+    `pip for Python under /usr`;
   - a project's own `.npmrc`, read after the account's `~/.npmrc`;
   - the pip options in a `requirements*.txt` or `constraints*.txt` file, or
     a pip-tools `.in` file:
@@ -204,14 +282,33 @@ reads.
     `PACKAGE_TRANSPORT_WEAKENED`.
 * **flatpak.** It reads the remotes in `/var/lib/flatpak/repo/config` and in
   each account's `~/.local/share/flatpak/repo/config`. Disabled remotes are
-  skipped. Each remote's trusted keys, `NAME.trustedkeys.gpg`, are read and
-  recorded like apt keys, so a key added to a remote is reported.
+  skipped: those set `xa.disable=true` or `xa.disable=1`, read as flatpak's
+  GLib reads them, case-sensitive and the last repeated key winning. A plain
+  `disable=` key, or `True` or `yes`, leaves a remote in use, so the remote is
+  still checked. So does `xa.disable` in a `[DEFAULT]` group, which GLib reads
+  as a group like any other, and `true` with a space GLib does not take, such
+  as a no-break space. Each remote's trusted keys, `NAME.trustedkeys.gpg`, are
+  read and recorded like apt keys, so a key added to a remote is reported.
   `gpg-verify=false` turns signature checks off. `gpg-verify-summary=false`
-  leaves the remote's list of apps unchecked.
+  leaves the remote's list of apps unchecked. A remote's `url` and these keys
+  are its own: a `[DEFAULT]` group lends them to no remote, as in GLib.
 * **snap.** A snap installed with `snap install --dangerous` has a revision
   starting with `x`, and its signature was not checked. `SNAPPY_FORCE_API_URL`
-  and snapd's other store variables, set in a `snapd.service.d` drop-in, send
-  snapd to another store.
+  and snapd's other store variables send snapd to another store. They are
+  read from every file systemd builds snapd's service from:
+  - `snapd.service` itself, the first copy found along systemd's unit
+    folders (an `/etc/systemd/system` copy replaces the one shipped in
+    `/usr/lib`);
+  - the `snapd.service.d/*.conf` drop-ins in each of those folders, then
+    the `service.d/*.conf` drop-ins every service takes.
+
+  The folders are those `systemd-analyze unit-paths` lists for systemd 255,
+  such as `/etc/systemd/system`, `/run/systemd/system` and
+  `/usr/lib/systemd/system`, plus `/lib/systemd/system`. Of two drop-ins with
+  the same name, only the first is read. One in `/etc` hides one in
+  `/usr/lib`, and any `snapd.service.d` drop-in hides a `service.d` one.
+  systemd 255, asked with `systemd-analyze --root verify`, read exactly those
+  files.
 * **When these tools are present.** pip and npm are recorded when the
   program or a settings file is there, flatpak when it has a repository, and
   snap when snapd has a state folder. A tool's default index, first seen after
@@ -224,15 +321,24 @@ reads.
   The folders checked are:
   - `/etc/apt` and its folders;
   - `/usr/share/keyrings`;
-  - `/etc/yum.repos.d`, `/etc/dnf`;
+  - `/etc/yum.repos.d`, `/etc/yum/repos.d`, `/etc/distro.repos.d` and any
+    folder `reposdir` names (for a wildcard, the folder above it too), and
+    `/etc/dnf`;
+  - dnf's variable folders and the files in them;
   - `/etc/pki/rpm-gpg`;
   - the system-wide pip and npm settings, flatpak's repository settings and
-    its trusted keys, snapd's drop-ins, and root's own pip and npm settings;
+    its trusted keys, snapd's unit file and drop-ins with the folders they
+    are read from, and root's own pip and npm settings;
   - the system's environment and login files listed above, since whoever
     can change them can point every install elsewhere.
 
   Other accounts' own settings are theirs to change, and are not reported as
   writable.
+
+  An access ACL entry (`setfacl -m u:bob:rwx`) counts, read as Linux checks
+  it: only while the group bits, the ACL's mask, allow writing, and then the
+  owning group's own entry, not the group bits, says whether that group can
+  write.
 
 ## What is reported
 

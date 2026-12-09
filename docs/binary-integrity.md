@@ -89,6 +89,12 @@ version each program came from.
   checked at its new name. A packaged file that is missing is reported only
   for programs and critical libraries, since container images often strip
   documentation.
+* **Packages an upgrade left unconfigured.** As with `dpkg --verify`,
+  packages that are unpacked, half-configured or waiting on triggers are
+  checked: their new files and checksums are both in place. A package left
+  half-installed is listed as a gap instead, because dpkg stopped while its
+  files were being replaced or removed. Finish the upgrade
+  (`dpkg --configure -a`, or reinstall the package) to have it checked.
 
 Only paths, sizes, modes, owners, digests and package versions are stored.
 Nothing is changed, removed or restored. Reinstall a package

@@ -36,6 +36,9 @@ protocol = "udp"             # udp or tcp
 facility = "local0"
 ```
 
+A syslog `host` is a host name, an IPv4 address or an IPv6 address written
+without brackets, such as `2001:db8::5` or `fe80::1%eth0`.
+
 Webhook URLs usually contain a secret (a Slack or Discord token, an ntfy topic),
 so they are never written in the settings file. Put each URL on one line in its
 own file, readable only by you:
@@ -84,6 +87,9 @@ book are never sent. An alert carries `suppressed_before` when earlier findings
 were held back by the rate limit, a full queue or a failed delivery. An
 [evidence collection](evidence-collection.md) notice carries `digest`, the
 bundle's manifest SHA-256, at every detail level and in every format.
+
+A file name in the message need not be UTF-8. Each byte of it that is not
+UTF-8 is written as `\xNN`, so every format can send the alert.
 
 ### Desktop pop-ups
 
@@ -137,8 +143,10 @@ settings you are testing; for root's, `sudo megalodon alerts test` while that us
   10 seconds for queued alerts.
 * **HTTPS only.** Webhooks must use `https://`. Plain `http://` is accepted only
   for a literal loopback or private address, such as a self-hosted ntfy on your
-  LAN. URLs with `user:password@` are refused. A redirect counts as a failure,
-  so a secret URL is never forwarded to another host.
+  LAN, and never for a link-local one. An IPv4-mapped address such as
+  `[::ffff:192.168.1.5]` follows the rule for the IPv4 address. URLs with
+  `user:password@` are refused. A redirect counts as a failure, so a secret URL
+  is never forwarded to another host.
 * **Secrets stay put.** URL and token files must be regular, single-line,
   owned by you and mode 600. Links, FIFOs and shared files are refused. Logs
   and `alerts test` report only the destination name and the error type,

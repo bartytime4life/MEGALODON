@@ -33,7 +33,7 @@ def assert_sdist_wiring(text):
         'test ! -e "$RUNNER_TEMP/sdist-venv"', 'test ! -L "$RUNNER_TEMP/sdist-venv"',
         CREATE, '"$RUNNER_TEMP/sdist-venv/bin/python" -I -m pip --version', INSTALL,
         'cmp tools/check_sdist_environment.py "${sdist_roots[0]}/tools/check_sdist_environment.py"',
-        CHECK, PROJECT, '"$RUNNER_TEMP/sdist-venv/bin/python" -m pytest -ra',
+        CHECK, PROJECT, 'MEGALODON_DOCS_SDIST=1 "$RUNNER_TEMP/sdist-venv/bin/python" -m pytest -ra',
     ]
     positions = []
     for command in required:

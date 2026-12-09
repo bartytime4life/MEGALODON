@@ -127,9 +127,10 @@ def regions(pid, root='/', handle=None):
 
 def _anonymous(region):
     """Memory no file backs: private anonymous maps, the heap and stack, and shared anonymous memory (which the
-    kernel shows as /dev/zero (deleted) or a SysV segment)."""
+    kernel shows as /dev/zero (deleted) or a SysV segment, or, once a program names it with
+    prctl(PR_SET_VMA_ANON_NAME), as [anon_shmem:NAME] with the inode of the shared memory behind it)."""
     path = region['path']
-    if path.startswith('/dev/zero') or path.startswith('/SYSV'):
+    if path.startswith(('/dev/zero', '/SYSV', '[anon_shmem:')):
         return True
     return region['inode'] == 0 and (path == '' or path in ('[heap]', '[stack]') or path.startswith('[anon'))
 

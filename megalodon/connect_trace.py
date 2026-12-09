@@ -41,9 +41,14 @@ import platform
 import select
 import socket
 import struct
+import sysconfig
 
 BTF_PATH = '/sys/kernel/btf/vmlinux'
-SYSCALL_BPF = {'x86_64': 321, 'aarch64': 280}
+# bpf()'s number in each instruction set's system call table. A program calls through its own instruction set's
+# table: a 32-bit Python on a 64-bit kernel (armhf Raspberry Pi OS on a 64-bit kernel, i386 Python on x86-64) uses
+# the 32-bit one, though uname names the kernel's machine. x32 programs call the x86-64 table's numbers.
+BPF_NUMBERS = {'x86_64': 321, 'aarch64': 280, 'riscv64': 280, 'i386': 357, 'arm': 386}
+SYSCALL_BPF = {'x86_64': 321, 'aarch64': 280}       # where connect tracing runs: 64-bit x86-64 and arm64
 TRACEPOINT = b'inet_sock_set_state'
 TCP_SYN_SENT = 2
 PENDING_SECONDS = 600       # A connect still unanswered after this is forgotten.
@@ -348,10 +353,40 @@ def program(ring_fd, sock_bytes, real_parent, tgid, net=None, exe=None):
 _libc = ctypes.CDLL(None, use_errno=True)
 
 
+def abi(machine=None, bits=None, multiarch=None):
+    """The instruction set this Python runs, which picks its system call numbers: uname's machine, or the 32-bit
+    instruction set of a 32-bit Python on a 64-bit kernel."""
+    machine = platform.machine() if machine is None else machine
+    bits = struct.calcsize('P') * 8 if bits is None else bits
+    multiarch = (sysconfig.get_config_var('MULTIARCH') or '') if multiarch is None else multiarch
+    if machine == 'arm64':
+        machine = 'aarch64'
+    if machine in ('i386', 'i486', 'i586', 'i686') or (machine == 'x86_64' and bits == 32
+                                                       and not multiarch.endswith('gnux32')):
+        return 'i386'
+    if (machine.startswith('arm') and machine != 'arm64') or (machine == 'aarch64' and bits == 32):
+        return 'arm'
+    return machine
+
+
+def described(name=None):
+    """`abi()` as a person reads it, naming the kernel's machine when a 32-bit Python runs on it."""
+    name, machine = name or abi(), platform.machine()
+    if name == machine or name not in ('i386', 'arm'):
+        return name
+    return f'{name} (a 32-bit Python on an {machine} kernel)'
+
+
+def tracing_missing():
+    """Why connect and exec tracing cannot run in this Python's instruction set, or None."""
+    name = abi()
+    return None if name in SYSCALL_BPF else f'eBPF tracing supports x86-64 and arm64, not {described(name)}'
+
+
 def _bpf(command, attr):
-    number = SYSCALL_BPF.get(platform.machine())
+    number = SYSCALL_BPF.get(abi())
     if number is None:
-        raise TraceError(errno.ENOSYS, f'connect tracing supports x86-64 and arm64, not {platform.machine()}')
+        raise TraceError(errno.ENOSYS, 'connect tracing supports x86-64 and arm64, not ' + described())
     buffer = ctypes.create_string_buffer(bytes(attr), 128)
     result = _libc.syscall(ctypes.c_long(number), ctypes.c_int(command), buffer, ctypes.c_uint(128))
     if result < 0:

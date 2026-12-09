@@ -54,6 +54,11 @@ RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SCRIPT_SUFFIXES = {'.php', '.phtml', '.php3', '.php4', '.php5', '.php7', '.php8', '.phps', '.pht', '.phar', '.inc',
                    '.jsp', '.jspx', '.jsf', '.asp', '.aspx', '.ashx', '.asmx', '.ascx', '.cshtml', '.cfm', '.cgi',
                    '.pl', '.py', '.rb', '.sh', '.shtml', '.war'}
+# Per-folder settings that decide what runs: Apache's `.htaccess` (`AddType application/x-httpd-php .jpg`,
+# `SetHandler`, `php_value auto_prepend_file`) and PHP's `.user.ini` (`auto_prepend_file=/tmp/x.php`), read by PHP
+# under CGI and FastCGI (PHP-FPM), which runs a file from outside the web root before every page. They are recorded
+# as scripts: a new one in an upload folder is how an upload makes its own images run.
+SERVER_SETTINGS_NAMES = {'.htaccess', '.user.ini'}
 # Files a web server only serves, never runs. Code inside one is hidden code.
 INERT_SUFFIXES = {'.jpg', '.jpeg', '.png', '.gif', '.ico', '.bmp', '.webp', '.svg', '.txt', '.css', '.pdf', '.zip',
                   '.woff', '.woff2', '.ttf', '.mp4', '.mp3', '.json', '.xml', '.csv', '.log'}
@@ -116,16 +121,25 @@ def roots(given=None):
     return found
 
 
-def _read_head(fd):
+def _read_ends(fd, size):
+    """The file's first and last SNIFF_BYTES: PHP runs code wherever `<?php` opens it, so code is hidden in an image's
+    metadata near its start, or added to its end (`cat shell.php >> photo.jpg`), and the image still shows."""
     try:
-        return os.pread(fd, SNIFF_BYTES, 0)
+        head = os.pread(fd, SNIFF_BYTES, 0)
+        # A NUL between them: no opener is made of the head's last bytes and the tail's first.
+        return head + (b'\0' + os.pread(fd, SNIFF_BYTES, size - SNIFF_BYTES) if size > SNIFF_BYTES else b'')
     except OSError:
         return b''
 
 
+def _runs_as_script(path):
+    name = os.path.basename(path)
+    return name in SERVER_SETTINGS_NAMES or os.path.splitext(name)[1].lower() in SCRIPT_SUFFIXES
+
+
 def _classify(path, head):
     suffix = os.path.splitext(path)[1].lower()
-    if suffix in SCRIPT_SUFFIXES:
+    if _runs_as_script(path):
         return 'script'
     if _CODE_OPENERS.search(head):
         return 'hidden' if suffix in INERT_SUFFIXES else 'script'
@@ -195,12 +209,12 @@ def examine(path, info=None):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
-        if os.path.splitext(path)[1].lower() in SCRIPT_SUFFIXES:
+        if _runs_as_script(path):
             return dict(kind='script', size=info.st_size, sha256=None, mtime_ns=info.st_mtime_ns,
                         mode=oct(stat.S_IMODE(info.st_mode)), uid=info.st_uid, indicators=[], unreadable=True)
         return None
     try:
-        kind = _classify(path, _read_head(fd))
+        kind = _classify(path, _read_ends(fd, info.st_size))
         if kind is None:
             return None
         digest, indicators = _hash_and_match(fd, info.st_size)
@@ -459,6 +473,7 @@ class Watcher:
             notify = _Inotify()
         self.notify, self.max_folders = notify, max_folders
         self.reported, self.appeared, self.moving, self.folders_moving = {}, OrderedDict(), {}, {}
+        self.folders_leaving = {}        # the watches under each folder in folders_moving
         # Files that appeared with no write closed on them yet, and the batch of events that showed each one.
         self.created, self.batches = OrderedDict(), 0
         self.watched, self.overflows = 0, 0
@@ -604,6 +619,7 @@ class Watcher:
             if mask & IN_ISDIR:
                 if mask & IN_MOVED_FROM:
                     self.folders_moving[cookie] = path
+                    self.folders_leaving[cookie] = self.notify.under(path)
                     continue
                 if mask & IN_MOVED_TO:
                     old = self.folders_moving.pop(cookie, None)
@@ -611,6 +627,7 @@ class Watcher:
                         self._folder_renamed(old, path)
                         renamed.append((old.rstrip('/'), path.rstrip('/')))
                 if mask & (IN_CREATE | IN_MOVED_TO) and not _skipped(os.path.join(path, 'x'), self.roots):
+                    self.folders_leaving.pop(cookie, None)         # still watched, by its new path
                     for inside in self._watch_tree(path):  # a folder moved in may already hold a script
                         out += self.look(inside)
                 continue
@@ -640,6 +657,11 @@ class Watcher:
             out += self.gone(self.moving.pop(cookie))
         for cookie in list(self.folders_moving):
             out += self._folder_gone(self.folders_moving.pop(cookie))
+        # The watches of a folder that left, or took a name that is skipped, are dropped: they would name what
+        # happens there by its old path, and hold places under the folder limit.
+        for watches in self.folders_leaving.values():
+            self.notify.drop(watches)
+        self.folders_leaving.clear()
         if overflowed:
             self.overflows += 1
             self.warn('the kernel dropped file events under load; every folder is watched and every file looked '

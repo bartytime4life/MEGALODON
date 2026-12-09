@@ -46,15 +46,23 @@ class Job:
     ebpf: str | None = None               # 'optional': goes on without it; 'required': left out where it cannot run
 
 
+# What an enforcement run writes under ProtectSystem=full. usermod writes /etc/shadow through lock and temporary
+# files beside it, so it needs /etc, not one file. disable_persistence also moves entries out of the persistence
+# watch's folders under /usr/local; `-` allows each to be absent.
+ENFORCE_WRITABLE = ('/etc', '-/usr/local/lib/systemd/system', '-/usr/local/lib/systemd/user',
+                    '-/usr/local/share/systemd/user', '-/usr/local/lib/systemd/system-generators',
+                    '-/usr/local/lib/systemd/user-generators', '-/usr/local/lib/systemd/system-environment-generators',
+                    '-/usr/local/lib/systemd/user-environment-generators', '-/usr/local/lib/systemd/system.conf.d',
+                    '-/usr/local/lib/systemd/user.conf.d', '-/usr/local/lib/environment.d',
+                    '-/usr/local/lib/modules-load.d', '-/usr/local/lib/modprobe.d')
+
 JOBS = (
     Job('respond', 'MEGALODON response engine, shadow pass', ('respond', 'run'), '*:0/5',
         manifest='~/.config/megalodon/response-policy.toml', baseline=('respond', 'init'), cron='*/5 * * * *',
         interval=300),
     # New actions need an enabled policy; due suspension recovery also runs while new enforcement is off.
     Job('enforce', 'MEGALODON enforcement and suspension recovery', ('enforce', 'run'), '*:*:00',
-        # usermod writes /etc/shadow through lock and temporary files beside it, so it needs /etc, not one file.
-        # disable_persistence moves units out of /usr/local/lib/systemd/system too; `-` allows it to be absent.
-        cron='* * * * *', interval=60, root_only=True, writable=('/etc', '-/usr/local/lib/systemd/system')),
+        cron='* * * * *', interval=60, root_only=True, writable=ENFORCE_WRITABLE),
     # A signed heartbeat off the machine: its silence is what an intruder who stops everything cannot hide.
     Job('heartbeat', 'MEGALODON heartbeat', ('heartbeat', 'send'), '*:0/5',
         manifest='~/.config/megalodon/heartbeat.json', cron='*/5 * * * *', interval=300,
@@ -90,7 +98,7 @@ JOBS = (
     # Its enforcement run is a whole run, so it can write what the enforce job writes.
     Job('devices', 'MEGALODON device watch, answered at once', ('devices', 'watch', '--alert', '--respond'),
         manifest='~/.config/megalodon/devices.json', baseline=('devices', 'baseline'),
-        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('devices', 'check', '--alert')),
     # Live: a web shell dropped, used and deleted between two 15-minute checks is seen as it is written.
     Job('webroot', 'MEGALODON web-root watch', ('webroot', 'watch', '--alert'),
@@ -136,7 +144,7 @@ JOBS = (
     # loaded, each watch says why and goes on as without it.
     Job('ancestry', 'MEGALODON process ancestry watch, answered at once',
         ('ancestry', 'watch', '--alert', '--respond', '--trace-execs'), ebpf='optional',
-        root_only=True, writable=('/etc', '-/usr/local/lib/systemd/system'),
+        root_only=True, writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('ancestry', 'check', '--alert')),
     # Every started program, in a signed log; its first key is printed once by init and kept off the machine.
     Job('commands', 'MEGALODON command log', ('commands', 'record', '--trace-execs'), root_only=True, ebpf='optional',
@@ -144,25 +152,25 @@ JOBS = (
         setup='megalodon commands init --key-file /path/to/move/off/this/machine'),
     Job('credentials', 'MEGALODON credential access watch, answered at once',
         ('credentials', 'watch', '--alert', '--respond', '--trace-execs'), ebpf='optional',
-        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('credentials', 'check', '--alert')),
     # Live: a program started on the host from a container, as it starts, so an escape over within a second is
     # seen. It needs eBPF and has no fallback, so it is left out where the kernel lacks what eBPF needs; the
     # 15-minute containers check covers those machines.
     Job('container-escapes', 'MEGALODON container escape watch, answered at once',
         ('containers', 'watch', '--alert', '--respond'), root_only=True, ebpf='required',
-        writable=('/etc', '-/usr/local/lib/systemd/system')),
+        writable=ENFORCE_WRITABLE),
     # Encryption is decided and enforced as it is seen, not on the next timer; enforcement may disable a
     # persistence entry decided earlier in the same pass, so the same folders as the enforce job are writable.
     Job('ransomware', 'MEGALODON ransomware watch, answered at once', ('ransomware', 'watch', '--respond'),
         manifest='~/.config/megalodon/ransomware.json', setup='megalodon ransomware init --dir /home --dir /srv',
-        writable=('/etc', '-/usr/local/lib/systemd/system')),
+        writable=ENFORCE_WRITABLE),
     # With --trace-connects, a connection too short for a scan is named by its program (eBPF), so a dropped tool
     # in a temporary folder is OUTBOUND_FROM_TEMPORARY, not a destination alone; without eBPF, it goes on without.
     Job('egress', 'MEGALODON outgoing-program watch, answered at once',
         ('egress', 'watch', '--alert', '--respond', '--trace-connects'), ebpf='optional',
         manifest='~/.config/megalodon/egress.json', setup='megalodon egress learn --minutes 60',
-        writable=('/etc', '-/usr/local/lib/systemd/system'),
+        writable=ENFORCE_WRITABLE,
         cron='*/5 * * * *', cron_command=('egress', 'check', '--alert')),
 )
 
@@ -211,30 +219,18 @@ def _source_root(module_file, path, environment_path=''):
 TRUSTED = frozenset({0})     # the accounts, and groups, whose files root's units may run
 
 
-ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK = 0x02, 0x04, 0x08, 0x10     # linux/posix_acl_xattr.h
-
-
 def _acl_writers(path):
     """Whether a POSIX ACL on ``path`` lets an account or group other than root's write to it (the mode's group bits
     are then only the ACL's mask). False without one; True where it cannot be read or understood."""
-    import errno
-    import struct
+    from . import posix_acl
     try:
-        raw = os.getxattr(path, 'system.posix_acl_access', follow_symlinks=False)
-    except OSError as exc:
-        return exc.errno not in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP)
-    if len(raw) < 4 or (len(raw) - 4) % 8 or struct.unpack_from('<I', raw)[0] != 2:
+        acl = posix_acl.read(path, follow_symlinks=False)
+    except (OSError, ValueError):
         return True
-    entries = [struct.unpack_from('<HHI', raw, offset) for offset in range(4, len(raw), 8)]
-    mask = next((perm for tag, perm, _ in entries if tag == ACL_MASK), 0o7)
-    owner_group = os.lstat(path).st_gid
-    for tag, perm, ident in entries:
-        if not perm & mask & 0o2:
-            continue
-        if (tag in (ACL_USER, ACL_GROUP) and ident not in TRUSTED) or (tag == ACL_GROUP_OBJ and
-                                                                        owner_group not in TRUSTED):
-            return True
-    return False
+    if acl is None:
+        return False
+    users, groups, owning_group = posix_acl.granted(acl, 0o2)
+    return bool(users - TRUSTED or groups - TRUSTED or (owning_group and os.lstat(path).st_gid not in TRUSTED))
 
 
 def _changeable(info, path):
@@ -415,9 +411,10 @@ def _system_mode(system):
 def ebpf_missing():
     """Why the exec trace cannot be loaded here, as far as can be seen without loading it; None if it can."""
     import platform
-    from .connect_trace import BTF_PATH, SYSCALL_BPF
-    if platform.machine() not in SYSCALL_BPF:
-        return f'eBPF tracing supports x86-64 and arm64, not {platform.machine()}'
+    from .connect_trace import BTF_PATH, tracing_missing
+    reason = tracing_missing()
+    if reason:
+        return reason
     if not os.path.exists(BTF_PATH):
         return f'the kernel has no type information ({BTF_PATH})'
     try:

@@ -53,6 +53,8 @@ MAX_TOTAL_BYTES = 16 * 1024 * 1024 * 1024
 MAX_FILES = 200_000
 MAX_DB_FILE_BYTES = 64 * 1024 * 1024
 RANK = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
+# dpkg states in which every file of the package is on disk and its checksum list is the one for those files.
+UNPACKED_STATES = frozenset({'unpacked', 'half-configured', 'triggers-awaited', 'triggers-pending', 'installed'})
 
 # Folders whose programs are recorded, packaged or not (/bin and /sbin are
 # often links to /usr; real paths are compared, so each file counts once).
@@ -126,8 +128,11 @@ def _read_small(path):
     return data.decode('utf-8', 'replace')
 
 
-def _packages(paths):
-    """Installed dpkg packages: {name or name:arch: 'name version'}, or None without a dpkg database."""
+def _packages(paths, gaps):
+    """Packages whose files dpkg has fully unpacked: {name or name:arch: 'name version'}, or None without a
+    dpkg database. An upgrade that stops before configuring leaves packages unpacked or half-configured with
+    their files and checksum lists in place; ``dpkg --verify`` checks those too. A half-installed package's files
+    were being replaced or removed when dpkg stopped, so they are not held to its checksum list: that is a gap."""
     status = paths.real('/var/lib/dpkg/status')
     try:
         text = _read_small(status)
@@ -135,19 +140,27 @@ def _packages(paths):
         return None
     except OSError as exc:
         raise BinaryIntegrityError(f'the dpkg status database cannot be read: {exc}') from None
-    installed = {}
+    installed, half = {}, set()
     for stanza in text.split('\n\n'):
         fields = {}
         for line in stanza.splitlines():
             if line[:1] not in (' ', '\t') and ':' in line:
                 key, _, value = line.partition(':')
                 fields[key.strip()] = value.strip()
-        if not fields.get('Package') or not fields.get('Status', '').endswith(' installed'):
+        state = (fields.get('Status', '').split() or [''])[-1]
+        if not fields.get('Package'):
+            continue
+        if state == 'half-installed':
+            half.add(fields['Package'])
+        if state not in UNPACKED_STATES:
             continue
         label = f"{fields['Package']} {fields.get('Version', '?')}"
         installed[fields['Package']] = label
         if fields.get('Architecture'):
             installed[f"{fields['Package']}:{fields['Architecture']}"] = label
+    if half:
+        gaps.append(f'{len(half)} package{"" if len(half) == 1 else "s"} half-installed, so not verified: '
+                    f'{", ".join(sorted(half)[:10])}')
     return installed
 
 
@@ -334,7 +347,7 @@ def snapshot(*, root='/', all_libraries=False, owner_uid=0):
     """Every program in scope with its digests, package and permissions, plus package verification findings."""
     paths = _Paths(root)
     gaps: list[str] = []
-    installed = _packages(paths)
+    installed = _packages(paths, gaps)
     expected = {} if installed is None else _package_files(paths, installed, all_libraries, gaps)
     if installed is None:
         gaps.append('no dpkg database: packaged programs are not verified (on RPM systems, use rpm -Va)')

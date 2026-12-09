@@ -290,7 +290,8 @@ class Listener:
 
     def __init__(self, names, *, open_socket=None):
         self.names, self.open_socket = names, open_socket or self._open
-        self.stats = dict(packets=0, query=0, queries_received=0, dns=0, unasked=0, sni=0, malformed=0)
+        self.stats = dict(packets=0, query=0, queries_received=0, dns=0, unasked=0, sni=0, hellos_received=0,
+                          malformed=0)
         self.error = None
 
     @staticmethod
@@ -326,6 +327,10 @@ class Listener:
             # A query sent to this machine is someone else's question: kept, a flood of them would push out this
             # machine's own, and their answers would then go unread.
             self.stats['queries_received'] += 1
+        elif event and event[0] == 'sni' and not sent:
+            # A ClientHello sent to this machine names a service it serves, not one it asked for. Kept, every
+            # connection to a busy server here, or a flood of them, would push out the names of its own.
+            self.stats['hellos_received'] += 1
         elif event:
             self.stats[event[0] if self.names.learn(event) else 'unasked'] += 1
 

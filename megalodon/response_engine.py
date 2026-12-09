@@ -34,6 +34,7 @@ import json
 import os
 import re
 from pathlib import Path
+import socket
 import sqlite3
 import stat
 import tempfile
@@ -113,9 +114,15 @@ DERIVED_SOURCES = frozenset({'campaign'})
 # account of this machine's, so they are not.
 AUTH_ACCOUNT_RULES = frozenset({'AUTH_SUCCESS_AFTER_FAILURES', 'SUDO_DENIED', 'SUDO_FAILURES', 'PRIVILEGE_GRANT',
                                 'ACCOUNT_CREATED', 'LOCAL_LOGIN_FAILURES'})
+# From OpenSSH 9.8 each connection runs sshd-session (and from 10.0, sshd-auth), from the folder the
+# distribution keeps helper programs in, where before it ran sshd itself: Debian and Ubuntu, Fedora and RHEL,
+# Arch and Alpine, openSUSE. Arch, and Fedora from 42, keep sshd in /usr/bin.
+SSHD_PROGRAMS = ('/usr/sbin/sshd', '/usr/bin/sshd',
+                 *(folder + name for folder in ('/usr/lib/openssh/', '/usr/libexec/openssh/', '/usr/lib/ssh/',
+                                                '/usr/libexec/ssh/') for name in ('sshd-session', 'sshd-auth')))
 SYSTEM_PROGRAMS = frozenset({'/sbin/init', '/usr/sbin/init', '/lib/systemd/systemd', '/usr/lib/systemd/systemd',
                              '/usr/lib/systemd/systemd-journald', '/usr/lib/systemd/systemd-logind',
-                             '/usr/sbin/sshd', '/usr/sbin/dbus-daemon', '/usr/bin/dbus-daemon'})
+                             *SSHD_PROGRAMS, '/usr/sbin/dbus-daemon', '/usr/bin/dbus-daemon'})
 SYSTEM_FOLDERS = ('/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/etc/', '/boot/', '/var/log/', '/var/lib/', '/proc/',
                   '/sys/', '/dev/')
 DEFAULT_QUARANTINE_ROOTS = ('/tmp/', '/var/tmp/', '/dev/shm/', '/home/', '/root/', '/srv/', '/opt/', '/var/www/')
@@ -1672,6 +1679,27 @@ def collect(policy, state, now, *, root='/'):
 
 # ------------------------------------------------------------------ guards
 
+# The servers this machine asks for names. Where a local stub answers (systemd-resolved's 127.0.0.53, or
+# NetworkManager's dnsmasq), resolv.conf names only the stub, and the servers it forwards to are in the stub's own
+# list, in resolv.conf's form.
+RESOLV_FILES = ('etc/resolv.conf', 'run/systemd/resolve/resolv.conf', 'run/NetworkManager/no-stub-resolv.conf')
+
+
+def _nameserver(value):
+    """The address a resolv.conf `nameserver` line names, as glibc reads it, or None for one it skips.
+
+    glibc takes an IPv4 address in any form inet_aton takes (`1.1.257` is 1.1.1.1), else an IPv6 address with an
+    optional `%scope`. It skips a line it cannot read, such as a host name, and still reads the lines after it."""
+    try:
+        return socket.inet_ntoa(socket.inet_aton(value))
+    except (OSError, ValueError):     # not one, or not text inet_aton can be given
+        pass
+    try:
+        return str(ipaddress.IPv6Address(value.split('%', 1)[0]))
+    except ValueError:
+        return None
+
+
 def _protected_addresses(root='/'):
     """This machine's gateways, DNS servers and own addresses: blocking them cuts the machine off."""
     found = set()
@@ -1682,13 +1710,17 @@ def _protected_addresses(root='/'):
                 found.add(str(ipaddress.IPv4Address(int(fields[2], 16).to_bytes(4, 'little'))))
     except (OSError, ValueError):
         pass
-    try:
-        for line in Path(root, 'etc/resolv.conf').read_text().splitlines():
+    for name in RESOLV_FILES:
+        try:
+            lines = Path(root, name).read_text('utf-8', 'replace').splitlines()
+        except OSError:
+            continue
+        for line in lines:
             parts = line.split()
             if len(parts) >= 2 and parts[0] == 'nameserver':
-                found.add(str(ipaddress.ip_address(parts[1].split('%')[0])))
-    except (OSError, ValueError):
-        pass
+                address = _nameserver(parts[1])
+                if address:
+                    found.add(address)
     try:
         for line in Path(root, 'proc/net/if_inet6').read_text().splitlines():
             hexed = line.split()[0]
@@ -1708,6 +1740,7 @@ def _protected_addresses(root='/'):
 class Guards:
     def __init__(self, policy, state, now, *, root='/', protected=None):
         self.policy, self.state, self.now = policy, state, now
+        self.root = root                # the machine's files: a persistence target is looked up there
         self.protected = set(protected if protected is not None else _protected_addresses(root))
         self.networks = [ipaddress.ip_network(n) for n in policy.never_touch_addresses]
         self.me = {'root', _account_name()}
@@ -1760,7 +1793,7 @@ class Guards:
         elif action == 'disable_persistence':
             from .persistence_watch import why_not_disabled
             category, _, location = target.partition(':')
-            if why := why_not_disabled(category, location):
+            if why := why_not_disabled(category, location, root=self.root):
                 return why
         return self._rate(action, target)
 
@@ -1831,7 +1864,10 @@ def correlate(state, signals, now, window_minutes, merges=None, *, exclude=froze
                     if previous is other:
                         assigned[key] = incident
         else:
-            incident = dict(id=hashlib.sha256(f'{signal.key}{_iso(now)}'.encode()).hexdigest()[:12],
+            # A signal's key can hold a file name that is not UTF-8 (its odd bytes kept as surrogates), or any lone
+            # surrogate a finding piped in as JSON holds: surrogatepass encodes them, where plain UTF-8 stops.
+            seed = f'{signal.key}{_iso(now)}'.encode('utf-8', 'surrogatepass')
+            incident = dict(id=hashlib.sha256(seed).hexdigest()[:12],
                             opened_at=_iso(now), entities=[], sources=[], signals=[])
             incidents.append(incident)
             open_.append(incident)

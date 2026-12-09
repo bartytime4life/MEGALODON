@@ -29,6 +29,7 @@ def render():
             d.ellipse((x, y, x+1, y+1), fill="#17313e")
     d.rectangle((44, 40, 50, 149), fill=CYAN)
     d.text((72, 40), "MEGALODON / THE SIGNAL PATH", font=font(18, True), fill=CYAN)
+    d.text((1156, 42), "SOURCE 7ed6bfb1 / 08 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
     d.text((72, 77), "From an observation to a question you can answer.", font=font(34, True), fill=INK)
     d.text((72, 130), "A source-linked schematic of the metadata core. Every step keeps its limits.", font=font(21), fill=MUTED)
     stages = [
@@ -86,7 +87,8 @@ def main():
     manifest = {
         "schema": 1,
         "kind": "explanatory-metadata-schematic",
-        "source_basis": "7c912322b12fe40fbe92de79b32fdc678054a3da",
+        "source_basis": "7ed6bfb1be996897e5a1474f01176310ec13f34c",
+        "rendered_on": "2026-12-08",
         "motion": "One 4.8-second play; no loop extension; final still retained.",
         "limits": ["Not an application recording", "Not network routes or measured throughput",
                    "No host, model, sensor or private data read"],

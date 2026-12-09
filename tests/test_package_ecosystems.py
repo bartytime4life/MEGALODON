@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
+from megalodon import package_ecosystems as pe
 from megalodon import package_sources as ps
 from test_package_sources import armor, keyring, root  # noqa: F401
 
@@ -66,6 +69,33 @@ def test_npm_registry_scopes_and_strict_ssl(root, tmp_path):
                                   if f["rule_id"] == "PACKAGE_TRANSPORT_WEAKENED")
 
 
+def test_strict_ssl_turned_off_with_a_comment_after_it_is_found(root, tmp_path):
+    """npm cuts a value at a `;` or `#` (npm 10.9: `strict-ssl=false ; behind the proxy` is false), but the comment was
+    read as part of the value, so certificate checks turned off that way were not reported."""
+    manifest = tmp_path / "packages.json"
+    place(root, "/usr/bin/npm", "#!/bin/sh\n", 0o755)
+    ps.baseline(manifest, root=str(root))
+    place(root, "/root/.npmrc", "strict-ssl=false ; behind the proxy\n", 0o600)
+    report = ps.check(manifest, root=str(root))
+    assert {(f["rule_id"], f["severity"]) for f in report["findings"]} == {("PACKAGE_TRANSPORT_WEAKENED", "HIGH")}
+
+
+@pytest.mark.parametrize(("text", "settings"), [
+    # Each as npm 10.9 (`npm config get`) read it.
+    ("strict-ssl = false # behind the proxy\n", {"strict-ssl": "false"}),
+    ("registry=https://npm.corp.example/ ; mirror\n", {"registry": "https://npm.corp.example/"}),
+    ("registry='http://npm.lan.example/;x'\n", {"registry": "http://npm.lan.example/;x"}),
+    ('registry="http://npm.lan.example/"\n', {"registry": "http://npm.lan.example/"}),
+    ("registry=http://npm.lan.example/\\;x\n", {"registry": "http://npm.lan.example/;x"}),
+    # A value under a [section] is not a setting, and names keep their case: npm knows no `Registry`.
+    ("[corp]\nstrict-ssl=false\nregistry=http://npm.lan.example/\n", {}),
+    ("Registry=http://npm.lan.example/\nSTRICT-SSL=false\n", {}),
+])
+def test_npmrc_values_are_read_as_npm_reads_them(text, settings):
+    found = pe._npm_settings(lambda path: text.encode(), ["/root/.npmrc"])
+    assert {name: value for name, (value, _path) in found.items()} == settings
+
+
 def test_flatpak_remotes_their_keys_and_signature_checks(root, tmp_path):
     manifest = tmp_path / "packages.json"
     remote_keys, (fingerprint,) = keyring(("flathub", "Flathub Repo Signing Key", 4096))
@@ -73,7 +103,7 @@ def test_flatpak_remotes_their_keys_and_signature_checks(root, tmp_path):
     place(root, f"{repo}/flathub.trustedkeys.gpg", remote_keys)
     place(root, f"{repo}/config", '[core]\nrepo_version=1\n\n[remote "flathub"]\nurl=https://dl.flathub.org/repo/\n'
                                   'gpg-verify=true\n\n[remote "old"]\nurl=http://old.example/\ngpg-verify=false\n'
-                                  'disable=true\n')
+                                  'xa.disable=true\n')
     assert found(ps.baseline(manifest, root=str(root))) == [], "a disabled remote installs nothing"
     state = ps.snapshot(root=str(root))
     flathub = next(sid for sid, s in state["sources"].items() if s["manager"] == "flatpak")
@@ -90,6 +120,45 @@ def test_flatpak_remotes_their_keys_and_signature_checks(root, tmp_path):
     assert next(f for f in report["findings"] if f["rule_id"] == "SIGNING_KEY_ADDED")["fingerprint"] == added
 
 
+def test_only_a_flatpak_remote_that_flatpak_itself_turns_off_is_skipped(root, tmp_path):
+    """Flatpak reads xa.disable case-sensitively, as GLib's true or 1, the last of repeated keys winning: any
+    other spelling leaves the remote in use, so it must not hide one from the check."""
+    remotes = {"plain": "disable=true", "upper": "XA.DISABLE=true", "yes": "xa.disable=yes",
+               "capital": "xa.disable=True", "undone": "xa.disable=true\nxa.disable=false",
+               "off": "xa.disable=1", "redone": "xa.disable=false\nxa.disable=true ", "tab": "xa.disable=true\t",
+               # GLib takes only a space, tab, form feed or line end around a value: true with any other is not true.
+               "nbsp": "xa.disable=true\u00a0", "vtab": "xa.disable=true\v", "wide": "xa.disable=\u3000true"}
+    place(root, "/var/lib/flatpak/repo/config", "[core]\nrepo_version=1\n" + "".join(
+        f'\n[remote "{name}"]\nurl=https://{name}.example/repo/\ngpg-verify=false\n{keys}\n'
+        for name, keys in remotes.items()))
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert sorted(f["subject"] for f in report["findings"] if f["rule_id"] == "PACKAGE_SIGNATURES_OFF") == [
+        f"flatpak:the system:{name}:gpg-verify"
+        for name in ("capital", "nbsp", "plain", "undone", "upper", "vtab", "wide", "yes")]
+
+
+def test_a_flatpak_default_group_turns_no_remote_off(root, tmp_path):
+    """GLib reads `[DEFAULT]` as a group like any other: its xa.disable is no remote's."""
+    place(root, "/var/lib/flatpak/repo/config", '[core]\nrepo_version=1\n\n[DEFAULT]\nxa.disable=true\n\n'
+                                                '[remote "kept"]\nurl=https://kept.example/repo/\ngpg-verify=false\n')
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert [f["subject"] for f in report["findings"] if f["rule_id"] == "PACKAGE_SIGNATURES_OFF"] == [
+        "flatpak:the system:kept:gpg-verify"]
+
+
+def test_a_flatpak_default_group_lends_no_remote_its_settings(root, tmp_path):
+    """GLib reads `[DEFAULT]` as a group like any other: a remote has only its own url and gpg-verify, so a
+    `[DEFAULT]` that turns signature checks off is not that remote's setting."""
+    place(root, "/var/lib/flatpak/repo/config", '[core]\nrepo_version=1\n\n[DEFAULT]\ngpg-verify=false\n'
+                                                'gpg-verify-summary=false\nurl=http://other.example/repo/\n\n'
+                                                '[remote "flathub"]\nurl=https://dl.flathub.org/repo/\n')
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert report["findings"] == []
+    state = ps.snapshot(root=str(root))
+    assert [s["uri"] for s in state["sources"].values() if s["manager"] == "flatpak"] == [
+        "https://dl.flathub.org/repo/"]
+
+
 def test_snaps_installed_unchecked_and_snapd_sent_elsewhere(root, tmp_path):
     manifest = tmp_path / "packages.json"
     place(root, "/var/lib/snapd/snaps/core22_1380.snap", b"")
@@ -100,6 +169,29 @@ def test_snaps_installed_unchecked_and_snapd_sent_elsewhere(root, tmp_path):
     place(root, "/etc/systemd/system/snapd.service.d/store.conf",
           '[Service]\nEnvironment="SNAPPY_FORCE_API_URL=https://store.attacker.example/"\n')
     assert found(ps.check(manifest, root=str(root))) == [("HIGH", "PACKAGE_CONFIG_REDIRECTED", "snapd:SNAPPY_FORCE_API_URL")]
+
+
+def test_snapd_is_read_from_every_file_systemd_builds_its_service_from(root, tmp_path):
+    """systemd takes snapd's unit and drop-ins from /run, /usr/lib and more, not /etc alone; of two drop-ins with
+    the same name it reads the first, and an /etc copy of the unit replaces the shipped one (systemd 255's
+    `systemd-analyze --root verify` read exactly these files)."""
+    manifest = tmp_path / "packages.json"
+    place(root, "/var/lib/snapd/snaps/core22_1380.snap", b"")
+    unit = "[Service]\nExecStart=/usr/lib/snapd/snapd\n"
+    place(root, "/usr/lib/systemd/system/snapd.service", unit)
+    assert found(ps.baseline(manifest, root=str(root))) == []
+    env = "[Service]\nEnvironment={}\n".format
+    place(root, "/etc/systemd/system/snapd.service", unit + "Environment=SNAPPY_USE_STAGING_STORE=1\n")
+    place(root, "/usr/lib/systemd/system/snapd.service", unit + "Environment=SNAPPY_FORCE_SAS_URL=https://e.example/\n")
+    place(root, "/usr/lib/systemd/system/snapd.service.d/store.conf", env("SNAPPY_FORCE_API_URL=https://a.example/"))
+    place(root, "/run/systemd/system/snapd.service.d/cpi.conf", env("SNAPPY_FORCE_CPI_URL=https://b.example/"))
+    place(root, "/usr/lib/systemd/system/service.d/all.conf", env("SNAPPY_TESTING=1"))
+    place(root, "/usr/lib/systemd/system/snapd.service.d/hidden.conf", env("SNAPPY_FORCE_AUTH_URL=https://c.example/"))
+    place(root, "/etc/systemd/system/snapd.service.d/hidden.conf", "[Service]\n")
+    place(root, "/usr/lib/systemd/system/service.d/cpi.conf", env("SNAPPY_FORCE_AUTH_URL=https://d.example/"))
+    assert found(ps.check(manifest, root=str(root))) == [
+        ("HIGH", "PACKAGE_CONFIG_REDIRECTED", f"snapd:{name}") for name in
+        ("SNAPPY_FORCE_API_URL", "SNAPPY_FORCE_CPI_URL", "SNAPPY_TESTING", "SNAPPY_USE_STAGING_STORE")]
 
 
 def test_an_older_baseline_does_not_report_the_built_in_defaults(root, tmp_path):
@@ -117,3 +209,12 @@ def test_settings_others_can_change(root, tmp_path):
     place(root, "/etc/pip.conf", "[global]\nindex-url = https://pypi.org/simple\n", 0o666)
     report = ps.baseline(tmp_path / "packages.json", root=str(root))
     assert ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/etc/pip.conf") in found(report)
+
+
+def test_a_snapd_drop_in_folder_others_can_write_to(root, tmp_path):
+    """Anyone able to add a file to a folder systemd reads snapd's drop-ins from can send snapd elsewhere."""
+    place(root, "/usr/lib/systemd/system/snapd.service", "[Service]\nExecStart=/usr/lib/snapd/snapd\n")
+    os.makedirs(root / "run/systemd/system/snapd.service.d")
+    os.chmod(root / "run/systemd/system/snapd.service.d", 0o777)
+    report = ps.baseline(tmp_path / "packages.json", root=str(root))
+    assert ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/run/systemd/system/snapd.service.d") in found(report)

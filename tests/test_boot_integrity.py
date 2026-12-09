@@ -92,6 +92,47 @@ def test_an_initramfs_rebuilt_during_an_update_is_explained(root, tmp_path):
     assert bi.check(manifest)["explained"] == []
 
 
+def test_a_kernel_installed_by_yum_is_explained(root, tmp_path):
+    # yum logs local time with no year: `%b %d %H:%M:%S message`.
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    (root / "var/log/dpkg.log").unlink()
+    stamp = datetime.now().strftime("%b %d %H:%M:%S")
+    (root / "var/log/yum.log").write_text(f"{stamp} Installed: kernel-3.10.0-1160.119.1.el7.x86_64\n")
+    (root / "boot/vmlinuz-6.1.0-10").write_bytes(b"new kernel")
+    report = bi.check(manifest)
+    assert report["findings"] == []
+    assert [e["subject"] for e in report["explained"]] == ["/boot/vmlinuz-6.1.0-10"]
+
+
+def test_a_yum_stamp_takes_the_year_the_log_was_written_in(tmp_path):
+    log = tmp_path / "var/log/yum.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("Dec 31 23:50:00 Updated: kernel-a\n"
+                   "Feb 29 08:00:00 Updated: kernel-b\n"     # 2024's: 2025 has no February 29
+                   "Jan 02 09:30:00 Installed: kernel-c\n"
+                   "Loaded plugins: fastestmirror\n")
+    written = datetime(2025, 1, 3, 12, 0).timestamp()
+    os.utime(log, (written, written))
+    assert [t.replace(tzinfo=None) for t in bi.package_activity(str(tmp_path))] == [
+        datetime(2024, 2, 29, 8, 0), datetime(2024, 12, 31, 23, 50), datetime(2025, 1, 2, 9, 30)]
+
+def test_dnf_starting_is_not_package_activity(root, tmp_path):
+    """dnf writes its start to dnf.rpm.log on every run, the hourly `dnf makecache` too; only what it installs
+    explains a change."""
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
+    (root / "var/log/dnf.rpm.log").write_text(f"{stamp} INFO --- logging initialized ---\n")
+    (root / "boot/efi/EFI/debian/grubx64.efi").write_bytes(b"another bootloader")
+    assert rules(bi.check(manifest)) == [("BOOT_FILE_CHANGED", "/boot/efi/EFI/debian/grubx64.efi")]
+    with open(root / "var/log/dnf.rpm.log", "a") as log:
+        log.write(f"{stamp} SUBDEBUG Upgrade: grub2-efi-x64-1:2.12-10.fc41.x86_64\n")
+    report = bi.check(manifest)
+    assert report["findings"] == [] and [e["subject"] for e in report["explained"]] == [
+        "/boot/efi/EFI/debian/grubx64.efi"]
+
+
 def test_setting_the_modification_time_back_does_not_hide_a_change(root, tmp_path):
     manifest = tmp_path / "boot.json"
     bi.baseline(manifest, root=str(root))
@@ -135,6 +176,23 @@ def test_a_quoted_grub_default_that_weakens_the_kernel_is_reported_during_an_upd
     assert report["findings"][0]["parameters"] == ["audit=0", "module.sig_enforce=0"]
 
 
+
+def test_a_grub_settings_drop_in_is_watched_as_the_settings_file_is(root, tmp_path):
+    # grub-mkconfig reads /etc/default/grub, then each /etc/default/grub.d/*.cfg: a drop-in sets the command line as
+    # the main file does, and the next update-grub puts it in grub.cfg.
+    drop_ins = root / "etc/default/grub.d"
+    drop_ins.mkdir()
+    (drop_ins / "50-cloudimg-settings.cfg").write_text('GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0"\n')
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    assert "/etc/default/grub.d/50-cloudimg-settings.cfg" in json.loads(manifest.read_text())["files"]
+    (drop_ins / "99-quiet.cfg").write_text('GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT lockdown=none"\n')
+    report = bi.check(manifest)
+    assert rules(report) == [("BOOT_CONFIG_CHANGED", "/etc/default/grub.d/99-quiet.cfg"),
+                             ("CMDLINE_WEAKENED", "/etc/default/grub.d/99-quiet.cfg")]
+    assert next(f for f in report["findings"] if f["rule_id"] == "CMDLINE_WEAKENED")["parameters"] == ["lockdown=none"]
+
+
 def test_a_protection_that_can_no_longer_be_read_is_a_gap(root, tmp_path):
     manifest = tmp_path / "boot.json"
     assert bi.baseline(manifest, root=str(root))["kernel"]["lockdown"] == "integrity"
@@ -175,3 +233,35 @@ def test_findings_reach_the_response_engine_and_the_cli(root, tmp_path, capsys):
     with pytest.raises(SystemExit) as exit_:
         main(["boot", "check", "--manifest", str(manifest)])
     assert exit_.value.code == 2
+
+
+@pytest.mark.parametrize("added, parameter", [
+    ("audit=off", "audit=off"),                     # audit= takes "off" in any case, as "0"
+    ("audit=OFF", "audit=OFF"),
+    ("apparmor=00", "apparmor=00"),                 # kstrtoul(value, 0): octal and hex zeros, a leading "+"
+    ("apparmor=0x0", "apparmor=0x0"),
+    ("selinux=+0", "selinux=+0"),
+    ("enforcing=0X00", "enforcing=0X00"),
+    ('apparmor="0"', "apparmor=0"),                 # the kernel drops quotes around a value
+    ("ima-appraise=off", "ima-appraise=off"),       # "-" and "_" are the same in a parameter's name
+    ("ima_appraise=offline", "ima_appraise=offline"),   # only "off" is compared
+    ("ima_appraise=log", "ima_appraise=log"),       # log and fix stop appraisal being enforced, as off does
+    ("ima_appraise=fix", "ima_appraise=fix"),
+])
+def test_a_protection_switched_off_however_the_kernel_reads_it_is_reported(root, tmp_path, added, parameter):
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    (root / "proc/cmdline").write_text(CMDLINE.strip() + f" {added}\n")
+    report = bi.check(manifest)
+    assert rules(report) == [("CMDLINE_WEAKENED", "kernel:cmdline")]
+    assert report["findings"][0]["parameters"] == [parameter]
+
+
+@pytest.mark.parametrize("added", ["audit=offline", "apparmor=0x", "apparmor=08", "selinux=01", "audit=1",
+                                   "mitigations=Off", "ima_appraise=enforce"])
+def test_a_value_the_kernel_does_not_read_as_off_is_only_a_change(root, tmp_path, added):
+    # The kernel refuses "offline", "0x" and "08" and so keeps the protection on; "Off" is not mitigations' "off".
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    (root / "proc/cmdline").write_text(CMDLINE.strip() + f" {added}\n")
+    assert rules(bi.check(manifest)) == [("CMDLINE_CHANGED", "kernel:cmdline")]
