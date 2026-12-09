@@ -147,6 +147,17 @@ def test_corroboration_turns_a_network_signal_into_an_action(paths):
     assert ("block_address", C2, "would_apply") in actions(third)
 
 
+@pytest.mark.parametrize("program", ["/usr/lib/openssh/sshd-session", "/usr/libexec/openssh/sshd-session",
+                                     "/usr/lib/openssh/sshd-auth", "/usr/bin/sshd"])
+def test_the_process_sshd_runs_a_connection_in_is_sshd(paths, program):
+    # From OpenSSH 9.8 a connection's process runs sshd-session, not sshd: pausing it is pausing sshd.
+    re_.run(signals=process_signal(exe=program, remotes=["203.0.113.9:4444"], pids=["4242@987654"]), now=NOW,
+            **paths)
+    suspended = [a for d in ledger(paths) for a in d["actions"] if a["action"] == "suspend_process"]
+    assert [(a["target"], a["status"]) for a in suspended] == [(f"4242@987654:{program}", "refused")]
+    assert "system program" in suspended[0]["guard"]
+
+
 @pytest.mark.parametrize("shared", ["192.168.1.20", "2001:db8::20", "8.8.8.8"])
 def test_protected_endpoint_does_not_corroborate_an_unrelated_remote(paths, shared):
     # This PC, its gateway and its DNS server can be shared by unrelated flows.

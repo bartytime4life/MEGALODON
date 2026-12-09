@@ -114,9 +114,15 @@ DERIVED_SOURCES = frozenset({'campaign'})
 # account of this machine's, so they are not.
 AUTH_ACCOUNT_RULES = frozenset({'AUTH_SUCCESS_AFTER_FAILURES', 'SUDO_DENIED', 'SUDO_FAILURES', 'PRIVILEGE_GRANT',
                                 'ACCOUNT_CREATED', 'LOCAL_LOGIN_FAILURES'})
+# From OpenSSH 9.8 each connection runs sshd-session (and from 10.0, sshd-auth), from the folder the
+# distribution keeps helper programs in, where before it ran sshd itself: Debian and Ubuntu, Fedora and RHEL,
+# Arch and Alpine, openSUSE. Arch, and Fedora from 42, keep sshd in /usr/bin.
+SSHD_PROGRAMS = ('/usr/sbin/sshd', '/usr/bin/sshd',
+                 *(folder + name for folder in ('/usr/lib/openssh/', '/usr/libexec/openssh/', '/usr/lib/ssh/',
+                                                '/usr/libexec/ssh/') for name in ('sshd-session', 'sshd-auth')))
 SYSTEM_PROGRAMS = frozenset({'/sbin/init', '/usr/sbin/init', '/lib/systemd/systemd', '/usr/lib/systemd/systemd',
                              '/usr/lib/systemd/systemd-journald', '/usr/lib/systemd/systemd-logind',
-                             '/usr/sbin/sshd', '/usr/sbin/dbus-daemon', '/usr/bin/dbus-daemon'})
+                             *SSHD_PROGRAMS, '/usr/sbin/dbus-daemon', '/usr/bin/dbus-daemon'})
 SYSTEM_FOLDERS = ('/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/etc/', '/boot/', '/var/log/', '/var/lib/', '/proc/',
                   '/sys/', '/dev/')
 DEFAULT_QUARANTINE_ROOTS = ('/tmp/', '/var/tmp/', '/dev/shm/', '/home/', '/root/', '/srv/', '/opt/', '/var/www/')
