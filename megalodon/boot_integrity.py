@@ -54,11 +54,12 @@ LOCKDOWN_ORDER = ('none', 'integrity', 'confidentiality')
 # A parameter stands alone, or at either end of a quoted value such as GRUB_CMDLINE_LINUX="audit=0". Values are read
 # as the kernel reads them: its own quotes around a value are dropped (`audit="0"`); `apparmor=`, `selinux=` and
 # `enforcing=` take any number kstrtoul reads as 0 (`00`, `0x0`, `+0`); `audit=` takes `off` in any case; and
-# `ima_appraise=` is matched with `-` for `_`, as every parameter name is, and on the first three letters of its value.
+# `ima_appraise=` is matched with `-` for `_`, as every parameter name is, and on the first three letters of its value:
+# `off`, `log` and `fix` all stop appraisal being enforced.
 ZERO = r'\+?0(?:[xX]0+|0*)'
 WEAKENING = re.compile(r'(?:^|[\s"\'])(init="?[^\s"\']+|rd\.break[^\s"\']*|single|emergency|module\.sig_enforce=0|'
                        r'lockdown="?none|(?:apparmor|selinux|enforcing)="?' + ZERO + r'|security="?none|'
-                       r'audit="?(?:0|(?i:off))|ima[-_]appraise="?off[^\s"\']*|'
+                       r'audit="?(?:0|(?i:off))|ima[-_]appraise="?(?:off|log|fix)[^\s"\']*|'
                        r'efi=disable_early_pci_dma[^\s"\']*|nokaslr|mitigations="?off|lsm="?[^\s"\']*)(?=[\s"\']|$)')
 # Kernel protections that, once readable, should stay readable: losing sight of one is reported.
 OBSERVED = (('secure_boot', 'Secure Boot'), ('lockdown', 'kernel lockdown'),
