@@ -278,6 +278,28 @@ def test_a_folder_moved_out_or_renamed_takes_its_new_scripts_with_it(site, tmp_p
 
 
 @linux
+def test_a_folder_moved_out_gives_up_its_place_under_the_folder_limit(site, tmp_path):  # noqa: F811
+    watcher, _found, warned = watching(site, tmp_path)
+    try:
+        before = watcher.watched
+        watcher.max_folders = before + 1
+        for i in range(3):                     # a release folder made, then moved out of the root
+            (site / f"html/release{i}").mkdir()
+            settle(watcher)
+            os.rename(site / f"html/release{i}", tmp_path / f"release{i}")
+            settle(watcher)
+        assert watcher.watched == before
+        assert not any(path.startswith(str(site / "html/release")) for path in watcher.notify.paths.values())
+        (site / "html/late").mkdir()
+        settle(watcher)
+        (site / "html/late/kit.php").write_text("<?php echo 9;\n")
+        assert ("WEB_SCRIPT_ADDED", "kit.php") in rules(settle(watcher)), "the new folder is watched"
+        assert warned == []
+    finally:
+        watcher.close()
+
+
+@linux
 def test_folders_made_while_events_were_lost_are_watched_again(site, tmp_path):  # noqa: F811
     from megalodon.ransomware_watch import IN_Q_OVERFLOW
     watcher, _found, _warned = watching(site, tmp_path)

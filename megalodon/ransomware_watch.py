@@ -392,6 +392,17 @@ class _Inotify:
         self.paths[wd] = path  # Re-adding a moved folder's inode updates its path.
         return fresh
 
+    def under(self, folder):
+        """The watches on a folder and on every folder under it."""
+        prefix = folder.rstrip('/') + '/'
+        return [wd for wd, path in self.paths.items() if path == folder or path.startswith(prefix)]
+
+    def drop(self, watches):
+        """Stop these watches. The kernel answers each with IN_IGNORED, which forgets its path."""
+        for wd in watches:
+            if wd in self.paths:
+                self.libc.inotify_rm_watch(self.fd, wd)
+
     def events(self, timeout):
         ready, _, _ = select.select([self.fd], [], [], timeout)
         if not ready:
@@ -449,6 +460,10 @@ class Watcher:
     def run(self, stop, *, poll=0.5, maintenance=None):
         moves: dict[int, str] = {}
         folder_moves: dict[int, str] = {}
+        # The watches under each folder moved away in this batch. One whose other half does not come in the batch
+        # left the watched folders, or took a hidden name, which is not watched: its watches would go on naming
+        # what happens there by its old path, inside the watched folders.
+        leaving: dict[int, list[int]] = {}
         next_maintenance = None
 
         def maintain():
@@ -480,7 +495,9 @@ class Watcher:
                 if mask & IN_ISDIR:
                     if mask & IN_MOVED_FROM:
                         folder_moves[cookie] = path
+                        leaving[cookie] = self.notify.under(path)
                     if mask & (IN_CREATE | IN_MOVED_TO) and not name.startswith('.'):
+                        leaving.pop(cookie, None)
                         old = folder_moves.pop(cookie, None) if mask & IN_MOVED_TO else None
                         if old:
                             self.detector.rename_tree(old, path)
@@ -504,6 +521,9 @@ class Watcher:
                 for finding in findings:
                     finding.evidence['processes'] = self.processes()
                     self.emit(finding)
+            for watches in leaving.values():
+                self.notify.drop(watches)
+            leaving.clear()
 
     def sample(self, *, force=False):
         """Note the processes holding watched files now, at most every SAMPLE_GAP seconds."""

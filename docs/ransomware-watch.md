@@ -192,8 +192,11 @@ service recovery; see [recovery acceptance](enforcement-recovery-acceptance.md).
   threshold is reached: about `--min-files`, plus whatever is written while
   you respond. Keep offline or versioned backups.
 * **Coverage is what inotify sees.** Hidden folders (starting with `.`) are
-  skipped. At most 8,192 folders are watched at once (a deleted folder's
-  watch is freed for the next); the start message says when that
+  skipped. A folder moved out of the watched folders, or renamed to a
+  hidden name, is no longer watched, so nothing done in it later is
+  reported by its old path. At most 8,192 folders are watched at once (the
+  watch of a folder deleted or moved out is freed for the next); the start
+  message says when that
   limit cut coverage, and the kernel's `fs.inotify.max_user_watches` may need
   raising. Network shares only report changes made from this machine. Changes
   made while the watch is not running are not seen.

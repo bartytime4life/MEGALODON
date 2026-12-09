@@ -47,7 +47,9 @@ megalodon webroot accept
   `WEB_SCRIPT_DROPPED_AND_REMOVED`, with the hash it had: a web shell
   dropped, used and removed between two checks. That includes a script in a
   folder moved out of the web roots, and a rename within them keeps the
-  time the script first appeared. A file put there by a hard link (`ln`),
+  time the script first appeared. A folder moved out is no longer watched,
+  and gives up its place under the folder limit. A file put there by a hard
+  link (`ln`),
   which is never written in its new place, is looked at when it appears. It looks at every file once when it
   starts and every 15 minutes; when the kernel drops file events under
   load, it watches every folder again and looks at every file. An `accept` made while it runs is

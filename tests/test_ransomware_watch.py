@@ -295,6 +295,39 @@ def test_real_watch_follows_a_folder_rename(tmp_path):
 
 
 @linux
+def test_a_folder_moved_out_or_hidden_is_no_longer_watched_by_its_old_path(tmp_path):
+    """Its watches would name what happens there by its old path, inside the watched folders."""
+    home, away = tmp_path / "home", tmp_path / "away"
+    for folder in (home / "docs", home / "music", away):
+        folder.mkdir(parents=True)
+    d = RansomwareDetector(min_files=2, window_seconds=60)
+    found = []
+    watcher = rw.Watcher([home], d, found.append, suspects_fn=lambda roots: [])
+    assert watcher.watched == 3
+    stop = Event()
+    thread = Thread(target=watcher.run, args=(stop,), kwargs=dict(poll=0.05), daemon=True)
+    thread.start()
+    try:
+        os.rename(home / "docs", away / "docs")                  # moved out of the watched folders
+        os.rename(home / "music", home / ".music")               # a hidden folder is not watched
+        time.sleep(0.3)
+        write(away / "docs" / "HOW_TO_DECRYPT.txt", b"pay")
+        write(home / ".music" / "RESTORE_FILES.txt", b"pay")
+        write(home / "README_TO_RECOVER.txt", b"pay")             # the watch itself still works
+        deadline = time.monotonic() + 5
+        while not found and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.3)
+    finally:
+        stop.set()
+        thread.join(2)
+        watcher.close()
+    assert [(f.rule_id, f.evidence["file"], f.evidence["folder"]) for f in found] == [
+        ("RANSOM_NOTE", "README_TO_RECOVER.txt", str(home))]
+    assert watcher.watched == 1 and list(watcher.notify.paths.values()) == [str(home)]
+
+
+@linux
 def test_folders_made_and_deleted_while_watching_do_not_use_up_the_folder_limit(tmp_path):
     d = RansomwareDetector(min_files=2, window_seconds=60)
     found = []
