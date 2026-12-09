@@ -40,7 +40,14 @@ NPM_DEFAULT = 'https://registry.npmjs.org/'
 FLATPAK_SYSTEM = '/var/lib/flatpak/repo'
 FLATPAK_USER = '.local/share/flatpak/repo'
 SNAP_FOLDER = '/var/lib/snapd/snaps'
-SNAPD_DROPINS = '/etc/systemd/system/snapd.service.d'
+SNAPD_UNIT = 'snapd.service'
+# Where systemd looks for a system unit and its drop-ins, first to last, as systemd 255's `systemd-analyze unit-paths`
+# lists them; /lib/systemd/system too, where /usr is not merged.
+UNIT_PATHS = ('/etc/systemd/system.control', '/run/systemd/system.control', '/run/systemd/transient',
+              '/run/systemd/generator.early', '/etc/systemd/system', '/etc/systemd/system.attached',
+              '/run/systemd/system', '/run/systemd/system.attached', '/run/systemd/generator',
+              '/usr/local/lib/systemd/system', '/usr/lib/systemd/system', '/lib/systemd/system',
+              '/run/systemd/generator.late')
 # snapd's own variables that send it to another store or stop it checking what it installs.
 SNAPD_REDIRECTS = ('SNAPPY_FORCE_API_URL', 'SNAPPY_FORCE_CPI_URL', 'SNAPPY_FORCE_SAS_URL', 'SNAPPY_FORCE_AUTH_URL',
                    'SNAPPY_USE_STAGING_STORE', 'SNAPPY_TESTING')
@@ -637,7 +644,24 @@ def _flatpak(root, read, gaps, weaken, add_source, keyring):
 
 # ------------------------------------------------------------------ snap
 
-def _snap(root, read, gaps, weaken, listing):
+def _snapd_files(root, listing):
+    """The files systemd builds snapd's service from, and the drop-in folders it reads them from.
+
+    The unit file is the first found along UNIT_PATHS. Drop-ins are snapd.service.d/*.conf in every one of those
+    folders, then the service.d/*.conf every service takes. Of drop-ins with the same name only the first is read:
+    one in /etc hides one in /usr/lib, and any snapd.service.d one hides a service.d one.
+    """
+    unit = next((f'{folder}/{SNAPD_UNIT}' for folder in UNIT_PATHS if _exists(root, f'{folder}/{SNAPD_UNIT}')), None)
+    folders = [f'{folder}/{SNAPD_UNIT}.d' for folder in UNIT_PATHS] + [f'{folder}/service.d' for folder in UNIT_PATHS]
+    chosen = {}
+    for folder in folders:
+        for path in listing(folder.lstrip('/'), ('.conf',)):
+            chosen.setdefault(os.path.basename(path), path)
+    files = ([unit] if unit else []) + [chosen[name] for name in sorted(chosen)]
+    return files, [folder for folder in folders if _exists(root, folder)]
+
+
+def _snap(root, read, gaps, weaken, listing, snapd_files):
     if not _exists(root, '/var/lib/snapd'):
         return
     for path in listing(SNAP_FOLDER.lstrip('/'), ('.snap',)):
@@ -646,7 +670,7 @@ def _snap(root, read, gaps, weaken, listing):
             weaken('PACKAGE_SIGNATURES_OFF', f'snap:{match.group(1)}',
                    f'snap {match.group(1)} revision {match.group(2)} was installed with --dangerous: its signature '
                    f'and the store assertions were not checked', path, value=match.group(2))
-    for path in listing(SNAPD_DROPINS.lstrip('/'), ('.conf',)):
+    for path in snapd_files:
         raw = read(path)
         for line in (raw or b'').decode('utf-8', 'replace').splitlines():
             for name in SNAPD_REDIRECTS:
@@ -665,8 +689,9 @@ def collect(root, gaps, *, read, listing, weaken, add_source, keyring):
     _npm(root, read, gaps, weaken, add_source, listing, projects)
     gaps[:] = list(dict.fromkeys(gaps))     # pip and npm read the same login files: each gap once
     _flatpak(root, read, gaps, weaken, add_source, keyring)
-    _snap(root, read, gaps, weaken, listing)
-    guarded = [*PIP_SYSTEM, *NPM_SYSTEM, f'{FLATPAK_SYSTEM}/config', SNAPD_DROPINS,
+    snapd_files, snapd_folders = _snapd_files(root, listing)
+    _snap(root, read, gaps, weaken, listing, snapd_files)
+    guarded = [*PIP_SYSTEM, *NPM_SYSTEM, f'{FLATPAK_SYSTEM}/config', *snapd_files, *snapd_folders,
                *(f'/root/{p}' for p in PIP_USER + NPM_USER),
                # Whoever can change the system's environment or login scripts can point every install elsewhere.
                *_env_files(root, listing, ENV_SYSTEM)]
