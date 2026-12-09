@@ -161,7 +161,10 @@ Previously emitted reports are not rewritten by an upgrade.
   and is reported. When `/proc`
   is mounted with `hidepid` (`noaccess`, `invisible` or `ptraceable`), other
   users cannot see command lines, and none are reported. When one `/proc` is
-  mounted over another, the one on top decides.
+  mounted over another, the one on top decides. `/proc/mounts` is read as
+  the kernel writes it: a line ends only at a line feed and fields are split
+  only at a space. A no-break space, another Unicode space or separator, or
+  a carriage return in a mount's source is part of that field.
 
 ## What is reported
 
