@@ -380,6 +380,9 @@ class _Inotify:
         if self.fd < 0:
             raise WatchError(ctypes.get_errno(), 'inotify is unavailable')
         self.paths: dict[int, str] = {}
+        # When each watch was last added: a folder moved away and back in one batch keeps its watch, re-added.
+        self.added: dict[int, int] = {}
+        self.adds = 0
 
     def add(self, path):
         wd = self.libc.inotify_add_watch(self.fd, os.fsencode(path), WATCH_MASK)
@@ -390,7 +393,23 @@ class _Inotify:
             return False
         fresh = wd not in self.paths
         self.paths[wd] = path  # Re-adding a moved folder's inode updates its path.
+        self.adds += 1
+        self.added[wd] = self.adds
         return fresh
+
+    def under(self, folder):
+        """The watches on a folder and on every folder under it, each with when it was last added."""
+        prefix = folder.rstrip('/') + '/'
+        return [(wd, self.added.get(wd)) for wd, path in self.paths.items()
+                if path == folder or path.startswith(prefix)]
+
+    def drop(self, watches):
+        """Stop the watches `under` gave that were not added again since: a folder that came back is watched.
+
+        The kernel answers each one stopped with IN_IGNORED, which forgets its path."""
+        for wd, added in watches:
+            if wd in self.paths and self.added.get(wd) == added:
+                self.libc.inotify_rm_watch(self.fd, wd)
 
     def events(self, timeout):
         ready, _, _ = select.select([self.fd], [], [], timeout)
@@ -408,6 +427,7 @@ class _Inotify:
             folder = self.paths.get(wd)
             if mask & IN_IGNORED:
                 self.paths.pop(wd, None)
+                self.added.pop(wd, None)
             out.append((mask, cookie, folder, os.fsdecode(name) if name else ''))
         return out
 
@@ -449,6 +469,10 @@ class Watcher:
     def run(self, stop, *, poll=0.5, maintenance=None):
         moves: dict[int, str] = {}
         folder_moves: dict[int, str] = {}
+        # The watches under each folder moved away in this batch. One whose other half does not come in the batch
+        # left the watched folders, or took a hidden name, which is not watched: its watches would go on naming
+        # what happens there by its old path, inside the watched folders.
+        leaving: dict[int, list[int]] = {}
         next_maintenance = None
 
         def maintain():
@@ -480,7 +504,9 @@ class Watcher:
                 if mask & IN_ISDIR:
                     if mask & IN_MOVED_FROM:
                         folder_moves[cookie] = path
+                        leaving[cookie] = self.notify.under(path)
                     if mask & (IN_CREATE | IN_MOVED_TO) and not name.startswith('.'):
+                        leaving.pop(cookie, None)
                         old = folder_moves.pop(cookie, None) if mask & IN_MOVED_TO else None
                         if old:
                             self.detector.rename_tree(old, path)
@@ -504,6 +530,9 @@ class Watcher:
                 for finding in findings:
                     finding.evidence['processes'] = self.processes()
                     self.emit(finding)
+            for watches in leaving.values():
+                self.notify.drop(watches)
+            leaving.clear()
 
     def sample(self, *, force=False):
         """Note the processes holding watched files now, at most every SAMPLE_GAP seconds."""

@@ -473,6 +473,7 @@ class Watcher:
             notify = _Inotify()
         self.notify, self.max_folders = notify, max_folders
         self.reported, self.appeared, self.moving, self.folders_moving = {}, OrderedDict(), {}, {}
+        self.folders_leaving = {}        # the watches under each folder in folders_moving
         # Files that appeared with no write closed on them yet, and the batch of events that showed each one.
         self.created, self.batches = OrderedDict(), 0
         self.watched, self.overflows = 0, 0
@@ -618,6 +619,7 @@ class Watcher:
             if mask & IN_ISDIR:
                 if mask & IN_MOVED_FROM:
                     self.folders_moving[cookie] = path
+                    self.folders_leaving[cookie] = self.notify.under(path)
                     continue
                 if mask & IN_MOVED_TO:
                     old = self.folders_moving.pop(cookie, None)
@@ -625,6 +627,7 @@ class Watcher:
                         self._folder_renamed(old, path)
                         renamed.append((old.rstrip('/'), path.rstrip('/')))
                 if mask & (IN_CREATE | IN_MOVED_TO) and not _skipped(os.path.join(path, 'x'), self.roots):
+                    self.folders_leaving.pop(cookie, None)         # still watched, by its new path
                     for inside in self._watch_tree(path):  # a folder moved in may already hold a script
                         out += self.look(inside)
                 continue
@@ -654,6 +657,11 @@ class Watcher:
             out += self.gone(self.moving.pop(cookie))
         for cookie in list(self.folders_moving):
             out += self._folder_gone(self.folders_moving.pop(cookie))
+        # The watches of a folder that left, or took a name that is skipped, are dropped: they would name what
+        # happens there by its old path, and hold places under the folder limit.
+        for watches in self.folders_leaving.values():
+            self.notify.drop(watches)
+        self.folders_leaving.clear()
         if overflowed:
             self.overflows += 1
             self.warn('the kernel dropped file events under load; every folder is watched and every file looked '
