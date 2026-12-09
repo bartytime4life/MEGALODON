@@ -116,7 +116,9 @@ own view.
   | `COMMAND_LOG_ROLLED_BACK` | CRITICAL | Its [command log](command-log.md) went back to an earlier line |
   | `COMMAND_LOG_LOST`, `COMMAND_LOG_RESTARTED` | HIGH, MEDIUM | Its command log stopped being reported, or started over with a new key |
 
-  The full rules are in [tamper detection](tamper-detection.md).
+  The full rules are in [tamper detection](tamper-detection.md). A signed
+  heartbeat whose findings are not a list of findings reports only those
+  that are. It no longer stops the status of every machine.
 * **Alerts** must carry an enrolled machine's token, or they are refused (401).
   The machine is the one the token belongs to, whatever the alert's own
   `sensor` field says. That claim is kept as `claimed_sensor`, so a mismatch
