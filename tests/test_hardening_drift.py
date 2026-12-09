@@ -217,6 +217,20 @@ def test_file_capabilities_that_lead_to_root(root, tmp_path):
     assert [f["subject"] for f in again["findings"]] == ["file:/tmp/x", "file:/usr/bin/python3.12"]
 
 
+def test_the_path_anacron_runs_the_daily_jobs_with_counts(root, tmp_path):
+    """anacron 2.3 runs the jobs after `PATH=` with the value as written (run with `-t` on a scratch table)."""
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/daily").mkdir(parents=True)
+    os.chmod(root / "srv/daily", 0o777)
+    (root / "etc/anacrontab").write_text("SHELL=/bin/sh\n# PATH=/srv/old\nPATH=/usr/bin:/srv/daily\n"
+                                          "1\t5\tcron.daily\trun-parts --report /etc/cron.daily\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/daily")]
+    assert ("/etc/anacrontab PATH", " /x") in hd._cron_paths(str(root), lambda name: "PATH = /x\n" * (
+        name == "/etc/anacrontab"))
+
+
 def test_a_home_full_of_files_does_not_hide_the_program_folders(root, monkeypatch):
     # Searched in directory order, a home could use the whole count before /usr was reached.
     for n in range(200):

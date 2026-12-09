@@ -329,7 +329,7 @@ def _shell_paths(read):
 
 
 def _cron_paths(root, read):
-    """PATH set in the system crontab, /etc/cron.d and root's own crontab, for the jobs there."""
+    """PATH set in the system crontab, /etc/cron.d, root's own crontab and anacron's table, for the jobs there."""
     files = ['/etc/crontab', '/var/spool/cron/crontabs/root', '/var/spool/cron/root']
     try:
         files += sorted('/etc/cron.d/' + n for n in os.listdir(Path(root, 'etc/cron.d'))
@@ -342,6 +342,12 @@ def _cron_paths(root, read):
             match = re.match(r'\s*PATH\s*=\s*(.*)$', line)
             if match:
                 found.append((f'{name} PATH', match.group(1).strip().strip('"\'')))
+    # anacron runs cron.daily, weekly and monthly as root with the PATH its table sets for the jobs after it, the
+    # value as written: anacron 2.3 drops the blanks around the name only, and no quotes.
+    for line in read('/etc/anacrontab').splitlines():
+        match = re.match(r'[ \t]*PATH[ \t]*=(.*)$', line)
+        if match:
+            found.append(('/etc/anacrontab PATH', match.group(1)))
     return found
 
 
