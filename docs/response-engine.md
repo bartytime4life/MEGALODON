@@ -310,7 +310,11 @@ Guards apply whatever the playbooks say:
   and own addresses, and anything in `never_touch_addresses`, are refused.
   The DNS servers are every `nameserver` in `/etc/resolv.conf` that glibc
   reads, as it reads them: a line it skips, such as a host name, does not hide
-  the lines after it.
+  the lines after it. Where a local stub answers, `/etc/resolv.conf` names
+  only the stub (`127.0.0.53` for systemd-resolved), so the servers it
+  forwards to are read from its own list too:
+  `/run/systemd/resolve/resolv.conf` for systemd-resolved, and
+  `/run/NetworkManager/no-stub-resolv.conf` for NetworkManager.
   A finding from another network namespace, such as a container's
   connection, names its remote address as a `peer`, which links incidents,
   and as `ADDRESS@net:[ID]`, which is what `block_address` blocks. This

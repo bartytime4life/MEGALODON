@@ -133,6 +133,20 @@ def test_the_dns_servers_guarded_are_those_glibc_reads_from_resolv_conf(tmp_path
     assert re_._protected_addresses(str(tmp_path)) == {"1.1.1.1", "1.0.1.1", "2620:fe::9", "fe80::1"}
 
 
+@pytest.mark.parametrize("stub, upstream", [
+    ("127.0.0.53", "run/systemd/resolve/resolv.conf"),          # systemd-resolved
+    ("127.0.1.1", "run/NetworkManager/no-stub-resolv.conf"),    # NetworkManager's dnsmasq
+])
+def test_the_dns_servers_behind_a_local_stub_are_guarded_too(tmp_path, stub, upstream):
+    """resolv.conf names only the stub; the servers it forwards to, the ones a block would cut off, are in its list."""
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/resolv.conf").write_text(f"nameserver {stub}\noptions edns0 trust-ad\nsearch .\n")
+    (tmp_path / upstream).parent.mkdir(parents=True)
+    (tmp_path / upstream).write_text("# This is a dynamic resolv.conf file\nnameserver 1.1.1.1\n"
+                                     "nameserver 2606:4700:4700::1111\nsearch example.net\n")
+    assert re_._protected_addresses(str(tmp_path)) == {stub, "1.1.1.1", "2606:4700:4700::1111"}
+
+
 def test_corroboration_turns_a_network_signal_into_an_action(paths):
     re_.run(signals=[network_signal("BEACONING", C2)], now=NOW, **paths)
     first = ledger(paths)[0]
