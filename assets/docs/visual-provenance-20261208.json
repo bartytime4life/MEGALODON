@@ -1,0 +1,270 @@
+{
+  "schema": "megalodon-public-visuals-v1",
+  "source_basis": "7ed6bfb1be996897e5a1474f01176310ec13f34c",
+  "rendered_on": "2026-12-08",
+  "coverage_assessed_on": "2026-12-06",
+  "coverage_assessed_source": "819deb8e30d4cd7526e63b5be2de2990967d016a",
+  "coverage_counts": {
+    "Has": 15,
+    "Partial / held": 15,
+    "Should have": 6
+  },
+  "benchmark_observed_on": "2026-10-01",
+  "benchmark_rerun": false,
+  "inputs": {
+    "docs/cybersecurity-coverage.tsv": "ed11fc33581a052e25586c760448f3d665da612420d78a7ef002a720e1db47e4",
+    "docs/benchmarks/efficient-recording-comparison.json": "c76c78a48f00ef759b8cc4807670699241e31912cccc60bd2ade9243832db398",
+    "tools/render_current_visuals.py": "3ce0274a6a6c201edbf5cbe5c9f598b1225f6d90457abb2c6fc2c1a47e7dad46",
+    "tools/render_security_coverage.py": "4e655245dcaa58c1acb7aad3a6a55bb0d2855a73b2f58358622d804cae892c05",
+    "tools/render_documentation_motion.py": "a6c13e543583f1d45433fa05c217aba4109a419d2f172e392f3ef0821d65178a",
+    "tools/render_signal_path.py": "2f59b39ee285efb61c8dea0198e64690591d7aa0cc8be993d2bf95b4bf91cb6f",
+    "tools/render_wiki_showcase.py": "3ea558bafc641094d412dfc66b8fd70a2e9032d85a3584985cbc55f1b9584b12"
+  },
+  "assets": {
+    "assets/docs/cybersecurity-coverage-mobile.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 45559,
+      "sha256": "4074a1467c610950bdefb0f4d1cf30cca1fa271d46e6b0da7eac6e49dfced03f",
+      "width": 600,
+      "height": 680,
+      "frames": 1
+    },
+    "assets/docs/cybersecurity-coverage.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 104629,
+      "sha256": "de23c6f8611de4ca6493438d2885760ae07859f9b071b46ffa53b71fd858ac08",
+      "width": 1200,
+      "height": 740,
+      "frames": 1
+    },
+    "assets/docs/evidence-flow.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 50054,
+      "sha256": "174a54863201bef9b8ab7a0caa36d0c93c62a8b13600d5fcce79c81eb8be602f",
+      "width": 1200,
+      "height": 620,
+      "frames": 4,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/evidence-flow.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 55257,
+      "sha256": "05d5514597672e10473e82ea5255671479921dfd11f16ddf1c1359612324eb30",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/field-guide-cover.png": {
+      "kind": "editorial-identity",
+      "disposition": "retained",
+      "bytes": 409732,
+      "sha256": "cf9383729b46e215fe5926fbe35ee26547ab7bcd3e42bc9aa989246d1e71bd1b",
+      "width": 1600,
+      "height": 660,
+      "frames": 1
+    },
+    "assets/docs/finding-inspector-desktop.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 319142,
+      "sha256": "da6bd1a7ad79e5b3adee6852df0aaf925265aef12419690c32d9594caef665ce",
+      "width": 1440,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/docs/finding-inspector-mobile.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 73700,
+      "sha256": "ae9cf8dae1a57c6fcdd94cf84cb59e3755de789f960278cfa07044b1eb960572",
+      "width": 390,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/docs/finding-walkthrough.gif": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 911674,
+      "sha256": "b8f9cdd527f7ba3efbddff57a81c00e0b84ba46ffabb724f0ddb789aad257969",
+      "width": 1200,
+      "height": 960,
+      "frames": 4,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/finding-walkthrough.png": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 407765,
+      "sha256": "400c92c77dca6174dae8a89802819cbe17e799e0f8d31308986fc332811b8a50",
+      "width": 1200,
+      "height": 960,
+      "frames": 1
+    },
+    "assets/docs/investigation-timeline-1440.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 53068,
+      "sha256": "cafa60e12d51bb2307acc3b6258432628779d141726c8e1dddbf29f7e48df8de",
+      "width": 573,
+      "height": 432,
+      "frames": 1
+    },
+    "assets/docs/investigation-timeline-390.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 53892,
+      "sha256": "ed784172c4137006ecd63a534074dacc65c7f03cd37cecde57fcf139c7e1e2ba",
+      "width": 311,
+      "height": 600,
+      "frames": 1
+    },
+    "assets/docs/maintenance-lifecycle-mobile.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 74675,
+      "sha256": "543e4c3d0ede546b62443a6d6d4f94c6719e60a52091d6f7383abe51e4577230",
+      "width": 600,
+      "height": 1050,
+      "frames": 1
+    },
+    "assets/docs/maintenance-lifecycle.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 98991,
+      "sha256": "5c5b56a9c3fc02e8f5abc6bb85584a7fb1791ac9ef9513906f1c358484faec15",
+      "width": 1200,
+      "height": 750,
+      "frames": 5,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/maintenance-lifecycle.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 74312,
+      "sha256": "03da808264fb2fd49cb804e32f20391e9f574f31bf82c204f79ca64767330d70",
+      "width": 1200,
+      "height": 750,
+      "frames": 1
+    },
+    "assets/docs/model-authority.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 52173,
+      "sha256": "0d9aa4c58cfc1f6cab3ae636d1b4812ce7b734a461060dbc730890c9559ac468",
+      "width": 1200,
+      "height": 620,
+      "frames": 3,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/model-authority.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 63555,
+      "sha256": "4bd65d1e986f18077b959551320c596b1ee8c3b9682abdb40c3529db8617146e",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/packet-review-workflow.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 85896,
+      "sha256": "f90853af3325abc7f9381cc27cd18d47cef8f3edd536508f8cc6f5ab7609a051",
+      "width": 1200,
+      "height": 665,
+      "frames": 1
+    },
+    "assets/docs/recovery-evidence.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 54524,
+      "sha256": "1a5de12b1a8d79a36f4328c06193cd24821d786da500439e6f681a1edb696a5c",
+      "width": 1200,
+      "height": 620,
+      "frames": 3,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/recovery-evidence.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 63035,
+      "sha256": "974b2d18433fdadb769c4b97f799336dbd0fb7465bc2682c6123c66386b31da3",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/signal-path.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 321468,
+      "sha256": "e5e74dcf146f8f2da1b48efd344b84393327f16fa565a695aeb32b05b1799b74",
+      "width": 1200,
+      "height": 700,
+      "frames": 61,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/signal-path.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 67979,
+      "sha256": "cc4bb7766e815c408c6daafa5046cb2416757386d6fb0a6ee1f4cdaa1936b55f",
+      "width": 1200,
+      "height": 700,
+      "frames": 1
+    },
+    "assets/docs/workspace-reel.gif": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 1003281,
+      "sha256": "2e9d294f331b362bf1e54520f76f9f71981f0ee00c7323b01c65d8ccc2f3a34b",
+      "width": 1200,
+      "height": 900,
+      "frames": 61,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/workspace-reel.png": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 328449,
+      "sha256": "43532755455e73a23e2e26c414805ac2f5ccdd252efe29449a289179c2a0feeb",
+      "width": 1200,
+      "height": 900,
+      "frames": 1
+    },
+    "assets/wiki/evidence-architecture.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 98722,
+      "sha256": "a9379923fe170ac1e6dc712ba1a111cf5c85fabe37c3a10f27ee2823488a014b",
+      "width": 1600,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/wiki/recording-result.png": {
+      "kind": "historical-benchmark-refresh",
+      "disposition": "refreshed",
+      "bytes": 93546,
+      "sha256": "360c76a80103d875b96ef99ae680cb0dc2aceab58ea1e24b99e2d921e4a38170",
+      "width": 1600,
+      "height": 1000,
+      "frames": 1
+    }
+  },
+  "limits": [
+    "Source diagrams are not application screenshots or live telemetry.",
+    "Historical captures retain their original revisions and exact bytes.",
+    "Rendering does not rerun tests, benchmarks, model evaluation or installed acceptance.",
+    "Wiki publication remains the reviewed main-branch projection."
+  ]
+}

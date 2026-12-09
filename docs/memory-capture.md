@@ -68,6 +68,12 @@ them all the time:
 - executable memory with no file behind it (`anonymous_executable`);
 - memory that is both writable and executable (`writable_executable`).
 
+Memory with no file behind it includes memory a program has named with
+`prctl(PR_SET_VMA_ANON_NAME)`. The kernel shows private memory named this way
+as `[anon:NAME]`. It shows shared memory named this way as `[anon_shmem:NAME]`,
+with the inode of the shared memory behind it. Both are checked for an ELF
+image like any other.
+
 ## Response
 
 * **code-loaded-into-memory** covers `MEMORY_ELF_IN_ANONYMOUS`. It plans to

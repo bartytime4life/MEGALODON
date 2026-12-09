@@ -84,7 +84,11 @@ CATEGORIES = {
                  'groupdel', 'gpasswd', 'newusers', 'vipw', 'pwck', 'grpck', 'expiry', 'systemd-logind',
                  'systemd-userdbd', 'systemd-homed', 'cron', 'crond', 'atd', 'polkit-agent-helper-1',
                  'gdm-session-worker', 'lightdm', 'sddm-helper', 'accounts-daemon', 'cockpit-session', 'dpkg',
-                 'vsftpd', 'dovecot', 'pam_timestamp_check', 'shadowconfig', 'pwconv', 'grpconv'}),
+                 'vsftpd', 'dovecot', 'pam_timestamp_check', 'shadowconfig', 'pwconv', 'grpconv',
+                 # Account tools that open shadow or gshadow too, as strace shows: newgrp (and sg, a link to it)
+                 # for a group's password, systemd-sysusers when a package adds a system user, and the
+                 # counterparts of chpasswd, pwconv and grpconv.
+                 'newgrp', 'systemd-sysusers', 'chgpasswd', 'pwunconv', 'grpunconv'}),
 }
 _SUFFIX_SKIP = ('.pub', '-cert.pub')
 # Virus scanners open every file to scan it, credentials included, and keep or send nothing of them: expected readers

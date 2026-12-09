@@ -89,6 +89,58 @@ def vnc(version, offered):
     return answer
 
 
+def vencrypt(subtypes, version=b"\0\2", rfb=b"RFB 003.008\n", then=None):
+    """A VNC server offering only VeNCrypt, with `subtypes`. `then(connection)` serves the subtype chosen."""
+    def answer(connection):
+        connection.sendall(rfb)
+        connection.recv(12)
+        connection.sendall(bytes([1, 19]))
+        if connection.recv(1) != bytes([19]):
+            return
+        connection.sendall(version)
+        if version != b"\0\2" or connection.recv(2) != b"\0\2":
+            return
+        connection.sendall(b"\0" + bytes([len(subtypes)]) + struct.pack(f">{len(subtypes)}I", *subtypes))
+        chosen = connection.recv(4)
+        if then and len(chosen) == 4:
+            then(connection, struct.unpack(">I", chosen)[0])
+    return answer
+
+
+@pytest.fixture
+def stand_in_certificate(tmp_path):
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is not installed to make a stand-in certificate")
+    key, cert = tmp_path / "stand-in.key", tmp_path / "stand-in.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=stand-in"],
+                   check=True, capture_output=True)
+    return cert, key
+
+
+def x509_none(certificate, verdict=b"\0\0\0\0", demand_client=False, trickle=False):
+    """Serves VeNCrypt X509None as TigerVNC does: 1 to accept the choice, TLS, then the login step's verdict."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(*certificate)
+    if demand_client:
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.load_verify_locations(certificate[0])
+
+    def then(connection, chosen):
+        if chosen != 260:
+            return
+        connection.sendall(b"\1")
+        with context.wrap_socket(connection, server_side=True) as tls:
+            # Trickled, each byte of the verdict comes just inside the socket timeout, which bounds each read (and
+            # the TLS handshake as a whole), not the four of them.
+            for byte in [verdict[i:i + 1] for i in range(4)] if trickle else [verdict]:
+                if trickle:
+                    time.sleep(2.5)
+                tls.sendall(byte)
+            time.sleep(0.2)
+    return then
+
+
 def redis(reply):
     def answer(connection):
         connection.recv(64)
@@ -288,12 +340,89 @@ def test_redis_that_answers_ping_is_open_and_one_that_asks_for_a_password_is_clo
         assert open_doors.ask_redis("127.0.0.1", port) == "no_answer"
 
 
+@pytest.mark.parametrize("reply, answer", [
+    (b"-ERR operation not permitted\r\n", "closed"),                    # an older Redis asking for a password
+    (b"-DENIED Redis is running in protected mode\r\n", "closed"),
+    # A full server says nothing of a login: with no password and its clients at maxclients, Redis 7.0.15 answers so.
+    (b"-ERR max number of clients reached\r\n", "no_answer"),
+    (b"-ERR unknown command 'PING', with args beginning with: \r\n", "no_answer"),   # PING renamed
+])
+def test_only_a_redis_error_about_a_login_is_closed(reply, answer):
+    with raw_service(redis(reply)) as port:
+        assert open_doors.ask_redis("127.0.0.1", port) == answer
+
+
 @pytest.mark.parametrize("version", [b"RFB 003.008\n", b"RFB 003.007\n"])
 def test_vnc_that_offers_no_password_is_open(version):
     with raw_service(vnc(version, [1, 2])) as port:
         assert open_doors.ask_vnc("127.0.0.1", port) == "open"
     with raw_service(vnc(version, [2])) as port:
         assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+@pytest.mark.parametrize("subtypes, expected", [
+    ([257], "open"),             # TLSNone: anonymous TLS, so no certificate can be asked of anyone
+    ([259, 1], "open"),          # VeNCrypt also lists plain None
+    ([256, 258, 259, 261, 262], "closed"),   # a user name and password, or a VNC password, inside or outside TLS
+])
+def test_vnc_that_offers_vencrypt_is_judged_by_vencrypt_s_own_list(subtypes, expected):
+    with raw_service(vencrypt(subtypes)) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == expected
+
+
+def test_vnc_whose_vencrypt_this_does_not_read_is_closed_as_before():
+    with raw_service(vencrypt([257], version=b"\0\1")) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+def test_vnc_that_takes_x509none_without_a_client_certificate_is_open(stand_in_certificate):
+    with raw_service(vencrypt([260, 262], then=x509_none(stand_in_certificate))) as port:
+        answer = open_doors.ask_vnc("127.0.0.1", port)
+    assert answer == "open" and "X509None" in answer.why
+
+
+@pytest.mark.parametrize("server", [
+    dict(demand_client=True),          # the server asks a certificate of the client: that is a login
+    dict(verdict=b"\0\0\0\1"),        # the server says the login step failed
+])
+def test_vnc_that_takes_x509none_only_with_a_client_certificate_is_closed(stand_in_certificate, server):
+    with raw_service(vencrypt([260], then=x509_none(stand_in_certificate, **server))) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+
+
+def test_vnc_x509none_is_not_chosen_where_rfb_3_7_sends_no_verdict(stand_in_certificate):
+    chosen = []
+    with raw_service(vencrypt([260], rfb=b"RFB 003.007\n", then=lambda c, kind: chosen.append(kind))) as port:
+        assert open_doors.ask_vnc("127.0.0.1", port) == "closed"
+    assert chosen == []
+
+
+def test_vnc_x509none_verdict_that_trickles_in_is_cut_off_at_the_deadline(stand_in_certificate, monkeypatch):
+    monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
+    with raw_service(vencrypt([260], then=x509_none(stand_in_certificate, trickle=True))) as port:
+        began = time.monotonic()
+        assert open_doors.ask_vnc("127.0.0.1", port) == "no_answer"
+        assert time.monotonic() - began < 6
+
+
+def test_vnc_x509none_deadline_that_passes_in_the_handshake_ends_the_question(stand_in_certificate, monkeypatch):
+    """The deadline passes while the client waits in the TLS handshake; the server then finishes the handshake and
+    trickles in the verdict, each byte inside the socket timeout."""
+    monkeypatch.setattr(open_doors, "DEADLINE", 1.0)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(*stand_in_certificate)
+
+    def then(connection, chosen):
+        connection.sendall(b"\1")
+        time.sleep(1.3)                            # the client's hello waits, past the deadline
+        with context.wrap_socket(connection, server_side=True) as tls:
+            for byte in b"\0\0\0\0":
+                time.sleep(2.5)
+                tls.sendall(bytes([byte]))
+    with raw_service(vencrypt([260], then=then)) as port:
+        began = time.monotonic()
+        assert open_doors.ask_vnc("127.0.0.1", port) == "no_answer"
+        assert time.monotonic() - began < 6
 
 
 def test_old_vnc_that_chooses_no_password_itself_is_open():
@@ -514,6 +643,32 @@ def test_a_debugger_is_known_by_its_flag_and_a_service_by_its_name_before_its_po
     redis_server = process("/usr/bin/redis-server", "redis-server", ["redis-server *:6380"])
     assert open_doors.recognise(listener(6380, redis_server)) == [("redis", "name")]
     assert open_doors.recognise(listener(5901)) == [("vnc", "port")], "with no visible program, by port alone"
+
+
+@pytest.mark.parametrize("program, args", [
+    # node 22 opens its inspector for each of these, and Chromium its DevTools port.
+    ("/usr/bin/node", ["node", "--inspect_brk=0.0.0.0:9444", "app.js"]),
+    ("/usr/bin/node", ["node", "--inspect_wait=0.0.0.0:9446", "app.js"]),
+    ("/opt/chrome/chrome", ["chrome", "-remote-debugging-port=9557"]),
+])
+def test_a_debugger_is_known_by_every_spelling_its_program_takes(program, args):
+    started = process(program, os.path.basename(program), args)
+    assert open_doors.recognise(listener(9444, started)) == [("debugger", "started")]
+
+
+@pytest.mark.parametrize("program, args", [
+    # node refuses "-inspect" (bad option); Chromium opens no port for "--remote_debugging_port".
+    ("/usr/bin/node", ["node", "-inspect=0.0.0.0:9445", "app.js"]),
+    ("/opt/chrome/chrome", ["chrome", "--remote_debugging_port=9558"]),
+])
+def test_a_spelling_the_program_does_not_take_is_not_a_debugger(program, args):
+    assert open_doors.recognise(listener(9445, process(program, os.path.basename(program), args))) == []
+
+@pytest.mark.parametrize("program", ["/usr/bin/X0tigervnc", "/usr/bin/x0vncserver"])
+def test_tigervnc_sharing_a_running_desktop_is_known_by_its_name_on_any_port(program):
+    """Debian's x0vncserver is a script that runs X0tigervnc; elsewhere x0vncserver is the program itself."""
+    sharing = process(program, os.path.basename(program), [program, "-rfbport", "5999"])
+    assert open_doors.recognise(listener(5999, sharing)) == [("vnc", "name")]
 
 
 def test_the_notebook_path_comes_from_its_base_url():
@@ -859,6 +1014,52 @@ def test_libvirt_is_judged_by_the_transport_of_its_port(tmp_path, port, settings
                               found=[listener(port, libvirtd)])
     assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
     assert (f"libvirt:{port}" in result["closed"]) == (rule is None)
+
+
+@pytest.mark.parametrize("port, settings, rule", [
+    # The first time a setting is given is the one libvirt uses (virConfGetValue looks from the top).
+    (16509, 'auth_tcp = "none"\nauth_tcp = "sasl"\n', "OPEN_CODE_RUNNER"),
+    (16509, 'auth_tcp = "sasl"\nauth_tcp = "none"\n', None),
+    # `;` ends a statement as a line end does.
+    (16509, 'listen_tcp = 1; auth_tcp = "none"\n', "OPEN_CODE_RUNNER"),
+    # A string may be in single or triple quotes.
+    (16509, "auth_tcp = 'none'\n", "OPEN_CODE_RUNNER"),
+    (16509, 'auth_tcp = """none"""\n', "OPEN_CODE_RUNNER"),
+    (16509, 'auth_tcp = "none" # no login on the LAN\r\n', "OPEN_CODE_RUNNER"),
+    # A number may have a `+`: 1, no certificate check.
+    (16514, 'tls_no_verify_certificate = +1\n', "OPEN_CODE_RUNNER"),
+    (16514, 'tls_no_verify_certificate = 01\nauth_tls = "none"\n', "OPEN_CODE_RUNNER"),
+    # Inside a triple-quoted string, a line is only text.
+    (16509, 'unix_sock_group = """\nauth_tcp = "none"\n"""\n', None),
+    # A file libvirt refuses, so no daemon starts with it, says nothing about this one.
+    (16509, 'auth_tcp = "sasl" x\n', "REMOTE_CONTROL_UNVERIFIED"),          # a statement without a separator
+    (16509, 'auth_tcp = "Sasl"\n', "REMOTE_CONTROL_UNVERIFIED"),            # a login libvirt doesn't know
+    (16509, 'auth_tcp = " sasl"\n', "REMOTE_CONTROL_UNVERIFIED"),
+    (16509, 'tcp_port = 16509\nauth_tcp = "sasl"\n', "REMOTE_CONTROL_UNVERIFIED"),   # a port must be a string
+    (16514, 'tls_no_verify_certificate = -0\n', "REMOTE_CONTROL_UNVERIFIED"),         # a yes or no can't be signed
+    (16514, 'tls_no_verify_certificate = 2\n', "REMOTE_CONTROL_UNVERIFIED"),
+    (16509, 'auth_tcp = "sasl\nauth_tcp = "none"\n', "REMOTE_CONTROL_UNVERIFIED"),   # a string ends on its line
+])
+def test_libvirt_settings_are_read_as_libvirt_reads_them(tmp_path, port, settings, rule):
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text(settings)
+    libvirtd = process("/usr/sbin/libvirtd", "libvirtd", uid=0)
+    result = open_doors.check(str(tmp_path), allowed_file=tmp_path / "none.json", questions=answers()[0],
+                              found=[listener(port, libvirtd)])
+    assert [f["rule_id"] for f in result["findings"]] == ([rule] if rule else [])
+
+
+def test_a_settings_file_libvirt_refuses_does_not_agree_with_the_other(tmp_path):
+    """A socket systemd holds is judged by both of the system's files; one libvirt would refuse says nothing, so the
+    other's login can't stand for both."""
+    (tmp_path / "etc/libvirt").mkdir(parents=True)
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "sasl" ; ; \n')
+    (tmp_path / "etc/libvirt/virtproxyd.conf").write_text('auth_tcp = "sasl"\n')
+    assert open_doors.libvirt_login(str(tmp_path)) is None
+    (tmp_path / "etc/libvirt/libvirtd.conf").write_text('auth_tcp = "sasl" ;\n')
+    assert open_doors.libvirt_login(str(tmp_path)) == "set"
+    (tmp_path / "etc/libvirt/libvirtd.conf").unlink()
+    assert open_doors.libvirt_login(str(tmp_path)) == "set", "a file that isn't there is not counted, as before"
 
 
 @pytest.mark.parametrize("settings, rule", [

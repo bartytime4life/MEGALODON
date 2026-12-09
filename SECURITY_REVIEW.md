@@ -1,6 +1,6 @@
 # MEGALODON architecture security review
 
-> **Current evidence · December 6, 2026.** Read the [status and evidence](docs/current-state.md#december-6-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [exact-source results](docs/documentation-refresh-2026-12-06.md). Dated dispositions below retain their original scope.
+> **Current evidence · December 8, 2026.** Read the [status and evidence](docs/current-state.md#december-8-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [exact-source results](docs/documentation-refresh-2026-12-08.md). Dated dispositions below retain their original scope.
 
 The current HUD labels returned Suricata context as **Sensor observations** and
 keeps it separate from the retained Findings queue. Guidance links only navigate;

@@ -62,6 +62,22 @@ def drop_summary(raw, *, interface=None):
     return int(received), int(dropped)
 
 
+def _signal_group(process, sig):
+    """Signal a helper's process group; a group that has already ended is not an error.
+
+    Linux accepts a signal to a group whose exited leader is not yet reaped.
+    macOS refuses it with EPERM when no member is left to signal (it still
+    delivers to any live member), so reap the leader and treat it as gone.
+    """
+    try:
+        os.killpg(process.pid, sig)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        if process.poll() is None:
+            raise
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
 
@@ -282,15 +298,12 @@ class ManagedCapture:
                 self._state.update(state='failed', message='Capture could not continue. Check capture permissions, interface and private data-store access; accepted rows remain available.')
         finally:
             for process in reversed(processes):
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+                _signal_group(process, signal.SIGTERM)
             for process in reversed(processes):
                 try:
                     process.wait(timeout=2)
                 except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    _signal_group(process, signal.SIGKILL)
                     process.wait(timeout=2)
             if cap is not None and cap.stderr is not None:
                 # The helper is now stopped. Drain a bounded tail without waiting

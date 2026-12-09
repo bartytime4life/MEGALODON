@@ -17,7 +17,10 @@ container exposures, and reports what gets riskier:
 * the kernel hooks container escapes overwrite (core_pattern, modprobe,
   uevent_helper and cgroup release_agent);
 * the runtime API on unencrypted TCP port 2375, runtime sockets anyone can
-  write to, and new members of root-equivalent groups such as docker and lxd;
+  write to, and accounts that newly control containers: new members of
+  root-equivalent groups such as docker and lxd, or of a group a runtime
+  socket lets write to it (its own group, or one its POSIX ACL names), and
+  accounts a socket's ACL names;
 * two Docker daemons under different AppArmor confinement (one from a snap,
   one from a package), which share one profile named docker-default: one of
   them cannot stop its own containers.
@@ -37,6 +40,8 @@ import socket
 import stat
 import tempfile
 import time
+
+from . import posix_acl
 
 SCHEMA = 'megalodon-container-watch-v1'
 REPORT_SCHEMA = 'megalodon-container-report-v1'
@@ -94,6 +99,7 @@ SYSTEM_DIRS = ('/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/lib32/')
 HOST_SOCKETS = ('/run/docker.sock', '/var/run/docker.sock', '/run/containerd/containerd.sock',
                 '/run/podman/podman.sock', '/run/crio/crio.sock')
 ROOT_GROUPS = ('docker', 'lxd', 'incus-admin', 'microk8s')
+SOCKET_ACCESS_KINDS = ('users', 'groups', 'limited')     # who a runtime socket's ACL and group let write
 API_PORT = 2375
 # Docker loads this AppArmor profile for its containers, letting only its own daemon's label signal them, and keeps
 # one already loaded: two daemons under different labels share whichever loaded first.
@@ -118,8 +124,9 @@ RULES = {
                                                            'to the host.'),
     'CONTAINER_HOST_PID': ('HIGH', ['T1611'], 'A container shares the host\'s process namespace.'),
     'ESCAPE_HOOK_CHANGED': ('HIGH', ['T1546'], 'A kernel hook that container escapes overwrite changed.'),
-    'RUNTIME_GROUP_MEMBER_ADDED': ('HIGH', ['T1098'], 'An account joined a group that controls containers, which '
-                                                      'is as good as root.'),
+    'RUNTIME_GROUP_MEMBER_ADDED': ('HIGH', ['T1098'], 'An account joined a group that controls containers, or a '
+                                                      'container runtime socket\'s ACL now lets it write to the '
+                                                      'socket, which is as good as root.'),
     'CONTAINER_HOST_NETWORK': ('MEDIUM', ['T1611'], 'A container shares the host\'s network namespace.'),
     'CONTAINER_UNCONFINED': ('MEDIUM', ['T1611'], 'A container runs with seccomp or AppArmor off.'),
     'CONTAINER_UNLISTED': ('MEDIUM', ['T1564', 'T1610'],
@@ -420,12 +427,30 @@ def hooks(root='/'):
 
 
 def _hook_program(name, value):
-    """The program a hook runs, or None when it runs nothing (or the kernel's own default)."""
+    """The program a hook runs, or None when it runs nothing (or the kernel's own default).
+
+    The kernel splits only core_pattern's pipe into words; modprobe, uevent_helper and release_agent are each run
+    as one path, spaces and all."""
     if name == 'core_pattern':
         return value[1:].split()[0] if value.startswith('|') and value[1:].split() else None
     if name == 'modprobe' and value == '/sbin/modprobe':
         return None
-    return value.split()[0] if value.strip() else None
+    return value if value.strip() else None
+
+
+def _resolved(root, program):
+    """Where the program a hook names is, as the kernel finds it: with `..` and symbolic links followed.
+
+    A relative name is left as it is: it is not in a system folder, wherever the kernel would look for it."""
+    if not program.startswith('/'):
+        return program
+    if root == '/':
+        return os.path.realpath(program)
+    base = os.path.realpath(root)
+    found = os.path.realpath(Path(base, program.lstrip('/')))
+    if found.startswith(base + os.sep):
+        return '/' + os.path.relpath(found, base)
+    return os.path.normpath(program)     # a link out of the root being read: what it names there is not known
 
 
 def _hook_findings(old, new, root):
@@ -437,8 +462,14 @@ def _hook_findings(old, new, root):
         # Unchanged values were judged when recorded; a hook first seen now (a new cgroup hierarchy) is judged now.
         if program is None or (old is not None and was == value):
             continue
-        if not program.startswith(SYSTEM_DIRS) or not os.path.exists(Path(root, program.lstrip('/'))):
-            findings.append(_finding('ESCAPE_HOOK_SET', f'hook:{name}', f'{name} runs {program}', value=value[:512]))
+        # `/usr/bin/../../tmp/x`, or a link in /usr/bin to it, runs /tmp/x: the folder is judged where it leads.
+        found = _resolved(root, program)
+        # realpath drops `absent/..` and `file/..`, which the kernel cannot walk: whether the program is there is
+        # asked of the path as written, as the kernel walks it.
+        walked = os.path.exists(Path(root, program.lstrip('/')))
+        if not found.startswith(SYSTEM_DIRS) or not walked or not os.path.exists(Path(root, found.lstrip('/'))):
+            shown = program if found == program or not walked else f'{program} ({found})'
+            findings.append(_finding('ESCAPE_HOOK_SET', f'hook:{name}', f'{name} runs {shown}', value=value[:512]))
         elif old is not None and was is not None:
             findings.append(_finding('ESCAPE_HOOK_CHANGED', f'hook:{name}', f'{name} changed from {was!r} to {value!r}',
                                      value=value[:512]))
@@ -470,26 +501,156 @@ def _open_sockets(root):
     return out
 
 
-def _group_members(root):
-    """({group: members}, {group: accounts whose primary group it is}) for the root-equivalent groups.
+_C_SPACE = ' \t\n\v\f\r'
+_NSS_NUMBER = re.compile(r'[ \t\n\v\f\r]*([+-]?)([0-9]+)')
 
-    /etc/group lists only the extra members. An account whose own group (the group ID in /etc/passwd) is docker has
-    the group's access too, without being listed there."""
-    found, ids = {}, {}
-    for line in (_text(Path(root, 'etc/group')) or '').splitlines():
-        fields = line.split(':')
-        if len(fields) >= 4 and fields[0] in ROOT_GROUPS:
-            found[fields[0]] = sorted(m for m in fields[3].split(',') if m)
-            ids[fields[2]] = fields[0]
-    primary = {}
-    for line in (_text(Path(root, 'etc/passwd')) or '').splitlines():
-        fields = line.split(':')
-        if len(fields) >= 4 and fields[0] and fields[3] in ids:
-            primary.setdefault(ids[fields[3]], []).append(fields[0])
+
+def _ids(root):
+    """The local accounts and groups by number: ({uid: name}, {gid: name}), from /etc/passwd and /etc/group."""
+    found = []
+    for name in ('passwd', 'group'):
+        names = {}
+        for line in (_text(Path(root, 'etc', name)) or '').splitlines():
+            fields = line.split(':')
+            if len(fields) >= 3 and fields[0] and fields[2].isdigit():
+                names.setdefault(int(fields[2]), fields[0])
+        found.append(names)
+    return tuple(found)
+
+
+def _socket_access(root):
+    """Who, besides root and the root-equivalent groups, can write each runtime socket, and what could not be read.
+
+    ({socket: dict(users=[accounts], groups=[groups], limited=[accounts])}, gaps). Connecting to a Unix socket needs
+    only write permission. The accounts are those the socket's POSIX ACL names with write; the groups are its own
+    group, where its group bits (with an ACL, the ACL's owning-group entry, cut to its mask) let it write, and those
+    its ACL names. ``limited`` (where there are any) are the accounts the ACL names without write: Linux reads an
+    account's own entry before any group's, so a group that can write does not let them.
+    A number with no name in /etc/passwd or /etc/group is shown as the number. Everyone is
+    RUNTIME_SOCKET_WORLD_WRITABLE's, and the root account is left out: it controls every container already."""
+    users, groups = _ids(root)
+    access, gaps, seen = {}, [], set()
+    for shown in HOST_SOCKETS:
+        path = Path(root, shown.lstrip('/'))
+        try:
+            info = os.stat(path)
+        except OSError:
+            continue
+        if not stat.S_ISSOCK(info.st_mode) or (info.st_dev, info.st_ino) in seen:
+            continue
+        seen.add((info.st_dev, info.st_ino))
+        try:
+            acl = posix_acl.read(path)
+        except (OSError, ValueError):
+            gaps.append(f'the ACL on {shown} cannot be read, so the accounts it lets control containers are not known')
+            acl = None      # judged by its mode alone, whose group bits are any ACL's mask
+        if acl is None:
+            grants = posix_acl.Grants(frozenset(), frozenset(), bool(info.st_mode & 0o020))
+        else:
+            grants = posix_acl.granted(acl, 0o2)
+        accounts = sorted(users.get(uid, str(uid)) for uid in grants.users if uid != 0)
+        gids = grants.groups | ({info.st_gid} if grants.owning_group else set())
+        named = sorted({groups.get(gid, str(gid)) for gid in gids} - set(ROOT_GROUPS))
+        limited = sorted(users.get(uid, str(uid)) for uid in
+                         {ident for tag, _, ident in acl or () if tag == posix_acl.USER} - grants.users - {0})
+        if accounts or named:
+            access[shown] = dict(users=accounts, groups=named, **(dict(limited=limited) if limited else {}))
+    return access, gaps
+
+
+def _nss_number(field):
+    """A user or group ID as glibc's files backend reads it (base 10), or None where it rejects the line: blanks and
+    a sign may come first, any number of leading zeros, and nothing may follow the digits in the field. glibc 2.39
+    rejects an ID past 4294967295 and a negative one other than -0, where strtoul would have wrapped or clamped them.
+    """
+    match = _NSS_NUMBER.fullmatch(field)
+    if not match:
+        return None
+    digits = match.group(2).lstrip('0') or '0'
+    if len(digits) > 10:  # past 32 bits, and maybe too long for int() to read
+        return None
+    value = int(digits)
+    if value > 0xffffffff or (match.group(1) == '-' and value):
+        return None
+    return value
+
+
+def _nss_lines(text, looked_up=True):
+    """The lines of /etc/group or /etc/passwd as glibc reads them: each ends at a line feed, and a C string at a NUL.
+    A lookup by name (nss_readline) drops the white space before a line and skips an empty or `#` line; initgroups,
+    which gives an account its groups at login, reads every line as it is."""
+    for read in (text or '').split('\n'):
+        line = read.split('\0', 1)[0]
+        if looked_up:
+            line = line.lstrip(_C_SPACE)
+            if not line or line.startswith('#'):
+                continue
+        yield line
+
+
+def _nss_entry(line):
+    """(name, group ID, members) for one /etc/group line as glibc's parser reads it, or None for a line it rejects.
+    A member may have white space before it, which is dropped; anything else is part of its name."""
+    fields = line.split(':', 3)
+    number = _nss_number(fields[2]) if len(fields) >= 3 else None
+    if number is None:
+        return None
+    members = {m.lstrip(_C_SPACE) for m in fields[3].split(',')} - {''} if len(fields) == 4 else set()
+    return fields[0], number, members
+
+
+def _group_members(root, also=()):
+    """({group: members}, {group: accounts whose primary group it is}) for the root-equivalent groups, and for the
+    groups named in ``also`` (those a runtime socket lets write to it, where the root account is left out), as glibc
+    gives accounts their groups at login.
+
+    A group's ID is the one a lookup by its name finds: the first line with that name (getgrnam), which is the group
+    systemd gives a runtime's socket. An account then has that ID if it is listed in any line with the same ID, under
+    whatever name, even one starting with `#`: initgroups reads every line of /etc/group, by ID. A member's name may
+    have white space before it, and a carriage return is part of it. The account whose own group (its group ID in
+    /etc/passwd, the first line with its name) is that ID has the group's access too, without being listed. A group
+    in ``also`` that /etc/group does not name is given as its number, and has only the accounts whose own group it
+    is."""
+    group_text, passwd_text = _text(Path(root, 'etc/group')), _text(Path(root, 'etc/passwd'))
+    wanted = set(ROOT_GROUPS) | set(also)
+    ids = {}
+    for line in _nss_lines(group_text):
+        entry = _nss_entry(line)
+        if entry and entry[0] in wanted:
+            ids.setdefault(entry[0], entry[1])
+    for group in sorted(set(also) - set(ids)):
+        if group.isdigit():
+            ids[group] = int(group)
+    found = {group: set() for group in ids}
+    for line in _nss_lines(group_text, looked_up=False):
+        entry = _nss_entry(line)
+        for group, number in ids.items():
+            if entry and entry[1] == number:
+                found[group] |= entry[2]
+    primary, seen, superusers = {}, set(), set()
+    for line in _nss_lines(passwd_text):
+        fields = line.split(':', 4)
+        # name:password:uid:gid:...; a line whose IDs glibc rejects is skipped, and a later one with its name is used.
+        if len(fields) < 4 or (uid := _nss_number(fields[2])) is None or (gid := _nss_number(fields[3])) is None:
+            continue
+        name = fields[0]
+        if name in seen or name[:1] in ('+', '-'):
+            continue
+        seen.add(name)
+        if uid == 0:
+            superusers.add(name)
+        for group, number in ids.items():
+            if gid == number:
+                primary.setdefault(group, set()).add(name)
     for group, accounts in primary.items():
-        found[group] = sorted(set(found[group]) | set(accounts))
-        primary[group] = sorted(set(accounts))
-    return found, primary
+        found[group] |= accounts
+    for group in set(also) - set(ROOT_GROUPS):
+        if group in found:
+            found[group] -= superusers
+        if group in primary:
+            primary[group] -= superusers
+    return ({group: sorted(members) for group, members in found.items()},
+            {group: sorted(accounts) for group, accounts in primary.items() if accounts})
 
 
 def snapshot(*, root='/', api=None, settle=None):
@@ -597,10 +758,19 @@ def snapshot(*, root='/', api=None, settle=None):
     if len(daemons) > 1 and any(d['profile'] is None for d in daemons):
         gaps.append(f'{len(daemons)} Docker daemons run, and the AppArmor confinement of some cannot be read, so '
                     f'whether they share {DOCKER_PROFILE} cannot be told' + _why())
-    members, primary = _group_members(root)
+    access, unread = _socket_access(root)
+    members, primary = _group_members(root, {group for entry in access.values() for group in entry['groups']})
+    for group, sockets in _socket_holders(dict(socket_access=access), 'groups').items():
+        # An account the ACL names without write on every socket the group can write gets nothing from the group.
+        held = set.intersection(*(set(access[path].get('limited', [])) for path in sockets))
+        members[group] = [m for m in members.get(group, []) if m not in held]
+        if group in primary:
+            primary[group] = [m for m in primary[group] if m not in held]
+            if not primary[group]:
+                del primary[group]
     return dict(containers=containers, escaped=escaped, hooks=hooks(root), api_listeners=_api_listeners(root),
-                open_sockets=_open_sockets(root), groups=members, primary_groups=primary, docker_daemons=daemons,
-                gaps=gaps)
+                open_sockets=_open_sockets(root), groups=members, primary_groups=primary, socket_access=access,
+                docker_daemons=daemons, gaps=gaps + unread)
 
 
 def _keyed(containers, listed, installs):
@@ -662,12 +832,14 @@ def _read(path):
         raise ContainerError('container baseline is not valid JSON') from None
     # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback.
-    shapes = dict(containers=dict, hooks=dict, groups=dict, primary_groups=dict, root=str)
+    shapes = dict(containers=dict, hooks=dict, groups=dict, primary_groups=dict, socket_access=dict, root=str)
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('containers')) is not dict or \
             any(key in value and type(value[key]) is not kind for key, kind in shapes.items()) or \
             not all(type(entry) is dict and _strings(entry.get('risks', []))
                     for entry in value['containers'].values()) or \
-            not all(_strings(members) for members in value.get('groups', {}).values()):
+            not all(_strings(members) for members in value.get('groups', {}).values()) or \
+            not all(type(entry) is dict and all(_strings(entry.get(kind, [])) for kind in SOCKET_ACCESS_KINDS)
+                    for entry in value.get('socket_access', {}).values()):
         raise ContainerError('container baseline has an unsupported format')
     return value
 
@@ -730,27 +902,67 @@ def compare(old, new, *, root='/'):
             what = risk.split(':', 1)[1] if ':' in risk else risk.replace('_', ' ')
             findings.append(_finding(rule, f'container:{key}:{risk}', f'{_label(key, entry)}: {what}',
                                      container=key, evidence=dict(processes=entry['processes'][:1])))
-    for group, members in sorted(new['groups'].items()):
-        primary = set(new.get('primary_groups', {}).get(group, []))
-        for member in sorted(set(members) - set(old.get('groups', {}).get(group, []))):
-            if member not in primary:
-                detail = f'{member} joined the {group} group'
-            elif 'primary_groups' in old:
-                detail = f'{member} now has the {group} group as its own (primary) group'
-            else:       # a baseline from before primary groups were read
-                detail = f'{member} has the {group} group as its own (primary) group (first checked now)'
-            findings.append(_finding('RUNTIME_GROUP_MEMBER_ADDED', f'account:{member}', detail, account=member,
-                                     group=group))
+    findings += _control_findings(old, new)
     findings.sort(key=lambda f: (RANK.index(f['severity']), f['subject']))
     added = sorted(set(new['containers']) - set(old['containers']))
     removed = sorted(set(old['containers']) - set(new['containers']))
     return findings, added, removed
 
 
+def _socket_holders(state, kind):
+    """{account or group: sockets} from a state's socket_access: those the sockets let write to them, by ``kind``."""
+    found = {}
+    for path, entry in sorted(state.get('socket_access', {}).items()):
+        for name in entry.get(kind, []):
+            found.setdefault(name, []).append(path)
+    return found
+
+
+def _control_findings(old, new):
+    """Accounts that now control containers: new members of a group that does (a root-equivalent group, or one a
+    runtime socket lets write to it), and accounts a socket's ACL now lets write to it. Against a baseline from before
+    the sockets' groups and ACLs were read, those they let in are reported once, as first checked now."""
+    findings, first = [], 'socket_access' not in old
+    writes = _socket_holders(new, 'groups')
+    for group, members in sorted(new['groups'].items()):
+        primary = set(new.get('primary_groups', {}).get(group, []))
+        sockets = writes.get(group)
+        known = group in old.get('groups', {})
+        where = f", which can {'now ' if not known and not first else ''}write {', '.join(sockets)}" if sockets else ''
+        for member in sorted(set(members) - set(old.get('groups', {}).get(group, []))):
+            late = False
+            if sockets and not known:
+                # The group is followed for the first time: its members did not join it, it gained the socket.
+                own = 'has the {} group as its own (primary) group' if member in primary else 'is in the {} group'
+                detail, late = f'{member} {own.format(group)}{where}', first
+            elif any(member in old.get('socket_access', {}).get(path, {}).get('limited', []) for path in sockets or ()):
+                detail = f'{member} is in the {group} group{where}, and the ACL no longer limits {member} to reading'
+            elif member not in primary:
+                detail = f'{member} joined the {group} group{where}'
+            elif 'primary_groups' in old:
+                detail = f'{member} now has the {group} group as its own (primary) group{where}'
+            else:       # a baseline from before primary groups were read
+                detail, late = f'{member} has the {group} group as its own (primary) group{where}', True
+            extra = dict(sockets=sockets) if sockets else {}
+            findings.append(_finding('RUNTIME_GROUP_MEMBER_ADDED', f'account:{member}',
+                                     detail + (' (first checked now)' if late else ''), account=member, group=group,
+                                     **extra))
+    before = _socket_holders(old, 'users')
+    for account, sockets in sorted(_socket_holders(new, 'users').items()):
+        gained = [path for path in sockets if path not in before.get(account, [])]
+        if gained:
+            acl = 'its ACL' if len(gained) == 1 else 'their ACLs'
+            findings.append(_finding('RUNTIME_GROUP_MEMBER_ADDED', f'account:{account}',
+                                     f"{account} can write {', '.join(gained)} by {acl}"
+                                     + (' (first checked now)' if first else ''), account=account, sockets=gained))
+    return findings
+
+
 def _recorded(state):
     return dict(containers={k: dict(runtime=v['runtime'], name=v['name'], image=v['image'], risks=v['risks'])
                             for k, v in state['containers'].items()},
-                hooks=state['hooks'], groups=state['groups'], primary_groups=state.get('primary_groups', {}))
+                hooks=state['hooks'], groups=state['groups'], primary_groups=state.get('primary_groups', {}),
+                socket_access=state.get('socket_access', {}))
 
 
 def _summary(state):

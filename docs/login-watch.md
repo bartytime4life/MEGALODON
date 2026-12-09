@@ -54,6 +54,10 @@ journalctl -o short-iso -t sshd -t sudo -t su --since -30d | megalodon logins le
 `wtmp` records logins without the method or key, so key and method rules
 need a text log.
 
+sshd, in its log and in `wtmp`, writes a client on a link-local IPv6
+address with the interface it came in on (`fe80::1%eth0`). The address is
+read and reported without the interface, as connections and blocks name it.
+
 ## What is reported
 
 | Rule | Severity | When |
@@ -68,6 +72,11 @@ need a text log.
 | `LOGIN_UNUSUAL_HOUR` | MEDIUM | An account with at least 20 recorded logins logged in at an hour it never logs in |
 | `SUDO_NEW_TARGET` | MEDIUM | An account used `sudo` as a user it never did before |
 | `SU_NEW` | MEDIUM | An account switched to another user with `su` for the first time |
+
+`UID_MIN` is read from `/etc/login.defs` as useradd reads it. The last
+`UID_MIN` line wins, and its value may be decimal, hex (`0x7D0`) or octal
+(`03720`), and may be quoted. A value useradd refuses, such as `2000 # note`,
+leaves 1000, as it does for useradd.
 
 Failed `sudo` attempts are not uses of `sudo`; the auth review reports
 those. A refusal is told by the reason sudo writes before its first field
@@ -84,6 +93,12 @@ field after it is a way to read the line. A line that can be read as more than
 one user is weighed as each of them: `SUDO_NEW_TARGET` names any that is new,
 and the finding lists them all. A line read with more than one command lists
 each of them (`commands`), each kept from its own start.
+
+An account has no login shell when its shell is `nologin` or `false`,
+wherever the system keeps it: `/usr/sbin/nologin` on Debian, `/sbin/nologin`
+on Fedora and Alpine, `/usr/bin/nologin` on Arch (where `nobody`, UID 65534,
+has it), or a store path on NixOS. sshd still lets such an account in: the
+shell refuses a session, but `ssh -N` asks for none and can forward ports.
 
 ## Response
 

@@ -13,6 +13,8 @@ The file must be an owner-private regular file (no symlink, not group- or
 world-writable) because a watchlist decides which addresses are flagged.
 Networks broader than IPv4 /8 or IPv6 /16 are refused so that a mistaken
 ``0.0.0.0/0`` cannot flag every event. Matching is longest-prefix first.
+An address in the NAT64 well-known prefix ``64:ff9b::/96`` also matches the
+IPv4 indicators for the host in its last 32 bits.
 Domain indicators need at least two labels (a bare ``com`` is refused) and
 match the name itself and every subdomain; they apply to DNS query names,
 which are read only when ``[threat_detection] dns_names`` is enabled.
@@ -40,6 +42,9 @@ MAX_WATCHLIST_BYTES = 8 * 1024 * 1024
 MAX_INDICATORS = 200_000
 MAX_LABEL_CHARS = 64
 MIN_PREFIX = {4: 8, 6: 16}
+# The local-use 64:ff9b:1::/48 embeds IPv4 at an operator-chosen length, so only the well-known prefix is
+# unwrapped, as the detector's allowlist does.
+NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
 SEVERITIES = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 
 _LABEL_SAFE = re.compile(r"[^\w .,:;/@()+\-\[\]#]")
@@ -152,15 +157,21 @@ class Watchlist:
         parsed = ipaddress.ip_address(address)
         if parsed.version == 6 and parsed.ipv4_mapped is not None:
             parsed = parsed.ipv4_mapped
-        value = int(parsed)
-        width = 32 if parsed.version == 4 else 128
-        for version, prefix in self._order:
-            if version != parsed.version:
-                continue
-            masked = value >> (width - prefix) << (width - prefix)
-            hit = self._tables[(version, prefix)].get(masked)
-            if hit is not None:
-                return hit
+        forms = [parsed]
+        if parsed in NAT64_WELL_KNOWN:
+            # On an IPv6-only network with NAT64 (RFC 6052's well-known prefix), an IPv4 host is reached at
+            # 64:ff9b::a.b.c.d: its low 32 bits. An IPv6 indicator is tried first, then that IPv4 host.
+            forms.append(ipaddress.IPv4Address(int(parsed) & 0xFFFFFFFF))
+        for form in forms:
+            value = int(form)
+            width = 32 if form.version == 4 else 128
+            for version, prefix in self._order:
+                if version != form.version:
+                    continue
+                masked = value >> (width - prefix) << (width - prefix)
+                hit = self._tables[(version, prefix)].get(masked)
+                if hit is not None:
+                    return hit
         return None
 
     @property

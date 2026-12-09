@@ -56,11 +56,65 @@ def rules(report):
     return sorted((f["severity"], f["rule_id"], f["subject"]) for f in report["findings"])
 
 
+@pytest.mark.parametrize("text, found", [
+    ("ENV_SUPATH\tPATH=/tmp/a:/usr/bin\n", ("ENV_SUPATH", "/tmp/a:/usr/bin")),
+    ("ENV_ROOTPATH\tPATH=/tmp/b:/usr/bin\n", ("ENV_ROOTPATH", "/tmp/b:/usr/bin")),
+    ('ENV_SUPATH\t"PATH=/tmp/c:/usr/bin"\nenv_supath=PATH="/tmp/d" # note\n', ("ENV_SUPATH", "/tmp/d")),
+    ("ENV_ROOTPATH\tPATH=/tmp/e\nENV_SUPATH\t/tmp/f\n", ("ENV_SUPATH", "/tmp/f")),
+    ("#ENV_SUPATH PATH=/tmp/g\nENV_SUPATHX PATH=/tmp/h\n", None),
+])
+def test_login_defs_is_read_as_su_reads_it(text, found):
+    """Each case as util-linux 2.39's su sets root's PATH from it (run with the file bound over /etc/login.defs)."""
+    assert hd._login_defs_path(text) == ([(f"/etc/login.defs {found[0]}", found[1])] if found else [])
+
+
+def test_a_root_path_login_defs_sets_only_as_env_rootpath_counts(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/su").mkdir(parents=True)
+    os.chmod(root / "srv/su", 0o777)
+    (root / "etc/login.defs").write_text("ENV_PATH\tPATH=/usr/bin\nENV_ROOTPATH\tPATH=/usr/bin:/srv/su\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/su")]
+
+
 def test_capability_values_are_decoded():
     assert hd.capabilities(cap_value(SETUID, BPF)) == (["BPF", "SETUID"], True)
     assert hd.capabilities(cap_value(NET_RAW, effective=False)) == (["NET_RAW"], False)
     assert hd.capabilities(struct.pack("<III", 0x01000001, 1 << SETUID, 0)) == (["SETUID"], True)   # version 1
     assert hd.capabilities(b"\x00" * 4) is None
+
+
+@pytest.mark.parametrize("raw, decoded", [
+    (struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 0), (["SETUID"], True)),      # version 3, root ID 0
+    # A rootless container's own: root ID 100000 is that namespace's root, not this system's.
+    (struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 100000), None),
+    (cap_value(SETUID) + b"\x00\x00\x00\x00", None),                     # version 2 is exactly 20 bytes
+    (struct.pack("<IIIII", 0x01000001, 1 << SETUID, 0, 0, 0), None),        # version 1 is exactly 12
+    (struct.pack("<III", 0x04000001, 1 << SETUID, 0), None),                # no such version
+    (struct.pack("<IIIII", 0x00000001, 1 << SETUID, 0, 0, 0), None),
+])
+def test_capability_values_are_read_as_the_kernel_reads_them(raw, decoded):
+    assert hd.capabilities(raw) == decoded
+
+
+def test_a_rootless_container_s_own_capabilities_are_not_this_system_s(root, monkeypatch):
+    # Podman's rootless storage keeps an image's newuidmap with cap_setuid for the container's root (uid 100000 here):
+    # run from this system it gets nothing, so it is no way to root here.
+    layer = root / "home/dev/.local/share/containers/storage/overlay/abc/diff/usr/bin"
+    layer.mkdir(parents=True)
+    (layer / "newuidmap").write_text("")
+    real_getxattr = os.getxattr
+
+    def getxattr(path, name, *, follow_symlinks=True):
+        if name == "security.capability" and str(path).endswith("/newuidmap"):
+            return struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 100000)
+        if name == "security.capability" and str(path).endswith("/usr/bin/tool"):
+            return struct.pack("<IIIIII", 0x03000001, 1 << SETUID, 0, 0, 0, 0)
+        return real_getxattr(path, name, follow_symlinks=follow_symlinks)
+    monkeypatch.setattr(hd.os, "getxattr", getxattr)
+    found, _gaps = hd.file_capabilities(str(root), budget=30)
+    assert found == {"/usr/bin/tool": dict(caps=["SETUID"], effective=True)}
 
 
 def test_weakened_checks_and_a_writable_search_path(root, tmp_path):
@@ -85,12 +139,124 @@ def test_weakened_checks_and_a_writable_search_path(root, tmp_path):
     assert hd.check(manifest, review=reviewer(weaker), budget=30)["findings"] == []
 
 
+def test_a_sudoers_file_sudo_passes_over_sets_no_search_path(root, tmp_path):
+    """sudo 1.9.15's includedir reads `dev` and passes over `dev.bak`, `dev~` and `dev.conf` (visudo -c lists them)."""
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    for name, folder in (("dev.bak", "old"), ("dev~", "editor"), ("dev.conf", "conf"), ("dev", "dev")):
+        (root / "srv" / folder).mkdir(parents=True)
+        os.chmod(root / "srv" / folder, 0o777)
+        (root / "etc/sudoers.d" / name).write_text(f'Defaults env_reset, secure_path="/usr/bin:/srv/{folder}"\n')
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/dev")]
+
+
+def test_a_search_path_in_a_file_sudoers_includes_counts(root, tmp_path):
+    """sudo reads what `@include` and `#includedir` name, in place (sudo 1.9.15's cvtsudoers shows their Defaults)."""
+    manifest = tmp_path / "hardening.json"
+    (root / "etc/sudoers").write_text('Defaults\tsecure_path="/usr/local/bin:/usr/bin"\n'
+                                      '@include sudoers.local\n#includedir /etc/sudoers.site\n')
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    for folder in ("local", "site"):
+        (root / "srv" / folder).mkdir(parents=True)
+        os.chmod(root / "srv" / folder, 0o777)
+    (root / "etc/sudoers.local").write_text('Defaults secure_path="/usr/bin:/srv/local"\n')
+    (root / "etc/sudoers.site").mkdir()
+    (root / "etc/sudoers.site/ops").write_text('Defaults:root secure_path="/srv/site:/usr/bin"\n')
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/local"), ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/site")]
+
+
+@pytest.mark.parametrize("line, included", [
+    ("@include /etc/extra", ["/etc/extra"]),
+    ("   @include extra", ["/etc/extra"]),                 # from the including file's folder
+    ("#include  /etc/extra  # a note", ["/etc/extra"]),
+    ('@include "/etc/sp ace"', ["/etc/sp ace"]),
+    ("@include /etc/sudoers\\ local", ["/etc/sudoers local"]),   # sudo 1.9.15p5 reads the file with the space
+    ("@include /etc/x\\y", ["/etc/xy"]),                        # and drops a `\` before any other character
+    ("@include /etc/host-%h", ["/etc/host-web1"]),
+    ("@includedir /etc/more", ["/etc/more/a"]),           # not a.bak, nor b~
+    ("   #include /etc/extra", []),                       # indented, a comment
+    ("#includex /etc/extra", []),
+    ("@INCLUDE /etc/extra", []),
+])
+def test_sudoers_includes_are_found_as_sudo_finds_them(tmp_path, line, included):
+    """Each case as sudo 1.9.15's `cvtsudoers -f sudoers` reads it."""
+    (tmp_path / "etc/more").mkdir(parents=True)
+    for name in ("a", "a.bak", "b~"):
+        (tmp_path / "etc/more" / name).write_text("")
+    (tmp_path / "etc/hostname").write_text("web1.example.org\n")
+    files = {"/etc/sudoers": line + "\n"}
+    assert hd._sudoers_files(str(tmp_path), lambda path: files.get(path, "")) == ["/etc/sudoers", *included]
+
+
+def test_every_file_sudoers_includes_is_read_however_many(tmp_path):
+    # cvtsudoers 1.9.15p5 reads a sudoers with 260 includes to the last; each file is still read once.
+    files = {"/etc/sudoers": "".join(f"@include /etc/part{n}\n" for n in range(300)) + "@include /etc/sudoers\n"}
+    found = hd._sudoers_files(str(tmp_path), lambda path: files.get(path, ""))
+    assert found == ["/etc/sudoers", *(f"/etc/part{n}" for n in range(300))]
+
+
+@pytest.mark.parametrize("text, paths", [
+    ('Defaults env_reset, secure_path="/tmp/a:/usr/bin"\n', ["/tmp/a:/usr/bin"]),
+    ("Defaults\tsecure_path = /tmp/b:/usr/bin, mail_badpass\n", ["/tmp/b:/usr/bin"]),
+    ('Defaults:%admin secure_path="/tmp/c"\nDefaults>root secure_path="/tmp/d"\n', ["/tmp/c", "/tmp/d"]),
+    ('Defaults env_reset,\\\n  secure_path="/tmp/e"\n', ["/tmp/e"]),
+    ('Defaults env_reset # , secure_path="/tmp/f"\n#Defaults secure_path="/tmp/g"\n', []),
+    ('Defaults secure_path="/tmp/h#x:/usr/bin" # note\n', ["/tmp/h#x:/usr/bin"]),
+    ("Defaults secure_path=/tmp/i\\,x:/usr/bin\n", ["/tmp/i,x:/usr/bin"]),
+    ('Defaults env_keep += "A B", !lecture, secure_path="/tmp/j"\n', ["/tmp/j"]),
+    # Run as another account only: sudo applies it to `sudo -u nobody`, not to root (sudo 1.9.15p5's `sudo env`).
+    ('Defaults>nobody secure_path="/tmp/k"\nDefaults>nobody, www-data secure_path="/tmp/l"\n'
+     'Defaults>#65534 secure_path="/tmp/m"\n', []),
+    # These can be root, and sudo applies them to root.
+    ('Defaults>#0 secure_path="/tmp/n"\nDefaults>nobody, root secure_path="/tmp/o"\n'
+     'Defaults>%wheel secure_path="/tmp/p"\nDefaults>ADMINS secure_path="/tmp/q"\nDefaults>ALL secure_path="/tmp/r"\n',
+     ["/tmp/n", "/tmp/o", "/tmp/p", "/tmp/q", "/tmp/r"]),
+    ('Defaults:nobody secure_path="/tmp/s"\n', ["/tmp/s"]),                       # nobody running sudo, as root
+])
+def test_secure_path_is_read_wherever_a_defaults_line_sets_it(text, paths):
+    """Each case as sudo 1.9.15's `cvtsudoers -f json` reads it."""
+    assert hd._secure_paths(text) == paths
+
+
 def test_a_folder_above_a_search_path_folder_counts(root, tmp_path):
     manifest = tmp_path / "hardening.json"
     hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
     os.chmod(root / "opt", 0o777)                               # whoever can rename /opt/tools can swap it
     assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
         ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/opt")]
+
+
+@pytest.mark.parametrize("text, paths", [
+    ("PATH='/tmp/a:/usr/bin'\n", ["/tmp/a:/usr/bin"]),
+    ("export PATH=/tmp/b:/usr/bin\nexport  PATH=/tmp/x\n", ["/tmp/b:/usr/bin"]),
+    ('PATH="/tmp/c#x:/usr/bin"\nPATH=/usr/bin:/tmp/d # note\n', ["/tmp/c", "/usr/bin:/tmp/d "]),
+    ("PATH = /tmp/e\n#PATH=/tmp/f\nPATHX=/tmp/g\n", []),
+    ("\tPATH=/tmp/h:\\\n/usr/bin\n", ["/tmp/h:/usr/bin"]),
+    ('PATH="/tmp/i"/x"\nPATH=/tmp/j:"/usr/bin"\n', ['/tmp/i"/x', '/tmp/j:"/usr/bin"']),
+    ("# comment \\\nPATH=/srv/env\n", ["/srv/env"]),              # a comment line is not continued
+    ("PATH=/a \\\n# c\n/b\n", ["/a /b"]),                       # nor does it end a continued line
+    ("PATH=/a:\\\n\n  /b\n", ["/a:  /b"]),                       # nor does a blank one
+    ("PATH=/a # x \\\nPATH=/b\n", ["/a ", "/b"]),                 # a `#` ends the line, `\` and all
+    ("PATH=/a:\\  \n/b\n", ["/a:/b"]),
+    ("PATH=/a\nPATH=/b:\\", ["/a"]),                             # the file ends inside a continued line
+    ("PATH=/a\x00x\nPATH=/b\n", []),                              # a NUL before the last line stops it
+    ("PATH=/a\nPATH=/b\x00x", ["/a", "/b"]),
+])
+def test_etc_environment_is_read_as_pam_env_reads_it(text, paths):
+    """Each case as pam_env 1.5.3 sets PATH from it (run through libpam with an `envfile`; it keeps the last)."""
+    assert hd._pam_env_paths(text) == paths
+
+
+def test_a_path_etc_environment_exports_in_single_quotes_counts(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/env").mkdir(parents=True)
+    os.chmod(root / "srv/env", 0o777)
+    (root / "etc/environment").write_text("export PATH='/usr/local/bin:/usr/bin:/srv/env'\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/env")]
 
 
 def test_a_folder_or_program_others_could_write_to_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
@@ -115,6 +281,66 @@ def test_a_folder_or_program_others_could_write_to_that_everyone_now_can_is_repo
     os.chmod(root / "usr/local/bin", 0o777)
     hd.accept(manifest, review=reviewer(GOOD), budget=30)
     os.chmod(root / "usr/local/bin", 0o775)                    # narrower than the baseline: not reported
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+
+
+def set_acl(path, entries):
+    """Write an access ACL as setfacl does: (tag, permissions, id) entries; 0xFFFFFFFF for no id."""
+    raw = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in sorted(entries))
+    try:
+        os.setxattr(path, "system.posix_acl_access", raw)
+    except OSError as exc:
+        pytest.skip(f"this filesystem takes no ACLs: {exc.strerror}")
+
+
+ANY, USER_OBJ, USER, GROUP_OBJ, GROUP, MASK, OTHER = 0xFFFFFFFF, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
+
+
+def test_a_search_path_folder_an_acl_lets_another_account_write_is_reported(root, tmp_path):
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    # `setfacl -m u:UID:rwx /opt/tools`: its mode shows 775 in root's own group, yet that account can plant a program.
+    other = os.getuid() + 1
+    set_acl(root / "opt/tools", [(USER_OBJ, 7, ANY), (USER, 7, other), (GROUP_OBJ, 5, ANY), (MASK, 7, ANY),
+                                 (OTHER, 5, ANY)])
+    report = hd.check(manifest, review=reviewer(GOOD), budget=30)
+    assert rules(report) == [("HIGH", "PATH_FOLDER_WRITABLE", "file:/opt/tools")]
+    assert f"UID {other} (by its ACL)" in report["findings"][0]["detail"]
+
+
+def test_fewer_acl_writers_or_the_same_ones_named_by_an_acl_is_not_wider(root, tmp_path, monkeypatch):
+    manifest = tmp_path / "hardening.json"
+    one, two, three = os.getuid() + 1, os.getuid() + 2, os.getuid() + 3
+    acl = [(USER_OBJ, 7, ANY), (GROUP_OBJ, 5, ANY), (MASK, 7, ANY), (OTHER, 5, ANY)]
+    set_acl(root / "opt/tools", [*acl, (USER, 7, one), (USER, 7, two)])
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    hd.accept(manifest, review=reviewer(GOOD), budget=30)
+    set_acl(root / "opt/tools", [*acl, (USER, 7, one)])                           # a grant taken away
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+    set_acl(root / "opt/tools", [*acl, (USER, 7, one), (USER, 7, three)])         # another account let in
+    report = hd.check(manifest, review=reviewer(GOOD), budget=30)
+    assert rules(report) == [("HIGH", "PATH_FOLDER_WRITABLE", "file:/opt/tools")]
+    assert f"UID {three} (by its ACL)" in report["findings"][0]["detail"]
+    # A folder another group can write, recorded without an ACL; a read-only entry for one account adds an ACL,
+    # and the same group can write through it.
+    monkeypatch.setattr(hd, "TRUSTED_GID", os.getgid() + 1)
+    os.removexattr(root / "opt/tools", "system.posix_acl_access")
+    os.chmod(root / "opt/tools", 0o775)
+    hd.accept(manifest, review=reviewer(GOOD), budget=30)
+    set_acl(root / "opt/tools", [(USER_OBJ, 7, ANY), (USER, 5, one), (GROUP_OBJ, 7, ANY), (MASK, 7, ANY),
+                                 (OTHER, 5, ANY)])
+    assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
+
+
+def test_with_an_acl_its_group_bits_are_the_mask_not_the_group_s(root, tmp_path, monkeypatch):
+    # The folder's group is another one here. An ACL entry for root itself widens the mask, the group bits, to
+    # rwx; the group's own entry still lets it only read, so no other account can write.
+    monkeypatch.setattr(hd, "TRUSTED_GID", os.getgid() + 1)
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    set_acl(root / "opt/tools", [(USER_OBJ, 7, ANY), (USER, 7, os.getuid()), (GROUP_OBJ, 5, ANY), (MASK, 7, ANY),
+                                 (OTHER, 5, ANY)])
+    assert os.stat(root / "opt/tools").st_mode & 0o020
     assert hd.check(manifest, review=reviewer(GOOD), budget=30)["findings"] == []
 
 
@@ -149,6 +375,20 @@ def test_file_capabilities_that_lead_to_root(root, tmp_path):
     # A back door already there when the baseline is taken is reported then, not recorded as normal.
     again = hd.baseline(tmp_path / "second.json", root=str(root), review=reviewer(GOOD), budget=30)
     assert [f["subject"] for f in again["findings"]] == ["file:/tmp/x", "file:/usr/bin/python3.12"]
+
+
+def test_the_path_anacron_runs_the_daily_jobs_with_counts(root, tmp_path):
+    """anacron 2.3 runs the jobs after `PATH=` with the value as written (run with `-t` on a scratch table)."""
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    (root / "srv/daily").mkdir(parents=True)
+    os.chmod(root / "srv/daily", 0o777)
+    (root / "etc/anacrontab").write_text("SHELL=/bin/sh\n# PATH=/srv/old\nPATH=/usr/bin:/srv/daily\n"
+                                          "1\t5\tcron.daily\trun-parts --report /etc/cron.daily\n")
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/daily")]
+    assert ("/etc/anacrontab PATH", " /x") in hd._cron_paths(str(root), lambda name: "PATH = /x\n" * (
+        name == "/etc/anacrontab"))
 
 
 def test_a_home_full_of_files_does_not_hide_the_program_folders(root, monkeypatch):
@@ -190,6 +430,65 @@ def test_findings_become_shadow_decisions_and_the_cli(root, tmp_path, capsys, mo
     assert exit_.value.code == 1
     assert {f["rule_id"] for f in json.loads(capsys.readouterr().out)["findings"]} == {
         "PATH_FOLDER_WRITABLE", "HARDENING_WEAKENED"}
+
+
+def test_a_folder_root_s_shell_puts_on_path_by_any_command_is_checked(root, tmp_path):
+    """Only a line that was `PATH=...` or `export PATH=...` was read: `[ -d /srv/bin ] && PATH=/srv/bin:$PATH`
+    in root's .bashrc, which bash runs on every login, put a folder anyone can write to on root's search path
+    unseen."""
+    (root / "srv/bin").mkdir(parents=True)
+    (root / "root").mkdir()
+    (root / "root/.bashrc").write_text("[ -d /srv/bin ] && PATH=/srv/bin:$PATH   # site tools\n")
+    manifest = tmp_path / "hardening.json"
+    hd.baseline(manifest, root=str(root), review=reviewer(GOOD), budget=30)
+    os.chmod(root / "srv/bin", 0o777)
+    assert rules(hd.check(manifest, review=reviewer(GOOD), budget=30)) == [
+        ("CRITICAL", "PATH_FOLDER_WRITABLE", "file:/srv/bin")]
+
+
+# Each line was sourced by bash 5.2 with PATH=/base and HOME=/root; the folders are what it added to PATH.
+@pytest.mark.parametrize("line, folders", [
+    ('export PATH="/opt/a:$PATH"', ["/opt/a"]),
+    ("PATH+=:/opt/b", ["/opt/b"]),
+    ("[ -d / ] && PATH=/opt/c:$PATH", ["/opt/c"]),
+    ("export LANG=C PATH=/opt/d", ["/opt/d"]),
+    ("PATH=/opt/e true", []),                                   # PATH for that command alone
+    ("PATH=/opt/f # x", ["/opt/f"]),
+    ("# PATH=/opt/g", []),
+    ('echo "#" >/dev/null; PATH=/opt/h', ["/opt/h"]),
+    ("declare -x PATH=/opt/i", ["/opt/i"]),
+    ("export \\\nPATH=/opt/j", ["/opt/j"]),
+    ("if true; then PATH=/opt/k; fi", ["/opt/k"]),
+    ("PATH='/opt/l'#x", ["/opt/l#x"]),
+    ("typeset PATH=/opt/m", ["/opt/m"]),
+    ("readonly PATH=/opt/n", ["/opt/n"]),
+    ('test -d / || :; PATH="$HOME/bin:$PATH"', ["/root/bin"]),
+    ("{ PATH=/opt/o; }", ["/opt/o"]),
+    ("A=1 PATH=/opt/q", ["/opt/q"]),
+    ("export -n X; export PATH=/opt/r", ["/opt/r"]),
+    ("case x in x) PATH=/opt/u;; esac", ["/opt/u"]),
+    ("PATH=`cat /etc/paths`", []),                              # built by a command: not known
+    # A command substitution is one unknown part of its word; the known folders around it are still read.
+    ("PATH=/opt/v:$(printf /usr/bin):/opt/w", ["/opt/v", "/opt/w"]),
+    ("PATH=/opt/v:`printf /usr/bin`:/opt/w", ["/opt/v", "/opt/w"]),
+    ('PATH=/opt/ac:"$(echo ")")"', ["/opt/ac"]),
+    ("PATH=/opt/ae:$((1+(2))):/opt/af", ["/opt/ae", "/opt/af"]),
+    # A backslash at the end of a comment, or in single quotes, does not continue the line; elsewhere it does.
+    ("# site tools \\\nPATH=/opt/x:$PATH", ["/opt/x"]),
+    ("PATH=/opt/y:\\\n/opt/z", ["/opt/y", "/opt/z"]),
+    ("echo '\\\nPATH=/opt/ad' >/dev/null", []),
+    # A newline in quotes stays in its command; a quote never closed ends what bash runs.
+    ('echo "a\nb" >/dev/null; PATH=/opt/aa', ["/opt/aa"]),
+    ('echo "unclosed\nPATH=/opt/ag', []),
+    ("echo a\\ #b >/dev/null; PATH=/opt/ab", ["/opt/ab"]),      # an escaped space: `#` does not begin a word
+    # $'...' decodes backslash escapes, an escaped quote among them.
+    ("echo $'it\\'s' >/dev/null; PATH=/opt/ah", ["/opt/ah"]),
+    ("PATH=$'/opt/a\\x6b':$'/opt/\\141l'", ["/opt/ak", "/opt/al"]),
+    ("echo $'unclosed\nPATH=/opt/ao", []),
+])
+def test_root_s_shell_files_set_path_as_bash_reads_them(line, folders):
+    found = hd._shell_paths(lambda name: line + "\n" if name == "/root/.bashrc" else "")
+    assert sorted(part for _where, value in found for part in value.split(":")) == folders
 
 
 def test_a_symlinked_search_path_folder_is_checked_where_it_leads(root, tmp_path):
@@ -264,3 +563,44 @@ def test_a_permitted_capability_switched_on_is_reported(root, tmp_path):
     report = hd.check(manifest, review=reviewer(GOOD), budget=30)
     assert rules(report) == [("MEDIUM", "FILE_CAPABILITY_CHANGED", "file:/usr/bin/tool")]
     assert report["findings"][0]["detail"] == "/usr/bin/tool holds cap_net_raw+ep"
+
+
+def test_mount_points_are_read_back_from_the_kernel_s_escapes(root, monkeypatch):
+    """The kernel writes a space, a tab, a newline and a backslash in a mount point as \\040, \\011, \\012 and \\134.
+    Only the space was read back: a FUSE mount at a name with a tab was walked as if local, with no gap, and a
+    kernel view there was walked too."""
+    (root / "proc/self").mkdir(parents=True, exist_ok=True)
+    (root / "proc/self/mountinfo").write_text(
+        "1 0 0:50 / / rw - overlay overlay rw\n"
+        "2 1 0:51 / /mnt/sp\\040ace rw - fuse.sshfs host:/ rw\n"
+        "3 1 0:52 / /mnt/ta\\011b rw - fuse.sshfs host:/ rw\n"
+        "4 1 0:53 / /mnt/new\\012line rw - nfs4 server:/export rw\n"
+        "5 1 0:54 / /mnt/back\\134slash rw - fuse.sshfs host:/ rw\n"
+        "6 1 0:55 / /mnt/back\\134040 rw - fuse.sshfs host:/ rw\n"
+        "7 1 0:6 / /mnt/cg\\011roups rw - cgroup2 cgroup2 rw\n")
+    names = ("sp ace", "ta\tb", "new\nline", "back\\slash", "back\\040", "cg\troups")
+    for name in names:
+        (root / "mnt" / name).mkdir(parents=True)
+        (root / "mnt" / name / "inside").write_text("")
+    walked = []
+    real_scandir = hd.os.scandir
+    monkeypatch.setattr(hd.os, "scandir", lambda folder: walked.append(str(folder)) or real_scandir(folder))
+    _caps, gaps = hd.file_capabilities(str(root), budget=30)
+    assert [folder for folder in walked if "/mnt/" in folder] == [], "each is pruned, none walked"
+    assert gaps == ["5 network or FUSE mounts were not searched for file capabilities: "
+                    "/mnt/back\\040, /mnt/back\\slash, /mnt/new\nline, /mnt/sp ace, /mnt/ta\tb"]
+
+def test_update_evidence_gap_and_method_change_are_not_confirmed_weakening():
+    def state(status, method=None):
+        row = dict(state=status, title='Automatic security updates', observed=status)
+        if method:
+            row['assessment_method'] = method
+        return dict(checks={'auto_updates': row}, capabilities={}, folders={}, programs={}, relative={})
+
+    old = state('pass')
+    new = state('review', 'apt-static-operational-v2')
+    assert [f['rule_id'] for f in hd.compare(old, new)] == ['HARDENING_EVIDENCE_GAP']
+    assert [f['rule_id'] for f in hd.compare(new, state('unknown', 'apt-static-operational-v2'))] == [
+        'HARDENING_EVIDENCE_GAP']
+    assert [f['rule_id'] for f in hd.compare(new, state('fail', 'apt-static-operational-v2'))] == [
+        'HARDENING_WEAKENED']

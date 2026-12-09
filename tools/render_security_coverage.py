@@ -35,12 +35,16 @@ def font(size, *, bold=False):
     return ImageFont.truetype(str(FONTS / f'DejaVuSans{weight}.ttf'), size)
 
 
-def canvas(title, subtitle, *, height):
+def canvas(title, subtitle, *, height, basis=REVIEW):
     image = Image.new('RGB', (1200, height), PAPER)
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, 1199, 10), fill='#127461')
     draw.text((44, 32), 'MEGALODON', font=font(21, bold=True), fill='#127461')
-    draw.text((1154, 32), REVIEW, font=font(20), fill=SECONDARY, anchor='ra')
+    draw.text((1154, 32), basis, font=font(20), fill=SECONDARY, anchor='ra')
+    stamp = ('Rendered 08 DEC 2026; coverage assessment date stays separate' if basis == REVIEW
+             else 'Source illustration rendered 08 DEC 2026; no live telemetry')
+    draw.text((1154, 59), stamp,
+              font=font(14), fill=SECONDARY, anchor='ra')
     draw.text((42, 77), title, font=font(49, bold=True), fill=INK)
     draw.text((45, 149), subtitle, font=font(25), fill=SECONDARY)
     return image, draw
@@ -81,7 +85,7 @@ def coverage(rows):
 
 
 def compact_coverage(rows):
-    image = Image.new('RGB', (600, 650), PAPER)
+    image = Image.new('RGB', (600, 680), PAPER)
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, 599, 7), fill='#127461')
     draw.text((24, 25), 'MEGALODON', font=font(18, bold=True), fill='#127461')
@@ -104,6 +108,7 @@ def compact_coverage(rows):
             draw.rounded_rectangle((x - 61, y - 20, x + 61, y + 20), radius=5, fill=tint)
             draw.text((x, y), str(counts[status]), font=font(25, bold=True), fill=ink, anchor='mm')
     draw.text((24, 618), 'Each outcome counts once.', font=font(20), fill=SECONDARY)
+    draw.text((24, 654), 'Rendered 08 DEC 2026; assessment remains 06 DEC.', font=font(15), fill=SECONDARY)
     return image
 
 
@@ -116,7 +121,8 @@ def panel(draw, left, top, right, bottom, title, lines, *, tint, ink):
 
 def flow():
     image, draw = canvas('Follow a saved packet',
-                         'Traffic and Findings can reopen the same recorded evidence.', height=665)
+                         'Traffic and Findings can reopen the same recorded evidence.', height=665,
+                         basis='SOURCE 7ed6bfb1 / 08 DEC 2026')
     panel(draw, 44, 210, 573, 406, 'Live network', (
         'Choose Inspect packets.',
         'Select a row. Read Evidence quality',

@@ -36,7 +36,7 @@ class FakeSystem:
         os.chmod(target, mode)
         return target
 
-    def package(self, name, version, files, *, listed=None, installed=True):
+    def package(self, name, version, files, *, listed=None, installed=True, status=None):
         """files: {path as the package lists it: content}; listed overrides recorded digests."""
         self.packages[name] = (version, files)
         for path, data in files.items():
@@ -45,7 +45,7 @@ class FakeSystem:
         lines = "".join(f"{(listed or {}).get(path) or md5(data or b'')}  {path.lstrip('/')}\n"
                         for path, data in files.items())
         (self.root / f"var/lib/dpkg/info/{name}.md5sums").write_text(lines, encoding="utf-8")
-        status = "install ok installed" if installed else "deinstall ok config-files"
+        status = status or ("install ok installed" if installed else "deinstall ok config-files")
         stanzas = [s for s in self._status() if not s.startswith(f"Package: {name}\n")]
         stanzas.append(f"Package: {name}\nStatus: {status}\nArchitecture: amd64\nVersion: {version}\n")
         (self.root / "var/lib/dpkg/status").write_text("\n".join(stanzas), encoding="utf-8")
@@ -120,6 +120,27 @@ def test_missing_programs_removed_packages_and_diversions(system):
     report = bi.verify(**system.options())
     assert rules(report) == {("PACKAGE_FILE_MISSING", "/usr/bin/cat", "LOW")}, \
         "neither the removed package nor the diverted file is a mismatch"
+
+
+@pytest.mark.parametrize("state", ["unpacked", "half-configured", "triggers-awaited", "triggers-pending"])
+def test_a_package_an_upgrade_left_unconfigured_is_verified_as_dpkg_verify_does(system, state):
+    # dpkg --verify checks every package that is not purged; after an upgrade stops before configuring, the new
+    # files and their checksum list are both in place.
+    system.package("openssh-server", "1:9.6", {"/usr/sbin/sshd": b"\x7fELF sshd"}, status=f"install ok {state}")
+    system.program("/usr/sbin/sshd", b"\x7fELF sshd with a backdoor")
+    report = bi.verify(**system.options())
+    assert rules(report) == {("PACKAGE_MISMATCH", "/usr/sbin/sshd", "CRITICAL")}
+    assert report["findings"][0]["detail"]["package"] == "openssh-server 1:9.6"
+
+
+def test_a_half_installed_package_is_a_gap_not_a_mismatch(system):
+    # dpkg stopped while replacing or removing its files: they are not held to its checksum list.
+    system.package("openssh-server", "1:9.6", {"/usr/sbin/sshd": b"\x7fELF sshd"},
+                   status="install reinstreq half-installed")
+    system.program("/usr/sbin/sshd", b"\x7fELF sshd half replaced")
+    report = bi.verify(**system.options())
+    assert report["findings"] == []
+    assert report["gaps"] == ["1 package half-installed, so not verified: openssh-server"]
 
 
 def test_writable_and_foreign_owned_programs(system):
