@@ -54,6 +54,11 @@ RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 SCRIPT_SUFFIXES = {'.php', '.phtml', '.php3', '.php4', '.php5', '.php7', '.php8', '.phps', '.pht', '.phar', '.inc',
                    '.jsp', '.jspx', '.jsf', '.asp', '.aspx', '.ashx', '.asmx', '.ascx', '.cshtml', '.cfm', '.cgi',
                    '.pl', '.py', '.rb', '.sh', '.shtml', '.war'}
+# Per-folder settings that decide what runs: Apache's `.htaccess` (`AddType application/x-httpd-php .jpg`,
+# `SetHandler`, `php_value auto_prepend_file`) and PHP's `.user.ini` (`auto_prepend_file=/tmp/x.php`), read by PHP
+# under CGI and FastCGI (PHP-FPM), which runs a file from outside the web root before every page. They are recorded
+# as scripts: a new one in an upload folder is how an upload makes its own images run.
+SERVER_SETTINGS_NAMES = {'.htaccess', '.user.ini'}
 # Files a web server only serves, never runs. Code inside one is hidden code.
 INERT_SUFFIXES = {'.jpg', '.jpeg', '.png', '.gif', '.ico', '.bmp', '.webp', '.svg', '.txt', '.css', '.pdf', '.zip',
                   '.woff', '.woff2', '.ttf', '.mp4', '.mp3', '.json', '.xml', '.csv', '.log'}
@@ -123,9 +128,14 @@ def _read_head(fd):
         return b''
 
 
+def _runs_as_script(path):
+    name = os.path.basename(path)
+    return name in SERVER_SETTINGS_NAMES or os.path.splitext(name)[1].lower() in SCRIPT_SUFFIXES
+
+
 def _classify(path, head):
     suffix = os.path.splitext(path)[1].lower()
-    if suffix in SCRIPT_SUFFIXES:
+    if _runs_as_script(path):
         return 'script'
     if _CODE_OPENERS.search(head):
         return 'hidden' if suffix in INERT_SUFFIXES else 'script'
@@ -195,7 +205,7 @@ def examine(path, info=None):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
-        if os.path.splitext(path)[1].lower() in SCRIPT_SUFFIXES:
+        if _runs_as_script(path):
             return dict(kind='script', size=info.st_size, sha256=None, mtime_ns=info.st_mtime_ns,
                         mode=oct(stat.S_IMODE(info.st_mode)), uid=info.st_uid, indicators=[], unreadable=True)
         return None
