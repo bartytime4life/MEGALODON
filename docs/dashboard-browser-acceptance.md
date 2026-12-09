@@ -1,6 +1,6 @@
 # Linux dashboard browser acceptance
 
-> Maintained source: merged #779 at `dee4027a8541335f43460d6bef37024606f4bfdf` qualifies Playwright 1.65.2 and the fifteen-wheel closure. See [the current dependency profile](dependency-policy.md#hash-verified-browser-test-profile). The [November 17 candidate](repo-app-review-2026-11-17.md) adds a separate synthetic Help science journey; it does not replace the real CLI/SQLite/HTTP browser lane or rewrite older receipts.
+> Maintained source: merged #779 at `dee4027a8541335f43460d6bef37024606f4bfdf` qualifies Playwright 1.65.2 and the fifteen-wheel closure; the [December 9 repair](#playwright-1653-dependency-repair--december-9-2026) moves the pin to 1.65.3, whose driver module is byte-identical. See [the current dependency profile](dependency-policy.md#hash-verified-browser-test-profile). The [November 17 candidate](repo-app-review-2026-11-17.md) adds a separate synthetic Help science journey; it does not replace the real CLI/SQLite/HTTP browser lane or rewrite older receipts.
 
 > **Historical source-head observation — October 22, 2026:** main `2cb706039724d9ea0bda09cbd3c17698b15ba55c`, [Linux browser run 39878396547](https://github.com/bartytime4life/MEGALODON/actions/runs/39878396547), succeeded with the merged Playwright 1.64.0 compatibility profile. CI and CodeQL also succeeded at that source pin. This is observed hosted evidence, not a documentation-candidate or installed-host run. The earlier `0acdf72` timeout, #660/#661 macOS failures and older passing receipts retain their own identities; #662 changes fixture qualification without relaxing production ancestry policy.
 
@@ -35,7 +35,7 @@ It complements the installed check and does not resolve print pagination.
 ## Prepared environment and execution
 
 From an installed repository checkout on non-root Linux, with Chrome stable,
-Xvfb/Openbox, and the test-only Playwright 1.65.2 package already installed,
+Xvfb/Openbox, and the test-only Playwright 1.65.3 package already installed,
 use an X display already managed by Openbox:
 
 ```bash
@@ -74,7 +74,8 @@ branch protection and does not supply an independent approval.
 ## Native-focus driver profile (issue #97)
 
 The test must remove automation's forced-visible behavior before measuring
-native visibility. The reviewed Playwright 1.65.2 driver core bundle sets
+native visibility. The reviewed Playwright 1.65.2 driver core bundle, unchanged in
+the 1.65.3 wheel, sets
 `Emulation.setFocusEmulationEnabled` to `true` on its own CDP session.
 [Chrome documents](https://developer.chrome.com/docs/devtools/rendering/apply-effects#emulate_a_focused_page)
 that focus emulation keeps visibility at `visible` and suppresses visibility
@@ -107,6 +108,36 @@ not MEGALODON acceptance; only the real-application lane establishes the latter.
 The profile still has to observe native hidden and visible states and demonstrate
 suspension/recovery through unchanged application logic. It never synthesizes
 visibility to make an assertion pass.
+
+## Playwright 1.65.3 dependency repair — December 9, 2026
+
+Dependabot [PR #1203](https://github.com/bartytime4life/MEGALODON/pull/1203)
+merged a 1.65.3 version line carrying every published platform hash, while the
+filename comment, source inventory, lock test and version-pinned native-focus
+profile still named 1.65.2. Ordinary-test and wheel jobs then refused
+`BUILD_INPUT_INVENTORY:INVALID_LOCK_ENTRY`; the browser job refused
+`DRIVER_VERSION_MISMATCH`. This is the same failure shape as the November 17
+repair below.
+
+The repair admits only the exact Linux x86_64 wheel published by
+[PyPI](https://pypi.org/project/playwright/1.65.3/#files), independently compares
+its downloaded bytes, and updates the profile to
+`playwright-1.65.3-native-focus-v1`. The wheel's bundled driver still reports
+version 1.65.2, and its `driver/package/lib/coreBundle.js` is byte-identical to the
+module reviewed for 1.65.2: the same stock digest, exactly one protected focus
+call, and the same transformed digest. The profile's fixed digests are therefore
+unchanged; only its version admission moves.
+
+| Checked bytes | SHA-256 |
+| --- | --- |
+| `playwright-1.65.3-py3-none-manylinux1_x86_64.whl` | `e1615b0858acfc20ca2b81bfdb74a0792a5e614889f296300d222446a55a77bf` |
+| Stock `driver/package/lib/coreBundle.js` (3,626,940 bytes) | `874451b4e7acf90cda4330be42db2259c9e5036c22150f18016f04768434234c` |
+| Copy with the single protected focus call changed to false | `a452ef18195782eba06faa6b230f54d9f3c8832cd3f23c6031f007bbf2fd3cbf` |
+
+The wheel metadata still declares only `greenlet>=3.1.1,<4.0.0`; the unchanged
+greenlet 3.5.6 pin satisfies it, and the fifteen-wheel closure is unchanged.
+Wheel inspection alone does not establish browser acceptance: the hosted browser
+job must pass on the exact candidate.
 
 ## Playwright 1.65.2 dependency repair — November 17, 2026
 
