@@ -41,6 +41,7 @@ from datetime import datetime, timedelta, timezone
 import errno
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 from os import getpid
@@ -291,6 +292,16 @@ class Executor:
                 pass
         return None
 
+    def _replace(self, prefix, name, address, seconds):
+        """Put `address` in set `name` for `seconds` from now, whether or not it is there: one nft transaction, so
+        it is never out of the set in between. Adding an element that is there already keeps its time on some
+        kernels and takes the new one on others, so neither is relied on."""
+        element = f'{ipaddress.ip_address(address)}'
+        self._command([*prefix, 'nft', '-f', '-'],
+                      f'add element inet megalodon {name} {{ {element} timeout {seconds}s }}\n'
+                      f'delete element inet megalodon {name} {{ {element} }}\n'
+                      f'add element inet megalodon {name} {{ {element} timeout {seconds}s }}\n')
+
     def block_address(self, target, decision):
         from .firewall import NFTABLES_TABLE, NftablesFirewall
         minutes = next((a.get('minutes') for a in decision['actions'] if a.get('target') == target), 60) or 60
@@ -305,29 +316,50 @@ class Executor:
             if prefix is None:
                 raise EnforcementError(f'network namespace {namespace} is gone: no process is left in it')
         # MEGALODON's own table, created once: loading it again would add its rules again.
-        if self.run([*prefix, 'nft', 'list', 'table', 'inet', 'megalodon']).returncode != 0:
+        listed = self.run([*prefix, 'nft', 'list', 'table', 'inet', 'megalodon'])
+        seconds, left = int(minutes) * 60, 0
+        if listed.returncode != 0:
             self._command([*prefix, 'nft', '-f', '-'], NFTABLES_TABLE)
-        self._command([*prefix, *plan.command])
+        else:
+            left = _expires(listed.stdout, plan.target)
+        if left:
+            # Blocked already, by another decision: the address stays blocked until the later of the two ends, and
+            # this block's own end is still its own.
+            self._replace(prefix, plan.command[5], plan.target, max(seconds, left))
+        else:
+            self._command([*prefix, *plan.command])
         # The element's timeout runs from when it was added, after the table and namespace steps above, which can
         # take a while: the end is read from the clock now, a second up for the rounding, never before the kernel's.
-        undo = dict(set=plan.command[5], until=_iso(_now() + timedelta(seconds=int(minutes) * 60 + 1)))
+        undo = dict(set=plan.command[5], until=_iso(_now() + timedelta(seconds=seconds + 1)))
         if namespace:
             undo.update(address=address, namespace=namespace)
         return undo
 
+    def _block_prefix(self, undo):
+        """The nft prefix for a block's namespace, or None when the namespace is gone, and its block with it."""
+        return self._inside(undo['namespace']) if undo.get('namespace') else []
+
     def undo_block_address(self, record):
         undo = record['undo']
-        prefix = []
-        if undo.get('namespace'):
-            prefix = self._inside(undo['namespace'])
-            if prefix is None:
-                return                        # the namespace is gone, and its block with it
+        prefix = self._block_prefix(undo)
+        if prefix is None:
+            return                            # the namespace is gone, and its block with it
         try:
             self._command([*prefix, 'nft', 'delete', 'element', 'inet', 'megalodon', undo['set'],
                            '{', undo.get('address', record['target']), '}'])
         except EnforcementError:
             if not _block_ended(record, _now()):
                 raise                         # otherwise its time ran out first: the kernel already dropped it
+
+    def hold_block_address(self, record, until):
+        """Undo one block of an address another block still holds: the address stays blocked until `until`, when
+        the last of the others ends, and no longer for this one."""
+        undo = record['undo']
+        prefix = self._block_prefix(undo)
+        if prefix is None:
+            return
+        seconds = max(1, int((until - _now()).total_seconds()) + 1)
+        self._replace(prefix, undo['set'], undo.get('address', record['target']), seconds)
 
     # --- files
     @staticmethod
@@ -1035,6 +1067,28 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
                 note='Undo any applied action with `megalodon enforce undo ID`.')
 
 
+# Actions that another applied action on the same target can still hold after one of them is undone.
+HELD = {'suspend_process': 'paused', 'block_address': 'blocked'}
+# One element of an nftables set as `nft list` shows it, with the time it has left: 203.0.113.9 timeout 1h
+# expires 59m59s996ms.
+_ELEMENT = re.compile(r'([0-9A-Fa-f:.]+) timeout [0-9a-z]+ expires ([0-9a-z]+)')
+
+
+def _expires(listing, address):
+    """Whole seconds `address` has left in the set `listing` (nft list's output) shows it in; 0 if it is not there."""
+    wanted = ipaddress.ip_address(address)
+    for shown, left in _ELEMENT.findall(listing or ''):
+        try:
+            if ipaddress.ip_address(shown) != wanted:
+                continue
+        except ValueError:
+            continue
+        units = dict(d=86400, h=3600, m=60, s=1)
+        total = sum(int(n) * units[u] for n, u in re.findall(r'(\d+)(ms|d|h|m|s)', left) if u != 'ms')
+        return total + 1                  # the milliseconds, rounded up
+    return 0
+
+
 def _block_ended(record, now):
     """Whether an address block's time is up: its nftables element expired by itself, with nothing to undo."""
     until = (record.get('undo') or {}).get('until') if record.get('action') == 'block_address' else None
@@ -1093,13 +1147,17 @@ def _undo(identifier, *, journal, executor, now):
                                    'block ended by itself then, so nothing is left to undo')
         raise EnforcementError(f'no applied, not yet undone action has the ID {identifier}')
     executor = executor or Executor()
-    holding = [r['id'] for r in pending if record['action'] == r['action'] == 'suspend_process'
-               and r['target'] == record['target'] and r['id'] != identifier]
+    others = [r for r in pending if record['action'] == r['action'] and r['action'] in HELD
+              and r['target'] == record['target'] and r['id'] != identifier]
+    holding = [r['id'] for r in others]
     if not holding:
         getattr(executor, 'undo_' + record['action'])(record)
+    elif record['action'] == 'block_address':
+        # The address stays blocked for the other blocks, until the last of them ends.
+        executor.hold_block_address(record, max(_parse(r['undo']['until']) for r in others))
     done = dict(schema=SCHEMA, id=secrets.token_hex(6), at=_iso(now), action=record['action'],
                 target=record['target'], status='undone', undo_of=identifier, incident=record.get('incident'))
     if holding:
-        done['note'] = f'still paused by {", ".join(holding)}'
+        done['note'] = f'still {HELD[record["action"]]} by {", ".join(holding)}'
     _journal(journal, [done])
     return done

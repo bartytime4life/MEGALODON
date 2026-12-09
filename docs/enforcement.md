@@ -140,6 +140,14 @@ with `still paused by`, and sends no SIGCONT. Release the remaining holds to
 resume the process. This changes the earlier behavior where undoing one ID
 resumed it immediately even when another hold remained.
 
+An address blocked twice stays blocked until both blocks end. A block of an
+address another decision has already blocked keeps the address blocked until
+the later of the two ends, and keeps its own end in its record. Adding the
+element again would otherwise give it the new block's time, which ends a
+longer block early on current kernels. `enforce undo ID` of one of them keeps
+the address blocked until the last of the others ends, and says
+`still blocked by` with their IDs.
+
 ## Timed pauses and scheduled recovery
 
 A playbook's `suspend_minutes` in the response policy (0, the default, means
