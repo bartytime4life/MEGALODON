@@ -149,6 +149,7 @@ on every pass.
 | `PATH_HAS_RELATIVE_ENTRY` | HIGH | Root's search path gained an empty or relative entry |
 | `FILE_CAPABILITY_ADDED` | HIGH | Another program gained a capability that leads to root |
 | `HARDENING_WEAKENED` | HIGH for kernel and SSH protections, MEDIUM for updates and network settings | A hardening review check got worse |
+| `HARDENING_EVIDENCE_GAP` | MEDIUM | A previously usable automatic-update observation became unknown, or the automatic-update assessment method changed; investigate evidence rather than claiming confirmed weakening |
 | `FILE_CAPABILITY_CHANGED` | MEDIUM | A program gained another capability, such as `cap_net_raw`, or a permitted one was switched on (`+p` to `+ep`) |
 
 The **hardening-drift** response playbook covers the HIGH and CRITICAL rules.
@@ -174,3 +175,5 @@ administrator's to put back.
   is searched only in part, and the report says so.
 * **Root is needed** to read every folder. Without it, folders it cannot open
   are skipped.
+
+Automatic-update assessment method changes require baseline compatibility review. Legacy baselines are preserved; they are not silently accepted or rewritten. An unknown observation is reported separately from a confirmed weakening and carries no new response authority.

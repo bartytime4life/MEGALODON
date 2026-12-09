@@ -508,3 +508,18 @@ def test_mount_points_are_read_back_from_the_kernel_s_escapes(root, monkeypatch)
     assert [folder for folder in walked if "/mnt/" in folder] == [], "each is pruned, none walked"
     assert gaps == ["5 network or FUSE mounts were not searched for file capabilities: "
                     "/mnt/back\\040, /mnt/back\\slash, /mnt/new\nline, /mnt/sp ace, /mnt/ta\tb"]
+
+def test_update_evidence_gap_and_method_change_are_not_confirmed_weakening():
+    def state(status, method=None):
+        row = dict(state=status, title='Automatic security updates', observed=status)
+        if method:
+            row['assessment_method'] = method
+        return dict(checks={'auto_updates': row}, capabilities={}, folders={}, programs={}, relative={})
+
+    old = state('pass')
+    new = state('review', 'apt-static-operational-v2')
+    assert [f['rule_id'] for f in hd.compare(old, new)] == ['HARDENING_EVIDENCE_GAP']
+    assert [f['rule_id'] for f in hd.compare(new, state('unknown', 'apt-static-operational-v2'))] == [
+        'HARDENING_EVIDENCE_GAP']
+    assert [f['rule_id'] for f in hd.compare(new, state('fail', 'apt-static-operational-v2'))] == [
+        'HARDENING_WEAKENED']
