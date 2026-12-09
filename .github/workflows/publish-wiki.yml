@@ -25,7 +25,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-github-wiki-${{ github.event_name }}
+  # One group per pull request, so validating one PR never cancels another.
+  # Pushes to main still share one group and publish in order.
+  group: publish-github-wiki-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
