@@ -29,7 +29,8 @@ megalodon tamper accept
 `baseline` records the following in `~/.config/megalodon/tamper.json`
 (mode 600):
 - the SHA-256 of every MEGALODON program file;
-- the scheduled units from [`megalodon schedule`](scheduling.md);
+- the scheduled units from [`megalodon schedule`](scheduling.md), and every
+  other file systemd reads for them (see below);
 - the files that decide what MEGALODON reports: the settings, the URL and
   token files its alert destinations point to (only their digests), the
   response policy, the process ancestry allow list, the heartbeat
@@ -37,6 +38,21 @@ megalodon tamper accept
 
 The dashboard's own settings files change in normal use and are not
 recorded.
+
+systemd does not run a unit from its file alone. It applies every `.conf`
+file in the unit's drop-in folders, in any folder of its search path:
+- the unit's own, such as `megalodon-egress.service.d`;
+- its name's prefix's, `megalodon-.service.d`;
+- its type's, `service.d` or `timer.d`.
+
+A copy of the unit in a folder that comes earlier in the search path, such
+as `/etc/systemd/system.control`, runs in place of the recorded file. A
+drop-in that empties `ExecStart=` and names another program replaces the
+watch's command while its unit file stays as it was. Each of these files is
+recorded too, by its full path. A drop-in or an earlier copy that appears,
+changes or is removed is `SCHEDULE_CHANGED`, and the units' file list and
+count include them. The search path is systemd 255's, for root's units or
+for the account's own.
 
 `check` prints each finding's rule, severity and summary, and the file or
 unit it is about (`code:`, `config:` or `unit:`), never its details or what
@@ -55,7 +71,7 @@ watch's baseline yourself.
 | --- | --- | --- |
 | `SENSOR_CODE_CHANGED` | CRITICAL | A MEGALODON program file changed |
 | `SENSOR_CODE_ADDED`, `SENSOR_CODE_REMOVED` | HIGH | A program file appeared or was removed |
-| `SCHEDULE_REMOVED`, `SCHEDULE_CHANGED` | HIGH | A scheduled unit was removed or edited, for example its command |
+| `SCHEDULE_REMOVED`, `SCHEDULE_CHANGED` | HIGH | A scheduled unit was removed or edited, or a drop-in changes it |
 | `WATCH_DISABLED`, `WATCH_STOPPED` | HIGH | systemd reports a scheduled unit as not enabled or not running |
 | `WATCH_OVERDUE` | HIGH | A timer has not run for more than three of its intervals |
 | `ALERTS_CONFIG_CHANGED` | HIGH | The settings changed, or a URL or token file an alert destination points to changed or was removed |
