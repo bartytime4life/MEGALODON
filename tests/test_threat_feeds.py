@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import socket
 import threading
 
 import pytest
@@ -79,6 +80,47 @@ class Server:
     def close(self):
         self.server.shutdown()
         self.server.server_close()
+
+
+class RawServer:
+    """Sends each request the bytes set for its path, then closes: replies no HTTP server library would send."""
+
+    def __init__(self):
+        self.replies = {}
+        self.socket = socket.create_server(("127.0.0.1", 0))
+        self.base = f"http://127.0.0.1:{self.socket.getsockname()[1]}"
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while True:
+            try:
+                conn, _ = self.socket.accept()
+            except OSError:
+                return
+            with conn:
+                request = b""
+                while b"\r\n\r\n" not in request:
+                    part = conn.recv(4096)
+                    if not part:
+                        break
+                    request += part
+                words = request.split(b" ", 2)
+                path = words[1].decode() if len(words) > 2 else ""
+                conn.sendall(self.replies.get(path, b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"))
+
+    def close(self):
+        self.socket.close()
+
+
+def raw_reply(body, *headers):
+    return b"HTTP/1.1 200 OK\r\nConnection: close\r\n" + b"".join(h + b"\r\n" for h in headers) + b"\r\n" + body
+
+
+@pytest.fixture
+def raw():
+    value = RawServer()
+    yield value
+    value.close()
 
 
 @pytest.fixture
@@ -234,6 +276,37 @@ def test_a_bad_download_keeps_the_last_good_copy(tmp_path, server, route):
     report = threat_feeds.refresh(settings)
     assert report["sources"]["feodo"]["status"] == "failed" and report["sources"]["feodo"]["indicators"] == 2
     assert load_watchlist(report["output"]["path"]).match("203.0.113.66")
+
+
+FEODO_BYTES = FEODO.encode()
+FEODO_FIRST = FEODO_BYTES[:FEODO_BYTES.index(b"198.51")]     # its header lines and the first address only
+
+
+@pytest.mark.parametrize("reply", [
+    # The whole feed's length, then the connection closes after its first address.
+    raw_reply(FEODO_FIRST, b"Content-Length: %d" % len(FEODO_BYTES)),
+    # Chunked: the size of a chunk holding the whole feed, its first address, then the connection closes.
+    raw_reply(b"%x\r\n" % len(FEODO_BYTES) + FEODO_FIRST, b"Transfer-Encoding: chunked"),
+    b"SSH-2.0-OpenSSH_9.6\r\n",
+], ids=["cut-short", "chunk-cut-short", "not-http"])
+def test_a_download_cut_short_or_not_http_fails_and_keeps_the_last_good_copy(tmp_path, server, raw, reply):
+    raw.replies["/feodo"] = raw_reply(FEODO_BYTES, b"Content-Length: %d" % len(FEODO_BYTES))
+    settings = settings_for(tmp_path, FeedSource("feodo", raw.base + "/feodo"),
+                            FeedSource("drop", server.serve("/drop", DROP)))
+    assert threat_feeds.refresh(settings)["sources"]["feodo"]["indicators"] == 2
+    raw.replies["/feodo"] = reply
+    report = threat_feeds.refresh(settings)
+    assert report["sources"]["feodo"]["status"] == "failed" and report["sources"]["feodo"]["indicators"] == 2
+    assert report["sources"]["drop"]["status"] == "updated", "one source's reply does not stop the next"
+    watchlist = load_watchlist(report["output"]["path"])
+    assert watchlist.match("203.0.113.66") and watchlist.match("198.51.100.7") and watchlist.match("192.0.2.1")
+
+
+def test_a_content_length_in_other_digits_is_no_length(tmp_path, raw):
+    # http.client reads such a body to the end of the connection; so does a refresh.
+    raw.replies["/feodo"] = raw_reply(FEODO_BYTES, "Content-Length: ²".encode("latin-1"))
+    report = threat_feeds.refresh(settings_for(tmp_path, FeedSource("feodo", raw.base + "/feodo")))
+    assert report["sources"]["feodo"]["status"] == "updated" and report["sources"]["feodo"]["indicators"] == 2
 
 
 def test_first_failure_and_unreachable_sources_are_reported(tmp_path, server):
