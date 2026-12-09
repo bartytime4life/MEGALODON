@@ -90,6 +90,41 @@ def test_which_hidepid_hides_other_processes_from_this_account(tmp_path, monkeyp
     assert rk._hidepid(str(proc)) == hides
 
 
+# Characters the kernel leaves as they are in a mount's source (it escapes only space, tab, line feed and backslash),
+# though Python's splitlines() ends a line at them and its split() ends a field at some.
+ODD_SOURCES = ["proc\rx", "proc\x0bx", "proc\x0cx", "proc\x1cx", "proc\x1dx", "proc\x1ex", "proc\x85x",
+               "proc\u2028x", "proc\u2029x", "proc\xa0x"]
+
+
+@pytest.mark.parametrize("source", ODD_SOURCES)
+def test_hidepid_is_read_from_a_proc_mount_line_as_the_kernel_writes_it(tmp_path, monkeypatch, source):
+    monkeypatch.setattr(rk.os, "getegid", lambda: 1000)
+    monkeypatch.setattr(rk.os, "getgroups", lambda: [1000])
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self/status").write_text("Name:\tpython3\nCapEff:\t0000000000000000\n")
+    line = MOUNTED_PROC.format(point=tmp_path, options=",hidepid=invisible").replace(" - proc proc ", f" - proc {source} ")
+    (tmp_path / "self/mountinfo").write_bytes(line.encode())
+    assert rk._hidepid(str(tmp_path)) == "hidepid=invisible"
+    # A mount line before it with the same characters does not change which line is read last.
+    other = f"23 1 0:6 / /srv/a{source}b rw - tmpfs {source} rw\n"
+    (tmp_path / "self/mountinfo").write_bytes((other + line).encode())
+    assert rk._hidepid(str(tmp_path)) == "hidepid=invisible"
+    (tmp_path / "self/mountinfo").write_bytes((line + MOUNTED_PROC.format(point=tmp_path, options="")).encode())
+    assert rk._hidepid(str(tmp_path)) is None, "the last mount on /proc is the one seen"
+
+
+@pytest.mark.parametrize("source", ODD_SOURCES)
+def test_filesystems_reads_mountinfo_lines_and_paths_as_the_kernel_writes_them(tmp_path, source):
+    (tmp_path / "proc/self").mkdir(parents=True)
+    table = ("21 1 8:1 / / rw - btrfs /dev/sda1 rw\n"
+             f"22 21 0:6 /{source} /usr/lib rw shared:2 - ext4 /dev/{source} rw\n"
+             f"23 21 0:7 / /srv/a\\011b\\134c\\012d\\040e rw - xfs {source} rw\n"
+             f"24 21 0:8 / /srv/{source} rw - tmpfs tmpfs rw\n")
+    (tmp_path / "proc/self/mountinfo").write_bytes(table.encode())
+    assert rk._filesystems(str(tmp_path)) == {
+        "/": "btrfs", "/usr/lib": "ext4", "/srv/a\tb\\c\nd e": "xfs", f"/srv/{source}": "tmpfs"}
+
+
 @pytest.mark.parametrize("egid, groups, hides", [
     (0, [0], None),                                   # root without CAP_SYS_PTRACE still has group 0
     (1000, [1000, 0], None),                          # a member of group 0
