@@ -134,7 +134,8 @@ on every pass.
       `#` starts a comment even inside quotes. A line ending in `\` goes on
       to the next one. A blank line, or one that starts with `#`, is passed
       over and does not end a line that goes on. A comment ends a line even
-      after a `\`.
+      after a `\`. Only a newline ends a line: a carriage return stays in
+      the value, as pam_env keeps it, and a `\` before one does not go on.
   - **Folders.** Each folder on the path, and every folder above it, is checked
     for whether an account other than root can write to it. That includes an
     access ACL entry (`setfacl -m u:bob:rwx`), read as Linux checks it: only
