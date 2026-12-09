@@ -296,6 +296,52 @@ def test_wget_password_options_are_read(argv, kind):
     assert [found[0] for found in sc.command_line_secrets(list(argv))] == [kind]
 
 
+# Each as wget 1.21.4 ran it: `-e` runs a .wgetrc command, and wget sent each password to a test server.
+@pytest.mark.parametrize(("argv", "kind", "password"), [
+    (("wget", "-e", "http_password=" + PASSWORD, "--user=me", "http://mirror.internal/f"),
+     "password given with -e http_password", PASSWORD),
+    (("wget", "-qehttp_password=" + PASSWORD, "--user=me", "http://mirror.internal/f"),
+     "password given with -e http_password", PASSWORD),
+    (("wget", "-qe", "http_password=" + PASSWORD, "--user=me", "http://mirror.internal/f"),
+     "password given with -e http_password", PASSWORD),
+    # The name in any case, its `_` and `-` left out; blanks around the name and the value dropped.
+    (("wget", "--execute", "  Http-PassWord  =  " + PASSWORD + "  ", "--user=me", "http://mirror.internal/f"),
+     "password given with -e Http-PassWord", PASSWORD),
+    (("wget", "--exec=http_pass_word=" + PASSWORD, "--user=me", "http://mirror.internal/f"),
+     "password given with -e http_pass_word", PASSWORD),
+    (("wget", "-e", "--password=" + PASSWORD, "--user=me", "http://mirror.internal/f"),
+     "password given with -e --password", PASSWORD),
+    # The old names, and the FTP and proxy passwords.
+    (("wget", "-e", "HTTPPASSWD=" + PASSWORD, "http://mirror.internal/f"),
+     "password given with -e HTTPPASSWD", PASSWORD),
+    (("wget", "-e", "ftp_password = " + PASSWORD, "ftp://mirror.internal/f"),
+     "password given with -e ftp_password", PASSWORD),
+    (("wget", "-e", "proxy_passwd=" + PASSWORD, "http://mirror.internal/f"),
+     "password given with -e proxy_passwd", PASSWORD),
+    # A quote is part of the value, and so is every `=` after the first.
+    (("wget", "-e", 'password="' + PASSWORD + '"', "http://mirror.internal/f"),
+     "password given with -e password", '"' + PASSWORD + '"'),
+    (("wget", "-e", "password=a=" + PASSWORD, "http://mirror.internal/f"), "password given with -e password",
+     "a=" + PASSWORD),
+])
+def test_wget_execute_commands_that_set_a_password_are_read(argv, kind, password):
+    found = sc.command_line_findings(list(argv))
+    assert [(k, said) for k, said, *_ in found] == [(kind, f"{kind} ({len(password)} characters)")]
+    holder, start, end = found[0][4]
+    assert argv[holder][start:end] == password
+
+
+@pytest.mark.parametrize("argv", [
+    # Other commands, a comment wget refuses, -O's value, and what follows `--`.
+    ("wget", "-e", "http_user=me", "-e", "robots=off", "http://mirror.internal/f"),
+    ("wget", "-e", "#http_password=" + PASSWORD, "http://mirror.internal/f"),
+    ("wget", "-O", "-e", "http_password=" + PASSWORD),
+    ("wget", "--", "-e", "password=" + PASSWORD),
+])
+def test_wget_execute_commands_that_set_no_password_are_not_read(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
 @pytest.mark.parametrize("argv", [
     # -o takes the rest of the word: the file is `u`, and `me:...` is the URL.
     ("curl", "-sou", "me:" + PASSWORD),

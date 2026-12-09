@@ -154,6 +154,14 @@ CURL_SWITCH_OPTIONS = frozenset('''
 '''.split())
 # wget's options that take a password (wget 1.21), besides --password: it keeps them on its command line all along.
 WGET_SECRETS = ('--http-password', '--http-passwd', '--proxy-password', '--proxy-passwd', '--ftp-password')
+# wget's short options that take a value (wget 1.21): written together with switches (`-qe CMD`), the first of these
+# takes the rest of the word or else the next argument.
+WGET_VALUE_LETTERS = frozenset('aeilnotwABDIOPQRTUXY')
+# The .wgetrc commands that set a password, which `-e`/`--execute` runs as given: wget reads a command's name in any
+# case and without its `_` and `-` (`Http-PassWord`), so these are the names so read.
+WGET_PASSWORD_COMMANDS = frozenset({'password', 'httppassword', 'httppasswd', 'ftppassword', 'ftppasswd',
+                                    'proxypassword', 'proxypasswd'})
+_WGETRC_SPACE = ' \t\n\v\f\r'
 # Container tools whose own --secret names a secret rather than holding it: `docker build --secret id=npmrc,src=FILE`
 # (BuildKit's reference to a file or variable), `podman run --secret NAME`, `docker service create --secret NAME`.
 # A token in such a value is still found by its shape.
@@ -701,6 +709,59 @@ def _certificate_password(value):
     return None
 
 
+def _wget_commands(argv):
+    """[(command, option's argument, command's argument, where the command starts in it)] for wget's `-e`."""
+    found, index = [], 1
+    while index < len(argv):
+        arg, at = argv[index], index
+        if arg == '--':
+            break
+        if arg.startswith('--'):
+            option, sep, inline = arg.partition('=')
+            if _long_option(option, ('--execute',)):
+                if sep:
+                    found.append((inline, at, at, len(option) + 1))
+                elif index + 1 < len(argv):
+                    found.append((argv[index + 1], at, index + 1, 0))
+                    index += 1
+        elif arg.startswith('-'):
+            for offset, letter in enumerate(arg[1:], 1):
+                if letter not in WGET_VALUE_LETTERS:
+                    continue
+                if offset + 1 < len(arg):
+                    value, holder, start = arg[offset + 1:], index, offset + 1
+                elif index + 1 < len(argv):
+                    value, holder, start = argv[index + 1], index + 1, 0
+                    index += 1
+                else:
+                    break
+                if letter == 'e':
+                    found.append((value, at, holder, start))
+                break
+        index += 1
+    return found
+
+
+def _wget_password(command):
+    """(name, where the password starts, where it ends) if a .wgetrc command sets a password, as wget 1.21 reads
+    the line: blanks around it, its name and its value are dropped; a quote is part of the value."""
+    start, end = 0, len(command)
+    while start < end and command[start] in _WGETRC_SPACE:
+        start += 1
+    while end > start and command[end - 1] in _WGETRC_SPACE:
+        end -= 1
+    name = re.match(r'[A-Za-z0-9_-]*', command[start:end]).group()
+    at = start + len(name)
+    while at < end and command[at] in _WGETRC_SPACE:
+        at += 1
+    if at == end or command[at] != '=' or name.replace('_', '').replace('-', '').lower() not in WGET_PASSWORD_COMMANDS:
+        return None
+    at += 1
+    while at < end and command[at] in _WGETRC_SPACE:
+        at += 1
+    return name, at, end
+
+
 def _secret_reference(program, argv, index, value):
     """Whether `--secret VALUE` at argv[index] is a container tool's reference to a secret, not the secret.
 
@@ -735,7 +796,17 @@ def _option_values(argv, program):
                 found.append((f'password given with {name}', value[len(user) + 1:], index, holder,
                               start + len(user) + 1))
         return found
+    commands = _wget_commands(argv) if program == 'wget' else []
+    for command, index, holder, start in commands:
+        password = _wget_password(command)
+        if password:
+            name, begin, end = password
+            found.append((f'password given with -e {name}', command[begin:end], index, holder, start + begin))
+    # A command is read as one, not as options: `-e --password=X` runs the .wgetrc command `--password`.
+    run = {holder for _, at, holder, _ in commands if holder != at}
     for index, arg in enumerate(argv[1:], 1):
+        if index in run:
+            continue
         option, sep, inline = arg.partition('=')
         if option in SECRET_OPTIONS:
             if sep:
