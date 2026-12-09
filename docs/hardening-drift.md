@@ -59,7 +59,10 @@ on every pass.
   including an overlay root as in containers. The search skips kernel views,
   container image layers, and network and FUSE mounts. Skipped network and
   FUSE mounts are listed as a gap; the kernel's own views (`/proc`, `/sys`,
-  cgroups and the like) hold no such files and are not. It stops after two million files or
+  cgroups and the like) hold no such files and are not. Mounts are read
+  from `/proc/self/mountinfo` as the kernel writes it: each line ends at a
+  line feed, and a mount point keeps any other character it holds, such as
+  a carriage return or a Unicode line separator. It stops after two million files or
   two minutes and reports a gap if it did. The folders programs run from
   (`/usr`, `/bin`, `/sbin`, the library folders, `/opt` and `/etc`) are
   searched first, then the temporary folders, `/var` and root's home, so a
