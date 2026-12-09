@@ -436,3 +436,29 @@ def test_a_permitted_capability_switched_on_is_reported(root, tmp_path):
     report = hd.check(manifest, review=reviewer(GOOD), budget=30)
     assert rules(report) == [("MEDIUM", "FILE_CAPABILITY_CHANGED", "file:/usr/bin/tool")]
     assert report["findings"][0]["detail"] == "/usr/bin/tool holds cap_net_raw+ep"
+
+
+def test_mount_points_are_read_back_from_the_kernel_s_escapes(root, monkeypatch):
+    """The kernel writes a space, a tab, a newline and a backslash in a mount point as \\040, \\011, \\012 and \\134.
+    Only the space was read back: a FUSE mount at a name with a tab was walked as if local, with no gap, and a
+    kernel view there was walked too."""
+    (root / "proc/self").mkdir(parents=True, exist_ok=True)
+    (root / "proc/self/mountinfo").write_text(
+        "1 0 0:50 / / rw - overlay overlay rw\n"
+        "2 1 0:51 / /mnt/sp\\040ace rw - fuse.sshfs host:/ rw\n"
+        "3 1 0:52 / /mnt/ta\\011b rw - fuse.sshfs host:/ rw\n"
+        "4 1 0:53 / /mnt/new\\012line rw - nfs4 server:/export rw\n"
+        "5 1 0:54 / /mnt/back\\134slash rw - fuse.sshfs host:/ rw\n"
+        "6 1 0:55 / /mnt/back\\134040 rw - fuse.sshfs host:/ rw\n"
+        "7 1 0:6 / /mnt/cg\\011roups rw - cgroup2 cgroup2 rw\n")
+    names = ("sp ace", "ta\tb", "new\nline", "back\\slash", "back\\040", "cg\troups")
+    for name in names:
+        (root / "mnt" / name).mkdir(parents=True)
+        (root / "mnt" / name / "inside").write_text("")
+    walked = []
+    real_scandir = hd.os.scandir
+    monkeypatch.setattr(hd.os, "scandir", lambda folder: walked.append(str(folder)) or real_scandir(folder))
+    _caps, gaps = hd.file_capabilities(str(root), budget=30)
+    assert [folder for folder in walked if "/mnt/" in folder] == [], "each is pruned, none walked"
+    assert gaps == ["5 network or FUSE mounts were not searched for file capabilities: "
+                    "/mnt/back\\040, /mnt/back\\slash, /mnt/new\nline, /mnt/sp ace, /mnt/ta\tb"]
