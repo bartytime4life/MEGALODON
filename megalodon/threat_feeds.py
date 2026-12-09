@@ -110,13 +110,15 @@ class FeedSettings:
             raise FeedError('feed source names must be unique')
 
 
+SETTINGS = frozenset({'output', 'base', 'state_dir', 'stale_hours', 'source'})
+
+
 def parse_settings(raw):
     """Typed [feeds] table; unknown keys refuse rather than being ignored."""
     if type(raw) is not dict:
         raise FeedError('feeds must be a TOML table')
-    known = {'output', 'base', 'state_dir', 'stale_hours', 'source'}
-    if set(raw) - known:
-        raise FeedError('feeds contains unsupported settings: ' + ', '.join(sorted(set(raw) - known)))
+    if set(raw) - SETTINGS:
+        raise FeedError('feeds contains unsupported settings: ' + ', '.join(sorted(set(raw) - SETTINGS)))
     items = raw.get('source', [])
     if type(items) is not list or not all(type(item) is dict for item in items):
         raise FeedError('feeds.source must be an array of tables ([[feeds.source]])')

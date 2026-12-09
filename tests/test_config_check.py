@@ -93,3 +93,56 @@ def test_all_existing_config_sections_have_shared_typed_validation():
     from megalodon.config import _settings_from_mapping
     assert _settings_from_mapping({'legacy_extension': {}}) == load_settings()
     assert check_configuration(b'[legacy_extension]')['code'] == 'unknown_table'
+
+
+SHIPPED = Path(__file__).resolve().parents[1]/'config'/'settings.toml'
+ALERTS = b'''[alerts]
+enabled = true
+min_severity = "HIGH"
+detail = "standard"
+sensor_name = "home-gateway"
+max_per_minute = 10
+
+[[alerts.destination]]
+name = "phone"
+kind = "webhook"
+format = "ntfy"
+url_file = "~/.config/megalodon/alerts/ntfy.url"
+
+[[alerts.destination]]
+name = "siem"
+kind = "syslog"
+host = "192.168.1.20"
+port = 514
+protocol = "udp"
+facility = "local0"
+'''
+FEEDS = b'''[feeds]
+output = "~/.config/megalodon/feeds.watchlist"
+base = "~/.config/megalodon/watchlist.txt"
+state_dir = "~/.local/state/megalodon/feeds"
+stale_hours = 48
+
+[[feeds.source]]
+name = "feodo"
+url = "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"
+format = "ip"
+'''
+
+
+@pytest.mark.parametrize('raw', [SHIPPED.read_bytes(), ALERTS, FEEDS, SHIPPED.read_bytes() + b'\n' + ALERTS + FEEDS],
+                         ids=['shipped', 'alerts', 'feeds', 'all'])
+def test_the_tables_the_settings_file_holds_pass(raw, tmp_path):
+    """config/settings.toml as shipped ([threat_detection]), and [alerts] and [feeds] as their guides show them: the
+    runtime reads each, so the preflight the setup guide runs on that file passes it."""
+    path = tmp_path/'settings.toml'
+    path.write_bytes(raw)
+    load_settings(path)
+    report = check_configuration(raw)
+    assert (report['status'], report['code']) == ('valid', 'configuration_valid_runtime_unverified')
+
+
+@pytest.mark.parametrize('raw', [b'[threat_detection]\ndns_name=true', b'[alerts]\nenable=true',
+                                 b'[feeds]\nstale_hour=48'])
+def test_a_misspelled_setting_in_those_tables_is_still_named(raw):
+    assert check_configuration(raw)['code'] == 'unknown_setting'
