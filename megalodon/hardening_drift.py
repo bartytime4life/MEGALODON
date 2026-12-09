@@ -184,7 +184,8 @@ def _paths(root):
 
     def read(path):
         try:
-            return Path(root, path.lstrip('/')).read_text('utf-8', 'replace')
+            # The bytes as they are: text mode would turn a \r into a \n before a unit's lines are split.
+            return Path(root, path.lstrip('/')).read_bytes().decode('utf-8', 'replace')
         except OSError:
             return ''
     for line in read('/etc/environment').splitlines():
@@ -205,7 +206,7 @@ def _paths(root):
             match = re.match(r'\s*Defaults\s+secure_path\s*=\s*"?([^"\n]*)"?', line)
             if match:
                 found.append((f'{name} secure_path', match.group(1)))
-    found += _shell_paths(lambda name: _read_as_is(root, name))
+    found += _shell_paths(read)
     found += _cron_paths(root, read)
     found += _service_paths(root, read)
     return found
@@ -221,15 +222,6 @@ _PATH_ASSIGNMENT = re.compile(r'PATH(\+?)=(.*)', re.S)
 UNIT_FOLDERS = ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/systemd/system', '/usr/lib/systemd/system',
                 '/lib/systemd/system')
 MAX_UNITS = 4096
-
-
-def _read_as_is(root, path):
-    """A file's text with its line ends as they are. bash ends a line at \\n alone; text mode would turn a \\r,
-    which bash keeps in its word, into a \\n."""
-    try:
-        return Path(root, path.lstrip('/')).read_bytes().decode('utf-8', 'replace')
-    except OSError:
-        return ''
 
 
 def _shell_paths(read):
