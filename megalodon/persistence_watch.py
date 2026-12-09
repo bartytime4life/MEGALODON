@@ -155,6 +155,10 @@ SIGN_SEVERITY = {'runs_from_temporary': 'HIGH', 'runs_from_hidden_folder': 'HIGH
                  'decoded_into_shell': 'HIGH', 'shell_network_redirect': 'CRITICAL', 'preload_library': 'CRITICAL',
                  'second_uid_0': 'CRITICAL'}
 SYSTEM_CRONTABS = ('/etc/crontab', '/etc/cron.d/')
+# A crontab's setting line, `NAME = value`, the value quoted or not. Each of these names what cron's jobs run: SHELL is
+# the program every later job is handed to, and BASH_ENV a file bash reads before running one.
+CRON_SETTING = re.compile(r'(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>.*)')
+CRON_RUN_SETTINGS = ('SHELL', 'BASH_ENV')
 PLAIN_PATH = re.compile(r'/[A-Za-z0-9_./+@:-]+')
 MAX_SIGNS = 20
 
@@ -177,7 +181,15 @@ def _commands(text, category, path):
             continue
         if category == 'cron' and not path.startswith(('/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/',
                                                        '/etc/cron.monthly/')):
-            fields = line.split()  # A setting (MAILTO=, PATH=) has no command fields.
+            setting = CRON_SETTING.fullmatch(line)
+            if setting:
+                value = setting['value'].strip()
+                if len(value) > 1 and value[0] == value[-1] and value[0] in '\'"':
+                    value = value[1:-1]
+                if setting['name'] in CRON_RUN_SETTINGS and value:
+                    yield number, shlex.quote(value)
+                continue
+            fields = line.split()
             if name == 'anacrontab':
                 command = fields[3:]
             elif fields[0].startswith('@'):
