@@ -76,6 +76,18 @@ at a line feed. A line whose user or group ID glibc refuses (`0_0`, `0 `, or
 past 4294967295) is not an account. Where two lines have the same name, the
 first is the account, as a lookup by name finds it.
 
+Shell startup covers bash, zsh and fish:
+
+- zsh's own files in the home folder, including `~/.zlogout`. Its system-wide
+  files are `/etc/zshenv`, `/etc/zprofile`, `/etc/zshrc`, `/etc/zlogin` and
+  `/etc/zlogout` where zsh is built as upstream ships it (Fedora, Arch), or
+  the same files under `/etc/zsh` (Debian, Ubuntu).
+- fish's `config.fish`, and the `conf.d` snippets it runs at every start, in
+  `~/.config/fish` and `/etc/fish`.
+- fish's `functions` folders there. fish loads `functions/NAME.fish` when
+  NAME runs: `fish_prompt` at every prompt, or a function named after a
+  command such as `sudo`, which then runs in its place.
+
 A newly loaded module is LOW when the kernel itself vouches for it: its taint
 (`/sys/module/NAME/taint`) has none of `O` (built outside the kernel's tree),
 `E` (unsigned), `F` (loaded by force) or `P` (proprietary), and the kernel
