@@ -175,7 +175,9 @@ asks before running it: only `y` or `yes` runs it. The command runs as the
 arguments shown, without a shell, and as this installation's `megalodon`.
 A choice with a placeholder or alternatives (`sudo systemctl restart
 SERVICE`, apt or dnf) is printed for you to adapt and run, never run for
-you. `s` or a blank answer skips a finding; `q` stops.
+you. `s` or a blank answer skips a finding; `q` stops. Any other answer
+that is not a choice's number also skips: a number counts only when written
+in decimal digits, so a superscript or circled digit (`²`, `①`) skips.
 
 Each choice you make, and the exit code of what ran, is appended to
 `~/.local/state/megalodon/review.jsonl` (mode 600): a record of how each
