@@ -69,27 +69,6 @@ as a gap.
 
 Removals are reported as LOW.
 
-The systemd folders are the ones systemd 255 loads units from, outside the
-packaged `/usr/lib`:
-- for the system manager: `/etc/systemd/system.control`,
-  `/etc/systemd/system`, `/etc/systemd/system.attached` and
-  `/usr/local/lib/systemd/system`;
-- for each user's manager: `~/.config/systemd/user.control`,
-  `~/.config/systemd/user`, `/etc/systemd/user`,
-  `~/.local/share/systemd/user`, `/usr/local/share/systemd/user` and
-  `/usr/local/lib/systemd/user`.
-
-Each folder's `.wants` links count: a unit enabled from its own folder
-starts without anything in the others changing. `/etc/xdg/systemd/user` is
-not read separately, since distributions link it to `/etc/systemd/user`.
-
-A generator is a program systemd runs as root at every boot and reload,
-before any unit, to write units. The generator folders
-(`system-generators`, `user-generators` and the two
-`*-environment-generators`, in `/etc/systemd` and
-`/usr/local/lib/systemd`) are watched as init scripts, and each generator is
-read line by line for the signs below.
-
 A newly loaded module is LOW when the kernel itself vouches for it: its taint
 (`/sys/module/NAME/taint`) has none of `O` (built outside the kernel's tree),
 `E` (unsigned), `F` (loaded by force) or `P` (proprietary), and the kernel
@@ -116,6 +95,27 @@ only when all of these hold:
 A unit that differs in any of these stays MEDIUM, or HIGH where it shows the
 signs below. A snap's service units (`snap.NAME.*.service`) run programs and
 stay MEDIUM when a refresh changes them.
+
+The systemd folders are the ones systemd 255 loads units from, outside the
+packaged `/usr/lib`:
+- for the system manager: `/etc/systemd/system.control`,
+  `/etc/systemd/system`, `/etc/systemd/system.attached` and
+  `/usr/local/lib/systemd/system`;
+- for each user's manager: `~/.config/systemd/user.control`,
+  `~/.config/systemd/user`, `/etc/systemd/user`,
+  `~/.local/share/systemd/user`, `/usr/local/share/systemd/user` and
+  `/usr/local/lib/systemd/user`.
+
+Each folder's `.wants` links count: a unit enabled from its own folder
+starts without anything in the others changing. `/etc/xdg/systemd/user` is
+not read separately, since distributions link it to `/etc/systemd/user`.
+
+A generator is a program systemd runs as root at every boot and reload,
+before any unit, to write units. The generator folders
+(`system-generators`, `user-generators` and the two
+`*-environment-generators`, in `/etc/systemd` and
+`/usr/local/lib/systemd`) are watched as init scripts, and each generator is
+read line by line for the signs below.
 
 ## Signs of an intruder's entry
 
