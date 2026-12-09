@@ -277,3 +277,131 @@ def test_a_baseline_from_before_says_the_primary_group_is_first_checked_now(root
     manifest.write_text(json.dumps(old))
     (finding,) = [f for f in cw.check(manifest, api=API)["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
     assert finding["detail"] == "build has the docker group as its own (primary) group (first checked now)"
+
+
+ACL_USER_OBJ, ACL_USER, ACL_GROUP_OBJ, ACL_GROUP, ACL_MASK, ACL_OTHER = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
+ACL_ANY = 0xFFFFFFFF
+
+
+def runtime_socket(root, mode=0o660):
+    """A Unix socket at /run/docker.sock, as dockerd leaves it: rw for its owner and its group."""
+    (root / "run").mkdir(exist_ok=True)
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(str(root / "run/docker.sock"))
+    os.chmod(root / "run/docker.sock", mode)
+    return server
+
+
+def set_acl(path, *named, mask=6):
+    """`setfacl -m` with these named (tag, permissions, id) entries; skips where the file system keeps no ACLs."""
+    import errno
+    import struct
+    entries = sorted([(ACL_USER_OBJ, 6, ACL_ANY), *named, (ACL_GROUP_OBJ, 6, ACL_ANY), (ACL_MASK, mask, ACL_ANY),
+                      (ACL_OTHER, 0, ACL_ANY)])
+    try:
+        os.setxattr(path, "system.posix_acl_access",
+                    struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries))
+    except OSError as exc:
+        if exc.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP):
+            raise
+        pytest.skip(f"no POSIX ACLs here: {exc}")
+
+
+@pytest.fixture
+def accounts(root):
+    """The socket's own group is docker, whatever group runs the test."""
+    (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\nalice:x:1000:1000::/home/alice:/bin/bash\n"
+                                     "bob:x:1001:1001::/home/bob:/bin/bash\n")
+    (root / "etc/group").write_text(f"docker:x:{os.getgid()}:\nstaff:x:50:bob\n")
+    return root
+
+
+def control(report):
+    return [(f["subject"], f["detail"]) for f in report["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+
+
+def test_an_account_a_runtime_sockets_acl_lets_write_controls_containers(accounts, tmp_path):
+    """`setfacl -m u:alice:rw /var/run/docker.sock`: the mode's other bits stay 0, yet alice is as good as root."""
+    manifest = tmp_path / "containers.json"
+    server = runtime_socket(accounts)
+    try:
+        cw.baseline(manifest, root=str(accounts), api=API)
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 1000))
+        report = cw.check(manifest, api=API)
+        assert control(report) == [("account:alice", "alice can write /run/docker.sock by its ACL")]
+        (finding,) = [f for f in report["findings"] if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+        assert finding["severity"] == "HIGH" and finding["sockets"] == ["/run/docker.sock"]
+        assert not [f for f in report["findings"] if f["rule_id"] == "RUNTIME_SOCKET_WORLD_WRITABLE"]
+        cw.accept(manifest, api=API)
+        assert json.loads(manifest.read_text())["socket_access"] == {
+            "/run/docker.sock": dict(users=["alice"], groups=[])}
+        assert control(cw.check(manifest, api=API)) == []
+        # A group the ACL names: its members, listed or by their own group, now control containers.
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 1000), (ACL_GROUP, 6, 50))
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:bob", "bob is in the staff group, which can now write /run/docker.sock")]
+    finally:
+        server.close()
+
+
+def test_an_acl_entry_the_mask_cuts_to_reading_or_roots_own_is_not_control(accounts, tmp_path):
+    manifest = tmp_path / "containers.json"
+    server = runtime_socket(accounts)
+    try:
+        cw.baseline(manifest, root=str(accounts), api=API)
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 1000), (ACL_GROUP, 6, 50), mask=4)
+        assert control(cw.check(manifest, api=API)) == [], "the mask takes the write away"
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 4, 1000), (ACL_USER, 6, 0))
+        assert control(cw.check(manifest, api=API)) == [], "only to read, and root's own"
+        set_acl(accounts / "run/docker.sock", (ACL_USER, 6, 4242))
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:4242", "4242 can write /run/docker.sock by its ACL")], "an account with no name, by number"
+    finally:
+        server.close()
+
+
+def test_members_of_a_runtime_sockets_own_group_control_containers(root, tmp_path):
+    """`dockerd -G users`, or SocketGroup=users: the socket's group is not docker, yet its members are root."""
+    manifest = tmp_path / "containers.json"
+    (root / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\nalice:x:1000:1000::/home/alice:/bin/bash\n"
+                                     f"carol:x:1002:{os.getgid()}::/home/carol:/bin/bash\n")
+    (root / "etc/group").write_text(f"users:x:{os.getgid()}:alice,root\ndocker:x:999:\n")
+    server = runtime_socket(root, 0o640)
+    try:
+        cw.baseline(manifest, root=str(root), api=API)
+        assert json.loads(manifest.read_text())["socket_access"] == {}, "the group may only read"
+        os.chmod(root / "run/docker.sock", 0o660)
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:alice", "alice is in the users group, which can now write /run/docker.sock"),
+            ("account:carol", "carol has the users group as its own (primary) group, which can now write "
+                              "/run/docker.sock")], "root is root already"
+        cw.accept(manifest, api=API)
+        (root / "etc/group").write_text(f"users:x:{os.getgid()}:alice,dave\ndocker:x:999:\n")
+        (finding,) = [f for f in cw.check(manifest, api=API)["findings"]
+                      if f["rule_id"] == "RUNTIME_GROUP_MEMBER_ADDED"]
+        assert (finding["subject"], finding["group"], finding["sockets"]) == (
+            "account:dave", "users", ["/run/docker.sock"])
+        assert finding["detail"] == "dave joined the users group, which can write /run/docker.sock"
+        # A baseline from before the sockets' groups and ACLs were read says so, once.
+        old = json.loads(manifest.read_text())
+        del old["socket_access"], old["groups"]["users"]
+        manifest.write_text(json.dumps(old))
+        assert control(cw.check(manifest, api=API)) == [
+            ("account:alice", "alice is in the users group, which can write /run/docker.sock (first checked now)"),
+            ("account:carol", "carol has the users group as its own (primary) group, which can write "
+                              "/run/docker.sock (first checked now)"),
+            ("account:dave", "dave is in the users group, which can write /run/docker.sock (first checked now)")]
+    finally:
+        server.close()
+
+
+def test_a_runtime_socket_acl_that_cannot_be_read_is_a_gap(accounts, tmp_path, monkeypatch):
+    server = runtime_socket(accounts)
+    try:
+        monkeypatch.setattr(cw.posix_acl.os, "getxattr", lambda *a, **k: b"\x03\x00\x00\x00")
+        state = cw.snapshot(root=str(accounts), api=API)
+    finally:
+        server.close()
+    assert state["socket_access"] == {}
+    assert "the ACL on /run/docker.sock cannot be read, so the accounts it lets control containers are not known" \
+        in state["gaps"]
