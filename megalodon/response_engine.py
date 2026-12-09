@@ -1831,7 +1831,9 @@ def correlate(state, signals, now, window_minutes, merges=None, *, exclude=froze
                     if previous is other:
                         assigned[key] = incident
         else:
-            incident = dict(id=hashlib.sha256(f'{signal.key}{_iso(now)}'.encode()).hexdigest()[:12],
+            # A signal's key can hold a file name that is not UTF-8, its bytes kept as surrogates: hash those bytes.
+            seed = f'{signal.key}{_iso(now)}'.encode('utf-8', 'surrogateescape')
+            incident = dict(id=hashlib.sha256(seed).hexdigest()[:12],
                             opened_at=_iso(now), entities=[], sources=[], signals=[])
             incidents.append(incident)
             open_.append(incident)
