@@ -241,14 +241,22 @@ SYSTEM_CRONTABS = ('/etc/crontab', '/etc/cron.d/')
 # A crontab's setting line, `NAME = value`, the value quoted or not. Each of these names what cron's jobs run: SHELL is
 # the program every later job is handed to, and BASH_ENV a file bash reads before running one.
 CRON_SETTING = re.compile(r'(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>.*)')
+# cron itself (Debian's 3.0pl1, its load_env) also takes the name in quotes ("SHELL"=/x), a value in quotes with only
+# blanks after it, or the rest of the line, not empty; no escapes. Blanks at the end of the value are dropped.
+_CRON_BLANK = ' \t\n\v\f\r'
+CRON_LOAD_ENV = re.compile(
+    rf'[{_CRON_BLANK}]*(?:(?P<q>["\'])(?P<quoted_name>(?:(?!(?P=q))[^=])*)(?P=q)|(?!["\'])(?P<name>[^{_CRON_BLANK}=]+))'
+    rf'[{_CRON_BLANK}]*=[{_CRON_BLANK}]*'
+    rf'(?:(?P<v>["\'])(?P<quoted_value>(?:(?!(?P=v)).)*)(?P=v)[{_CRON_BLANK}]*|(?P<value>[^{_CRON_BLANK}"\'].*))', re.S)
 CRON_RUN_SETTINGS = ('SHELL', 'BASH_ENV')
 PLAIN_PATH = re.compile(r'/[A-Za-z0-9_./+@:-]+')
 MAX_SIGNS = 20
 
 
 def _physical_lines(text):
-    """Lines as systemd's read_line ends them: at \\n, \\r, \\r\\n or a NUL."""
-    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    """Lines as systemd's read_line ends them: at \\n, \\r or a NUL. A \\n and a \\r next to each other, either way
+    round, and a NUL right after them, end one line, not two."""
+    lines = re.split(r'(?:\n\r?|\r\n?)\0?|\0', text.removeprefix('\ufeff'))
     if lines and lines[-1] == '':
         lines.pop()
     return lines
@@ -302,6 +310,17 @@ def _udev_lines(text):
         joined = None
 
 
+def _cron_setting(line):
+    """{'name', 'value'} of a crontab line that sets a variable, as cron reads it, or None: cron takes any other line
+    for a job."""
+    match = CRON_LOAD_ENV.fullmatch(line)
+    if match is None:
+        return None
+    value = match['value'] if match['quoted_value'] is None else match['quoted_value']
+    return {'name': match['name'] if match['quoted_name'] is None else match['quoted_name'],
+            'value': value.rstrip(_CRON_BLANK)}
+
+
 def _commands(text, category, path):
     """(line number, command text, the same as plain text for the patterns) for what an entry runs; comments and
     settings are left out. A systemd unit's and a udev rule's lines are put together as systemd and udev put them, a
@@ -312,7 +331,9 @@ def _commands(text, category, path):
     elif category == 'init' and name.endswith('.rules'):
         lines = _udev_lines(text)
     else:
-        lines = enumerate(text.splitlines(), 1)
+        # cron, anacron, the shells and GLib's key files end a line at \n alone; splitlines() would also end one at
+        # a form feed, \x1c and others, and so cut a command in two.
+        lines = enumerate(text.split('\n'), 1)
     for number, raw in lines:
         line = raw.strip()
         if not line or line.startswith(('#', ';')):
@@ -336,11 +357,13 @@ def _commands(text, category, path):
             continue
         if category == 'cron' and not path.startswith(('/etc/cron.hourly/', '/etc/cron.daily/', '/etc/cron.weekly/',
                                                        '/etc/cron.monthly/')):
-            setting = CRON_SETTING.fullmatch(line)
+            setting = _cron_setting(line) if name != 'anacrontab' else CRON_SETTING.fullmatch(line)
             if setting:
-                value = setting['value'].strip()
-                if len(value) > 1 and value[0] == value[-1] and value[0] in '\'"':
-                    value = value[1:-1]
+                value = setting['value']
+                if name == 'anacrontab':
+                    value = value.strip()
+                    if len(value) > 1 and value[0] == value[-1] and value[0] in '\'"':
+                        value = value[1:-1]
                 if setting['name'] in CRON_RUN_SETTINGS and value:
                     yield number, shlex.quote(value), shlex.quote(value)
                 continue
