@@ -387,3 +387,34 @@ def test_a_line_torn_by_a_crash_does_not_swallow_the_next(log):
     # The torn bytes are reported as they are, and the line after them is read and verified.
     assert report["unreadable"] == 1 and report["verified"] == report["lines"] == 8
     assert [f["rule_id"] for f in report["findings"]] == ["COMMAND_LOG_FORGED"], "and no line is missing"
+
+
+@pytest.mark.parametrize("mac", ["é" + "0" * 63, "٠" * 64, 12345, None])
+def test_a_signature_that_is_not_ascii_text_fails_as_forged(log, mac):
+    def forge(lines):
+        lines[2]["mac"] = mac                   # one edited character can be all it takes
+        return lines
+    rewrite(log["log"], forge)
+    report = cl.verify(log["key"], log=log["log"])
+    assert rules(report) == [("COMMAND_LOG_FORGED", "line:3"), ("COMMAND_LOG_FORGED", "line:4")], \
+        "line 3 does not match its signature, and line 4 no longer follows it"
+    assert (report["lines"], report["verified"]) == (7, 5)
+
+
+def test_a_recorder_catching_up_stops_at_a_signature_that_is_not_ascii_text(log):
+    saved = log["state"].read_text()
+    recorder = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    recorder.add("start", mode="given")
+    recorder.add("exec", pid=2001, program="/usr/bin/id", argv=["id"])
+    recorder.flush()
+    recorder.close()
+    log["state"].write_text(saved)                  # the lines reached the disk, the state did not
+    os.chmod(log["state"], 0o600)
+
+    def forge(lines):
+        lines[8]["mac"] = "é" + lines[8]["mac"][1:]
+        return lines
+    rewrite(log["log"], forge)
+    again = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    assert again.next == 9, "the key moved past line 8 only: line 9 is not taken as signed"
+    again.close()

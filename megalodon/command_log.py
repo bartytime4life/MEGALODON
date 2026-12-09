@@ -88,6 +88,13 @@ def sign(key, entry):
     return hmac.new(key, _canonical(entry), hashlib.sha256).hexdigest()
 
 
+def _signed(key, entry):
+    """Whether an entry's `mac` is its signature. A `mac` that is not ASCII text is not one: it fails like any other
+    wrong signature, rather than stop the check (`compare_digest` refuses text that is not ASCII)."""
+    mac = entry.get('mac')
+    return type(mac) is str and mac.isascii() and hmac.compare_digest(mac, sign(key, entry))
+
+
 # ------------------------------------------------------------------ private files
 
 def _private_read(path, what):
@@ -251,8 +258,7 @@ class Recorder:
         for entry in _tail(self.log_path, self.next):
             if entry.get('seq') != self.next:
                 break
-            if entry.get('prev') != self.last_mac or \
-                    not hmac.compare_digest(str(entry.get('mac')), sign(self.key, entry)):
+            if entry.get('prev') != self.last_mac or not _signed(self.key, entry):
                 break
             self.last_mac, self.key, self.next = entry['mac'], evolve(self.key), self.next + 1
 
@@ -626,7 +632,7 @@ def verify(key_hex, *, log=DEFAULT_LOG, expect_sequence=None, from_sequence=1, s
         while position < sequence:
             key, position = evolve(key), position + 1
         # Each line is checked with its own key; next to the line before it, it must also name that line.
-        signed = hmac.compare_digest(str(entry.get('mac')), sign(key, entry))
+        signed = _signed(key, entry)
         linked = sequence > expected or entry.get('prev') == previous
         if not signed:
             findings.append(_finding('COMMAND_LOG_FORGED', f'line:{sequence}',
