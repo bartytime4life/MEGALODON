@@ -156,6 +156,21 @@ def test_a_piped_finding_holding_any_lone_surrogate_is_followed_like_any_other(p
     assert list(json.loads(Path(paths["state_path"]).read_text())["campaigns"]) == [ATTACKER]
 
 
+@pytest.mark.parametrize("when", ["0999-01-01T00:00:00Z", "0001-01-01T00:00:00Z", "0001-01-01T03:00:00+02:00"])
+def test_a_finding_from_before_year_1000_does_not_stop_the_pass(paths, when):
+    """A finding piped in can be dated any year. One before 1000 is kept with a four-digit year, which the pass reads
+    back: with three, every later window held a time it could not read, and the pass stopped with no decision."""
+    line = json.dumps(dict(rule_id="PORT_SCAN", severity="MEDIUM", src_ip=ATTACKER, dst_ip=HOSTS[0],
+                           detected_at=when, message="m"))
+    signals, refused = re_.ingest_signals([line], NOW)
+    assert refused == 0
+    run(paths, signals + sweep())
+    [decision] = campaigns(paths)
+    assert "8 different attacks of 3 kinds in 42 s" in decision["signal"]["summary"]
+    kept = json.loads(Path(paths["state_path"]).read_text())["campaigns"][ATTACKER]["attempts"]
+    assert all(campaign._time(a[0], None) for a in kept)
+
+
 def test_it_counts_across_passes_by_when_attempts_happened_not_when_they_were_read(paths):
     attempts = sweep()
     run(paths, attempts[:4], now=NOW + timedelta(minutes=1))

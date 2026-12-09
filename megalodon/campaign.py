@@ -73,7 +73,10 @@ def _time(text, default):
 
 
 def _iso(moment):
-    return moment.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    """A time in UTC as the book keeps it, for _time to read back: strftime writes year 999 as '999', which no reader
+    takes, and which sorts after any later year."""
+    moment = moment.astimezone(timezone.utc)
+    return f'{moment.year:04d}' + moment.strftime('-%m-%dT%H:%M:%SZ')
 
 
 def _actors(signal):
