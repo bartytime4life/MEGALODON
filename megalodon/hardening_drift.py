@@ -329,12 +329,9 @@ def _service_paths(root, read):
                     if not value:
                         set_by['file'] = None                         # an empty assignment resets the list
                     env_file = value.lstrip('-')
-                    if env_file.startswith('/'):
-                        for env_line in read(env_file).splitlines():
-                            match = re.match(r'\s*(?:export\s+)?PATH\s*=\s*(.*)$', env_line)
-                            if match:
-                                set_by['file'] = (match.group(1).strip().strip('"\''),
-                                                  f'{env_file} (EnvironmentFile of {name})', False)
+                    env_path = _env_file(read(env_file)).get('PATH') if env_file.startswith('/') else None
+                    if env_path is not None:
+                        set_by['file'] = (env_path, f'{env_file} (EnvironmentFile of {name})', False)
         if not (set_by['file'] or set_by['environment']) or user not in (None, 'root', '0'):
             continue                # the default path, or a service that does not run as root
         path, where, in_unit = set_by['file'] or set_by['environment']
@@ -346,6 +343,69 @@ def _service_paths(root, read):
 
 
 TRUSTED_UID, TRUSTED_GID = 0, 0
+
+
+def _env_file(text):
+    """The settings in an EnvironmentFile= as systemd reads them (env-file.c, systemd 255), the last of a name winning.
+    A line whose first mark is # or ; is a comment. Outside quotes a backslash keeps the next character, or joins the
+    next line, and white space around the name, after = and at the end is dropped; inside double quotes a backslash
+    keeps only one of "\\`$, or joins the next line; inside single quotes nothing is special; quoted and plain parts
+    make one value. `export PATH=` names no PATH."""
+    found, state, key, value, cut = {}, 'pre_key', [], [], None
+
+    def done():
+        found[''.join(key).rstrip(' \t')] = ''.join(value[:cut] if state == 'value' and cut is not None else value)
+    for c in text:
+        if state == 'pre_key':
+            if c in '#;':
+                state = 'comment'
+            elif c not in ' \t\n\r':
+                state, key = 'key', [c]
+        elif state == 'key':
+            if c in '\n\r':
+                state = 'pre_key'               # a line with no = sets nothing
+            elif c == '=':
+                state, value, cut = 'pre_value', [], None
+            else:
+                key.append(c)
+        elif state in ('pre_value', 'value') and c in '\n\r':
+            done()
+            state = 'pre_key'
+        elif state == 'pre_value':
+            if c in '\'"\\':
+                state = {"'": 'single', '"': 'double', '\\': 'value_escape'}[c]
+            elif c not in ' \t':
+                state = 'value'
+                value.append(c)
+        elif state == 'value':
+            if c == '\\':
+                state, cut = 'value_escape', None
+            else:
+                cut = None if c not in ' \t' else len(value) if cut is None else cut
+                value.append(c)
+        elif state == 'value_escape':
+            state = 'value'
+            value.extend(() if c in '\n\r' else c)
+        elif state == 'single':
+            if c == "'":
+                state = 'pre_value'
+            else:
+                value.append(c)
+        elif state == 'double':
+            if c in '"\\':
+                state = 'pre_value' if c == '"' else 'double_escape'
+            else:
+                value.append(c)
+        elif state == 'double_escape':
+            state = 'double'
+            value.extend(c if c in '"\\`$' else () if c == '\n' else '\\' + c)
+        elif state == 'comment':
+            state = 'comment_escape' if c == '\\' else 'pre_key' if c in '\n\r' else 'comment'
+        else:                                   # a comment's backslash joins no line (systemd 254 on)
+            state = 'pre_key' if c in '\n\r' else 'comment'
+    if state not in ('pre_key', 'key', 'comment', 'comment_escape'):
+        done()
+    return found
 
 
 def _resolve(real, path):
