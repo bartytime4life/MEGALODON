@@ -184,7 +184,8 @@ def _paths(root):
 
     def read(path):
         try:
-            return Path(root, path.lstrip('/')).read_text('utf-8', 'replace')
+            # The bytes as they are: text mode would turn a \r into a \n before a unit's lines are split.
+            return Path(root, path.lstrip('/')).read_bytes().decode('utf-8', 'replace')
         except OSError:
             return ''
     for line in read('/etc/environment').splitlines():
@@ -346,12 +347,13 @@ def _service_paths(root, read):
 
 
 def _unit_lines(text):
-    """A unit file's lines as systemd reads them (systemd 255). read_line ends a line at \\n, \\r, \\r\\n or a NUL.
+    """A unit file's lines as systemd reads them (systemd 255). read_line ends a line at \\n, \\r or a NUL, and
+    reads a \\n and a \\r next to each other, either way round, and a NUL after them, as one end of a line.
     config_parse then drops a line whose first mark past the blanks is # or ;, even inside a continued line, and a
     line that ends in an odd number of backslashes goes on in the next, the last backslash read as a space. A
     continued line the file ends in is still read. The parts are joined once, so many continued lines cost no more
     than one long one."""
-    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    lines = re.split(r'(?:\n\r?|\r\n?)\0?|\0', text.removeprefix('\ufeff'))
     if lines and lines[-1] == '':
         lines.pop()
     parts = None

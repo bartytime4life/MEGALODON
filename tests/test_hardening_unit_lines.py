@@ -19,10 +19,14 @@ def test_a_continued_line_is_read_as_systemd_reads_it(root):  # noqa: F811
         "nul": "Environment=PATH=/srv/nul\nExecStart=/usr/bin/agent\0User=nobody\n",
         "formfeed": "Description=agent\fUser=nobody\nEnvironment=PATH=/srv/formfeed\n",
         "blank": "Environment=PATH=/srv/blank\nExecStart=/usr/bin/agent \\\n\nUser=nobody\n",
+        "newline-carriage": "Environment=LANG=C \\\n\r    PATH=/srv/newline-carriage\n",
+        "newline-nul": "Environment=LANG=C \\\n\0    PATH=/srv/newline-nul\n",
+        "nul-newline": "Environment=PATH=/srv/nul-newline\nExecStart=/usr/bin/agent \\\0\nUser=nobody\n",
     }
     for name, lines in units.items():
         place(root, f"/lib/systemd/system/{name}.service", "[Service]\n" + lines)
     found = dict(hd._paths(str(root)))
     assert sorted(found[w] for w in found if ".service: " in w) == [
-        "/srv/carriage", "/srv/commented", "/srv/end", "/srv/formfeed", "/srv/joined", "/srv/swallowed"], \
+        "/srv/carriage", "/srv/commented", "/srv/end", "/srv/formfeed", "/srv/joined", "/srv/newline-carriage",
+        "/srv/newline-nul", "/srv/swallowed"], \
         "a PATH on a continued line counts, and User= inside another setting's continued line does not"
