@@ -206,8 +206,9 @@ def test_a_hook_whose_path_the_kernel_cannot_walk_runs_nothing_the_host_has(root
     (root / "usr/bin").mkdir(parents=True)
     (root / "usr/bin/true").write_text("")
     (root / "proc/sys/kernel/modprobe").write_text(value + "\n")
-    found = [(f["severity"], f["rule_id"]) for f in cw.check(manifest, api=API)["findings"]]
-    assert found == [("CRITICAL", "ESCAPE_HOOK_SET")]
+    found = [(f["severity"], f["rule_id"], f["detail"]) for f in cw.check(manifest, api=API)["findings"]]
+    # It leads nowhere, so where realpath would put it is not shown.
+    assert found == [("CRITICAL", "ESCAPE_HOOK_SET", f"modprobe runs {value}")]
 
 
 def test_rootless_containers_and_runtimes_without_names(root, tmp_path):

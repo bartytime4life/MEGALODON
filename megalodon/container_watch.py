@@ -459,9 +459,9 @@ def _hook_findings(old, new, root):
         found = _resolved(root, program)
         # realpath drops `absent/..` and `file/..`, which the kernel cannot walk: whether the program is there is
         # asked of the path as written, as the kernel walks it.
-        there = os.path.exists(Path(root, program.lstrip('/'))) and os.path.exists(Path(root, found.lstrip('/')))
-        if not found.startswith(SYSTEM_DIRS) or not there:
-            shown = program if found == program else f'{program} ({found})'
+        walked = os.path.exists(Path(root, program.lstrip('/')))
+        if not found.startswith(SYSTEM_DIRS) or not walked or not os.path.exists(Path(root, found.lstrip('/'))):
+            shown = program if found == program or not walked else f'{program} ({found})'
             findings.append(_finding('ESCAPE_HOOK_SET', f'hook:{name}', f'{name} runs {shown}', value=value[:512]))
         elif old is not None and was is not None:
             findings.append(_finding('ESCAPE_HOOK_CHANGED', f'hook:{name}', f'{name} changed from {was!r} to {value!r}',
