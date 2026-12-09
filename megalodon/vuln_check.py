@@ -21,7 +21,6 @@ check says how old they are. Nothing is installed, restarted or fetched.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import ipaddress
 import os
 from pathlib import Path
 import platform
@@ -198,11 +197,14 @@ def processes(root='/'):
 
 
 def listeners(root='/'):
-    """{pid: [address:port]} for sockets that listen beyond loopback."""
+    """{pid: [address:port]} for sockets that listen beyond loopback.
+
+    A program that binds 127.0.0.1 through an IPv6 socket, as Java does, is listed in tcp6 as ::ffff:127.0.0.1:
+    loopback too, though Python before 3.13 does not call it that."""
     from .listener_watch import _listening
+    from .process_network import _loopback
     found, _ = _listening(root)
-    wanted = {inode: (address, port) for inode, (_, address, port) in found.items()
-              if not ipaddress.ip_address(address).is_loopback}
+    wanted = {inode: (address, port) for inode, (_, address, port) in found.items() if not _loopback(address)}
     out = {}
     proc = Path(root, 'proc')
     try:
