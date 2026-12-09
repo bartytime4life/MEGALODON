@@ -1,17 +1,17 @@
 # December 8 change log
 
-Every guide, catalog entry and picture in this repository now accounts for the source through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c), December 8, 2026 (Central). Since the December 6 log, MEGALODON gained a rules-based Evidence assistant, a guided Mac evaluation with a readiness view, records that survive a full disk, and an offline way to judge a documentation-help model before one runs.
+This refresh updates the documentation pointers, catalog and visuals against source through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c), December 8, 2026 (Central). Since the December 6 log, MEGALODON gained a rules-based Evidence assistant, a guided Mac evaluation with a readiness view, records that survive a full disk, and an offline way to judge a documentation-help model before one runs.
 
 [Install](../INSTALL.md) · [Update](updating.md) · [Uninstall](../UNINSTALL.md) · [Mac readiness](macos-install-readiness.md) · [Browse all documentation](documentation-map.md)
 
 > [!IMPORTANT]
-> The newest commit on `main` fails its required checks. [#1203](https://github.com/bartytime4life/MEGALODON/pull/1203) raised the Playwright constraint to 1.65.3 without the matching browser lock and build inventory. The last revision where every push workflow passed is [`64f8f767`](https://github.com/bartytime4life/MEGALODON/commit/64f8f767234a153f273c7be6c0990a934645e671). [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction.
+> At the December 8 source cutoff (`7ed6bfb1`), the recorded `main` checks failed. This is a dated observation, not a statement about the current delivered release. [#1203](https://github.com/bartytime4life/MEGALODON/pull/1203) raised the Playwright constraint to 1.65.3 without the matching browser lock and build inventory. The last revision where every push workflow passed is [`64f8f767`](https://github.com/bartytime4life/MEGALODON/commit/64f8f767234a153f273c7be6c0990a934645e671). [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction; review the exact-head checks after integration before treating the baseline as repaired.
 
 ## The project so far
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/project-evolution-mobile.png">
-  <img src="../assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when each product area first appeared." width="1200">
+  <img src="../assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
 The chart counts 1,101 first-parent commits on `main` in 94 days. Activity peaked at 193 commits in the week of November 30. Tracked Markdown grew from 34 documents on September 13 to 254 at this cutoff.
