@@ -79,3 +79,5 @@ Use the repository’s [synthetic installation recipes](https://github.com/barty
 Native Windows remains a separate evaluation target. [Platform baseline](../platform-baseline.md) and [software downloads](../software-downloads.md) describe prerequisites and optional tools.
 
 Continue with the [operator guide](operator-guide.md) and [security boundaries](security-boundaries.md).
+
+[Visual assets and provenance](visual-assets.md).

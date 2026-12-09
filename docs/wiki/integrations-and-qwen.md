@@ -106,3 +106,5 @@ dated reference context and AI commentary cannot change that boundary.
 [PR #663](https://github.com/bartytime4life/MEGALODON/pull/663) admits listener posture before model inventory reads.
 This closes that metadata-request ordering gap; it does not sandbox Ollama or
 complete #446. [AI authority diagram](technical-deep-dive.md#ai-admission-before-explanation).
+
+[Visual assets and provenance](visual-assets.md).

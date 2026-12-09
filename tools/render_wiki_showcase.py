@@ -21,6 +21,7 @@ def canvas(kicker, title, subtitle):
         draw.line((0, y, 1600, y), fill="#102733")
     draw.rectangle((70, 68, 78, 200), fill=CYAN)
     draw.text((105, 64), kicker, font=font(20, True), fill=CYAN)
+    draw.text((1530, 64), "RENDERED 08 DEC 2026 / SOURCE 7ed6bfb1", font=font(18), fill=MUTED, anchor='ra')
     draw.text((105, 108), title, font=font(52, True), fill=INK)
     draw.text((105, 183), subtitle, font=font(24), fill=MUTED)
     return image, draw
@@ -51,15 +52,15 @@ def architecture():
          ["Atlas, history and findings", "Source-separated visual reports", "Missing evidence stays visible"])
     arrow(draw, 516, 407, 570, 407)
     arrow(draw, 1026, 407, 1080, 407)
-    card(draw, (70, 642, 765, 888), "SEPARATE / ADVICE", "Pinned local model",
-         ["Bounded explanations and closed proposals", "No model-generated commands or execution"], GOLD)
+    card(draw, (70, 642, 765, 888), "AVAILABLE / RULES; MODEL HELD", "Evidence assistant",
+         ["Fixed questions explain returned evidence", "General model analysis: UNBOUND / HOLD"], GOLD)
     card(draw, (835, 642, 1530, 888), "SEPARATE / AUTHORITY", "Operator-reviewed workflows",
          ["Fixed actions + protected scopes + receipts", "Containment: preview, OS approval, expiry"], GOLD)
     draw.line((800, 576, 800, 610), fill=GOLD, width=3)
     draw.line((417, 610, 1182, 610), fill=GOLD, width=3)
     draw.line((417, 610, 417, 632), fill=GOLD, width=3)
     draw.line((1182, 610, 1182, 632), fill=GOLD, width=3)
-    draw.text((70, 935), "Architecture illustration / no live telemetry / full boundaries in the Wiki", font=font(21), fill=MUTED)
+    draw.text((70, 935), "Source illustration / Stage 0 is separate from authorized Linux workflows / no live telemetry", font=font(21), fill=MUTED)
     return image
 
 
@@ -84,7 +85,7 @@ def benchmark():
          [f'{before["query_p95_ms"]:.2f} ms before / {after["query_p95_ms"]:.2f} ms Balanced'], GOLD)
     card(draw, (835, 685, 1530, 890), "SCOPE / FINITE", "A measured workload",
          ["No production accuracy or SSD lifetime claim"], CYAN)
-    draw.text((70, 935), "Source: docs/benchmarks/efficient-recording-comparison.json / bars share one scale", font=font(21), fill=MUTED)
+    draw.text((70, 935), "Historical JSON result / bars share one scale / rendering is not a new benchmark", font=font(21), fill=MUTED)
     return image
 
 

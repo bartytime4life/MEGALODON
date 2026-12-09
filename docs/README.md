@@ -87,3 +87,9 @@ from `docs/wiki/`. The separate [PC Snapshot Console](../site/README.md) imports
 an address-free summary in browser tab memory; it is not a live host connection.
 
 [Animated technical tour](wiki/visual-tour.md#animated-technical-explainers) includes still alternatives and public-source provenance.
+
+## December 8 visual provenance
+
+[Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the refreshed diagrams, historical captures, exact digests and reproduction checks.
+
+[December 8 visual refresh and performed checks](documentation-visual-refresh-2026-12-08.md).

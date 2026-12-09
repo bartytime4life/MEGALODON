@@ -111,3 +111,5 @@ host restoration remains unavailable and `restore_eligible` is false. AIDE,
 dated reference context and AI commentary cannot change that boundary.
 [Receipt contract](https://github.com/bartytime4life/MEGALODON/blob/2cb706039724d9ea0bda09cbd3c17698b15ba55c/docs/host-backup-evidence.md) and
 [technical deep dive](technical-deep-dive.md#recovery-evidence-without-a-restore-engine).
+
+[Visual assets and provenance](visual-assets.md).

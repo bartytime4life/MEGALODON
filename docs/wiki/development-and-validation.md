@@ -119,3 +119,5 @@ The [offline evaluation guide](https://github.com/bartytime4life/MEGALODON/blob/
 describes the bundled 25-case corpus, separately declared labels, candidate
 workload, reference correctness, stability and cost reports. Synthetic provenance
 checks do not establish installed-PC detection usefulness or false-positive rates.
+
+[Visual assets and provenance](visual-assets.md).

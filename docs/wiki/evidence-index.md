@@ -13,7 +13,6 @@ The installed-package check is a separate observation.
 
 > [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
-
 ## December 2 source and owner-PC checks
 
 The [status page](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-2-status-and-evidence) pins
@@ -143,3 +142,5 @@ They play twice for 4.8 seconds total with fixed labels; reduced-motion pictures
 and still links are supplied. The inspector uses an annotated historical still;
 the other three are explanatory diagrams. They do not fabricate live telemetry
 or execute a workflow. Asset links pin `b24c1d38e1d30b108a021a9ef1d78ef5afdd120c`.
+
+[Visual assets and provenance](visual-assets.md).

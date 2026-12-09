@@ -125,3 +125,5 @@ Green CI, human approval, merge, release, installation and Wiki/Site publication
 are separate facts. [Owner lifecycle limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/exact-head-owner-lifecycle.md)
 also remain explicit. Read [security boundaries](security-boundaries.md) and
 [the evidence index](evidence-index.md) before expanding a claim.
+
+[Visual assets and provenance](visual-assets.md).

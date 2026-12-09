@@ -108,3 +108,5 @@ an action succeeded; read the separate workflow result and readback.
 
 [Visual tour](visual-tour.md) · [Operator guide](operator-guide.md) ·
 [Security boundaries](security-boundaries.md) · [Evidence index](evidence-index.md)
+
+[Visual assets and provenance](visual-assets.md).
