@@ -261,3 +261,21 @@ def test_one_unreadable_process_is_said_as_one(host, monkeypatch):
     (host / "proc/304").mkdir()
     assert vc.check(str(host), run=runner(""), release="6.1.0-10-amd64")["gaps"] == [
         "2 processes could not be read; run as root to see every service"]
+
+
+def test_a_service_on_ipv4_mapped_loopback_is_not_exposed(host):
+    """Java binds 127.0.0.1 through an IPv6 socket: the kernel lists it in tcp6 as ::ffff:127.0.0.1, which some
+    Python releases (Ubuntu 24.04's 3.12.3, for one) do not call loopback."""
+    tables(host, tcp=[row(("127.0.0.1", 8080), ("0.0.0.0", 0), "0A", 802)],
+           tcp6=[row(("::ffff:127.0.0.1", 8443), ("::", 0), "0A", 803),
+                 row(("::ffff:192.0.2.7", 9443), ("::", 0), "0A", 804)])
+    (host / "proc/300").rename(host / "proc/old-300")                  # nginx is not running
+    proc(host, 303, "/usr/lib/jvm/java-17/bin/java", [803])            # loopback only
+    maps(host, 303, "/usr/lib/jvm/java-17/bin/java", "/usr/lib/x86_64-linux-gnu/libssl.so.3")
+    report = vc.check(str(host), run=runner(APT), release="6.1.0-10-amd64")
+    assert "VULNERABLE_EXPOSED_SERVICE" not in {f["rule_id"] for f in report["findings"]}
+    # The same program on an IPv4-mapped address of the network is still exposed.
+    proc(host, 304, "/usr/lib/jvm/java-17/bin/java", [804])
+    maps(host, 304, "/usr/lib/jvm/java-17/bin/java", "/usr/lib/x86_64-linux-gnu/libssl.so.3")
+    exposed = vc.check(str(host), run=runner(APT), release="6.1.0-10-amd64")["findings"][0]
+    assert (exposed["rule_id"], exposed["subject"]) == ("VULNERABLE_EXPOSED_SERVICE", "process:304")

@@ -41,7 +41,8 @@ fetched or installed:
   On a machine with more than one architecture, a package is matched by its
   architecture too: a fix waiting for `libssl3:i386` does not mark a service
   that loads the amd64 library. Its sockets show whether it listens beyond
-  loopback.
+  loopback. A program that binds 127.0.0.1 through an IPv6 socket, as Java
+  does, is listed as `::ffff:127.0.0.1`: that is loopback too.
 
 ## What is reported
 
