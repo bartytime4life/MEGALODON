@@ -233,6 +233,80 @@ def test_dnf_settings_are_read_as_dnf_reads_them(root, tmp_path, main, unchecked
     found = rules(ps.baseline(tmp_path / "packages.json", root=str(root)))
     assert found == [("CRITICAL", "PACKAGE_SIGNATURES_OFF", subject) for subject in unchecked]
 
+def test_dnf5_reads_pkg_gpgcheck_as_gpgcheck_and_dnf_4_does_not(root, tmp_path):
+    (root / "etc/yum.repos.d").mkdir()
+    (root / "etc/yum.repos.d/fedora.repo").write_text(
+        "[fedora]\nbaseurl=https://rpm.example/fedora\ngpgcheck=1\npkg_gpgcheck=0\n\n"
+        "[updates]\nbaseurl=https://rpm.example/updates\npkg_gpgcheck=0\ngpgcheck=1\n\n"
+        "[local]\nbaseurl=https://rpm.example/local\ngpgcheck=1\npkg_gpgcheck=maybe\n\n"
+        "[extra]\nbaseurl=https://rpm.example/extra\n")
+    (root / "etc/dnf").mkdir()
+    (root / "etc/dnf/dnf.conf").write_text("[main]\ngpgcheck=1\npkg_gpgcheck=0\n")
+    # dnf 4 knows no pkg_gpgcheck: [main] and each source check signatures.
+    assert rules(ps.baseline(tmp_path / "dnf4.json", root=str(root))) == []
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/dnf5").write_text("")
+    report = ps.baseline(tmp_path / "dnf5.json", root=str(root))
+    assert rules(report) == [
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:extra"),
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf-repo:fedora"),
+        ("CRITICAL", "PACKAGE_SIGNATURES_OFF", "dnf:gpgcheck"),
+    ], "the later of the two names wins, and a value that is not a yes or no is passed over"
+    details = {f["subject"]: f["detail"] for f in report["findings"]}
+    assert "pkg_gpgcheck=0" in details["dnf-repo:fedora"] and "pkg_gpgcheck=0" in details["dnf:gpgcheck"]
+    assert "pkg_gpgcheck=0" in details["dnf-repo:extra"], "a source that sets neither takes [main]'s"
+
+
+@pytest.mark.parametrize("version, libdnf, reported", [
+    ((5, 2, 7, 0), False, dict(alias_on=None, alias_off="pkg_gpgcheck=0", not_yes_or_no="gpgcheck=0", neither=None)),
+    ((5, 2, 6, 0), False, dict(alias_on="gpgcheck=0", alias_off=None, not_yes_or_no="gpgcheck=0", neither=None)),
+    (None, False, dict(alias_on="gpgcheck=0", alias_off="pkg_gpgcheck=0", not_yes_or_no="gpgcheck=0", neither=None)),
+    ((5, 2, 8, 1), True, dict(alias_on="gpgcheck=0", alias_off="pkg_gpgcheck=0", not_yes_or_no="gpgcheck=0",
+                              neither=None)),
+])
+def test_pkg_gpgcheck_counts_only_for_a_dnf5_that_reads_it(root, tmp_path, monkeypatch, version, libdnf, reported):
+    """dnf5 takes `pkg_gpgcheck` from 5.2.7; dnf 4 and libdnf (PackageKit, microdnf) never do. A source is reported
+    when any program on the machine that reads it would not check, and `enable`/`disable` are no yes or no to dnf."""
+    monkeypatch.setattr(ps, "_libdnf5_version", lambda root, runner: version)
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/dnf5").write_text("")
+    if libdnf:
+        (root / "usr/lib64").mkdir(parents=True)
+        (root / "usr/lib64/libdnf.so.2").write_text("")
+    (root / "etc/yum.repos.d").mkdir()
+    (root / "etc/yum.repos.d/test.repo").write_text(
+        "[alias_on]\nbaseurl=https://rpm.example/a\ngpgcheck=0\npkg_gpgcheck=1\n\n"
+        "[alias_off]\nbaseurl=https://rpm.example/b\ngpgcheck=1\npkg_gpgcheck=0\n\n"
+        "[not_yes_or_no]\nbaseurl=https://rpm.example/c\ngpgcheck=0\npkg_gpgcheck=enable\n\n"
+        "[neither]\nbaseurl=https://rpm.example/d\ngpgcheck=1\npkg_gpgcheck=Disable\n")
+    report = ps.baseline(tmp_path / "dnf.json", root=str(root))
+    said = {f["subject"]: f["detail"].split(" has ", 1)[1] for f in report["findings"]
+            if f["rule_id"] == "PACKAGE_SIGNATURES_OFF"}
+    assert {name: said.get(f"dnf-repo:{name}") for name in reported} == reported
+
+
+@pytest.mark.parametrize("root_path, output, version", [
+    ("/", "5.2.7.0\n", (5, 2, 7, 0)),
+    ("/", "5.2.8.1\n5.2.6.0\n", (5, 2, 6, 0)),               # two architectures: the older one counts
+    ("/", "package libdnf5 is not installed\n", None),
+    ("/", "", None),
+    ("/srv/image", "5.2.7.0\n", None),                      # rpm is only asked about the running system
+])
+def test_libdnf5_version_is_asked_of_rpm(root_path, output, version):
+    asked = []
+
+    def runner(argv):
+        asked.append(argv)
+        return output
+    assert ps._libdnf5_version(root_path, runner) == version
+    assert asked == ([["rpm", "-q", "libdnf5", "--qf", "%{VERSION}\n"]] if root_path == "/" else [])
+
+
+def test_libdnf5_version_is_not_known_when_rpm_cannot_run():
+    def runner(argv):
+        raise FileNotFoundError("rpm")
+    assert ps._libdnf5_version("/", runner) is None
+
 
 def test_a_package_folder_others_could_change_that_everyone_now_can_is_reported(root, tmp_path, monkeypatch):
     # The account's own group stands in for another one that may change the folder.

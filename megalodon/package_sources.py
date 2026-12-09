@@ -28,6 +28,7 @@ import base64
 import configparser
 import glob
 from datetime import datetime, timezone
+import glob
 import hashlib
 import json
 import os
@@ -683,7 +684,51 @@ def _dnf_folders(root, patterns):
     return list(dict.fromkeys(folders))
 
 
-def dnf_sources(root, gaps):
+PLAIN_GPGCHECK, ALIAS_GPGCHECK = ('gpgcheck',), ('gpgcheck', 'pkg_gpgcheck')
+LIBDNF_GLOBS = ('usr/lib64/libdnf.so.*', 'usr/lib/libdnf.so.*', 'usr/lib/*/libdnf.so.*')
+
+
+def _libdnf5_version(root, runner):
+    """libdnf5's version as numbers, from rpm on the running system; None when it is not known."""
+    if root not in ('/', ''):
+        return None
+    try:
+        output = runner(['rpm', '-q', 'libdnf5', '--qf', '%{VERSION}\n'])
+    except (OSError, subprocess.SubprocessError):
+        return None
+    versions = [tuple(int(part) for part in line.split('.')) for line in output.split()
+                if re.fullmatch(r'\d+(?:\.\d+)*', line)]
+    return min(versions) if versions and len(versions) == len(output.split()) else None
+
+
+def _dnf_readers(root, runner):
+    """The names each kind of program that reads root's dnf settings takes gpgcheck from. dnf5 from 5.2.7 also
+    takes `pkg_gpgcheck`; dnf 4, and libdnf, which PackageKit and microdnf use, do not. When dnf5's version is not
+    known, it is read both ways."""
+    if not os.path.lexists(_under(root, '/usr/bin/dnf5')):
+        return (PLAIN_GPGCHECK,)
+    version = _libdnf5_version(root, runner)
+    if version is not None and version < (5, 2, 7):
+        return (PLAIN_GPGCHECK,)
+    others = any(os.path.lexists(_under(root, p)) for p in ('/usr/bin/dnf-3', '/usr/bin/dnf4')) or \
+        any(glob.glob(os.path.join(glob.escape(root), pattern)) for pattern in LIBDNF_GLOBS)
+    return (ALIAS_GPGCHECK, PLAIN_GPGCHECK) if version is None or others else (ALIAS_GPGCHECK,)
+
+
+def _gpgcheck(section, names):
+    """(name, value) of the gpgcheck setting a program taking it from names reads in section, or None. The names set
+    the one setting in the order they are written, and a value that is not a yes or no is passed over, as if the line
+    were not there."""
+    found = None
+    for key, value in section.items():
+        if key in names and _dnf_bool(str(value).strip()) is not None:
+            found = (key, value)
+    return found
+
+
+def dnf_sources(root, gaps, readers=(PLAIN_GPGCHECK,)):
+    """([enabled source], [main] settings). Each source's options['gpgcheck'], and [main]'s 'gpgcheck', hold one
+    (name, value) or None for each of readers."""
     main = {}
     for path in ('/etc/dnf/dnf.conf', '/etc/yum.conf'):
         raw = _read(root, path, gaps)
@@ -696,9 +741,12 @@ def dnf_sources(root, gaps):
             continue
         if parser.has_section('main'):
             main.setdefault('path', path)
-            for key in ('gpgcheck', 'sslverify', 'localpkg_gpgcheck', 'reposdir', 'varsdir'):
+            for key in ('sslverify', 'localpkg_gpgcheck', 'reposdir', 'varsdir'):
                 if parser.has_option('main', key):
                     main.setdefault(key, parser.get('main', key))
+            gpgcheck = [_gpgcheck(parser['main'], names) for names in readers]
+            if any(gpgcheck) and 'gpgcheck' not in main:
+                main['gpgcheck'] = gpgcheck
     # dnf reads every folder `reposdir` names, in place of its own, and only absolute ones.
     # A folder may be a pattern: dnf reads the sources in every folder it matches.
     named = [f for f in re.split(r'[\s,]+', main.get('reposdir') or '') if f.startswith('/')]
@@ -727,9 +775,14 @@ def dnf_sources(root, gaps):
             if _dnf_bool(repo.get('enabled')) is False:
                 continue
             uris = (repo.get('baseurl', '') or '').split() or [repo.get('metalink') or repo.get('mirrorlist') or '']
+            options = {k: repo.get(k) for k in ('sslverify', 'gpgkey') if repo.get(k) is not None}
+            gpgcheck = [_gpgcheck(repo, names) for names in readers]
+            if any(gpgcheck):
+                options['gpgcheck'] = gpgcheck
+            if repo.get('gpgcheck') is not None and _dnf_bool(repo['gpgcheck'].strip()) is None:
+                options['gpgcheck_passed_over'] = repo['gpgcheck']
             found.append(dict(file=path, line=section, type='rpm', uris=[u for u in uris if u], suites=[section],
-                              components=[], options={k: repo.get(k) for k in ('gpgcheck', 'sslverify', 'gpgkey')
-                                                      if repo.get(k) is not None}))
+                              components=[], options=options))
     return found, main
 
 
@@ -947,28 +1000,33 @@ def snapshot(*, root='/', runner=None):
                            source['file'])
 
     # dnf and yum.
-    repos, main = dnf_sources(root, gaps)
+    readers = _dnf_readers(root, runner)
+    repos, main = dnf_sources(root, gaps, readers)
     for path in [p for f in RPM_KEY_FOLDERS for p in _listing(root, f, gaps)]:
         keyring(path, 'named')
     if repos and root in ('/', '') and shutil.which('rpm'):
         for key in _rpm_keys(runner, gaps):
             add_key(key, 'rpm database', 'all')
-    main_gpgcheck = main.get('gpgcheck')
-    if _dnf_bool(main_gpgcheck) is False:
-        weaken('PACKAGE_SIGNATURES_OFF', 'dnf:gpgcheck', f'{main["path"]} sets gpgcheck={main_gpgcheck}: '
-                                                         'packages from sources that do not set it are not checked',
+    main_gpgcheck = main.get('gpgcheck') or [None] * len(readers)
+    main_off = next((found for found in main_gpgcheck if found and _dnf_bool(found[1]) is False), None)
+    if main_off:
+        weaken('PACKAGE_SIGNATURES_OFF', 'dnf:gpgcheck', f'{main["path"]} sets {main_off[0]}={main_off[1]}: packages '
+                                                         'from sources that do not set it are not checked',
                main['path'])
     for repo in repos:
         options = repo['options']
-        # A value dnf passes over leaves the setting to [main], and then to dnf's default: no check.
-        own = options.get('gpgcheck') if _dnf_bool(options.get('gpgcheck')) is not None else None
-        gpgcheck = own if own is not None else main_gpgcheck if _dnf_bool(main_gpgcheck) is not None else None
         name = repo['suites'][0]
-        if not _dnf_bool(gpgcheck):
-            said = f'gpgcheck={gpgcheck}' if gpgcheck is not None else 'no gpgcheck setting, and dnf does not check ' \
-                                                                        'by default'
-            if options.get('gpgcheck') is not None and own is None:
-                said += f' (its gpgcheck={options["gpgcheck"]} is not a value dnf takes, and is passed over)'
+        # Each program reads the source's own setting, else [main]'s; it is reported if any of them does not check.
+        # A value dnf passes over leaves the setting to [main], and then to dnf's default: no check.
+        own = options.get('gpgcheck') or [None] * len(readers)
+        seen = [found or inherited for found, inherited in zip(own, main_gpgcheck, strict=True)]
+        off = next((found for found in seen if found is None or not _dnf_bool(found[1])), False)
+        if off is not False:
+            said = f'{off[0]}={off[1]}' if off is not None else 'no gpgcheck setting, and dnf does not check by ' \
+                                                                 'default'
+            ignored = options.get('gpgcheck_passed_over')
+            if ignored is not None and (off is None or own[seen.index(off)] is None):
+                said += f' (its gpgcheck={ignored} is not a value dnf takes, and is passed over)'
             weaken('PACKAGE_SIGNATURES_OFF', f'dnf-repo:{name}', f'source {name} in {repo["file"]} has {said}',
                    repo['file'])
         sslverify = next((v for v in (options.get('sslverify'), main.get('sslverify')) if _dnf_bool(v) is not None),
