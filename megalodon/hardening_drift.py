@@ -503,7 +503,7 @@ def _service_paths(root, read):
         dynamic = False
         for file in files:
             section = None
-            for raw_line in read(file).splitlines():
+            for raw_line in _unit_lines(read(file)):
                 line = raw_line.strip()
                 if line.startswith('['):
                     section = line
@@ -544,6 +544,35 @@ def _service_paths(root, read):
         parts = [part.replace('%h', '/root') if in_unit else part for part in path.split(':')]
         found.append((f'{name}: {where}', ':'.join(part for part in parts if '%' not in part)))
     return found
+
+
+def _unit_lines(text):
+    """A unit file's lines as systemd reads them (systemd 255). read_line ends a line at \\n, \\r, \\r\\n or a NUL.
+    config_parse then drops a line whose first mark past the blanks is # or ;, even inside a continued line, and a
+    line that ends in an odd number of backslashes goes on in the next, the last backslash read as a space. A
+    continued line the file ends in is still read. The parts are joined once, so many continued lines cost no more
+    than one long one."""
+    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    if lines and lines[-1] == '':
+        lines.pop()
+    parts = None
+    for physical in lines:
+        if physical.lstrip(' \t')[:1] in ('#', ';'):
+            continue
+        # What a continued line was joined to ends in a space, so only this line's own backslashes count.
+        if (len(physical) - len(physical.rstrip('\\'))) % 2:
+            if parts is None:
+                parts = []
+            parts.append(physical[:-1] + ' ')
+            continue
+        if parts is None:
+            yield physical
+        else:
+            parts.append(physical)
+            yield ''.join(parts)
+        parts = None
+    if parts is not None:
+        yield ''.join(parts)                    # a file that ends inside a continued line: systemd reads what it has
 
 
 TRUSTED_UID, TRUSTED_GID = 0, 0
