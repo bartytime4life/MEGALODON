@@ -134,7 +134,11 @@ unit's or autostart file's `Exec` lines, a crontab's commands, a udev rule's
 the program cron and anacron hand each job to, and `BASH_ENV`, a file bash
 reads before running one. cron passes `BASH_ENV` on to the job, and any bash
 the job starts reads it, a bash script or `bash -c`, so it counts even when
-`SHELL` is not bash. A program counts as run when it
+`SHELL` is not bash. A unit's or udev rule's line
+that ends in `\` goes on with the next, as systemd and udev read it: a comment
+line in between is skipped, systemd puts a space where the `\` was and still
+reads a line the file ends in, and udev joins the next line straight on and
+ignores a line the file ends in. A program counts as run when it
 starts a command (after `;`, `&&`, `|`, `$(`), when it is handed to a shell or
 interpreter as a script (also on its input, `sh < file`), or when it is run
 from a `sh -c "..."` string (also combined options such as `-ec` or `-lc`).

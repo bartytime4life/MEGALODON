@@ -198,11 +198,74 @@ PLAIN_PATH = re.compile(r'/[A-Za-z0-9_./+@:-]+')
 MAX_SIGNS = 20
 
 
+def _physical_lines(text):
+    """Lines as systemd's read_line ends them: at \\n, \\r, \\r\\n or a NUL."""
+    lines = re.split(r'\r\n|[\r\n\0]', text.removeprefix('\ufeff'))
+    if lines and lines[-1] == '':
+        lines.pop()
+    return lines
+
+
+def _unit_lines(text):
+    """(first line number, line) as systemd's config_parse puts a unit file's lines together. A line whose first
+    character past the blanks is `#` or `;` is dropped, even inside a continued line. An odd number of backslashes
+    at the end becomes a space and joins the next line, and a continued line the file ends in is still read. The
+    parts are joined once, so many continued lines cost no more than one long one."""
+    parts, start = None, 0
+    for number, read in enumerate(_physical_lines(text), 1):
+        if read.lstrip(' \t')[:1] in ('#', ';'):
+            continue
+        # What a continued line was joined to ends in a space, so only this line's own backslashes count.
+        if (len(read) - len(read.rstrip('\\'))) % 2:
+            if parts is None:
+                parts, start = [], number
+            parts.append(read[:-1] + ' ')
+            continue
+        if parts is None:
+            yield number, read
+        else:
+            parts.append(read)
+            yield start, ''.join(parts)
+        parts = None
+    if parts is not None:
+        yield start, ''.join(parts)
+
+
+def _udev_lines(text):
+    """(first line number, line) as udev puts a rules file's lines together. Each line loses its leading blanks;
+    one that then starts with `#` is dropped, even inside a continued line. While the line put together so far
+    ends in a backslash, that backslash is dropped and the next line joined straight on; a continued line the
+    file ends in is ignored. The characters are gathered once, so many continued lines cost no more than one long
+    one."""
+    joined, start = None, 0
+    for number, read in enumerate(_physical_lines(text), 1):
+        line = read.lstrip(' \t')
+        if line.startswith('#'):
+            continue
+        current = joined if joined is not None else []
+        current.extend(line)
+        if current and current[-1] == '\\':
+            current.pop()
+            if joined is None:
+                joined, start = current, number
+            continue
+        if current:
+            yield (start if joined is not None else number), ''.join(current)
+        joined = None
+
+
 def _commands(text, category, path):
     """(line number, command text, the same as plain text for the patterns) for what an entry runs; comments and
-    settings are left out."""
+    settings are left out. A systemd unit's and a udev rule's lines are put together as systemd and udev put them, a
+    line ending in `\\` with the next."""
     name = os.path.basename(path)
-    for number, raw in enumerate(text.splitlines(), 1):
+    if category == 'systemd':
+        lines = _unit_lines(text)
+    elif category == 'init' and name.endswith('.rules'):
+        lines = _udev_lines(text)
+    else:
+        lines = enumerate(text.splitlines(), 1)
+    for number, raw in lines:
         line = raw.strip()
         if not line or line.startswith(('#', ';')):
             continue
@@ -227,7 +290,7 @@ def _commands(text, category, path):
                 if len(value) > 1 and value[0] == value[-1] and value[0] in '\'"':
                     value = value[1:-1]
                 if setting['name'] in CRON_RUN_SETTINGS and value:
-                    yield number, shlex.quote(value)
+                    yield number, shlex.quote(value), shlex.quote(value)
                 continue
             fields = line.split()
             if name == 'anacrontab':
