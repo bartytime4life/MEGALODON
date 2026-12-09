@@ -187,7 +187,7 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
-  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when each product area first appeared." width="1200">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
 MEGALODON began on September 6, 2026. By December 8 `main` held 1,101 commits and 254 Markdown documents. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [Month-by-month summary](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).

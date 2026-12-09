@@ -44,7 +44,7 @@ Look up a cell by ID in the [evidence ledger](https://github.com/bartytime4life/
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/9f63f03353c2cdff58f933d102906c80c0b8f25a/assets/docs/project-evolution-mobile.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/9f63f03353c2cdff58f933d102906c80c0b8f25a/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when each product area first appeared." width="1200">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/9f63f03353c2cdff58f933d102906c80c0b8f25a/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
 Each bar is one week of commits on `main`. The numbered markers show when a guide for each area first arrived. The first and last bars are partial weeks. [Month-by-month summary](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/project-evolution.tsv).

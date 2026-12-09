@@ -44,11 +44,11 @@ dependency locks remain unchanged.
 
 ## Remaining gates
 
-Full pytest, packaging and exact-head hosted checks were not run locally for this
-documentation pass. The local pytest runner is unavailable. Their current
-results must be read on the final PR head; do not replace them with the focused
-documentation checks above. The pre-existing Playwright inventory correction
-is tracked separately in PR #1217 and is not bundled here.
+Full pytest, packaging and exact-head hosted checks were not run locally during
+the original visual preparation. Their current results must be read on the final
+PR head; do not replace them with the focused documentation checks above. The
+Playwright inventory correction originated separately in PR #1217 and was later
+incorporated into #1241 and #1251 as a shared CI prerequisite.
 
 GitHub-rendered motion, reduced-motion behavior and page layout still require
 browser verification. Live Wiki publication and its post-publication readback

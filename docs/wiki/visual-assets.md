@@ -36,6 +36,8 @@ python -m unittest discover -s tests -p test_documentation_visuals.py
 bash .github/scripts/sync-wiki.sh --validate
 ```
 
+The source distribution carries the written guides and test modules but intentionally excludes the public picture directories and chart ledgers. CI marks only the extracted distribution with `MEGALODON_DOCS_SDIST=1`, checks its declared contents, and skips the image-only tests there. In a full checkout, missing manifests, ledgers or images fail the checks. The published source distribution is not an offline copy of the complete illustrated Wiki.
+
 The image/provenance checks and new regression tests are documentation checks. They do not run the application, benchmarks, cameras, analyzers or models. The original screenshot receipts remain in `assets/docs/capture-provenance.json` and the linked browser artifact record. Every animation has a PNG alternative, fixed labels and finite motion of at most five seconds. GitHub rendering and client preferences still require browser verification.
 
 ## Publication and rollback

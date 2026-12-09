@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -14,14 +15,42 @@ visuals = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(visuals)
 
 
-# The source distribution carries tools and guides but not the picture files,
-# so these checks belong to a full checkout. The source test job runs them.
-@unittest.skipUnless((ROOT / visuals.MANIFEST).is_file(),
-                     "documentation pictures are not part of the source distribution")
+# CI explicitly identifies the extracted source distribution; missing inputs
+# alone must never turn a broken checkout into a successful skip.
+SDIST = os.environ.get("MEGALODON_DOCS_SDIST") == "1"
+
+
+class DocumentationDistributionBoundary(unittest.TestCase):
+    def test_source_distribution_has_declared_documentation_scope(self):
+        if SDIST:
+            self.assertTrue((ROOT / "PKG-INFO").is_file())
+            for name in ("assets/docs", "assets/wiki", "docs/project-evolution.tsv",
+                         "docs/cybersecurity-coverage.tsv"):
+                self.assertFalse((ROOT / name).exists(), name)
+            for name in ("README.md", "INSTALL.md", "UNINSTALL.md", "docs/wiki/visual-assets.md"):
+                self.assertTrue((ROOT / name).is_file(), name)
+        else:
+            for name in (visuals.MANIFEST, "docs/project-evolution.tsv",
+                         "docs/cybersecurity-coverage.tsv"):
+                self.assertTrue((ROOT / name).is_file(), name)
+
+
+@unittest.skipIf(SDIST and (ROOT / "PKG-INFO").is_file(),
+                 "explicit extracted source-distribution job; public visual assets excluded")
 class DocumentationVisuals(unittest.TestCase):
     def test_full_manifest_matches_actual_inputs_and_images(self):
         data = visuals.validate()
         self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 16)
+
+    def test_manifest_and_evolution_catalog_cover_every_public_image(self):
+        data = visuals.validate()
+        evolution = {"assets/docs/project-evolution.png", "assets/docs/project-evolution-mobile.png"}
+        actual = {str(path.relative_to(ROOT))
+                  for folder in ("assets/docs", "assets/wiki")
+                  for path in (ROOT / folder).iterdir()
+                  if path.suffix in {".png", ".gif"}}
+        self.assertTrue(evolution.isdisjoint(data["assets"]))
+        self.assertEqual(actual, set(data["assets"]) | evolution)
 
     def test_coverage_render_does_not_promote_historical_assessment(self):
         data = visuals.validate()

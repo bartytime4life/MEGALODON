@@ -2,6 +2,7 @@
 import csv
 from datetime import date
 import hashlib
+import os
 from pathlib import Path
 import re
 
@@ -9,10 +10,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# The source distribution carries guides but not the ledger or the pictures,
-# so these checks belong to a full checkout. The source test job runs them.
+# Only the explicitly identified extracted sdist omits the evolution inputs.
+# A missing ledger in a full checkout must fail, not skip.
 pytestmark = pytest.mark.skipif(
-    not (ROOT / "docs/project-evolution.tsv").is_file(),
+    os.environ.get("MEGALODON_DOCS_SDIST") == "1" and (ROOT / "PKG-INFO").is_file(),
     reason="the evolution ledger and pictures are not part of the source distribution")
 
 
