@@ -186,6 +186,25 @@ def test_mount_points_are_read_from_mountinfo(tmp_path):
     assert ct.mounts(str(tmp_path / 'missing')) == {}
 
 
+def test_a_carriage_return_in_a_mount_point_is_part_of_it(tmp_path):
+    info = tmp_path / 'mountinfo'
+    info.write_bytes(b'41 27 0:30 / /srv/x\ry rw - fuse.sshfs u@h:/\r rw\n'
+                     b'43 27 8:1 /data\rz /mnt/b rw - ext4 /dev/sda1 rw\r\n'
+                     b'44 27 0:31 / /srv/after rw - tmpfs tmpfs rw\n')
+    assert ct.mounts(str(info)) == {41: ('/', '/srv/x\ry'), 43: ('/data\rz', '/mnt/b'), 44: ('/', '/srv/after')}
+
+
+def test_a_mount_point_cannot_stand_in_for_another_mount(tmp_path):
+    # A mount point ending in a carriage return and another mount's ID: the rest of its line must not replace that
+    # mount's entry, or every program on the root file system would be named only in part.
+    info = tmp_path / 'mountinfo'
+    info.write_bytes(b'52 51 254:0 / / rw,relatime - ext4 /dev/vda rw\n'
+                     b'78 52 0:41 / /home/u/m\r52 rw,relatime - tmpfs src rw\n'
+                     b'79 52 0:42 / /home/u/n\r52 rw,relatime shared:9 - fuse.x src rw\n')
+    table = ct.mounts(str(info))
+    assert table[52] == ('/', '/') and ct._tail(['curl', 'bin', 'usr', '/'], table[52]) == '/usr/bin/curl'
+
+
 # ------------------------------------------------------------- joining a connect with its addresses
 
 def record(trace, *, pid=40, parent=1, comm=b'curl', old, new, sk, netns=4026531833, family=socket.AF_INET,

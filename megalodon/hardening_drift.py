@@ -115,13 +115,14 @@ def capabilities(raw):
 def _mounts(root):
     """{mountpoint: fstype} from the host's mount table. The kernel writes a space, a tab, a newline and a backslash
     in a mount point as an octal escape (\\040, \\011, \\012, \\134): each is read back, or a network or FUSE
-    mount at such a name would be walked as if local, and a kernel view there walked at all."""
+    mount at such a name would be walked as if local, and a kernel view there walked at all. Each line ends at a
+    line feed alone: any other character, a carriage return or a Unicode line separator, is part of its path."""
     found = {}
     try:
-        text = Path(root, 'proc/self/mountinfo').read_text('utf-8', 'replace')
+        text = Path(root, 'proc/self/mountinfo').read_bytes().decode('utf-8', 'replace')
     except OSError:
         return found
-    for line in text.splitlines():
+    for line in text.split('\n'):
         fields = line.split(' ')
         if '-' in fields and len(fields) > fields.index('-') + 1:
             point = re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), fields[4])
@@ -645,22 +646,56 @@ def _masked(path):
         return False
 
 
+# Where systemd 255 looks for system.conf's drop-ins, first to last: a drop-in hides one of the same name further on.
+SYSTEM_CONF_DROP_IN_FOLDERS = ('/etc/systemd/system.conf.d', '/run/systemd/system.conf.d',
+                               '/usr/local/lib/systemd/system.conf.d', '/usr/lib/systemd/system.conf.d')
+# What systemd 255 refuses in a section header's name (string_is_safe, and valid UTF-8): a control character, a
+# quote, a backslash or DEL; U+FFFD stands for bytes that are not UTF-8, which `read` replaced.
+_UNSAFE_SECTION = re.compile('[\x00-\x1f\x7f"\'\\\\\ufffd]')
+
+
+def _default_environment_path(root, read):
+    """[(where it is set, PATH)] for the PATH in systemd's DefaultEnvironment=, which every service gets, read as
+    systemd 255's manager reads it: /etc/systemd/system.conf, then the .conf drop-ins of every folder in name order.
+    Lines are put together as in a unit file, and only a setting in [Manager] counts. An empty DefaultEnvironment=
+    empties the list, and a later PATH replaces an earlier one. A section header without its `]`, or with a control
+    character, quote, backslash or byte that is not UTF-8 in its name, stops the reading there, and no later file is
+    read. A drop-in whose name starts with a dot is not read."""
+    chosen = {}
+    for folder in SYSTEM_CONF_DROP_IN_FOLDERS:
+        try:
+            names = os.listdir(Path(root, folder.lstrip('/')))
+        except OSError:
+            continue
+        for conf in names:
+            if conf.endswith('.conf') and not conf.startswith('.'):
+                chosen.setdefault(conf, f'{folder}/{conf}')
+    path = None
+    for name in ['/etc/systemd/system.conf'] + [chosen[conf] for conf in sorted(chosen)]:
+        section = None
+        for raw_line in _unit_lines(read(name)):
+            line = raw_line.strip(' \t\n\r')
+            if line.startswith('['):
+                if not line.endswith(']') or _UNSAFE_SECTION.search(line[1:-1]):
+                    return [path] if path else []
+                section = line[1:-1]
+                continue
+            key, equals, value = line.partition('=')
+            if section != 'Manager' or not equals or key.rstrip(' \t\n\r') != 'DefaultEnvironment':
+                continue
+            value = value.strip(' \t\n\r')
+            if not value:
+                path = None
+            for env_key, env_value in _assignments(value):
+                if env_key == 'PATH':
+                    path = (f'{name} DefaultEnvironment', env_value)
+    return [path] if path else []
+
+
 def _service_paths(root, read):
     """PATH for every service: systemd's default environment, and the PATH each service that runs as root sets
     itself, in its unit file, its drop-ins or an environment file they name."""
-    found = []
-    defaults = ['/etc/systemd/system.conf']
-    try:
-        defaults += sorted('/etc/systemd/system.conf.d/' + n for n in os.listdir(Path(root, 'etc/systemd/system.conf.d'))
-                           if n.endswith('.conf'))
-    except OSError:
-        pass
-    for name in defaults:
-        for line in read(name).splitlines():
-            match = re.match(r'\s*DefaultEnvironment\s*=\s*(.*)$', line)
-            for key, value in _assignments(match.group(1)) if match else ():
-                if key == 'PATH':
-                    found.append((f'{name} DefaultEnvironment', value))
+    found = _default_environment_path(root, read)
     units = {}                      # name: its file, from the folder that takes precedence
     drop_in_folders = {}            # unit folder: {drop-in folder name: its .conf names}
     for folder in UNIT_FOLDERS:

@@ -373,6 +373,15 @@ def test_ids_glibc_rejects_are_not_wrapped_or_clamped(tmp_path, group, passwd, d
     assert primaries.get("docker", []) == primary
 
 
+@pytest.mark.parametrize("number", ["\u00b2", "\u0664", "1" * 5000, "4294967296"],
+                         ids=["superscript", "arabic-indic", "5000-digits", "past-32-bits"])
+def test_a_number_glibc_cannot_read_names_nobody(tmp_path, number):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/passwd").write_text(PASSWD + f"odd:x:{number}:1000::/:/bin/sh\n")
+    (tmp_path / "etc/group").write_text(GROUP + f"odd:x:{number}:\n")
+    assert cw._ids(str(tmp_path)) == ({0: "root", 1000: "alice", 1001: "bob"}, {0: "root", 1000: "alice", 1001: "bob"})
+
+
 def test_a_member_given_the_group_on_a_commented_line_is_reported(root, tmp_path):
     manifest = tmp_path / "containers.json"
     (root / "etc/passwd").write_text(PASSWD)
@@ -546,3 +555,18 @@ def test_an_accounts_own_acl_entry_comes_before_its_groups(root, tmp_path):
                               "limits alice to reading")]
     finally:
         server.close()
+
+
+# The mount point as the kernel writes it in mountinfo (seen with a bind mount in a scratch mount namespace): it
+# escapes only a space, tab, newline and backslash, so these characters are in the line as they are.
+@pytest.mark.parametrize("odd", ["\x1c", "\r", "\x85", "\v", "\f", "\u2028"])
+def test_a_mount_point_with_a_line_break_python_knows_is_still_read(root, tmp_path, odd):
+    manifest = tmp_path / "containers.json"
+    cw.baseline(manifest, root=str(root), api=API)
+    process(root, 400, exe="/bin/sh", **in_container(TOOLS, 20))
+    (root / "proc/400/mountinfo").write_bytes((
+        OWN_ROOT + f"102 100 8:1 / /host{odd}x rw - ext4 /dev/sda1 rw\n"
+        f"103 100 0:25 /docker.sock /run/docker.sock{odd}x rw - tmpfs tmpfs rw\n").encode())
+    assert rules(cw.check(manifest, api=API)) == [
+        ("CONTAINER_HOST_PATH_MOUNTED", "container:docker:tools:mount:/"),
+        ("CONTAINER_RUNTIME_SOCKET", "container:docker:tools:socket:/run/docker.sock")]

@@ -72,11 +72,13 @@ _MONTHS = {m: i for i, m in enumerate(
     ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
 # The third field is the name a client sent in a Basic `Authorization` header, which nginx logs for any request, spaces
 # and all: it runs up to the time. It cannot hold that time, since a Basic name ends at its first colon. A request
-# is as long as the line lets it be (MAX_LINE_BYTES): nginx takes a request line of up to 8k by default.
+# is as long as the line lets it be (MAX_LINE_BYTES): nginx takes a request line of up to 8k by default. Apache
+# writes a `"` and a `\` in the request as `\"` and `\\` (other bytes as `\xhh`), nginx as `\x22` and `\x5C`: an
+# escaped quote is part of the request, or a scanner that adds `?"` to each page would end it there, status unread.
 _LINE = re.compile(
     r'(?P<ip>[0-9A-Fa-f:.]+) \S+ .+? '
     r'\[(?P<day>\d{2})/(?P<mon>[A-Z][a-z]{2})/(?P<year>\d{4}):(?P<hms>\d{2}:\d{2}:\d{2}) (?P<zone>[+-]\d{4})\] '
-    r'"(?P<method>[A-Z]{1,16}) (?P<target>[^ "]+)(?: [^"]*)?"'
+    r'"(?P<method>[A-Z]{1,16}) (?P<target>(?:[^ "\\]|\\[^ ])+)(?: (?:[^"\\]|\\.)*)?"'
     r'(?: (?P<status>[1-5]\d{2})(?= |$))?')
 
 
