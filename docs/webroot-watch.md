@@ -88,6 +88,15 @@ in an image's metadata near its start, or added to its end
 middle of a large file is not looked for. `.git`, `node_modules` and other
 version-control folders are skipped.
 
+The per-folder settings files `.htaccess` (Apache) and `.user.ini` (PHP
+under CGI and FastCGI, such as PHP-FPM) are recorded as scripts too. They
+decide what runs:
+- `AddType application/x-httpd-php .jpg` makes uploaded images run;
+- `auto_prepend_file=/tmp/x.php` (`php_value auto_prepend_file` in
+  `.htaccess`) runs a file from outside the web root before every page.
+
+A new one in an upload folder is reported as `SCRIPT_IN_UPLOAD_FOLDER`.
+
 ### Web-shell shapes
 
 * a command or `eval` call fed straight from request input

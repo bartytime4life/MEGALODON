@@ -107,6 +107,22 @@ def test_accept_and_large_files(site, tmp_path, monkeypatch):
         ww.check(manifest)
 
 
+def test_server_settings_that_decide_what_runs_are_recorded_as_scripts(site, tmp_path):
+    html = site / "html"
+    (html / ".htaccess").write_text("RewriteEngine On\n")
+    manifest = tmp_path / "webroot.json"
+    assert ww.baseline(manifest, web_roots=[str(site)])["files"] == 3, "an existing .htaccess is recorded"
+    uploads = html / "wp-content/uploads/2026"
+    (uploads / ".htaccess").write_text("AddType application/x-httpd-php .jpg\n")      # makes uploaded images run
+    (html / ".user.ini").write_text("auto_prepend_file=/tmp/.x.php\n")               # runs before every page
+    (html / ".htaccess").write_text("RewriteEngine On\nphp_value auto_prepend_file /tmp/.x.php\n")
+    (html / ".htaccess.bak").write_text("RewriteEngine On\n")                       # the server reads neither
+    (html / "notes.user.ini.txt").write_text("auto_prepend_file=/tmp/.x.php\n")
+    assert rules(ww.check(manifest)) == [
+        ("SCRIPT_IN_UPLOAD_FOLDER", ".htaccess"), ("WEB_SCRIPT_ADDED", ".user.ini"),
+        ("WEB_SCRIPT_CHANGED", ".htaccess")]
+
+
 def test_no_web_root_is_a_gap(tmp_path):
     report = ww.baseline(tmp_path / "webroot.json", web_roots=[str(tmp_path / "absent")])
     assert report["files"] == 0 and report["gaps"] == [f"{tmp_path / 'absent'} was not searched: no folder is there"]
