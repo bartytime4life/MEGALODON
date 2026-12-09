@@ -2,6 +2,7 @@
 short connections. The live test runs only where an eBPF raw tracepoint can be loaded (root, BTF, Linux 5.8+)."""
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import socket
@@ -153,6 +154,28 @@ def test_the_program_filters_syn_sent_and_every_jump_lands_on_an_instruction(ext
 ])
 def test_the_kernel_path_tail(names, mount, tail):
     assert ct._tail(names, mount) == tail
+
+
+@pytest.mark.parametrize("machine, multiarch", [("aarch64", "arm-linux-gnueabihf"), ("x86_64", "i386-linux-gnu")])
+def test_a_32_bit_python_on_a_64_bit_kernel_is_refused_before_any_system_call(monkeypatch, machine, multiarch):
+    # Its system call table is the 32-bit one, where the 64-bit kernel's bpf() number is another call.
+    import platform
+    import sysconfig
+    calcsize, config = struct.calcsize, sysconfig.get_config_var
+    monkeypatch.setattr(platform, "machine", lambda: machine)
+    monkeypatch.setattr(struct, "calcsize", lambda form: 4 if form == "P" else calcsize(form))
+    monkeypatch.setattr(sysconfig, "get_config_var", lambda name: multiarch if name == "MULTIARCH" else config(name))
+    calls = []
+
+    class Libc:
+        def syscall(self, *arguments):
+            calls.append(arguments)
+            return 3
+    monkeypatch.setattr(ct, "_libc", Libc())
+    with pytest.raises(ct.TraceError, match="32-bit Python") as raised:
+        ct._bpf(ct.BPF_PROG_LOAD, bytes(128))
+    assert raised.value.errno == errno.ENOSYS and calls == []
+    assert ct.tracing_missing() == raised.value.strerror.replace("connect tracing", "eBPF tracing")
 
 
 def test_mount_points_are_read_from_mountinfo(tmp_path):

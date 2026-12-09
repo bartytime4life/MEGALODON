@@ -204,6 +204,33 @@ def test_one_machines_misshapen_events_do_not_stop_the_fleet_views(collector, tm
     assert "db-1" in tl.text(shown) and "db-1" in tl.page(shown)
 
 
+def test_names_that_are_not_utf8_and_odd_incident_ids_do_not_stop_the_fleet_views(collector, tmp_path):
+    """A program whose path is not UTF-8 reaches the fleet as a surrogate escape (\\udcff), and a damaged sender can
+    name an incident with any lone surrogate (\\ud800). Neither may stop the views: the incident is still grouped,
+    and its text and page show each such character as an escape that UTF-8 can carry."""
+    data, url, _view = collector
+    plain = (T0 + timedelta(minutes=30)).strftime('%Y-%m-%dT%H:%M:%S')
+
+    def send(name, **event):
+        settings = json.loads(Machine(tmp_path, url, data, name).config.read_text())
+        event = dict(dict(kind="finding", at=plain, severity="HIGH", entities={"address": ["203.0.113.9"]}), **event)
+        body = dict(schema=fleet.BATCH_SCHEMA, sensor=name, sequence=1, sent_at=plain, events=[event])
+        body["mac"] = tamper._sign(settings["key"], body)
+        assert fleet.receive_events(body, data=data) == (200, "ok")
+    send("web-1", event_id="w-1", incident="a" * 12, source="egress", rule_id="OUTBOUND_FROM_TEMPORARY",
+         summary="/tmp/x\udcff connects to 203.0.113.9",
+         entities={"address": ["203.0.113.9"], "process": ["/tmp/x\udcff"]})
+    send("db-1", event_id="d-1", incident="d\ud800", source="logins", rule_id="LOGIN_NEW_SOURCE",
+         summary="root from 203.0.113.9")
+    listed = fleet.fleet_timeline(data=data, now=T0 + timedelta(hours=3))
+    assert [r["machines"] for r in listed["incidents"]] == [["db-1", "web-1"]]
+    shown = fleet.fleet_show(entity="address:203.0.113.9", data=data)
+    for rendered in (tl.text(listed), tl.list_page(listed), tl.text(shown), tl.page(shown)):
+        rendered.encode("utf-8")
+    assert "/tmp/x\\xff" in tl.text(shown) and "d\\ud800" in tl.text(shown)
+    assert "/tmp/x\\xff" in tl.page(shown)
+
+
 def test_a_record_written_after_a_later_one_still_reaches_the_fleet(collector, tmp_path):
     # Each writer stamps its records with when its pass or run began and writes them when it ends: an enforcement run
     # that began at minute 10 can be written before a response pass that began at minute 5. A push in between had

@@ -20,7 +20,7 @@ up to 128 pieces, all of which stay fixed while a log only grows.
     The log became writable by others, or changed owner.
 
 Normal rotation stays quiet. When a sibling such as ``auth.log.1`` (or a
-compressed ``.1.gz``) holds the whole recorded content unchanged, the change
+compressed ``.1.gz``, ``.1.xz`` or ``.1.bz2``) holds the whole recorded content unchanged, the change
 is reported as ``rotated``, not as a finding. The baseline is refreshed by
 ``accept``, or by ``check --advance`` for every log without a finding. Only
 metadata and digests are stored, never log content.
@@ -29,9 +29,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import glob
+import bz2
 import gzip
 import hashlib
 import json
+import lzma
 import os
 from pathlib import Path
 import stat
@@ -48,6 +50,10 @@ DEFAULT_MANIFEST = '~/.config/megalodon/log-integrity.json'
 MAX_LOGS = 2000
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 TECHNIQUE = 'T1070.002'
+# The compressors logrotate can be told to use (compresscmd, compressext) that Python reads: gzip is its default.
+DECOMPRESS = {'.gz': gzip.open, '.xz': lzma.open, '.bz2': bz2.open}
+# What a damaged or cut-short compressed file raises (lzma's error is not an OSError).
+UNREADABLE = (OSError, EOFError, lzma.LZMAError)
 LOGS = (
     '/var/log/auth.log', '/var/log/secure', '/var/log/syslog', '/var/log/messages', '/var/log/kern.log',
     '/var/log/daemon.log', '/var/log/user.log', '/var/log/audit/audit.log', '/var/log/sudo.log',
@@ -72,8 +78,8 @@ def _now():
 def _head(path):
     """Digest of the first 4 KiB, reading compressed rotations transparently; None if unreadable."""
     try:
-        if path.endswith('.gz'):
-            with gzip.open(path, 'rb') as stream:
+        if _opener(path):
+            with _opener(path)(path, 'rb') as stream:
                 data = stream.read(HEAD_BYTES)
         else:
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -81,7 +87,7 @@ def _head(path):
                 data = os.read(fd, HEAD_BYTES)
             finally:
                 os.close(fd)
-    except (OSError, EOFError):
+    except UNREADABLE:
         return None
     return hashlib.sha256(data).hexdigest(), len(data)
 
@@ -91,10 +97,15 @@ def _piece_size(size):
     return PIECE_BYTES * max(1, -(-pieces // MAX_PIECES))
 
 
+def _opener(path):
+    """How to read a compressed rotation by its extension, or None for a plain file."""
+    return DECOMPRESS.get(os.path.splitext(path)[1])
+
+
 def _open(path):
     """A stream of the content, compressed rotations read transparently."""
-    if path.endswith('.gz'):
-        return gzip.open(path, 'rb')
+    if _opener(path):
+        return _opener(path)(path, 'rb')
     return os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC), 'rb')
 
 
@@ -126,7 +137,7 @@ def _first_change(path, recorded):
     try:
         with _open(path) as stream:
             found = _pieces(stream, size, piece)
-    except (OSError, EOFError, gzip.BadGzipFile):
+    except UNREADABLE:
         found = None
     if found == expected:
         return None
@@ -189,7 +200,7 @@ def snapshot(*, root='/', patterns=LOGS):
 
 
 def _rotated(path, recorded):
-    """A sibling such as name.1 or name.1.gz that still holds the recorded content.
+    """A sibling such as name.1, name.1.gz or name.1.xz that still holds the recorded content.
 
     Being the recorded file (same inode) is not enough: a rotated copy that
     was emptied afterwards no longer holds anything. The sibling must keep at
@@ -218,13 +229,13 @@ def _shrunk_rotation(path, recorded):
 
 def _holds(path, info, recorded):
     length, size = recorded.get('head_bytes', 0), recorded.get('size', 0)
-    if not path.endswith('.gz') and info.st_size < size:
+    if not _opener(path) and info.st_size < size:
         return False
     if 'pieces' in recorded:  # A copy edited before or after rotation no longer explains the change.
         return _first_change(path, recorded) is None
     try:
-        if path.endswith('.gz'):
-            with gzip.open(path, 'rb') as stream:
+        if _opener(path):
+            with _opener(path)(path, 'rb') as stream:
                 data = stream.read(length)
                 total = len(data)
                 while total < size:  # Bounded by the recorded size.
@@ -235,7 +246,7 @@ def _holds(path, info, recorded):
         else:
             with open(path, 'rb') as stream:
                 data = stream.read(length)
-    except (OSError, EOFError, gzip.BadGzipFile):
+    except UNREADABLE:
         return False
     return len(data) == length and hashlib.sha256(data).hexdigest() == recorded['head']
 

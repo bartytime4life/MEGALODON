@@ -37,6 +37,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import ssl
 import stat
 import tempfile
@@ -346,7 +347,16 @@ DROPPED = ('/tmp/', '/var/tmp/', '/dev/shm/', '/memfd:')
 def _link_key(key):
     """The key that joins this entity across machines ('address:...', 'name:...', 'file:...'), or None."""
     kind, _, value = key.partition(':')
-    if kind == 'address' or (kind == 'name' and value):
+    if kind == 'address':
+        # A loopback address is each machine's own: 127.0.0.1 on two machines is two places, such as the reverse
+        # proxy in front of each one's web server.
+        try:
+            parsed = ipaddress.ip_address(value)
+        except ValueError:
+            return key
+        mapped = getattr(parsed, 'ipv4_mapped', None)
+        return None if (mapped or parsed).is_loopback else key
+    if kind == 'name' and value:
         return key
     if kind in ('process', 'file'):
         path = value[:-len(' (deleted)')] if value.endswith(' (deleted)') else value
@@ -408,7 +418,9 @@ def fleet_groups(*, data=DEFAULT_DATA):
     named = {}
     for _root, items in groups.items():
         first = min(items, key=lambda e: str(e.get('at') or ''))
-        identifier = hashlib.sha256(f"{node(first)[0]}/{node(first)[1]}".encode()).hexdigest()[:12]
+        # An incident id received as JSON can hold any lone surrogate: surrogatepass encodes it, where UTF-8 stops.
+        seed = f"{node(first)[0]}/{node(first)[1]}".encode('utf-8', 'surrogatepass')
+        identifier = hashlib.sha256(seed).hexdigest()[:12]
         nodes = {node(e) for e in items}
         shared = sorted({a for pair, addresses in linked.items() if pair <= nodes for a in addresses})
         named[identifier] = dict(events=items, linked_by=shared)
@@ -518,7 +530,7 @@ def page(report):
                     f"<td>{e(', '.join(row['heartbeat_findings']) or '-')}</td><td>{e(alerts)}</td>"
                     f"<td>{recent or '-'}</td></tr>")
     summary = ', '.join(f'{n} {s}' for s, n in report['summary'].items())
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    shown = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="refresh" content="60"><title>MEGALODON fleet</title>'
             '<style>body{font:14px system-ui,sans-serif;margin:16px;color:#1f2328;background:#fff}'
@@ -530,6 +542,10 @@ def page(report):
             f'alerts from the last {report["window_hours"]} hour{"" if report["window_hours"] == 1 else "s"}</p>'
             '<table><tr><th>Machine</th><th>State</th><th>Last heartbeat</th><th>Heartbeat findings</th>'
             '<th>Alerts</th><th>Latest</th></tr>' + ''.join(rows) + '</table></body></html>')
+    # An enrolled machine's alert can name its rule with any lone surrogate, which UTF-8 cannot carry: shown as an
+    # escape, it no longer stops the page for every machine.
+    from . import timeline
+    return timeline._SURROGATE.sub(timeline._escaped, shown)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -633,6 +649,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._reply(code, dict(result=message))
 
 
+class _ListenerIPv6(http.server.ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
+def _listener(host, port, handler):
+    """An HTTP listener on `host`. The standard library's server opens an IPv4 socket, which cannot take an IPv6
+    address (`::1`, or `::` for every address), so one of those gets an IPv6 socket."""
+    try:
+        ipv6 = ipaddress.ip_address(host.split('%')[0]).version == 6
+    except ValueError:
+        ipv6 = False                        # localhost or a name: an IPv4 socket, as before
+    return (_ListenerIPv6 if ipv6 else http.server.ThreadingHTTPServer)((host, port), handler)
+
+
 def server(host='127.0.0.1', port=8650, *, data=DEFAULT_DATA, certificate=None, private_key=None, max_gap=900,
            plain_http=False):
     """A ready (not yet serving) collector. Off loopback, TLS is required unless plain_http says otherwise."""
@@ -642,7 +672,7 @@ def server(host='127.0.0.1', port=8650, *, data=DEFAULT_DATA, certificate=None, 
                          'would cross the network in the clear')
     machines(data)                                  # refuse to start on an unreadable or shared registry
     handler = type('FleetHandler', (Handler,), dict(data=data, max_gap=max_gap))
-    httpd = http.server.ThreadingHTTPServer((host, port), handler)
+    httpd = _listener(host, port, handler)
     httpd.daemon_threads = True
     if certificate:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -662,7 +692,7 @@ def view_server(host='127.0.0.1', port=8651, *, data=DEFAULT_DATA, max_gap=900):
         raise FleetError('the view listens on loopback only; reach it through an SSH tunnel')
     machines(data)
     handler = type('FleetViewHandler', (Handler,), dict(data=data, max_gap=max_gap, view=True))
-    httpd = http.server.ThreadingHTTPServer((host, port), handler)
+    httpd = _listener(host, port, handler)
     httpd.daemon_threads = True
     return httpd
 

@@ -27,6 +27,11 @@ def test_which_regions_are_suspicious():
     assert mc.flags(region("rwxp"), ELF[:4]) == ["anonymous_executable", "elf_in_anonymous", "writable_executable"]
     assert mc.flags(region("rwxs", "/dev/zero (deleted)", 7), ELF[:4]) == [
         "anonymous_executable", "elf_in_anonymous", "writable_executable"], "shared anonymous memory"
+    # Named with prctl(PR_SET_VMA_ANON_NAME): private memory keeps inode 0, shared memory shows its shmem inode.
+    assert mc.flags(region("rwxp", "[anon:jit]"), ELF[:4]) == [
+        "anonymous_executable", "elf_in_anonymous", "writable_executable"]
+    assert mc.flags(region("rwxs", "[anon_shmem:jit]", 7), ELF[:4]) == [
+        "anonymous_executable", "elf_in_anonymous", "writable_executable"], "named shared anonymous memory"
     assert mc.flags(region("r-xs", "/memfd:stage2 (deleted)", 9)) == ["memfd"]
     assert mc.flags(region("r-xp", "/tmp/.x/libhook.so", 9)) == ["temporary"]
     assert mc.flags(region("r-xp", "/opt/app/lib.so (deleted)", 9)) == ["deleted"]

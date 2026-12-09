@@ -5,7 +5,7 @@ choose **Inspect linked packet** and **Show conversation** when a compatible
 record is available. Open a saved capture in Wireshark desktop to read packet
 bytes. [HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) · [Findings scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
-> [December 6 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-06.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 operator navigation basis: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). [Current state and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) distinguishes code, host operation and acceptance. Historical evidence retains its own source pins.
 
@@ -20,7 +20,7 @@ In **Setup → Overview → Software maintenance**, choose a platform guide. On 
 | Workspace | Task | Interpretation limit |
 | --- | --- | --- |
 | HUD | Start at **Defense overview**, follow **Your next step**, inspect connections, atlas, resources and history; separately start configured background tools | Sensor context is separate from saved Findings; captured observations are not whole-network visibility or physical routes |
-| Findings | Review source-labelled packet-detector results, admitted sensor alerts and pattern candidates; request separate advice | Severity and model text are not attribution or action authority |
+| Findings | Review source-labelled packet-detector results, admitted sensor alerts and pattern candidates; ask the rules-based Evidence assistant what was recorded and what remains unknown; request separate advice | Severity and model text are not attribution or action authority |
 | Sensors | See background workflow status and bounded source summaries | Installed, running, supported and admitted data are distinct |
 | Setup | Configure capture scope, storage, discovery, installed local models, apps and local sign-in | Saving settings and starting a workflow are different actions |
 | Reports | Make, schedule, save and print local visual reports; use Advanced exports | Missing intervals remain missing; sensor and packet units remain separate |
@@ -111,3 +111,5 @@ host restoration remains unavailable and `restore_eligible` is false. AIDE,
 dated reference context and AI commentary cannot change that boundary.
 [Receipt contract](https://github.com/bartytime4life/MEGALODON/blob/2cb706039724d9ea0bda09cbd3c17698b15ba55c/docs/host-backup-evidence.md) and
 [technical deep dive](technical-deep-dive.md#recovery-evidence-without-a-restore-engine).
+
+[Visual assets and provenance](visual-assets.md).

@@ -22,6 +22,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import importlib.machinery
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,7 @@ import socket
 import stat
 import subprocess
 import tempfile
+import time
 import tomllib
 import urllib.request
 
@@ -43,6 +45,13 @@ MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 64 * 1024
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
 CONFIG_DIR = '~/.config/megalodon'
+# Where the system's service manager looks for unit files and their drop-ins, in its order (systemd 255,
+# `systemd-analyze unit-paths`); a file name in an earlier folder hides the same name in a later one.
+SYSTEM_UNIT_FOLDERS = ('/etc/systemd/system.control', '/run/systemd/system.control', '/run/systemd/transient',
+                       '/run/systemd/generator.early', '/etc/systemd/system', '/etc/systemd/system.attached',
+                       '/run/systemd/system', '/run/systemd/system.attached', '/run/systemd/generator',
+                       '/usr/local/lib/systemd/system', '/usr/lib/systemd/system', '/lib/systemd/system',
+                       '/run/systemd/generator.late')
 
 # What each recorded configuration file is, by name; anything else in the folder is a watch's baseline.
 CONFIG_KINDS = {
@@ -134,12 +143,20 @@ def _sha256(path):
 
 # ------------------------------------------------------------------ state
 
+# What MEGALODON runs or reads as its own from the package folder. Python imports a module's extension module
+# (`name.cpython-313-x86_64-linux-gnu.so`, `name.abi3.so`, `name.so`) in place of `name.py` beside it, and a `name.pyc`
+# where there is no source; the dashboard serves `.mjs` modules as it does `.js` files, and serves the address map's
+# `.mjs.gz` and `.css.gz` unpacked to the browser without checking them against their recorded digests.
+CODE_SUFFIXES = tuple(dict.fromkeys(('.py', '.toml', '.json', '.js', '.mjs', '.css', '.html', '.pyc', '.so', '.pyd',
+                                     '.mjs.gz', '.css.gz', *importlib.machinery.EXTENSION_SUFFIXES)))
+
+
 def _code(package):
     files = {}
     for folder, dirs, names in os.walk(package):
         dirs[:] = sorted(d for d in dirs if d != '__pycache__')
         for name in sorted(names):
-            if name.endswith(('.py', '.toml', '.json', '.js', '.css', '.html')):
+            if name.endswith(CODE_SUFFIXES):
                 path = os.path.join(folder, name)
                 files[os.path.relpath(path, package)] = _sha256(path)
     return files
@@ -180,7 +197,7 @@ def _configs(folder):
     return files
 
 
-def _units(unit_dir):
+def _units(unit_dir, system=False):
     from .schedule import MARKER, PREFIX
     units = {}
     try:
@@ -197,7 +214,67 @@ def _units(unit_dir):
             continue
         if MARKER in text:
             units[name] = hashlib.sha256(text.encode()).hexdigest()
+    # systemd runs a unit from the first folder of its search path that holds a file of its name, then applies every
+    # `.conf` in its drop-in folders, wherever they are: a copy of the unit in an earlier folder, or a drop-in that
+    # empties `ExecStart=` and gives another command, changes what runs while the recorded file stays as it was.
+    # Each such file is recorded too, by its full path.
+    unit_dir = os.path.abspath(unit_dir)
+    folders = list(dict.fromkeys(os.path.abspath(f) for f in _unit_folders(system)))
+    earlier = folders[:folders.index(unit_dir)] if unit_dir in folders else folders
+    names = sorted(units)
+    drop_ins = sorted({folder for name in names for folder in _drop_in_folders(name)})
+    for folder in dict.fromkeys([unit_dir, *folders]):
+        for name in names if folder in earlier else ():
+            path = os.path.join(folder, name)
+            if os.path.lexists(path):
+                units[path] = _as_systemd_reads(path)
+        for drop_in in drop_ins:
+            try:
+                confs = sorted(n for n in os.listdir(os.path.join(folder, drop_in)) if n.endswith('.conf'))
+            except OSError:
+                continue
+            for conf in confs:
+                path = os.path.join(folder, drop_in, conf)
+                units[path] = _as_systemd_reads(path)
     return units
+
+
+def _unit_folders(system):
+    """Where the service manager that runs the units looks for unit files and drop-ins, in its order (systemd.unit(5),
+    systemd 255)."""
+    if system:
+        return SYSTEM_UNIT_FOLDERS
+    home = Path.home()
+    runtime = os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+    config = os.environ.get('XDG_CONFIG_HOME') or f'{home}/.config'
+    data = os.environ.get('XDG_DATA_HOME') or f'{home}/.local/share'
+    config_dirs = [d for d in (os.environ.get('XDG_CONFIG_DIRS') or '/etc/xdg').split(':') if d]
+    data_dirs = [d for d in (os.environ.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share').split(':') if d]
+    return (f'{config}/systemd/user.control', f'{runtime}/systemd/user.control', f'{runtime}/systemd/transient',
+            f'{runtime}/systemd/generator.early', f'{config}/systemd/user',
+            *(f'{d}/systemd/user' for d in config_dirs), '/etc/systemd/user', f'{runtime}/systemd/user',
+            '/run/systemd/user', f'{runtime}/systemd/generator', f'{data}/systemd/user',
+            *(f'{d}/systemd/user' for d in data_dirs), '/usr/local/lib/systemd/user', '/usr/lib/systemd/user',
+            f'{runtime}/systemd/generator.late')
+
+
+def _drop_in_folders(name):
+    """The drop-in folders systemd reads for a unit: its own, those of its name cut after each dash, longest first
+    (megalodon-egress.service reads megalodon-.service.d), and its type's (service.d)."""
+    stem, _, kind = name.rpartition('.')
+    parts = stem.split('-')
+    return [f'{name}.d', *('-'.join(parts[:i]) + f'-.{kind}.d' for i in range(len(parts) - 1, 0, -1)), f'{kind}.d']
+
+
+def _as_systemd_reads(path):
+    """The digest of what systemd reads at ``path``, which follows a symbolic link: the link's target is recorded
+    with it, so that pointing it elsewhere, or at /dev/null, is a change."""
+    if os.path.islink(path):
+        try:
+            return f'link:{os.readlink(path)}:{_sha256(os.path.realpath(path))}'
+        except OSError:
+            return 'link:'
+    return _sha256(path)
 
 
 def _systemctl(system, *args):
@@ -205,11 +282,11 @@ def _systemctl(system, *args):
                           text=True, timeout=30)
 
 
-def _uptime(root='/'):
-    try:
-        return float(Path(root, 'proc/uptime').read_text().split()[0])
-    except (OSError, ValueError, IndexError):
-        return None
+def _uptime():
+    """Seconds since boot on CLOCK_MONOTONIC, the clock systemd's LastTriggerUSecMonotonic is on. /proc/uptime
+    counts the time the machine slept as well (CLOCK_BOOTTIME), so after a suspend a timer that has just run would
+    look overdue by as long as the machine slept."""
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
 
 
 def unit_states(units, system, runner=None, uptime=None):
@@ -240,7 +317,7 @@ def snapshot(*, package=None, config_dir=CONFIG_DIR, unit_dir=None, system=None)
     unit_dir = unit_dir or schedule.unit_dir(system)
     return dict(package=str(package), code=_code(package), config_dir=str(Path(config_dir).expanduser()),
                 configs=_configs(Path(config_dir).expanduser()), unit_dir=str(unit_dir), system=system,
-                units=_units(unit_dir))
+                units=_units(unit_dir, system))
 
 
 def state_digest(state):
@@ -349,7 +426,14 @@ def compare(old, new, states=None):
 
             findings.append(_finding(rule, f'config:{name}', f'{what} changed ({name})'))
     for name in sorted(set(old['units']) | set(new['units'])):
-        if name not in new['units']:
+        if name.startswith('/'):
+            # Another file systemd reads for the units: a drop-in, or a copy that hides the recorded file.
+            if name not in old['units'] or name not in new['units'] or old['units'][name] != new['units'][name]:
+                what = ('is new' if name not in old['units'] else 'was removed' if name not in new['units']
+                        else 'changed')
+                findings.append(_finding('SCHEDULE_CHANGED', f'unit:{name}',
+                                         f'{name}, which systemd reads for the scheduled units, {what}'))
+        elif name not in new['units']:
             findings.append(_finding('SCHEDULE_REMOVED', f'unit:{name}', f'{name} was removed'))
         elif name in old['units'] and old['units'][name] != new['units'][name]:
             findings.append(_finding('SCHEDULE_CHANGED', f'unit:{name}', f'{name} changed'))
@@ -598,10 +682,17 @@ def _parse_time(value):
         return None
 
 
+# How far ahead of the monitor's clock a heartbeat may be dated and still count as a sign of life. Its date is the
+# sender's: one dated a year ahead, signed with the key an intruder on the machine holds, would otherwise keep the
+# machine from ever being reported silent once it stopped.
+MAX_DATED_AHEAD = 300
+
+
 def monitor(lines, key, *, max_gap=900, now=None, sensor=None):
     """Findings over received heartbeats (JSON lines, oldest first) from one sensor."""
     now = now or _now()
     findings, last, last_time, digest, refused, reported = [], None, None, None, 0, frozenset()
+    alive, ahead = None, None       # the sequence of the heartbeat last_time is from; the latest dated too far ahead
     had_baseline = False
     log_sequence, log_key = None, None
     for line in lines:
@@ -670,13 +761,21 @@ def monitor(lines, key, *, max_gap=900, now=None, sensor=None):
             findings.append(_finding('HEARTBEAT_REPORTS_TAMPER', f'heartbeat:{sequence}',
                                      f'heartbeat {sequence} reports: {listed}'))
         reported = current
-        last, last_time, digest = sequence, sent, body.get('state_digest')
+        last, digest = sequence, body.get('state_digest')
+        if (sent - now).total_seconds() > MAX_DATED_AHEAD:
+            ahead = (sequence, sent)
+        else:
+            last_time, alive = sent, sequence
+    # Said of a heartbeat dated too far ahead, whichever finding it is part of.
+    dated = (f'; heartbeat {ahead[0]} is dated {_iso(ahead[1])}, '
+             f'{int((ahead[1] - now).total_seconds() // 60)} minutes ahead of this clock, and does not count'
+             if ahead else '')
     if last_time is None:
-        findings.append(_finding('HEARTBEAT_SILENT', 'heartbeat:none', 'no valid heartbeat has been received'))
+        findings.append(_finding('HEARTBEAT_SILENT', 'heartbeat:none', f'no valid heartbeat has been received{dated}'))
     elif (now - last_time).total_seconds() > max_gap:
         minutes = int((now - last_time).total_seconds() // 60)
-        findings.append(_finding('HEARTBEAT_SILENT', f'heartbeat:{last}',
-                                 f'the last heartbeat ({last}) was {minutes} minutes ago'))
+        findings.append(_finding('HEARTBEAT_SILENT', f'heartbeat:{alive}',
+                                 f'the last heartbeat ({alive}) was {minutes} minutes ago{dated}'))
     findings.sort(key=lambda f: RANK.index(f['severity']))
     return dict(schema=REPORT_SCHEMA, action='monitor', checked_at=_iso(now), last_sequence=last,
                 command_log_sequence=log_sequence,
