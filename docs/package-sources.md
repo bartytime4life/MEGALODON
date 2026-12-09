@@ -79,14 +79,17 @@ reads.
   one apt uses. Hook lists keep every item.
   apt's two directives are followed as apt follows them:
   - `#include "FILE";` reads that file in place. A name ending in `/` reads
-    that folder's files by the rule above. An included file, and each folder
-    above it, is checked for who can change it, as the files of
-    `apt.conf.d` are. A relative path, which apt reads from whatever folder
-    it was started in, is not read. apt stops with an error on a missing
-    file, an include inside a block, or more than 10 levels of includes.
-    Each of these is listed as a gap.
+    that folder's files by the rule above. An included file or folder, and
+    each folder above it, is checked for who can change it, as the files of
+    `apt.conf.d` are, even while it sets nothing yet. A relative path,
+    which apt reads from whatever folder it was started in, is not read.
+    apt stops with an error on a missing file or folder, an include inside
+    a block, or more than 10 levels of includes. Each of these is listed as
+    a gap.
   - `#clear NAME;` erases what was set under that name before it. A hook
-    list cleared that way is not reported, as apt no longer runs it.
+    list cleared that way is not reported, as apt no longer runs it. A name
+    that ends in `::`, as in `#clear DPkg::Pre-Invoke::;`, erases nothing,
+    as `apt-config dump` shows, so what was set there is still reported.
 
   These settings are reported:
   - **Signature checks off:** `APT::Get::AllowUnauthenticated`.

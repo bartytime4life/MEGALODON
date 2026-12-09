@@ -355,9 +355,36 @@ def test_apt_s_clear_erases_what_was_set_before_it(root):
     assert state["weakenings"] == {}
 
 
+def test_apt_s_clear_of_a_name_ending_in_separators_erases_nothing(root):
+    # apt-config dump: `#clear NAME::;` leaves NAME, its children and its list items as they were.
+    (root / "etc/apt/apt.conf.d/10weak").write_text(
+        'Acquire::https::Verify-Peer "false";\nDPkg::Pre-Invoke { "/usr/local/bin/old-hook"; };\n')
+    (root / "etc/apt/apt.conf.d/90reset").write_text(
+        '#clear Acquire::https::Verify-Peer::;\n#clear DPkg::Pre-Invoke::;\n')
+    state = ps.snapshot(root=str(root))
+    assert [h["command"] for h in state["hooks"].values() if "-hook" in h["command"]] == ["/usr/local/bin/old-hook"]
+    assert [w["subject"] for w in state["weakenings"].values()] == ["apt:acquire::https::verify-peer"]
+
+
+@pytest.mark.parametrize("include", ["/etc/apt/site/empty.conf", "/opt/vendor/apt/"])
+def test_an_included_file_or_folder_with_no_settings_yet_is_checked_for_writers(root, include):
+    (root / "etc/apt/apt.conf.d/20site").write_text(f'#include "{include}";\n')
+    (root / "etc/apt/site").mkdir()
+    (root / "etc/apt/site/empty.conf").write_text("// filled in later\n")
+    (root / "opt/vendor/apt").mkdir(parents=True)
+    os.chmod(root / "etc/apt/site/empty.conf", 0o666)
+    os.chmod(root / "opt/vendor/apt", 0o777)
+    state = ps.snapshot(root=str(root))
+    assert state["writable"][include.rstrip("/")]["writable_by"] == "everyone", \
+        "whoever can write it can add a hook before apt next runs"
+    assert state["gaps"] == []
+
+
 @pytest.mark.parametrize("text, gap", [
     ('#include "site.conf";\n', "a relative path"),
     ('#include "/etc/apt/missing.conf";\n', "is missing"),
+    ('#include "/etc/apt/missing/";\n', "not a folder"),
+    ('#include "/etc/apt/apt.conf.d/20loop/";\n', "not a folder"),
     ('Site { #include "/etc/apt/apt.conf.d/50vendor"; };\n', "inside a block"),
     ('#include "/etc/apt/apt.conf.d/20loop";\n', "levels deep"),
 ])

@@ -351,9 +351,11 @@ def apt_reads(name, extensions):
 MAX_APT_INCLUDE_DEPTH = 10          # apt refuses deeper nesting
 
 
-def _apt_conf_options(root, path, gaps, depth=0):
+def _apt_conf_options(root, path, gaps, depth=0, includes=None):
     """[(file, name, value)] for every value apt reads from `path`, in its order: a file or folder it `#include`s is
-    read in place, as apt reads it, and `#clear NAME` comes out as ('#clear', NAME) for the caller to erase."""
+    read in place, as apt reads it, and `#clear NAME` comes out as ('#clear', NAME) for the caller to erase. Every
+    file and folder included is added to `includes`, empty ones too: whoever can write one can add settings."""
+    includes = [] if includes is None else includes
     raw = _read(root, path, gaps)
     if raw is None:
         if depth:       # apt stops with an error on an included file it cannot open
@@ -376,11 +378,18 @@ def _apt_conf_options(root, path, gaps, depth=0):
         elif value.endswith('/') and len(value) > 2:
             # A folder is read as apt.conf.d is: its files apt reads, in name order.
             folder = value.strip('/')
+            includes.append('/' + folder)
+            if not os.path.isdir(_under(root, folder)):
+                # apt stops with an error: "List of files can't be created".
+                gaps.append(f'{path} includes {value}, which is not a folder: apt stops with an error')
+                continue
             for each in _listing(root, folder, gaps):
                 if apt_reads(each.rsplit('/', 1)[1], ('', '.conf')):
-                    found += _apt_conf_options(root, each, gaps, depth + 1)
+                    includes.append(each)
+                    found += _apt_conf_options(root, each, gaps, depth + 1, includes)
         else:
-            found += _apt_conf_options(root, value, gaps, depth + 1)
+            includes.append(value)
+            found += _apt_conf_options(root, value, gaps, depth + 1, includes)
     return found
 
 
@@ -636,14 +645,18 @@ def snapshot(*, root='/', runner=None):
     # A setting assigned more than once takes its last value, in apt's reading order: what apt uses is judged.
     settings = {}
     apt_files = _apt_conf_files(root, gaps) if has_apt else []
-    options = [option for path in apt_files for option in _apt_conf_options(root, path, gaps)]
-    # Files apt reads because a setting file includes them.
-    included = sorted({path for path, _name, _value in options} - set(apt_files))
+    # Files and folders apt reads because a setting file includes them.
+    includes = []
+    options = [option for path in apt_files for option in _apt_conf_options(root, path, gaps, includes=includes)]
+    included = sorted(set(includes) - set(apt_files))
     for path, raw_name, value in options:
         name = raw_name.rstrip(':')
         if name == '#clear':
-            # apt erases that part of its settings: what was set there before is no longer used.
-            erased = value.lower().rstrip(':')
+            # apt erases that part of its settings: what was set there before is no longer used. A name ending in
+            # `::` names an unnamed item under it, and apt-config dump shows it erases nothing, list items included.
+            if value.endswith('::'):
+                continue
+            erased = value.lower()
             for key in [k for k in settings if k == erased or k.startswith(erased + '::')]:
                 del settings[key]
             for key in [k for k, hook in hooks.items()
