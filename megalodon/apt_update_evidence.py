@@ -56,7 +56,8 @@ def operational_evidence(root):
         kind, value = _metadata(root, directory + '/' + TIMER)
         if kind == 'absent':
             continue
-        if kind == 'symlink' and value == '/dev/null':
+        # systemd masks a unit two ways: a link to /dev/null (`systemctl mask`) or a file with nothing in it.
+        if (kind == 'symlink' and value == '/dev/null') or (kind == 'file' and value.st_size == 0):
             timer = 'static mask observed'
         elif kind == 'file':
             timer = 'static unit file observed'
