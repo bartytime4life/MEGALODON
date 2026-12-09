@@ -147,7 +147,7 @@ _INTERPRETER = re.compile(r'(?:python|perl|ruby|php|lua|tclsh|pwsh)[0-9.]*|node|
 #   attached: letters that take a value only if attached (`perl -i.bak`, `perl -Mstrict`): the rest of the argument;
 #   digits: letters followed by optional digits (`perl -l`, `perl -0777`), then more letters;
 #   stop: letters or words whose value is the module or file run (`python3 -m mod`, `php -f x.php`, `pwsh -File x`);
-#   code_words, value_words: whole options, compared without case for PowerShell;
+#   code_words, value_words, stop_words: whole options, compared without case for PowerShell;
 #   underscores: the program takes "_" for "-" inside a long option's name (node).
 _SHELL_OPTIONS = dict(code='c', value='oO', value_words=('--rcfile', '--init-file'))
 # node's own options that take a value (node 22's `--help`, `--title=...`): node takes it as the next argument too, so
@@ -174,9 +174,19 @@ _NODE_VALUE_WORDS = ('--allow-fs-read', '--allow-fs-write', '--build-snapshot-co
 _INLINE = (
     (re.compile(r'python[0-9.]*'), dict(code='c', value='WXQ', stop='m', value_words=('--check-hash-based-pycs',))),
     (re.compile(r'perl[0-9.]*'), dict(code='eE', value='I', attached='CdDFiMmx', digits='l0')),
-    (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW')),
+    # ruby 3.3 takes each of these long options' value as the next argument too: `ruby --disable gems x.rb`.
+    (re.compile(r'ruby[0-9.]*'), dict(code='e', value='CEIr', attached='FKix', digits='0TW', value_words=(
+        '--enable', '--disable', '--encoding', '--external-encoding', '--internal-encoding', '--dump', '--parser',
+        '--backtrace-limit', '--crash-report'))),
     (re.compile(r'lua[0-9.]*'), dict(code='e', value='l')),
-    (re.compile(r'php[0-9.]*'), dict(code='r', value='cdzt', stop='fF')),
+    # php 8.3: -r, -B, -R and -E each give code (before, for and after each input line); -S HOST:PORT serves the
+    # router script after it. Its long options take their value apart too.
+    (re.compile(r'php[0-9.]*'), dict(
+        code='rBRE', value='cdztS', stop='fF',
+        code_words=('--run', '--process-begin', '--process-code', '--process-end'),
+        value_words=('--define', '--php-ini', '--zend-extension', '--docroot', '--server', '--rf', '--rfunction',
+                     '--rc', '--rclass', '--re', '--rextension', '--rz', '--rzendextension', '--ri', '--rextinfo'),
+        stop_words=('--file', '--process-file'))),
     # node takes "_" for "-" inside its option names: `node --env_file .env x.js` runs x.js.
     (re.compile(r'node|nodejs'), dict(code='ep', value='rC', code_words=('--eval', '--print'),
                                       value_words=_NODE_VALUE_WORDS, underscores=True)),
@@ -245,6 +255,9 @@ def runs(path, argv):
         if word in spec.get('value_words', ()):
             next(args, None)
             continue
+        if word in spec.get('stop_words', ()):
+            after = next(args, None)
+            return ('file', after) if after else (None, None)
         if words or arg.startswith('--'):
             continue                        # a long option, its value after `=` if any
         index = 1

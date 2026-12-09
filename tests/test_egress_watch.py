@@ -396,6 +396,18 @@ def test_a_value_given_to_another_option_is_not_the_option_that_gives_code(path,
     ("/root/.bun/bin/bun", ["bun", "--inspect", "/tmp/tool.js", "/tmp/other.js"], "/tmp/tool.js"),
     ("/usr/bin/php8.3", ["php8.3", "-f", "/tmp/tool.php"], "/tmp/tool.php"),
     ("/usr/bin/pwsh", ["pwsh", "-NoProfile", "-File", "/tmp/tool.ps1"], "/tmp/tool.ps1"),
+    # ruby 3.3 and php 8.3 take their long options' values apart too (each ran the script after these).
+    ("/usr/bin/ruby", ["ruby", "--disable", "gems", "/tmp/tool.rb"], "/tmp/tool.rb"),
+    ("/usr/bin/ruby", ["ruby", "--encoding", "UTF-8", "--backtrace-limit", "5", "/tmp/tool.rb"], "/tmp/tool.rb"),
+    ("/usr/bin/php8.3", ["php8.3", "--define", "memory_limit=1G", "/tmp/tool.php"], "/tmp/tool.php"),
+    ("/usr/bin/php8.3", ["php8.3", "--php-ini", "/etc/php.ini", "--file", "/tmp/tool.php", "x"], "/tmp/tool.php"),
+    # php -S HOST:PORT serves the router script after it.
+    ("/usr/bin/php8.3", ["php8.3", "-S", "0.0.0.0:8080", "/tmp/router.php"], "/tmp/router.php"),
+    ("/usr/bin/php8.3", ["php8.3", "--server", "0.0.0.0:8080", "/tmp/router.php"], "/tmp/router.php"),
+    # php's code options give a program as text, not a script.
+    ("/usr/bin/php8.3", ["php8.3", "--run", "echo 1;"], "--run"),
+    ("/usr/bin/php8.3", ["php8.3", "-B", "echo 1;", "-F", "/tmp/tool.php"], "-B"),
+    ("/usr/bin/php8.3", ["php8.3", "-R", "echo $argn;"], "-R"),
     # What follows the script is its own: a `-m` there does not make it a module.
     ("/usr/bin/python3.12", ["python3", "/tmp/tool.py", "-m", "http.server"], "/tmp/tool.py"),
     ("/usr/bin/python3.12", ["python3", "-mhttp.server"], "-m http.server"),
