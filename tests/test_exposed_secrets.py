@@ -258,6 +258,12 @@ def test_a_password_given_with_curl_u_is_read_where_it_is_written(argv):
     # curl takes a long option's name cut short while only one option starts so.
     (("curl", "--oauth2-b", PASSWORD, "https://api.internal"), "value of --oauth2-bearer"),
     (("curl", "--proxy-use", "me:" + PASSWORD, "https://example.org"), "password given with --proxy-user"),
+    # A client certificate's password, after the file's name and a colon; -E written apart or attached.
+    (("curl", "-E", "client.pem:" + PASSWORD, "https://api.internal"), "password given with --cert"),
+    (("curl", "-sEclient.pem:" + PASSWORD, "https://api.internal"), "password given with --cert"),
+    (("curl", "--cert", "client.pem:" + PASSWORD, "https://api.internal"), "password given with --cert"),
+    (("curl", "--proxy-cert", "proxy.pem:" + PASSWORD, "-x", "https://proxy.internal:3128", "https://example.org"),
+     "password given with --proxy-cert"),
     # Every long option that takes a value takes the next argument, even one that looks like an option.
     (("curl", "--header", "-o", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
     (("curl", "--data", "-u", "--user", "me:" + PASSWORD, "https://example.org"), "password given with --user"),
@@ -304,6 +310,35 @@ def test_wget_password_options_are_read(argv, kind):
     ("curl", "--user-agent=me:" + PASSWORD, "https://example.org"),
 ])
 def test_what_curl_does_not_read_as_a_login_is_not_one(argv):
+    assert sc.command_line_secrets(list(argv)) == []
+
+
+# As curl 8.5 split these for a test server that asked for a client certificate with an encrypted key.
+@pytest.mark.parametrize(("value", "password"), [
+    ("client.pem:" + PASSWORD, PASSWORD),
+    # A backslash keeps a colon in the file's name: the file is `cli:x.pem`.
+    ("cli\\:x.pem:" + PASSWORD, PASSWORD),
+    # The first colon left ends the name: the file is `cli`, and the rest is all password.
+    ("cli:x.pem:" + PASSWORD, "x.pem:" + PASSWORD),
+    ("client.pem\\\\:" + PASSWORD, PASSWORD),
+])
+def test_a_client_certificate_s_password_is_split_as_curl_splits_it(value, password):
+    found = sc.command_line_findings(["curl", "--cert", value, "https://api.internal"])
+    assert [(kind, said, where) for kind, said, _, _, where in found] == [
+        ("password given with --cert", f"password given with --cert ({len(password)} characters)",
+         (2, len(value) - len(password), len(value)))]
+
+
+@pytest.mark.parametrize("argv", [
+    # A certificate alone, with a colon kept in its name, or named by a PKCS#11 URI: no password.
+    ("curl", "-E", "client.pem", "https://api.internal"),
+    ("curl", "--cert", "cli\\:x.pem", "https://api.internal"),
+    ("curl", "--cert", "pkcs11:token=ops;object=client", "https://api.internal"),
+    ("curl", "--cert", "client.pem:", "https://api.internal"),
+    # --cert-type is an option of its own.
+    ("curl", "--cert-type", "PEM", "https://api.internal:8443/v1"),
+])
+def test_a_client_certificate_without_a_password_has_none(argv):
     assert sc.command_line_secrets(list(argv)) == []
 
 

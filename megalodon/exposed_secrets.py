@@ -111,10 +111,12 @@ PASSWORD_ATTACHED = PASSWORD_DASH_P | frozenset({
 # switch, and curl reads switches written together as getopt does: `-sSu user:pass` and `-sume:pass` give -u its value,
 # the rest of the word or else the next argument.
 CURL_VALUE_LETTERS = frozenset('ACDEFHKPQTUXYbcdemortuwxyz')
-# curl's options whose value holds a secret: for a login (`user:password`), the part after the first colon.
+# curl's options whose value holds a secret: for a login (`user:password`), the part after the first colon; for a
+# client certificate (`file[:password]`), the part after the first colon not escaped with a backslash.
 CURL_SECRETS = {'--user': 'login', '--proxy-user': 'login', '--oauth2-bearer': 'value', '--pass': 'value',
-                '--proxy-pass': 'value', '--tlspassword': 'value', '--proxy-tlspassword': 'value'}
-CURL_LETTERS = {'u': '--user', 'U': '--proxy-user'}
+                '--proxy-pass': 'value', '--tlspassword': 'value', '--proxy-tlspassword': 'value',
+                '--cert': 'certificate', '--proxy-cert': 'certificate'}
+CURL_LETTERS = {'u': '--user', 'U': '--proxy-user', 'E': '--cert'}
 # curl's long options, from curl 8.5's own table (tool_getparam.c): those that take the next argument as their
 # value, whatever it looks like, and the rest. curl finds a name in any case, or a unique start of one, an exact name
 # winning over longer ones; after `--no-` or `--expand-` only the exact name.
@@ -681,6 +683,24 @@ def _curl_values(argv):
     return found
 
 
+def _certificate_password(value):
+    r"""Where the password starts in curl's `--cert file[:password]`, or None, as curl 8.5 splits the value.
+
+    A PKCS#11 URI (`pkcs11:...`) is a name as a whole. Otherwise a backslash keeps the character after it in the file
+    name (`cli\:x.pem` is the file `cli:x.pem`), and the first colon left ends the name: the rest is the password."""
+    if value[:7].lower() == 'pkcs11:':
+        return None
+    index = 0
+    while index < len(value):
+        if value[index] == '\\':
+            index += 2
+        elif value[index] == ':':
+            return index + 1
+        else:
+            index += 1
+    return None
+
+
 def _secret_reference(program, argv, index, value):
     """Whether `--secret VALUE` at argv[index] is a container tool's reference to a secret, not the secret.
 
@@ -706,6 +726,10 @@ def _option_values(argv, program):
         for name, value, index, holder, start in _curl_values(argv):
             if CURL_SECRETS[name] == 'value':
                 found.append((f'value of {name}', value, index, holder, start))
+            elif CURL_SECRETS[name] == 'certificate':
+                at = _certificate_password(value)
+                if at is not None:
+                    found.append((f'password given with {name}', value[at:], index, holder, start + at))
             elif ':' in value:
                 user = value.split(':', 1)[0]
                 found.append((f'password given with {name}', value[len(user) + 1:], index, holder,
