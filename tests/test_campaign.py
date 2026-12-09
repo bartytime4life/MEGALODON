@@ -132,6 +132,18 @@ def test_a_piped_finding_from_a_container_namespace_names_no_actor():
     assert signal.actor == "10.88.0.5"
 
 
+def test_a_program_whose_name_is_not_utf8_is_followed_like_any_other(paths):
+    """A program path that is not UTF-8 holds its odd bytes as surrogates. Its connection out is an attempt by the
+    address it reached, and the pass records its decision rather than stopping on an encoding error."""
+    program = "/tmp/x\udcff/miner"
+    report = dict(checked_at=at(0), findings=[dict(
+        rule_id="NEW_OUTBOUND_PROGRAM", severity="HIGH", program=program, protocol="tcp", port=443, address=ATTACKER,
+        evidence=dict(processes=[dict(pid=4242, start=99, program=program)]))])
+    run(paths, re_.egress_signals(report))
+    assert [d["playbook"] for d in lines(paths["ledger"])] == ["new-outbound-program"]
+    assert list(json.loads(Path(paths["state_path"]).read_text())["campaigns"]) == [ATTACKER]
+
+
 def test_it_counts_across_passes_by_when_attempts_happened_not_when_they_were_read(paths):
     attempts = sweep()
     run(paths, attempts[:4], now=NOW + timedelta(minutes=1))
