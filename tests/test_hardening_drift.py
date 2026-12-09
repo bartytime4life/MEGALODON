@@ -590,6 +590,28 @@ def test_mount_points_are_read_back_from_the_kernel_s_escapes(root, monkeypatch)
     assert gaps == ["5 network or FUSE mounts were not searched for file capabilities: "
                     "/mnt/back\\040, /mnt/back\\slash, /mnt/new\nline, /mnt/sp ace, /mnt/ta\tb"]
 
+
+@pytest.mark.parametrize("odd", ["\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"])
+def test_mountinfo_lines_end_only_at_a_line_feed(root, monkeypatch, odd):
+    """The kernel escapes only a space, a tab, a newline and a backslash: any other character in a mount point or a
+    bind mount's root is written as it is, and ends no line. A mount there was lost, so it was walked as if local."""
+    (root / "proc/self").mkdir(parents=True, exist_ok=True)
+    (root / "proc/self/mountinfo").write_bytes((
+        "1 0 0:50 / / rw - overlay overlay rw\n"
+        f"2 1 0:51 / /mnt/fuse{odd}x rw - fuse.sshfs host:/ rw\n"
+        f"3 1 0:52 /export{odd}y /mnt/nfs rw - nfs4 server:/export{odd}y rw\n"
+        f"4 1 0:6 / /mnt/cg{odd}roups rw - cgroup2 cgroup2 rw\n").encode())
+    for name in (f"fuse{odd}x", "nfs", f"cg{odd}roups"):
+        (root / "mnt" / name).mkdir(parents=True)
+        (root / "mnt" / name / "inside").write_text("")
+    walked = []
+    real_scandir = hd.os.scandir
+    monkeypatch.setattr(hd.os, "scandir", lambda folder: walked.append(str(folder)) or real_scandir(folder))
+    _caps, gaps = hd.file_capabilities(str(root), budget=30)
+    assert [folder for folder in walked if "/mnt/" in folder] == [], "each is pruned, none walked"
+    assert gaps == [f"2 network or FUSE mounts were not searched for file capabilities: /mnt/fuse{odd}x, /mnt/nfs"]
+
+
 def test_update_evidence_gap_and_method_change_are_not_confirmed_weakening():
     def state(status, method=None):
         row = dict(state=status, title='Automatic security updates', observed=status)

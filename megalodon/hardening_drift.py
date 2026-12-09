@@ -115,13 +115,14 @@ def capabilities(raw):
 def _mounts(root):
     """{mountpoint: fstype} from the host's mount table. The kernel writes a space, a tab, a newline and a backslash
     in a mount point as an octal escape (\\040, \\011, \\012, \\134): each is read back, or a network or FUSE
-    mount at such a name would be walked as if local, and a kernel view there walked at all."""
+    mount at such a name would be walked as if local, and a kernel view there walked at all. Each line ends at a
+    line feed alone: any other character, a carriage return or a Unicode line separator, is part of its path."""
     found = {}
     try:
-        text = Path(root, 'proc/self/mountinfo').read_text('utf-8', 'replace')
+        text = Path(root, 'proc/self/mountinfo').read_bytes().decode('utf-8', 'replace')
     except OSError:
         return found
-    for line in text.splitlines():
+    for line in text.split('\n'):
         fields = line.split(' ')
         if '-' in fields and len(fields) > fields.index('-') + 1:
             point = re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), fields[4])
