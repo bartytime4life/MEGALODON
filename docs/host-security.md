@@ -153,6 +153,9 @@ Kernel values come from `/proc/sys`, so they are what is running now, which
 can differ from boot configuration. Every file is opened without following a
 final symlink. Settings files are read to at most 64 KiB and the socket tables
 to at most 16 MiB; a cut-off read is never treated as complete. The SSH reader
+reads lines as sshd does: a line ends only at a newline, not at a form feed or
+carriage return, and is read only up to a NUL, after which sshd runs it on
+into the next line. It
 accepts space, tab or `=` separators, applies the first value of each keyword,
 follows `Include` only for paths that stay under `/etc/ssh`, refuses symlinked
 include files, and skips `Match` blocks because conditional settings are not

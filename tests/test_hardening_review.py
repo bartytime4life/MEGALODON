@@ -267,6 +267,30 @@ def test_ssh_tab_separators_and_oversized_config(root, monkeypatch):
     assert 'only its start was read' in note
 
 
+@pytest.mark.parametrize('hidden', ['# managed by the config tool\f', '# reviewed\r', '# reviewed\0', ' \t# x\0 y'])
+def test_a_setting_sshd_reads_as_part_of_a_comment_does_not_win(root, hidden):
+    """sshd 9.6 ends a configuration line only at a newline, and keeps a line only up to a NUL, newline included.
+    `# note<form feed>PermitRootLogin no` is one comment to sshd, and so is `# note<NUL>` with the next line: the
+    review took the `no` they hid as the first value, and passed root login while sshd let root in with a
+    password."""
+    ssh = root/'etc/ssh'
+    ssh.mkdir(parents=True)
+    joined = '\n' if '\0' in hidden else ''
+    (ssh/'sshd_config').write_text(f'{hidden}{joined}PermitRootLogin no\n{hidden}{joined}PasswordAuthentication no\n'
+                                   'PermitRootLogin yes\nPasswordAuthentication yes\n')
+    checks = by_id(review(root))
+    assert (checks['ssh_root_login']['state'], checks['ssh_root_login']['observed']) == ('fail', 'yes')
+    assert (checks['ssh_password_auth']['state'], checks['ssh_password_auth']['observed']) == ('fail', 'yes')
+
+
+def test_a_carriage_return_ending_a_line_or_a_form_feed_in_a_value_is_still_read(root):
+    ssh = root/'etc/ssh'
+    ssh.mkdir(parents=True)
+    (ssh/'sshd_config').write_text('\r PermitRootLogin no\r\nPasswordAuthentication no\f\n')
+    checks = by_id(review(root))
+    assert checks['ssh_root_login']['observed'] == 'no' and checks['ssh_password_auth']['observed'] == 'no'
+
+
 def test_apt_file_bound_is_disclosed(root, monkeypatch):
     monkeypatch.setattr(hardening_review, 'MAX_APT_FILES', 2)
     for index in range(4):
