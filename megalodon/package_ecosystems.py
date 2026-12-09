@@ -597,15 +597,22 @@ def _npm_report(scope, settings, weaken, add_source, gaps, own=None):
 
 # ------------------------------------------------------------------ flatpak
 
+# The white space GLib takes around a value. Python's configparser and str.strip take any Unicode space as well.
+_NOT_GLIB_SPACE = re.compile(r'[^\S \t\n\r\f]')
+
+
 def _glib_keys(raw):
     """The configuration as flatpak's GLib reads it: a key keeps its case, and a repeated key's last value wins.
+    `[DEFAULT]` is a group like any other, which lends no remote its keys. White space GLib does not take (a
+    no-break space, a vertical tab) stays in a value, so `true` followed by one is not true.
 
     None when this stricter reading fails; no remote then counts as disabled, so every one is still checked.
     """
-    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',))
+    # A section header is one line, so no group is named by a line break.
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',), default_section='\n')
     parser.optionxform = str
     try:
-        parser.read_string(raw.decode('utf-8', 'replace'))
+        parser.read_string(_NOT_GLIB_SPACE.sub('\ufffd', raw.decode('utf-8', 'replace')))
     except configparser.Error:
         return None
     return parser
