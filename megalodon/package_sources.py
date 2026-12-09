@@ -25,7 +25,6 @@ imported keys are listed with `rpm -q`, which only reads.
 from __future__ import annotations
 
 import base64
-import configparser
 import glob
 from datetime import datetime, timezone
 import glob
@@ -625,14 +624,6 @@ def apt_sources(root, gaps, source_list='/etc/apt/sources.list', source_parts='/
 
 # ------------------------------------------------------------------ dnf and yum
 
-def _ini(raw, *, cased=False):
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    if cased:
-        parser.optionxform = str
-    parser.read_string(raw.decode('utf-8', 'replace'))
-    return parser
-
-
 # The values libdnf takes for a yes or no, in any case. Any other it refuses with a warning and passes over: the
 # setting is as if the line were not there, so `enabled=2` leaves a source enabled.
 DNF_BOOLEANS = {'1': True, 'yes': True, 'true': True, 'on': True, '0': False, 'no': False, 'false': False, 'off': False}
@@ -655,7 +646,7 @@ def _dnf_vars(root, folders, gaps):
             if os.path.isfile(_under(root, path)):
                 raw = _read(root, path, gaps)
                 if raw is not None:
-                    found[path.rsplit('/', 1)[1]] = raw.decode('utf-8', 'replace').split('\n', 1)[0]
+                    found[path.rsplit('/', 1)[1]] = re.split(r'\r\n|\r|\n', raw.decode('utf-8', 'replace'), maxsplit=1)[0]
     return found
 
 
@@ -721,32 +712,95 @@ def _gpgcheck(section, names):
     were not there."""
     found = None
     for key, value in section.items():
-        if key in names and _dnf_bool(str(value).strip()) is not None:
+        if key in names and _dnf_bool(value) is not None:
             found = (key, value)
     return found
 
 
+class _DnfSyntaxError(ValueError):
+    pass
+
+
+# dnf 4 (libdnf 0.69) reads its files as below. Each rule was checked against libdnf's own ConfigParser.
+DNF_BLANKS = ' \t'
+DNF_REPO_ID = re.compile(r'[A-Za-z0-9\-_.:]+')
+
+
+def _dnf_ini(raw):
+    """A dnf .repo or dnf.conf file's sections, as libdnf's ConfigParser reads them.
+
+    Only spaces and tabs are blanks. A line that starts with `#` or `;` is a comment. A line that starts with a blank
+    continues the value before it, unless it is a `[section]` line; a comment or an empty line ends that value. Only
+    `=` separates a key from its value, and keys keep their case. A later key or section of the same name adds to
+    the earlier one. One pair of matching quotes around a whole value is dropped. A file dnf cannot read raises.
+    """
+    text = raw.decode('utf-8', 'replace')
+    if text.startswith('\ufeff'):
+        text = text[1:]
+    sections, section, key = {}, None, None
+    for number, whole in enumerate(text.split('\n'), 1):
+        line = whole[:-1] if whole.endswith('\r') else whole
+        stripped = line.strip(DNF_BLANKS)
+        if stripped.startswith('['):
+            end = stripped.find(']')
+            if end <= 1:
+                raise _DnfSyntaxError(f'line {number}: a section name is not closed or is empty')
+            section, key = sections.setdefault(stripped[1:end], {}), None
+        elif not line or line[0] in '#;':
+            key = None
+        elif line[0] in DNF_BLANKS:
+            if key is None:
+                if stripped:
+                    raise _DnfSyntaxError(f'line {number}: a continued line follows no value')
+                continue
+            section[key] += '\n' + stripped
+        elif '=' not in line:
+            raise _DnfSyntaxError(f'line {number}: no "="')
+        else:
+            name, value = line.split('=', 1)
+            name = name.strip(DNF_BLANKS)
+            if not name or section is None:
+                raise _DnfSyntaxError(f'line {number}: a value with no name or outside a section')
+            key = name
+            section[key] = value.strip(DNF_BLANKS)
+    for values in sections.values():
+        for name, joined in values.items():
+            value = joined.strip(DNF_BLANKS + '\n')
+            values[name] = value[1:-1] if len(value) > 1 and value[0] in '"\'' and value[-1] == value[0] else value
+    return sections
+
 def dnf_sources(root, gaps, readers=(PLAIN_GPGCHECK,)):
-    """([enabled source], [main] settings). Each source's options['gpgcheck'], and [main]'s 'gpgcheck', hold one
-    (name, value) or None for each of readers."""
-    main = {}
+    """([enabled source], [main] settings), as dnf (or yum) reads them: [main] of dnf.conf or yum.conf, every other
+    section of those files, and the sections of the .repo files in the folders dnf reads. Variables are put into a
+    source's values, as dnf does; [main]'s own values are read before the variables are, so they stay as written.
+    Each source's options['gpgcheck'], and [main]'s 'gpgcheck', hold one (name, value) or None for each of readers;
+    options['written'] holds the source's values as written."""
+    main, files, seen = {}, [], set()
     for path in ('/etc/dnf/dnf.conf', '/etc/yum.conf'):
         raw = _read(root, path, gaps)
         if raw is None:
             continue
+        real = os.path.realpath(_under(root, path))
+        if real in seen:
+            continue   # yum.conf as a link to dnf.conf
+        seen.add(real)
         try:
-            parser = _ini(raw, cased=True)            # dnf's keys are case-sensitive: `ENABLED=0` is not its own
-        except configparser.Error:
-            gaps.append(f'{path} could not be parsed')
+            sections = _dnf_ini(raw)               # dnf's keys are case-sensitive: `ENABLED=0` is not its own
+        except _DnfSyntaxError as exc:
+            gaps.append(f'{path} could not be parsed: {exc}')
             continue
-        if parser.has_section('main'):
+        if 'main' in sections:
             main.setdefault('path', path)
             for key in ('sslverify', 'localpkg_gpgcheck', 'reposdir', 'varsdir'):
-                if parser.has_option('main', key):
-                    main.setdefault(key, parser.get('main', key))
-            gpgcheck = [_gpgcheck(parser['main'], names) for names in readers]
+                if key in sections['main']:
+                    main.setdefault(key, sections['main'][key])
+            gpgcheck = [_gpgcheck(sections['main'], names) for names in readers]
             if any(gpgcheck) and 'gpgcheck' not in main:
                 main['gpgcheck'] = gpgcheck
+            written = sections['main'].get('gpgcheck')
+            if written is not None and _dnf_bool(written) is None:
+                main.setdefault('gpgcheck_passed_over', written)
+        files.append((path, sections))
     # dnf reads every folder `reposdir` names, in place of its own, and only absolute ones.
     # A folder may be a pattern: dnf reads the sources in every folder it matches.
     named = [f for f in re.split(r'[\s,]+', main.get('reposdir') or '') if f.startswith('/')]
@@ -760,30 +814,43 @@ def dnf_sources(root, gaps, readers=(PLAIN_GPGCHECK,)):
     main['also_guarded'] = [p for folder in var_folders for p in [folder, *_listing(root, folder.lstrip('/'), [])]] + [
         _fixed_part(pattern) for pattern in main['patterns'] if glob.has_magic(pattern)]
     main['listed'] = {folder: _listing(root, folder.lstrip('/'), gaps, ('.repo',)) for folder in main['folders']}
-    found = []
     for path in [p for paths in main['listed'].values() for p in paths]:
         raw = _read(root, path, gaps)
         if raw is None:
             continue
         try:
-            parser = _ini(raw, cased=True)
-        except configparser.Error:
-            gaps.append(f'{path} could not be parsed')
-            continue
-        for section in parser.sections():
-            repo = {key: _dnf_substitute(value, variables) for key, value in parser[section].items()}
+            files.append((path, _dnf_ini(raw)))
+        except _DnfSyntaxError as exc:
+            gaps.append(f'{path} could not be parsed: {exc}')
+    found = []
+    for path, sections in files:
+        for section, written in sections.items():
+            name = _dnf_substitute(section, variables)
+            if section == 'main' or not DNF_REPO_ID.fullmatch(name):
+                continue   # dnf skips a [main] among sources, and a source whose name it refuses
+            repo = {key: _dnf_substitute(value, variables) for key, value in written.items()}
             if _dnf_bool(repo.get('enabled')) is False:
-                continue
+                continue   # a value dnf refuses leaves the source on
             uris = (repo.get('baseurl', '') or '').split() or [repo.get('metalink') or repo.get('mirrorlist') or '']
             options = {k: repo.get(k) for k in ('sslverify', 'gpgkey') if repo.get(k) is not None}
             gpgcheck = [_gpgcheck(repo, names) for names in readers]
             if any(gpgcheck):
                 options['gpgcheck'] = gpgcheck
-            if repo.get('gpgcheck') is not None and _dnf_bool(repo['gpgcheck'].strip()) is None:
-                options['gpgcheck_passed_over'] = repo['gpgcheck']
-            found.append(dict(file=path, line=section, type='rpm', uris=[u for u in uris if u], suites=[section],
+            if repo.get('gpgcheck') is not None and _dnf_bool(repo['gpgcheck']) is None:
+                options['gpgcheck_passed_over'] = written['gpgcheck']
+            options['written'] = dict(written)
+            found.append(dict(file=path, line=section, type='rpm', uris=[u for u in uris if u], suites=[name],
                               components=[], options=options))
     return found, main
+
+
+def _dnf_said(written, key, value):
+    """A source's setting as a finding gives it: as written, and what dnf made of it when its variables change it."""
+    said = f'{key}={written.get(key, value)}'
+    if written.get(key, value) != value:
+        said += f' (dnf reads {value!r})'
+    return said
+
 
 
 def _rpm_keys(runner, gaps):
@@ -1009,12 +1076,16 @@ def snapshot(*, root='/', runner=None):
             add_key(key, 'rpm database', 'all')
     main_gpgcheck = main.get('gpgcheck') or [None] * len(readers)
     main_off = next((found for found in main_gpgcheck if found and _dnf_bool(found[1]) is False), None)
-    if main_off:
-        weaken('PACKAGE_SIGNATURES_OFF', 'dnf:gpgcheck', f'{main["path"]} sets {main_off[0]}={main_off[1]}: packages '
-                                                         'from sources that do not set it are not checked',
+    main_refused = main.get('gpgcheck_passed_over') if not any(main_gpgcheck) else None
+    if main_off or main_refused is not None:
+        said = f'{main_off[0]}={main_off[1]}' if main_off else \
+            f'gpgcheck={main_refused}, which dnf does not read as yes or no, so it does not check'
+        weaken('PACKAGE_SIGNATURES_OFF', 'dnf:gpgcheck', f'{main["path"]} sets {said}: packages from sources that do '
+                                                         'not set it are not checked',
                main['path'])
     for repo in repos:
         options = repo['options']
+        written = options.get('written', {})
         name = repo['suites'][0]
         # Each program reads the source's own setting, else [main]'s; it is reported if any of them does not check.
         # A value dnf passes over leaves the setting to [main], and then to dnf's default: no check.
@@ -1022,18 +1093,21 @@ def snapshot(*, root='/', runner=None):
         seen = [found or inherited for found, inherited in zip(own, main_gpgcheck, strict=True)]
         off = next((found for found in seen if found is None or not _dnf_bool(found[1])), False)
         if off is not False:
-            said = f'{off[0]}={off[1]}' if off is not None else 'no gpgcheck setting, and dnf does not check by ' \
-                                                                 'default'
+            from_source = off is not None and own[seen.index(off)] is not None
+            said = _dnf_said(written, *off) if from_source else f'{off[0]}={off[1]}' if off is not None else \
+                'no gpgcheck setting, and dnf does not check by default'
             ignored = options.get('gpgcheck_passed_over')
-            if ignored is not None and (off is None or own[seen.index(off)] is None):
+            if ignored is not None and not from_source:
                 said += f' (its gpgcheck={ignored} is not a value dnf takes, and is passed over)'
             weaken('PACKAGE_SIGNATURES_OFF', f'dnf-repo:{name}', f'source {name} in {repo["file"]} has {said}',
                    repo['file'])
         sslverify = next((v for v in (options.get('sslverify'), main.get('sslverify')) if _dnf_bool(v) is not None),
                          None)
         if _dnf_bool(sslverify) is False:
+            said = _dnf_said(written, 'sslverify', sslverify) if sslverify == options.get('sslverify') else \
+                f'sslverify={sslverify}'
             weaken('PACKAGE_TRANSPORT_WEAKENED', f'dnf-repo:{name}:sslverify',
-                   f'source {name} in {repo["file"]} sets sslverify={sslverify}', repo['file'])
+                   f'source {name} in {repo["file"]} sets {said}', repo['file'])
         for url in (options.get('gpgkey') or '').split():
             if url.startswith(('http://', 'ftp://')):
                 weaken('PACKAGE_SIGNATURE_CHECK_WEAKENED', f'dnf-repo:{name}:gpgkey',

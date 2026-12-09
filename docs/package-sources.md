@@ -129,12 +129,23 @@ reads.
   `/etc/yum/repos.d` and `/etc/distro.repos.d`, or the folders `reposdir`
   names in `[main]` in their place; a folder named with a wildcard
   (`reposdir=/etc/yum.repos.*`) stands for every folder it matches, as for
-  dnf. Settings are read as dnf reads them: names are case-sensitive, the
-  variables in `/etc/yum/vars` and `/etc/dnf/vars` (or the folders `varsdir`
-  names) are put in first, as `gpgcheck=$checks`, and a yes or no dnf cannot
-  read (`enabled=2`, or a variable the scan cannot know, such as
-  `$releasever` or one set from dnf's environment) is passed over, as dnf
-  passes it over, leaving the source enabled. These are reported:
+  dnf. Files are read as dnf 4 (libdnf) reads them:
+  - A section of `dnf.conf` other than `[main]` is a source too.
+  - Names are case-sensitive.
+  - `$name` and `${name}` in a source's values are replaced with the first line
+    of the file of that name in `/etc/yum/vars` and `/etc/dnf/vars` (or the
+    folders `varsdir` names), as in `gpgcheck=$checks`. The values in `[main]`
+    keep them as written, because dnf reads `[main]` before its variables.
+  - One pair of quotes around a whole value is dropped.
+  - A yes-or-no value that dnf does not read as `1`, `yes`, `true` or `on`, or
+    as `0`, `no`, `false` or `off` (`enabled=2`, or a variable the scan cannot
+    know, such as `$releasever`), counts as not set, as dnf passes it over. So
+    a source with such an `enabled` stays on, and one with such a `gpgcheck`
+    takes `[main]`'s.
+  - Lines that start with a blank continue the value above them.
+  - A file dnf cannot parse is a gap.
+
+  These are reported:
   - **Signature checks off:** `gpgcheck=0` on a source, or in `[main]` for
     sources that do not set it. A source with no `gpgcheck` anywhere is also
     reported, because dnf does not check by default. dnf5 from 5.2.7 reads
