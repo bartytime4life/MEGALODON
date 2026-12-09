@@ -598,10 +598,17 @@ def _parse_time(value):
         return None
 
 
+# How far ahead of the monitor's clock a heartbeat may be dated and still count as a sign of life. Its date is the
+# sender's: one dated a year ahead, signed with the key an intruder on the machine holds, would otherwise keep the
+# machine from ever being reported silent once it stopped.
+MAX_DATED_AHEAD = 300
+
+
 def monitor(lines, key, *, max_gap=900, now=None, sensor=None):
     """Findings over received heartbeats (JSON lines, oldest first) from one sensor."""
     now = now or _now()
     findings, last, last_time, digest, refused, reported = [], None, None, None, 0, frozenset()
+    alive, ahead = None, None       # the sequence of the heartbeat last_time is from; the latest dated too far ahead
     had_baseline = False
     log_sequence, log_key = None, None
     for line in lines:
@@ -670,13 +677,21 @@ def monitor(lines, key, *, max_gap=900, now=None, sensor=None):
             findings.append(_finding('HEARTBEAT_REPORTS_TAMPER', f'heartbeat:{sequence}',
                                      f'heartbeat {sequence} reports: {listed}'))
         reported = current
-        last, last_time, digest = sequence, sent, body.get('state_digest')
+        last, digest = sequence, body.get('state_digest')
+        if (sent - now).total_seconds() > MAX_DATED_AHEAD:
+            ahead = (sequence, sent)
+        else:
+            last_time, alive = sent, sequence
+    # Said of a heartbeat dated too far ahead, whichever finding it is part of.
+    dated = (f'; heartbeat {ahead[0]} is dated {_iso(ahead[1])}, '
+             f'{int((ahead[1] - now).total_seconds() // 60)} minutes ahead of this clock, and does not count'
+             if ahead else '')
     if last_time is None:
-        findings.append(_finding('HEARTBEAT_SILENT', 'heartbeat:none', 'no valid heartbeat has been received'))
+        findings.append(_finding('HEARTBEAT_SILENT', 'heartbeat:none', f'no valid heartbeat has been received{dated}'))
     elif (now - last_time).total_seconds() > max_gap:
         minutes = int((now - last_time).total_seconds() // 60)
-        findings.append(_finding('HEARTBEAT_SILENT', f'heartbeat:{last}',
-                                 f'the last heartbeat ({last}) was {minutes} minutes ago'))
+        findings.append(_finding('HEARTBEAT_SILENT', f'heartbeat:{alive}',
+                                 f'the last heartbeat ({alive}) was {minutes} minutes ago{dated}'))
     findings.sort(key=lambda f: RANK.index(f['severity']))
     return dict(schema=REPORT_SCHEMA, action='monitor', checked_at=_iso(now), last_sequence=last,
                 command_log_sequence=log_sequence,

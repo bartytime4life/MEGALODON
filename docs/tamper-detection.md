@@ -142,6 +142,13 @@ Use either of these:
 | `COMMAND_LOG_LOST` | HIGH | Heartbeats that carried the command log's last line stopped carrying one |
 | `COMMAND_LOG_RESTARTED` | MEDIUM | The command log was started over with a new key |
 
+A heartbeat's time is the one its sender wrote in it. One dated more than 5
+minutes ahead of the monitor's clock does not count as a sign of life, so
+`HEARTBEAT_SILENT` still comes on time and names it. Otherwise one heartbeat
+dated a year ahead, signed with the key an intruder on the machine can read,
+would keep the machine from being reported silent once it stopped. A sender
+whose clock runs more than 5 minutes fast is reported silent the same way.
+
 The [response engine](response-engine.md) reads the local check and plans to
 collect evidence and notify you of HIGH and CRITICAL findings.
 
