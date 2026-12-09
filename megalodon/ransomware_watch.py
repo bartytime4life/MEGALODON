@@ -272,12 +272,19 @@ class RansomwareDetector:
         self.remember(path, kind)
         if previous_path:
             self.baseline.pop(previous_path, None)
+            # A rename is one file under a new name. Counted as a new encrypted-looking file under its old name, it
+            # is not counted again under the new one.
+            self.weak = deque(entry for entry in self.weak if entry[1] != previous_path)
         if kind != 'encrypted':
             return findings
         stem = name.rsplit('.', 1)[0]
+        # The file that moved away to become this one replaces nothing: `x.gpg.part` renamed to `x.gpg` is a
+        # finished download, not `x.gpg` written over a file just deleted.
+        itself = os.path.split(previous_path) if previous_path else None
         # Same name, the old name plus an added extension, or the same stem with a swapped one.
         replaced = recognized or any(
-            f == folder and (name == g or name.startswith(g + '.') or (stem != name and g.startswith(stem + '.')))
+            f == folder and (f, g) != itself
+            and (name == g or name.startswith(g + '.') or (stem != name and g.startswith(stem + '.')))
             for _, f, g in self.gone)
         # Encrypted data that only moved (a staged .tmp renamed to .enc) is not new encryption.
         already = 'encrypted' in (before, source)
