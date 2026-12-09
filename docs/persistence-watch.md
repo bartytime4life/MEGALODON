@@ -161,8 +161,10 @@ file is HIGH, with its keys.
 * **Match blocks.** A `Match` block can set another value for some
   connections, by user, group, address or host. Which connections a block
   applies to is not known in advance, so the files every block names are
-  read, for every account. After `Match all`, a value is the one for every
-  connection, as outside a block.
+  read, for every account. sshd uses the first value from the blocks that
+  match a connection over the one outside them. That includes `Match all`,
+  so a value after `Match all` replaces an earlier global one for every
+  connection. Both are watched.
 * **Each account's file.** `%u` is the account name, `%U` its UID, `%h` its
   home and `%%` a `%`. A path that does not start with `/` is in the home.
   `~` and `~NAME` are root's home and NAME's, as sshd replaces them when it
@@ -173,14 +175,19 @@ file is HIGH, with its keys.
 * **Root and others.** Run as root, every account's file is read, also for
   accounts without a home folder, which sshd still lets in by key. Without
   root, only your own is read, and the value, such as `/etc/ssh/keys/%u`,
-  is listed as a gap. An `sshd_config` file that cannot be read is a gap
+  is listed as a gap. Accounts that share a home each have their own file
+  there for `.ssh/keys-%u`. An `sshd_config` file that cannot be read is a gap
   too: only the default key files are watched then.
-* **A changed value.** A baseline records the files it was taken over.
-  When `AuthorizedKeysFile` changes, the change to `sshd_config` is
-  reported, and the key files at the new paths are listed under
+* **A changed value.** A baseline records the files it was taken over, and
+  the values whose files it read for every account. A file such a value
+  names later, as for an account created since, is added. When
+  `AuthorizedKeysFile` changes, the change to `sshd_config` is reported.
+  The key files only the new value names are listed under
   `newly_watched_entries`, with their keys' fingerprints, until you run
-  `accept`. So are the files already at a configured path when a baseline
-  taken before this was read is checked.
+  `accept`. That holds even for a file that was already in a folder the old
+  value used, such as `/etc/ssh/keys/shared` after `/etc/ssh/keys/%u`. So
+  are the files already at a configured path when a baseline taken before
+  this was read is checked.
 * **Not read.** Another settings file given to sshd with `-f`,
   `AuthorizedKeysCommand` and `AuthorizedPrincipalsFile`. Changing any of
   them in `sshd_config` is reported as a change to that file.

@@ -55,7 +55,9 @@ def test_a_key_added_at_a_custom_absolute_path_is_critical(machine):
     config(root, "AuthorizedKeysFile /etc/ssh/keys/%u .ssh/authorized_keys\n")
     put(root / "etc/ssh/keys" / OWN, key_line(1, "admin@laptop"), 0o600)
     pw.baseline(manifest, **options)
-    assert "ssh:/etc/ssh/keys/*" in json.loads(manifest.read_text())["watched"]
+    watched = json.loads(manifest.read_text())["watched"]
+    assert {"AuthorizedKeysFile:/etc/ssh/keys/%u", f"ssh:/etc/ssh/keys/{OWN}",
+            "ssh:/etc/ssh/keys/alice"} <= set(watched)
     put(root / "etc/ssh/keys" / OWN, key_line(1, "admin@laptop") + key_line(9, "intruder"), 0o600)
     report = pw.check(manifest, **options)
     assert findings(report) == [("changed", f"/etc/ssh/keys/{OWN}", "CRITICAL")]
@@ -134,17 +136,18 @@ def test_the_first_value_wins_and_an_included_file_counts_where_it_is_included(m
     assert f"ssh:/etc/ssh/second/{OWN}" in entries and "ssh:/etc/ssh/first/k" not in entries
 
 
-def test_match_blocks_name_files_too_and_match_all_is_for_every_connection(machine):
-    """A Match block can set the value for some connections: its files are watched for every account. After
-    Match all, a value is the one for every connection, as outside a block."""
+def test_match_blocks_name_files_too_and_match_all_applies_over_the_global_value(machine):
+    """A Match block can set the value for some connections: its files are watched for every account. sshd applies
+    a value after Match all over an earlier one outside any block, for every connection: both are watched."""
     root, _home, options, _manifest = machine
-    config(root, "Match User alice\n  AuthorizedKeysFile /srv/keys/%u\nMatch all\n"
-                 "AuthorizedKeysFile /etc/ssh/global/%u\n")
-    put(root / "srv/keys/alice", key_line(1, "match"), 0o600)
-    put(root / "etc/ssh/global/alice", key_line(2, "global"), 0o600)
+    config(root, "AuthorizedKeysFile /etc/ssh/first/%u\nMatch User alice\n  AuthorizedKeysFile /srv/keys/%u\n"
+                 "Match all\nAuthorizedKeysFile /etc/ssh/global/%u\n")
+    for folder in ("etc/ssh/first", "srv/keys", "etc/ssh/global"):
+        put(root / folder / "alice", key_line(1, folder), 0o600)
     watched = pw.snapshot(**options)["watched"]
-    assert {"ssh:/srv/keys/*", "ssh:/etc/ssh/global/*"} <= set(watched)
-    assert {"ssh:/srv/keys/alice", "ssh:/etc/ssh/global/alice"} <= set(ssh_entries(options))
+    assert {f"AuthorizedKeysFile:/{folder}/%u" for folder in ("etc/ssh/first", "srv/keys", "etc/ssh/global")} \
+        <= set(watched)
+    assert {"ssh:/etc/ssh/first/alice", "ssh:/srv/keys/alice", "ssh:/etc/ssh/global/alice"} <= set(ssh_entries(options))
 
 
 def test_sshd_stops_at_an_unknown_token(machine):
@@ -152,8 +155,8 @@ def test_sshd_stops_at_an_unknown_token(machine):
     root, _home, options, _manifest = machine
     config(root, "AuthorizedKeysFile /etc/ssh/a/%u /etc/ssh/b/%x /etc/ssh/c/%u\n")
     watched = set(pw.snapshot(**options)["watched"])
-    assert "ssh:/etc/ssh/a/*" in watched
-    assert not [item for item in watched if item.startswith(("ssh:/etc/ssh/b", "ssh:/etc/ssh/c"))]
+    assert {"AuthorizedKeysFile:/etc/ssh/a/%u", "ssh:/etc/ssh/a/alice"} <= watched
+    assert not [item for item in watched if "/etc/ssh/b" in item or "/etc/ssh/c" in item]
 
 
 def test_without_root_only_your_own_file_is_read_and_the_rest_is_a_gap(machine):
@@ -166,7 +169,8 @@ def test_without_root_only_your_own_file_is_read_and_the_rest_is_a_gap(machine):
     assert dict(category="ssh", location="/etc/ssh/keys/%u",
                 reason="AuthorizedKeysFile: other accounts' files are read only as root") in state["gaps"]
     # What it watched is only what it read: alice's file is not covered, so root's check lists it as newly watched.
-    assert f"ssh:/etc/ssh/keys/{OWN}" in state["watched"] and "ssh:/etc/ssh/keys/*" not in state["watched"]
+    assert f"ssh:/etc/ssh/keys/{OWN}" in state["watched"]
+    assert not {"ssh:/etc/ssh/keys/alice", "AuthorizedKeysFile:/etc/ssh/keys/%u"} & set(state["watched"])
 
 
 def test_an_older_baseline_lists_files_already_at_the_configured_path(machine):
@@ -207,15 +211,38 @@ def test_arguments_are_split_as_sshd_splits_them(line, words):
     assert pw._sshd_words(line) == words
 
 
-def test_a_pattern_covers_every_account_s_file_and_only_a_home_at_the_start_makes_it_a_home_path():
-    def pattern(value):
-        [(_, template)] = pw._key_file_templates([value], {})
-        return pw._key_file_pattern(template)
-    assert pattern("/etc/ssh/keys/%u.pub") == "/etc/ssh/keys/*.pub"
-    assert pattern("%h/.ssh/k") == "~/.ssh/k"
-    assert pattern(".ssh/k[1]") == "~/.ssh/k[[]1]"
-    assert pattern("u%u") == "~/u*"
-    assert pattern("/srv%h/k") is None
+def test_a_file_in_a_folder_already_watched_is_new_to_the_watch_once_sshd_reads_keys_from_it(machine):
+    """What a baseline watched is the files it read, not the folder they are in: a file there that only a new value
+    names was never read, so a check lists it as newly watched, not added."""
+    root, _home, options, manifest = machine
+    config(root, "AuthorizedKeysFile /etc/ssh/keys/%u\n")
+    put(root / "etc/ssh/keys/shared", key_line(1, "there-before"), 0o600)
+    pw.baseline(manifest, **options)
+    config(root, "AuthorizedKeysFile /etc/ssh/keys/shared\n")
+    report = pw.check(manifest, **options)
+    assert [(f["change"], f["location"]) for f in report["findings"]] == [("changed", "/etc/ssh/sshd_config")]
+    assert [item["location"] for item in report["newly_watched_entries"]] == ["/etc/ssh/keys/shared"]
+
+
+def test_the_file_of_an_account_created_since_the_baseline_is_added(machine):
+    root, _home, options, manifest = machine
+    config(root, "AuthorizedKeysFile /etc/ssh/keys/%u\n")
+    pw.baseline(manifest, **options)
+    put(root / "etc/passwd", (root / "etc/passwd").read_text() + "bob:x:5151:5151::/nonexistent:/bin/sh\n")
+    put(root / "etc/ssh/keys/bob", key_line(4, "bob"), 0o600)
+    report = pw.check(manifest, **options)
+    assert ("added", "/etc/ssh/keys/bob", "HIGH") in findings(report)
+    assert "newly_watched_entries" not in report
+
+
+def test_accounts_that_share_a_home_each_have_their_own_file(machine):
+    root, _home, options, _manifest = machine
+    put(root / "etc/passwd", (root / "etc/passwd").read_text() + f"carol:x:{ALICE + 1}:1::/home/alice:/bin/sh\n")
+    config(root, "AuthorizedKeysFile .ssh/keys-%u\n")
+    put(root / "home/alice/.ssh/keys-alice", key_line(1, "alice"), 0o600)
+    put(root / "home/alice/.ssh/keys-carol", key_line(2, "carol"), 0o600)
+    entries = ssh_entries(options)
+    assert {"ssh:~alice/.ssh/keys-alice", "ssh:~alice/.ssh/keys-carol"} <= set(entries)
 
 
 # ------------------------------------------------------------------ disable_persistence

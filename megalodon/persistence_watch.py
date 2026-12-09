@@ -374,7 +374,7 @@ def _configured_key_file(location, root, home):
     keyed as it keys them, so only a file sshd reads keys from now, never any file in the same folder."""
     accounts = _accounts(root)
     keys = _key_files(root, home, accounts, other_homes(root, accounts, home), True, [], set())
-    return any(key == location for _path, key in keys)
+    return any(key == location for _path, key, _value in keys)
 
 
 def watched_now():
@@ -499,6 +499,7 @@ SSHD_KEYWORD = re.compile(r'[ \t\r\n]*([^ \t\r\n="]*)[ \t\r\n]*=?[ \t\r\n]*(.*)'
 # The tokens sshd replaces in AuthorizedKeysFile at login; literal text is a str.
 HOME, NAME, UID = ('%', 'h'), ('%', 'u'), ('%', 'U')
 TOKENS = {'h': HOME, 'u': NAME, 'U': UID}
+KEY_FILE_VALUE = 'AuthorizedKeysFile'           # in `watched`: a value whose files were read for every account
 
 
 def _sshd_words(text):
@@ -539,7 +540,8 @@ def _sshd_key_settings(root):
     line there, or sshd's default), then every one a Match block sets; and the config files that could not be read.
 
     Included files are read where their Include line is, in name order, as sshd reads them. A Match block ends at the
-    next Match line or at the end of the file it is in; ``Match all`` returns to the settings for every connection."""
+    next Match line or at the end of the file it is in. sshd applies the first value of the blocks that match a
+    connection over the one outside them, Match all's too: every block's value is watched."""
     found = dict(outside=None, inside=[], unreadable=[])
 
     def system_path(path):
@@ -566,8 +568,9 @@ def _sshd_key_settings(root):
             if words is None:
                 continue
             if keyword == 'match':
-                # Inside a Match block, an included file's Match all applies only where that block does.
-                here = inside or not (len(words) == 1 and words[0].lower() == 'all')
+                # A Match all block is one too: its value applies over the one outside any block. In an included
+                # file inside a Match block, it applies only where that block does.
+                here = True
             elif keyword == 'include' and depth < MAX_INCLUDE_DEPTH:
                 for word in words:
                     if not word or word.startswith('~'):
@@ -628,20 +631,6 @@ def _key_file_path(template, name, uid, home):
     if not text.startswith('/'):
         text = home.rstrip('/') + '/' + text
     return '/' + os.path.normpath(text).lstrip('/')
-
-
-def _key_file_pattern(template):
-    """A LOCATIONS-style pattern matching the file of every account, or None when the home is not where it starts:
-    %u and %U are any one name, a file in the home is ~/...."""
-    def escaped(part):
-        return '*' if part in (NAME, UID) else re.sub(r'([*?[])', r'[\1]', part)
-    if HOME in template:
-        after = template[1] if len(template) > 1 else None
-        if template[0] != HOME or template.count(HOME) > 1 or not (type(after) is str and after.startswith('/')):
-            return None
-        return '~' + ''.join(escaped(part) for part in template[1:])
-    text = ''.join(escaped(part) for part in template)
-    return text if text.startswith('/') else '~/' + text
 
 
 def _describe(path, category, shown=None, keys=False):
@@ -855,9 +844,12 @@ def snapshot(*, root='/', home=None, setuid_dirs=SETUID_DIRS, all_homes=None):
             if pattern.startswith('~/'):
                 for name, folder in homes:
                     record(category, pattern, folder, f'~{name}/')
-    watched = set(watched_now())
-    for found in _key_files(root, home, accounts, homes, all_homes, gaps, watched):
-        path, key = found
+    watched, key_files = set(watched_now()), {}
+    for path, key, value in _key_files(root, home, accounts, homes, all_homes, gaps, watched):
+        if key in key_files:
+            key_files[key].append(value)
+            continue
+        key_files[key] = [value]
         described = _describe(path, 'ssh', key if key.startswith('/') else path, True)
         if described == 'unreadable':
             gaps.append(dict(category='ssh', location=key))
@@ -875,15 +867,17 @@ def snapshot(*, root='/', home=None, setuid_dirs=SETUID_DIRS, all_homes=None):
     if truncated:
         gaps.append(dict(category='setuid', location='walk limit reached'))
     return dict(entries=entries, accounts=accounts or {}, modules=modules or [], module_taints=taints,
-                module_signing=signing, setuid=setuid, gaps=gaps, watched=sorted(watched),
+                module_signing=signing, setuid=setuid, gaps=gaps, watched=sorted(watched), key_files=key_files,
                 all_homes=bool(all_homes), homes={name: accounts[name]['home'] for name, _ in homes})
 
 
 def _key_files(root, home, accounts, homes, all_homes, gaps, watched):
-    """(path on this machine, key) for each file sshd's AuthorizedKeysFile names, for this account and, with
-    ``all_homes``, every other: each key as entries are keyed, ~/... or ~NAME/... for a file in a home. Adds to
-    ``watched`` a pattern covering them, so a key file added later is added, not newly watched; and to ``gaps`` what
-    could not be read."""
+    """(path on this machine, key, value) for each file sshd's AuthorizedKeysFile VALUE names, for this account and,
+    with ``all_homes``, every other: each key as entries are keyed, ~/... or ~NAME/... for a file in a home.
+
+    Adds to ``watched`` exactly what was read: each file, and each value whose files were read for every account
+    (KEY_FILE_VALUE:VALUE), so a file that value names later, as for an account created since, is added, while a file
+    only another value names is new to the watch. Adds to ``gaps`` what could not be read."""
     values, unreadable = _sshd_key_settings(root)
     for path in unreadable:
         gaps.append(dict(category='ssh', location=path,
@@ -892,24 +886,31 @@ def _key_files(root, home, accounts, homes, all_homes, gaps, watched):
     own = next(((name, account['uid']) for name, account in accounts.items() if account['uid'] == os.geteuid()),
                None)
     named = sorted(((account['uid'], name) for name, account in accounts.items() if ACCOUNT_NAME.fullmatch(name)))
-    others = {name: folder for name, folder in homes}
-    seen = set()
+    # Each home folder read, by where it really is, with the key prefix and folder its entries are recorded under:
+    # accounts that share a home share its prefix, but each has its own %u and %U.
+    places = {os.path.realpath(folder): (f'~{name}/', folder) for name, folder in homes}
+    places[os.path.realpath(home)] = ('~/', home)
+    others = []
+    for uid, name in (item for item in named if own is None or item[1] != own[0]):
+        if len(others) >= MAX_HOMES:
+            break
+        folder = home_folder(accounts[name]['home'], root)
+        prefix, folder = places.get(os.path.realpath(folder), (None, None)) if folder else (None, None)
+        others.append((name, uid, accounts[name]['home'], folder, prefix))
     for value, template in (item for words in values for item in _key_file_templates(words, accounts)):
         in_home = HOME in template or not (type(template[0]) is str and template[0].startswith('/'))
         for_each = in_home or NAME in template or UID in template
         # (name, uid, home as sshd sees it, the same folder on this machine, key prefix): this account first.
         targets = [(*(own or (None, None)), home, home, '~/')]
         if for_each and all_homes:
-            # A file in the homes: each other home's. Otherwise every other account's, with a home or not.
-            names = sorted(others) if in_home else [name for _, name in named if name != (own or (None,))[0]]
-            targets += [(name, accounts[name]['uid'], accounts[name]['home'], others.get(name), f'~{name}/')
-                        for name in names[:MAX_HOMES]]
+            # A file in the homes: each account's whose home is read. Otherwise every account's, with a home or not.
+            targets += [target for target in others if target[3] or not in_home]
         elif for_each and not in_home:          # other homes are a gap of their own
             gaps.append(dict(category='ssh', location=value,
                              reason="AuthorizedKeysFile: other accounts' files are read only as root"))
-        pattern = _key_file_pattern(template) if all_homes or not for_each else None
-        if pattern:
-            watched.add(f'ssh:{pattern}')
+        if (all_homes or not for_each) and value not in SSHD_DEFAULT_KEY_FILES:   # those are in LOCATIONS
+            watched.add(f'{KEY_FILE_VALUE}:{value}')
+        seen = set()
         for name, uid, system_home, folder, prefix in targets:
             if name is None and (NAME in template or UID in template):
                 gaps.append(dict(category='ssh', location=value, reason='the account running this check is not in '
@@ -926,10 +927,8 @@ def _key_files(root, home, accounts, homes, all_homes, gaps, watched):
                 continue
             seen.add(found[1])
             location = '~/' + found[1].partition('/')[2] if _owner(found[1]) else found[1]
-            if not _covers((f'ssh:{pattern}',) if pattern else (), 'ssh', location) and \
-                    not _covers(watched, 'ssh', location):
-                watched.add('ssh:' + re.sub(r'([*?[])', r'[\1]', location))   # this file alone
-            yield found
+            watched.add('ssh:' + re.sub(r'([*?[])', r'[\1]', location))
+            yield (*found, value)
 
 
 def _write(path, value):
@@ -1020,8 +1019,10 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, **options):
     if path.exists() and not replace:
         raise PersistenceError(f'{path} exists; use accept to record the reviewed state')
     state = snapshot(**options)
-    # `watched`, from the snapshot, is every LOCATIONS pattern and the key files sshd_config names.
-    _write(path, dict(schema=SCHEMA, recorded_at=_now(), user=os.geteuid(), signs_reviewed=True, **state))
+    # `watched`, from the snapshot, is every LOCATIONS pattern, and the key files and values sshd_config names.
+    # `key_files`, which value named each key file, is only for comparing a check with this baseline.
+    _write(path, dict(schema=SCHEMA, recorded_at=_now(), user=os.geteuid(), signs_reviewed=True,
+                      **{k: v for k, v in state.items() if k != 'key_files'}))
     report = dict(schema=REPORT_SCHEMA, action='baseline', manifest=str(path), entries=len(state['entries']),
                   accounts=len(state['accounts']), modules=len(state['modules']), setuid=len(state['setuid']),
                   homes=sorted(state['homes']), gaps=state['gaps'], suspicious=suspicious(state))
@@ -1126,7 +1127,13 @@ def _unwatched_before(old, new):
     """Keys of entries in locations the baseline was not taken over: this version reads them, the baseline's did
     not, so they are new to the watch, not new to the machine."""
     watched = old.get('watched', LEGACY_WATCHED)
-    return {key for key in set(new['entries']) - set(old['entries']) if not _covers(watched, *key.split(':', 1))}
+    # A key file is watched too where a value the baseline read every account's files for names it now: one created
+    # since, as for an account added since, is added. A file only a value the baseline never read names is not.
+    values = {item.partition(':')[2] for item in watched if item.partition(':')[0] == KEY_FILE_VALUE}
+    named = new.get('key_files', {})
+    return {key for key in set(new['entries']) - set(old['entries'])
+            if not _covers(watched, *key.split(':', 1))
+            and not (key.startswith('ssh:') and set(named.get(key.split(':', 1)[1], ())) & values)}
 
 
 def newly_watched_entries(old, new):
