@@ -158,6 +158,24 @@ def test_a_file_is_quarantined_and_restored(p, tmp_path):
     assert not kept.exists()
 
 
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="only root's undo sets the owner, where the kernel clears the bits")
+@pytest.mark.parametrize("mode", [0o4755, 0o2750, 0o6711])
+def test_a_file_is_restored_with_its_setuid_and_setgid_bits(p, tmp_path, mode):
+    tool = tmp_path / "uploads/tool"
+    tool.parent.mkdir()
+    tool.write_bytes(b"#!/bin/sh\n")
+    os.chown(tool, 0, 0)
+    os.chmod(tool, mode)
+    enable(p, ["quarantine_file"], ["web-shell-file"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+                                                                    path=str(tool))])
+    decide(p, re_.path_signals(report, "webroot", "path"))
+    applied = enforce(p)["applied"][0]
+    assert applied["undo"]["mode"] == mode and not tool.exists()
+    en.undo(applied["id"], journal=p["journal"])
+    assert oct(os.stat(tool).st_mode & 0o7777) == oct(mode)
+
 def fills_at(monkeypatch, folder, room=65536):
     """A disk under `folder` with `room` bytes free, as the kernel fills one: a write that does not fit writes what
     does and raises nothing; only the next one fails with ENOSPC."""

@@ -485,9 +485,11 @@ class Executor:
             try:
                 _write_all(fd, data)
                 os.fsync(fd)
-                os.fchmod(fd, undo['mode'])
+                # Owner first: the kernel clears a setuid or setgid bit at every chown, root's own included, so
+                # the mode set before it would come back without them.
                 if os.geteuid() == 0:
                     os.fchown(fd, undo['uid'], undo['gid'])
+                os.fchmod(fd, undo['mode'])
             except OSError as exc:
                 # A part of the file is not the file: it is taken away again, and the quarantined copy kept.
                 os.unlink(name, dir_fd=parent)
