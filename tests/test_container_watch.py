@@ -373,6 +373,15 @@ def test_ids_glibc_rejects_are_not_wrapped_or_clamped(tmp_path, group, passwd, d
     assert primaries.get("docker", []) == primary
 
 
+@pytest.mark.parametrize("number", ["\u00b2", "\u0664", "1" * 5000, "4294967296"],
+                         ids=["superscript", "arabic-indic", "5000-digits", "past-32-bits"])
+def test_a_number_glibc_cannot_read_names_nobody(tmp_path, number):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/passwd").write_text(PASSWD + f"odd:x:{number}:1000::/:/bin/sh\n")
+    (tmp_path / "etc/group").write_text(GROUP + f"odd:x:{number}:\n")
+    assert cw._ids(str(tmp_path)) == ({0: "root", 1000: "alice", 1001: "bob"}, {0: "root", 1000: "alice", 1001: "bob"})
+
+
 def test_a_member_given_the_group_on_a_commented_line_is_reported(root, tmp_path):
     manifest = tmp_path / "containers.json"
     (root / "etc/passwd").write_text(PASSWD)
