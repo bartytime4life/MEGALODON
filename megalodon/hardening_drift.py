@@ -242,6 +242,29 @@ def _shell_paths(read):
     return found
 
 
+def _cron_paths(root, read):
+    """PATH set in the system crontab, /etc/cron.d, root's own crontab and anacron's table, for the jobs there."""
+    files = ['/etc/crontab', '/var/spool/cron/crontabs/root', '/var/spool/cron/root']
+    try:
+        files += sorted('/etc/cron.d/' + n for n in os.listdir(Path(root, 'etc/cron.d'))
+                        if not n.startswith('.'))[:256]
+    except OSError:
+        pass
+    found = []
+    for name in files:
+        for line in read(name).split('\n'):          # cron ends a line at a newline only
+            setting = None if line.lstrip(_CRON_BLANK).startswith('#') else _cron_setting(line)
+            if setting and setting[0] == 'PATH':
+                found.append((f'{name} PATH', setting[1]))
+    # anacron runs cron.daily, weekly and monthly as root with the PATH its table sets for the jobs after it, the
+    # value as written: anacron 2.3 drops the blanks around the name only, and no quotes.
+    for line in read('/etc/anacrontab').splitlines():
+        match = re.match(r'[ \t]*PATH[ \t]*=(.*)$', line)
+        if match:
+            found.append(('/etc/anacrontab PATH', match.group(1)))
+    return found
+
+
 # A crontab's setting line as cron's load_env reads it (Debian's cron 3.0pl1): the name to a blank or `=`, or in
 # quotes without a `=`; blanks around the `=`; the value in quotes, with only blanks after them, or the rest of the
 # line, not empty. No escapes. Blanks at the end of the value are dropped, inside the quotes too.
@@ -260,23 +283,6 @@ def _cron_setting(line):
         return None
     value = match['value'] if match['quoted_value'] is None else match['quoted_value']
     return match['name'] if match['quoted_name'] is None else match['quoted_name'], value.rstrip(_CRON_BLANK)
-
-
-def _cron_paths(root, read):
-    """PATH set in the system crontab, /etc/cron.d and root's own crontab, for the jobs there."""
-    files = ['/etc/crontab', '/var/spool/cron/crontabs/root', '/var/spool/cron/root']
-    try:
-        files += sorted('/etc/cron.d/' + n for n in os.listdir(Path(root, 'etc/cron.d'))
-                        if not n.startswith('.'))[:256]
-    except OSError:
-        pass
-    found = []
-    for name in files:
-        for line in read(name).split('\n'):          # cron ends a line at a newline only
-            setting = None if line.lstrip(_CRON_BLANK).startswith('#') else _cron_setting(line)
-            if setting and setting[0] == 'PATH':
-                found.append((f'{name} PATH', setting[1]))
-    return found
 
 
 def _assignments(text):
