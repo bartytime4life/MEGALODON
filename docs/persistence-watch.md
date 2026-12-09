@@ -164,6 +164,14 @@ given to `env -S` or `flock -c` is read for what it runs. A file a command write
 | `preload_library` | CRITICAL | `/etc/ld.so.preload` lists a library: every program loads it. The file is read as glibc's loader reads it (see [Rootkit check](rootkit-check.md)), so a comment line it reads as names counts |
 | `second_uid_0` | CRITICAL | An account other than `root` has UID 0 |
 
+A crontab's command ends at its first `%` that is not escaped as `\%`, as
+cron reads it. What follows is the command's input, with each further `%` a
+new line. When the command is a shell with no script of its own (`sh %...`,
+`sh -s ARGS %...`) and its input is not redirected (`sh < file`), that input
+is its script, and is read for signs too. It is read as one script, as the
+shell reads it: a quoted string or a here-document that spans its lines is
+data, not commands.
+
 Each sign is stored as its name and line number, never the line. An added or
 changed entry with a sign is reported at the sign's severity, if that is
 higher than its category's. A baseline taken before entries were read for
