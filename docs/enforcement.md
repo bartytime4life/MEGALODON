@@ -123,8 +123,10 @@ changed, such as an edited `/etc/sudoers`, `sshd_config` or `.bashrc`. Moving
 it would also remove what was there before, so it is refused with the reason
 recorded, whatever the playbook says. It acts only on locations the
 persistence watch covers, never on accounts, kernel modules or setuid
-programs, and never on MEGALODON's own units. The default
-`new-persistence-entry` playbook decides it for new entries; list
+programs, and never on MEGALODON's own units. A key file at a path that
+`sshd_config` names counts only while sshd reads keys from it: see
+[the key files sshd_config names](persistence-watch.md#the-key-files-sshd_config-names).
+The default `new-persistence-entry` playbook decides it for new entries; list
 `disable_persistence` and that playbook in `enforce.toml` to have it carried
 out. After an undo, run `megalodon persistence accept` if the entry is wanted,
 or it is reported, and decided, again.

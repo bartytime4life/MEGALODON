@@ -281,6 +281,7 @@ select = ["F", "B905", "B904", "RUF012", "RUF059", "RUF043", "RUF009", "RUF021",
 "tests/test_package_lockfiles.py" = ["F401", "F811"]
 "tests/test_package_projects.py" = ["F401", "F811"]
 "tests/test_persistence_homes.py" = ["F401", "F811"]
+"tests/test_persistence_key_files.py" = ["F401", "F811"]
 "tests/test_process_ancestry_apps.py" = ["F401", "F811"]
 "tests/test_process_ancestry_trace.py" = ["F401", "F811"]
 "tests/test_process_ancestry_unix.py" = ["F401", "F811"]
