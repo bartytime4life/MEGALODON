@@ -115,7 +115,9 @@ def regions(pid, root='/', handle=None):
             os.close(handle)
     if text is None:
         raise MemoryCaptureError(f'the memory map of process {pid} cannot be read' + _refused())
-    lines = text.splitlines()
+    # Lines end at '\n' only. The kernel escapes no other byte in a mapped file's name, so a name full of '\r' or
+    # '\x1c' would break splitlines() into thousands of lines and push the real regions past MAX_REGIONS.
+    lines = text.split('\n')
     out = []
     for line in lines[:MAX_REGIONS]:
         match = _MAP.match(line)

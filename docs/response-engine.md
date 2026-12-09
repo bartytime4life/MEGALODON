@@ -52,11 +52,17 @@ megalodon respond report
 
   A process a finding lists with `"writing": false` is kept as evidence and
   is never a target. The ransomware watch lists readers, such as a viewer
-  or a backup, that way. MEGALODON's own live watches do not need this pipe.
+  or a backup, that way. A `severity` that is not one of the severity
+  names, such as a list or an object, is read as MEDIUM. MEGALODON's own
+  live watches do not need this pipe.
   With `--respond` (process ancestry, egress, credential access, devices,
   ransomware and container escapes), each decides its findings itself and
   then runs enforcement, as the [scheduler](scheduling.md) runs them. `ingest` is for findings from
   other tools, or a watch you run by hand.
+
+  A line that is not a JSON object, including JSON nested deeper than
+  Python reads, is refused and counted in `refused_lines`; the lines after
+  it are still decided.
 
 * **`report --hours 168`** summarizes the last week: decisions per
   playbook, actions that would apply or were refused, the guards that

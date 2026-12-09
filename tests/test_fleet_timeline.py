@@ -251,3 +251,37 @@ def test_a_record_written_after_a_later_one_still_reaches_the_fleet(collector, t
     assert web.push()["sent"] == 0, "what was sent is not sent again"
     held = [e for e in fleet.fleet_events(data=data) if e["kind"] == "finding"]
     assert sorted(e["rule_id"] for e in held) == ["LOGIN_NEW_SOURCE", "OUTBOUND_FROM_TEMPORARY"]
+
+
+def test_one_machines_times_out_of_range_do_not_stop_the_fleet_views(collector, tmp_path):
+    """An enrolled machine can send a time that UTC cannot tell (year 1 at +05:00 is still year 0; 9999-12-31 at
+    -05:00 is already year 10000) or one before year 1000. Such an event is kept and shown, its time left out like
+    one that does not parse; an incident in year 999 is told with four digits, so the window can read it back."""
+    data, url, view = collector
+    web, db = Machine(tmp_path, url, data, "web-1"), Machine(tmp_path, url, data, "db-1")
+    web.finds("w1", "egress", "OUTBOUND_FROM_TEMPORARY", "/tmp/x connects to 203.0.113.9", 0,
+              address=["203.0.113.9"], process=["/tmp/x"])
+    web.push()
+    good = dict(kind="finding", severity="LOW", source="logins", rule_id="LOGIN_NEW_SOURCE", summary="root",
+                entities={"address": ["203.0.113.9"]})
+    odd = [dict(good, event_id="d-1", incident="d1", at="0001-01-01T00:00:00+05:00"),
+           dict(good, event_id="d-2", incident="d2", at="0999-06-01T00:00:00Z"),
+           dict(good, event_id="d-3", incident="d3", at="9999-12-31T23:00:00-05:00"),
+           dict(good, event_id="d-4", incident="d4", at="9999-12-31T23:59:00-05:00",
+                observed_at="9999-12-31T23:00:00-05:00")]
+    settings = json.loads(db.config.read_text())
+    body = dict(schema=fleet.BATCH_SCHEMA, sensor="db-1", sequence=1, sent_at="2026-01-01T00:00:00Z", events=odd)
+    body["mac"] = tamper._sign(settings["key"], body)
+    assert fleet.receive_events(body, data=data) == (200, "ok")
+    listed = fleet.fleet_timeline(data=data, now=T0 + timedelta(hours=3))
+    assert [r["machines"] for r in listed["incidents"]] == [["web-1"]], "the other machine's incidents have no time"
+    assert json.loads(get(view + "/timeline.json"))["incidents"][0]["machines"] == ["web-1"]
+    assert "web-1" in get(view + "/timeline")
+    every = fleet.fleet_timeline(data=data, now=T0, hours=10_000_000)["incidents"]
+    assert [(r["machines"], r["last"]) for r in every if r["machines"] == ["db-1"]] == [
+        (["db-1"], "0999-06-01T00:00:00Z")]
+    shown = fleet.fleet_show(entity="address:203.0.113.9", data=data)
+    assert sorted(e["event_id"] for e in shown["events"] if e["machine"] == "db-1") == ["d-1", "d-2", "d-3", "d-4"]
+    assert "db-1" in tl.text(shown) and "db-1" in tl.page(shown)
+    for identifier in fleet.fleet_groups(data=data):
+        assert identifier in get(view + f"/timeline/{identifier}")

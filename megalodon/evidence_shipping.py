@@ -144,8 +144,8 @@ def _command_lines(log, cursor):
         for line in command_log._private_read(path, 'command log').splitlines():
             try:
                 entry = json.loads(line)
-            except ValueError:
-                continue                # not a record: never sent as if it were one
+            except (ValueError, RecursionError):
+                continue                # not a record (nor is JSON nested past Python's limit): never sent as one
             if type(entry) is not dict or type(entry.get('seq')) is not int or not isinstance(entry.get('mac'), str) \
                     or not _KEY_ID.fullmatch(str(entry.get('key_id'))):
                 continue

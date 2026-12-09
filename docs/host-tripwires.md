@@ -142,8 +142,9 @@ share, a web root's old admin folder, a home directory no one uses.
 
 Lures planted before pages were named have none; plant a lure again for the web log to watch one. The access log is
 read in nginx's and Apache's default formats (`combined` and `common`). The user field may hold spaces: nginx writes
-the name a client sends in a Basic `Authorization` header for any request, as sent. Besides a lure's page, the same review
-reports one address looking for pages that are not there: see [web log review](#web-log-review-web-review).
+the name a client sends in a Basic `Authorization` header for any request, as sent. A quote Apache writes inside the
+request as `\"` stays part of it, so the status after it is still read. Besides a lure's page, the same review reports
+one address looking for pages that are not there: see [web log review](#web-log-review-web-review).
 
 **Behind a reverse proxy**, the address the server logs is the proxy's, unless the server is told to take the client's
 from the proxy. A proxy on this machine logs one of this machine's addresses, which is never blocked. For one on

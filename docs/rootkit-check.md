@@ -20,7 +20,7 @@ port test.
 
 | Rule | Severity | Disagreement |
 | --- | --- | --- |
-| `HIDDEN_PROCESS` | CRITICAL | A process ID answers a signal probe, or opens directly as `/proc/<pid>`, but is missing from two listings of `/proc`. Threads, which `/proc` never lists, are recognized and left out. |
+| `HIDDEN_PROCESS` | CRITICAL | A process ID answers a signal probe, or opens directly as `/proc/<pid>`, but is missing from two listings of `/proc`. Threads, which `/proc` never lists, are recognized by the `Tgid:` line of `/proc/<pid>/status` and left out. That file's lines end only at a line feed, so a name a process gives itself (`x\x1cTgid:\t1`) cannot pass for a `Tgid:` line. |
 | `HIDDEN_MODULE` | CRITICAL | A loaded kernel module is in `/sys/module` but not in `/proc/modules`, or the reverse |
 | `HIDDEN_PORT` | HIGH | A TCP or UDP port cannot be bound because it is in use, but no socket table lists it |
 | `HIDDEN_DIRECTORY` | HIGH | A system folder's link count shows more subfolders than its listing returns. This is checked only on filesystems that keep that count: ext2/3/4, XFS, tmpfs, JFS, ReiserFS and F2FS. |
@@ -82,7 +82,10 @@ when nothing is starting. Without root, ports below the unprivileged limit
   leaves `gid=0` out). Such a
   process still answers the signal probe, exactly as a hidden one would,
   so it is not reported: the report counts these processes under `gaps`
-  instead. Run the check as root to compare them.
+  instead. Run the check as root to compare them. `mountinfo` is read as
+  the kernel writes it: a line ends only at a line feed and fields are
+  split only at a space. A carriage return, a form feed or a Unicode
+  separator in a mount's source or path is part of that field.
 * **A TCP socket that is bound but neither listening nor connected** holds
   its port without being in any socket table, so its port is reported too.
   Programs do this only for a moment, between binding and connecting or

@@ -73,7 +73,10 @@ def _time(text, default):
 
 
 def _iso(moment):
-    return moment.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    """A time in UTC as the book keeps it, for _time to read back: strftime writes year 999 as '999', which no reader
+    takes, and which sorts after any later year."""
+    moment = moment.astimezone(timezone.utc)
+    return f'{moment.year:04d}' + moment.strftime('-%m-%dT%H:%M:%SZ')
 
 
 def _actors(signal):
@@ -247,11 +250,12 @@ def _kept(attempts, settings):
     never push out a different attempt and sensor labels never push out another actor's latest witness."""
     if not attempts:
         return []
-    start = _time(attempts[-1][0], None) - timedelta(hours=KEEP_HOURS)
+    # Measured back from the newest, not as a time KEEP_HOURS before it: in the calendar's first day there is none.
+    newest, keep = _time(attempts[-1][0], None), timedelta(hours=KEEP_HOURS)
     width = timedelta(seconds=settings.window_seconds)
     seen = {}
     for attempt in attempts:
-        if _time(attempt[0], None) >= start:
+        if newest - _time(attempt[0], None) <= keep:
             # Identity counts rule/target once; its sensor/actor observation timelines retain coverage separately.
             seen.setdefault((attempt[1], attempt[3], attempt[2], *attempt[4:5]), []).append(attempt)
     groups = {}

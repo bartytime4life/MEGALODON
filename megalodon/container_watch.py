@@ -175,9 +175,11 @@ def _unescape(text):
 
 
 def mounts(text):
-    """[(device, root, mountpoint, options, fstype)] from a mountinfo table."""
+    """[(device, root, mountpoint, options, fstype)] from a mountinfo table. The kernel escapes only a space, tab,
+    newline and backslash in a path, so a line ends at a newline alone: a carriage return, form feed or other break
+    in a mount point is part of it."""
     out = []
-    for line in (text or '').splitlines():
+    for line in (text or '').split('\n'):
         fields = line.split(' ')
         if '-' not in fields or len(fields) < 7:
             continue
@@ -506,14 +508,17 @@ _NSS_NUMBER = re.compile(r'[ \t\n\v\f\r]*([+-]?)([0-9]+)')
 
 
 def _ids(root):
-    """The local accounts and groups by number: ({uid: name}, {gid: name}), from /etc/passwd and /etc/group."""
+    """The local accounts and groups by number: ({uid: name}, {gid: name}), from /etc/passwd and /etc/group. A number
+    is read as glibc reads it; a line whose number glibc rejects (a superscript or other non-ASCII digit, or one past
+    32 bits) names nobody."""
     found = []
     for name in ('passwd', 'group'):
         names = {}
         for line in (_text(Path(root, 'etc', name)) or '').splitlines():
             fields = line.split(':')
-            if len(fields) >= 3 and fields[0] and fields[2].isdigit():
-                names.setdefault(int(fields[2]), fields[0])
+            number = _nss_number(fields[2]) if len(fields) >= 3 and fields[0] else None
+            if number is not None:
+                names.setdefault(number, fields[0])
         found.append(names)
     return tuple(found)
 
