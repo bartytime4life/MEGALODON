@@ -40,7 +40,9 @@ nothing else. Off loopback it needs TLS, because alert tokens would otherwise
 cross the network in the clear. `--plain-http` is only for running behind a
 TLS proxy. Each connection is handled on its own: one that stays silent for
 30 seconds, in its TLS handshake or partway through a request, is closed,
-and it holds up no other machine's.
+and it holds up no other machine's. An IPv6 address goes in brackets:
+`--listen [::]:8650` listens on IPv6, and `--view [::1]:8651` puts the
+view on IPv6 loopback.
 
 ## Setting up each machine
 

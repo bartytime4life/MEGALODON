@@ -101,6 +101,81 @@ def test_heartbeats_and_alerts_from_two_machines(collector, tmp_path):
         assert "default-src 'none'" in response.headers["Content-Security-Policy"]
 
 
+_FAMILIES = []
+
+
+class _Socket:
+    """A socket that records the family it was opened with and binds nowhere."""
+
+    def __init__(self, family, kind, *args):
+        _FAMILIES.append(family)
+        self.address = None
+
+    def setsockopt(self, *args):
+        pass
+
+    def bind(self, address):
+        self.address = address
+
+    def listen(self, backlog):
+        pass
+
+    def getsockname(self):
+        return self.address
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("host, family", [("::1", socket.AF_INET6), ("::", socket.AF_INET6),
+                                          ("127.0.0.1", socket.AF_INET), ("localhost", socket.AF_INET)])
+def test_the_listeners_socket_suits_the_address(tmp_path, monkeypatch, host, family):
+    """An IPv6 address (`--listen [::]:8650`, `--view [::1]:8651`) gets an IPv6 socket: the standard library's
+    server opens an IPv4 one, which cannot take it. A name or an IPv4 address keeps its IPv4 socket."""
+    monkeypatch.setattr(socket, "getfqdn", lambda name: name)
+    monkeypatch.setattr(socket, "socket", _Socket)
+    _FAMILIES.clear()
+    fleet.server(host, 8650, data=tmp_path / "fleet", plain_http=True)
+    if host != "::":
+        fleet.view_server(host, 8651, data=tmp_path / "fleet")
+    assert set(_FAMILIES) == {family}
+
+
+def _ipv6_loopback():
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+        return True
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(not _ipv6_loopback(), reason="this machine's kernel has no IPv6 loopback")
+def test_a_collector_and_view_on_ipv6_loopback(tmp_path, monkeypatch):
+    """A collector on `::1` receives a real heartbeat, and its view on `::1` shows it."""
+    # urllib does not match the URL's `[::1]` against `::1` in no_proxy: with a proxy set, both requests would go to it.
+    for name in [name for name in os.environ if name.lower().endswith("_proxy")]:
+        monkeypatch.delenv(name)
+    data = tmp_path / "fleet"
+    httpd = fleet.server("::1", 0, data=data)
+    view = fleet.view_server("::1", 0, data=data)
+    assert httpd.socket.family == view.socket.family == socket.AF_INET6
+    fleet.serve_in_background(httpd)
+    fleet.serve_in_background(view)
+    try:
+        url = f"http://[::1]:{httpd.server_address[1]}"
+        config, key = machine(tmp_path, url, "web-1")
+        fleet.enroll("web-1", key, data=data)
+        assert beat(tmp_path, config, "web-1") == 200
+        with urllib.request.urlopen(f"http://[::1]:{view.server_address[1]}/status", timeout=5) as response:
+            assert json.loads(response.read())["summary"] == dict(ok=1, attention=0, silent=0), \
+                "the view on IPv6 loopback serves this machine"
+    finally:
+        for server in (httpd, view):
+            server.shutdown()
+            server.server_close()
+
+
 def test_forged_unknown_and_oversized_posts(collector, tmp_path):
     data, url, _view = collector
     config, key = machine(tmp_path, url, "web-1")
