@@ -22,14 +22,20 @@ from __future__ import annotations
 import configparser
 from collections import deque
 import json
+import optparse
 import os
 import re
+import shlex
 import tomllib
 from urllib.parse import urlsplit
 
-PIP_SYSTEM = ('/etc/pip.conf', '/etc/xdg/pip/pip.conf')
-PIP_USER = ('.config/pip/pip.conf', '.pip/pip.conf')
+# In the order pip reads them, the later winning: /etc/pip.conf over the XDG one, ~/.config over the legacy ~/.pip.
+PIP_SYSTEM = ('/etc/xdg/pip/pip.conf', '/etc/pip.conf')
+PIP_USER = ('.pip/pip.conf', '.config/pip/pip.conf')
 PIP_PROGRAMS = ('usr/bin/pip', 'usr/bin/pip3', 'usr/local/bin/pip', 'usr/local/bin/pip3')
+# Where the system's Pythons live (`sys.prefix`): pip reads `<prefix>/pip.conf` after every account's own files.
+# /usr for the distribution's Python, /usr/local for one built there, as the python container images are.
+PIP_PREFIXES = ('/usr', '/usr/local')
 PYPI = 'https://pypi.org/simple'
 # npm reads its own built-in settings, then the global file under its prefix, then the account's own.
 NPM_SYSTEM = ('/usr/lib/node_modules/npm/npmrc', '/usr/local/lib/node_modules/npm/npmrc', '/etc/npmrc',
@@ -40,7 +46,14 @@ NPM_DEFAULT = 'https://registry.npmjs.org/'
 FLATPAK_SYSTEM = '/var/lib/flatpak/repo'
 FLATPAK_USER = '.local/share/flatpak/repo'
 SNAP_FOLDER = '/var/lib/snapd/snaps'
-SNAPD_DROPINS = '/etc/systemd/system/snapd.service.d'
+SNAPD_UNIT = 'snapd.service'
+# Where systemd looks for a system unit and its drop-ins, first to last, as systemd 255's `systemd-analyze unit-paths`
+# lists them; /lib/systemd/system too, where /usr is not merged.
+UNIT_PATHS = ('/etc/systemd/system.control', '/run/systemd/system.control', '/run/systemd/transient',
+              '/run/systemd/generator.early', '/etc/systemd/system', '/etc/systemd/system.attached',
+              '/run/systemd/system', '/run/systemd/system.attached', '/run/systemd/generator',
+              '/usr/local/lib/systemd/system', '/usr/lib/systemd/system', '/lib/systemd/system',
+              '/run/systemd/generator.late')
 # snapd's own variables that send it to another store or stop it checking what it installs.
 SNAPD_REDIRECTS = ('SNAPPY_FORCE_API_URL', 'SNAPPY_FORCE_CPI_URL', 'SNAPPY_FORCE_SAS_URL', 'SNAPPY_FORCE_AUTH_URL',
                    'SNAPPY_USE_STAGING_STORE', 'SNAPPY_TESTING')
@@ -77,8 +90,18 @@ LOCKFILES = ('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock')
 NPM_DEFAULT_HOSTS = frozenset(('registry.npmjs.org', 'registry.yarnpkg.com'))
 _YARN_RESOLVED = re.compile(r'^\s+resolved\s+"?([^"\s#]+)', re.M)
 _YARN_RESOLUTION = re.compile(r'^\s+resolution:\s+"[^"]*?@(https?://[^"#\s]+)', re.M)
-REQUIREMENT_OPTIONS = {'-i': 'index-url', '--index-url': 'index-url', '--extra-index-url': 'extra-index-url',
-                       '--trusted-host': 'trusted-host', '-f': 'find-links', '--find-links': 'find-links'}
+# The options pip takes in a requirements file (pip's req_file.build_parser), each with the setting it records or
+# None. pip reads them with optparse, so several share a line, a short one takes its value attached (-ihttps://...)
+# and a long one may be cut to any unique start (--extra-index).
+REQUIREMENT_OPTIONS = (
+    (('-i', '--index-url', '--pypi-url'), 'index-url'), (('--extra-index-url',), 'extra-index-url'),
+    (('--trusted-host',), 'trusted-host'), (('-f', '--find-links'), 'find-links'), (('-c', '--constraint'), None),
+    (('-r', '--requirement'), None), (('-e', '--editable'), None), (('--no-binary',), None),
+    (('--only-binary',), None), (('--all-releases',), None), (('--only-final',), None), (('--use-feature',), None),
+    (('--hash',), None), (('-C', '--config-settings'), None))
+REQUIREMENT_FLAGS = ('--no-index', '--prefer-binary', '--require-hashes', '--no-require-hashes', '--pre')
+# A comment starts at a # at the start of a line or after white space; a line ending in \ goes on in the next.
+_REQUIREMENT_COMMENT = re.compile(r'(^|\s+)#.*$')
 
 
 def _homes(root):
@@ -100,8 +123,14 @@ def _false(value):
     return str(value).strip().lower() in ('false', 'no', 'off', '0')
 
 
-def _ini(raw):
-    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=', ':'))
+# A section header is one line, so no section is named by a line break: as the default section, it makes `[DEFAULT]`
+# a section like any other, as GLib reads one.
+_NO_DEFAULT = '\n'
+
+
+def _ini(raw, default_section=configparser.DEFAULTSECT):
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=', ':'),
+                                       default_section=default_section)
     parser.optionxform = lambda name: name.strip().lower().replace('_', '-')
     parser.read_string(raw.decode('utf-8', 'replace'))
     return parser
@@ -127,7 +156,8 @@ def _env_files(root, listing, places, home=''):
 def _environment(root, read, listing, gaps, home=''):
     """{variable: (value, file)} for the pip and npm variables a login sets, the last assignment winning.
 
-    npm reads its variables in any letter case; pip's are upper case. Both are kept as written, matched by name.
+    npm reads its variables in any letter case. pip reads any variable whose name starts with an upper-case PIP_,
+    whatever the case of the rest (PIP_Index_Url sets index-url), but PIP_CONFIG_FILE only as written.
     """
     found = {}
     for path in _env_files(root, listing, ENV_USER if home else ENV_SYSTEM, home):
@@ -142,7 +172,12 @@ def _environment(root, read, listing, gaps, home=''):
             if any(mark in value for mark in ('$', '`')):
                 gaps.append(f'{name} in {path} is built from other variables or commands: its value is not known')
                 continue
-            canonical = name if name.isupper() and name.startswith('PIP_') else name.lower()
+            if not name.startswith('PIP_'):
+                canonical = name.lower()
+            elif name.upper() == PIP_CONFIG_ENV and name != PIP_CONFIG_ENV:
+                continue    # pip reads PIP_Config_File as an option of that name, not as its settings file
+            else:
+                canonical = name.upper()
             found[canonical] = (value, path)
     return found
 
@@ -210,27 +245,57 @@ def _projects(root, homes, gaps):
     return found
 
 
-def _requirement_options(read, path, gaps):
-    """{setting: ([values], path)} from the pip options in one requirements file."""
-    found = {}
-    for raw_line in (read(path) or b'').decode('utf-8', 'replace').splitlines():
-        line = raw_line.split(' #', 1)[0].strip()
-        if not line.startswith('-'):
-            continue
-        parts = line.split(None, 1)
-        if parts[0].startswith('--') and '=' in parts[0]:
-            option, value = parts[0].split('=', 1)          # --index-url=https://...
+def _requirement_lines(text):
+    """The lines of a requirements file as pip reads them: continued lines joined, comments and blank lines left
+    out (pip's req_file.join_lines and ignore_comments)."""
+    joined, pending = [], []
+    for line in text.splitlines():
+        if not line.endswith('\\') or _REQUIREMENT_COMMENT.match(line):
+            # A comment line ends what it continues, and stays a comment (the space keeps it one once joined).
+            joined.append(''.join(pending) + (' ' + line if _REQUIREMENT_COMMENT.match(line) else line))
+            pending = []
         else:
-            option, value = parts[0], parts[1] if len(parts) > 1 else ''
-        value = value.strip()
-        name = REQUIREMENT_OPTIONS.get(option)
-        if name is None or not value:
+            pending.append(line.strip('\\'))
+    if pending:
+        joined.append(''.join(pending))
+    return [line for line in (_REQUIREMENT_COMMENT.sub('', line).strip() for line in joined) if line]
+
+
+class _RequirementParser(optparse.OptionParser):
+    def error(self, msg):
+        raise ValueError(msg)
+
+
+def _requirement_parser():
+    parser = _RequirementParser(add_help_option=False)
+    for index, (names, _name) in enumerate(REQUIREMENT_OPTIONS):
+        parser.add_option(*names, dest=f'option{index}', action='append')
+    for flag in REQUIREMENT_FLAGS:
+        parser.add_option(flag, action='store_true')
+    return parser
+
+
+def _requirement_options(read, path, gaps):
+    """{setting: ([values], path)} from the pip options in one requirements file, read as pip reads them."""
+    found = {}
+    parser = _requirement_parser()
+    for line in _requirement_lines((read(path) or b'').decode('utf-8', 'replace')):
+        if not line.startswith('-'):
+            continue                    # a requirement: options after one are its own (--hash), not the index's
+        try:
+            options, _args = parser.parse_args(shlex.split(line))
+        except ValueError as exc:
+            gaps.append(f'{path} has a line pip would refuse ({str(exc)[:120]}); it was not read')
             continue
-        if '${' in value:
-            gaps.append(f'{option} in {path} is built from an environment variable: its value is not known')
-            continue
-        values = found.setdefault(name, ([], path))[0]
-        values += value.split()
+        for index, (names, name) in enumerate(REQUIREMENT_OPTIONS):
+            for value in getattr(options, f'option{index}') or ():
+                if name is None or not value:
+                    continue
+                if '${' in value:
+                    option = next(n for n in names if n.startswith('--'))
+                    gaps.append(f'{option} in {path} is built from an environment variable: its value is not known')
+                    continue
+                found.setdefault(name, ([], path))[0].append(value)
     if 'index-url' in found:
         found['index-url'] = (found['index-url'][0][-1:], path)    # the last one wins
     return found
@@ -383,8 +448,10 @@ def _lockfile_report(path, hosts, registries, weaken, add_source):
 # ------------------------------------------------------------------ pip
 
 def _pip_settings(read, paths, gaps):
-    """index-url, extra-index-url, trusted-host and where each was set, the last file winning."""
-    found = {}
+    """index-url, extra-index-url, trusted-host and where each was set, the last file winning. pip merges the files
+    first and the sections after: a value under [install] in any file wins over one under [global] in any file. A
+    value the merged files leave empty is dropped before that (pip's `if v`), so it hides nothing."""
+    found, install = {}, {}
     for path in paths:
         raw = read(path)
         if raw is None:
@@ -399,8 +466,10 @@ def _pip_settings(read, paths, gaps):
                 continue
             for name in ('index-url', 'extra-index-url', 'trusted-host'):
                 if parser.has_option(section, name):
-                    found[name] = (parser.get(section, name).split(), path)
-    return found
+                    (install if section == 'install' else found)[name] = (parser.get(section, name).split(), path)
+    merged = {name: value for name, value in found.items() if value[0]}
+    merged.update((name, value) for name, value in install.items() if value[0])
+    return merged
 
 
 def _with_environment(settings, env, names, split=True):
@@ -422,23 +491,31 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
                 for account, home in _homes(root)]
     accounts = [(a, files, {k: v for k, v in env.items() if k.startswith('PIP_')}) for a, files, env in accounts]
     system_env = {k: v for k, v in system_env.items() if k.startswith('PIP_')}
-    if not system and not system_env and not any(files or env for _a, files, env in accounts) and \
+    sites = [(prefix, f'{prefix}/pip.conf') for prefix in PIP_PREFIXES
+             if _exists(root, f'{prefix}/pip.conf') and _exists(root, f'{prefix}/bin/python3')]
+    if not system and not system_env and not sites and not any(files or env for _a, files, env in accounts) and \
             not any(_exists(root, p) for p in PIP_PROGRAMS) and not (projects or {}).get('venvs') and \
             not (projects or {}).get('requirements') and not (projects or {}).get('python'):
         return
-    scopes = [('the system', system, system_env)] + [
-        (f'account {a}', system + files, {**system_env, **env}) for a, files, env in accounts if files or env]
-    for scope, paths, env in scopes:
-        settings = _with_environment(_pip_settings(read, _pip_config_file(root, paths, env, gaps), gaps), env, PIP_ENV)
+    scopes = [('the system', [], system_env)] + [
+        (f'account {a}', files, {**system_env, **env}) for a, files, env in accounts if files or env]
+    for scope, files, env in scopes:
+        settings = _with_environment(_pip_settings(read, _pip_files(root, system, files, env, gaps), gaps), env,
+                                     PIP_ENV)
         _pip_report(scope, settings, weaken, add_source)
+    # A system Python's own pip.conf, like a virtual environment's, wins over every account's files.
+    for prefix, own in sites:
+        settings = _with_environment(_pip_settings(read, _pip_files(root, system, [], system_env, gaps, own), gaps),
+                                     system_env, PIP_ENV)
+        _pip_report(f'Python under {prefix}', settings, weaken, add_source, own=own)
     # A virtual environment's pip.conf is read after the account's files, and the environment still wins over it.
     inherited = {account: (files, env) for account, files, env in accounts}
     for folder, account in (projects or {}).get('venvs', ()):
         files, env = inherited.get(account, ([], {}))
         env = {**system_env, **env}
         own = f'{folder}/pip.conf'
-        settings = _with_environment(_pip_settings(read, _pip_config_file(root, system + files, env, gaps) + [own],
-                                                   gaps), env, PIP_ENV)
+        settings = _with_environment(_pip_settings(read, _pip_files(root, system, files, env, gaps, own), gaps),
+                                     env, PIP_ENV)
         _pip_report(f'virtual environment {folder}', settings, weaken, add_source, own=own)
     # A requirements file's options apply to `pip install -r` on it, over every settings file.
     for path, _account in (projects or {}).get('requirements', ()):
@@ -449,15 +526,18 @@ def _pip(root, read, gaps, weaken, add_source, listing=None, projects=None):
         _python_project(path, read, gaps, weaken, add_source)
 
 
-def _pip_config_file(root, paths, env, gaps):
-    """The settings files, and the one PIP_CONFIG_FILE names, read after the others."""
+def _pip_files(root, system, user, env, gaps, site=None):
+    """The settings files in the order pip ranks them: the system's, the account's, the Python's own (`site`: a
+    virtual environment's, or a system Python's), and last the one PIP_CONFIG_FILE names. When that file exists
+    pip does not read the account's own."""
+    extra = None
     if PIP_CONFIG_ENV in env:
         extra, where = env[PIP_CONFIG_ENV]
-        if extra.startswith('/') and _exists(root, extra):
-            return paths + [extra]
-        if extra:
-            gaps.append(f'{PIP_CONFIG_ENV} in {where} names {extra}, which could not be read')
-    return paths
+        if not (extra.startswith('/') and _exists(root, extra)):
+            if extra:
+                gaps.append(f'{PIP_CONFIG_ENV} in {where} names {extra}, which could not be read')
+            extra = None
+    return system + ([] if extra else user) + ([site] if site else []) + ([extra] if extra else [])
 
 
 def _pip_report(scope, settings, weaken, add_source, own=None):
@@ -500,18 +580,57 @@ def _pip_report(scope, settings, weaken, add_source, own=None):
 
 # ------------------------------------------------------------------ npm
 
+# The characters JavaScript's trim() removes, as npm's ini reader trims names and values.
+_JS_BLANKS = ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a' \
+             '\u2028\u2029\u202f\u205f\u3000\ufeff'
+
+
+def _npm_value(text):
+    """A name or value from an .npmrc line, as npm's ini reader (ini 5, in npm 10.9) takes it: trimmed; quoted in
+    "..." or '...', the inside as JSON reads it (else as written); otherwise cut at the first `;` or `#` not escaped
+    with `\\`."""
+    text = text.strip(_JS_BLANKS)
+    if len(text) and text[0] == text[-1] and text[0] in '"\'':
+        inner = text[1:-1] if text[0] == "'" else text
+        try:
+            value = json.loads(inner)
+        except ValueError:
+            return inner
+        return value if isinstance(value, str) else json.dumps(value)
+    out, escaped = [], False
+    for char in text:
+        if escaped:
+            out.append(char if char in '\\;#' else '\\' + char)
+            escaped = False
+        elif char in ';#':
+            break
+        elif char == '\\':
+            escaped = True
+        else:
+            out.append(char)
+    return (''.join(out) + ('\\' if escaped else '')).strip(_JS_BLANKS)
+
+
 def _npm_settings(read, paths):
+    """registry, strict-ssl and each scope's registry, as npm reads its .npmrc files: names as written (npm knows
+    `Registry` as no setting), the last value winning; a value after a `[section]` line belongs to that section,
+    which npm does not read."""
     found = {}
     for path in paths:
         raw = read(path)
-        for raw_line in (raw or b'').decode('utf-8', 'replace').splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith((';', '#')) or '=' not in line:
+        in_section = False
+        for line in re.split(r'[\r\n]+', (raw or b'').decode('utf-8', 'replace')):
+            if not line.strip(_JS_BLANKS) or line.lstrip(_JS_BLANKS).startswith((';', '#')):
                 continue
-            name, value = (part.strip() for part in line.split('=', 1))
-            name = name.lower()
+            if re.fullmatch(r'\[[^\]]*\][' + _JS_BLANKS + ']*', line):
+                in_section = True
+                continue
+            name, sep, value = line.partition('=')
+            name = _npm_value(name)
+            if in_section or not name:
+                continue
             if name in ('registry', 'strict-ssl') or re.fullmatch(r'@[^:\s]+:registry', name):
-                found[name] = (value.strip('"\''), path)
+                found[name] = (_npm_value(value) if sep else 'true', path)
     return found
 
 
@@ -597,6 +716,35 @@ def _npm_report(scope, settings, weaken, add_source, gaps, own=None):
 
 # ------------------------------------------------------------------ flatpak
 
+# The white space GLib takes around a value. Python's configparser and str.strip take any Unicode space as well.
+_NOT_GLIB_SPACE = re.compile(r'[^\S \t\n\r\f]')
+
+
+def _glib_keys(raw):
+    """The configuration as flatpak's GLib reads it: a key keeps its case, and a repeated key's last value wins.
+    `[DEFAULT]` is a group like any other, which lends no remote its keys. White space GLib does not take (a
+    no-break space, a vertical tab) stays in a value, so `true` followed by one is not true.
+
+    None when this stricter reading fails; no remote then counts as disabled, so every one is still checked.
+    """
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',),
+                                       default_section=_NO_DEFAULT)
+    parser.optionxform = str
+    try:
+        parser.read_string(_NOT_GLIB_SPACE.sub('\ufffd', raw.decode('utf-8', 'replace')))
+    except configparser.Error:
+        return None
+    return parser
+
+
+def _flatpak_disabled(exact, section):
+    """Whether flatpak skips the remote: only xa.disable turns one off (flatpak-remote(5)), and GLib reads a
+    boolean as true only when it is exactly true or 1. A plain disable= key, True or yes leaves it in use."""
+    if exact is None or not exact.has_section(section):
+        return False
+    return exact[section].get('xa.disable', 'false').strip() in ('true', '1')
+
+
 def _flatpak(root, read, gaps, weaken, add_source, keyring):
     repos = [('the system', FLATPAK_SYSTEM)] + [(f'account {a}', f'{home}/{FLATPAK_USER}')
                                                 for a, home in _homes(root)]
@@ -606,16 +754,18 @@ def _flatpak(root, read, gaps, weaken, add_source, keyring):
         if raw is None:
             continue
         try:
-            parser = _ini(raw)
+            # GLib lends no group the keys of `[DEFAULT]`: there, a remote's own keys are all it has.
+            parser = _ini(raw, _NO_DEFAULT)
         except configparser.Error as exc:
             gaps.append(f'{config} is not a valid flatpak configuration: {exc.__class__.__name__}')
             continue
+        exact = _glib_keys(raw)
         for section in parser.sections():
             match = re.fullmatch(r'remote\s+"(.+)"', section.strip())
             if not match:
                 continue
             name, options = match.group(1), parser[section]
-            if options.get('disable', 'false').strip().lower() in ('true', 'yes', '1'):
+            if _flatpak_disabled(exact, section):
                 continue                    # a disabled remote installs nothing
             uri = options.get('url', '')
             keys_file = f'{repo}/{name}.trustedkeys.gpg'
@@ -637,7 +787,24 @@ def _flatpak(root, read, gaps, weaken, add_source, keyring):
 
 # ------------------------------------------------------------------ snap
 
-def _snap(root, read, gaps, weaken, listing):
+def _snapd_files(root, listing):
+    """The files systemd builds snapd's service from, and the drop-in folders it reads them from.
+
+    The unit file is the first found along UNIT_PATHS. Drop-ins are snapd.service.d/*.conf in every one of those
+    folders, then the service.d/*.conf every service takes. Of drop-ins with the same name only the first is read:
+    one in /etc hides one in /usr/lib, and any snapd.service.d one hides a service.d one.
+    """
+    unit = next((f'{folder}/{SNAPD_UNIT}' for folder in UNIT_PATHS if _exists(root, f'{folder}/{SNAPD_UNIT}')), None)
+    folders = [f'{folder}/{SNAPD_UNIT}.d' for folder in UNIT_PATHS] + [f'{folder}/service.d' for folder in UNIT_PATHS]
+    chosen = {}
+    for folder in folders:
+        for path in listing(folder.lstrip('/'), ('.conf',)):
+            chosen.setdefault(os.path.basename(path), path)
+    files = ([unit] if unit else []) + [chosen[name] for name in sorted(chosen)]
+    return files, [folder for folder in folders if _exists(root, folder)]
+
+
+def _snap(root, read, gaps, weaken, listing, snapd_files):
     if not _exists(root, '/var/lib/snapd'):
         return
     for path in listing(SNAP_FOLDER.lstrip('/'), ('.snap',)):
@@ -646,7 +813,7 @@ def _snap(root, read, gaps, weaken, listing):
             weaken('PACKAGE_SIGNATURES_OFF', f'snap:{match.group(1)}',
                    f'snap {match.group(1)} revision {match.group(2)} was installed with --dangerous: its signature '
                    f'and the store assertions were not checked', path, value=match.group(2))
-    for path in listing(SNAPD_DROPINS.lstrip('/'), ('.conf',)):
+    for path in snapd_files:
         raw = read(path)
         for line in (raw or b'').decode('utf-8', 'replace').splitlines():
             for name in SNAPD_REDIRECTS:
@@ -665,8 +832,9 @@ def collect(root, gaps, *, read, listing, weaken, add_source, keyring):
     _npm(root, read, gaps, weaken, add_source, listing, projects)
     gaps[:] = list(dict.fromkeys(gaps))     # pip and npm read the same login files: each gap once
     _flatpak(root, read, gaps, weaken, add_source, keyring)
-    _snap(root, read, gaps, weaken, listing)
-    guarded = [*PIP_SYSTEM, *NPM_SYSTEM, f'{FLATPAK_SYSTEM}/config', SNAPD_DROPINS,
+    snapd_files, snapd_folders = _snapd_files(root, listing)
+    _snap(root, read, gaps, weaken, listing, snapd_files)
+    guarded = [*PIP_SYSTEM, *NPM_SYSTEM, f'{FLATPAK_SYSTEM}/config', *snapd_files, *snapd_folders,
                *(f'/root/{p}' for p in PIP_USER + NPM_USER),
                # Whoever can change the system's environment or login scripts can point every install elsewhere.
                *_env_files(root, listing, ENV_SYSTEM)]

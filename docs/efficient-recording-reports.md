@@ -17,7 +17,8 @@ needed during the check.
 
 The result lists how many files ClamAV flagged in each scan and the engine
 and signature versions when available. A successful check verifies recognition
-of this one test file. A missed result requires two completed scans. Missing
+of this one test file, by any name ClamAV gives it: `Win.Test.EICAR_HDB-1`
+from its official databases, or its built-in `Eicar-Test-Signature`. A missed result requires two completed scans. Missing
 signatures, errors, interference, or a flagged ordinary file give an
 inconclusive result. The most recent check stays visible for this app session,
 separate from alerts about your files.

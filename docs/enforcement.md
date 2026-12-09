@@ -116,15 +116,17 @@ lock and temporary files beside `/etc/shadow`.
 | `collect_evidence` | An [evidence bundle](evidence-collection.md), plus the [memory](memory-capture.md) of up to four processes the finding names | Nothing to undo |
 | `notify` | A summary of what was enforced, to the alert destinations | Nothing to undo |
 
-| `disable_persistence` | For an entry the [persistence](persistence-watch.md) baseline did not have (`PERSISTENCE_ADDED`): the file is moved into the quarantine folder like a quarantined file. A symlink, such as a systemd enablement link, is removed and where it led is recorded; what it leads to is never touched. For a unit in the system manager's folders (`/etc/systemd/system`, `/usr/local/lib/systemd/system`), systemd is told to reload, and a timer, socket or path unit is also stopped, so it fires no more. That holds whether the new entry was the unit's own file or the link that enabled it. A service is left running, so its memory can be captured: pause it with `suspend_process`. Units in `/etc/systemd/user` and `~/.config/systemd/user` belong to each user's own manager: they are moved aside but not stopped, and stop running at that user's next login. If reloading or stopping fails, the entry is put back as it was and the action is recorded as failed. If systemd fails during an undo, after the entry is back, run the undo again: an entry already put back, with the same content or link target, is taken as done, and the systemd steps are finished. | The file or link is put back if nothing is at that path now, systemd reloads, and a timer, socket or path unit that was running is started again |
+| `disable_persistence` | For an entry the [persistence](persistence-watch.md) baseline did not have (`PERSISTENCE_ADDED`): the file is moved into the quarantine folder like a quarantined file. A symlink, such as a systemd enablement link, is removed and where it led is recorded; what it leads to is never touched. For a unit in the system manager's folders (`/etc/systemd/system.control`, `/etc/systemd/system`, `/etc/systemd/system.attached`, `/usr/local/lib/systemd/system`), systemd is told to reload, and a timer, socket or path unit is also stopped, so it fires no more. That holds whether the new entry was the unit's own file or the link that enabled it. A service is left running, so its memory can be captured: pause it with `suspend_process`. Units in the user folders (`/etc/systemd/user`, `~/.config/systemd/user` and the others the persistence watch lists) belong to each user's own manager: they are moved aside but not stopped, and stop running at that user's next login. A file of a manager's own settings or environment (`system.conf.d`, `user.conf.d`, `environment.d` and the others the persistence watch lists) is moved aside too; the running manager keeps what it read until it is restarted or the machine reboots. If reloading or stopping fails, the entry is put back as it was and the action is recorded as failed. If systemd fails during an undo, after the entry is back, run the undo again: an entry already put back, with the same content or link target, is taken as done, and the systemd steps are finished. | The file or link is put back if nothing is at that path now, systemd reloads, and a timer, socket or path unit that was running is started again |
 
 `disable_persistence` never moves an entry that existed before and was
 changed, such as an edited `/etc/sudoers`, `sshd_config` or `.bashrc`. Moving
 it would also remove what was there before, so it is refused with the reason
 recorded, whatever the playbook says. It acts only on locations the
 persistence watch covers, never on accounts, kernel modules or setuid
-programs, and never on MEGALODON's own units. The default
-`new-persistence-entry` playbook decides it for new entries; list
+programs, and never on MEGALODON's own units. A key file at a path that
+`sshd_config` names counts only while sshd reads keys from it: see
+[the key files sshd_config names](persistence-watch.md#the-key-files-sshd_config-names).
+The default `new-persistence-entry` playbook decides it for new entries; list
 `disable_persistence` and that playbook in `enforce.toml` to have it carried
 out. After an undo, run `megalodon persistence accept` if the entry is wanted,
 or it is reported, and decided, again.
@@ -139,6 +141,23 @@ another active hold names the same exact process, the result names those IDs
 with `still paused by`, and sends no SIGCONT. Release the remaining holds to
 resume the process. This changes the earlier behavior where undoing one ID
 resumed it immediately even when another hold remained.
+
+An address blocked twice stays blocked until both blocks end. A block of an
+address another decision has already blocked keeps the address blocked until
+the later of the two ends, and keeps its own end in its record. Adding the
+element again would otherwise give it the new block's time, which ends a
+longer block early on current kernels. `enforce undo ID` of one of them keeps
+the address blocked until the last of the others ends, and says
+`still blocked by` with their IDs.
+
+An account locked twice, or a USB device blocked twice, stays so until both
+are undone. A lock of an account another decision has locked already records
+what the account was like before that first lock, not the lock it finds.
+`enforce undo ID` of one of them changes nothing while another still holds,
+and says `still locked by` or `still blocked by` with their IDs. Undoing the
+last puts back the password lock and expiry from before the first lock. Before
+this, undoing the first lock unlocked the account while the second still held,
+and undoing the second then locked and expired it again for good.
 
 ## Timed pauses and scheduled recovery
 

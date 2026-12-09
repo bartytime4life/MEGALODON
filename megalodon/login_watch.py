@@ -26,7 +26,7 @@ import stat
 import struct
 import tempfile
 
-from .auth_review import _CLASSIC, _ISO, _Clock, _address, _clean_user, read_lines
+from .auth_review import _CLASSIC, _IP, _ISO, _Clock, _address, _clean_user, read_lines
 
 SCHEMA = 'megalodon-login-watch-v1'
 REPORT_SCHEMA = 'megalodon-login-report-v1'
@@ -39,10 +39,12 @@ MAX_USERS = 4096
 MAX_PER_USER = 512
 MIN_LOGINS_FOR_HOURS = 20
 RANK = ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')
-NO_LOGIN_SHELLS = ('/usr/sbin/nologin', '/sbin/nologin', '/bin/false', '/usr/bin/false')
+# The programs that refuse a login, wherever the system keeps them: /usr/sbin/nologin on Debian, /sbin/nologin on
+# Fedora and Alpine, /usr/bin/nologin on Arch (its nobody, UID 65534, has it), a store path on NixOS.
+NO_LOGIN_SHELLS = ('nologin', 'false')
 
 _ACCEPTED = re.compile(
-    r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f:.]+) port \d+'
+    r'Accepted (?P<method>[\w/-]+) for (?P<user>\S+) from ' + _IP + r' port \d+'
     r'(?: ssh2)?(?:: (?P<keytype>[\w-]+) (?P<fingerprint>SHA256:[A-Za-z0-9+/=]+))?')
 _SUDO = re.compile(r'^\s*(?P<user>[^\s:]+) : (?P<rest>.*)$')
 # sudo writes its fields in order: a refusal's reason, then HOST= (only with log_host), TTY= (only with a terminal),
@@ -117,7 +119,7 @@ def events_from_lines(lines, *, reference=None):
     """Successful logins, sudo and su from syslog or journal text."""
     # Classic syslog stamps carry no zone: they are local time, as in the auth reviewer.
     reference = (reference or _now()).astimezone()
-    clock = _Clock(reference, reference.tzinfo)
+    clock = _Clock(reference)
     out = []
     for raw in lines:
         text = raw.decode('utf-8', 'replace').rstrip('\r\n') if isinstance(raw, bytes) else raw.rstrip('\r\n')
@@ -382,15 +384,37 @@ def learn(manifest=DEFAULT_MANIFEST, *, logs=None, cursor=DEFAULT_CURSOR):
 
 
 def _uid_min(path='/etc/login.defs'):
-    """The first UID of ordinary accounts, as the system sets it (1000 when it does not say)."""
+    """The first UID of ordinary accounts, as useradd reads it from login.defs (1000 when it does not say).
+
+    shadow's getdef keeps the last `UID_MIN` line; its value starts after the blanks and quotes that follow the
+    name and ends at the next quote, and is read as strtoul reads it in base 0 (`0x7D0` and `03720` are 2000). A
+    value strtoul does not read whole is a configuration error, and useradd uses 1000."""
+    value = None
     try:
-        for line in Path(path).read_text('utf-8', 'replace').splitlines():
-            parts = line.split()
-            if len(parts) >= 2 and parts[0] == 'UID_MIN' and parts[1].isdigit():
-                return int(parts[1])
+        for line in Path(path).read_text('utf-8', 'replace').split('\n'):
+            fields = re.match(r'[ \t]*([^ \t]*)[ \t](.*)', line.rstrip(' \t\n\v\f\r'), re.S)
+            if fields and fields[1] == 'UID_MIN':
+                value = fields[2].lstrip(' \t"').split('"', 1)[0]
     except OSError:
         pass
-    return 1000
+    number = None if value is None else _strtoul(value)
+    return 1000 if number is None else number
+
+
+def _strtoul(text):
+    """strtoul(text, &end, 0) when it reads all of `text` without overflow, else None."""
+    match = re.fullmatch(r'[ \t\n\v\f\r]*([+-]?)(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)', text)
+    if not match:
+        return None
+    number = int(match[2], 0) if not match[2].startswith('0') or match[2][1:2] in ('x', 'X') else int(match[2], 8)
+    if number > 2**64 - 1:
+        return None
+    return (-number) % 2**64 if match[1] == '-' else number
+
+
+def _no_login(shell):
+    """Whether an account's shell is one that refuses a login (sshd still lets it in: a tunnel needs no shell)."""
+    return os.path.basename(shell or '') in NO_LOGIN_SHELLS
 
 
 def _account(user):
@@ -422,7 +446,7 @@ def judge(baseline, event):
         source = event.get('source')
         account = _account(user)
         if account is not None and user != 'root' and (account.pw_uid < _uid_min()
-                                                      or account.pw_shell in NO_LOGIN_SHELLS):
+                                                      or _no_login(account.pw_shell)):
             found.append(_finding('LOGIN_SERVICE_ACCOUNT', event,
                                   f'{user} (UID {account.pw_uid}, shell {account.pw_shell}) logged in'
                                   + (f' from {source}' if source else '')))

@@ -47,6 +47,7 @@ PROTOCOLS = ('udp', 'tcp')
 FACILITIES = {f'local{i}': 16 + i for i in range(8)} | {'user': 1, 'daemon': 3, 'auth': 4, 'security': 4}
 NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 HOST = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?')
+ZONE = re.compile(r'[A-Za-z0-9_.-]{1,15}')
 MAX_DESTINATIONS = 8
 MAX_QUEUE = 256
 MAX_SECRET_BYTES = 4096
@@ -76,6 +77,21 @@ class NoDesktopSession(OSError):
 
 class DesktopHelperFailed(OSError):
     """notify-send ran and did not succeed, or did not finish in time."""
+
+
+def _syslog_host(host):
+    """A host name, an IPv4 address or an IPv6 address (`2001:db8::5`, `fe80::1%eth0`), written bare as the
+    address lookup takes it. A zone is an interface name: up to 15 letters, digits, dots, dashes or underscores."""
+    if HOST.fullmatch(host):
+        return True
+    address, _, zone = host.partition('%')
+    if '%' in host and not ZONE.fullmatch(zone):
+        return False
+    try:
+        ipaddress.IPv6Address(address)
+    except ValueError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -108,7 +124,7 @@ class AlertDestination:
                 raise AlertConfigError(f'alert destination {self.name}: a webhook needs url_file '
                                        '(an owner-private file holding the URL)')
         else:
-            if type(self.host) is not str or not HOST.fullmatch(self.host):
+            if type(self.host) is not str or not _syslog_host(self.host):
                 raise AlertConfigError(f'alert destination {self.name}: syslog needs a host name or address')
             if type(self.port) is not int or not 1 <= self.port <= 65535:
                 raise AlertConfigError(f'alert destination {self.name}: port must be 1-65535')
@@ -144,13 +160,15 @@ class AlertSettings:
             raise AlertConfigError('alerts.enabled needs at least one [[alerts.destination]]')
 
 
+SETTINGS = frozenset({'enabled', 'min_severity', 'detail', 'sensor_name', 'max_per_minute', 'destination'})
+
+
 def parse_settings(raw):
     """Typed [alerts] table; unknown keys refuse rather than being ignored."""
     if type(raw) is not dict:
         raise AlertConfigError('alerts must be a TOML table')
-    known = {'enabled', 'min_severity', 'detail', 'sensor_name', 'max_per_minute', 'destination'}
-    if set(raw) - known:
-        raise AlertConfigError('alerts contains unsupported settings: ' + ', '.join(sorted(set(raw) - known)))
+    if set(raw) - SETTINGS:
+        raise AlertConfigError('alerts contains unsupported settings: ' + ', '.join(sorted(set(raw) - SETTINGS)))
     items = raw.get('destination', [])
     if type(items) is not list or not all(type(item) is dict for item in items):
         raise AlertConfigError('alerts.destination must be an array of tables ([[alerts.destination]])')
@@ -222,6 +240,10 @@ def check_url(url, name):
             address = ipaddress.ip_address(parts.hostname)
         except ValueError:
             address = None
+        if address is not None and address.version == 6 and address.ipv4_mapped:
+            # [::ffff:a.b.c.d] reaches a.b.c.d, so it follows that address's rule. Python versions differ on
+            # how they class a mapped address: some call ::ffff:169.254.1.1 private and not link-local.
+            address = address.ipv4_mapped
         if address is not None and (address.is_loopback or address.is_private) and not address.is_link_local:
             return url
     raise AlertConfigError(f'alert destination {name}: use https, or http only to a literal private or loopback address')
@@ -244,6 +266,22 @@ class HostNotice:
     dst_ip: None = None
 
 
+def _sendable(text):
+    """`text` as every format can send it. A file name that is not UTF-8 holds its odd bytes as surrogates, which
+    UTF-8 cannot encode: ntfy and syslog refused the whole alert, and JSON sent a lone surrogate escape. Each such
+    byte is shown as \\xNN instead, and any other lone surrogate as \\uNNNN, one character at a time, so text that
+    holds both kinds still shows each byte as \\xNN."""
+    return _SURROGATE.sub(_escaped, text)
+
+
+_SURROGATE = re.compile('[\ud800-\udfff]')
+
+
+def _escaped(match):
+    code = ord(match.group())
+    return f'\\x{code - 0xdc00:02x}' if 0xdc80 <= code <= 0xdcff else f'\\u{code:04x}'
+
+
 def record(detection, detail='standard', sensor='', suppressed=0):
     rule = rule_catalog.BY_ID.get(detection.rule_id)
     attack = list(rule.attack) if rule else list(getattr(detection, 'attack', ()))
@@ -255,7 +293,7 @@ def record(detection, detail='standard', sensor='', suppressed=0):
     if detail in ('standard', 'full') and detection.src_ip is not None:
         value.update(src_ip=detection.src_ip, dst_ip=detection.dst_ip)
     if detail == 'full':
-        value['message'] = detection.message
+        value['message'] = _sendable(detection.message)
     digest = getattr(detection, 'digest', '')
     if isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest):
         value['digest'] = digest

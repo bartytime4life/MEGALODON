@@ -91,13 +91,16 @@ records the journal at the next `accept` or check with `--advance`.
 ## Rotation stays quiet
 
 logrotate renames a log (`auth.log` → `auth.log.1` or `auth.log-20261118`),
-compresses it (`auth.log.1.gz`) or copies and truncates it (`copytruncate`).
+compresses it (`auth.log.1.gz`, or `.xz` and `.bz2` when its `compresscmd`
+is xz or bzip2) or copies and truncates it (`copytruncate`).
 A change is reported as *rotated*, not as a finding, when a sibling with one
 of those names still holds the whole recorded content, unchanged. That also
 covers a `copytruncate` log that has grown past its old size again. A rotated
 copy that was emptied afterwards is reported as `LOG_TRUNCATED`, and one that
 was edited as `LOG_REWRITTEN`, naming the copy. A log edited and then rotated
-is not a rotation. Compressed siblings are read transparently.
+is not a rotation. gzip, xz and bzip2 siblings are read transparently.
+A rotation compressed with anything else, such as zstd, cannot be read, so
+it is reported as the change it looks like.
 
 ## Keeping up with the logs
 

@@ -174,8 +174,10 @@ def test_undo_does_not_overwrite_what_is_there_now(p, tmp_path):
 def test_the_enforce_service_can_write_every_system_unit_folder():
     from megalodon import persistence_watch, schedule
     unit = schedule.units({j.name: j for j in schedule.JOBS}["enforce"], ["megalodon"], True)["megalodon-enforce.service"]
-    systemd = next(p for c, _t, _s, p in persistence_watch.LOCATIONS if c == "systemd")
-    system_folders = {pattern.split("/*")[0] for pattern in systemd if not pattern.startswith("~")}
+    # systemd's unit folders, the generator folders the init category watches, and the module settings folders.
+    patterns = [p for c, _t, _s, ps in persistence_watch.LOCATIONS if c in ("systemd", "init", "module_config")
+                for p in ps]
+    system_folders = {pattern.split("/*")[0] for pattern in patterns if not pattern.startswith("~")}
     for folder in system_folders:
         if folder.startswith("/etc/"):
             assert "ReadWritePaths=/etc\n" in unit
