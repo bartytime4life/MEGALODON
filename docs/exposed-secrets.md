@@ -37,6 +37,10 @@ sudo megalodon secrets accept
   on findings and 2 on an error.
 * **`accept`** records the current findings after review.
 
+A file name need not be UTF-8: one with other bytes in it is scanned,
+recorded and checked like any other, and the response engine opens an
+incident for it as usual.
+
 With `--alert`, findings also go to the
 [off-machine alerts](off-machine-alerts.md). The [scheduler](scheduling.md)
 runs the check daily at 04:23, and the [response engine](response-engine.md)

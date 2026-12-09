@@ -325,6 +325,31 @@ def test_baseline_check_accept_and_no_value_in_any_report(root, tmp_path):
         sc.check(manifest)
 
 
+def test_a_file_name_that_is_not_utf8_is_baselined_checked_and_accepted(root, tmp_path):
+    """A file name is bytes, and need not be UTF-8: Python reads such a name with surrogates in place of the odd bytes.
+    The baseline, check, accept and the response engine must take it as any other name, not stop with an encoding
+    error."""
+    manifest = tmp_path / "secrets.json"
+    folder = os.fsencode(root / "etc" / "app")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, b"old\xffname.conf"), "w") as stream:
+        stream.write(f"token = {GITHUB}\n")
+    first = sc.baseline(manifest, root=str(root), search=("/etc",))
+    assert [f["path"] for f in first["findings"]] == ["/etc/app/old\udcffname.conf"]
+    assert sc.check(manifest)["findings"] == [] and sc.check(manifest)["still_present"] == 1
+    with open(os.path.join(folder, b"new\xfe.conf"), "w") as stream:
+        stream.write(f"token = {GITHUB}\n")
+    report = sc.check(manifest)
+    assert [f["path"] for f in report["findings"]] == ["/etc/app/new\udcfe.conf"]
+    # The response engine opens an incident for it, as for any other file.
+    policy = tmp_path / "policy.toml"
+    re_.write_default_policy(policy)
+    re_.run(policy_path=policy, ledger=tmp_path / "ledger.jsonl", state_path=tmp_path / "state.json",
+            signals=re_.secret_signals(report), protected=set())
+    assert len(json.loads((tmp_path / "state.json").read_text())["incidents"]) == 1
+    assert sc.accept(manifest)["action"] == "accept" and sc.check(manifest)["findings"] == []
+
+
 def test_findings_become_shadow_decisions_and_the_cli(root, tmp_path, capsys, monkeypatch):
     put(root, "/var/www/html/.env", "APP_ENV=production\n")
     findings, gaps = scan(root, search=("/var/www",))
