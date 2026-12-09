@@ -255,8 +255,11 @@ the key type, a SHA-256 fingerprint and the comment are stored, so a report
 can name the new key. Each line is read as sshd reads it: a key, or options
 and then a key, where a quoted option (`command="..."`) is never mistaken for
 the key, and a line commented out with `#` holds no key, so putting it back
-adds one. Any of OpenSSH's key types counts, `rsa-sha2-256` and
-`rsa-sha2-512` included, and a line ends only at a newline: a form feed or
+adds one. A key's type may be any name sshd reads, signature names too
+(`rsa-sha2-512` for an RSA key), and must be the type the key itself holds:
+sshd skips `ssh-rsa` before an Ed25519 key. Inside the key, the type is read
+by any of its names, a short name in any case too (`rsa-sha2-256` or `RSA`
+inside an `ssh-rsa` key). A line ends only at a newline: a form feed or
 carriage return inside a quoted option does not end it. For accounts, the name, UID, GID, home folder and shell
 are stored. File contents are never copied into the baseline or a report.
 

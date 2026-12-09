@@ -858,24 +858,43 @@ def _display(path, root, home):
     return '/' + os.path.relpath(path, root) if root != '/' else path
 
 
-# What a key type in authorized_keys begins with: OpenSSH's key types, which include rsa-sha2-256 and rsa-sha2-512
-# (sshd reads either as ssh-rsa) and webauthn-sk-ecdsa-sha2-nistp256@openssh.com.
-SSH_KEY_TYPES = ('ssh-', 'ecdsa-', 'sk-', 'rsa-sha2-', 'webauthn-')
+# The key type names sshd reads at the start of a key (OpenSSH 9.6: `ssh -Q key-sig`, and XMSS where it is built in),
+# each with the type the key itself must hold. A signature name reads as its key's type: `rsa-sha2-512 AAAA...` is an
+# RSA key that sshd lets in. A key of another type is skipped (`ssh-rsa` before an Ed25519 key).
+SSH_KEY_TYPES = {name: name for name in (
+    'ssh-ed25519', 'ssh-ed25519-cert-v01@openssh.com', 'sk-ssh-ed25519@openssh.com',
+    'sk-ssh-ed25519-cert-v01@openssh.com', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp256-cert-v01@openssh.com',
+    'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp384-cert-v01@openssh.com', 'ecdsa-sha2-nistp521',
+    'ecdsa-sha2-nistp521-cert-v01@openssh.com', 'sk-ecdsa-sha2-nistp256@openssh.com',
+    'sk-ecdsa-sha2-nistp256-cert-v01@openssh.com', 'ssh-dss', 'ssh-dss-cert-v01@openssh.com', 'ssh-rsa',
+    'ssh-rsa-cert-v01@openssh.com', 'ssh-xmss@openssh.com', 'ssh-xmss-cert-v01@openssh.com')} | {
+    'rsa-sha2-256': 'ssh-rsa', 'rsa-sha2-512': 'ssh-rsa',
+    'rsa-sha2-256-cert-v01@openssh.com': 'ssh-rsa-cert-v01@openssh.com',
+    'rsa-sha2-512-cert-v01@openssh.com': 'ssh-rsa-cert-v01@openssh.com',
+    'webauthn-sk-ecdsa-sha2-nistp256@openssh.com': 'sk-ecdsa-sha2-nistp256@openssh.com'}
+# Inside the key, OpenSSH also takes a short name in any case, where the name does not have to give the curve:
+# `RSA`, `rsa` and `rsa-sha2-256` there are all `ssh-rsa`. `ECDSA` and the certificate short names are refused.
+SSH_KEY_SHORT_NAMES = {b'rsa': 'ssh-rsa', b'dsa': 'ssh-dss', b'ed25519': 'ssh-ed25519',
+                       b'ed25519-sk': 'sk-ssh-ed25519@openssh.com'}
+
+
 # sshd splits a key line into words at spaces and tabs only. Its base64 decoder skips any other white space.
 SSH_WORD_BREAK = re.compile(r'[ \t]+')
 SSH_BASE64_SPACE = str.maketrans('', '', '\n\r\v\f')
 
 
 def _ssh_key(text):
-    """(type, blob, comment) when `text` begins with a key type and its base64 key, else None."""
+    """(type, blob, comment) when `text` begins with a key type sshd reads and a base64 key of that type, else None."""
     parts = [part for part in SSH_WORD_BREAK.split(text) if part]
-    if len(parts) < 2 or not parts[0].startswith(SSH_KEY_TYPES):
+    if len(parts) < 2 or parts[0] not in SSH_KEY_TYPES:
         return None
     try:
         blob = base64.b64decode(parts[1].translate(SSH_BASE64_SPACE), validate=True)
     except ValueError:
         return None
-    return parts[0], blob, ' '.join(parts[2:]).strip()
+    held = blob[4:4 + int.from_bytes(blob[:4], 'big')]
+    kind = SSH_KEY_TYPES.get(held.decode('latin-1')) or SSH_KEY_SHORT_NAMES.get(held.lower())
+    return (parts[0], blob, ' '.join(parts[2:]).strip()) if kind == SSH_KEY_TYPES[parts[0]] else None
 
 
 def _past_options(line):
