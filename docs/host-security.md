@@ -398,7 +398,8 @@ under a truncated, unlistable or never-reached location is listed in
 `incomplete_locations`, and the gaps count such baseline entries as
 unconfirmed instead of removed. Change identity compares state, SHA-256,
 size, mode, owner, symlink target and SSH key fingerprints; for a file larger
-than the 256 KiB hashed prefix it also compares the modification time. At most
+than the 256 KiB hashed prefix it also compares the modification time (one
+outside the years 1 to 9999 is shown as seconds since 1970, `@N`). At most
 32 gaps are listed; `gaps_total` and `gaps_truncated` report any beyond that,
 and the missing-baseline and truncation notices always come first. Package updates and the operator's own edits also
 add and change these files, so a finding is a reason to look, not proof of

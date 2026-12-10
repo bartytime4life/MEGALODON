@@ -81,6 +81,16 @@ def _now():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
 
 
+def _modified_at(seconds):
+    """A file's modification time as an ISO date, or as seconds since 1970 (`@N`, as `date -d @N` reads it) when it is
+    not in the years 1 to 9999: tmpfs, among others, keeps any time a file's owner sets, and one planted with it
+    must not stop the review."""
+    try:
+        return datetime.fromtimestamp(seconds, timezone.utc).isoformat().replace('+00:00', 'Z')
+    except (ValueError, OverflowError, OSError):
+        return f'@{seconds}'
+
+
 def _text(value):
     value = value.decode('utf-8', 'replace') if isinstance(value, bytes) else str(value)
     value = ''.join(c if c.isprintable() else '?' for c in value)
@@ -145,7 +155,7 @@ def _item(path, category, technique, kind):
     except OSError as exc:
         return dict(row, state='unreadable', reason=_text(exc.strerror or 'unreadable'))
     row.update(mode=oct(stat.S_IMODE(info.st_mode)), uid=info.st_uid,
-               modified_at=datetime.fromtimestamp(int(info.st_mtime), timezone.utc).isoformat().replace('+00:00', 'Z'))
+               modified_at=_modified_at(int(info.st_mtime)))
     if stat.S_ISLNK(info.st_mode):
         try:
             return dict(row, state='symlink', target=_text(os.readlink(path)))
