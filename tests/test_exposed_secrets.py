@@ -99,6 +99,19 @@ def test_who_can_read_a_file(root):
         "ssl-cert members are meant to read TLS keys"
 
 
+# glibc's files backend reads an ID with strtoul: ASCII digits only, and at most 32 bits. A line it rejects names
+# nobody, and the scan goes on with the others.
+@pytest.mark.parametrize("number", ["\u00b2", "\u0664", "1" * 5000, "4294967296"],
+                         ids=["superscript", "arabic-indic", "5000-digits", "past-32-bits"])
+def test_an_id_glibc_cannot_read_names_nobody(root, number):
+    put(root, "/etc/passwd", f"root:x:0:0::/root:/bin/sh\nodd:x:{number}:2000::/:/bin/sh\n"
+                             f"also:x:3000:{number}::/:/bin/sh\nbob:x:1001:2000::/:/bin/sh\n")
+    put(root, "/etc/group", f"odd:x:{number}:carol\ndeploy:x:2000:bob\n")
+    accounts = sc._Accounts(str(root))
+    assert accounts.names == {2000: "deploy"}
+    assert accounts.people == [("root", 0, frozenset({0})), ("bob", 1001, frozenset({2000}))]
+
+
 @pytest.mark.parametrize("members", ["alice, bob", "alice,\tbob", "alice,  bob,"])
 def test_a_group_member_written_after_white_space_can_read(root, members):
     # glibc 2.39 drops the white space before a member's name: given `deploy:x:2000:alice, bob`, `id bob` named the

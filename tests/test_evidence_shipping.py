@@ -125,6 +125,20 @@ def test_the_end_the_heartbeat_named_is_checked(collector, tmp_path):
     assert shipping.verify(data, "web-1", key_hex=web.key)["findings"] == []
 
 
+def test_a_line_nested_past_pythons_limit_is_never_sent_and_the_rest_are(collector, tmp_path):
+    """A line in the log that is JSON nested past Python's limit is not a record, like any other that does not
+    parse: it is not sent, and the push goes on to the signed lines after it."""
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    web.run("/usr/bin/id")
+    with open(web.log, "ab") as stream:
+        stream.write(b"[" * 100_000 + b"\n")
+    web.run("/usr/bin/uname")
+    assert web.push()["command_lines"] == 2
+    copy = shipping.verify(data, "web-1", key_hex=web.key)["commands"]
+    assert copy["verified"] == 2 and copy["unreadable"] == 0
+
+
 def test_a_log_rewritten_after_it_left_is_caught(collector, tmp_path):
     data, url, _view = collector
     web = Machine(tmp_path, url, data)

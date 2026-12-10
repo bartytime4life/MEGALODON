@@ -92,9 +92,12 @@ def _exists(pid):
 
 
 def _thread_group(proc, pid):
-    """The thread group (process) a PID belongs to; None if /proc will not say."""
+    """The thread group (process) a PID belongs to; None if /proc will not say. The status file's lines end only at a
+    line feed: the kernel escapes that and a backslash in the Name: line a process sets for itself, but not a carriage
+    return or \\x1c, which text mode and str.splitlines() would also end a line at, so a name such as
+    `x\\x1cTgid:\\t1` would pass for a Tgid: line of its own."""
     try:
-        for line in Path(proc, str(pid), 'status').read_text('utf-8', 'replace').splitlines():
+        for line in Path(proc, str(pid), 'status').read_bytes().decode('utf-8', 'replace').split('\n'):
             if line.startswith('Tgid:'):
                 return int(line.split()[1])
     except (OSError, ValueError, IndexError):
@@ -112,6 +115,24 @@ def _unescape(field):
     return re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), field)
 
 
+def _mountinfo(path):
+    """Each line of the mountinfo file at ``path`` as (its fields before ` - `, its fields after), or None when the
+    file cannot be read.
+
+    The kernel ends each line with a line feed and puts one space between fields; it escapes only space, tab, line
+    feed and backslash in a path, so a carriage return, a form feed or a Unicode line or field separator is part of a
+    field and splits neither a line nor its fields."""
+    try:
+        text = Path(path).read_bytes().decode('utf-8', 'replace')
+    except OSError:
+        return None
+    lines = []
+    for line in text.split('\n'):
+        left, _, right = line.partition(' - ')
+        lines.append((left.split(' ') if left else [], right.split(' ') if right else []))
+    return lines
+
+
 def _hidepid(proc='/proc'):
     """The hidepid setting that hides other processes from this caller in the proc mounted at ``proc``, or None.
 
@@ -120,14 +141,11 @@ def _hidepid(proc='/proc'):
     and some of its own (those that cannot be traced, such as ssh-agent). They still answer a signal probe. With
     invisible, the members of the mount's gid= group see every process: group 0 when none is given, as the kernel's
     default, which mountinfo leaves out."""
-    try:
-        lines = Path(proc, 'self/mountinfo').read_text('utf-8', 'replace').splitlines()
-    except OSError:
+    lines = _mountinfo(Path(proc, 'self/mountinfo'))
+    if lines is None:
         return None
     target, options = os.path.realpath(proc), None
-    for line in lines:
-        left, _, right = line.partition(' - ')
-        fields, more = left.split(), right.split()
+    for fields, more in lines:
         if len(fields) > 4 and _unescape(fields[4]) == target:
             # The last mount on a point is the one seen there.
             options = more[2].split(',') if len(more) > 2 and more[0] == 'proc' else None
@@ -327,14 +345,9 @@ def hidden_ports(root='/', *, in_use=_in_use, tables=table_ports, first_port=1):
 def _filesystems(root='/'):
     """Mount point -> filesystem type, from mountinfo."""
     out = {}
-    try:
-        for line in Path(root, 'proc/self/mountinfo').read_text('utf-8', 'replace').splitlines():
-            left, _, right = line.partition(' - ')
-            fields = left.split()
-            if len(fields) > 4 and right:
-                out[fields[4].replace('\\040', ' ')] = right.split()[0]
-    except OSError:
-        pass
+    for fields, more in _mountinfo(Path(root, 'proc/self/mountinfo')) or ():
+        if len(fields) > 4 and more:
+            out[_unescape(fields[4])] = more[0]
     return out
 
 

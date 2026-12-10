@@ -305,6 +305,24 @@ def secrets_in(text, *, passwords=True, fingerprint_key=None):
 
 # ------------------------------------------------------------------ who can read a file
 
+_NSS_NUMBER = re.compile(r'[ \t\n\v\f\r]*([+-]?)([0-9]+)')
+
+
+def _nss_number(field):
+    """A user or group ID as glibc's files backend reads it (base 10), or None where it rejects the line: blanks and
+    a sign may come first, any number of leading zeros, and nothing may follow the digits in the field. glibc 2.39
+    rejects an ID past 4294967295 and a negative one other than -0. A superscript or other non-ASCII digit is not a
+    digit to it."""
+    match = _NSS_NUMBER.fullmatch(field)
+    if not match:
+        return None
+    digits = match.group(2).lstrip('0') or '0'
+    if len(digits) > 10:  # past 32 bits, and maybe too long for int() to read
+        return None
+    value = int(digits)
+    return None if value > 0xffffffff or (match.group(1) == '-' and value) else value
+
+
 class _Accounts:
     """The accounts on the machine scanned and the groups each is in, from its passwd and group files."""
 
@@ -312,16 +330,17 @@ class _Accounts:
         self.names, people = {}, []
         for line in _text(root, '/etc/passwd').splitlines():
             fields = line.split(':')
-            if len(fields) > 3 and fields[2].isdigit() and fields[3].isdigit():
-                people.append((fields[0], int(fields[2]), int(fields[3])))
+            if len(fields) > 3 and (uid := _nss_number(fields[2])) is not None \
+                    and (gid := _nss_number(fields[3])) is not None:
+                people.append((fields[0], uid, gid))
         members = {}
         for line in _text(root, '/etc/group').splitlines():
             fields = line.split(':')
-            if len(fields) > 3 and fields[2].isdigit():
-                self.names[int(fields[2])] = fields[0]
+            if len(fields) > 3 and (gid := _nss_number(fields[2])) is not None:
+                self.names[gid] = fields[0]
                 # glibc drops the white space before a member's name: `deploy:x:2000:alice, bob` lists bob.
                 for name in {member.lstrip(' \t\n\v\f\r') for member in fields[3].split(',')} - {''}:
-                    members.setdefault(name, set()).add(int(fields[2]))
+                    members.setdefault(name, set()).add(gid)
         # (name, uid, every group the account is in)
         self.people = [(name, uid, frozenset({gid} | members.get(name, set()))) for name, uid, gid in people]
 
