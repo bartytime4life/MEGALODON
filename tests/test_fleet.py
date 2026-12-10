@@ -356,3 +356,29 @@ def test_two_requests_that_find_a_file_full_together_lose_nothing(tmp_path, monk
     lines = [json.loads(line)["n"] for name in ("alerts.1.jsonl", "alerts.jsonl")
              for line in (folder / name).read_text().splitlines()]
     assert lines.count("kept") == 15 and sorted(lines[15:]) == ["a", "b"], lines
+
+
+@pytest.mark.parametrize("reported", [[{"rule_id": "X", "subject": ["a"]}], [{"rule_id": {"a": 1}, "subject": "s"}],
+                                      ["junk", {"rule_id": "Y", "subject": "s"}], 1, True])
+def test_a_signed_heartbeat_in_another_shape_does_not_stop_the_view(collector, tmp_path, reported):
+    """A machine signs its heartbeats with a key kept on it, where an intruder can use it. A heartbeat whose findings
+    are not a list of findings, each a dict of text, must not stop the status of every machine: what is a finding is
+    still reported, and the rest read as none."""
+    data, url, view = collector
+    config_a, key_a = machine(tmp_path, url, "web-1")
+    config_b, key_b = machine(tmp_path, url, "db-1")
+    fleet.enroll("web-1", key_a, data=data)
+    fleet.enroll("db-1", key_b, data=data)
+    assert beat(tmp_path, config_a, "web-1") == 200
+    settings, body = tamper.heartbeat(config_b, manifest=tmp_path / "db-1-no-tamper.json",
+                                      sequence_path=tmp_path / "db-1-sequence.json", runner=lambda *a: "",
+                                      uptime=lambda: 1.0)
+    body.pop("mac")
+    body["findings"] = reported
+    body["mac"] = tamper._sign(settings["key"], body)
+    assert post(url + "/heartbeat", body) == 200
+    with urllib.request.urlopen(view + "/status", timeout=5) as response:
+        rows = {row["machine"]: row for row in json.loads(response.read())["machines"]}
+    assert rows["web-1"]["state"] == "ok"
+    assert rows["db-1"]["last_sequence"] == 1
+    assert ("HEARTBEAT_REPORTS_TAMPER" in rows["db-1"]["heartbeat_findings"]) == (type(reported) is list)

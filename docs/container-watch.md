@@ -229,8 +229,10 @@ other ways an account gets that:
 The root account and root-equivalent groups are left out: they control the
 runtime already. A socket that everyone can write to is
 `RUNTIME_SOCKET_WORLD_WRITABLE`'s. An account or group with no name in
-`/etc/passwd` or `/etc/group` is shown by number. Where a socket's ACL cannot
-be read or understood, the check says so under `gaps`.
+`/etc/passwd` or `/etc/group` is shown by number. There, too, IDs are read as
+glibc reads them: a line whose ID it rejects, such as a superscript digit
+(`²`) or an ID past 32 bits, names nobody. Where a socket's ACL cannot be read
+or understood, the check says so under `gaps`.
 
 ## What is reported
 

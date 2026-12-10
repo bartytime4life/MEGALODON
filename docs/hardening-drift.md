@@ -59,7 +59,10 @@ on every pass.
   including an overlay root as in containers. The search skips kernel views,
   container image layers, and network and FUSE mounts. Skipped network and
   FUSE mounts are listed as a gap; the kernel's own views (`/proc`, `/sys`,
-  cgroups and the like) hold no such files and are not. It stops after two million files or
+  cgroups and the like) hold no such files and are not. Mounts are read
+  from `/proc/self/mountinfo` as the kernel writes it: each line ends at a
+  line feed, and a mount point keeps any other character it holds, such as
+  a carriage return or a Unicode line separator. It stops after two million files or
   two minutes and reports a gap if it did. The folders programs run from
   (`/usr`, `/bin`, `/sbin`, the library folders, `/opt` and `/etc`) are
   searched first, then the temporary folders, `/var` and root's home, so a
@@ -112,7 +115,17 @@ on every pass.
       form feed or vertical tab counts as a space: any other character,
       a carriage return included, stays in the value.
     - **Services:**
-      - systemd's `DefaultEnvironment`, which every service gets.
+      - systemd's `DefaultEnvironment`, which every service gets, read as
+        systemd's manager reads it: `/etc/systemd/system.conf`, then the
+        `.conf` drop-ins in `system.conf.d` under `/etc`, `/run`,
+        `/usr/local/lib` and `/usr/lib`, in name order. A drop-in whose name
+        starts with a dot is not read. A drop-in in `/etc` hides one of the
+        same name further on. Lines are put together as in a unit file, and
+        only a setting in `[Manager]` counts. An empty `DefaultEnvironment=`
+        empties the list, and a later `PATH` replaces an earlier one. A section
+        header stops the reading there, and no later file is read, if it has
+        no `]` or its name holds a control character (a tab too), a quote, a
+        backslash, DEL or a byte that is not UTF-8.
       - The `PATH` each service that runs as root sets itself in
         `Environment=`, or in a file its `EnvironmentFile=` names. As in
         systemd, a `PATH` from such a file wins over `Environment=`, wherever

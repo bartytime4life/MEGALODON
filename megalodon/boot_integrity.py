@@ -181,12 +181,17 @@ def _unescape(text):
 
 
 def fat_mounts(root='/'):
-    """Every FAT mount point in the mount table, or None when the table cannot be read."""
+    """Every FAT mount point in the mount table, or None when the table cannot be read.
+
+    The kernel ends each line with a line feed and puts one space between fields, escaping only a space, a tab, a
+    line feed and a backslash: a carriage return, a no-break space or a Unicode separator in a mount's source or mount
+    point is part of it, and ends neither a line nor a field."""
     try:
-        lines = Path(_under(root, '/proc/self/mounts')).read_text('utf-8', 'replace').splitlines()[:MAX_MOUNTS]
+        text = Path(_under(root, '/proc/self/mounts')).read_bytes().decode('utf-8', 'replace')
     except OSError:
         return None
-    return [_unescape(f[1]) for f in (line.split() for line in lines) if len(f) >= 3 and f[2] in FAT]
+    lines = text.split('\n')[:MAX_MOUNTS]
+    return [_unescape(f[1]) for f in (line.split(' ') for line in lines) if len(f) >= 3 and f[2] in FAT]
 
 
 def esp_mounts(root='/', mounts=None):

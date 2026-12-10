@@ -245,6 +245,9 @@ def test_signed_heartbeats_are_delivered_and_their_problems_seen(world, tmp_path
     forged["state_digest"] = "0" * 64
     assert "HEARTBEAT_FORGED" in {f["rule_id"] for f in tp.monitor(lines[:2] + [json.dumps(forged)], key,
                                                                     now=NOW + timedelta(minutes=12))["findings"]}
+    # A line that is not JSON, or is JSON nested past Python's limit within the line size allowed, is refused.
+    report = tp.monitor(lines[:1] + ["not json", "[" * 20_000] + lines[1:], key, now=NOW + timedelta(minutes=12))
+    assert report["findings"] == [] and report["refused_lines"] == 2
     # Replay and loss.
     replayed = tp.monitor([lines[0], lines[2], lines[1]], key, now=NOW + timedelta(minutes=12))
     assert rules(replayed) == [("HEARTBEAT_GAP", "heartbeat:2-2"), ("HEARTBEAT_REPLAYED", "heartbeat:2")]

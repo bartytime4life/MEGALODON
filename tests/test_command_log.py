@@ -315,6 +315,30 @@ def test_lines_that_are_not_records_fail_verification(log):
     assert rules(cl.verify(log["key"], log=log["log"])) == [("COMMAND_LOG_FORGED", "file:commands.jsonl:1")]
 
 
+DEEP = b"[" * 100_000          # JSON nested past Python's limit: json.loads raises RecursionError, not ValueError
+
+
+def test_a_line_nested_past_pythons_limit_fails_verification_like_any_other_that_is_not_a_record(log):
+    """Anyone who can rewrite the log can write such a line. It is reported, and the lines after it are still checked
+    and listed: it does not end verify, show or a recorder catching up with a traceback."""
+    saved = log["state"].read_text()
+    with open(log["log"], "ab") as stream:
+        stream.write(DEEP + b"\n")
+    recorder = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    recorder.add("exec", pid=2001, program="/usr/bin/id", argv=["id"])
+    recorder.flush()
+    recorder.close()
+    report = cl.verify(log["key"], log=log["log"], state=log["state"])
+    assert rules(report) == [("COMMAND_LOG_FORGED", "file:commands.jsonl:8")] and report["unreadable"] == 1
+    assert report["verified"] == report["lines"] == 8
+    assert [row["program"] for row in cl.show(log=log["log"])][-1] == "/usr/bin/id"
+    log["state"].write_text(saved)                  # line 8 reached the disk, the state did not
+    os.chmod(log["state"], 0o600)
+    again = cl.Recorder(clock=Clock(), state=log["state"], log=log["log"])
+    assert again.next == 9, "the recorder caught up past the nested line to the line after it"
+    again.close()
+
+
 def test_rotation_keeps_every_file_and_a_chosen_start(log, monkeypatch):
     monkeypatch.setattr(cl, "ROTATE_BYTES", 1)                  # every flush starts a new file
     with cl.Recorder(clock=Clock(), state=log["state"], log=log["log"]) as recorder:

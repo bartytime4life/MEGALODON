@@ -116,7 +116,9 @@ own view.
   | `COMMAND_LOG_ROLLED_BACK` | CRITICAL | Its [command log](command-log.md) went back to an earlier line |
   | `COMMAND_LOG_LOST`, `COMMAND_LOG_RESTARTED` | HIGH, MEDIUM | Its command log stopped being reported, or started over with a new key |
 
-  The full rules are in [tamper detection](tamper-detection.md).
+  The full rules are in [tamper detection](tamper-detection.md). A signed
+  heartbeat whose findings are not a list of findings reports only those
+  that are. It no longer stops the status of every machine.
 * **Alerts** must carry an enrolled machine's token, or they are refused (401).
   The machine is the one the token belongs to, whatever the alert's own
   `sensor` field says. That claim is kept as `claimed_sensor`, so a mismatch
@@ -253,6 +255,8 @@ megalodon fleet timeline --entity address:203.0.113.9
   Text a machine sent that UTF-8 cannot carry, such as a name that is not
   UTF-8 or an incident ID that holds a lone surrogate, shows as `\xNN` or
   `\uNNNN` in text and HTML. It no longer stops the list or the view.
+  Nor does a time that UTC cannot tell, such as year 1 at +05:00: that event
+  is shown, and its time is left out, like one that does not parse.
 * **The view also shows it:**
   - `/timeline` lists the incidents, as a page with no scripts;
   - `/timeline/ID` tells one;

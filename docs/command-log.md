@@ -159,7 +159,7 @@ is refused, because two would sign different lines with the same key.
 
 | Rule | Severity | When |
 | --- | --- | --- |
-| `COMMAND_LOG_FORGED` | CRITICAL | A line does not match its signature, does not follow the line before it, or is not a signed record at all: it was changed, inserted, reordered, spliced or overwritten |
+| `COMMAND_LOG_FORGED` | CRITICAL | A line does not match its signature, does not follow the line before it, or is not a signed record at all, such as text that is not JSON or JSON nested deeper than Python reads: it was changed, inserted, reordered, spliced or overwritten |
 | `COMMAND_LOG_GAP` | HIGH | Lines are missing from the middle: they were removed |
 | `COMMAND_LOG_TRUNCATED` | HIGH | The log ends before `--expect-sequence`, or before the last line the recorder's state on this machine says it wrote: its end was cut off |
 | `COMMAND_LOG_STOPPED_UNCLEANLY` | MEDIUM | The recorder started again without having stopped: it crashed or was killed, and programs in between are not recorded |
