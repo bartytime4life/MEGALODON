@@ -32,7 +32,7 @@ query name and DNS rules match nothing.
 
 | Category (`logsource.category`) | Sigma field | Matched against | Modifiers |
 | --- | --- | --- | --- |
-| `dns` | `query` | DNS query name, case-insensitive. A trailing dot (the DNS root) is ignored in the name and in equals and `endswith` values; in `startswith` and `contains` values it is kept as a label boundary, so `evil.` does not match `evilnot.example` | none (equals), `contains`, `startswith`, `endswith` |
+| `dns` | `query` | DNS query name, case-insensitive. A trailing dot (the DNS root) is ignored in the name and in equals and `endswith` values; in `startswith` and `contains` values it is kept as a label boundary, so `evil.` does not match `evilnot.example`; the end of the name is a boundary too, so `evil.example.` matches `c2.evil.example` | none (equals), `contains`, `startswith`, `endswith` |
 | `network_connection` | `DestinationIp` | Destination address. An IPv4-mapped IPv6 address or mapped range (prefix 96 or longer) in a rule is read as IPv4, and a peer is compared both as observed and in IPv4 form, so `::/0` still contains a mapped peer | none (equals), `cidr` |
 | `network_connection` | `DestinationPort` | Destination port | none |
 | `network_connection` | `Protocol` | `tcp` or `udp`, case-insensitive | none |

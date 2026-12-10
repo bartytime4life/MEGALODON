@@ -221,6 +221,20 @@ def test_trailing_dots_keep_label_boundaries_in_prefix_and_substring_patterns():
     assert matches(exact, event(query='evil.example')) and matches(suffix, event(query='a.evil.example.'))
 
 
+def test_the_end_of_a_name_is_a_label_boundary_too():
+    # The root ends every name, so a value's trailing dot matches there as it matches before another label.
+    inner = compile_rule(rule_with("  sel:\n    query|contains: 'evil.example.'\n  condition: sel"))
+    assert matches(inner, event(query='c2.evil.example')) and matches(inner, event(query='c2.evil.example.'))
+    assert matches(inner, event(query='evil.example.org')) and not matches(inner, event(query='evil.examples'))
+    label = compile_rule(rule_with("  sel:\n    query|contains: '.evil.'\n  condition: sel"))
+    assert matches(label, event(query='a.evil')) and not matches(label, event(query='a.evilnot'))
+    prefix = compile_rule(rule_with("  sel:\n    query|startswith: 'localhost.'\n  condition: sel"))
+    assert matches(prefix, event(query='localhost')) and not matches(prefix, event(query='localhostx'))
+    # Without a trailing dot a value matches the same names as before.
+    plain = compile_rule(rule_with("  sel:\n    query|contains: 'evil'\n  condition: sel"))
+    assert matches(plain, event(query='evilnot.example')) and not matches(plain, event(query='good.example'))
+
+
 def test_cli_check_reports_a_malformed_category_without_aborting_the_batch(tmp_path, capsys):
     odd, good = tmp_path/'odd.yml', tmp_path/'good.yml'
     odd.write_bytes(rule_with('  sel:\n    query: a\n  condition: sel', '[dns]'))
