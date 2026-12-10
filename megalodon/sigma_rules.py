@@ -332,10 +332,14 @@ def _part_matches(part: dict[str, Any], event: PacketEvent) -> bool:
     if part['field'] == 'DestinationPort':
         return observed in values
     observed = str(observed).lower().rstrip('.')
+    # A trailing dot kept in a contains or startswith value is a label boundary, and the end of the name is one too
+    # (the root): 'evil.example.' matches c2.evil.example as it matches evil.example.org. A value without a trailing
+    # dot matches the same names either way.
+    rooted = observed + '.'
     if modifier == 'contains':
-        return any(value in observed for value in values)
+        return any(value in rooted for value in values)
     if modifier == 'startswith':
-        return any(observed.startswith(value) for value in values)
+        return any(rooted.startswith(value) for value in values)
     if modifier == 'endswith':
         return any(observed.endswith(value) for value in values)
     return observed in values
