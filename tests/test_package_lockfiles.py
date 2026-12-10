@@ -148,6 +148,17 @@ def test_lockfile_versions_and_yarn(root):
     assert "/srv/bad/package-lock.json is not valid JSON" in state["gaps"]
 
 
+def test_project_files_nested_past_pythons_limit_are_gaps_and_the_check_goes_on(root):
+    place(root, "/srv/deep/package-lock.json", "[" * 100_000)
+    place(root, "/srv/deep/pyproject.toml", "a = " + "[" * 5_000)
+    place(root, "/srv/web/package-lock.json", lock({"x": "https://elsewhere.example/x-1.0.0.tgz"}))
+    state = ps.snapshot(root=str(root))
+    assert "/srv/deep/package-lock.json is not valid JSON" in state["gaps"]
+    assert "/srv/deep/pyproject.toml is not valid TOML: nested deeper than Python reads" in state["gaps"]
+    assert [w[1] for w in weakened(state)] == ["npm:lockfile /srv/web/package-lock.json:elsewhere.example"], \
+        "the other project is still read"
+
+
 def test_a_new_lockfile_host_is_an_added_source_and_reported_at_once(root, tmp_path):
     manifest = tmp_path / "packages.json"
     place(root, "/srv/web/package-lock.json", lock({"a": "https://registry.npmjs.org/a/-/a-1.0.0.tgz"}))

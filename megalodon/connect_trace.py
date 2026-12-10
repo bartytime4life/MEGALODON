@@ -568,10 +568,13 @@ def mount_table(mount_id):
 
 
 def mounts(path='/proc/self/mountinfo'):
-    """{mount ID: (root within its file system, mount point)} for this process's mounts."""
+    """{mount ID: (root within its file system, mount point)} for this process's mounts.
+
+    The kernel ends each line with a line feed, and writes a carriage return in a root or mount point raw: read in
+    text mode's universal newlines, it would end the line there and cut the mount point short."""
     found = {}
     try:
-        with open(path, encoding='utf-8', errors='replace') as stream:
+        with open(path, encoding='utf-8', errors='replace', newline='\n') as stream:
             for line in stream:
                 fields = line.split(' ')
                 if len(fields) > 4 and fields[0].isdigit():

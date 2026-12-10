@@ -63,6 +63,9 @@ this event-time admission version, earlier address/network accumulators start
 fresh because their inferred timestamps cannot be reconstructed. This resets
 only the rolling measurement cache, not saved findings, decisions or incident
 history. Subsequent passes retain their qualified accumulation normally.
+An event time of any year is kept so that it reads back: one before
+year 1000, as a finding piped in can carry, is old and counts in no
+window with today's attempts, but it no longer stops the pass.
 
 ## What you see
 
