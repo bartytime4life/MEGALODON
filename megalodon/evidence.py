@@ -76,6 +76,16 @@ def _iso(moment):
     return moment.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+def _file_time(nanoseconds):
+    """A file's time as an ISO date, or as whole seconds since 1970 (`@N`, as `date -d @N` reads it) when it is not
+    in the years 1 to 9999. tmpfs, among others, keeps any time a file's owner sets, so a file planted with one
+    is shown, not the end of the collection."""
+    try:
+        return _iso(datetime.fromtimestamp(nanoseconds / 1e9, timezone.utc))
+    except (ValueError, OverflowError, OSError):
+        return f'@{nanoseconds // 1_000_000_000}'
+
+
 def _text(path, limit=65536):
     try:
         with open(path, 'rb') as stream:
@@ -381,8 +391,7 @@ def recent_files(root='/', *, hours=24, now=None, budget=None):
                     if max(info.st_mtime, info.st_ctime) < cutoff:
                         continue
                     item = dict(path=path, size=info.st_size, mode=oct(stat.S_IMODE(info.st_mode)), uid=info.st_uid,
-                                modified=_iso(datetime.fromtimestamp(info.st_mtime, timezone.utc)),
-                                changed=_iso(datetime.fromtimestamp(info.st_ctime, timezone.utc)))
+                                modified=_file_time(info.st_mtime_ns), changed=_file_time(info.st_ctime_ns))
                     if stat.S_ISLNK(info.st_mode):
                         try:
                             item['link'] = os.readlink(entry.path)
