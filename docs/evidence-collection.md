@@ -38,7 +38,7 @@ installed programs. `--skip-program-verification` skips that check.
 | `programs/` and `programs.json` | Copies of each running program whose file was **deleted**, that lives only **in memory** (`memfd`), or that runs from a **temporary folder**, read from `/proc/<pid>/exe`. This is often the only copy of a dropped tool. Each copy is checked against the running program's hash, stored read-only and never executable. `--no-program-copies` turns this off |
 | `network.json` | Every TCP and UDP socket, including loopback: addresses, state, owner and the processes holding it |
 | `sessions.json` | Logged-in users from utmp |
-| `recent_files.json` | Files changed in the last `--hours` (default 24) in `/tmp`, `/var/tmp`, `/dev/shm`, `/etc`, program folders, `/usr/local`, systemd, cron, `/root`, `/home`, `/opt`, `/srv` and `/var/www`, with metadata, link targets and a SHA-256 of each file up to 16 MiB |
+| `recent_files.json` | Files changed in the last `--hours` (default 24) in `/tmp`, `/var/tmp`, `/dev/shm`, `/etc`, program folders, `/usr/local`, systemd, cron, `/root`, `/home`, `/opt`, `/srv` and `/var/www`, with metadata, link targets and a SHA-256 of each file up to 16 MiB. A time outside the years 1 to 9999, which tmpfs and some other file systems keep when a file's owner sets one, is shown as seconds since 1970 (`@N`) |
 | `report_*.json` | The [persistence](persistence-watch.md), [listener](listener-watch.md) and [log](log-integrity.md) snapshots, the [program package check](binary-integrity.md), the reverse-shell review, and each watch's `check` against its baseline when one exists |
 | `manifest.json` | Collection time, host, boot ID and uptime, options, counts, coverage gaps, and every file's size and SHA-256 |
 
