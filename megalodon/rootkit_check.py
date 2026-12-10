@@ -92,9 +92,12 @@ def _exists(pid):
 
 
 def _thread_group(proc, pid):
-    """The thread group (process) a PID belongs to; None if /proc will not say."""
+    """The thread group (process) a PID belongs to; None if /proc will not say. The status file's lines end only at a
+    line feed: the kernel escapes that and a backslash in the Name: line a process sets for itself, but not a carriage
+    return or \\x1c, which text mode and str.splitlines() would also end a line at, so a name such as
+    `x\\x1cTgid:\\t1` would pass for a Tgid: line of its own."""
     try:
-        for line in Path(proc, str(pid), 'status').read_text('utf-8', 'replace').splitlines():
+        for line in Path(proc, str(pid), 'status').read_bytes().decode('utf-8', 'replace').split('\n'):
             if line.startswith('Tgid:'):
                 return int(line.split()[1])
     except (OSError, ValueError, IndexError):

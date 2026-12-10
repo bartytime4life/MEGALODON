@@ -106,6 +106,9 @@ be repaired from inside it.
   the machine. A `/boot/efi` or `/efi` folder left on the root file system
   does not count: the gap is lifted only by a FAT file system mounted there.
   Without udev's records, as in some containers, only `/boot/efi` and `/efi`
-  are read.
+  are read. The mount table is read as the kernel writes it: a line ends only
+  at a line feed and fields are split only at a space. Another mount whose
+  source or mount point holds a carriage return or a Unicode line or space
+  character cannot add a FAT mount line of its own.
 * **Containers and virtual machines booted directly** have no `/boot`. The
   report says so, and checks only the kernel's state.

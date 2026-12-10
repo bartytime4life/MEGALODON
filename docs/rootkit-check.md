@@ -20,7 +20,7 @@ port test.
 
 | Rule | Severity | Disagreement |
 | --- | --- | --- |
-| `HIDDEN_PROCESS` | CRITICAL | A process ID answers a signal probe, or opens directly as `/proc/<pid>`, but is missing from two listings of `/proc`. Threads, which `/proc` never lists, are recognized and left out. |
+| `HIDDEN_PROCESS` | CRITICAL | A process ID answers a signal probe, or opens directly as `/proc/<pid>`, but is missing from two listings of `/proc`. Threads, which `/proc` never lists, are recognized by the `Tgid:` line of `/proc/<pid>/status` and left out. That file's lines end only at a line feed, so a name a process gives itself (`x\x1cTgid:\t1`) cannot pass for a `Tgid:` line. |
 | `HIDDEN_MODULE` | CRITICAL | A loaded kernel module is in `/sys/module` but not in `/proc/modules`, or the reverse |
 | `HIDDEN_PORT` | HIGH | A TCP or UDP port cannot be bound because it is in use, but no socket table lists it |
 | `HIDDEN_DIRECTORY` | HIGH | A system folder's link count shows more subfolders than its listing returns. This is checked only on filesystems that keep that count: ext2/3/4, XFS, tmpfs, JFS, ReiserFS and F2FS. |
