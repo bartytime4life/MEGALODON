@@ -178,6 +178,27 @@ def test_recent_files_in_sensitive_folders(tmp_path):
     assert paths["/tmp/link"]["link"] == "/tmp/new.sh" and gaps == []
 
 
+
+def test_a_recent_file_with_a_time_past_year_9999_is_listed(tmp_path):
+    # tmpfs (/tmp, /dev/shm) keeps any time a file's owner sets; one such file must not end the collection.
+    root = tmp_path / "root"
+    (root / "tmp").mkdir(parents=True)
+    planted = root / "tmp/planted"
+    planted.write_text("x")
+    os.utime(planted, (300000000000, 300000000000))
+    if planted.stat().st_mtime != 300000000000:
+        pytest.skip("this file system keeps no time past the year 9999")
+    found, gaps = ev.recent_files(str(root), hours=24)
+    item = next(f for f in found if f["path"] == "/tmp/planted")
+    assert item["modified"] == "@300000000000" and item["changed"].startswith("20") and gaps == []
+
+
+def test_file_times_outside_the_years_1_to_9999_are_shown_as_seconds():
+    assert ev._file_time(1_500_000_000) == "1970-01-01T00:00:01Z"
+    assert ev._file_time(300000000000 * 10**9) == "@300000000000"
+    assert ev._file_time(-100000000000000 * 10**9 - 1) == "@-100000000000001"
+
+
 def test_sessions_are_read_from_utmp(tmp_path):
     (tmp_path / "run").mkdir()
     record = struct.pack(ev.UTMP_FORMAT, 7, 4242, b"pts/0", b"ts/0", b"alice", b"198.51.100.7", 0, 0, 0,
