@@ -364,7 +364,8 @@ def suspects(roots, *, proc='/proc', limit=MAX_SUSPECTS):
         if not hits:
             continue
         try:
-            comm = Path(base, 'comm').read_text().strip()[:64]
+            # A process names itself, in any bytes: one not UTF-8 must not stop the watch that is naming it.
+            comm = Path(base, 'comm').read_text('utf-8', 'replace').strip()[:64]
         except OSError:
             comm = ''
         try:

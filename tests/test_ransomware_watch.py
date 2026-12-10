@@ -6,6 +6,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from threading import Event, Thread
 import time
@@ -439,6 +440,22 @@ def test_suspects_names_a_process_holding_watched_files(tmp_path):
     assert mine and mine[0]["open_files"] >= 1 and mine[0]["program"]
     (tmp_path / "quiet").mkdir()
     assert all(item["pid"] != os.getpid() for item in rw.suspects([tmp_path / "quiet"]))
+
+
+@linux
+def test_suspects_names_a_process_whose_name_is_not_utf8(tmp_path):
+    victim = write(tmp_path / "victim.docx", b"x" * 10)
+    code = ("import ctypes, sys; ctypes.CDLL(None).prctl(15, b'\\xffransom\\xfe', 0, 0, 0); "
+            "f = open(sys.argv[1], 'rb'); print('ready', flush=True); sys.stdin.read()")
+    child = subprocess.Popen([sys.executable, "-c", code, str(victim)], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout.readline() == "ready\n"
+        found = rw.suspects([tmp_path])
+    finally:
+        child.communicate("")
+    named = [item for item in found if item["pid"] == child.pid]
+    assert named and named[0]["name"] == "\ufffdransom\ufffd"
 
 
 # ------------------------------------------------------------- alerts

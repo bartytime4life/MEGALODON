@@ -64,16 +64,17 @@ All three map to ATT&CK T1486 (Data Encrypted for Impact).
   The watch records what existing files look like when it starts, so
   in-place rewrites can be compared.
 * **Who is doing it.** Each finding lists, best effort, the processes that
-  held files open under the watched folders while encrypted-looking files
-  were written, read from `/proc`. Ransomware closes each file as it goes, so
-  the watch looks every time such a file is written (at most five times a
-  second) and keeps what it saw for the window, not only at the alarm. Each
-  process is named by process ID, start time, name and program path, so one
-  process can be paused without pausing everything else running the same
-  program. `writing` says whether it held one of those files open for
-  writing. `samples` says how often it was seen. Writers come first. Run as
-  an ordinary user, the watch sees that user's processes. Run it as root to
-  see everyone's.
+  held files open under the watched folders while encrypted-looking files were
+  written, read from `/proc`. Ransomware closes each file as it goes, so the
+  watch looks every time such a file is written (at most five times a second)
+  and keeps what it saw for the window, not only at the alarm. Each process is
+  named by process ID, start time, name and program path, so one process can
+  be paused without pausing everything else running the same program. A name
+  that is not UTF-8, which any process can give itself, is shown with each
+  byte that does not decode replaced by `�`. `writing` says whether it held
+  one of those files open for writing. `samples` says how often it was seen.
+  Writers come first. Run as an ordinary user, the watch sees that user's
+  processes. Run it as root to see everyone's.
 * **Acts only with `--respond`.** On its own, the watch blocks, kills and
   restores nothing. With `--respond`, each finding goes to the
   [response engine](response-engine.md) and then to
