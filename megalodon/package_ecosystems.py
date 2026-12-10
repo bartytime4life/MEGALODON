@@ -310,6 +310,10 @@ def _toml(read, path, gaps):
     except tomllib.TOMLDecodeError as exc:
         gaps.append(f'{path} is not valid TOML: {str(exc)[:120]}')
         return None
+    except RecursionError:
+        # Any account writes its own projects' files: one nested past Python's limit is a gap, not the end of the check.
+        gaps.append(f'{path} is not valid TOML: nested deeper than Python reads')
+        return None
 
 
 def _table(value, *keys):
@@ -401,7 +405,7 @@ def _lockfile_hosts(read, path, gaps):
     else:
         try:
             document = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):        # including JSON nested past Python's limit
             gaps.append(f'{path} is not valid JSON')
             return {}
         stack = [document]

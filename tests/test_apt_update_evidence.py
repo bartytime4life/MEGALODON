@@ -25,6 +25,16 @@ def test_static_mask_and_stamp_are_not_runtime_proof(tmp_path):
     assert evidence['execution'] == evidence['scheduler'] == 'unverified'
 
 
+def test_empty_timer_file_is_a_mask(tmp_path):
+    # systemd reads a unit file with nothing in it as masked, as it does a link to /dev/null.
+    folder = tmp_path/'etc/systemd/system'
+    folder.mkdir(parents=True)
+    (folder/'apt-daily-upgrade.timer').touch()
+    assert operational_evidence(tmp_path)['timer_artifact'] == 'static mask observed'
+    (folder/'apt-daily-upgrade.timer').write_text('[Timer]\nOnCalendar=daily\n')
+    assert operational_evidence(tmp_path)['timer_artifact'] == 'static unit file observed'
+
+
 def test_indirect_parent_is_not_followed(tmp_path):
     root = tmp_path/'root'
     root.mkdir()
