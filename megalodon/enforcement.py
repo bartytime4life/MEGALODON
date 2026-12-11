@@ -24,7 +24,8 @@ it takes to undo it, and can be undone with `megalodon enforce undo ID`:
   which expires by itself. Undo: the element is deleted.
 * quarantine_file: the file is moved into the quarantine folder with no
   permissions, after its hash, owner, mode and extended attributes (its ACL,
-  file capabilities and security labels) are recorded. Undo: restored.
+  file capabilities and security labels) are recorded. Undo: restored, and
+  without an ACL its folder's default ACL would give it if it had none.
 * lock_account: the password is locked and the account expired, which stops
   key logins too. Undo: unlocked, with the previous expiry put back.
 * disable_persistence: a service, job or startup entry the persistence
