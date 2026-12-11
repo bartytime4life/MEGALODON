@@ -34,7 +34,8 @@ def comment(identity, state=None, **changes):
 def run_gate(monkeypatch, tmp_path, history, *, second=None, pull_changes=None,
              page_transform=None, event_name="pull_request_target", clock=None,
              statuses=None, head_repo="owner/project", status_failure=None, open_pulls=None,
-             execution_env=None, event_changes=None, status_response=None, status_code=201):
+             execution_env=None, event_changes=None, status_response=None, status_code=201,
+             sleeps=None):
     text = WORKFLOW.read_text(encoding="utf-8")
     source = textwrap.dedent(text.split("python -I - <<'PY'\n", 1)[1].rsplit("          PY", 1)[0])
     compile(source, str(WORKFLOW), "exec")
@@ -109,6 +110,7 @@ def run_gate(monkeypatch, tmp_path, history, *, second=None, pull_changes=None,
         return io.BytesIO(json.dumps(result).encode())
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr("time.sleep", (sleeps if sleeps is not None else []).append)
     if clock:
         monkeypatch.setattr("time.monotonic", clock)
     try:
@@ -163,8 +165,84 @@ def test_empty_draft_and_over_bound_hold(monkeypatch, tmp_path):
 @pytest.mark.parametrize("change", [{"head": {"sha": "b" * 40}}, {"draft": True}, {"comments": 2}])
 @pytest.mark.parametrize("read_number", [1, 2])
 def test_changed_pull_state_holds(monkeypatch, tmp_path, change, read_number):
+    # The change stays: the fresh reads see it, and it holds for its own reason.
     assert run_gate(monkeypatch, tmp_path, [comment(1, "authorized")],
-                    pull_changes=lambda number: change if number == read_number else {})[0] == 3
+                    pull_changes=lambda number: change if number >= read_number else {})[0] == 3
+
+
+@pytest.mark.parametrize("change", [{"head": {"sha": "b" * 40}}, {"draft": True}, {"comments": 2}])
+@pytest.mark.parametrize("read_number", [1, 2])
+def test_a_change_that_settles_is_read_again_from_the_start(monkeypatch, tmp_path, change, read_number):
+    posted, sleeps = [], []
+    code, calls = run_gate(monkeypatch, tmp_path, [comment(1, "authorized")], statuses=posted, sleeps=sleeps,
+                           pull_changes=lambda number: change if number == read_number else {})
+    assert code == 0 and sleeps == [5]
+    assert posted == [status("success", "Authorized by owner record #1 for ready and merge only")]
+    # The first attempt stopped at the change; the second is a complete read of its own.
+    assert len(calls) == read_number + 1 + read_number + 5
+
+
+def bot_comment(identity):
+    return comment(identity, user={"login": "chatgpt-codex-connector[bot]"}, author_association="NONE",
+                   performed_via_github_app={"id": 2, "slug": "chatgpt-codex-connector"})
+
+
+def test_a_bot_comment_landing_during_the_read_settles(monkeypatch, tmp_path, capsys):
+    # Seen on PR events: a review bot comments seconds after the PR is marked ready,
+    # so the first comment page no longer matches the comment count first read.
+    posted, sleeps = [], []
+    history = [comment(1, "authorized"), bot_comment(2)]
+    assert run_gate(monkeypatch, tmp_path, history, statuses=posted, sleeps=sleeps,
+                    pull_changes=lambda number: {"comments": 1} if number == 0 else {})[0] == 0
+    assert sleeps == [5]
+    assert posted == [status("success", "Authorized by owner record #1 for ready and merge only")]
+    assert "OWNER_LIFECYCLE_RETRY: incomplete comment page; reading again in 5 s" in capsys.readouterr().out
+
+
+def test_a_state_that_never_settles_holds_after_three_fresh_reads(monkeypatch, tmp_path):
+    posted, sleeps = [], []
+    assert run_gate(monkeypatch, tmp_path, [comment(1, "authorized")], statuses=posted, sleeps=sleeps,
+                    pull_changes=lambda number: {"comments": 1 + number % 2})[0] == 3
+    assert sleeps == [5, 15, 30]
+    assert [entry["state"] for _, entry in posted] == ["failure"]
+    assert posted[0][1]["description"].startswith("Hold: unable to confirm complete GitHub state")
+
+
+def test_no_fresh_read_past_the_shared_deadline(monkeypatch, tmp_path):
+    # 150 s in, a 5 s wait would leave too little of the 180 s deadline for a full read.
+    ticks = iter([0] + [150] * 100)
+    sleeps = []
+    assert run_gate(monkeypatch, tmp_path, [comment(1, "authorized")], sleeps=sleeps,
+                    clock=lambda: next(ticks),
+                    pull_changes=lambda number: {"comments": 2} if number == 1 else {})[0] == 3
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("bad", [b"invalid JSON", [comment(101, id=True)],
+                                 pytest.param(b" " * (8 * 1024 * 1024 + 1), id="oversized-page")])
+def test_malformed_or_oversized_answers_are_not_read_again(monkeypatch, tmp_path, bad):
+    history = [comment(1, "authorized")] + [comment(i) for i in range(2, 102)]
+    sleeps = []
+    assert run_gate(monkeypatch, tmp_path, history, sleeps=sleeps,
+                    page_transform=lambda scan, page, data: bad if page == 2 else data)[0] == 3
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("change, reason", [
+    ({"draft": True}, "pull request is draft"),
+    ({"base": {"ref": "claude/stacked", "repo": {"full_name": "owner/project"}}},
+     "pull request is not open against this repository's main"),
+    ({"state": "closed"}, "pull request is not open against this repository's main"),
+])
+def test_a_settled_hold_says_why_and_is_not_read_again(monkeypatch, tmp_path, change, reason, capsys):
+    posted, sleeps = [], []
+    code, calls = run_gate(monkeypatch, tmp_path, [comment(1, "authorized")], statuses=posted, sleeps=sleeps,
+                           pull_changes=lambda _: change)
+    assert code == 3 and len(calls) == 1 and sleeps == []
+    assert posted == [status("failure", f"Hold: {reason}")]
+    out = capsys.readouterr().out
+    assert f"OWNER_LIFECYCLE_HOLD: {reason}" in out
+    assert "unable to confirm" not in out
 
 
 def test_count_preserving_delete_append_race_holds(monkeypatch, tmp_path):
@@ -241,10 +319,10 @@ def test_incomplete_state_posts_failure_never_success(monkeypatch, tmp_path):
     posted = []
     assert run_gate(monkeypatch, tmp_path, [comment(1, "authorized")],
                     pull_changes=lambda _: {"draft": True}, statuses=posted)[0] == 3
-    assert posted == [status("failure", "Hold: unable to confirm complete GitHub state: pull request is draft")]
+    assert posted == [status("failure", "Hold: pull request is draft")]
     posted.clear()
     assert run_gate(monkeypatch, tmp_path, [comment(1, "authorized")],
-                    pull_changes=lambda number: {"comments": 2} if number == 1 else {}, statuses=posted)[0] == 3
+                    pull_changes=lambda number: {"comments": 2} if number >= 1 else {}, statuses=posted)[0] == 3
     assert [entry["state"] for _, entry in posted] == ["failure"]
 
 
@@ -422,7 +500,8 @@ def test_unsupported_live_pull_base_or_state_never_authorizes(monkeypatch, tmp_p
 def test_base_retargeted_during_confirmation_holds(monkeypatch, tmp_path):
     posted = []
     assert run_gate(monkeypatch, tmp_path, [comment(1, "authorized")], statuses=posted,
-                    pull_changes=lambda n: {"base": {"ref": "other", "repo": {"full_name": "owner/project"}}} if n == 2 else {})[0] == 3
+                    pull_changes=lambda n: {"base": {"ref": "other", "repo": {"full_name": "owner/project"}}}
+                    if n >= 2 else {})[0] == 3
     assert [entry["state"] for _, entry in posted] == ["failure"]
 
 

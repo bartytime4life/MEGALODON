@@ -16,9 +16,14 @@ concurrency:
 
 jobs:
   exact-head-owner-authorization:
+    # Only a comment that carries, or carried, an owner record can change the
+    # verdict; other comments (reviews, bots, results) would only re-read it.
+    # An edit is matched on its old body too, so removing a record re-runs.
     if: >-
       github.event_name == 'pull_request_target' ||
-      github.event.issue.pull_request != null
+      (github.event.issue.pull_request != null && (
+        contains(github.event.comment.body, 'MEGALODON-OWNER-AUTHORIZATION-V1') ||
+        contains(github.event.changes.body.from, 'MEGALODON-OWNER-AUTHORIZATION-V1')))
     permissions:
       issues: read
       pull-requests: read
@@ -92,6 +97,14 @@ jobs:
               event_head = None
 
           class IncompleteState(Exception):
+              pass
+
+          class Changing(IncompleteState):
+              # GitHub state moved while it was read; a fresh complete read may settle.
+              pass
+
+          class Held(Exception):
+              # A completely read state that holds for its own reason; never retried.
               pass
 
           # One shared budget covers both scans and all pull-state reads.
@@ -170,7 +183,8 @@ jobs:
                       f"?per_page=100&page={offset // 100 + 1}"
                   )
                   if not isinstance(page, list) or len(page) != min(100, count - offset):
-                      raise IncompleteState("incomplete comment page")
+                      # A comment added or removed since the count was read.
+                      raise Changing("incomplete comment page")
                   for comment in page:
                       if not isinstance(comment, dict):
                           raise IncompleteState("malformed comment")
@@ -284,24 +298,42 @@ jobs:
                       raise SystemExit(3)
               raise SystemExit(code)
 
-          head = None
-          try:
+          def read_settled():
+              global head
               initial = pull_state()
               head, draft, count, base_ref, base_repo, state = initial
               if base_ref != "main" or base_repo != repository or state != "open":
-                  raise IncompleteState("pull request must be open against this repository's main")
+                  raise Held("pull request is not open against this repository's main")
               if draft:
-                  raise IncompleteState("pull request is draft")
+                  raise Held("pull request is draft")
               comments = scan_comments(count)
               if pull_state() != initial:
-                  raise IncompleteState("pull state changed during comment retrieval")
+                  raise Changing("pull state changed during comment retrieval")
               confirmed = scan_comments(count)
               if confirmed != comments or pull_state() != initial:
-                  raise IncompleteState("GitHub state changed during confirmation")
+                  raise Changing("GitHub state changed during confirmation")
               time_left()
-          except (IncompleteState, OSError, ValueError, urllib.error.URLError) as exc:
-              print(f"OWNER_LIFECYCLE_HOLD: unable to confirm complete GitHub state: {exc}")
-              finish(3, head or event_head, f"Hold: unable to confirm complete GitHub state: {exc}")
+              return comments
+
+          # A bot comment often lands seconds after a PR event: read everything
+          # again from the start, a few times, before holding on a moving state.
+          RETRY_DELAYS = (5, 15, 30)
+          head = None
+          for delay in (*RETRY_DELAYS, None):
+              try:
+                  comments = read_settled()
+                  break
+              except Held as exc:
+                  print(f"OWNER_LIFECYCLE_HOLD: {exc}")
+                  finish(3, head or event_head, f"Hold: {exc}")
+              except (IncompleteState, OSError, ValueError, urllib.error.URLError) as exc:
+                  settling = isinstance(exc, (Changing, OSError))
+                  if settling and delay is not None and deadline - time.monotonic() > delay + 30:
+                      print(f"OWNER_LIFECYCLE_RETRY: {exc}; reading again in {delay} s")
+                      time.sleep(delay)
+                      continue
+                  print(f"OWNER_LIFECYCLE_HOLD: unable to confirm complete GitHub state: {exc}")
+                  finish(3, head or event_head, f"Hold: unable to confirm complete GitHub state: {exc}")
 
           header = "MEGALODON-OWNER-AUTHORIZATION-V1"
           records = []

@@ -29,16 +29,20 @@ Independent acceptance requires an independent collector.
 
 ### Trusted execution
 
-The gate listens to `pull_request_target` for PRs targeting `main` and to
-PR `issue_comment` creation, edits and deletion. Authorization code is embedded
-in the trusted default-branch workflow. There is no checkout, reusable workflow,
-action, cache, downloaded artifact, PR script or PR-content expression in the
-executable step. Python runs in isolated mode (`-I`), ignoring user-site,
+The gate listens to `pull_request_target` for PRs targeting `main` and to PR
+`issue_comment` creation, edits and deletion. A comment event runs the job only
+when the comment's body, or for an edit its body before the edit, contains
+`MEGALODON-OWNER-AUTHORIZATION-V1`; a deleted comment's event carries its body.
+Other comments (reviews, bots, results) cannot change the verdict, so they no
+longer re-run the job or leave runs on `main`'s head. Authorization code is
+embedded in the trusted default-branch workflow. There is no checkout, reusable
+workflow, action, cache, downloaded artifact, PR script or PR-content expression
+in the executable step. Python runs in isolated mode (`-I`), ignoring user-site,
 current-directory and `PYTHON*` import overrides. PR data is consumed as JSON,
-never as shell or Python source.
-The token has only `issues: read`, `pull-requests: read`, and `statuses: write`
-in that job; workflow-level permissions are empty. No contents permission or
-repository-content API read is needed.
+never as shell or Python source. The token has only `issues: read`,
+`pull-requests: read`, and `statuses: write` in that job; workflow-level
+permissions are empty. No contents permission or repository-content API read is
+needed.
 
 The reader additionally requires the expected `main` workflow ref and runtime
 ref, rejects unsupported events before any API call, and requires the live PR
@@ -129,14 +133,14 @@ zero-job failure preceded the ruleset edit.
    policy ID and read back the exact scope. If a matching restriction still
    blocks the run, review it at its owning scope. GitHub applies overlapping
    protections together.
-4. Verify one fresh eligible PR event and one neutral comment event on a
-   fixed draft head, using an explicitly approved canary or naturally
-   occurring events. Let one run finish before the next event. Both jobs
-   should publish exact-head `failure` with a draft HOLD. Compare the run's
-   event and workflow path, trusted ref, evaluated PR SHA and the published
-   status's run URL. Record the execution revision when GitHub exposes it.
-   The run's REST `head_sha` alone cannot prove the evaluator revision.
-   A historical rerun reuses its original event ref and SHA.
+4. Verify one fresh eligible PR event and one neutral comment event on a fixed
+   draft head (a comment that carries the record header line), using an
+   explicitly approved canary or naturally occurring events. Let one run finish
+   before the next event. Both jobs should publish exact-head `failure` with a
+   draft HOLD. Compare the run's event and workflow path, trusted ref, evaluated
+   PR SHA and the published status's run URL. Record the execution revision when
+   GitHub exposes it. The run's REST `head_sha` alone cannot prove the evaluator
+   revision. A historical rerun reuses its original event ref and SHA.
 5. Stop acceptance and hold lifecycle activity if either event is still
    blocked, the exception matches another workflow, a negative control
    posts `success`, or the required checks change unexpectedly. With
@@ -236,15 +240,24 @@ authorization. Synchronizing the branch changes the head and invalidates the
 old record automatically.
 
 The reader retrieves complete numbered pages for up to 1,000 issue comments
-(including an empty sentinel page after an exactly full last page),
-then repeats the read and compares all fields used by the decision. Pull head,
-draft state, and comment count must remain unchanged before, between, and after
-the two scans. Missing, malformed, reordered, or changing records cause HOLD;
-so do API failures, the 1,000-comment limit, an 8 MiB response limit, a shared
-128 MiB transfer limit, or the shared 180-second read deadline. The five-minute
-job timeout remains the outer execution bound. Comment deletions also trigger
-reevaluation. Pagination paths are constructed locally, never taken from a
-response-provided URL.
+(including an empty sentinel page after an exactly full last page), then repeats
+the read and compares all fields used by the decision. Pull head, draft state,
+and comment count must remain unchanged before, between, and after the two
+scans. A review bot often comments seconds after a PR event, so when the state
+moves during the read (a page that no longer matches the count, or a changed
+pull or comment) or a request fails (in transit or with an HTTP error), the
+reader starts a fresh complete read after 5, 15 and then 30 seconds, while at
+least 30 seconds of the deadline would remain after the wait. Each read is
+judged on its own; nothing from an abandoned read is used, while the deadline
+and transfer limit stay shared by all reads. A state still moving after the
+third fresh read causes HOLD, as do missing, malformed or reordered records, the
+1,000-comment limit, an 8 MiB response limit, a shared 128 MiB transfer limit,
+or the shared 180-second read deadline, at once and without a fresh read. A
+draft PR, or one not open against `main`, holds at once and says so in its
+status rather than as an incomplete read. The five-minute job timeout remains
+the outer execution bound. Comment deletions also trigger reevaluation when the
+deleted comment carried the record header. Pagination paths are constructed
+locally, never taken from a response-provided URL.
 
 These checks detect observed changes and incomplete pagination; they are not an
 atomic GitHub snapshot. Comments or the PR can still change after the final

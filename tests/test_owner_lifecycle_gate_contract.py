@@ -96,6 +96,14 @@ def test_only_trusted_events_can_reach_the_status_writer() -> None:
     assert workflow["permissions"] == {}
     assert set(workflow["jobs"]) == {"exact-head-owner-authorization"}
     job = workflow["jobs"]["exact-head-owner-authorization"]
+    # Every PR event runs; a PR comment runs only if its body, or its body before an
+    # edit, carries the record header (a deleted comment's payload has its body).
+    assert job["if"] == (
+        "github.event_name == 'pull_request_target' || "
+        "(github.event.issue.pull_request != null && (\n"
+        "  contains(github.event.comment.body, 'MEGALODON-OWNER-AUTHORIZATION-V1') ||\n"
+        "  contains(github.event.changes.body.from, 'MEGALODON-OWNER-AUTHORIZATION-V1')))"
+    )
     assert job["permissions"] == {"issues": "read", "pull-requests": "read", "statuses": "write"}
     assert "uses" not in job
     assert len(job["steps"]) == 1
