@@ -285,3 +285,37 @@ def test_one_machines_times_out_of_range_do_not_stop_the_fleet_views(collector, 
     assert "db-1" in tl.text(shown) and "db-1" in tl.page(shown)
     for identifier in fleet.fleet_groups(data=data):
         assert identifier in get(view + f"/timeline/{identifier}")
+
+
+def _journal_at(one, ident, at):
+    from megalodon import enforcement as en
+    en._journal(one.dir / "enforced.jsonl", [dict(schema=en.SCHEMA, id=ident, at=at, action="notify", target=None,
+                                                  status="applied", playbook="p", rule_id="R", decided_at=at)])
+
+
+def test_a_push_in_the_first_hour_of_year_1_is_sent(collector, tmp_path):
+    """A record dated in the first hour of year 1: how far back a late record can be written is the start of year 1.
+    Taking an hour off raised after the batch was sent and before the push kept a record of it, so every push failed
+    and sent it all again."""
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data, "web-1")
+    _journal_at(web, "a1", "0001-01-01T00:30:00Z")
+    assert web.push()["sent"] == 1
+    _journal_at(web, "a2", "0001-01-01T00:10:00Z")
+    assert web.push()["sent"] == 1, "written late, and still within the hour"
+    assert web.push()["sent"] == 0
+
+
+def test_a_record_written_late_before_year_1000_or_at_an_offset_still_reaches_the_fleet(collector, tmp_path):
+    """The hour back is written as records give times, with a four-digit year and in UTC: '999-06-01' sorts after
+    every '0999-06-01' record, and a time at +05:00 taken an hour back is five hours past the same time in UTC."""
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data, "web-1")
+    _journal_at(web, "a1", "0999-06-01T01:00:00Z")
+    assert web.push()["sent"] == 1
+    _journal_at(web, "a2", "0999-06-01T00:30:00Z")
+    assert web.push()["sent"] == 1, "written late, and still within the hour"
+    assert web.push()["sent"] == 0
+    late = dict(at="2025-12-31T23:30:00Z", event_id="late")
+    assert tl.pending(dict(last_at="2026-01-01T05:00:00+05:00", ids=[]), every=[late]) == [late], \
+        "half an hour before 2026-01-01T00:00:00Z, which is the time sent"

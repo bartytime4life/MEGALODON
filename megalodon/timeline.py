@@ -525,9 +525,16 @@ def _merges(ledger):
 
 
 def _late_floor(at):
-    """How far back from `at` a record can still be written: LATE before it, as records give times."""
+    """How far back from `at` a record can still be written: LATE before it, in UTC as records give times. In the
+    first hour of year 1 that is the start of year 1; a time UTC cannot tell is its own floor."""
     moment = _parse(at)
-    return (moment - LATE).strftime('%Y-%m-%dT%H:%M:%SZ') if moment else at
+    moment = moment and _utc(moment)
+    if not moment:
+        return at
+    try:
+        return _stamp(moment - LATE)
+    except OverflowError:
+        return _stamp(datetime.min.replace(tzinfo=timezone.utc))
 
 
 def _every(ledger, journal):
