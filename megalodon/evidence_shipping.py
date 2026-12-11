@@ -840,14 +840,28 @@ def held(data, name):
                          last=state.get('last'), last_at=state.get('last_at'), received_at=state.get('received_at'),
                          gaps=state.get('gaps', []), path=str(folder / 'commands.jsonl')))
     bundles = []
-    for path in sorted((store / 'evidence-state').glob('*.json')) if (store / 'evidence-state').is_dir() else []:
+    states = store / 'evidence-state'
+    for path in sorted(states.glob('*.json')) if states.is_dir() else []:
         record = _load(path, {})
+        if path.name.endswith('.manifest-part.json') and 'manifest_sha256' not in record:
+            # Not a bundle: the record of a manifest still arriving in pieces. Its bundle is listed with no file
+            # count until the manifest is whole (never as complete), unless a manifest of that bundle is held.
+            bundle = path.name[:-len('.manifest-part.json')]
+            if not (states / f'{bundle}.json').exists():
+                part = store / 'evidence-partial' / bundle / 'manifest.json'
+                bundles.append(dict(bundle=bundle, kind=None, collected_at=None, received_at=record.get('started_at'),
+                                    manifest_sha256=None, files=None, files_received=0, bytes=0,
+                                    manifest_bytes=record.get('size'),
+                                    manifest_received=part.stat().st_size if part.exists() else 0,
+                                    path=str(store / 'evidence' / bundle)))
+            continue
         folder = store / 'evidence' / path.stem
         complete = [f for f in record.get('files', {}) if (folder / f).is_file()]
         bundles.append(dict(bundle=path.stem, kind=record.get('kind'), collected_at=record.get('collected_at'),
                             received_at=record.get('received_at'), manifest_sha256=record.get('manifest_sha256'),
                             files=len(record.get('files', {})), files_received=len(complete),
                             bytes=sum(record['files'][f]['size'] for f in complete), path=str(folder)))
+    bundles.sort(key=lambda b: b['bundle'])
     return dict(machine=name, command_logs=logs, bundles=bundles, findings=findings(data, name),
                 stored_bytes=_load(store / 'usage.json', {}).get('bytes', 0))
 
@@ -892,6 +906,11 @@ def verify(data, name, *, key_hex=None, now=None, from_sequence=1):
                      for f in commands['findings']]
     checked = []
     for bundle in report['bundles']:
+        if bundle['files'] is None:
+            checked.append(dict(bundle=bundle['bundle'], intact=None,
+                                note=f"its manifest is still arriving: {bundle['manifest_received']} of "
+                                     f"{bundle['manifest_bytes']} bytes"))
+            continue
         if bundle['files_received'] < bundle['files']:
             checked.append(dict(bundle=bundle['bundle'], intact=None,
                                 note=f"{bundle['files_received']} of {bundle['files']} files have arrived"))
