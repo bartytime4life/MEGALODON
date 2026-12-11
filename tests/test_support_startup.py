@@ -360,7 +360,8 @@ def _scripted_cli(monkeypatch, responses):
             requests.append(method)
         def getresponse(self):
             status, body = responses.pop(0)
-            return SimpleNamespace(status=status, read=lambda limit: json.dumps(body).encode())
+            raw = body if type(body) is bytes else json.dumps(body).encode()
+            return SimpleNamespace(status=status, read=lambda limit: raw)
         def close(self):
             pass
     monkeypatch.setattr('megalodon.config.load_settings', lambda path: Settings())
@@ -394,6 +395,15 @@ def test_cli_refused_start_does_not_report_an_earlier_job(monkeypatch, capsys):
 ])
 def test_cli_treats_a_non_hud_reply_shape_as_unexpected(monkeypatch, capsys, reply):
     requests = _scripted_cli(monkeypatch, [(200, reply)])
+    assert support_startup.main(['--check']) == 2
+    assert requests == ['GET']
+    assert capsys.readouterr().err == (
+        'MEGALODON support startup unavailable: Update the local HUD before starting support apps.\n')
+
+
+def test_cli_treats_a_reply_nested_past_pythons_limit_as_unexpected(monkeypatch, capsys):
+    # json.loads raises RecursionError, not ValueError, for a reply nested this deep.
+    requests = _scripted_cli(monkeypatch, [(200, b'[' * 16000 + b']' * 16000)])
     assert support_startup.main(['--check']) == 2
     assert requests == ['GET']
     assert capsys.readouterr().err == (

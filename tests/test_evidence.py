@@ -356,3 +356,13 @@ def test_a_folder_failing_mid_listing_is_a_gap_not_a_failed_collection(tmp_path,
     paths = {f["path"] for f in found}
     assert "/etc/new.conf" in paths and len(paths & {f"/tmp/drop-{n}" for n in range(3)}) == 1
     assert gaps == ["/tmp could not be read whole"]
+
+
+def test_a_manifest_nested_past_pythons_limit_cannot_be_read(tmp_path):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    # json.loads raises RecursionError, not ValueError, for a file nested this deep.
+    (bundle / "manifest.json").write_text("[" * 20000 + "]" * 20000)
+    with pytest.raises(ev.EvidenceError, match="cannot be read"):
+        ev.verify(bundle)
+

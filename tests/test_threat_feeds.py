@@ -459,3 +459,16 @@ def test_cli_refresh_and_status(tmp_path, server, capsys):
     server.serve("/feodo", "down", status=500)
     assert code("feeds", "refresh", "--config", str(config)) == 1
     assert os.path.exists(tmp_path / "o.watchlist")
+
+
+def test_a_cached_copy_nested_past_pythons_limit_is_no_copy(tmp_path, server):
+    settings = settings_for(tmp_path, FeedSource("feodo", server.serve("/feodo", FEODO)))
+    threat_feeds.refresh(settings)
+    # json.loads raises RecursionError, not ValueError, for a file nested this deep.
+    (tmp_path / "state" / "feodo.json").write_text("[" * 20000 + "]" * 20000)
+    source = threat_feeds.status(settings)["sources"]["feodo"]
+    assert source["indicators"] == 0 and source["stale"] is True and source["fetched_at"] is None
+    report = threat_feeds.refresh(settings)
+    assert report["sources"]["feodo"]["indicators"] == 2
+    assert load_watchlist(report["output"]["path"]).match("203.0.113.66")
+

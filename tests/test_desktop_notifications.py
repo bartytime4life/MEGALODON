@@ -185,12 +185,16 @@ def test_new_findings_after_failure_still_wait_for_interval(setup):
 
 
 @pytest.mark.parametrize('damage', ['invalid_json', 'unknown_field', 'duplicate_key', 'bad_cursor',
-                                    'duplicate_scope', 'invalid_timestamp', 'permissions', 'symlink'])
+                                    'duplicate_scope', 'invalid_timestamp', 'permissions', 'symlink',
+                                    'nested_too_deep'])
 def test_corrupt_or_unsafe_saved_state_fails_closed_without_replacement(setup, damage):
     instance, _, calls = active(setup)
     value = json.loads(instance.path.read_bytes())
     if damage == 'invalid_json':
         instance.path.write_text('{')
+    elif damage == 'nested_too_deep':
+        # Past Python's JSON parser limit: RecursionError, not ValueError.
+        instance.path.write_text('[' * 20000 + ']' * 20000)
     elif damage == 'duplicate_key':
         instance.path.write_text('{"schema": "one", "schema": "two"}')
     elif damage == 'permissions':

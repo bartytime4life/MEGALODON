@@ -244,6 +244,7 @@ def test_without_a_catalog_there_is_nothing_to_read(tmp_path, store):
 
 @pytest.mark.parametrize("raw, reason", [
     (b"not json", "not valid JSON"),
+    (b"[" * 20000 + b"]" * 20000, "not valid JSON"),
     (b"[]", "not one this version reads"),
     (json.dumps(dict(version=2, entries=[])).encode(), "not one this version reads"),
     (json.dumps(dict(version=1, entries={})).encode(), "not one this version reads"),

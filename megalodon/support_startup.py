@@ -237,7 +237,11 @@ def main(argv=None):
                 raw = response.read(32769)
                 if response.status not in (200, 202, 409) or len(raw) > 32768:
                     raise ValueError("Open the local HUD first; if sign-in is enabled, use its Start support apps button.")
-                value = json.loads(raw)
+                try:
+                    value = json.loads(raw)
+                except RecursionError:
+                    # Nested past Python's JSON parser limit: not the HUD's reply.
+                    raise ValueError("Update the local HUD before starting support apps.") from None
                 if method == "POST" and response.status == 409:
                     return None
                 # Another local service on the HUD port can answer with any
