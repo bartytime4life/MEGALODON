@@ -586,12 +586,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return False
 
+    def _loopback_host(self):
+        """Whether the request names this machine: a loopback address or localhost, with any port (an SSH tunnel can
+        forward another local port). A page in a browser here whose own name was pointed at 127.0.0.1 (DNS
+        rebinding) sends its own name, and is refused."""
+        values = self.headers.get_all('Host', [])
+        if len(values) != 1:
+            return False
+        match = re.fullmatch(r'(\[[^\]]*\]|[^:\[\]]*)(?::[0-9]{1,5})?', values[0])
+        if not match:
+            return False
+        name = match.group(1)
+        if name.lower() == 'localhost':
+            return True
+        try:
+            return ipaddress.ip_address(name[1:-1] if name.startswith('[') else name).is_loopback
+        except ValueError:
+            return False
+
     def do_GET(self):                              # noqa: N802
         if not self.view:
             # The receiving listener never shows the view: a proxy in front of it may forward from loopback.
             return self._reply(404, dict(error='not found'))
         if not self._local():
             return self._reply(403, dict(error='the view is served to this machine only; use an SSH tunnel'))
+        if not self._loopback_host():
+            return self._reply(400, dict(error='the view answers requests for this machine only (Host: localhost)'))
         try:
             report = status(data=self.data, max_gap=self.max_gap)
         except FleetError as exc:
