@@ -315,7 +315,8 @@ def _read(path):
     # with this message, not a traceback.
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict or \
             not all(type(entry) is dict for entry in value['files'].values()) or \
-            not _strings(value.get('roots') or []):
+            not _strings(value.get('roots') or []) or any('\0' in root for root in value.get('roots') or []):
+        # A root holding a NUL byte names no folder: os.path.realpath refuses it with ValueError.
         raise WebrootError('web-root baseline has an unsupported format')
     return value
 
