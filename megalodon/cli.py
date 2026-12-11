@@ -3088,14 +3088,15 @@ def _fleet(args: argparse.Namespace) -> int:
             result = fleet.remove(args.machine, data=data)
         elif args.fleet_command == "serve":
             host, _, port = args.listen.rpartition(":")
-            if not host or not port.isdigit():
+            # str.isdigit() takes "²", which int() refuses; and a port past 65535 stopped bind() with OverflowError.
+            if not host or not (port.isascii() and port.isdigit()) or not 0 < int(port) < 65536:
                 raise fleet.FleetError("--listen is address:port, such as 0.0.0.0:8650")
             httpd = fleet.server(host.strip("[]"), int(port), data=data, certificate=args.certificate,
                                  private_key=args.private_key, max_gap=args.max_gap, plain_http=args.plain_http)
             view = None
             if args.view != "off":
                 view_host, _, view_port = args.view.rpartition(":")
-                if not view_host or not view_port.isdigit():
+                if not view_host or not (view_port.isascii() and view_port.isdigit()) or not 0 < int(view_port) < 65536:
                     raise fleet.FleetError("--view is a loopback address:port, such as 127.0.0.1:8651, or off")
                 view = fleet.view_server(view_host.strip("[]"), int(view_port), data=data, max_gap=args.max_gap)
                 fleet.serve_in_background(view)

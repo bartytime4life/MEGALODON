@@ -408,3 +408,32 @@ def test_the_view_answers_only_requests_that_name_this_machine(collector):
     for hosts in (("attacker.example",), (f"attacker.example:{port}",), ("127.0.0.1.attacker.example",), ("",),
                   (), ("localhost", "attacker.example")):
         assert status(*hosts) == 400, hosts
+
+
+@pytest.mark.parametrize("option, value", [
+    ("--listen", "127.0.0.1:70000"), ("--listen", "127.0.0.1:0"), ("--listen", "127.0.0.1:8650\u00b2"),
+    ("--view", "127.0.0.1:65536"), ("--view", "127.0.0.1:\u0668\u0666\u0665\u0661"),
+])
+def test_serve_refuses_a_port_that_is_not_one(option, value, tmp_path, monkeypatch, capsys):
+    """A port past 65535 stopped `fleet serve` with an OverflowError from bind(), and "²" (which str.isdigit()
+    takes) with int()'s ValueError; neither is an address:port to listen on."""
+    from megalodon import cli
+    monkeypatch.setattr(fleet, "server", lambda *a, **k: pytest.fail("nothing is served"))
+    monkeypatch.setattr(fleet, "view_server", lambda *a, **k: pytest.fail("nothing is served"))
+    argv = ["fleet", "serve", "--data", str(tmp_path / "data"), "--plain-http", option, value]
+    if option == "--view":
+        argv += ["--listen", "127.0.0.1:8650"]
+        monkeypatch.setattr(fleet, "server", lambda *a, **k: _Unserved())
+    with pytest.raises(SystemExit) as exit_:
+        cli.main(argv)
+    err = capsys.readouterr().err
+    assert exit_.value.code == 2 and f"megalodon: {option} is " in err and "Traceback" not in err
+
+
+class _Unserved:
+    def serve_forever(self):
+        pytest.fail("nothing is served")
+
+    def server_close(self):
+        pass
+
