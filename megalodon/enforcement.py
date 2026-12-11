@@ -23,7 +23,9 @@ it takes to undo it, and can be undone with `megalodon enforce undo ID`:
 * block_address: a time-limited element in MEGALODON's own nftables table,
   which expires by itself. Undo: the element is deleted.
 * quarantine_file: the file is moved into the quarantine folder with no
-  permissions, after its hash, owner and mode are recorded. Undo: restored.
+  permissions, after its hash, owner, mode and extended attributes (its ACL,
+  file capabilities and security labels) are recorded. Undo: restored, and
+  without an ACL its folder's default ACL would give it if it had none.
 * lock_account: the password is locked and the account expired, which stops
   key logins too. Undo: unlocked, with the previous expiry put back.
 * disable_persistence: a service, job or startup entry the persistence
@@ -37,6 +39,7 @@ it takes to undo it, and can be undone with `megalodon enforce undo ID`:
 """
 from __future__ import annotations
 
+import base64
 from datetime import datetime, timedelta, timezone
 import errno
 import fcntl
@@ -70,6 +73,10 @@ ACTIVATING_UNITS = ('.timer', '.socket', '.path')
 SYSTEM_UNIT_FOLDERS = ('/etc/systemd/system/', '/etc/systemd/system.control/', '/etc/systemd/system.attached/',
                        '/usr/local/lib/systemd/system/')
 MAX_COPY = 512 * 1024 * 1024
+# The extended attributes a quarantined file's record keeps, in all: its ACL, file capabilities and security labels
+# take a few hundred bytes.
+MAX_XATTR_BYTES = 64 * 1024
+ACCESS_ACL = 'system.posix_acl_access'
 MAX_APPLIED_KEYS = 50_000
 MAX_JOURNAL_BYTES = 64 * 1024 * 1024
 
@@ -196,6 +203,34 @@ def _start(pid, root='/'):
     except (OSError, ValueError, IndexError) as exc:
         # An unreadable or incomplete /proc entry is not proof of exit or PID reuse.
         raise ProcessIdentityUnavailable(f'cannot verify process {pid} start time: {exc}') from None
+
+
+def _xattrs(fd):
+    """The extended attributes of an open file, as ({name: base64 value}, [names left out]). A copy written back has
+    none of its own, so without them a file would come back without its ACL (the mode's group bits are then the
+    owning group's, which the ACL may have kept out), file capabilities or security labels. Past MAX_XATTR_BYTES in
+    all, an attribute is left out and named."""
+    try:
+        names = sorted(os.listxattr(fd))
+    except OSError as exc:
+        if exc.errno in (errno.ENOTSUP, errno.EOPNOTSUPP):
+            return {}, []           # a file system without extended attributes
+        raise
+    kept, left_out, size = {}, [], 0
+    for name in names:
+        try:
+            value = os.getxattr(fd, name)
+        except OSError as exc:
+            if exc.errno == errno.ENODATA:
+                continue            # removed since it was listed
+            raise
+        shown = name.encode('utf-8', 'surrogateescape').decode('ascii', 'backslashreplace')
+        if shown != name or size + len(value) > MAX_XATTR_BYTES:
+            left_out.append(shown)
+            continue
+        size += len(value)
+        kept[name] = base64.b64encode(value).decode('ascii')
+    return kept, left_out
 
 
 def _write_all(fd, data):
@@ -406,6 +441,11 @@ class Executor:
                 info = os.fstat(fd)
                 if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_COPY:
                     raise EnforcementError('only a regular file up to 512 MiB is quarantined')
+                try:
+                    attributes, left_out = _xattrs(fd)
+                except OSError as exc:
+                    raise EnforcementError(f'the extended attributes of {target} could not be read, so it was left '
+                                           f'in place: {exc.strerror or exc}') from None
                 folder = self.quarantine / secrets.token_hex(8)
                 folder.mkdir(mode=0o700, parents=True)
                 kept = folder / 'file'
@@ -435,7 +475,8 @@ class Executor:
             os.close(parent)
         os.chmod(kept, 0)
         return dict(kind='file', kept=str(kept), sha256=digest.hexdigest(), mode=stat.S_IMODE(info.st_mode),
-                    uid=info.st_uid, gid=info.st_gid)
+                    uid=info.st_uid, gid=info.st_gid, xattrs=attributes,
+                    **({'xattrs_left_out': left_out} if left_out else {}))
 
     def undo_quarantine_file(self, record):
         self._put_back(record['target'], record['undo'])
@@ -489,6 +530,26 @@ class Executor:
                 # the mode set before it would come back without them.
                 if os.geteuid() == 0:
                     os.fchown(fd, undo['uid'], undo['gid'])
+                # Then its extended attributes: a chown takes file capabilities away too. An ACL's mask is the
+                # mode's group bits, which the chmod after it sets to what they were.
+                for attribute, value in (undo.get('xattrs') or {}).items():
+                    raw = base64.b64decode(value)
+                    try:
+                        if os.getxattr(fd, attribute) == raw:
+                            continue        # as a new file there already has it, such as its SELinux label
+                    except OSError:
+                        pass
+                    os.setxattr(fd, attribute, raw)
+                # A new file takes an access ACL from its folder's default ACL. The file had none of its own (a
+                # record written since attributes are kept always holds `xattrs`), so one it got that way would
+                # let in whom the folder's default names now, which the file did not.
+                if ('xattrs' in undo and ACCESS_ACL not in undo['xattrs']
+                        and ACCESS_ACL not in undo.get('xattrs_left_out', ())):
+                    try:
+                        os.removexattr(fd, ACCESS_ACL)
+                    except OSError as exc:
+                        if exc.errno not in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+                            raise
                 os.fchmod(fd, undo['mode'])
             except OSError as exc:
                 # A part of the file is not the file: it is taken away again, and the quarantined copy kept.
