@@ -615,7 +615,7 @@ def load_folders(path=DEFAULT_FOLDERS_FILE):
         raw = stream.read(64 * 1024)
     try:
         data = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise WatchError(f'{target} is not valid JSON') from None
     if not isinstance(data, dict):
         data = {}

@@ -332,7 +332,7 @@ def _validated_source(source: Path) -> tuple[Path, bytes]:
     raw = _regular_owned_file(pyproject, maximum=MAX_MANIFEST_BYTES)
     try:
         project = tomllib.loads(raw.decode("utf-8")).get("project", {})
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as exc:
         raise InstallError("the source pyproject is invalid") from exc
     if not isinstance(project, dict) or project.get("name") != "megalodon-defense":
         raise InstallError("the source is not the MEGALODON package")

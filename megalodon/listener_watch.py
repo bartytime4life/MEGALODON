@@ -348,7 +348,7 @@ def _read(path):
         raise ListenerError('listener baseline is too large')
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ListenerError('listener baseline is not valid JSON') from None
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('listeners')) is not dict or \
             not all(_LISTENER_KEY.fullmatch(key) for key in value['listeners']) or \

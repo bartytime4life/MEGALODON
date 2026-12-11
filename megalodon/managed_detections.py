@@ -90,7 +90,7 @@ def _catalog(directory: int, root: Path) -> list[dict[str, Any]]:
         os.close(descriptor)
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ManagedError("the managed evidence catalog is not valid JSON") from None
     entries = value.get("entries") if type(value) is dict else None
     if type(value) is not dict or value.get("version") != 1 or type(entries) is not list or len(entries) > MAX_ENTRIES:

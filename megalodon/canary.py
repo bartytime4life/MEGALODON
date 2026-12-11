@@ -273,7 +273,7 @@ def load_manifest(path: str) -> dict[str, Any]:
         raise ValidationError("canary manifest exceeds its size limit")
     try:
         manifest = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         raise ValidationError("canary manifest is not valid JSON") from None
     entries = manifest.get("canaries") if isinstance(manifest, dict) else None
     if (not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA

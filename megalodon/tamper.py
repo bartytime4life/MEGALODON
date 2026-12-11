@@ -166,7 +166,7 @@ def _alert_secrets(folder):
     """The URL and token files the alert settings point to: where alerts really go. Hashes only."""
     try:
         data = tomllib.loads(Path(folder, 'settings.toml').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     destinations = data.get('alerts', {}).get('destination', []) if isinstance(data.get('alerts'), dict) else []
     found = {}
@@ -362,7 +362,7 @@ def _read(path, schema, what, hint=''):
         os.close(fd)
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise TamperError(f'{what} {path} is not valid JSON') from None
     if type(value) is not dict or value.get('schema') != schema:
         raise TamperError(f'{what} {path} has an unsupported format')

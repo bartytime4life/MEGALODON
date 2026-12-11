@@ -205,7 +205,7 @@ def _load_allow(path):
         raise CredentialError(f'{path} must be a regular file owned by you and writable only by you')
     try:
         return {(e['program'], e['category']) for e in json.loads(path.read_text('utf-8')).get('allow', [])}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, ValueError, RecursionError, KeyError, TypeError, AttributeError):
         raise CredentialError(f'{path} is not a valid allow list') from None
 
 

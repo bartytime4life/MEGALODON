@@ -254,6 +254,13 @@ def test_a_catalog_that_is_not_the_huds_is_refused(store, raw, reason):
         store.read()
 
 
+def test_a_catalog_nested_past_pythons_limit_is_not_valid_json(store, json_past_limit):
+    # json.loads raises RecursionError, not ValueError, for a catalog nested this deep.
+    store.save(json_past_limit.encode())
+    with pytest.raises(managed.ManagedError, match="not valid JSON"):
+        store.read()
+
+
 def test_a_folder_others_can_enter_is_refused(store):
     store.segment(1)
     store.root.chmod(0o755)

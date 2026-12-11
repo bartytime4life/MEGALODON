@@ -300,7 +300,7 @@ def _read_state(directory, source):
     try:
         meta = json.loads((directory / f'{source.name}.json').read_text(encoding='utf-8'))
         lines = (directory / f'{source.name}.txt').read_text(encoding='utf-8').splitlines()
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None, []
     if (type(meta) is not dict or meta.get('schema') != SCHEMA
             or meta.get('url') != source.url or meta.get('format') != source.format):

@@ -213,7 +213,7 @@ def _load_allow(path):
     try:
         data = json.loads(Path(path).read_text('utf-8'))
         return {(item['service'], item['program']) for item in data.get('allow', [])}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, ValueError, RecursionError, KeyError, TypeError, AttributeError):
         raise AncestryError(f'{path} is not a valid allow list') from None
 
 

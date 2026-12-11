@@ -362,7 +362,7 @@ def _read(path):
         os.close(fd)
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise LogIntegrityError('log baseline is not valid JSON') from None
     # Each part, where it is kept, must have its type: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback. A baseline from before journals were read has none.

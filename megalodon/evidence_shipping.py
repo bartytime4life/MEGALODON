@@ -100,7 +100,7 @@ def _read_cursor(path):
         return dict(commands={}, bundles={}, manifest_parts={})
     try:
         value = json.loads(command_log._private_read(path, 'evidence push record'))
-    except (ValueError, command_log.CommandLogError) as exc:
+    except (ValueError, RecursionError, command_log.CommandLogError) as exc:
         raise ShippingError(f'{path}: {exc}') from None
     # What each collector already has: a record changed by hand or by someone else stops the push with this message,
     # not a traceback.
@@ -679,7 +679,7 @@ def _accept_manifest(store, name, raw, received, usage, *, counted=False):
     """Hold a whole manifest. `counted`: its bytes were already counted as its pieces arrived."""
     try:
         manifest = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         return dict(ok=False, error='not a manifest')
     if not _named(_BUNDLE, name) or type(manifest) is not dict or manifest.get('schema') != evidence.SCHEMA \
             or type(manifest.get('files')) is not list or len(_listed(manifest)) != len(manifest['files']) \

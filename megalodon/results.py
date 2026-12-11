@@ -285,7 +285,7 @@ def _read(path):
         os.close(fd)
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ResultError(f'{path} is not valid JSON') from None
     result = value.get('result') if type(value) is dict else None
     # The parts the report counts and lists: a record changed by hand or by someone else is that check's error,

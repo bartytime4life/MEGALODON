@@ -77,7 +77,11 @@ def load_config(path: Path) -> CompanionConfig:
     assert path is not None
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 8192:
         raise ValueError("companion configuration must be an existing small regular file")
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except RecursionError:
+        # Python's TOML reader recurses: arrays or tables nested about 500 deep raise RecursionError.
+        raise ValueError("companion configuration is not valid TOML: nested deeper than Python reads") from None
     if type(data) is not dict or set(data) - {"collection", "watch", "qwen"}:
         raise ValueError("unsupported companion configuration")
     collection, watch, qwen = (data.get(key, {}) for key in ("collection", "watch", "qwen"))
