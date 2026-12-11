@@ -60,8 +60,9 @@ For #1041, the [PR-event run](https://github.com/bartytime4life/MEGALODON/action
 had zero jobs, and the [comment-event run](https://github.com/bartytime4life/MEGALODON/actions/runs/47158796712)
 evaluated the same head and posted HOLD for a missing owner record.
 
-The [recovery procedure](exact-head-owner-lifecycle.md#startup-failures-and-recovery)
-proposes restoring both required checks before applying a one-workflow event
+The recovery procedure, retired with the gate on December 11 (see the
+[retirement record](exact-head-owner-lifecycle.md#the-owner-lifecycle-gate-retired)),
+proposed restoring both required checks before applying a one-workflow event
 policy. Configuration changes and deliberate hosted canaries require separate
 owner approval. Lifecycle approval, technical checks and operational
 acceptance remain separate.
@@ -132,7 +133,7 @@ these merge commits except `wheel-smoke` at #1014's, described in its row.
 | Windows and macOS | Narrow synthetic CI lanes. No native parity. | [Platform gates](platform-baseline.md) |
 | Release | None published: GitHub's releases list was empty at readback. | [Release evidence](ubuntu-release-evidence.md) |
 | Wiki and Site | The last Wiki publication ran for #1000's source ([run](https://github.com/bartytime4life/MEGALODON/actions/runs/46783549443)). Pages changed in this pass are unpublished until they merge and the publisher runs. Site parity was not read. | [Site scope](../site/README.md) |
-| Owner lifecycle gate | Holding, as designed. VERIFIED: the active main ruleset requires the `test` and `owner-lifecycle-gate/exact-head` statuses and no approving review. This differs from the November 26 readback below, which found `test` alone. `exact-head-owner-authorization` runs end failed or cancelled while an open pull request has no owner authorization comment for its exact head; merged PR #1017's head shows the status passed. | [Lifecycle procedure](exact-head-owner-lifecycle.md) |
+| Owner lifecycle gate | Retired December 11, 2026. VERIFIED by ruleset readback at 16:20 UTC: the active main ruleset requires only the `test` status, with strict up-to-date enforcement, and no approving review. The `owner-lifecycle-gate` workflow was removed afterwards. | [Retirement record](exact-head-owner-lifecycle.md) |
 | Detection accuracy and host-file restore | Unchanged: no representative labeled measurement, and `restore_eligible` stays false. | [Layered evaluation](layered-evaluation.md) · [backup evidence](host-backup-evidence.md) |
 
 ### Local suite on the owner's PC
