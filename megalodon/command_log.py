@@ -66,7 +66,9 @@ class CommandLogError(ValueError):
 
 
 def _iso(moment=None):
-    return (moment or datetime.now(timezone.utc)).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+    moment = moment or datetime.now(timezone.utc)
+    # %Y writes year 999 as "999" with glibc, which sorts after "2026": four digits keep times in order as text.
+    return f'{moment.year:04d}' + moment.strftime('-%m-%dT%H:%M:%S.%fZ')
 
 
 def _key_id(seed):
@@ -699,7 +701,12 @@ def _since(text):
                               '2026-11-19, or 2026-11-19T14:00+02:00') from None
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return _iso(moment.astimezone(timezone.utc))
+    try:
+        moment = moment.astimezone(timezone.utc)
+    except OverflowError:
+        # 0001-01-01T00:00+01:00 is in year 0 in UTC, and 9999-12-31T23:00-02:00 in year 10000.
+        raise CommandLogError(f'--since {text!r} is outside the years 1 to 9999 in UTC') from None
+    return _iso(moment)
 
 
 def show(*, log=DEFAULT_LOG, since=None, uid=None, contains=None, limit=500):

@@ -1312,6 +1312,12 @@ def test_allow_refuses_what_is_not_a_door_and_a_file_others_can_change(tmp_path)
         open_doors.allow("telnet:23", tmp_path / "doors.json")
     with pytest.raises(open_doors.DoorsError):
         open_doors.allow("ollama:99999", tmp_path / "doors.json")
+    # str.isdigit() takes these: int() refused the first with a ValueError, not a DoorsError, and read the second
+    # (Arabic-Indic digits) as 11434, a port `doors check` never names that way.
+    for door in ("ollama:11434\u00b2", "ollama:\u0661\u0661\u0664\u0663\u0664"):
+        with pytest.raises(open_doors.DoorsError):
+            open_doors.allow(door, tmp_path / "doors.json")
+    assert not (tmp_path / "doors.json").exists()
     shared = tmp_path / "shared.json"
     shared.write_text(json.dumps(dict(schema=open_doors.ALLOW_SCHEMA, allowed=["redis:6379"])))
     os.chmod(shared, 0o666)

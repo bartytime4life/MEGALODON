@@ -1050,7 +1050,8 @@ def _key(service, port):
 def allow(key, path=None):
     """Record SERVICE:PORT as a door kept open on purpose."""
     service, _, port = str(key).partition(':')
-    if service not in SERVICES or not port.isdigit() or not 0 < int(port) < 65536:
+    # str.isdigit() takes "²", which int() refuses: ASCII digits only, as `doors check` names a port.
+    if service not in SERVICES or not (port.isascii() and port.isdigit()) or not 0 < int(port) < 65536:
         raise DoorsError(f'{key!r} is not SERVICE:PORT; services: {", ".join(SERVICES)}')
     keys = allowed(path) | {_key(service, int(port))}
     if len(keys) > MAX_ALLOWED:

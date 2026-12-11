@@ -309,3 +309,24 @@ def test_since_is_a_time_and_a_word_is_refused(tmp_path):
     for word in ('yesterday', '19/11/2026', ''):
         with pytest.raises(cl.CommandLogError, match='is not a time'):
             cl.show(log=log, since=word or ' ')
+
+
+@pytest.mark.parametrize('moment', ['0001-01-01T00:00+01:00', '9999-12-31T23:30-01:00'])
+def test_since_outside_the_years_utc_holds_is_refused(tmp_path, moment):
+    """A time that falls before year 1 or after 9999 once moved to UTC stopped `commands show` with OverflowError."""
+    log = tmp_path / 'commands.jsonl'
+    log.write_text(json.dumps(dict(seq=1, at='2026-11-19T11:59:00.000000Z', kind='exec', program='/usr/bin/p',
+                                   argv=['p'])) + '\n')
+    log.chmod(0o600)
+    with pytest.raises(cl.CommandLogError, match='outside the years 1 to 9999 in UTC'):
+        cl.show(log=log, since=moment)
+
+
+def test_since_before_year_1000_lists_every_line(tmp_path):
+    """Year 999 was written "999-...", which sorts after "2026-...": `--since 0999-01-01` listed nothing."""
+    log = tmp_path / 'commands.jsonl'
+    log.write_text(json.dumps(dict(seq=1, at='2026-11-19T11:59:00.000000Z', kind='exec', program='/usr/bin/p',
+                                   argv=['p'])) + '\n')
+    log.chmod(0o600)
+    assert [r['seq'] for r in cl.show(log=log, since='0999-01-01')] == [1]
+    assert [r['seq'] for r in cl.show(log=log, since='0001-01-01T00:00Z')] == [1]

@@ -505,6 +505,10 @@ def test_untrusted_paths_fail_closed(helper, kind):
     (RULE.replace(b'rev:1;', b'filestore;'), 'RULE_UNSUPPORTED'),
     (RULE.replace(b'rev:1;', b'dataset:isset,data;'), 'RULE_UNSUPPORTED'),
     (RULE.replace(b'rev:1;', b'filesha256:file.txt;'), 'RULE_UNSUPPORTED'),
+    # str.isdigit() takes these, and int() refused the first with a ValueError rather than a Fault.
+    (RULE.replace(b'sid:4000001;', 'sid:4²;'.encode()), 'RULE_UNSUPPORTED'),
+    (RULE.replace(b'sid:4000001;', 'sid:٤٠٠٠٠٠١;'.encode()), 'RULE_UNSUPPORTED'),
+    (RULE.replace(b'rev:1;', 'gid:¹; rev:1;'.encode()), 'RULE_UNSUPPORTED'),
 ])
 def test_conflicting_or_effectful_rules_are_never_staged(helper, rule, code):
     helper.native.candidate = rule

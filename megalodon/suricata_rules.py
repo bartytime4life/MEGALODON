@@ -329,7 +329,8 @@ def rules(raw):
             if not re.fullmatch(r"[a-z0-9_.-]+", keyword) or keyword in banned:
                 raise Fault("RULE_UNSUPPORTED")
             if keyword in {"sid", "gid"}:
-                if keyword in identifiers or not value.strip().isdigit():
+                # ASCII digits only: str.isdigit() takes "²", which int() refuses (a ValueError, not a Fault).
+                if keyword in identifiers or not (value.strip().isascii() and value.strip().isdigit()):
                     raise Fault("RULE_UNSUPPORTED")
                 number = int(value.strip())
                 if not 1 <= number <= 4294967295:
