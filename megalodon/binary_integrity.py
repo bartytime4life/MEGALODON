@@ -466,7 +466,7 @@ def _read(path):
         raise BinaryIntegrityError('program baseline is too large')
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise BinaryIntegrityError('program baseline is not valid JSON') from None
     # Each program must have what the comparison reads: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback.

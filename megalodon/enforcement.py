@@ -800,7 +800,7 @@ def _state(path):
         return dict(offset=0, inode=None, applied=[])
     try:
         state = json.loads(engine._private_file(target, 'enforcement state'))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise EnforcementError(f'{target} is not valid JSON') from None
     # Where the last run stopped in the ledger, and what it already did: a state changed by hand or by someone else
     # is refused with this message, not a traceback.

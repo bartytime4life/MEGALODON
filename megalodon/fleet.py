@@ -100,7 +100,7 @@ def machines(data=DEFAULT_DATA):
         os.close(fd)
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise FleetError(f'{path} is not valid JSON') from None
     # Each machine with the parts the collector reads for every heartbeat, alert and push: a registry changed by
     # hand or by someone else is refused with this message, not a traceback in `status` or in the collector.

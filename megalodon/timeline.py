@@ -500,7 +500,7 @@ def _cursor(path):
         return dict(last_at='', ids=[])
     try:
         value = json.loads(b''.join(_lines(path)))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise TimelineError(f'{path} is not valid JSON') from None
     # Where the last push stopped: a record changed by hand or by someone else stops the push with this message,
     # not a traceback.

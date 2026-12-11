@@ -1486,7 +1486,7 @@ def _read(path):
         raise PersistenceError('persistence baseline is too large')
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise PersistenceError('persistence baseline is not valid JSON') from None
     # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback.

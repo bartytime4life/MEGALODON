@@ -1990,7 +1990,7 @@ def _read_state(path):
         return {}
     try:
         value = json.loads(_private_file(path, 'response state', MAX_STATE_BYTES))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ResponseError(f'response state {path} is not valid JSON') from None
     if not isinstance(value, dict):
         return {}
