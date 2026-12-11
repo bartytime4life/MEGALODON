@@ -332,7 +332,8 @@ def _validated_source(source: Path) -> tuple[Path, bytes]:
     raw = _regular_owned_file(pyproject, maximum=MAX_MANIFEST_BYTES)
     try:
         project = tomllib.loads(raw.decode("utf-8")).get("project", {})
-    except (ValueError, RecursionError) as exc:      # ValueError: also a whole number past 4300 digits, which Python will not turn into an int.
+    # ValueError: a decoding error, and a whole number past 4300 digits, which Python will not turn into an int.
+    except (ValueError, RecursionError) as exc:
         raise InstallError("the source pyproject is invalid") from exc
     if not isinstance(project, dict) or project.get("name") != "megalodon-defense":
         raise InstallError("the source is not the MEGALODON package")

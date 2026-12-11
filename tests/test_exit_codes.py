@@ -32,7 +32,8 @@ def broken_settings(tmp_path):
 def unusable_settings(request, tmp_path):
     """Alert settings a command cannot send with, and the line it must print instead of a traceback: a file that
     does not parse, one nested past what Python's TOML reader takes (RecursionError, not TOMLDecodeError), one
-    holding a whole number past 4300 digits (a plain ValueError, not TOMLDecodeError), and one that parses but names a webhook whose URL file is missing (refused as the dispatcher is built)."""
+    holding a whole number past 4300 digits (a plain ValueError, not TOMLDecodeError), and one that parses but
+    names a webhook whose URL file is missing (refused as the dispatcher is built)."""
     settings = tmp_path / "settings.toml"
     if request.param == "does-not-parse":
         settings.write_text("[alerts\nenabled = true\n")
