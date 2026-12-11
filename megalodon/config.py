@@ -186,9 +186,10 @@ def load_settings(path: str | Path | None = None) -> Settings:
         with config_path.open("rb") as handle:
             try:
                 raw = tomllib.load(handle)
-            except (tomllib.TOMLDecodeError, UnicodeDecodeError, RecursionError) as exc:
+            except (ValueError, RecursionError) as exc:
                 # A settings file that does not parse is a settings error, as a bad value is: callers report it.
                 # Python's TOML reader recurses: arrays or tables nested about 500 deep raise RecursionError.
+                # ValueError: a decoding error, and a whole number past 4300 digits, which Python will not make an int.
                 raise ValidationError(f"{config_path} is not valid TOML: {exc}") from None
 
     return _settings_from_mapping(raw)

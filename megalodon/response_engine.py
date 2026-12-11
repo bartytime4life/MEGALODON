@@ -668,7 +668,7 @@ def _parse_policy(data, path):
         raise ResponseError(f'response policy {path} is larger than {MAX_POLICY_BYTES} bytes')
     try:
         document = tomllib.loads(data.decode('utf-8'))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as exc:
+    except (ValueError, RecursionError) as exc:      # ValueError: also a whole number past 4300 digits, which Python will not turn into an int.
         raise ResponseError(f'response policy {path} is not valid TOML: {exc}') from None
     if set(document) - {'response'} or not isinstance(document.get('response'), dict):
         raise ResponseError('the response policy must contain only a [response] table')
