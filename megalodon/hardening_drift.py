@@ -878,7 +878,7 @@ def _resolve(real, path):
         here = os.path.join(real, *done, part)
         try:
             target = os.readlink(here)
-        except OSError:
+        except (OSError, ValueError):           # ValueError: a NUL byte, which no file's name holds
             done.append(part)
             continue
         hops += 1
@@ -934,7 +934,7 @@ def _sticky_protects(info, child):
         return False
     try:
         below = os.lstat(child)
-    except OSError:
+    except (OSError, ValueError):
         return False
     # A link below only names somewhere else: the chain it leads through, which may run through links another
     # account owns, is not protected by this folder's sticky bit.
@@ -969,7 +969,7 @@ def search_path(root='/'):
             while True:
                 try:
                     info = os.stat(Path(real, current.lstrip('/')), follow_symlinks=True)
-                except OSError:
+                except (OSError, ValueError):   # ValueError: a NUL byte (secure_path="/x\0"), which no path holds
                     info = None
                 # The path entry itself is reported whenever another account can write to it: anyone who can add a
                 # file there can add a program. A folder above it only matters if the way down can be swapped.
@@ -983,7 +983,7 @@ def search_path(root='/'):
                 current = os.path.dirname(current)
         try:
             names = sorted(os.listdir(Path(real, folder.lstrip('/'))))[:8192]
-        except OSError:
+        except (OSError, ValueError):
             continue
         for name in names:
             path = os.path.join(folder, name)

@@ -160,6 +160,16 @@ def test_weakened_checks_and_a_writable_search_path(root, tmp_path):
     assert hd.check(manifest, review=reviewer(weaker), budget=30)["findings"] == []
 
 
+def test_a_search_path_entry_holding_a_nul_byte_does_not_stop_the_check(root):
+    """No path holds a NUL byte, so os.stat refuses one with ValueError, not OSError: `secure_path="/x\\0..."`
+    stopped the whole hardening check with a traceback. The entry names no folder; the others are still checked."""
+    (root / "etc/sudoers.d/odd").write_bytes(b'Defaults secure_path="/opt/tools\x00/bin:/usr/bin"\n')
+    os.chmod(root / "opt/tools", 0o777)
+    folders, _programs, relative = hd.search_path(str(root))
+    assert "/opt/tools" in folders and folders["/opt/tools"]["set_in"] == "/etc/environment"
+    assert relative == {}
+
+
 def test_a_sudoers_file_sudo_passes_over_sets_no_search_path(root, tmp_path):
     """sudo 1.9.15's includedir reads `dev` and passes over `dev.bak`, `dev~` and `dev.conf` (visudo -c lists them)."""
     manifest = tmp_path / "hardening.json"
