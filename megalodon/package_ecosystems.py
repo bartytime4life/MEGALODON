@@ -310,6 +310,10 @@ def _toml(read, path, gaps):
     except tomllib.TOMLDecodeError as exc:
         gaps.append(f'{path} is not valid TOML: {str(exc)[:120]}')
         return None
+    except ValueError:
+        # A whole number past 4300 digits, which Python will not turn into an int: any account can write one.
+        gaps.append(f'{path} is not valid TOML: a number longer than Python reads')
+        return None
     except RecursionError:
         # Any account writes its own projects' files: one nested past Python's limit is a gap, not the end of the check.
         gaps.append(f'{path} is not valid TOML: nested deeper than Python reads')

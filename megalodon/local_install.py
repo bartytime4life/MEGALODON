@@ -224,7 +224,7 @@ def _load_manifest(paths: InstallPaths) -> dict[str, object] | None:
     raw = _regular_owned_file(paths.manifest, maximum=MAX_MANIFEST_BYTES)
     try:
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+    except (ValueError, RecursionError) as exc:      # ValueError: also a whole number past 4300 digits
         raise InstallError("installation manifest is invalid") from exc
     expected = {
         "schema", "active_release", "previous_release", "version", "installed_at",
@@ -332,7 +332,8 @@ def _validated_source(source: Path) -> tuple[Path, bytes]:
     raw = _regular_owned_file(pyproject, maximum=MAX_MANIFEST_BYTES)
     try:
         project = tomllib.loads(raw.decode("utf-8")).get("project", {})
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as exc:
+    # ValueError: a decoding error, and a whole number past 4300 digits, which Python will not turn into an int.
+    except (ValueError, RecursionError) as exc:
         raise InstallError("the source pyproject is invalid") from exc
     if not isinstance(project, dict) or project.get("name") != "megalodon-defense":
         raise InstallError("the source is not the MEGALODON package")

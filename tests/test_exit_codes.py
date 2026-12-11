@@ -28,17 +28,21 @@ def broken_settings(tmp_path):
     return settings
 
 
-@pytest.fixture(params=["does-not-parse", "nested-too-deep", "secret-file-missing"])
+@pytest.fixture(params=["does-not-parse", "nested-too-deep", "number-too-long", "secret-file-missing"])
 def unusable_settings(request, tmp_path):
     """Alert settings a command cannot send with, and the line it must print instead of a traceback: a file that
-    does not parse, one nested past what Python's TOML reader takes (RecursionError, not TOMLDecodeError), and one
-    that parses but names a webhook whose URL file is missing (refused as the dispatcher is built)."""
+    does not parse, one nested past what Python's TOML reader takes (RecursionError, not TOMLDecodeError), one
+    holding a whole number past 4300 digits (a plain ValueError, not TOMLDecodeError), and one that parses but
+    names a webhook whose URL file is missing (refused as the dispatcher is built)."""
     settings = tmp_path / "settings.toml"
     if request.param == "does-not-parse":
         settings.write_text("[alerts\nenabled = true\n")
         return settings, "megalodon: alerts unavailable: "
     if request.param == "nested-too-deep":
         settings.write_text("[alerts]\nenabled = true\nx = " + "[" * 2000 + "]" * 2000 + "\n")
+        return settings, "megalodon: alerts unavailable: "
+    if request.param == "number-too-long":
+        settings.write_text("[alerts]\nenabled = true\nx = " + "1" * 5000 + "\n")
         return settings, "megalodon: alerts unavailable: "
     gone = tmp_path / "alerts" / "gone.url"
     settings.write_text('[alerts]\nenabled = true\n\n[[alerts.destination]]\nname = "phone"\nkind = "webhook"\n'

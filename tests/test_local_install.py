@@ -163,6 +163,13 @@ def test_forty_retained_releases_round_trip_and_next_update_is_refused(layout, s
         local_install._load_manifest(layout)
 
 
+def test_a_manifest_holding_a_number_longer_than_python_reads_is_invalid(layout):
+    layout.manifest.parent.mkdir(parents=True, exist_ok=True)
+    layout.manifest.write_text('{"schema": ' + "1" * 5000 + "}")
+    with pytest.raises(local_install.InstallError, match="installation manifest is invalid"):
+        local_install._load_manifest(layout)
+
+
 def test_paths_require_absolute_xdg_values(tmp_path):
     with pytest.raises(local_install.InstallError, match="XDG_DATA_HOME"):
         local_install.install_paths({"HOME": str(tmp_path), "XDG_DATA_HOME": "relative"})

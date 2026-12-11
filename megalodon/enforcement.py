@@ -158,7 +158,8 @@ def load_policy(path=DEFAULT_POLICY):
     data = engine._private_file(target, 'enforcement policy')
     try:
         document = tomllib.loads(data.decode('utf-8'))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as exc:
+    # ValueError: a decoding error, and a whole number past 4300 digits, which Python will not turn into an int.
+    except (ValueError, RecursionError) as exc:
         raise EnforcementError(f'{target} is not valid TOML: {exc}') from None
     table = document.get('enforce')
     if set(document) - {'enforce'} or not isinstance(table, dict):

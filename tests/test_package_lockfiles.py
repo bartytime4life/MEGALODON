@@ -172,6 +172,15 @@ def test_project_files_nested_past_pythons_limit_are_gaps_and_the_check_goes_on(
         "the other project is still read"
 
 
+def test_a_project_file_holding_a_number_longer_than_python_reads_is_a_gap_and_the_check_goes_on(root):
+    place(root, "/srv/long/pyproject.toml", "a = " + "1" * 5_000 + "\n")
+    place(root, "/srv/web/package-lock.json", lock({"x": "https://elsewhere.example/x-1.0.0.tgz"}))
+    state = ps.snapshot(root=str(root))
+    assert "/srv/long/pyproject.toml is not valid TOML: a number longer than Python reads" in state["gaps"]
+    assert [w[1] for w in weakened(state)] == ["npm:lockfile /srv/web/package-lock.json:elsewhere.example"], \
+        "the other project is still read"
+
+
 def test_a_new_lockfile_host_is_an_added_source_and_reported_at_once(root, tmp_path):
     manifest = tmp_path / "packages.json"
     place(root, "/srv/web/package-lock.json", lock({"a": "https://registry.npmjs.org/a/-/a-1.0.0.tgz"}))
