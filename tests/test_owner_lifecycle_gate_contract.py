@@ -104,6 +104,13 @@ def test_only_trusted_events_can_reach_the_status_writer() -> None:
         "  contains(github.event.comment.body, 'MEGALODON-OWNER-AUTHORIZATION-V1') ||\n"
         "  contains(github.event.changes.body.from, 'MEGALODON-OWNER-AUTHORIZATION-V1')))"
     )
+    # A skipped comment run must not cancel a running evaluation, so the cancelling
+    # group belongs to the job, which a skipped run never starts.
+    assert "concurrency" not in workflow
+    assert job["concurrency"] == {
+        "group": "owner-lifecycle-gate-${{ github.event.pull_request.number || github.event.issue.number }}",
+        "cancel-in-progress": "true",
+    }
     assert job["permissions"] == {"issues": "read", "pull-requests": "read", "statuses": "write"}
     assert "uses" not in job
     assert len(job["steps"]) == 1

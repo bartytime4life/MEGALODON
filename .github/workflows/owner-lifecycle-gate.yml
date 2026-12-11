@@ -10,10 +10,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: owner-lifecycle-gate-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   exact-head-owner-authorization:
     # Only a comment that carries, or carried, an owner record can change the
@@ -24,6 +20,11 @@ jobs:
       (github.event.issue.pull_request != null && (
         contains(github.event.comment.body, 'MEGALODON-OWNER-AUTHORIZATION-V1') ||
         contains(github.event.changes.body.from, 'MEGALODON-OWNER-AUTHORIZATION-V1')))
+    # On the job, not the workflow: a comment event whose job is skipped never
+    # enters the group, so it cannot cancel an evaluation that is running.
+    concurrency:
+      group: owner-lifecycle-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     permissions:
       issues: read
       pull-requests: read

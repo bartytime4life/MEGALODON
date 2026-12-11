@@ -34,10 +34,12 @@ The gate listens to `pull_request_target` for PRs targeting `main` and to PR
 when the comment's body, or for an edit its body before the edit, contains
 `MEGALODON-OWNER-AUTHORIZATION-V1`; a deleted comment's event carries its body.
 Other comments (reviews, bots, results) cannot change the verdict, so they no
-longer re-run the job or leave runs on `main`'s head. Authorization code is
-embedded in the trusted default-branch workflow. There is no checkout, reusable
-workflow, action, cache, downloaded artifact, PR script or PR-content expression
-in the executable step. Python runs in isolated mode (`-I`), ignoring user-site,
+longer re-run the job or leave runs on `main`'s head. The per-PR concurrency
+group that cancels an older evaluation is set on the job, so a skipped comment
+run never cancels one that is running. Authorization code is embedded in the
+trusted default-branch workflow. There is no checkout, reusable workflow,
+action, cache, downloaded artifact, PR script or PR-content expression in the
+executable step. Python runs in isolated mode (`-I`), ignoring user-site,
 current-directory and `PYTHON*` import overrides. PR data is consumed as JSON,
 never as shell or Python source. The token has only `issues: read`,
 `pull-requests: read`, and `statuses: write` in that job; workflow-level
