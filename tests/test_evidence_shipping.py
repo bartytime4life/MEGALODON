@@ -280,6 +280,37 @@ def test_forged_replayed_unknown_and_unsafe_batches(collector, tmp_path):
     assert fleet.machines(data)["web-1"]["sensor"] == "web-1"
 
 
+def test_names_that_are_not_text_are_refused_item_by_item(collector, tmp_path):
+    # Each was checked by the text it reads as, then used as a path or a key: a number such as 1234567890123456
+    # passed for a key id or bundle name, and a list for a kind, and the request stopped with a TypeError, its
+    # other items unanswered. A log line with such a key id was sent from the machine for the same reason.
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    web.run("/usr/bin/id")
+    with open(web.log, "a") as stream:
+        stream.write(json.dumps(dict(seq=9, mac="00", key_id=1234567890123456, at="2026-11-19T12:00:00Z")) + "\n")
+    bodies = []
+    web.push(send=lambda settings, body: (bodies.append(body), shipping.send(settings, body))[1])
+    sent = [line for body in bodies for item in body["items"] for line in item.get("lines", [])]
+    assert [type(line["key_id"]) for line in sent] == [str], "the line keyed by a number never leaves"
+    settings = json.loads(web.config.read_text())
+    manifest = shipping._b64(json.dumps(dict(schema=evidence.SCHEMA, files=[dict(file="a", size=1,
+                                                                                    sha256="0" * 64)])).encode())
+    body = dict(schema=shipping.BATCH_SCHEMA, sensor="web-1", sequence=bodies[-1]["sequence"] + 1,
+                items=[dict(kind="commands", key_id=1234567890123456, lines=[]),
+                       dict(kind="manifest", bundle=5, data=manifest),
+                       dict(kind="manifest", bundle="5", data=manifest),
+                       dict(kind="chunk", bundle=5, file="a", offset=0, data=shipping._b64(b"x")),
+                       dict(kind="manifest_part", bundle=6, sha256="0" * 64, size=10, offset=0,
+                            data=shipping._b64(b"x")),
+                       dict(kind=["commands"], key_id="0" * 16, lines=[])])
+    body["mac"] = tamper._sign(settings["key"], body)
+    status, answer = post(url, body)
+    assert status == 200 and [i["ok"] for i in answer["items"]] == [False, False, True, False, False, False]
+    assert [b["bundle"] for b in shipping.held(data, "web-1")["bundles"]] == ["5"]
+    assert shipping.held(data, "web-1")["command_logs"][0]["lines"] == 1
+
+
 def test_the_cli_and_the_schedule(collector, tmp_path, capsys):
     data, url, _view = collector
     web = Machine(tmp_path, url, data)
@@ -469,6 +500,35 @@ def test_a_manifest_still_arriving_in_pieces_is_an_incomplete_bundle_not_a_chang
     assert shipping.summary(data, "web-1")["bundles_complete"] == 1
     assert shipping.verify(data, "web-1")["findings"] == []
 
+
+def test_a_manifest_that_completes_while_it_is_being_listed_is_no_error(collector, tmp_path, monkeypatch):
+    # The receiver removes the pieces once the manifest is whole, without waiting for readers: found by one look and
+    # gone by the next, measuring them raised FileNotFoundError out of `fleet evidence`, `--verify` and the status.
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    web.bundle("mem1", {f"region-{n:04d}.bin": bytes([n]) for n in range(40)})
+    monkeypatch.setattr(shipping, "MAX_BATCH_BYTES", 2000)
+    monkeypatch.setattr(shipping, "CHUNK", 1000)
+    monkeypatch.setattr(shipping, "MAX_REQUESTS", 1)
+    web.push()
+    pieces = shipping._store(data, "web-1") / "evidence-partial" / "mem1" / "manifest.json"
+    assert pieces.is_file()
+    real_exists, real_stat = Path.exists, Path.stat
+
+    def exists(self, *args, **kwargs):
+        return True if self == pieces else real_exists(self, *args, **kwargs)
+
+    def stat(self, *args, **kwargs):
+        if self == pieces:
+            raise FileNotFoundError(2, "No such file or directory", str(self))
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    monkeypatch.setattr(Path, "stat", stat)
+    held = shipping.held(data, "web-1")["bundles"]
+    assert [(b["bundle"], b["files"], b["manifest_received"]) for b in held] == [("mem1", None, 0)]
+    assert shipping.summary(data, "web-1")["bundles_complete"] == 0
+    assert shipping.verify(data, "web-1")["findings"] == []
 
 def filling(monkeypatch, name, room):
     """Writes to files called `name` as on a disk with `room` bytes left: a write that does not fit writes what does

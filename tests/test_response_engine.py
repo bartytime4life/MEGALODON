@@ -346,6 +346,18 @@ def test_a_piped_finding_whose_severity_is_not_text_is_decided_as_medium(paths, 
 
 # ------------------------------------------------------------- ledger, report, and no action
 
+@pytest.mark.parametrize("line", ['[]', '"x"', '{}', '{"decided_at": "2026-01-01T00:00:00"}',
+                                  '{"decided_at": "%s", "playbook": "x", "policy_sha256": "y", "actions": [5]}'
+                                  % re_._iso(NOW)])
+def test_a_ledger_line_the_report_cannot_count_is_counted_as_skipped(paths, line):
+    re_.run(signals=process_signal(), now=NOW, **paths)
+    with open(paths["ledger"], "a") as stream:
+        stream.write(line + "\n")               # changed by hand, or by someone else
+    summary = re_.report(ledger=paths["ledger"], now=NOW + timedelta(hours=1))
+    assert summary["decisions"] == 1 and summary["skipped_lines"] == 1
+    assert summary["by_playbook"] == {"reverse-shell": 1}
+
+
 def test_ledger_and_report(paths):
     re_.run(signals=process_signal(), now=NOW, **paths)
     assert stat.S_IMODE(Path(paths["ledger"]).stat().st_mode) == 0o600

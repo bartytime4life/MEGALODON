@@ -88,10 +88,11 @@ so a refreshed list applies from the next start.
 
 * **Fetching.** HTTPS only, or plain HTTP to a literal private or loopback
   address. Up to three redirects are followed, only to HTTPS, and the key
-  header is dropped on a redirect. Each feed is capped at 16 MiB and a
-  20-second timeout, and compressed responses are refused. Requests are
-  conditional (`If-None-Match`, `If-Modified-Since`), so an unchanged feed
-  costs a 304.
+  header is dropped on a redirect. A redirect to an address that cannot be
+  read (such as `http://[`) fails that feed only. Each feed is capped at 16
+  MiB and a 20-second timeout, and compressed responses are refused.
+  Requests are conditional (`If-None-Match`, `If-Modified-Since`), so an
+  unchanged feed costs a 304.
 * **Parsing.** Feed content is untrusted text. Each line goes through the
   watchlist's own validation: networks broader than IPv4 /8 or IPv6 /16 and
   bare TLDs are refused, and lines over 512 characters are skipped. Labels

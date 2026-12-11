@@ -149,7 +149,7 @@ or source basis.
 | [Bounded dashboard SQLite reads](dashboard-query-budget.md) | `docs/dashboard-query-budget.md` |
 | [CI dependency and action policy](dependency-policy.md) | `docs/dependency-policy.md` |
 | [Efficient recording and automatic visual reports](efficient-recording-reports.md) | `docs/efficient-recording-reports.md` |
-| [Exact-head evidence and owner lifecycle gate](exact-head-owner-lifecycle.md) | `docs/exact-head-owner-lifecycle.md` |
+| [Exact-head evidence and the retired owner lifecycle gate](exact-head-owner-lifecycle.md) | `docs/exact-head-owner-lifecycle.md` |
 | [Threat context and SIEM/SOAR exchange contract](external-exchange-contract.md) | `docs/external-exchange-contract.md` |
 | [Start with the visual workspace](gui-quick-start.md) | `docs/gui-quick-start.md` |
 | [Read-only host-backup evidence admission](host-backup-evidence.md) | `docs/host-backup-evidence.md` |

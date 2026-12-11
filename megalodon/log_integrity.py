@@ -382,6 +382,10 @@ def _kept(entry):
         return True
     if not all(type(entry.get(key)) is int for key in ('size', 'device', 'inode', 'uid')):
         return False
+    if 'pieces' not in entry and not (type(entry.get('head_bytes')) is int and entry['head_bytes'] >= 0
+                                      and type(entry.get('head')) is str):
+        # Without whole-content digests (a baseline from before them, IN_PLACE logs), the first bytes are compared.
+        return False
     try:
         return type(entry.get('mode')) is str and int(entry['mode'], 8) >= 0
     except ValueError:

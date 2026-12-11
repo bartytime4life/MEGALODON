@@ -586,12 +586,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return False
 
+    def _loopback_host(self):
+        """Whether the request names this machine: a loopback address or localhost, with any port (an SSH tunnel can
+        forward another local port). A page in a browser here whose own name was pointed at 127.0.0.1 (DNS
+        rebinding) sends its own name, and is refused."""
+        values = self.headers.get_all('Host', [])
+        if len(values) != 1:
+            return False
+        host = values[0]
+        bracketed = host.startswith('[')
+        if bracketed:                              # an IPv6 address: [::1], then the port if any
+            end = host.find(']')
+            if end < 0:
+                return False
+            name, port = host[1:end], host[end + 1:]
+        else:
+            name = host.partition(':')[0]
+            port = host[len(name):]
+            if '[' in name or ']' in name:
+                return False
+        if port and not (port[0] == ':' and 1 < len(port) <= 6 and port[1:].isascii() and port[1:].isdigit()):
+            return False
+        if not bracketed and name.lower() == 'localhost':
+            return True
+        try:
+            return ipaddress.ip_address(name).is_loopback
+        except ValueError:
+            return False
+
     def do_GET(self):                              # noqa: N802
         if not self.view:
             # The receiving listener never shows the view: a proxy in front of it may forward from loopback.
             return self._reply(404, dict(error='not found'))
         if not self._local():
             return self._reply(403, dict(error='the view is served to this machine only; use an SSH tunnel'))
+        if not self._loopback_host():
+            return self._reply(400, dict(error='the view answers requests for this machine only (Host: localhost)'))
         try:
             report = status(data=self.data, max_gap=self.max_gap)
         except FleetError as exc:

@@ -66,7 +66,9 @@ megalodon respond report
 
 * **`report --hours 168`** summarizes the last week: decisions per
   playbook, actions that would apply or were refused, the guards that
-  refused them, and the most frequent targets.
+  refused them, and the most frequent targets. A ledger line that is not a
+  decision with the parts the report counts, of their types, is counted in
+  `skipped_lines` instead.
 
 `mode = "enforce"` is refused: this engine only records decisions. The
 separate [enforcement](enforcement.md) step carries out the ones its own

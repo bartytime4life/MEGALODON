@@ -305,6 +305,13 @@ def _read(path):
     return value
 
 
+def _kept(entry):
+    """Whether one recorded device is a mapping whose functions are a list of text and whose address is text."""
+    interfaces = entry.get('interfaces', []) if type(entry) is dict else None
+    return (type(interfaces) is list and all(type(item) is str for item in interfaces)
+            and (entry.get('address') is None or type(entry['address']) is str))
+
+
 def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, **options):
     path = Path(manifest).expanduser()
     if path.exists() and not replace:
@@ -388,6 +395,11 @@ def compare(old, new):
 
 def check(manifest=DEFAULT_MANIFEST, **options):
     old = _read(manifest)
+    # Each recorded device with the parts the check reads, of their types: one changed by hand or by someone else
+    # stops the check with this message, not a traceback. Accept still replaces such a baseline.
+    if not all(_kept(entry) for entry in old['devices'].values()):
+        raise DeviceError(f'device baseline {Path(manifest).expanduser()} has an unsupported format; '
+                          'review the devices and run megalodon devices accept')
     new = snapshot(**options)
     findings, removed = compare(old['devices'], new['devices'])
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),

@@ -165,8 +165,11 @@ every machine.
 
 The receiving listener never shows the view. A proxy in front of it forwards
 requests from loopback, and keeping the two apart means a proxy can only ever
-reach the receiving side. `--view off` turns the view off. Reach it from
-elsewhere through an SSH tunnel:
+reach the receiving side. The view answers only requests that name this
+machine (`Host` a loopback address or `localhost`, with any port), so a web
+page whose own name was pointed at `127.0.0.1` cannot read it from a browser
+on the collector. `--view off` turns the view off. Reach it from elsewhere
+through an SSH tunnel:
 
 ```bash
 ssh -L 8651:127.0.0.1:8651 collector
@@ -237,8 +240,8 @@ megalodon fleet timeline --entity address:203.0.113.9
   and does not fail. Records carry the time their pass or run began, and the
   response pass, enforcement and the live watches write them side by side, so
   one can be written after a later one was sent. The push keeps the identities
-  of what it sent within an hour of the latest, and sends a record it finds
-  there that it has not sent.
+  of what it sent within an hour of the latest (in UTC, and no earlier than the
+  start of year 1), and sends a record it finds there that it has not sent.
 * **The collector checks each batch.** It must be:
   - from an enrolled machine (else 403);
   - signed with that machine's key (else 401, and nothing is kept);

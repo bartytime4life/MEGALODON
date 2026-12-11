@@ -185,6 +185,24 @@ def test_a_baseline_that_knew_adapters_by_address_still_knows_them(sysfs, tmp_pa
     assert report["removed"] == ["net:02:00:00:00:00:01"]
 
 
+@pytest.mark.parametrize("damage", [
+    lambda devices: devices.update({"usb:hand-made": "a keyboard"}),
+    lambda devices: next(e for e in devices.values() if e["kind"] == "usb").update(interfaces=5),
+    lambda devices: next(e for e in devices.values() if e["kind"] == "usb").update(interfaces=[["03/01/01"]]),
+    lambda devices: next(e for e in devices.values() if e["kind"] == "network").update(address=["02:00"]),
+])
+def test_a_baseline_entry_the_check_cannot_read_is_refused_and_accept_replaces_it(sysfs, tmp_path, damage):
+    manifest = tmp_path / "devices.json"
+    dw.baseline(manifest, sysfs=str(sysfs))
+    value = json.loads(manifest.read_text())
+    damage(value["devices"])
+    manifest.write_text(json.dumps(value))
+    with pytest.raises(dw.DeviceError, match="unsupported format; review the devices and run megalodon devices accept"):
+        dw.check(manifest, sysfs=str(sysfs))
+    dw.accept(manifest, sysfs=str(sysfs))
+    assert dw.check(manifest, sysfs=str(sysfs))["findings"] == []
+
+
 def test_thunderbolt_and_accept(sysfs, tmp_path):
     manifest = tmp_path / "devices.json"
     dw.baseline(manifest, sysfs=str(sysfs))

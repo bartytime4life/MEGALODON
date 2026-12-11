@@ -1,6 +1,7 @@
 """Enforcement: only allowed decisions, made under the pinned policy and recent, are carried out, once, and undone."""
 from __future__ import annotations
 
+import base64
 from datetime import timedelta
 import errno
 import hashlib
@@ -8,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import struct
 import subprocess
 import sys
 import time
@@ -176,6 +178,73 @@ def test_a_file_is_restored_with_its_setuid_and_setgid_bits(p, tmp_path, mode):
     en.undo(applied["id"], journal=p["journal"])
     assert oct(os.stat(tool).st_mode & 0o7777) == oct(mode)
 
+
+def quarantine_and_undo(p, path):
+    enable(p, ["quarantine_file"], ["web-shell-file"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(rule_id="WEB_SHELL_PATTERN", severity="HIGH",
+                                                                    path=str(path))])
+    decide(p, re_.path_signals(report, "webroot", "path"))
+    applied = enforce(p)["applied"][0]
+    assert applied["action"] == "quarantine_file" and not path.exists()
+    en.undo(applied["id"], journal=p["journal"])
+    return applied
+
+
+def test_a_file_is_restored_with_its_extended_attributes(p, tmp_path, monkeypatch):
+    page = tmp_path / "uploads/page.php"
+    page.parent.mkdir()
+    page.write_text("<?php ?>")
+    try:
+        os.setxattr(page, "user.origin", b"upload\x00form")
+        os.setxattr(page, "user.note", b"0123456789")
+    except OSError as exc:
+        pytest.skip(f"this file system keeps no user extended attributes: {exc}")
+    monkeypatch.setattr(en, "MAX_XATTR_BYTES", 12)     # room for the first, by name, and not the second
+    undo = quarantine_and_undo(p, page)["undo"]
+    assert undo["xattrs"] == {"user.note": base64.b64encode(b"0123456789").decode()}
+    assert undo["xattrs_left_out"] == ["user.origin"]
+    assert os.getxattr(page, "user.note") == b"0123456789" and "user.origin" not in os.listxattr(page)
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="only root sets file capabilities and gives the file back its owner")
+def test_a_file_is_restored_with_its_acl_and_file_capabilities(p, tmp_path):
+    tool = tmp_path / "uploads/tool"
+    tool.parent.mkdir()
+    tool.write_bytes(b"#!/bin/sh\n")
+    os.chmod(tool, 0o750)
+    # Owner rwx, the owning group nothing, account 65534 r-x, mask r-x, others nothing. The mode's group bits are the
+    # mask: without the ACL they would be the owning group's, which it keeps out.
+    entries = ((1, 7, 0xFFFFFFFF), (4, 0, 0xFFFFFFFF), (8, 5, 65534), (0x10, 5, 0xFFFFFFFF), (0x20, 0, 0xFFFFFFFF))
+    acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries)
+    # cap_net_raw permitted and effective, as `setcap cap_net_raw+ep` writes it (VFS_CAP_REVISION_2).
+    caps = struct.pack("<IIIII", 0x02000001, 1 << 13, 0, 0, 0)
+    try:
+        os.setxattr(tool, "system.posix_acl_access", acl)
+        os.setxattr(tool, "security.capability", caps)
+    except OSError as exc:
+        pytest.skip(f"this file system keeps no ACLs or file capabilities: {exc}")
+    quarantine_and_undo(p, tool)
+    assert os.getxattr(tool, "system.posix_acl_access") == acl
+    assert os.getxattr(tool, "security.capability") == caps and stat_mode(tool) == 0o750
+
+def test_a_file_without_an_acl_does_not_come_back_with_its_folders_default_acl(p, tmp_path):
+    page = tmp_path / "uploads/page.php"
+    page.parent.mkdir()
+    page.write_text("<?php ?>")
+    os.chmod(page, 0o640)
+    # A default ACL the folder got after the file was made, naming group 65534 rw-: a file made in the folder now
+    # takes it as its own access ACL, and with mode 0640 the mask lets that group read.
+    entries = ((1, 7, 0xFFFFFFFF), (4, 5, 0xFFFFFFFF), (8, 6, 65534), (0x10, 7, 0xFFFFFFFF), (0x20, 0, 0xFFFFFFFF))
+    try:
+        os.setxattr(page.parent, "system.posix_acl_default",
+                    struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries))
+    except OSError as exc:
+        pytest.skip(f"this file system keeps no ACLs: {exc}")
+    applied = quarantine_and_undo(p, page)
+    assert applied["undo"]["xattrs"] == {}
+    assert "system.posix_acl_access" not in os.listxattr(page) and stat_mode(page) == 0o640
+
+
 def fills_at(monkeypatch, folder, room=65536):
     """A disk under `folder` with `room` bytes free, as the kernel fills one: a write that does not fit writes what
     does and raises nothing; only the next one fails with ENOSPC."""
@@ -251,6 +320,47 @@ class Commands:
             self.missing.discard("table")
             return SimpleNamespace(returncode=1, stdout="", stderr="No such file or directory")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+@pytest.mark.parametrize("line", ['[]', '"x"', '{"actions": 5}', '{"actions": ["block_address"]}',
+                                  '{"actions": [{"action": "block_address", "status": "would_apply"}]}'])
+def test_a_ledger_line_a_run_cannot_read_never_stops_it_after_an_earlier_decision_was_carried_out(p, line):
+    commands = Commands(missing=["table"])
+    enable(p, ["block_address"], ["dropped-tool-phoning-home"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
+        rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/x", address="93.184.216.250", port=443,
+        protocol="tcp", detail="a dropped tool", evidence=dict(processes=[]))])
+    decide(p, re_.egress_signals(report))
+    with open(p["ledger"], "a") as stream:
+        stream.write(line + "\n")               # changed by hand, or by someone else
+    result = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
+    assert [r["action"] for r in result["applied"]] == ["block_address"] and result["skipped_lines"] == 1
+    # The block that was carried out is journaled, so it can be listed and undone; the next run reads nothing new.
+    assert [(r["action"], r["status"]) for r in en.entries(p["journal"])] == [("block_address", "applied")]
+    again = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
+    assert again["decisions"] == 0 and again["applied"] == [] and again["skipped_lines"] == 0
+
+
+def test_a_decision_is_read_only_with_the_parts_its_actions_read(p):
+    enable(p, ["block_address"], ["dropped-tool-phoning-home"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
+        rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/x", address="93.184.216.250", port=443,
+        protocol="tcp", detail="a dropped tool", evidence=dict(processes=[]))])
+    decide(p, re_.egress_signals(report))
+    decision = json.loads(p["ledger"].read_text().splitlines()[0])
+    assert en._readable(decision)
+    noticed = json.loads(json.dumps(decision))
+    noticed["actions"].append(dict(action="notify", target=None, status="would_apply"))
+    assert en._readable(noticed)
+    noticed["signal"].pop("summary")
+    assert not en._readable(noticed), "a notice says what the finding was"
+    for change in (lambda d: d["signal"].pop("rule_id"), lambda d: d["signal"].update(entities=[]),
+                   lambda d: d["actions"][0].pop("status"), lambda d: d["actions"][0].update(minutes=[60]),
+                   lambda d: d["actions"][0].update(minutes=10**12), lambda d: d.update(incident="x"),
+                   lambda d: d.update(playbook=["x"]), lambda d: d.update(decided_at="2026-01-01T00:00:00")):
+        damaged = json.loads(json.dumps(decision))
+        change(damaged)
+        assert not en._readable(damaged)
 
 
 def test_an_address_block_expires_and_is_undone(p):

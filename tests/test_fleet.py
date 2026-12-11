@@ -382,3 +382,29 @@ def test_a_signed_heartbeat_in_another_shape_does_not_stop_the_view(collector, t
     assert rows["web-1"]["state"] == "ok"
     assert rows["db-1"]["last_sequence"] == 1
     assert ("HEARTBEAT_REPORTS_TAMPER" in rows["db-1"]["heartbeat_findings"]) == (type(reported) is list)
+
+
+def test_the_view_answers_only_requests_that_name_this_machine(collector):
+    """The view is on loopback, but a page in a browser on the collector whose own name was pointed at 127.0.0.1 (DNS
+    rebinding) reaches it too, under that name. Requests must name this machine: a loopback address or localhost,
+    with any port, as through an SSH tunnel from another local port."""
+    import http.client
+    _data, _url, view = collector
+    port = int(view.rsplit(":", 1)[1])
+
+    def status(*hosts):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            connection.putrequest("GET", "/status", skip_host=True)
+            for host in hosts:
+                connection.putheader("Host", host)
+            connection.endheaders()
+            return connection.getresponse().status
+        finally:
+            connection.close()
+
+    for host in (f"127.0.0.1:{port}", "localhost:9000", "LOCALHOST", "[::1]:8651", "127.0.0.2"):
+        assert status(host) == 200, host
+    for hosts in (("attacker.example",), (f"attacker.example:{port}",), ("127.0.0.1.attacker.example",), ("",),
+                  (), ("localhost", "attacker.example")):
+        assert status(*hosts) == 400, hosts

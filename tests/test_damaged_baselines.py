@@ -192,6 +192,48 @@ def test_a_damaged_baseline_is_refused_as_one(name, tmp_path):
 
 
 
+@pytest.mark.parametrize("name, keys", [("listeners", ["ssh", "tcp:x", "tcp:", ""]),
+                                       ("persistence", ["cron", "nosuchplace:/etc/x", ":/etc/x", ""])])
+def test_a_baseline_whose_keys_the_comparison_cannot_read_is_refused_as_one(name, keys, tmp_path):
+    """The comparison reads a listener's key as PROTOCOL:PORT and a persistence entry's as CATEGORY:LOCATION: a key in
+    another shape is refused as damaged, not left to raise IndexError, ValueError or KeyError at the check."""
+    load, error, good, _ = CASES[name]
+    part = "listeners" if name == "listeners" else "entries"
+    for key in keys:
+        bad = copy.deepcopy(good)
+        bad[part] = {key: next(iter(good[part].values()))}
+        with pytest.raises(error, match="unsupported format"):
+            load(write(tmp_path / "bad.json", bad))
+
+
+def test_a_persistence_baseline_account_without_a_shell_in_text_is_refused_as_one(tmp_path):
+    """The comparison reads an account's shell as a path. A number or a list raised TypeError when the account changed
+    otherwise; it is refused as damaged, and so is None, which no version writes."""
+    load, error, good, _ = CASES["persistence"]
+    account = next(iter(good["accounts"]))
+    for shell in (None, 7, ["/bin/sh"]):
+        with pytest.raises(error, match="unsupported format"):
+            load(write(tmp_path / "bad.json", damaged(good, ("accounts", account, "shell"), shell)))
+
+
+def test_a_log_baseline_without_content_digests_needs_its_first_bytes_digest(tmp_path):
+    """A log recorded without whole-content digests (an IN_PLACE log, or a baseline from before them) is compared by
+    its first bytes: one whose first-bytes digest or length is missing or of another type is refused as damaged,
+    not left to raise KeyError or TypeError at the comparison."""
+    first_bytes = {k: v for k, v in LOG.items() if k not in ("pieces", "piece_bytes")}
+    good = dict(schema=li.SCHEMA, logs={"/var/log/auth.log": first_bytes}, journals={}, gaps=[])
+    assert li._read(write(tmp_path / "good.json", good)) == good
+    for where, value in [(("head",), None), (("head",), 7), (("head_bytes",), None), (("head_bytes",), "4096"),
+                         (("head_bytes",), -1)]:
+        with pytest.raises(li.LogIntegrityError, match="unsupported format"):
+            li._read(write(tmp_path / "bad.json", damaged(good, ("logs", "/var/log/auth.log") + where, value)))
+    for missing in ("head", "head_bytes"):
+        bad = copy.deepcopy(good)
+        del bad["logs"]["/var/log/auth.log"][missing]
+        with pytest.raises(li.LogIntegrityError, match="unsupported format"):
+            li._read(write(tmp_path / "bad.json", bad))
+
+
 def test_a_command_log_state_without_its_key_id_is_refused_as_one(tmp_path):
     state = dict(schema=cl.STATE_SCHEMA, next=3, key="ab" * 32, last_mac="00" * 32)
     with pytest.raises(cl.CommandLogError, match="unsupported format"):

@@ -430,10 +430,19 @@ def _lockfile_hosts(read, path, gaps):
     return hosts
 
 
+def _host(uri):
+    """The host a registry URL names, or '' for one Python cannot read (such as `http://[`): any account can write
+    that in a project's .npmrc, and it stopped the check of every package source on the machine."""
+    try:
+        return (urlsplit(uri).hostname or '').lower()
+    except ValueError:
+        return ''
+
+
 def _lockfile_report(path, hosts, registries, weaken, add_source):
     """Record a lockfile's download hosts, and report one no registry of the project names."""
     label = f'npm lockfile {path}'
-    known = set(NPM_DEFAULT_HOSTS) | {(urlsplit(uri).hostname or '').lower() for uri in registries}
+    known = set(NPM_DEFAULT_HOSTS) | {_host(uri) for uri in registries}
     for (scheme, host), count in sorted(hosts.items()):
         uri = f'{scheme}://{host}/'
         packages = f"{count} package{'' if count == 1 else 's'}"

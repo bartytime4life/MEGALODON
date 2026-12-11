@@ -2205,15 +2205,21 @@ def report(*, ledger=DEFAULT_LEDGER, hours=168, now=None):
     """What the engine would have done over the last `hours`."""
     now = now or _now()
     path = Path(ledger).expanduser()
-    decisions = []
+    decisions, skipped = [], 0
     if path.exists():
         cutoff = now - timedelta(hours=hours)
         for line in _private_file_lines(path):
+            if not line.strip():
+                continue
             try:
                 item = json.loads(line)
-            except ValueError:
-                continue
-            if datetime.fromisoformat(item['decided_at'].replace('Z', '+00:00')) >= cutoff:
+            except (ValueError, RecursionError):
+                item = None
+            # A line that is not a decision with the parts counted below, of their types (one changed by hand or by
+            # someone else, or torn by a crash), is counted here rather than stopping the report with a traceback.
+            if not _reported(item):
+                skipped += 1
+            elif support.moment(item['decided_at']) >= cutoff:
                 decisions.append(item)
     by_playbook, by_action, guards, targets = {}, {}, {}, {}
     for d in decisions:
@@ -2227,10 +2233,21 @@ def report(*, ledger=DEFAULT_LEDGER, hours=168, now=None):
                 targets[f"{a['action']} {a['target']}"] = targets.get(f"{a['action']} {a['target']}", 0) + 1
     top = sorted(targets.items(), key=lambda kv: -kv[1])[:10]
     return dict(schema='megalodon-response-report-v1', mode='shadow', hours=hours, decisions=len(decisions),
+                skipped_lines=skipped,
                 by_playbook=dict(sorted(by_playbook.items())), actions=dict(sorted(by_action.items())),
                 refused_by=dict(sorted(guards.items(), key=lambda kv: -kv[1])), top_targets=dict(top),
                 policies=sorted({d['policy_sha256'] for d in decisions}),
                 note='Shadow mode: every action listed here was recorded, none was carried out.')
+
+
+def _reported(item):
+    """Whether one ledger line is a decision with the parts the report counts, of the types the engine writes."""
+    plans = item.get('actions') if type(item) is dict else None
+    return (type(plans) is list and support.moment(item.get('decided_at')) is not None
+            and type(item.get('playbook')) is str and type(item.get('policy_sha256')) is str
+            and all(type(a) is dict and type(a.get('action')) is str and type(a.get('status')) is str
+                    and type(a.get('target')) in (str, type(None))
+                    and (a['status'] != 'refused' or type(a.get('guard')) is str) for a in plans))
 
 
 def _private_file_lines(path):

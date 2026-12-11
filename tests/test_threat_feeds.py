@@ -334,6 +334,22 @@ def test_redirects_may_not_downgrade_or_carry_the_token(tmp_path, server):
     assert report["sources"]["hop"]["status"] == "failed"
 
 
+@pytest.mark.parametrize("location", ["http://[", "https://[::1/x", "http://a]b/"])
+def test_a_redirect_to_an_address_that_cannot_be_read_fails_that_feed_only(tmp_path, server, location):
+    server.serve("/hop", "", status=302, Location=location)
+    settings = settings_for(tmp_path, FeedSource("hop", server.base + "/hop"),
+                            FeedSource("feodo", server.serve("/feodo", FEODO)))
+    report = threat_feeds.refresh(settings)
+    assert report["sources"]["hop"]["status"] == "failed"
+    assert report["sources"]["hop"]["error"] == "the reply redirected to an address that cannot be read"
+    assert report["sources"]["feodo"]["status"] == "updated", "the feeds after it are still refreshed"
+
+
+def test_a_feed_url_that_cannot_be_read_is_refused_in_the_settings():
+    with pytest.raises(FeedError, match="feed hop: the URL cannot be read"):
+        FeedSource("hop", "http://[")
+
+
 def test_a_long_run_of_304s_stays_fresh_but_failures_go_stale(tmp_path, server):
     settings = settings_for(tmp_path, FeedSource("feodo", server.serve("/feodo", FEODO, ETag='"v1"')), stale_hours=1)
     threat_feeds.refresh(settings)
