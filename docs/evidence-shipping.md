@@ -41,7 +41,9 @@ megalodon fleet evidence web-1 --verify --key-file /media/usb/megalodon-commands
 * **`fleet evidence`** lists, for each machine, what the collector holds:
   - each copy of its command log, with its first and last line and when the
     last one arrived;
-  - each bundle, and how many of its files have arrived;
+  - each bundle, and how many of its files have arrived. A bundle whose
+    manifest is still arriving in pieces shows how much of it has, and no
+    file count yet;
   - anything reported, as below.
 
   It exits 1 when something is reported.
@@ -54,7 +56,8 @@ megalodon fleet evidence web-1 --verify --key-file /media/usb/megalodon-commands
     you kept with `--from-sequence`. That boundary comes from you, never from
     the machine.
   - **Every bundle** whose files have all arrived, against the manifest digest
-    recorded when the manifest arrived.
+    recorded when the manifest arrived. A bundle still arriving is listed
+    with how much has, never reported as changed.
 
   It exits 1 on findings. A bundle on the collector is an ordinary bundle
   folder, so `megalodon evidence verify FOLDER` reads it too.
