@@ -758,28 +758,28 @@ def _complete_lines(path, offset):
 
 
 def _readable(decision):
-    """Whether one ledger line is a decision with the parts a run reads, of the types the engine writes them in."""
+    """Whether one ledger line is a decision with the parts a run and its actions read, of the types the engine
+    writes them in."""
     plans = decision.get('actions', []) if type(decision) is dict else None
-    if type(plans) is not list or not all(type(p) is dict and type(p.get('action')) is str for p in plans) \
-            or type(decision.get('playbook')) not in (str, type(None)):
+    if type(plans) is not list or type(decision.get('playbook')) not in (str, type(None)):
         return False
-    acted = [plan for plan in plans if plan.get('status') == 'would_apply']
-    if not acted:
+    for plan in plans:
+        minutes = plan.get('minutes') if type(plan) is dict else None
+        if type(plan) is not dict or type(plan.get('action')) is not str or type(plan.get('status')) is not str \
+                or type(plan.get('target')) not in (str, type(None)) \
+                or (minutes and (type(minutes) is not int or not 0 < minutes <= 10080)):
+            return False
+    planned = {plan['action'] for plan in plans if plan['status'] == 'would_apply'}
+    if not planned:
         return True
     try:
         _parse(decision.get('decided_at'))
     except (TypeError, ValueError):
         return False
     signal, incident = decision.get('signal'), decision.get('incident')
-    if type(signal) is not dict or 'key' not in signal or 'rule_id' not in signal \
-            or type(incident) not in (dict, type(None)):
-        return False
-    for plan in acted:
-        minutes = plan.get('minutes')
-        if type(plan.get('target')) not in (str, type(None)) \
-                or (minutes and (type(minutes) is not int or not 0 < minutes <= 10080)):
-            return False
-    return True
+    needed = ('key', 'rule_id') + (('severity', 'summary') if 'notify' in planned else ())    # what a notice says
+    return (type(signal) is dict and all(name in signal for name in needed)
+            and type(signal.get('entities', {})) is dict and type(incident) in (dict, type(None)))
 
 
 def _decisions(ledger, state, skipped=None):

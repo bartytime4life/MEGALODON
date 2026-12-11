@@ -272,6 +272,28 @@ def test_a_ledger_line_a_run_cannot_read_never_stops_it_after_an_earlier_decisio
     assert again["decisions"] == 0 and again["applied"] == [] and again["skipped_lines"] == 0
 
 
+def test_a_decision_is_read_only_with_the_parts_its_actions_read(p):
+    enable(p, ["block_address"], ["dropped-tool-phoning-home"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
+        rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/x", address="93.184.216.250", port=443,
+        protocol="tcp", detail="a dropped tool", evidence=dict(processes=[]))])
+    decide(p, re_.egress_signals(report))
+    decision = json.loads(p["ledger"].read_text().splitlines()[0])
+    assert en._readable(decision)
+    noticed = json.loads(json.dumps(decision))
+    noticed["actions"].append(dict(action="notify", target=None, status="would_apply"))
+    assert en._readable(noticed)
+    noticed["signal"].pop("summary")
+    assert not en._readable(noticed), "a notice says what the finding was"
+    for change in (lambda d: d["signal"].pop("rule_id"), lambda d: d["signal"].update(entities=[]),
+                   lambda d: d["actions"][0].pop("status"), lambda d: d["actions"][0].update(minutes=[60]),
+                   lambda d: d["actions"][0].update(minutes=10**12), lambda d: d.update(incident="x"),
+                   lambda d: d.update(playbook=["x"]), lambda d: d.update(decided_at="2026-01-01T00:00:00")):
+        damaged = json.loads(json.dumps(decision))
+        change(damaged)
+        assert not en._readable(damaged)
+
+
 def test_an_address_block_expires_and_is_undone(p):
     commands = Commands(missing=["table"])
     enable(p, ["block_address"], ["dropped-tool-phoning-home"])
