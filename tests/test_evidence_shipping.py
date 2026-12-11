@@ -280,6 +280,37 @@ def test_forged_replayed_unknown_and_unsafe_batches(collector, tmp_path):
     assert fleet.machines(data)["web-1"]["sensor"] == "web-1"
 
 
+def test_names_that_are_not_text_are_refused_item_by_item(collector, tmp_path):
+    # Each was checked by the text it reads as, then used as a path or a key: a number such as 1234567890123456
+    # passed for a key id or bundle name, and a list for a kind, and the request stopped with a TypeError, its
+    # other items unanswered. A log line with such a key id was sent from the machine for the same reason.
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    web.run("/usr/bin/id")
+    with open(web.log, "a") as stream:
+        stream.write(json.dumps(dict(seq=9, mac="00", key_id=1234567890123456, at="2026-11-19T12:00:00Z")) + "\n")
+    bodies = []
+    web.push(send=lambda settings, body: (bodies.append(body), shipping.send(settings, body))[1])
+    sent = [line for body in bodies for item in body["items"] for line in item.get("lines", [])]
+    assert [type(line["key_id"]) for line in sent] == [str], "the line keyed by a number never leaves"
+    settings = json.loads(web.config.read_text())
+    manifest = shipping._b64(json.dumps(dict(schema=evidence.SCHEMA, files=[dict(file="a", size=1,
+                                                                                    sha256="0" * 64)])).encode())
+    body = dict(schema=shipping.BATCH_SCHEMA, sensor="web-1", sequence=bodies[-1]["sequence"] + 1,
+                items=[dict(kind="commands", key_id=1234567890123456, lines=[]),
+                       dict(kind="manifest", bundle=5, data=manifest),
+                       dict(kind="manifest", bundle="5", data=manifest),
+                       dict(kind="chunk", bundle=5, file="a", offset=0, data=shipping._b64(b"x")),
+                       dict(kind="manifest_part", bundle=6, sha256="0" * 64, size=10, offset=0,
+                            data=shipping._b64(b"x")),
+                       dict(kind=["commands"], key_id="0" * 16, lines=[])])
+    body["mac"] = tamper._sign(settings["key"], body)
+    status, answer = post(url, body)
+    assert status == 200 and [i["ok"] for i in answer["items"]] == [False, False, True, False, False, False]
+    assert [b["bundle"] for b in shipping.held(data, "web-1")["bundles"]] == ["5"]
+    assert shipping.held(data, "web-1")["command_logs"][0]["lines"] == 1
+
+
 def test_the_cli_and_the_schedule(collector, tmp_path, capsys):
     data, url, _view = collector
     web = Machine(tmp_path, url, data)

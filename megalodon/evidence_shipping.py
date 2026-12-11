@@ -79,6 +79,12 @@ def _b64(data):
     return base64.b64encode(data).decode('ascii')
 
 
+def _named(pattern, value):
+    """A key id or bundle name as text that matches. Matched as text alone: a number such as 1234567890123456
+    reads as one, then names no folder, and the request it came in stopped with a TypeError."""
+    return type(value) is str and pattern.fullmatch(value) is not None
+
+
 def _safe_file(name):
     """A bundle-relative path made only of plain parts: nothing absolute, no `..`, no hidden tricks."""
     if not isinstance(name, str) or not name or len(name) > 1024 or name.startswith('/'):
@@ -147,7 +153,7 @@ def _command_lines(log, cursor):
             except (ValueError, RecursionError):
                 continue                # not a record (nor is JSON nested past Python's limit): never sent as one
             if type(entry) is not dict or type(entry.get('seq')) is not int or not isinstance(entry.get('mac'), str) \
-                    or not _KEY_ID.fullmatch(str(entry.get('key_id'))):
+                    or not _named(_KEY_ID, entry.get('key_id')):
                 continue
             if entry['seq'] > sent.get(entry['key_id'], 0):
                 out.append(entry)
@@ -527,7 +533,7 @@ def _stored_lines(folder, wanted):
 
 def _take_commands(store, item, received, usage):
     key_id, lines = item.get('key_id'), item.get('lines')
-    if not _KEY_ID.fullmatch(str(key_id)) or type(lines) is not list or len(lines) > MAX_LINES or not all(
+    if not _named(_KEY_ID, key_id) or type(lines) is not list or len(lines) > MAX_LINES or not all(
             type(e) is dict and type(e.get('seq')) is int and e['seq'] > 0 and isinstance(e.get('mac'), str)
             and e.get('key_id') == key_id for e in lines):
         return dict(ok=False, error='not command log lines')
@@ -631,7 +637,7 @@ def _take_manifest_part(store, item, received, usage):
         data = base64.b64decode(str(item.get('data', '')), validate=True)
     except ValueError:
         return dict(ok=False, error='not base64')
-    if not _BUNDLE.fullmatch(str(name)) or type(digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', digest) \
+    if not _named(_BUNDLE, name) or type(digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', digest) \
             or type(size) is not int or not 0 < size <= MAX_MANIFEST or type(offset) is not int or offset < 0 \
             or len(data) > CHUNK or offset + len(data) > size:
         return dict(ok=False, error='not a piece of a manifest')
@@ -675,7 +681,7 @@ def _accept_manifest(store, name, raw, received, usage, *, counted=False):
         manifest = json.loads(raw)
     except ValueError:
         return dict(ok=False, error='not a manifest')
-    if not _BUNDLE.fullmatch(str(name)) or type(manifest) is not dict or manifest.get('schema') != evidence.SCHEMA \
+    if not _named(_BUNDLE, name) or type(manifest) is not dict or manifest.get('schema') != evidence.SCHEMA \
             or type(manifest.get('files')) is not list or len(_listed(manifest)) != len(manifest['files']) \
             or any(f['file'] == 'manifest.json' for f in _listed(manifest)):
         return dict(ok=False, error='not an evidence manifest with plain file names')
@@ -713,7 +719,7 @@ def _accept_manifest(store, name, raw, received, usage, *, counted=False):
 
 def _take_chunk(store, item, received, usage):
     name, file = item.get('bundle'), item.get('file')
-    record = _load(store / 'evidence-state' / f'{name}.json', None) if _BUNDLE.fullmatch(str(name)) else None
+    record = _load(store / 'evidence-state' / f'{name}.json', None) if _named(_BUNDLE, name) else None
     if not record:
         return dict(ok=False, error='the manifest of this bundle has not arrived')
     listed = record['files'].get(file) if _safe_file(file) else None
@@ -789,16 +795,18 @@ def receive(body, *, data, now=None):
         answers = []
         refused = set()                 # logs with a batch not taken in this request
         for item in body['items']:
-            kind = item.get('kind') if type(item) is dict else None
+            kind = item.get('kind') if type(item) is dict and type(item.get('kind')) is str else None
             take = dict(commands=_take_commands, manifest=_take_manifest, manifest_part=_take_manifest_part,
                         chunk=_take_chunk).get(kind)
-            if kind == 'commands' and str(item.get('key_id')) in refused:
+            # Only a log named as text can be held back: no other value names one (nor is every one hashable).
+            log = item.get('key_id') if kind == 'commands' and type(item.get('key_id')) is str else None
+            if log is not None and log in refused:
                 # Taking a later batch past one not taken would open a gap that could never be filled.
                 answers.append(dict(ok=False, error='an earlier batch of this log was not taken'))
                 continue
             answer = take(store, item, received, usage) if take else dict(ok=False, error='unknown item')
-            if kind == 'commands' and not answer.get('ok'):
-                refused.add(str(item.get('key_id')))
+            if log is not None and not answer.get('ok'):
+                refused.add(log)
             answers.append(answer)
         _private_write(sequence_path, json.dumps(dict(sequence=body['sequence'], at=received)).encode())
     return 200, dict(result='ok', items=answers)
