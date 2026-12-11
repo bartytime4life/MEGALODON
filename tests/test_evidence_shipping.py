@@ -470,6 +470,35 @@ def test_a_manifest_still_arriving_in_pieces_is_an_incomplete_bundle_not_a_chang
     assert shipping.verify(data, "web-1")["findings"] == []
 
 
+def test_a_manifest_that_completes_while_it_is_being_listed_is_no_error(collector, tmp_path, monkeypatch):
+    # The receiver removes the pieces once the manifest is whole, without waiting for readers: found by one look and
+    # gone by the next, measuring them raised FileNotFoundError out of `fleet evidence`, `--verify` and the status.
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    web.bundle("mem1", {f"region-{n:04d}.bin": bytes([n]) for n in range(40)})
+    monkeypatch.setattr(shipping, "MAX_BATCH_BYTES", 2000)
+    monkeypatch.setattr(shipping, "CHUNK", 1000)
+    monkeypatch.setattr(shipping, "MAX_REQUESTS", 1)
+    web.push()
+    pieces = shipping._store(data, "web-1") / "evidence-partial" / "mem1" / "manifest.json"
+    assert pieces.is_file()
+    real_exists, real_stat = Path.exists, Path.stat
+
+    def exists(self, *args, **kwargs):
+        return True if self == pieces else real_exists(self, *args, **kwargs)
+
+    def stat(self, *args, **kwargs):
+        if self == pieces:
+            raise FileNotFoundError(2, "No such file or directory", str(self))
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    monkeypatch.setattr(Path, "stat", stat)
+    held = shipping.held(data, "web-1")["bundles"]
+    assert [(b["bundle"], b["files"], b["manifest_received"]) for b in held] == [("mem1", None, 0)]
+    assert shipping.summary(data, "web-1")["bundles_complete"] == 0
+    assert shipping.verify(data, "web-1")["findings"] == []
+
 def filling(monkeypatch, name, room):
     """Writes to files called `name` as on a disk with `room` bytes left: a write that does not fit writes what does
     and raises nothing; only the next write fails with ENOSPC."""

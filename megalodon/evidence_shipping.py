@@ -848,11 +848,13 @@ def held(data, name):
             # count until the manifest is whole (never as complete), unless a manifest of that bundle is held.
             bundle = path.name[:-len('.manifest-part.json')]
             if not (states / f'{bundle}.json').exists():
-                part = store / 'evidence-partial' / bundle / 'manifest.json'
+                try:
+                    arrived = (store / 'evidence-partial' / bundle / 'manifest.json').stat().st_size
+                except FileNotFoundError:
+                    arrived = 0             # not begun, or whole (and removed) since its record was read
                 bundles.append(dict(bundle=bundle, kind=None, collected_at=None, received_at=record.get('started_at'),
                                     manifest_sha256=None, files=None, files_received=0, bytes=0,
-                                    manifest_bytes=record.get('size'),
-                                    manifest_received=part.stat().st_size if part.exists() else 0,
+                                    manifest_bytes=record.get('size'), manifest_received=arrived,
                                     path=str(store / 'evidence' / bundle)))
             continue
         folder = store / 'evidence' / path.stem
