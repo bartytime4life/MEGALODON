@@ -75,6 +75,7 @@ MAX_COPY = 512 * 1024 * 1024
 # The extended attributes a quarantined file's record keeps, in all: its ACL, file capabilities and security labels
 # take a few hundred bytes.
 MAX_XATTR_BYTES = 64 * 1024
+ACCESS_ACL = 'system.posix_acl_access'
 MAX_APPLIED_KEYS = 50_000
 MAX_JOURNAL_BYTES = 64 * 1024 * 1024
 
@@ -473,7 +474,7 @@ class Executor:
             os.close(parent)
         os.chmod(kept, 0)
         return dict(kind='file', kept=str(kept), sha256=digest.hexdigest(), mode=stat.S_IMODE(info.st_mode),
-                    uid=info.st_uid, gid=info.st_gid, **({'xattrs': attributes} if attributes else {}),
+                    uid=info.st_uid, gid=info.st_gid, xattrs=attributes,
                     **({'xattrs_left_out': left_out} if left_out else {}))
 
     def undo_quarantine_file(self, record):
@@ -538,6 +539,16 @@ class Executor:
                     except OSError:
                         pass
                     os.setxattr(fd, attribute, raw)
+                # A new file takes an access ACL from its folder's default ACL. The file had none of its own (a
+                # record written since attributes are kept always holds `xattrs`), so one it got that way would
+                # let in whom the folder's default names now, which the file did not.
+                if ('xattrs' in undo and ACCESS_ACL not in undo['xattrs']
+                        and ACCESS_ACL not in undo.get('xattrs_left_out', ())):
+                    try:
+                        os.removexattr(fd, ACCESS_ACL)
+                    except OSError as exc:
+                        if exc.errno not in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+                            raise
                 os.fchmod(fd, undo['mode'])
             except OSError as exc:
                 # A part of the file is not the file: it is taken away again, and the quarantined copy kept.

@@ -227,6 +227,24 @@ def test_a_file_is_restored_with_its_acl_and_file_capabilities(p, tmp_path):
     assert os.getxattr(tool, "system.posix_acl_access") == acl
     assert os.getxattr(tool, "security.capability") == caps and stat_mode(tool) == 0o750
 
+def test_a_file_without_an_acl_does_not_come_back_with_its_folders_default_acl(p, tmp_path):
+    page = tmp_path / "uploads/page.php"
+    page.parent.mkdir()
+    page.write_text("<?php ?>")
+    os.chmod(page, 0o640)
+    # A default ACL the folder got after the file was made, naming group 65534 rw-: a file made in the folder now
+    # takes it as its own access ACL, and with mode 0640 the mask lets that group read.
+    entries = ((1, 7, 0xFFFFFFFF), (4, 5, 0xFFFFFFFF), (8, 6, 65534), (0x10, 7, 0xFFFFFFFF), (0x20, 0, 0xFFFFFFFF))
+    try:
+        os.setxattr(page.parent, "system.posix_acl_default",
+                    struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries))
+    except OSError as exc:
+        pytest.skip(f"this file system keeps no ACLs: {exc}")
+    applied = quarantine_and_undo(p, page)
+    assert applied["undo"]["xattrs"] == {}
+    assert "system.posix_acl_access" not in os.listxattr(page) and stat_mode(page) == 0o640
+
+
 def fills_at(monkeypatch, folder, room=65536):
     """A disk under `folder` with `room` bytes free, as the kernel fills one: a write that does not fit writes what
     does and raises nothing; only the next one fails with ENOSPC."""
