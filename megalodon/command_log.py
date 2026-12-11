@@ -580,7 +580,9 @@ def entries(log=DEFAULT_LOG):
                 # JSON nested past Python's limit does not parse either: it is a line to report, not the end of
                 # the check. Anyone who can write the log can write one.
                 entry = None
-            if not isinstance(entry, dict) or type(entry.get('seq')) is not int:
+            # Lines are numbered from 1, each signed with its own key from the first: no recorder writes line 0 or
+            # one before it, which verify would otherwise pass over (it checks from line 1) and show list.
+            if not isinstance(entry, dict) or type(entry.get('seq')) is not int or entry['seq'] < 1:
                 out.append(dict(seq=None, unreadable=True, file=candidate.name, line_number=number))
                 continue
             out.append(entry)

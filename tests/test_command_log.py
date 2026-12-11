@@ -315,6 +315,20 @@ def test_lines_that_are_not_records_fail_verification(log):
     assert rules(cl.verify(log["key"], log=log["log"])) == [("COMMAND_LOG_FORGED", "file:commands.jsonl:1")]
 
 
+@pytest.mark.parametrize("number", [0, -1, -10**30])
+def test_a_line_numbered_before_the_first_fails_verification_and_is_not_shown(log, number):
+    """No recorder writes a line before line 1. Such a line was passed over by verify, which checks from line 1, while
+    show listed it among the recorded programs: a root command written in by hand, unreported."""
+    with open(log["log"], "a") as stream:
+        stream.write(json.dumps(dict(schema=cl.SCHEMA, seq=number, at="2026-01-01T00:00:00.000000Z", kind="exec",
+                                     pid=99, uid=0, program="/usr/bin/curl", argv=["curl", "http://x.invalid/"],
+                                     prev="0" * 64, mac="0" * 64)) + "\n")
+    report = cl.verify(log["key"], log=log["log"])
+    assert rules(report) == [("COMMAND_LOG_FORGED", "file:commands.jsonl:8")] and report["unreadable"] == 1
+    assert report["verified"] == report["lines"] == 7, "the lines the recorder wrote still verify"
+    assert "/usr/bin/curl" not in [row["program"] for row in cl.show(log=log["log"])]
+
+
 DEEP = b"[" * 100_000          # JSON nested past Python's limit: json.loads raises RecursionError, not ValueError
 
 
