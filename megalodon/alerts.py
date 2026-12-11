@@ -230,7 +230,11 @@ def read_secret(path, what='alert secret file'):
 
 def check_url(url, name):
     """HTTPS anywhere; plain HTTP only to a literal loopback or private address."""
-    parts = urllib.parse.urlsplit(url)
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        # Such as http://[ : refused like any other unusable URL, not a traceback.
+        raise AlertConfigError(f'alert destination {name}: the URL cannot be read') from None
     if parts.username or parts.password or not parts.hostname:
         raise AlertConfigError(f'alert destination {name}: the URL must have a host and no user:password part')
     if parts.scheme == 'https':

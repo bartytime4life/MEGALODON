@@ -154,6 +154,12 @@ def test_urls_need_https_except_to_private_literal_addresses():
             check_url(url, "s")
 
 
+@pytest.mark.parametrize("url", ["http://[", "https://[::1", "http://]x[/", "https://a\uff03b/"])
+def test_a_url_python_cannot_read_is_refused_as_unusable(url):
+    with pytest.raises(AlertConfigError, match="the URL cannot be read"):
+        check_url(url, "s")
+
+
 @pytest.mark.parametrize("address", ["127.0.0.1", "192.168.1.5", "10.0.0.5", "169.254.169.254", "8.8.8.8"])
 def test_an_ipv4_mapped_url_follows_its_ipv4_addresss_rule(address):
     def allowed(url):

@@ -198,6 +198,18 @@ def _key(indicator):
 class _Redirect(urllib.request.HTTPRedirectHandler):
     max_redirections = MAX_REDIRECTS
 
+    def http_error_302(self, request, fp, code, msg, headers):
+        # urllib reads the address a reply redirects to before redirect_request sees it. One it cannot read (such
+        # as http://[) raised a ValueError, which stopped the refresh of this feed and of every feed after it.
+        try:
+            urllib.parse.urljoin(request.full_url, headers.get('location') or headers.get('uri') or '')
+        except ValueError:
+            fp.close()
+            raise FeedError('the reply redirected to an address that cannot be read') from None
+        return super().http_error_302(request, fp, code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         # Follow only to HTTPS (or to a private literal over HTTP); never send the token on.
         check_url(newurl, 'redirect')
