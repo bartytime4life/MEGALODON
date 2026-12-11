@@ -540,7 +540,7 @@ def verify(bundle, *, expected=None):
     try:
         digest = _file_digest(manifest_path)
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise EvidenceError(f'{manifest_path} cannot be read: {exc}') from None
     if not isinstance(manifest, dict) or manifest.get('schema') != SCHEMA:
         raise EvidenceError('not a MEGALODON evidence bundle')

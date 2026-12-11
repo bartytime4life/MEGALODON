@@ -103,7 +103,7 @@ class DesktopNotifications:
         self._next_attempt, self._last_mono = 0.0, None
         try:
             self._load()
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, RecursionError):
             self._fail('state_unavailable')
 
     def _load(self):

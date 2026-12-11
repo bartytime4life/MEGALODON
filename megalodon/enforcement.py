@@ -158,7 +158,7 @@ def load_policy(path=DEFAULT_POLICY):
     data = engine._private_file(target, 'enforcement policy')
     try:
         document = tomllib.loads(data.decode('utf-8'))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as exc:
         raise EnforcementError(f'{target} is not valid TOML: {exc}') from None
     table = document.get('enforce')
     if set(document) - {'enforce'} or not isinstance(table, dict):
@@ -800,7 +800,7 @@ def _state(path):
         return dict(offset=0, inode=None, applied=[])
     try:
         state = json.loads(engine._private_file(target, 'enforcement state'))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise EnforcementError(f'{target} is not valid JSON') from None
     # Where the last run stopped in the ledger, and what it already did: a state changed by hand or by someone else
     # is refused with this message, not a traceback.

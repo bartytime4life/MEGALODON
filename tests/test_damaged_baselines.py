@@ -13,8 +13,11 @@ import pytest
 
 from megalodon import binary_integrity as bn
 from megalodon import boot_integrity as bi
+from megalodon import canary as cn
 from megalodon import command_log as cl
 from megalodon import container_watch as cw
+from megalodon import credential_watch as cr
+from megalodon import device_watch as dw
 from megalodon import ebpf_watch as ew
 from megalodon import egress_watch as eg
 from megalodon import enforcement as en
@@ -27,6 +30,8 @@ from megalodon import log_integrity as li
 from megalodon import login_watch as lg
 from megalodon import package_sources as ps
 from megalodon import persistence_watch as pw
+from megalodon import process_ancestry as pa
+from megalodon import ransomware_watch as rw
 from megalodon import response_engine as re_
 from megalodon import results as rs
 from megalodon import tamper as tm
@@ -287,3 +292,38 @@ def test_a_response_playbook_with_a_wrong_type_is_refused_as_one(playbook):
     assert re_._playbook(good, 1)
     with pytest.raises(re_.ResponseError):
         re_._playbook(playbook, 1)
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_a_baseline_nested_past_pythons_limit_is_refused_as_one(name, tmp_path, json_past_limit):
+    """JSON nested deeper than Python's JSON reader goes (about 10,000 levels) raises RecursionError, which is not a
+    ValueError: a baseline made of brackets was a traceback in the middle of a check, not a refused baseline."""
+    load, error, _good, _ = CASES[name]
+    path = tmp_path / "deep.json"
+    path.write_text(json_past_limit)
+    os.chmod(path, 0o600)
+    with pytest.raises(error):
+        load(path)
+
+
+# Other files a check reads before it starts, each with the loader that reads it and the error it refuses one with.
+OTHER_FILES = {
+    "canary manifest": (lambda path: cn.load_manifest(str(path)), ValueError),
+    "credential allow list": (cr._load_allow, cr.CredentialError),
+    "device baseline": (dw._read, dw.DeviceError),
+    "fleet registry": (lambda path: fl.machines(path.parent), fl.FleetError),
+    "ancestry allow list": (pa._load_allow, pa.AncestryError),
+    "ransomware folders": (rw.load_folders, rw.WatchError),
+    "check result": (rs._read, rs.ResultError),
+}
+
+
+@pytest.mark.parametrize("name", sorted(OTHER_FILES))
+def test_another_file_nested_past_pythons_limit_is_refused_as_one(name, tmp_path, json_past_limit):
+    load, error = OTHER_FILES[name]
+    path = fl._registry(tmp_path) if name == "fleet registry" else tmp_path / "deep.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json_past_limit)
+    os.chmod(path, 0o600)
+    with pytest.raises(error):
+        load(path)

@@ -28,7 +28,7 @@ def _source_checkout() -> Path | None:
         project = tomllib.loads(raw.decode("utf-8")).get("project", {})
         if not isinstance(project, dict) or project.get("name") != "megalodon-defense":
             return None
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     return checkout
 

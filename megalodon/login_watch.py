@@ -263,7 +263,7 @@ def _read(path, schema, what, hint=''):
         os.close(fd)
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise LoginError(f'{what} {path} is not valid JSON') from None
     if type(value) is not dict or value.get('schema') != schema:
         raise LoginError(f'{what} {path} has an unsupported format')

@@ -1,4 +1,5 @@
 """Test fixtures for paths that must pass owner-only ancestry checks."""
+import json
 import os
 from pathlib import Path
 import stat
@@ -240,3 +241,18 @@ def _no_host_system_units(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(schedule, 'unit_dir', lambda system: empty if system else user(False))
         yield
+
+
+@pytest.fixture(scope="session")
+def json_past_limit():
+    """`[...]` nested deep enough that json.loads raises RecursionError, not ValueError, on this Python: 20,000
+    levels where its limit is about 10,000 (3.12 and 3.13; 3.11 takes even less), more on 3.14, which measures the
+    C stack instead."""
+    for depth in (20_000, 200_000):
+        text = "[" * depth + "]" * depth
+        try:
+            json.loads(text)
+        except RecursionError:
+            return text
+    pytest.skip("json.loads reads [...] nested 200,000 deep on this Python")
+

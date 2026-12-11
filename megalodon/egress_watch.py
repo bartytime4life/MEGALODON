@@ -353,7 +353,7 @@ def read(path):
         raise EgressError('egress baseline is too large')
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise EgressError('egress baseline is not valid JSON') from None
     # Each part must have the type the comparison reads: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback.

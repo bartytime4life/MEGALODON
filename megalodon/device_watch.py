@@ -298,7 +298,7 @@ def _read(path):
         raise DeviceError('device baseline is too large')
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise DeviceError('device baseline is not valid JSON') from None
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('devices')) is not dict:
         raise DeviceError('device baseline has an unsupported format')
