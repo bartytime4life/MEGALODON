@@ -227,6 +227,10 @@ def test_signed_heartbeats_are_delivered_and_their_problems_seen(world, tmp_path
         tp.init_heartbeat(receiver, config)
     with pytest.raises(tp.TamperError, match="https"):
         tp.init_heartbeat("http://monitor.example/ping", tmp_path / "other.json")
+    with pytest.raises(tp.TamperError, match="the URL cannot be read"):
+        tp.init_heartbeat("http://[", tmp_path / "other.json")
+    with pytest.raises(tp.TamperError, match="the URL cannot be read"):
+        tp.change_destinations(config, add="https://[::1")
     manifest = tmp_path / "tamper.json"
     tp.baseline(manifest, **world)
     lines = []
