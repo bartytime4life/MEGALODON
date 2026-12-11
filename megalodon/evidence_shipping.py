@@ -533,7 +533,8 @@ def _bundle_name(name):
 
 def _take_commands(store, item, received, usage):
     key_id, lines = item.get('key_id'), item.get('lines')
-    if type(key_id) is not str or not _KEY_ID.fullmatch(key_id) or type(lines) is not list or len(lines) > MAX_LINES or not all(
+    if type(key_id) is not str or not _KEY_ID.fullmatch(key_id) or type(lines) is not list \
+            or len(lines) > MAX_LINES or not all(
             type(e) is dict and type(e.get('seq')) is int and e['seq'] > 0 and isinstance(e.get('mac'), str)
             and e.get('key_id') == key_id for e in lines):
         return dict(ok=False, error='not command log lines')
