@@ -207,8 +207,8 @@ def test_a_baseline_whose_keys_the_comparison_cannot_read_is_refused_as_one(name
 
 
 def test_a_persistence_baseline_account_without_a_shell_in_text_is_refused_as_one(tmp_path):
-    """The comparison reads an account's shell as a path: one of another type is refused as damaged, not left to raise
-    TypeError when the account changes."""
+    """The comparison reads an account's shell as a path. A number or a list raised TypeError when the account changed
+    otherwise; it is refused as damaged, and so is None, which no version writes."""
     load, error, good, _ = CASES["persistence"]
     account = next(iter(good["accounts"]))
     for shell in (None, 7, ["/bin/sh"]):
