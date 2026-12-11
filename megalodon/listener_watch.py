@@ -37,6 +37,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import select
 import stat
 import sys
@@ -350,9 +351,14 @@ def _read(path):
     except ValueError:
         raise ListenerError('listener baseline is not valid JSON') from None
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('listeners')) is not dict or \
+            not all(_LISTENER_KEY.fullmatch(key) for key in value['listeners']) or \
             not all(_kept(entry) for entry in value['listeners'].values()):
         raise ListenerError('listener baseline has an unsupported format')
     return value
+
+
+# A listener's key as the comparison reads it: PROTOCOL:PORT, after KIND/ for another network namespace's.
+_LISTENER_KEY = re.compile(r'[^:]+:[0-9]+')
 
 
 def _kept(entry):
