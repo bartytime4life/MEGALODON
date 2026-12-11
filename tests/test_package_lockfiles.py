@@ -130,6 +130,19 @@ def test_a_lockfile_is_judged_by_its_own_project_s_registries(root):
         "the account's and the project's registries count for that project only"
 
 
+def test_a_project_registry_url_python_cannot_read_names_no_host_and_stops_nothing(root):
+    place(root, "/home/dev/web/.npmrc", "registry=http://[\n")
+    place(root, "/home/dev/web/package-lock.json", lock({"a": "https://registry.npmjs.org/a/-/a-1.0.0.tgz",
+                                                         "b": "https://npm.corp.example/b/-/b-1.0.0.tgz"}))
+    place(root, "/srv/api/pyproject.toml", '[tool.uv]\nindex-url = "http://pypi.lan.example/simple"\n')
+    state = ps.snapshot(root=str(root))
+    assert [w[1] for w in weakened(state)] == [
+        "npm:lockfile /home/dev/web/package-lock.json:npm.corp.example",
+        "npm:project /home/dev/web:plain:http://[",
+        "uv:/srv/api/pyproject.toml:plain:http://pypi.lan.example/simple"], \
+        "the project's other findings and every other project's are still read"
+
+
 def test_lockfile_versions_and_yarn(root):
     v1 = {"name": "web", "lockfileVersion": 1, "dependencies": {
         "a": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/a/-/a-1.0.0.tgz",
