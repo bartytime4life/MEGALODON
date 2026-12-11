@@ -291,10 +291,15 @@ class _Clock:
             text = main + "." + digits[:6].ljust(6, "0") + rest[len(digits):]
         try:
             stamp = datetime.fromisoformat(text)
-        except ValueError:
+            if stamp.tzinfo is None:
+                return None
+            # A time in the last hours of the calendar can fall outside it once put in UTC (9999-12-31T23:30-05:00
+            # is the year 10000 there), and the response engine compares findings' times in UTC.
+            stamp.astimezone(timezone.utc)
+        except (ValueError, OverflowError):
             return None
         # No log line was written before 1970; near the calendar's start the windows would fall outside it.
-        return stamp if stamp.tzinfo is not None and stamp >= EARLIEST else None
+        return stamp if stamp >= EARLIEST else None
 
 
 class AuthReviewer:

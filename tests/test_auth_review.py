@@ -138,6 +138,17 @@ def test_a_time_before_1970_is_an_invalid_timestamp_not_the_end_of_the_review(st
     assert report["input"]["invalid_timestamps"] == 12 and rules(report) == ["AUTH_FAILURE_BURST"]
 
 
+@pytest.mark.parametrize("stamp", ["9999-12-31T23:30:00-05:00", "9999-12-31T23:59:59-00:01"])
+def test_a_time_past_the_calendars_end_in_utc_is_an_invalid_timestamp(stamp):
+    """Late on the calendar's last day west of UTC is the year 10000 in UTC, which Python cannot hold: the response
+    engine puts each finding's time in UTC to compare it with its cursor, so such a line ended the engine's pass."""
+    lines = [f"{stamp[:17]}{i:02d}{stamp[19:]} web sshd[{i}]: Failed password for root from {ATTACKER} port 1 ssh2"
+             for i in range(12)]
+    report, _ = run(lines + [f"2026-11-17T22:4{i}:00Z web sshd[{i}]: Failed password for root from {ATTACKER} "
+                             "port 1 ssh2" for i in range(6)])
+    assert report["input"]["invalid_timestamps"] == 12 and rules(report) == ["AUTH_FAILURE_BURST"]
+
+
 def test_classic_year_rolls_back_across_new_year():
     _, reviewer = review([b"Dec 31 23:59:59 web sshd[1]: Failed password for root from 198.51.100.1 port 1 ssh2\n"],
                          source="t", reference=datetime(2027, 1, 1, 0, 5, tzinfo=UTC), zone=UTC)
