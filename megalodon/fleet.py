@@ -593,14 +593,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         values = self.headers.get_all('Host', [])
         if len(values) != 1:
             return False
-        match = re.fullmatch(r'(\[[^\]]*\]|[^:\[\]]*)(?::[0-9]{1,5})?', values[0])
-        if not match:
+        host = values[0]
+        bracketed = host.startswith('[')
+        if bracketed:                              # an IPv6 address: [::1], then the port if any
+            end = host.find(']')
+            if end < 0:
+                return False
+            name, port = host[1:end], host[end + 1:]
+        else:
+            name = host.partition(':')[0]
+            port = host[len(name):]
+            if '[' in name or ']' in name:
+                return False
+        if port and not (port[0] == ':' and 1 < len(port) <= 6 and port[1:].isascii() and port[1:].isdigit()):
             return False
-        name = match.group(1)
-        if name.lower() == 'localhost':
+        if not bracketed and name.lower() == 'localhost':
             return True
         try:
-            return ipaddress.ip_address(name[1:-1] if name.startswith('[') else name).is_loopback
+            return ipaddress.ip_address(name).is_loopback
         except ValueError:
             return False
 
