@@ -253,6 +253,25 @@ class Commands:
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
 
+@pytest.mark.parametrize("line", ['[]', '"x"', '{"actions": 5}', '{"actions": ["block_address"]}',
+                                  '{"actions": [{"action": "block_address", "status": "would_apply"}]}'])
+def test_a_ledger_line_a_run_cannot_read_never_stops_it_after_an_earlier_decision_was_carried_out(p, line):
+    commands = Commands(missing=["table"])
+    enable(p, ["block_address"], ["dropped-tool-phoning-home"])
+    report = dict(checked_at=en._iso(en._now()), findings=[dict(
+        rule_id="OUTBOUND_FROM_TEMPORARY", severity="HIGH", program="/tmp/x", address="93.184.216.250", port=443,
+        protocol="tcp", detail="a dropped tool", evidence=dict(processes=[]))])
+    decide(p, re_.egress_signals(report))
+    with open(p["ledger"], "a") as stream:
+        stream.write(line + "\n")               # changed by hand, or by someone else
+    result = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
+    assert [r["action"] for r in result["applied"]] == ["block_address"] and result["skipped_lines"] == 1
+    # The block that was carried out is journaled, so it can be listed and undone; the next run reads nothing new.
+    assert [(r["action"], r["status"]) for r in en.entries(p["journal"])] == [("block_address", "applied")]
+    again = enforce(p, executor=en.Executor(run=commands, quarantine=p["quarantine"]))
+    assert again["decisions"] == 0 and again["applied"] == [] and again["skipped_lines"] == 0
+
+
 def test_an_address_block_expires_and_is_undone(p):
     commands = Commands(missing=["table"])
     enable(p, ["block_address"], ["dropped-tool-phoning-home"])

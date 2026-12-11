@@ -46,6 +46,11 @@ what you want done. Then:
    but due suspension recovery still runs. The timer must continue running
    for that recovery to happen.
 
+A ledger line that is not a decision with the parts a run reads, of the types
+the response engine writes them in (one changed by hand or by someone else, or
+torn by a crash), is never carried out: the run counts it in `skipped_lines`
+and goes on with the lines after it.
+
 `enforce.toml` is one of the files the [tamper check](tamper-detection.md)
 watches: a change to it is reported as `ENFORCEMENT_CHANGED` (HIGH).
 
