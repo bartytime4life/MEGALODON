@@ -294,8 +294,9 @@ def _journal_at(one, ident, at):
 
 
 def test_a_push_in_the_first_hour_of_year_1_is_sent(collector, tmp_path):
-    """A record dated in the first hour of year 1: how far back a late record can be written is the start of year 1,
-    where taking an hour off raised and stopped every later push."""
+    """A record dated in the first hour of year 1: how far back a late record can be written is the start of year 1.
+    Taking an hour off raised after the batch was sent and before the push kept a record of it, so every push failed
+    and sent it all again."""
     data, url, _view = collector
     web = Machine(tmp_path, url, data, "web-1")
     _journal_at(web, "a1", "0001-01-01T00:30:00Z")
