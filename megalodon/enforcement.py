@@ -757,8 +757,37 @@ def _complete_lines(path, offset):
     return data[:data.rfind(b'\n') + 1]
 
 
-def _decisions(ledger, state):
-    """Decisions appended to the ledger since the last run."""
+def _readable(decision):
+    """Whether one ledger line is a decision with the parts a run and its actions read, of the types the engine
+    writes them in."""
+    plans = decision.get('actions', []) if type(decision) is dict else None
+    if type(plans) is not list or type(decision.get('playbook')) not in (str, type(None)):
+        return False
+    for plan in plans:
+        minutes = plan.get('minutes') if type(plan) is dict else None
+        if type(plan) is not dict or type(plan.get('action')) is not str or type(plan.get('status')) is not str \
+                or type(plan.get('target')) not in (str, type(None)) \
+                or (minutes and (type(minutes) is not int or not 0 < minutes <= 10080)):
+            return False
+    planned = {plan['action'] for plan in plans if plan['status'] == 'would_apply'}
+    if not planned:
+        return True
+    try:
+        _parse(decision.get('decided_at'))
+    except (TypeError, ValueError):
+        return False
+    signal, incident = decision.get('signal'), decision.get('incident')
+    needed = ('key', 'rule_id') + (('severity', 'summary') if 'notify' in planned else ())    # what a notice says
+    return (type(signal) is dict and all(name in signal for name in needed)
+            and type(signal.get('entities', {})) is dict and type(incident) in (dict, type(None)))
+
+
+def _decisions(ledger, state, skipped=None):
+    """Decisions appended to the ledger since the last run.
+
+    A line that is not a decision with the parts a run reads (one changed by hand or by someone else, or torn by a
+    crash) is left out and counted in ``skipped``: read part way through the batch, it would stop the run after
+    earlier decisions were carried out but before they were journaled, and every later run at the same line."""
     target = Path(ledger).expanduser()
     if not target.exists():
         return []
@@ -781,10 +810,16 @@ def _decisions(ledger, state):
     state.update(inode=info.st_ino, offset=offset + len(complete))
     out = []
     for line in (earlier + complete).splitlines():
-        try:
-            out.append(json.loads(line))
-        except ValueError:
+        if not line.strip():
             continue
+        try:
+            decision = json.loads(line)
+        except (ValueError, RecursionError):
+            decision = None
+        if decision is not None and _readable(decision):
+            out.append(decision)
+        elif skipped is not None:
+            skipped.append(line)
     return out
 
 
@@ -973,7 +1008,8 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
     if rules is None:
         rules = engine.load_policy(response_policy)
     state = _state(state_path)
-    decisions = _decisions(ledger, state)
+    skipped = []
+    decisions = _decisions(ledger, state, skipped)
     executor = executor or Executor(quarantine=policy['quarantine'])
     # The guards look a persistence target up where the executor finds files; an executor without its own
     # machine folder acts on this machine.
@@ -1078,7 +1114,7 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
         state['applied'] = sorted(applied_keys)[-MAX_APPLIED_KEYS:]
         engine._atomic_write(Path(state_path).expanduser(), json.dumps(state, sort_keys=True).encode())
     return dict(schema=SCHEMA, action='dry_run' if dry_run else 'run', enabled=policy['enabled'],
-                decisions=len(decisions), applied=applied, refused=refused,
+                decisions=len(decisions), skipped_lines=len(skipped), applied=applied, refused=refused,
                 note='Undo any applied action with `megalodon enforce undo ID`.')
 
 
