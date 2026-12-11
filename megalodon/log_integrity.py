@@ -275,7 +275,9 @@ def compare(old, new, *, root='/'):
     for name, before in sorted(old['logs'].items()):
         after = new['logs'].get(name)
         path = _expand(name, root)
-        if before.get('kind') != 'file':
+        if before.get('kind') != 'file' or name in new.get('gaps', ()):
+            # A log that cannot be read now is listed among the gaps, not taken for gone: it is there, and its
+            # record is kept to be compared once it can be read.
             continue
 
         def finding(rule, detail):

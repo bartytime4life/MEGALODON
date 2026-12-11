@@ -359,6 +359,20 @@ def test_an_unreadable_log_explained_by_a_rotated_copy_keeps_its_record(logs, mo
     assert found == {("LOG_REWRITTEN", "/var/log/auth.log")}, "an edit made while it was unreadable is found"
 
 
+def test_a_log_that_cannot_be_read_is_a_gap_not_a_deleted_log(logs, monkeypatch):
+    folder, options, manifest = logs
+    real = li._identity
+    monkeypatch.setattr(li, "_identity", lambda path, tries=3: "unreadable" if path.endswith("/auth.log")
+                        else real(path, tries))
+    report = li.check(manifest, advance=True, **options)
+    assert (folder / "auth.log").exists() and "/var/log/auth.log" in report["gaps"]
+    assert all(item["log"] != "/var/log/auth.log" for item in report["findings"]), report["findings"]
+    monkeypatch.setattr(li, "_identity", real)
+    (folder / "auth.log").unlink()
+    found, _ = rules(manifest, options)
+    assert found == {("LOG_DELETED", "/var/log/auth.log")}, "deleted while it could not be read, it is found"
+
+
 def test_advance_leaves_the_reviewed_baseline_alone(logs):
     # The scheduled check advances every 15 minutes; the tamper check watches the baseline, which changes only at
     # baseline and accept.
