@@ -311,7 +311,8 @@ def test_names_that_are_not_text_are_refused_item_by_item(collector, tmp_path):
     assert shipping.held(data, "web-1")["command_logs"][0]["lines"] == 1
 
 
-def test_a_manifest_nested_past_pythons_limit_is_refused_and_the_rest_are_taken(collector, tmp_path):
+def test_a_manifest_nested_past_pythons_limit_is_refused_and_the_rest_are_taken(collector, tmp_path,
+                                                                               json_past_limit):
     # JSON nested deeper than Python's reader goes raises RecursionError, not ValueError: a manifest made of brackets
     # stopped the whole request with a traceback, its other items unanswered.
     data, url, _view = collector
@@ -323,7 +324,7 @@ def test_a_manifest_nested_past_pythons_limit_is_refused_and_the_rest_are_taken(
     manifest = shipping._b64(json.dumps(dict(schema=evidence.SCHEMA, files=[dict(file="a", size=1,
                                                                                     sha256="0" * 64)])).encode())
     body = dict(schema=shipping.BATCH_SCHEMA, sensor="web-1", sequence=bodies[-1]["sequence"] + 1,
-                items=[dict(kind="manifest", bundle="deep", data=shipping._b64(b"[" * 20000 + b"]" * 20000)),
+                items=[dict(kind="manifest", bundle="deep", data=shipping._b64(json_past_limit.encode())),
                        dict(kind="manifest", bundle="5", data=manifest)])
     body["mac"] = tamper._sign(settings["key"], body)
     status, answer = post(url, body)

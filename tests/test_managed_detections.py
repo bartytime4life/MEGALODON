@@ -244,7 +244,6 @@ def test_without_a_catalog_there_is_nothing_to_read(tmp_path, store):
 
 @pytest.mark.parametrize("raw, reason", [
     (b"not json", "not valid JSON"),
-    pytest.param(b"[" * 20000 + b"]" * 20000, "not valid JSON", id="nested-too-deep"),
     (b"[]", "not one this version reads"),
     (json.dumps(dict(version=2, entries=[])).encode(), "not one this version reads"),
     (json.dumps(dict(version=1, entries={})).encode(), "not one this version reads"),
@@ -252,6 +251,13 @@ def test_without_a_catalog_there_is_nothing_to_read(tmp_path, store):
 def test_a_catalog_that_is_not_the_huds_is_refused(store, raw, reason):
     store.save(raw)
     with pytest.raises(managed.ManagedError, match=reason):
+        store.read()
+
+
+def test_a_catalog_nested_past_pythons_limit_is_not_valid_json(store, json_past_limit):
+    # json.loads raises RecursionError, not ValueError, for a catalog nested this deep.
+    store.save(json_past_limit.encode())
+    with pytest.raises(managed.ManagedError, match="not valid JSON"):
         store.read()
 
 

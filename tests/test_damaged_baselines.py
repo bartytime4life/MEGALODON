@@ -295,12 +295,12 @@ def test_a_response_playbook_with_a_wrong_type_is_refused_as_one(playbook):
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
-def test_a_baseline_nested_past_pythons_limit_is_refused_as_one(name, tmp_path):
+def test_a_baseline_nested_past_pythons_limit_is_refused_as_one(name, tmp_path, json_past_limit):
     """JSON nested deeper than Python's JSON reader goes (about 10,000 levels) raises RecursionError, which is not a
     ValueError: a baseline made of brackets was a traceback in the middle of a check, not a refused baseline."""
     load, error, _good, _ = CASES[name]
     path = tmp_path / "deep.json"
-    path.write_text("[" * 20000 + "]" * 20000)
+    path.write_text(json_past_limit)
     os.chmod(path, 0o600)
     with pytest.raises(error):
         load(path)
@@ -319,11 +319,11 @@ OTHER_FILES = {
 
 
 @pytest.mark.parametrize("name", sorted(OTHER_FILES))
-def test_another_file_nested_past_pythons_limit_is_refused_as_one(name, tmp_path):
+def test_another_file_nested_past_pythons_limit_is_refused_as_one(name, tmp_path, json_past_limit):
     load, error = OTHER_FILES[name]
     path = fl._registry(tmp_path) if name == "fleet registry" else tmp_path / "deep.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("[" * 20000 + "]" * 20000)
+    path.write_text(json_past_limit)
     os.chmod(path, 0o600)
     with pytest.raises(error):
         load(path)
