@@ -50,7 +50,8 @@ Watched logs, where present: `auth.log`, `secure`, `syslog`, `messages`,
 `kern.log`, `daemon.log`, `user.log`, `audit/audit.log`, `sudo.log`, `wtmp`,
 `btmp`, `lastlog`, `faillog`, `dpkg.log`, `apt/history.log`, `yum.log`,
 `dnf.log`, `cron` and `cron.log`. Logs the current user cannot read are
-listed as gaps.
+listed as gaps, not reported as deleted. Each keeps its record, so a log
+deleted or edited while it could not be read is reported once it can be.
 
 ## The systemd journal
 
