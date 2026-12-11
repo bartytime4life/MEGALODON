@@ -472,6 +472,35 @@ def test_a_manifest_cannot_name_itself(collector, tmp_path):
     assert good.exists()
 
 
+def test_a_manifest_still_arriving_in_pieces_is_an_incomplete_bundle_not_a_changed_one(collector, tmp_path,
+                                                                                        monkeypatch):
+    # Its pieces are recorded beside the bundle records; read as a bundle, it was one named NAME.manifest-part,
+    # counted complete in the fleet status, that `--verify` reported changed (CRITICAL): a push cut off part way
+    # through a large manifest, such as a dying machine's, made the collector report tampering that never was.
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    web.bundle("mem1", {f"region-{n:04d}.bin": bytes([n]) for n in range(40)})
+    monkeypatch.setattr(shipping, "MAX_BATCH_BYTES", 2000)
+    monkeypatch.setattr(shipping, "CHUNK", 1000)
+    monkeypatch.setattr(shipping, "MAX_REQUESTS", 1)
+    web.push()
+    held = shipping.held(data, "web-1")["bundles"]
+    assert [(b["bundle"], b["files"], b["files_received"], b["manifest_sha256"]) for b in held] == [
+        ("mem1", None, 0, None)]
+    assert held[0]["manifest_received"] == 1000 and held[0]["manifest_bytes"] > 1000
+    assert shipping.summary(data, "web-1")["bundles_complete"] == 0
+    checked = shipping.verify(data, "web-1")
+    assert checked["findings"] == [] and checked["bundles"] == [dict(
+        bundle="mem1", intact=None,
+        note=f"its manifest is still arriving: 1000 of {held[0]['manifest_bytes']} bytes")]
+    monkeypatch.setattr(shipping, "MAX_REQUESTS", 400)
+    web.push()
+    held = shipping.held(data, "web-1")["bundles"]
+    assert [(b["bundle"], b["files"], b["files_received"]) for b in held] == [("mem1", 40, 40)]
+    assert shipping.summary(data, "web-1")["bundles_complete"] == 1
+    assert shipping.verify(data, "web-1")["findings"] == []
+
+
 def filling(monkeypatch, name, room):
     """Writes to files called `name` as on a disk with `room` bytes left: a write that does not fit writes what does
     and raises nothing; only the next write fails with ENOSPC."""
