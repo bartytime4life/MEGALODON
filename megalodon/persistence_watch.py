@@ -1494,8 +1494,9 @@ def _read(path):
             any(type(value.get(key)) is not dict for key in ('entries', 'setuid', 'accounts')) or \
             type(value.get('modules')) is not list or not all(type(name) is str for name in value['modules']) or \
             not all(type(entry) is dict for entry in value['setuid'].values()) or \
-            not all(type(entry) is dict and 'uid' in entry and 'shell' in entry
+            not all(type(entry) is dict and 'uid' in entry and type(entry.get('shell')) is str
                     for entry in value['accounts'].values()) or \
+            not all(key.partition(':')[0] in SEVERITY and key.partition(':')[1] for key in value['entries']) or \
             not all(_entry_kept(entry) for entry in value['entries'].values()) or \
             ('watched' in value and (type(value['watched']) is not list or
                                      not all(type(item) is str for item in value['watched']))):
