@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import base64
 import hashlib
 import json
 import os
@@ -417,6 +418,29 @@ def test_the_machine_holds_back_a_log_after_a_refused_batch(collector, tmp_path,
     assert sum(sent) > 1 and result["command_lines"] == 0
     assert len(sent) == 1, "after a refusal, no later request sends more lines of this log"
     assert json.loads((web.dir / "cursor.json").read_text())["commands"] == {}
+
+
+@pytest.mark.parametrize("value", [1234567890123456, 123, 1.5, True])
+def test_an_item_naming_its_bundle_or_log_with_a_number_is_refused_and_the_rest_are_taken(tmp_path, value):
+    # A number or `true` reads as text that fits the name patterns ("1234567890123456" is a log key id,
+    # "123" and "True" are bundle names), but it cannot name a folder: the whole batch used to fail.
+    data = tmp_path / "data"
+    _config, key = machine(tmp_path, "http://127.0.0.1:9", "web-1")
+    fleet.enroll("web-1", key, data=data)
+    enrolled = fleet.machines(data)["web-1"]
+    raw = json.dumps(dict(schema=evidence.SCHEMA, collected_at="2026-11-19T12:00:00Z", files=[])).encode()
+    encoded = base64.b64encode(raw).decode()
+    odd = [dict(kind="commands", key_id=value, lines=[dict(seq=1, mac="0" * 64, key_id=value)]),
+           dict(kind="manifest", bundle=value, data=encoded),
+           dict(kind="manifest_part", bundle=value, sha256=hashlib.sha256(raw).hexdigest(), size=len(raw), offset=0,
+                data=encoded)]
+    body = dict(schema=shipping.BATCH_SCHEMA, sensor=enrolled["sensor"], sequence=1,
+                items=[*odd, dict(kind="manifest", bundle="b1", data=encoded)])
+    body["mac"] = tamper._sign(enrolled["heartbeat_key"], body)
+    code, answer = shipping.receive(body, data=data)
+    assert code == 200
+    assert [item["ok"] for item in answer["items"]] == [False, False, False, True]
+    assert [b["bundle"] for b in shipping.held(data, "web-1")["bundles"]] == ["b1"]
 
 
 def test_a_manifest_cannot_name_itself(collector, tmp_path):

@@ -525,9 +525,15 @@ def _stored_lines(folder, wanted):
     return found
 
 
+def _bundle_name(name):
+    """A bundle name as a machine sends one: text only, since a number or `true` read as text could pass the
+    pattern and then fail to name a folder."""
+    return type(name) is str and _BUNDLE.fullmatch(name) is not None
+
+
 def _take_commands(store, item, received, usage):
     key_id, lines = item.get('key_id'), item.get('lines')
-    if not _KEY_ID.fullmatch(str(key_id)) or type(lines) is not list or len(lines) > MAX_LINES or not all(
+    if type(key_id) is not str or not _KEY_ID.fullmatch(key_id) or type(lines) is not list or len(lines) > MAX_LINES or not all(
             type(e) is dict and type(e.get('seq')) is int and e['seq'] > 0 and isinstance(e.get('mac'), str)
             and e.get('key_id') == key_id for e in lines):
         return dict(ok=False, error='not command log lines')
@@ -631,7 +637,7 @@ def _take_manifest_part(store, item, received, usage):
         data = base64.b64decode(str(item.get('data', '')), validate=True)
     except ValueError:
         return dict(ok=False, error='not base64')
-    if not _BUNDLE.fullmatch(str(name)) or type(digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', digest) \
+    if not _bundle_name(name) or type(digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', digest) \
             or type(size) is not int or not 0 < size <= MAX_MANIFEST or type(offset) is not int or offset < 0 \
             or len(data) > CHUNK or offset + len(data) > size:
         return dict(ok=False, error='not a piece of a manifest')
@@ -675,7 +681,7 @@ def _accept_manifest(store, name, raw, received, usage, *, counted=False):
         manifest = json.loads(raw)
     except ValueError:
         return dict(ok=False, error='not a manifest')
-    if not _BUNDLE.fullmatch(str(name)) or type(manifest) is not dict or manifest.get('schema') != evidence.SCHEMA \
+    if not _bundle_name(name) or type(manifest) is not dict or manifest.get('schema') != evidence.SCHEMA \
             or type(manifest.get('files')) is not list or len(_listed(manifest)) != len(manifest['files']) \
             or any(f['file'] == 'manifest.json' for f in _listed(manifest)):
         return dict(ok=False, error='not an evidence manifest with plain file names')
@@ -713,7 +719,7 @@ def _accept_manifest(store, name, raw, received, usage, *, counted=False):
 
 def _take_chunk(store, item, received, usage):
     name, file = item.get('bundle'), item.get('file')
-    record = _load(store / 'evidence-state' / f'{name}.json', None) if _BUNDLE.fullmatch(str(name)) else None
+    record = _load(store / 'evidence-state' / f'{name}.json', None) if _bundle_name(name) else None
     if not record:
         return dict(ok=False, error='the manifest of this bundle has not arrived')
     listed = record['files'].get(file) if _safe_file(file) else None
