@@ -73,7 +73,9 @@ def _now():
 
 
 def _iso(moment):
-    return moment.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    moment = moment.astimezone(timezone.utc)
+    # %Y does not pad a year before 1000 with glibc.
+    return f'{moment.year:04d}' + moment.strftime('-%m-%dT%H:%M:%SZ')
 
 
 def _file_time(nanoseconds):

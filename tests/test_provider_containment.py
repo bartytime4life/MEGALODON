@@ -335,6 +335,42 @@ def test_absent_ipv6_stack_allows_loopback_only_ipv4_listener(tmp_path, monkeypa
     ]
 
 
+def test_ipv4_mapped_loopback_listener_is_loopback_on_every_python(tmp_path, monkeypatch) -> None:
+    # A dual-stack socket bound to ::ffff:127.0.0.1 is reachable from this machine only. Python 3.12 calls that
+    # address not loopback, while 3.11 and 3.13 call it loopback; the answer must not depend on the version.
+    tcp6 = tmp_path / "tcp6"
+    tcp6.write_text(
+        "  sl  local_address                         remote_address                        st tx_queue rx_queue tr "
+        "tm->when retrnsmt   uid  timeout inode\n"
+        f"   0: 0000000000000000FFFF00000100007F:{_IPV6_PORT:04X} 00000000000000000000000000000000:0000 0A "
+        f"00000000:00000000 00:00000000 00000000 {pc.os.geteuid()} 0 12350\n",
+        encoding="ascii",
+    )
+    _ipv6_procfs(monkeypatch, tmp_path, _ipv4_table(tmp_path, "0100007F"), tcp6=tcp6)
+
+    result = pc.qwen_provider_posture(host="127.0.0.1", port=_IPV6_PORT)
+    assert [b["address"] for b in result["bindings"]] == ["127.0.0.1", "::ffff:127.0.0.1"]
+    assert all(b["is_loopback"] for b in result["bindings"])
+    assert result["loopback_only"] is True
+
+
+def test_ipv4_mapped_public_listener_is_not_loopback(tmp_path, monkeypatch) -> None:
+    tcp6 = tmp_path / "tcp6"
+    tcp6.write_text(
+        "  sl  local_address                         remote_address                        st tx_queue rx_queue tr "
+        "tm->when retrnsmt   uid  timeout inode\n"
+        f"   0: 0000000000000000FFFF00000101A8C0:{_IPV6_PORT:04X} 00000000000000000000000000000000:0000 0A "
+        f"00000000:00000000 00:00000000 00000000 {pc.os.geteuid()} 0 12351\n",
+        encoding="ascii",
+    )
+    _ipv6_procfs(monkeypatch, tmp_path, _ipv4_table(tmp_path, "0100007F"), tcp6=tcp6)
+
+    result = pc.qwen_provider_posture(host="127.0.0.1", port=_IPV6_PORT)
+    assert result["bindings"][1]["address"] == "::ffff:192.168.1.1"
+    assert result["bindings"][1]["is_loopback"] is False
+    assert result["loopback_only"] is False
+
+
 def test_absent_ipv6_stack_still_reports_non_loopback_ipv4_exposure(tmp_path, monkeypatch) -> None:
     _ipv6_procfs(monkeypatch, tmp_path, _ipv4_table(tmp_path, "00000000"))
 

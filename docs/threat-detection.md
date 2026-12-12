@@ -445,6 +445,9 @@ Rules: the file must be an owner-owned regular file (symlinks refused), not
 group- or world-writable, ≤ 8 MiB and ≤ 200 000 indicators. Networks broader
 than IPv4 /8 or IPv6 /16 are refused so that `0.0.0.0/0` cannot flag everything.
 IPv4-mapped IPv6 is folded to IPv4. Matching is longest-prefix first.
+A line ends only at a line feed, a carriage return or both. Other
+separators (such as U+2028 or a form feed) do not end a line, so the text after
+`#` stays a label up to the line end.
 An address in the NAT64 well-known prefix `64:ff9b::/96`, which is how an
 IPv6-only network with DNS64 reaches an IPv4 host, also matches the IPv4
 indicators for the host in its last 32 bits, after any IPv6 indicator for

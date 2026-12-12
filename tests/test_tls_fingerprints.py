@@ -285,3 +285,20 @@ def test_routine_server_names_never_reach_the_database(tmp_path):
     raw = b"".join(p.read_bytes() for p in db.parent.iterdir() if p.is_file())
     for name in routine + [JA3, JA4]:
         assert name.encode() not in raw, f"{name} leaked into storage"
+
+
+@pytest.mark.parametrize("parse,value", [
+    (parse_ja4, "t13d1711K2_ab0a1bf427ad_8e6e362c5eac"),
+    (parse_ja4, "t13d1711h2_ab0a1bf427ad_8e6e362c5eac".upper().replace("H", "K")),
+])
+def test_a_fingerprint_with_a_letter_that_lowercases_to_ascii_is_refused(parse, value):
+    # U+212A KELVIN SIGN lowercases to "k": the text received is not ASCII, so it is not a fingerprint.
+    with pytest.raises(ValidationError):
+        parse(value)
+
+
+def test_parse_ja3_refuses_text_that_is_not_ascii():
+    with pytest.raises(ValidationError):
+        parse_ja3("K" + JA3[1:])
+    with pytest.raises(ValidationError):
+        parse_ja3(JA3[:-1] + "ｅ")  # FULLWIDTH E is not lowercased to "e", and stays refused.
