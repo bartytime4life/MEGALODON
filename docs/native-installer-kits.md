@@ -50,6 +50,11 @@ rasterized to a transparent 1024×1024 PNG (SHA-256
 and converted with Apple `sips` and `iconutil`. No new artwork license,
 service, app privilege, or bundled Python is introduced.
 
+The builder converts the icon in a temporary directory before creating the
+app. If resizing or conversion fails or the icon is empty, check the Apple
+tool diagnostics and retry with the same unused destination. A later failure
+can leave a partial bundle. Use a new destination if the old one exists.
+
 The hosted Mac builds compile one architecture-specific native executable,
 lint the bundle plist, check executable architecture and run its non-GUI
 self-test against the enclosed wheel and local manifest. The read-only DMG
