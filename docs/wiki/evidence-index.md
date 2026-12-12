@@ -1,8 +1,12 @@
 # Evidence Index
 
+## December 12 setup evidence
+
+[One arm64 setup build and the Linux recipe inventory](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) · [Native evaluation boundaries](https://github.com/bartytime4life/MEGALODON/blob/main/docs/native-installer-kits.md). The build result covers the self-test. Desktop acceptance remains open.
+
 ## December 8 source evidence
 
-The [complete change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) covers 66 commits through `7ed6bfb1`. Required checks fail at that newest commit because of one dependency constraint. The [source and wheel CI](https://github.com/bartytime4life/MEGALODON/actions/runs/47982969638) and [Linux browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47982969585) passed at `64f8f767`, the last revision with every push workflow green. Hosted Mac rows and their cancelled jobs are recorded separately in the log.
+The [complete change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) covers 66 commits through `7ed6bfb1`. Required checks failed at that cutoff because of one dependency constraint. The [source and wheel CI](https://github.com/bartytime4life/MEGALODON/actions/runs/47982969638) and [Linux browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47982969585) passed at `64f8f767`, the last revision with every push workflow green. Hosted Mac rows and their cancelled jobs are recorded separately in the log.
 
 ## December 6 source evidence
 

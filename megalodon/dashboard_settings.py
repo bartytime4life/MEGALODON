@@ -99,10 +99,7 @@ def compose_settings(html: str) -> str:
     # terminal recipes remain reachable without competing with its live actions.
     software = software.replace('Software, without the guesswork', 'Software reference')
     software = re.sub(r'<p class="setup-download-note">.*?</p>', '', software, flags=re.S)
-    apps = apps.replace('Apps &amp; connections', 'Installed apps').replace(
-        '<p>Install, configure, and check each app here. Their current activity remains in Sensors and the HUD.</p>',
-        '<p>Install a missing tool, configure it, or check its availability.</p>',
-    )
+    apps = apps.replace('Apps &amp; connections', 'Installed apps')
     management = management.replace('Authorize Install, Start and Open', 'Installation session and terminal options')
     health = health.replace('<p class="setup-step">01 / CHECK YOUR COMPUTER</p>', '').replace(
         'Know what is ready', 'This computer').replace(
@@ -247,7 +244,7 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .settings-model-fields select { width:100%; max-width:none; }
 #workspace-setup #support-model-metrics { font-size:.76rem; }
 #workspace-setup .apps-setup .panel-head { padding:0; margin:0 0 17px; background:none; border:0; }
-#workspace-setup .apps-setup .panel-head :is(.eyebrow,h3,p,a) { display:none; }
+#workspace-setup .apps-setup .panel-head :is(.eyebrow,h3,a) { display:none; }
 #workspace-setup .apps-setup-search { padding:0; margin:0 0 12px; }
 #workspace-setup .apps-setup-search>a { display:none; }
 #workspace-setup .apps-setup-search label { max-width:440px; }
@@ -261,6 +258,15 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .apps-setup-card[open] { background:#0c202b; }
 #workspace-setup .apps-setup-card[open]>summary { background:#102833; }
 #workspace-setup .apps-setup-card .app-inline-status { color:#9dbdc9; font-size:.72rem; font-weight:450; text-align:right; }
+#workspace-setup .app-route-name { min-width:0; overflow-wrap:anywhere; }
+#workspace-setup .app-route-label { display:block; margin-top:4px; font-size:.75rem; font-weight:500; color:#acd1e6; }
+#workspace-setup p.app-route-purpose { border-left:3px solid #61bbac; padding-left:12px; max-width:68ch; }
+#workspace-setup .apps-setup-actions button[data-setup-action] { min-height:44px; font-weight:700; }
+#workspace-setup .apps-setup-actions button[data-setup-action="download"] { background:#cec1ff; border-color:#cec1ff; color:#241842; }
+#workspace-setup .apps-setup-actions button[data-setup-action="start"] { background:#ffda95; border-color:#ffda95; color:#382709; }
+#workspace-setup .apps-setup-actions button[data-setup-action="install"] { background:#88e0cb; border-color:#88e0cb; color:#09251f; }
+#workspace-setup .apps-setup-actions button[data-setup-action]:enabled:hover { filter:brightness(1.08); }
+#workspace-setup .apps-setup-actions button[data-setup-action]:disabled { background:#18303d; color:#b4c6ce; border-color:#516974; opacity:1; }
 #workspace-setup .apps-setup-content { padding:0 16px 20px; }
 #workspace-setup .apps-setup-content>p { margin:10px 0 16px; }
 #workspace-setup .apps-setup-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }

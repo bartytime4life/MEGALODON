@@ -1,5 +1,10 @@
 # Uninstall MEGALODON
 
+**Removing one companion?** Identify its installation method first. In the Linux
+HUD, open **Setup → Apps**, expand its card and read **Publisher, terminal and
+maintenance options**. A copied command has not run. [Identify the package
+route](docs/software-downloads.md#choose-a-setup-route) before changing a shared tool.
+
 [Installation](INSTALL.md) · [Update](docs/updating.md) · [Full removal design](docs/full-uninstall-design.md)
 
 To begin from the HUD, open **Setup → Overview → Software maintenance →

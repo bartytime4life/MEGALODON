@@ -1,5 +1,7 @@
 # Practical Applications
 
+**For a first walkthrough**, use a saved finding and [follow its evidence](investigation-journeys.md). Add [one optional tool](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) only when your next task needs it.
+
 The December 4 source adds direct access to the [saved packet inspector](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md)
 and bounded [conversation context](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) when a
 finding has a qualified record.

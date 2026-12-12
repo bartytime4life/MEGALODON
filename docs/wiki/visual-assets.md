@@ -1,5 +1,7 @@
 # Visual assets and provenance
 
+**Looking for the current Setup workflow?** The [app decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) is maintained as Mermaid in the guide. The dated captures below retain their original scope.
+
 ## December 8 rendering, with dated evidence
 
 This edition refreshes **16 assets** and retains **nine historical or editorial assets**. The source basis is `7ed6bfb1be996897e5a1474f01176310ec13f34c`. All 25 images have byte sizes, SHA-256 hashes, dimensions and image classes in the [machine-readable manifest](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/visual-provenance-20261208.json).
