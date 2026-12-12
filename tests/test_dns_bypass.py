@@ -151,3 +151,11 @@ def test_allowlist_rollback_and_service_storage(tmp_path):
     with sqlite3.connect(settings.db_path) as connection:
         stored = connection.execute("SELECT rule_id, severity FROM detections").fetchall()
     assert stored == [("DNS_BYPASS", "MEDIUM")]
+
+
+def test_a_lookup_the_capture_labels_dns_is_checked_as_its_transport_would_be():
+    # Scapy capture and the sample label a port-53 packet with a DNS layer "DNS", not "UDP".
+    d = detector()
+    found = d.analyze(lookup(0, "8.8.8.8", protocol="DNS"))
+    assert rules(found) == ["DNS_BYPASS"]
+    assert rules(detector().analyze(lookup(0, ROUTER, protocol="DNS"))) == []

@@ -106,8 +106,9 @@ class OfflineLocations:
                 continue
             try:
                 record = self._reader.get(text)
-            except ValueError:
-                # An IPv6 lookup against an IPv4-only file is a miss.
+            except (ValueError, RuntimeError):
+                # An IPv6 lookup against an IPv4-only file is a miss, and so is damaged data
+                # (maxminddb.InvalidDatabaseError, a RuntimeError), as in detail().
                 continue
             if not isinstance(record, dict):
                 continue

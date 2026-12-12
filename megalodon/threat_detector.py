@@ -59,7 +59,7 @@ AUTH_SERVICES: dict[int, str] = {
     27017: "mongodb",
 }
 # Service-discovery chatter that legitimately reaches many hosts.
-_SWEEP_EXEMPT_UDP_PORTS = frozenset({53, 67, 68, 123, 137, 138, 1900, 5353, 5355})
+_SWEEP_EXEMPT_UDP_PORTS = frozenset({53, 67, 68, 123, 137, 138, 546, 547, 1900, 5353, 5355})
 # Explicit internal address space. Python's is_private also covers the RFC
 # 5737/3849 documentation ranges, which real LANs never use.
 _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
@@ -502,7 +502,8 @@ class ThreatDetector:
                 if self.settings.tls_fingerprints and event.is_client_hello:
                     rules += [self._tls_ioc, self._sni_ioc, self._sni_generated,
                               self._tls_without_sni]
-                if (self.settings.dns_bypass and event.protocol in {"TCP", "UDP"}
+                # Scapy capture labels a port-53 packet with a DNS layer "DNS".
+                if (self.settings.dns_bypass and event.protocol in {"TCP", "UDP", "DNS"}
                         and event.dst_port in _DNS_BYPASS_PORTS):
                     rules.append(self._dns_bypass)
                 for rule in rules:
@@ -559,10 +560,10 @@ class ThreatDetector:
             if hit is None:
                 continue
             key = ("IOC_MATCH", address)
+            touched.append(key)
             if not self._can_emit(key, now, journal):
                 # A cooled-down source must not hide a new destination match.
                 continue
-            touched.append(key)
             indicator, label = hit
             evidence: dict[str, Any] = {
                 "matches": 1,
@@ -598,9 +599,10 @@ class ThreatDetector:
         if len(window) < settings.brute_force_attempts:
             return None
         emit_key = ("BRUTE_FORCE", key)
+        # Touched even when cooled down, so an attack still under way keeps its cooldown in the LRU.
+        touched.append(emit_key)
         if not self._can_emit(emit_key, now, journal):
             return None
-        touched.append(emit_key)
         service = AUTH_SERVICES[port]
         return self._result(
             event, "BRUTE_FORCE", src,
@@ -639,9 +641,10 @@ class ThreatDetector:
         if len(hosts) < settings.host_sweep_distinct_hosts:
             return None
         emit_key = ("HOST_SWEEP", src)
+        # Touched even when cooled down, so an attack still under way keeps its cooldown in the LRU.
+        touched.append(emit_key)
         if not self._can_emit(emit_key, now, journal):
             return None
-        touched.append(emit_key)
         return self._result(
             event, "HOST_SWEEP", src,
             f"{len(hosts)} distinct internal hosts contacted within "
@@ -677,9 +680,10 @@ class ThreatDetector:
             # These ports hold a burst the core PORT_SCAN rule reports: one scan is not reported twice.
             return None
         emit_key = ("SLOW_SCAN", key)
+        # Touched even when cooled down, so an attack still under way keeps its cooldown in the LRU.
+        touched.append(emit_key)
         if not self._can_emit(emit_key, now, journal):
             return None
-        touched.append(emit_key)
         span = (times[-1] - times[0]) // _US
         return self._result(
             event, "SLOW_SCAN", src,
@@ -719,9 +723,10 @@ class ThreatDetector:
         if total < settings.exfiltration_threshold_mib * _MIB:
             return None
         emit_key = ("DATA_EXFILTRATION", key)
+        # Touched even when cooled down, so an attack still under way keeps its cooldown in the LRU.
+        touched.append(emit_key)
         if not self._can_emit(emit_key, now, journal):
             return None
-        touched.append(emit_key)
         mib = total // _MIB
         return self._result(
             event, "DATA_EXFILTRATION", dst,
@@ -762,9 +767,10 @@ class ThreatDetector:
         if deviation * 100 > settings.beacon_jitter_percent * median:
             return None
         emit_key = ("BEACONING", key)
+        # Touched even when cooled down, so an attack still under way keeps its cooldown in the LRU.
+        touched.append(emit_key)
         if not self._can_emit(emit_key, now, journal):
             return None
-        touched.append(emit_key)
         median_seconds = max(1, min(3600, median // _US))
         return self._result(
             event, "BEACONING", dst,
@@ -975,7 +981,8 @@ class ThreatDetector:
         journal.set_item(table, address, (mac, max(now, previous[1]) if previous else now))
         if previous is None or previous[0] == mac:
             return None
-        elapsed = max(0, now - previous[1])
+        # Records merged from several sources can arrive out of order: the gap either way is the real one.
+        elapsed = abs(now - previous[1])
         if elapsed > self.settings.arp_rebind_seconds * _US:
             return None  # An old binding: a replaced device or a new address lease.
         key = (rule_id, address)
@@ -1004,8 +1011,9 @@ class ThreatDetector:
         expected = sorted(e for e in expected if _canonical(e).version == version)
         journal.snapshot_ordered(table)
         cutoff = now - window_seconds * _US
-        while table and next(iter(table.values())) < cutoff:
-            table.popitem(last=False)
+        # A late record leaves the table out of time order, so every entry is checked (at most MAX_DHCP_SERVERS).
+        for stale in [k for k, seen in table.items() if seen < cutoff]:
+            del table[stale]
         others = sorted(k for k in table if k != identity and _canonical(k).version == version)
         table[identity] = max(now, table.get(identity, now))
         table.move_to_end(identity)
@@ -1102,9 +1110,10 @@ class ThreatDetector:
         if len(children) < settings.dns_churn_distinct_subdomains:
             return None
         emit_key = ("DNS_TUNNEL_CHURN", key)
+        # Touched even when cooled down, so an attack still under way keeps its cooldown in the LRU.
+        touched.append(emit_key)
         if not self._can_emit(emit_key, now, journal):
             return None
-        touched.append(emit_key)
         longest = max(len(label) for label in children)
         return self._result(
             event, "DNS_TUNNEL_CHURN", src,
@@ -1187,10 +1196,11 @@ def _is_dhcp_reply(event: PacketEvent) -> bool:
     """A DHCP OFFER/ACK from port 67, or a DHCPv6 ADVERTISE/REPLY from port 547."""
     if event.dhcp_message_type is None:
         return False
+    # An IPv4-mapped IPv6 source is the IPv4 host, as every other check reads it.
     if event.src_port == 67:
-        return event.dhcp_message_type in _DHCP_REPLIES and ":" not in event.src_ip
+        return event.dhcp_message_type in _DHCP_REPLIES and _canonical(event.src_ip).version == 4
     if event.src_port == 547:
-        return event.dhcp_message_type in _DHCPV6_REPLIES and ":" in event.src_ip
+        return event.dhcp_message_type in _DHCPV6_REPLIES and _canonical(event.src_ip).version == 6
     return False
 
 

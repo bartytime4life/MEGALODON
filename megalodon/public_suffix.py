@@ -36,6 +36,9 @@ def normalize(name):
     """
     if not isinstance(name, str) or not 0 < len(name) <= 254:
         raise InvalidDomain('invalid domain name')
+    # A character that lowercases to ASCII (U+212A KELVIN SIGN to "k") would merge two spellings into one.
+    if any(not ch.isascii() and ch.lower().isascii() for ch in name):
+        raise InvalidDomain('unsupported lossy Unicode mapping')
     name = unicodedata.normalize('NFC', name.lower())
     if name.endswith('.'):
         name = name[:-1]
