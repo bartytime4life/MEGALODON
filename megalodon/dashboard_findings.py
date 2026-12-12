@@ -19,8 +19,12 @@ FINDINGS_HTML = r'''
 </form></details>
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
+<div id="fw-page-note" hidden>
+ <div role="status" aria-atomic="true"><strong id="fw-page-reason"></strong><p id="fw-page-hint"></p></div>
+ <button type="button" id="fw-clear-page-filters" aria-controls="fw-list" hidden>Clear page filters</button>
+</div>
 <div class="fw-layout">
-<aside class="fw-queue" aria-labelledby="fw-queue-title"><details id="fw-feed" open><summary>Browse observations <span id="fw-feed-count"></span></summary><header><h3 id="fw-queue-title" tabindex="-1">Observation feed</h3><span id="fw-queue-count">—</span></header><label class="fw-search">Search returned page<input id="fw-search" type="search" placeholder="Subject, title, source or exact finding reference" maxlength="160" autocomplete="off"></label><div class="fw-history-filter"><label for="fw-review-filter">Review history · returned page<select id="fw-review-filter" aria-describedby="fw-review-history-note"><option value="all">All observations</option><option value="reviewed">Any returned assessment</option><option value="investigate">Investigate</option><option value="expected">Expected activity</option><option value="incorrect">Incorrect match</option><option value="unreviewed">No assessment returned</option></select></label><p id="fw-review-history-note" class="fw-meta" role="status" aria-live="polite">Returned assessments unavailable.</p><p id="fw-review-selection-note" class="fw-meta" hidden>Selected observation is outside the list filter. Selection is unchanged.</p></div><div id="fw-list" class="fw-list" tabindex="0" role="region" aria-label="Scrollable observation feed"><p class="fw-empty">Loading the returned page…</p></div><div class="fw-page-options"><label>Rows per page<select id="fw-page-size"><option value="25">25</option><option value="50">50</option></select></label></div><nav class="fw-pagination" aria-label="Finding pages"><button type="button" id="fw-prev" disabled>← Previous</button><button type="button" id="fw-next" disabled>Next →</button></nav></details></aside>
+<aside class="fw-queue" aria-labelledby="fw-queue-title"><details id="fw-feed" open><summary>Browse observations <span id="fw-feed-count"></span></summary><header><h3 id="fw-queue-title" tabindex="-1">Observation feed</h3><span id="fw-queue-count">—</span></header><label class="fw-search">Search returned page<input id="fw-search" type="search" placeholder="Subject, title, source or exact finding reference" maxlength="160" autocomplete="off"></label><div class="fw-history-filter"><label for="fw-review-filter">Review history · returned page<select id="fw-review-filter" aria-describedby="fw-review-history-note"><option value="all">All observations</option><option value="reviewed">Any returned assessment</option><option value="investigate">Investigate</option><option value="expected">Expected activity</option><option value="incorrect">Incorrect match</option><option value="unreviewed">No assessment returned</option></select></label><p id="fw-review-history-note" class="fw-meta" role="status" aria-live="polite">Returned assessments unavailable.</p><p id="fw-review-selection-note" class="fw-meta" hidden>Selected observation is outside the list filter. Selection is unchanged.</p></div><div id="fw-list" class="fw-list" tabindex="0" role="region" aria-label="Scrollable observation feed"><p class="fw-empty">Waiting for a returned page…</p></div><div class="fw-page-options"><label>Rows per page<select id="fw-page-size"><option value="25">25</option><option value="50">50</option></select></label></div><nav class="fw-pagination" aria-label="Finding pages"><button type="button" id="fw-prev" disabled>← Previous</button><button type="button" id="fw-next" disabled>Next →</button></nav></details></aside>
 <div class="fw-case">
 <section class="fw-evidence" aria-labelledby="fw-case-title"><header><div class="fw-case-meta"><span id="fw-kind">SELECTED OBSERVATION</span><span id="fw-severity-label" class="fw-badge">Unknown severity</span></div><h3 id="fw-case-title" tabindex="-1">Choose a finding</h3><p id="fw-case-summary">Recorded facts remain useful when AI is unavailable.</p><p id="fw-packet-handoff-status" class="fw-meta" role="status" aria-live="polite"></p><button type="button" id="fw-return-packet" hidden>Return to saved packet</button><p id="fw-case-source" class="fw-meta"></p></header><section id="fw-cadence" aria-label="Repeating connection" hidden></section><div id="fw-story" class="fw-story" aria-label="Recorded connection"></div><dl id="fw-metrics" class="fw-metrics"></dl><div id="fw-missing" class="fw-missing"></div>
 <section id="fw-investigation" class="fw-investigation" aria-labelledby="fw-investigation-title" hidden>
@@ -107,6 +111,10 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 @media(min-width:761px) and (max-width:1150px){#findings-workbench .fw-case>.fw-ai{grid-row:2}#findings-workbench .fw-case>.fw-overview{grid-row:3}#findings-workbench .fw-case>.fw-assessment{grid-row:4}#findings-workbench .fw-case>.fw-response{grid-row:5}}
 @media(max-width:760px){#findings-workbench .fw-queue #fw-feed>summary{display:flex;justify-content:space-between;gap:10px;padding:12px;font-size:.78rem;min-height:44px;color:#d1e8eb}#findings-workbench .fw-queue #fw-feed>summary span{font-size:.68rem;color:#a1c3ce}#findings-workbench .fw-case>.fw-ai{grid-row:2}#findings-workbench .fw-case>.fw-overview{grid-row:3}#findings-workbench .fw-case>.fw-assessment{grid-row:4}#findings-workbench .fw-case>.fw-response{grid-row:5}.fw-ribbon-footer>label{gap:6px!important}.fw-story{column-gap:14px}.fw-transport:before,.fw-transport:after{width:14px}}
 /* A compact chronology of selected evidence, not an inferred attack graph. */
+#fw-page-note { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; padding:12px 16px; background:#102c39; border-left:3px solid var(--fw-teal); border-radius:0 8px 8px 0; }
+#fw-page-note>div { flex:1 1 24rem; min-width:0; font-size:.9rem; overflow-wrap:anywhere; }
+#findings-workbench #fw-page-hint { margin-top:4px; color:#c5d9e0; font-size:.8rem; }
+#findings-workbench #fw-clear-page-filters { min-height:44px; white-space:normal; color:var(--fw-teal); }
 #findings-workbench .fw-history-filter { padding:.6rem .75rem; border-bottom:1px solid var(--fw-line); min-width:0; }
 #findings-workbench .fw-history-filter label { display:grid; gap:.25rem; font-size:.73rem; min-width:0; }
 #findings-workbench .fw-history-filter select { width:100%; min-width:0; min-height:44px; }
@@ -419,17 +427,53 @@ FINDINGS_JS = r'''
  }
  function controls(){evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';el('fw-analyze').disabled=!okay||busy||reviewBlock()!==null;el('fw-ai-setup').hidden=!S.feed||reviewBlock()===null;const cancelFocused=document.activeElement===el('fw-cancel');el('fw-cancel').hidden=!busy;el('fw-cancel').disabled=!fresh()||S.pending||!visible();if(cancelFocused&&!busy&&!el('fw-analyze').disabled)el('fw-analyze').focus({preventScroll:true});for(const b of el('fw-feedback').querySelectorAll('button')){b.disabled=!okay;b.setAttribute('aria-pressed',String(S.detail?.finding.review_state===b.dataset.choice));}el('fw-target').disabled=!okay||S.detail.impact.targets.length===0;el('fw-preview').disabled=!okay||!selectedTarget()?.eligible||!S.feed.defense.audit_ready||S.feed.defense.job.state==='running';el('fw-apply').hidden=!S.plan;el('fw-apply').disabled=!planValid();el('fw-prev').disabled=S.pending||S.navigating||!S.history.length;el('fw-next').disabled=S.pending||S.navigating||S.feedPage!==JSON.stringify([S.scope,S.cursor,S.limit])||!S.feed?.page.next_cursor;for(const b of el('fw-blocks').querySelectorAll('button'))b.disabled=!canRelease(b.dataset.releaseIp);}
  function scoped(){const s=S.feed.scope;el('fw-filter-summary').textContent=`${Math.round((Date.parse(s.end)-Date.parse(s.start))/3600000)}h · ${s.source==='all'?'All sources':kinds[s.source]} · ${s.severity==='all'?'all recorded severities':s.severity+' severity'}`;el('fw-window').textContent=`${utc(s.start)} → ${utc(s.end)} · ${s.source==='all'?'All source types':kinds[s.source]} · ${s.severity==='all'?'All recorded severities':s.severity+' severity'} · checked ${date(S.feed.generated_at)}`;el('fw-coverage').replaceChildren(...S.feed.gaps.map(g=>node('li',g)));const count=S.feed.page.returned;const pageNote=` · page ${S.page}${S.feed.page.next_cursor?' · more records available':''}`;setStatus(S.stale?'Connection lost · last returned evidence retained; actions paused':S.dirty?'Scope changed · choose Update view; actions paused':S.feed.state==='unavailable'?'Findings unavailable · source coverage is unknown':S.feed.state==='partial'?`${count} returned findings · partial source coverage${pageNote}`:S.feed.state==='empty'?'No matching records returned · missing data is not an all-clear':`${count} returned findings · bounded retained evidence${pageNote}`,S.stale?'stale':S.feed.state);}
- function groupPicker(){const rows=S.groups[S.cluster]||[],key=JSON.stringify(rows.map(r=>[r.id,r.title,r.subject]));if(key!==S.pickerKey){S.pickerKey=key;el('fw-observation').replaceChildren(...(rows.length?rows.map((r,index)=>{const option=node('option',`${index+1}. ${r.title} · ${r.subject||'Subject unknown'}`);option.value=r.id;return option;}):[node('option','No returned observations')]));}el('fw-observation').disabled=!rows.length;el('fw-observation').value=rows.some(r=>r.id===S.selected)?S.selected:S.packetHandoff?'':rows[0]?.id||'';el('fw-cluster-caption').textContent=`${rows.length} in group`;}
- function visuals(){const rows=S.feed.items,key=JSON.stringify([S.feed.scope,rows.map(r=>[r.id,r.observed_at])]);el('fw-chart-count').textContent=`${rows.length} observations · returned page only`;
+ function groupPicker(){const rows=S.groups[S.cluster]||[],key=JSON.stringify(rows.map(r=>[r.id,r.title,r.subject]));if(key!==S.pickerKey){S.pickerKey=key;el('fw-observation').replaceChildren(...(rows.length?rows.map((r,index)=>{const option=node('option',`${index+1}. ${r.title} · ${r.subject||'Subject unknown'}`);option.value=r.id;return option;}):[node('option','No returned observations')]));}el('fw-observation').disabled=!rows.length;el('fw-observation').value=rows.some(r=>r.id===S.selected)?S.selected:S.packetHandoff?'':rows[0]?.id||'';el('fw-cluster-caption').textContent=rows.length?`${rows.length} in group`:'No group available';}
+ function visuals(){
+  const rows=S.feed.items,unavailable=S.feed.state==='unavailable';
+  const key=JSON.stringify([S.feed.scope,unavailable,rows.map(r=>[r.id,r.observed_at])]);
+  el('fw-chart-count').textContent=unavailable?'Observation count unknown':`${rows.length} observations · returned page only`;
   if(key!==S.renderKey){S.renderKey=key;const ordered=[...rows].sort((a,b)=>Date.parse(a.observed_at)-Date.parse(b.observed_at)||a.id.localeCompare(b.id)),start=ordered.length?Date.parse(ordered[0].observed_at):0,end=ordered.length?Date.parse(ordered[ordered.length-1].observed_at):0,count=start===end?1:6,groups=Array.from({length:count},()=>[]);for(const row of ordered){const index=start===end?0:Math.min(count-1,Math.floor((Date.parse(row.observed_at)-start)/(end-start)*count));groups[index].push(row);}S.groups=groups;S.cluster=Math.max(0,groups.findIndex(g=>g.some(r=>r.id===S.selected)));const max=Math.max(1,...groups.map(g=>g.length));
-   el('fw-timeline').className='fw-timeline'+(count===1?' fw-single':'');el('fw-timeline').replaceChildren(...(rows.length?groups.map((g,index)=>{const button=node('button',undefined,'fw-bin');button.type='button';button.dataset.bin=String(index);button.disabled=!g.length;button.style.setProperty('--fill',(g.length?Math.max(4,g.length/max*65):0)+'%');button.append(node('strong',g.length),node('span',g.length===1?'observation':'observations'));button.setAttribute('aria-label',g.length?`${g.length} returned observations, group ${index+1}, ${date(g[0].observed_at)} to ${date(g[g.length-1].observed_at)}. Choose an observation.`:`No returned observations in group ${index+1}`);button.setAttribute('aria-controls','fw-observation');button.addEventListener('click',()=>{if(!g.length)return;S.cluster=index;groupPicker();if(!g.some(r=>r.id===S.selected))select(g[0].id);el('fw-observation').focus({preventScroll:true});});return button;}):[node('p','No returned observations in this scope. Missing intervals remain unknown.')]));
+   el('fw-timeline').className='fw-timeline'+(count===1?' fw-single':'');el('fw-timeline').replaceChildren(...(rows.length?groups.map((g,index)=>{const button=node('button',undefined,'fw-bin');button.type='button';button.dataset.bin=String(index);button.disabled=!g.length;button.style.setProperty('--fill',(g.length?Math.max(4,g.length/max*65):0)+'%');button.append(node('strong',g.length),node('span',g.length===1?'observation':'observations'));button.setAttribute('aria-label',g.length?`${g.length} returned observations, group ${index+1}, ${date(g[0].observed_at)} to ${date(g[g.length-1].observed_at)}. Choose an observation.`:`No returned observations in group ${index+1}`);button.setAttribute('aria-controls','fw-observation');button.addEventListener('click',()=>{if(!g.length)return;S.cluster=index;groupPicker();if(!g.some(r=>r.id===S.selected))select(g[0].id);el('fw-observation').focus({preventScroll:true});});return button;}):[node('p',unavailable?'Evidence unavailable.':'No returned observations on this page. Missing intervals remain unknown.')]));
    el('fw-axis').replaceChildren(...(rows.length?[node('span',start===end?'Single observed time · '+date(ordered[0].observed_at):'Occupied observation span · '+date(ordered[0].observed_at)),...(start!==end?[node('span',date(ordered[ordered.length-1].observed_at))]:[])]:[node('span','Query range is shown in Range & coverage.')]));
    el('fw-sources').replaceChildren(...Object.keys(kinds).filter(k=>rows.some(r=>r.kind===k)).map(k=>{const row=node('div',undefined,'fw-source-row');row.dataset.kind=k;row.append(node('strong',rows.filter(r=>r.kind===k).length),node('span',kinds[k]));return row;}));const severities=['critical','high','medium','low','unknown'].map(k=>[k,rows.filter(r=>r.severity===k).length]).filter(x=>x[1]);el('fw-severities').textContent=severities.map(([k,n])=>`${n} ${k}`).join(' · ')+(rows.length?' · recorded labels':'');
   }const selectedGroup=S.groups.findIndex(g=>g.some(r=>r.id===S.selected));if(selectedGroup>=0)S.cluster=selectedGroup;for(const button of el('fw-timeline').querySelectorAll('button'))button.setAttribute('aria-pressed',String(S.groups[Number(button.dataset.bin)]?.some(r=>r.id===S.selected)||false));groupPicker();}
  function reviewMatches(row){return S.reviewFilter==='all'||(S.reviewFilter==='reviewed'?row.review_state!=='unreviewed':row.review_state===S.reviewFilter);}
  function queueMatches(row){return reviewMatches(row)&&(id(S.query)?row.id===S.query:(row.subject+' '+row.title+' '+row.source+' '+row.summary).toLowerCase().includes(S.query));}
+ // A cursor means another page exists. It does not by itself indicate lost evidence.
+ const partialCoverage=feed=>feed.state==='partial'||feed.gaps.length>0;
+ function pageReason(items){
+   if(!S.feed)return el('fw-status').dataset.state==='unavailable'?
+     ['Current results unknown','No page received. Wait for the next refresh.']:[];
+   if(S.navigating)return [];
+   if(S.dirty)return ['Scope changes pending','Choose Update view to check the new range and filters.'];
+   if(!connected())return ['Current results unknown','The last page may be out of date. Wait for a fresh response.'];
+   if(S.feed.state==='unavailable')return ['Evidence unavailable','The current count is unknown. Check Range & coverage for source details.'];
+   if(items.some(queueMatches))return [];
+   const partial=partialCoverage(S.feed),more=S.feed.page.next_cursor?' Next opens another page.':'';
+   if(items.length){
+     const filters=S.reviewFilter==='all'?'Search hides':S.query?'Search and review history hide':'Review history hides';
+     return [`${filters} ${items.length} observation${items.length===1?'':'s'} on this page`,
+       'Clearing these filters keeps your selection and time range.'+(partial?' Source coverage is partial.':''),true];
+   }
+   if(partial)return ['Partial coverage · no records returned','Open Range & coverage to check what is missing.'+more];
+   if(more||S.cursor)return ['No records on this page','Other pages may contain observations.'+more];
+   const count=S.feed.page.candidate_count;
+   if(S.feed.state==='empty'&&S.feed.scope.severity!=='all'&&!S.feed.scope.review&&Number.isSafeInteger(count)&&count>0)
+     return ['No matches for this severity','This read found other severity labels. Use Refine view to change the severity filter.'];
+   return ['No matching records returned','Check the time range and source in Refine view. An empty result cannot establish that the network was quiet.'];
+ }
+ function pageNotice(items){
+   const [reason='',hint='',canClear=false]=pageReason(items);
+   const panel=el('fw-page-note'),clear=el('fw-clear-page-filters');
+   for(const [name,value] of [['fw-page-reason',reason],['fw-page-hint',hint]]){
+     const field=el(name);if(field.textContent!==value)field.textContent=value;
+   }
+   if(!canClear&&document.activeElement===clear)el('fw-case-title').focus({preventScroll:true});
+   clear.hidden=!canClear;panel.hidden=!reason;
+ }
  function reviewHistoryStatus(){
    const status=el('fw-review-history-note'),notice=el('fw-review-selection-note'),items=S.feed?.items||[];
+   pageNotice(items);
    const assessed=items.filter(r=>r.review_state!=='unreviewed').length;
    const copy=!S.feed||S.feed.state==='unavailable'?'Returned assessments unavailable.':
      S.navigating?'Previous returned page · waiting for the requested page.':!fresh()?'Last returned page · assessments may be stale.':`${assessed} of ${items.length} returned observations have an assessment. Other pages and unavailable assessments are not counted.`;
@@ -438,8 +482,10 @@ FINDINGS_JS = r'''
    notice.hidden=!selected||queueMatches(selected);
  }
  function queue(){
-   const rows=S.feed.items.filter(queueMatches),key=JSON.stringify([S.reviewFilter,S.query,rows]);
-   el('fw-queue-count').textContent=`${rows.length} / ${S.feed.items.length}`;el('fw-feed-count').textContent=`${rows.length} shown`;
+   const rows=S.feed.items.filter(queueMatches),unavailable=S.feed.state==='unavailable';
+   const key=JSON.stringify([S.reviewFilter,S.query,rows,unavailable,S.feed.items.length]);
+   el('fw-queue-count').textContent=unavailable?'Unknown':`${rows.length} / ${S.feed.items.length}`;
+   el('fw-feed-count').textContent=unavailable?'Unavailable':`${rows.length} shown`;
    if(key!==S.queueKey){
      S.queueKey=key;const focus=document.activeElement?.dataset?.finding;
      el('fw-list').replaceChildren(...(rows.length?rows.map(r=>{
@@ -450,7 +496,7 @@ FINDINGS_JS = r'''
        b.append(meta,node('strong',r.title),node('span',r.subject||'Subject not recorded','fw-item-subject'),assessment);
        const time=node('time',date(r.observed_at));time.dateTime=r.observed_at;b.append(time);
        b.addEventListener('click',()=>select(r.id,true));return b;
-     }):[node('p',S.reviewFilter!=='all'?'No returned records match the review filter and search. Other pages and unavailable evidence are not an all-clear.':S.query?'No returned records match this page search.':'No matching returned records. Source gaps remain unknown.','fw-empty')]));
+     }):[node('p',unavailable?'Source unavailable.':!S.feed.items.length?'No rows returned on this page.':S.reviewFilter!=='all'&&S.query?'No returned records match the review filter and search.':'No matches on this page.','fw-empty')]));
      if(focus)(Array.from(el('fw-list').children).find(b=>b.dataset.finding===focus)||el('fw-review-filter')).focus({preventScroll:true});
    }
    for(const b of el('fw-list').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.finding===S.selected));
@@ -512,8 +558,8 @@ FINDINGS_JS = r'''
  function evidenceAssistant(){
    const d=fresh()&&visible()&&S.detail?.finding.id===S.selected?S.detail:null;
    const status=d?'Current returned evidence · recorded facts, not model output':S.selected?'Current selected evidence unavailable · explanation cleared':'Choose a returned finding.';
-   const guide=layeredGuide(d);
-   const key=JSON.stringify([status,d?.finding,d?.context_sha256,d?.evidence_refs,d?.gaps,Boolean(d?.linked_packet),guide]);
+   const guide=layeredGuide(d),partial=Boolean(d&&partialCoverage(S.feed));
+   const key=JSON.stringify([status,d?.finding,d?.context_sha256,d?.evidence_refs,d?.gaps,Boolean(d?.linked_packet),guide,partial]);
    if(S.evidenceAssistantKey===key)return;S.evidenceAssistantKey=key;
    el('fw-evidence-assistant-status').textContent=status;
    const result=el('fw-evidence-assistant-result');result.replaceChildren();if(!d)return;
@@ -521,7 +567,8 @@ FINDINGS_JS = r'''
    const recorded=`${f.title} · ${kinds[f.kind]} from ${f.source}. Recorded severity: ${f.severity}. ${f.summary}`;
    const support=`${n} retained reference${n===1?'':'s'} returned. ${d.linked_packet?'Linked packet metadata is available for review.':'Linked packet detail was not returned.'} Returned references do not establish complete coverage.`;
    const gaps=d.gaps.slice(0,2).join(' '),remaining=Math.max(0,d.gaps.length-2);
-   const unknown=(gaps||'No explicit gap was returned; this does not establish completeness.')+(remaining?` ${remaining} more recorded gap${remaining===1?'':'s'} in All facts & evidence details.`:'')+' Malicious intent, identity and authorization are not established by a recorded severity label.';
+   const coverage=partial?'Partial coverage. Check Range & coverage for gaps in this view. ':'';
+   const unknown=coverage+(gaps||(partial?'No additional gap was reported for this finding.':'No explicit gap was returned; this does not establish completeness.'))+(remaining?` ${remaining} more recorded gap${remaining===1?'':'s'} in All facts & evidence details.`:'')+' Malicious intent, identity and authorization are not established by a recorded severity label.';
    result.replaceChildren(prose('What was recorded?',recorded),prose('What evidence is available?',support),prose('What remains unknown?',unknown));
    if(guide){
      const panel=node('section',undefined,'fw-ai-readout fw-layered-guide');
@@ -580,6 +627,11 @@ FINDINGS_JS = r'''
  el('fw-scope').addEventListener('input',draft);el('fw-scope').addEventListener('change',draft);el('fw-scope').addEventListener('submit',async e=>{e.preventDefault();try{S.scope=newScope();S.cursor=null;S.history=[];S.page=1;clearPacketHandoff();S.selected=null;S.detail=null;S.dirty=false;S.stale=true;supersedeRead();invalidate();await read();}catch(error){setStatus(error.message,'unavailable');}});el('fw-search').addEventListener('input',()=>{S.query=el('fw-search').value.toLowerCase().trim();if(S.feed)queue();});
  el('fw-review-filter').addEventListener('change',()=>{const value=el('fw-review-filter').value;if(value!=='all'&&value!=='reviewed'&&!Object.hasOwn(reviewLabels,value)){el('fw-review-filter').value=S.reviewFilter;return;}S.reviewFilter=value;if(S.feed)queue();});
  el('fw-next').addEventListener('click',async()=>{if(el('fw-next').disabled)return;S.navigating=true;S.history.push(S.cursor);S.page++;S.cursor=S.feed.page.next_cursor;clearPacketHandoff();S.selected=null;S.detail=null;supersedeRead();invalidate();await read();el('fw-queue-title').setAttribute('tabindex','-1');el('fw-queue-title').focus({preventScroll:true});});el('fw-prev').addEventListener('click',async()=>{if(el('fw-prev').disabled)return;S.navigating=true;S.cursor=S.history.pop();S.page--;clearPacketHandoff();S.selected=null;S.detail=null;supersedeRead();invalidate();await read();el('fw-queue-title').focus({preventScroll:true});});
+ el('fw-clear-page-filters').addEventListener('click',()=>{
+   if(!fresh()||S.navigating||el('fw-clear-page-filters').hidden)return;
+   S.query='';el('fw-search').value='';S.reviewFilter='all';el('fw-review-filter').value='all';
+   el('fw-feed').open=true;el('fw-search').focus();queue();
+ });
  el('fw-investigation-packet').addEventListener('click',()=>openInvestigationPart(false));
  el('fw-investigation-conversation').addEventListener('click',()=>openInvestigationPart(true));
  el('fw-explore').addEventListener('click',event=>{event.preventDefault();el('fw-overview-title').focus();el('fw-overview-title').scrollIntoView?.({block:'start',behavior:'auto'});});
