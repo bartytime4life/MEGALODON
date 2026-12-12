@@ -855,10 +855,14 @@ function workspaceFromHash(value) {
   return null;
 }
 function revealTargetDisclosure(target) {
+  const appCard = target?.classList?.contains('apps-setup-card');
+  if (appCard) resetAppFilters();
   window.megalodonSettings?.reveal(target);
   for (let parent = target; parent; parent = parent.parentElement) {
     if (parent.tagName === 'DETAILS') parent.open = true;
   }
+  // A card's summary is the keyboard control for its disclosure.
+  return appCard ? target.querySelector('summary') : null;
 }
 function focusWorkspaceTarget(target) {
   if (typeof target?.focus !== 'function' || document.activeElement === target) return;
@@ -874,8 +878,9 @@ function restoreWorkspaceFromHash(event) {
   const target = targetId ? byId(targetId) : null;
   const fragment = targetId.startsWith('workspace-') ? null : target;
   activateWorkspace(workspace);
-  revealTargetDisclosure(target);
-  if (event?.type === 'popstate') focusWorkspaceTarget(fragment ?? byId(`workspace-tab-${workspace}`));
+  const summary = revealTargetDisclosure(target);
+  if (summary) focusWorkspaceTarget(summary);
+  else if (event?.type === 'popstate') focusWorkspaceTarget(fragment ?? byId(`workspace-tab-${workspace}`));
   fragment?.scrollIntoView?.({block: 'start'});
 }
 workspaceIds.forEach((workspace, index) => {
@@ -902,10 +907,14 @@ document.addEventListener('click', event => {
   // activation, including repeated fragments that do not fire hashchange.
   activateWorkspace(workspace);
   const target = byId(hash === '#workspace-traffic' ? 'operations-history' : hash.slice(1));
-  revealTargetDisclosure(target);
+  const summary = revealTargetDisclosure(target);
   if (target && typeof target.focus === 'function') {
-    focusWorkspaceTarget(target);
-    if (hash === window.location.hash) target.scrollIntoView?.({block: 'start'});
+    focusWorkspaceTarget(summary ?? target);
+    if (hash === window.location.hash) {
+      // Native fragment navigation can move focus off the summary again.
+      if (summary) event.preventDefault();
+      target.scrollIntoView?.({block: 'start'});
+    }
   }
   // Keep native fragment history and scrolling after exposing the target.
 });
