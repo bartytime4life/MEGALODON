@@ -1,0 +1,449 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bartytime4life/MEGALODON/contracts/release-vex/v1/schema.json",
+  "title": "MEGALODON release VEX document v1 (CycloneDX 1.7 VEX profile)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "bomFormat",
+    "specVersion",
+    "serialNumber",
+    "version",
+    "metadata",
+    "externalReferences",
+    "vulnerabilities"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "http://cyclonedx.org/schema/bom-1.7.schema.json"
+    },
+    "bomFormat": {
+      "const": "CycloneDX"
+    },
+    "specVersion": {
+      "const": "1.7"
+    },
+    "serialNumber": {
+      "type": "string",
+      "pattern": "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timestamp",
+        "tools",
+        "properties"
+      ],
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "tools": {
+          "const": {
+            "components": [
+              {
+                "type": "application",
+                "name": "MEGALODON release VEX generator",
+                "version": "1"
+              }
+            ]
+          }
+        },
+        "properties": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "value"
+            ],
+            "properties": {
+              "name": {
+                "const": "megalodon:vex:limitation"
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          }
+        }
+      }
+    },
+    "externalReferences": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "url",
+          "hashes",
+          "comment"
+        ],
+        "properties": {
+          "type": {
+            "const": "bom"
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^urn:cdx:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[1-9][0-9]*$"
+          },
+          "hashes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alg",
+                "content"
+              ],
+              "properties": {
+                "alg": {
+                  "const": "SHA-256"
+                },
+                "content": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        }
+      }
+    },
+    "vulnerabilities": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/statement"
+      }
+    },
+    "annotations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/no_matching_advisory"
+      }
+    }
+  },
+  "$defs": {
+    "statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bom-ref",
+        "id",
+        "source",
+        "analysis",
+        "affects",
+        "properties"
+      ],
+      "properties": {
+        "bom-ref": {
+          "type": "string",
+          "pattern": "^vex:"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(CVE-[0-9]{4}-[0-9]{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3}|PYSEC-[0-9]{4}-[0-9]+|OSV-[0-9]{4}-[0-9]+)$"
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "url"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://"
+            }
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "detail",
+            "firstIssued",
+            "lastUpdated"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "not_affected",
+                "exploitable",
+                "resolved",
+                "in_triage"
+              ]
+            },
+            "justification": {
+              "enum": [
+                "code_not_present",
+                "code_not_reachable",
+                "requires_configuration",
+                "requires_dependency",
+                "requires_environment",
+                "protected_by_compiler",
+                "protected_at_runtime",
+                "protected_at_perimeter",
+                "protected_by_mitigating_control"
+              ]
+            },
+            "response": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "can_not_fix",
+                  "will_not_fix",
+                  "update",
+                  "rollback",
+                  "workaround_available"
+                ]
+              }
+            },
+            "detail": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "firstIssued": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+            },
+            "lastUpdated": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "state": {
+                    "const": "not_affected"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "justification"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "justification"
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "state": {
+                    "const": "exploitable"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "response"
+                ]
+              }
+            }
+          ]
+        },
+        "affects": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ref"
+            ],
+            "properties": {
+              "ref": {
+                "type": "string",
+                "pattern": "^urn:cdx:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[1-9][0-9]*#.+$"
+              }
+            }
+          }
+        },
+        "properties": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "value"
+            ],
+            "properties": {
+              "name": {
+                "enum": [
+                  "megalodon:vex:author",
+                  "megalodon:vex:revision",
+                  "megalodon:vex:status"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "const": "megalodon:vex:author"
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "const": "megalodon:vex:revision"
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,6}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "const": "megalodon:vex:status"
+                  },
+                  "value": {
+                    "enum": [
+                      "not_affected",
+                      "affected",
+                      "fixed",
+                      "under_investigation"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "no_matching_advisory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subjects",
+        "annotator",
+        "timestamp",
+        "text"
+      ],
+      "properties": {
+        "subjects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^urn:cdx:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[1-9][0-9]*#.+$"
+          }
+        },
+        "annotator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "individual"
+          ],
+          "properties": {
+            "individual": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              }
+            }
+          }
+        },
+        "timestamp": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^No matching advisory found in .+ as of [0-9T:Z-]+\\.$"
+        }
+      }
+    }
+  }
+}
