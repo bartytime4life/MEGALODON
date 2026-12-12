@@ -280,8 +280,7 @@ class _Clock:
                 return stamp
         return None
 
-    @staticmethod
-    def iso(text: str) -> datetime | None:
+    def iso(self, text: str) -> datetime | None:
         text = text.replace("Z", "+00:00")
         if re.search(r"[+-]\d{4}$", text):
             text = text[:-2] + ":" + text[-2:]
@@ -298,8 +297,10 @@ class _Clock:
             stamp.astimezone(timezone.utc)
         except (ValueError, OverflowError):
             return None
-        # No log line was written before 1970; near the calendar's start the windows would fall outside it.
-        return stamp if stamp >= EARLIEST else None
+        # No log line was written before 1970; near the calendar's start the windows would fall outside it. Nor
+        # after tomorrow, as a classic stamp is placed: the response engine reads on from the latest time it took, so
+        # one line dated years ahead (a host whose own times a log server keeps) would hide every real one after it.
+        return stamp if EARLIEST <= stamp <= self.reference + timedelta(days=1) else None
 
 
 class AuthReviewer:

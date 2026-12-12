@@ -252,7 +252,9 @@ alerting.
 
 With `auth_log` set in the response policy (`megalodon respond init` sets it to the log this system keeps, or to
 `"journal"` where there is none and journald runs), every response pass reviews the log and decides the findings
-newer than the last it read. Failed-login bursts and password
+newer than the last it read. A line dated more than a day after the review is counted as an invalid timestamp and
+not taken, as a year-less syslog stamp is never placed past tomorrow: one dated years ahead would otherwise hold back
+every finding after it. Failed-login bursts and password
 spraying go to the `attacker-at-the-door` playbook, a login after many failures to `guessed-login`, and all of them
 count toward an [automated campaign](automated-campaigns.md) from the same address. Wrong passwords at the login
 screen go to `login-screen-guessing`, wrong sudo passwords and sudo by a non-sudoer to `sudo-misuse`, and an account

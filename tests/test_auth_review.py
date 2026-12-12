@@ -138,6 +138,18 @@ def test_a_time_before_1970_is_an_invalid_timestamp_not_the_end_of_the_review(st
     assert report["input"]["invalid_timestamps"] == 12 and rules(report) == ["AUTH_FAILURE_BURST"]
 
 
+@pytest.mark.parametrize("ahead, taken", [(timedelta(hours=12), True), (timedelta(hours=23, minutes=59), True),
+                                          (timedelta(days=1, minutes=1), False), (timedelta(days=3650), False)])
+def test_a_time_more_than_a_day_ahead_is_an_invalid_timestamp(ahead, taken):
+    """A classic stamp is never placed past tomorrow; an ISO one dated later is not taken either. The response engine
+    reads on from the latest time it took, so a line dated years ahead would hide every real finding after it."""
+    stamp = (REF + ahead).strftime("%Y-%m-%dT%H:%M:")
+    report, _ = run([f"{stamp}{i:02d}Z web sshd[{i}]: Failed password for root from {ATTACKER} port 1 ssh2"
+                     for i in range(6)])
+    assert report["input"]["invalid_timestamps"] == (0 if taken else 6)
+    assert rules(report) == (["AUTH_FAILURE_BURST"] if taken else [])
+
+
 @pytest.mark.parametrize("stamp", ["9999-12-31T23:30:00-05:00", "9999-12-31T23:59:59-00:01"])
 def test_a_time_past_the_calendars_end_in_utc_is_an_invalid_timestamp(stamp):
     """Late on the calendar's last day west of UTC is the year 10000 in UTC, which Python cannot hold: the response
