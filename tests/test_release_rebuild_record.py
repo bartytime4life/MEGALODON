@@ -233,3 +233,38 @@ def test_tool_records_claims_and_never_builds_or_reaches_the_network():
     source = inspect.getsource(record)
     for name in ("subprocess", "socket", "urllib", "http.client", "os.system", "build_meta"):
         assert name not in source
+
+
+def test_generation_never_writes_a_record_its_verifier_would_not_read(tmp_path, capsys):
+    # The record adds candidate digests and per-rebuild comparisons, so an input under the read limit
+    # can produce a record over it.
+    def toolchain(count: int) -> list:
+        return [{"name": f"tool-{index:06d}", "version": "v" * 200} for index in range(count)]
+
+    def raw_for(count: int) -> bytes:
+        return inputs([rebuild() for _ in range(8)], claim(toolchain=toolchain(count)))
+
+    count = 1
+    while len(raw_for(count * 2)) <= record.MAX_INPUT_BYTES - 1500:
+        count *= 2
+    step = count
+    while step := step // 2:
+        if len(raw_for(count + step)) <= record.MAX_INPUT_BYTES - 1500:
+            count += step
+    raw = raw_for(count)
+    assert record.MAX_INPUT_BYTES - 2000 < len(raw) <= record.MAX_INPUT_BYTES
+    (tmp_path / "packet.json").write_bytes(packet())
+    (tmp_path / "input.json").write_bytes(raw)
+    output = tmp_path / "reproducibility.json"
+    args = ["generate", "--packet", str(tmp_path / "packet.json"), "--input", str(tmp_path / "input.json"),
+            "--generated-at", GENERATED_AT, "--output", str(output)]
+    assert record.main(args) == 2
+    assert json.loads(capsys.readouterr().err) == {"reason": "OUTPUT_TOO_LARGE", "status": "refused"}
+    assert not output.exists()
+    # A smaller claim fits, and what is written verifies unchanged.
+    (tmp_path / "input.json").unlink()
+    (tmp_path / "input.json").write_bytes(inputs([rebuild() for _ in range(8)], claim(toolchain=toolchain(count // 2))))
+    assert record.main(args) == 0
+    capsys.readouterr()
+    assert output.stat().st_size <= record.MAX_INPUT_BYTES
+    assert record.main(["verify", str(output), "--packet", str(tmp_path / "packet.json")]) == 0
