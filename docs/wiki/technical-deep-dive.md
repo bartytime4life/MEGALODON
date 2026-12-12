@@ -1,5 +1,7 @@
 # Technical Deep Dive
 
+**Trace a setup decision** · [Executable readiness](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-readiness.md) → [Heartbeat and stale observations](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-heartbeat.md) → [Available controls](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls)
+
 The packet inspector binds a saved selection to its recording and row. Returning from a related finding rechecks that identity before displaying the packet. [Findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) explains the
 segment, run, interface and endpoint constraints for a linked packet's bounded
 conversation.

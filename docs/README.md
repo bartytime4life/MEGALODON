@@ -10,10 +10,11 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
-| See what works and what evidence is still needed | [December 8 status](current-state.md#december-8-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
+| Choose one companion app | [Compare the 12 Linux app cards](software-downloads.md#choose-a-setup-route) | [What each button does](hud-workflow.md#read-the-controls) |
+| See what works and what evidence is still needed | [December 12 setup evidence](current-state.md#december-12-setup-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
-| Read everything since the previous log | [December 8 source changes and test evidence](documentation-refresh-2026-12-08.md) | [December 6 baseline](documentation-refresh-2026-12-06.md) |
+| Review the December 8 change log | [December 8 source changes and test evidence](documentation-refresh-2026-12-08.md) | [December 6 baseline](documentation-refresh-2026-12-06.md) |
 | See how the project grew from the first commit | [Project evolution chart](documentation-refresh-2026-12-08.md#the-project-so-far) | [Weekly counts and marker dates](project-evolution.tsv) |
 | Evaluate the core on a Mac | [Mac readiness and limits](macos-install-readiness.md) | [Mac acceptance tracks](macos-core-acceptance.md) |
 | Choose the next evidence task | [Defense overview and guided HUD](hud-workflow.md) | [Findings](findings-review.md), connection context or [Reports](efficient-recording-reports.md) |

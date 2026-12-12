@@ -6,11 +6,20 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 12 setup evidence
+
+| Evidence | What it establishes | What remains open |
+| --- | --- | --- |
+| [Linux app recipes](https://github.com/bartytime4life/MEGALODON/blob/bb50ad009f3cc7d3ae36aa05669f20b6750170d8/megalodon/tool_installer.py) | 12 standard entries including the runtime. Seven Ubuntu packages, one Python package, two external setup paths and one example model make up the optional set. | A recipe alone cannot establish local availability, service health or data flow. |
+| [Mac evaluation builder, PR #1405](https://github.com/bartytime4life/MEGALODON/pull/1405) | An operator-supplied Terminal screenshot shows one successful macOS 26.7.3 (25G342) arm64 run at `68f8e10d`. Seven input checks, icon readback, architecture, ad hoc signature verification and the setup self-test passed. [Merge](https://github.com/bartytime4life/MEGALODON/commit/bb50ad009f3cc7d3ae36aa05669f20b6750170d8) and test head share tree `d016c73cd1a8aeaca2b0b6e85210bdcb21fdf295`. | Screenshot evidence only. Finder launch, Intel, notarization, updates and desktop acceptance remain separate. |
+
+[Choose software](software-downloads.md#choose-a-setup-route) · [Mac readiness](macos-install-readiness.md) · [Evaluation kit design](native-installer-kits.md)
+
 ## December 8 status and evidence
 
 The [December 8 change log](documentation-refresh-2026-12-08.md) covers all 66 first-parent commits after the December 6 source cutoff through [`main@7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). The first published the previous log. The other 65 changed the application, packaging, tests or guides. Its [evolution chart](documentation-refresh-2026-12-08.md#the-project-so-far) places this cutoff in the full history since September 6.
 
-Required checks fail at `7ed6bfb1` because [#1203](https://github.com/bartytime4life/MEGALODON/pull/1203) changed one dependency constraint alone. Every push workflow last passed at [`64f8f767`](https://github.com/bartytime4life/MEGALODON/commit/64f8f767234a153f273c7be6c0990a934645e671). [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction.
+Required checks failed at `7ed6bfb1` because [#1203](https://github.com/bartytime4life/MEGALODON/pull/1203) changed one dependency constraint alone. The December 8 review recorded passing push workflows at [`64f8f767`](https://github.com/bartytime4life/MEGALODON/commit/64f8f767234a153f273c7be6c0990a934645e671). [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposed the correction.
 
 | In the application | Verified scope |
 | --- | --- |

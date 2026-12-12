@@ -1,6 +1,19 @@
 # Complete documentation catalog
 
-**257 Markdown documents accounted for.** The [December 8 source cutoff](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c) contains 254 tracked Markdown files. The visual refresh adds two and the new change log brings this catalog to 257. Each path appears once, including Wiki sources, guides, contracts, templates and historical records.
+**257 Markdown files** · 213 under `docs/` including the Wiki · 28 in `contracts/` · 9 at the repository root · 7 elsewhere. Counts describe the [December 12 source tree](https://github.com/bartytime4life/MEGALODON/commit/bb50ad009f3cc7d3ae36aa05669f20b6750170d8). The inventory below lists each path once.
+
+## Find your next page
+
+| If you are… | Start | Continue |
+| --- | --- | --- |
+| Opening the app | [Choose a platform](../README.md#get-megalodon) | [First HUD session](gui-quick-start.md) |
+| Choosing software | [Compare setup routes](software-downloads.md#choose-a-setup-route) | [What each control does](hud-workflow.md#read-the-controls) |
+| Troubleshooting a tool | [Status lights](tool-heartbeat.md) | [Check locations and receipts](tool-readiness.md) |
+| Investigating an event | [Findings](findings-review.md) | [Recording and reports](efficient-recording-reports.md) |
+| Evaluating Local AI | [Saved selection](local-model-acceptance-workbench.md) | [Runtime limits](qwen-runtime-unbound.md) |
+| Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
+
+[Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
 
 ## Install, maintain and evaluate
 

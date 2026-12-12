@@ -223,7 +223,10 @@ function renderInstallControl(wrap, entry, tool, job, previousRemoval) {
   if (entry.one_click && (needsModel || (!model && (!tool || tool.installed !== 'yes')) || installing)) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'hb-install';
     const running = job && job.state === 'running';
-    button.textContent = mine && running ? 'Installing…' : model ? 'Download Qwen model' : `Install ${name}`;
+    button.setAttribute('data-setup-action', model ? 'download' : 'install');
+    const target = toolId === 'tshark' ? 'TShark' : name;
+    button.textContent = mine && running ? (model ? 'Downloading…' : 'Installing…')
+      : model ? 'Download Qwen model' : `Install ${target}`;
     button.disabled = Boolean(heartbeatState.submitting || running || heartbeatStale() || !heartbeatState.managementEnabled || !toolManagementToken());
     const reason = installDisabledReason(mine, running);
     button.title = reason || entry.summary;
@@ -236,6 +239,7 @@ function renderInstallControl(wrap, entry, tool, job, previousRemoval) {
     if (entry.startable) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'hb-install';
       const running = job && job.state === 'running';
+      button.setAttribute('data-setup-action', 'start');
       button.textContent = mine && running ? 'Starting…' : 'Start service';
       button.disabled = Boolean(heartbeatState.submitting || running || heartbeatStale() || !heartbeatState.managementEnabled || !toolManagementToken());
       const reason = installDisabledReason(mine, running);
@@ -247,7 +251,7 @@ function renderInstallControl(wrap, entry, tool, job, previousRemoval) {
       wrap.append(textNode('p', `Start the service in a terminal: ${entry.start_terminal}`, 'hb-detail'));
     }
   } else if (!entry.one_click && entry.method === 'ollama' && (!tool || tool.installed !== 'yes')) {
-    wrap.append(textNode('p', 'Install Ollama from its download page first; an Install button for the Qwen model then appears here.', 'hb-detail'));
+    wrap.append(textNode('p', 'Install Ollama from its download page first; then check again for the model download.', 'hb-detail'));
   } else if (entry.method === 'guided' && (!tool || tool.installed !== 'yes')) {
     wrap.append(textNode('p', `Guided installation: ${entry.summary} Use the publisher or setup link below.`, 'hb-detail'));
   } else if (!entry.one_click && entry.method !== 'guided' && entry.terminal && (!tool || tool.installed !== 'yes')) {
