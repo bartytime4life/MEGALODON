@@ -475,3 +475,17 @@ def test_a_device_found_while_the_clock_ran_years_ahead_is_not_kept(topology,mon
 def test_a_device_found_less_than_a_day_ahead_is_still_kept(topology,monkeypatch):
     ahead=(datetime.now(timezone.utc)+timedelta(hours=6)).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
     assert '192.168.2.30' in _discovered_at(topology,monkeypatch,ahead)
+
+
+def test_search_matches_names_and_services_but_not_their_json_spelling():
+    from megalodon.network_topology import _filtered, _node
+    named=_node('192.168.2.40','eth0','device','Nmap host discovery',STAMP)
+    named['names']=[dict(name='printer.lan',source='Suricata DNS answer',observed_at=STAMP)]
+    named['services']=[dict(name='ipp',role='server',peer='192.168.2.10',source='Suricata application protocol',observed_at=STAMP)]
+    bare=_node('192.168.2.41','eth0','device','Nmap host discovery',STAMP)
+    rows=[named,bare]
+    assert [r['ip'] for r in _filtered(rows,'all','PRINTER.lan','')]==['192.168.2.40']
+    assert [r['ip'] for r in _filtered(rows,'all','ipp','')]==['192.168.2.40']
+    # Keys, brackets and quotes are how the lists are stored, not what a device is called.
+    for query in ('[]','[','{','"','observed_at','"name"','role',': '):
+        assert _filtered(rows,'all',query,'')==[],query
