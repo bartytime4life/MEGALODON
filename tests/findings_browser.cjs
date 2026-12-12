@@ -29,6 +29,59 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.match(text(result),/Unusual volume candidate/);assert.doesNotMatch(text(result),/Port scan threshold|One event is not complete window coverage/);
   assert.match(text(result),/0 retained references returned/);
   assert.match(text(result),/No explicit gap was returned; this does not establish completeness/);
+  assert.doesNotMatch(text(result),/Before linking the signals/);
+  // The two component lists can share more records than the eight shown in Findings.
+  const refs=Array.from({length:8},(_,i)=>'a'.repeat(32)+':'+(i+1));
+  const qualification={reference_scope:'selected_reference_pages',shared_reference_count:20,
+   support_time_relation:'overlapping_extents',support_time_gap_seconds:0,authorization_context:'unavailable'};
+  const evidence={relationship:'same_address_interface_hour',window_seconds:3600,
+   independent_corroboration:false,attack_sequence_established:false,evidence_qualification:qualification};
+  feed.items[1].evidence_refs=feed.selected.evidence_refs=refs;
+  feed.selected.facts={rule:'LAYERED_ACTIVITY',recorded_evidence:evidence};
+  const refresh=async()=>{
+   const before=requests.length;await poll();
+   assert.equal(requests.length,before+1,'only the normal Findings read');
+   assert.equal(get('fw-analyze').disabled,true);
+  };
+  await refresh();
+  assert.match(text(result),/8 retained references returned/);
+  assert.match(text(result),/Before linking the signals.*20 shared references.*ranges overlap.*approved work/);
+  assert.equal(result.querySelectorAll('button').length,0);
+  assert.equal(result.querySelectorAll('a').length,0);
+  // Re-render even if a changed projection arrives under the same selection and digest.
+  const change=async fields=>{evidence.evidence_qualification={...qualification,...fields};await refresh();};
+  await change({shared_reference_count:0,support_time_relation:'separated',support_time_gap_seconds:226.95});
+  assert.match(text(result),/No shared references.*same traffic.*226\.95 seconds apart.*held the address/);
+  assert.doesNotMatch(text(result),/20 shared references|ranges overlap/);
+  await change({shared_reference_count:1,support_time_relation:'unavailable',support_time_gap_seconds:null});
+  assert.match(text(result),/1 shared reference on.*Timing unknown/);
+  await change({shared_reference_count:24,support_time_relation:'separated',support_time_gap_seconds:0.000001});
+  assert.match(text(result),/24 shared references.*0\.000001 seconds apart/);
+  for(const fields of [{shared_reference_count:-1},{shared_reference_count:25},{shared_reference_count:'2'},
+   {shared_reference_count:0.5},{reference_scope:'other'},{authorization_context:'approved'},
+   {support_time_relation:'separated'},{support_time_gap_seconds:5},{support_time_relation:'<script>'},
+   {support_time_relation:'separated',support_time_gap_seconds:3601},{support_time_relation:'unavailable'}]){
+   await change(fields);assert.match(text(result),/Shared references and timing unknown/);
+   assert.doesNotMatch(text(result),/ranges overlap|seconds apart|20 shared references/);
+  }
+  await change({});
+  for(const value of [{state:'omitted'},{...evidence,independent_corroboration:true},
+   {...evidence,attack_sequence_established:true},{...evidence,window_seconds:60},{}]){
+   feed.selected.facts.recorded_evidence=value;await refresh();
+   assert.match(text(result),/Shared references and timing unknown/);
+  }
+  feed.selected.facts.recorded_evidence=evidence;
+  feed.items[1].evidence_refs=feed.selected.evidence_refs=[];await refresh();
+  assert.match(text(result),/Shared references and timing unknown/);
+  feed.items[1].evidence_refs=feed.selected.evidence_refs=refs;
+  feed.selected.facts={rule:'OTHER',recorded_evidence:evidence};await refresh();
+  assert.doesNotMatch(text(result),/Before linking the signals/);
+  feed.selected.facts.rule='LAYERED_ACTIVITY';await change({});
+  fail=true;await poll();assert.equal(result.children.length,0);
+  fail=false;await poll();assert.match(text(result),/Before linking the signals/);
+  await get('fw-list').querySelectorAll('button')[0].events.click();await settle();
+  assert.match(text(result),/Port scan threshold/);
+  assert.doesNotMatch(text(result),/Before linking the signals/,'a detector cannot claim a layered check');
   assert.equal(posts().length,0,'the guide only renders already returned data');
   return;
  }
