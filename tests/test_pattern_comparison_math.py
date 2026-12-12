@@ -180,3 +180,13 @@ def test_inventory_preserves_an_explicit_null_interface_key():
     _, changes = inventory_hour([row], START, START+3600, [previous])
     assert len(changes) == 1
     assert changes[0]['facts']['change'] == 'Observed service labels changed'
+
+
+def test_inventory_changes_stop_at_32_in_all_and_every_interface_still_gets_its_baseline():
+    def row(address, iface):
+        return dict(id=f'{SEGMENT}:1', observed_at=utc(START), category='network', source='fixture-inventory',
+                    data=dict(node=dict(ip=address, interface=iface, services=[])))
+    base, _ = inventory_hour([row('192.168.9.1', f'eth{n}') for n in range(3)], START-3600, START, [])
+    rows = [row(f'192.168.{n}.{i+2}', f'eth{n}') for n in range(3) for i in range(40)]
+    baselines, changes = inventory_hour(rows, START, START+3600, base)
+    assert len(changes) == 32 and len(baselines) == 3

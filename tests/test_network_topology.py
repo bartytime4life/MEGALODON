@@ -1,5 +1,6 @@
 """Bounded local topology, explicit discovery, cancellation and truthful edges."""
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import json
 from threading import Event
 import time
@@ -423,3 +424,54 @@ def test_device_history_reads_fixed_pages_and_cursor_is_exact(tmp_path):
                 if not cursor:break
             assert seen==expected
     finally:manager.close()
+
+
+@pytest.mark.parametrize('encoding',['utf-16','utf-16-le','utf-16-be'])
+@pytest.mark.parametrize('declared',[True,False])
+def test_a_utf16_report_cannot_carry_a_dtd_or_entities(encoding,declared):
+    # In UTF-16 every ASCII character is followed or preceded by a NUL byte, so a byte search for <!DOCTYPE or
+    # <!ENTITY finds nothing, while the parser reads the declarations and expands the entities.
+    text=('<?xml version="1.0" encoding="UTF-16"?>' if declared else '')+(
+        '<!DOCTYPE nmaprun [<!ENTITY a "02:00:00:00:00:99">]><nmaprun><host><status state="up"/>'
+        '<address addr="192.168.2.30" addrtype="ipv4"/><address addr="&a;" addrtype="mac"/></host></nmaprun>')
+    with pytest.raises(ValueError):
+        parse_discovery(text.encode(encoding),'192.168.2.0/24','eth0',STAMP)
+
+
+def test_every_batch_of_a_split_scope_is_scanned_when_a_batch_is_on_two_interfaces(topology):
+    # wlan0 holds the whole /22; eth0 holds one /24 inside it. Each /24 batch is checked again before it is
+    # scanned, and that check must name the interface the batch was given, or the batch is never scanned.
+    topology._inventory=parse_inventory([dict(ifname='wlan0',addr_info=[dict(local='192.168.0.10',prefixlen=22)]),
+                                         dict(ifname='eth0',addr_info=[dict(local='192.168.1.1',prefixlen=24)])],
+                                        [],[],STAMP)
+    topology.configure(dict(action='configure',scopes=['192.168.0.0/22'],enabled=True))
+    targets=[]
+    topology.run=lambda argv,*args:targets.append(argv[-1]) or (b'<nmaprun/>',0)
+    topology._discover()
+    assert targets==['192.168.0.0/24','192.168.1.0/24','192.168.2.0/24','192.168.3.0/24']
+    assert topology.snapshot()['discovery']['state']=='ready'
+
+
+def _discovered_at(topology,monkeypatch,stamp):
+    import megalodon.network_topology as module
+    raw=b'<nmaprun><host><status state="up"/><address addr="192.168.2.30" addrtype="ipv4"/></host></nmaprun>'
+    topology.configure(dict(action='configure',scopes=['192.168.2.0/24'],enabled=True))
+    topology.run=lambda *args:(raw,0)
+    monkeypatch.setattr(module,'_now',lambda:stamp)
+    topology._discover()
+    monkeypatch.undo()
+    topology.run=run_inventory
+    topology.configure(dict(action='configure',scopes=[],enabled=False))
+    topology._refresh_passive()
+    return [r['ip'] for r in topology.snapshot(view='all')['nodes']]
+
+
+def test_a_device_found_while_the_clock_ran_years_ahead_is_not_kept(topology,monkeypatch):
+    # A clock set back afterwards would otherwise keep it listed until real time passes that date and a day.
+    ahead=(datetime.now(timezone.utc)+timedelta(days=3650)).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+    assert '192.168.2.30' not in _discovered_at(topology,monkeypatch,ahead)
+
+
+def test_a_device_found_less_than_a_day_ahead_is_still_kept(topology,monkeypatch):
+    ahead=(datetime.now(timezone.utc)+timedelta(hours=6)).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+    assert '192.168.2.30' in _discovered_at(topology,monkeypatch,ahead)

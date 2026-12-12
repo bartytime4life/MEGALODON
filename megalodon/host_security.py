@@ -550,7 +550,7 @@ def main(argv=None):
         value = manager.matches(args.ip) if args.action == 'match' else manager.snapshot() if args.action == 'status' else dict(message=manager.execute(args.action))
         print(json.dumps(value, indent=2))
         return 0
-    except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError) as exc:
         print('Host security unavailable: '+str(exc)[:512])
         return 2
 

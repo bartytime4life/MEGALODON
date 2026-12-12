@@ -366,3 +366,11 @@ def test_a_manifest_nested_past_pythons_limit_cannot_be_read(tmp_path, json_past
     with pytest.raises(ev.EvidenceError, match="cannot be read"):
         ev.verify(bundle)
 
+
+
+@pytest.mark.parametrize("year,shown", [(999, "0999-06-01T00:00:00Z"), (1, "0001-06-01T00:00:00Z"),
+                                        (1000, "1000-06-01T00:00:00Z")])
+def test_file_times_before_the_year_1000_keep_four_year_digits(year, shown):
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    seconds = int((datetime(year, 6, 1, tzinfo=timezone.utc) - epoch).total_seconds())
+    assert ev._file_time(seconds * 10**9) == shown

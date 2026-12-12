@@ -200,6 +200,17 @@ def test_refresh_builds_a_labeled_watchlist_after_the_base_list(tmp_path, server
     assert all(item["stale"] is False for item in threat_feeds.status(settings)["sources"].values())
 
 
+def test_the_base_list_comment_ends_only_at_a_line_end_as_the_service_reads_it(tmp_path, server):
+    base = tmp_path / "mine.txt"
+    base.write_text("203.0.113.66  # my own note\u2028203.0.113.9\r\n198.51.100.2\n", encoding="utf-8")
+    base.chmod(0o600)
+    report = threat_feeds.refresh(settings_for(
+        tmp_path, FeedSource("feodo", server.serve("/feodo", FEODO)), base=str(base)))
+    assert report["output"]["from_base"] == 2
+    watch = load_watchlist(Path(report["output"]["path"]))
+    assert watch.match("203.0.113.9") is None and watch.match("198.51.100.2") is not None
+
+
 def test_conditional_requests_and_if_older(tmp_path, server):
     url = server.serve("/feodo", FEODO, ETag='"v1"')
     settings = settings_for(tmp_path, FeedSource("feodo", url))

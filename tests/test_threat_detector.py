@@ -543,3 +543,19 @@ def test_dhcpv6_replies_to_many_clients_are_not_a_host_sweep():
         event = PacketEvent(T0 + timedelta(milliseconds=200 * i), "fe80::50", f"fe80::{100 + i:x}", "UDP",
                             src_port=546, dst_port=547, byte_count=120)
         assert "HOST_SWEEP" not in rules(detector.analyze(event))
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e"])
+def test_a_watchlist_comment_ends_only_at_a_line_end(separator):
+    # Python's splitlines also ends a line at these; an editor shows one line, so the comment goes on.
+    with tempfile.TemporaryDirectory() as directory:
+        path = _private_file(directory, f"198.51.100.1 # lab{separator}203.0.113.9\n")
+        watchlist = load_watchlist(path)
+        assert len(watchlist) == 1 and watchlist.match("203.0.113.9") is None
+
+
+def test_a_watchlist_line_still_ends_at_cr_lf_or_crlf():
+    with tempfile.TemporaryDirectory() as directory:
+        path = _private_file(directory, "198.51.100.1 # a\r\n198.51.100.2 # b\r203.0.113.0/24\n2001:db8::1")
+        watchlist = load_watchlist(path)
+        assert len(watchlist) == 4 and watchlist.match("198.51.100.2") is not None

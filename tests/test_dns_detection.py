@@ -212,3 +212,10 @@ def test_only_flagged_domains_reach_the_database(tmp_path):
     assert flagged.encode() in raw, "a flagged domain is kept in its finding's evidence"
     for name in routine:
         assert name.encode() not in raw, f"routine lookup {name} leaked into storage"
+
+
+@pytest.mark.parametrize("raw", ["Kexample.com", "www.example.KZ", "İnfo.example"])
+def test_a_name_that_is_ascii_only_after_lowercasing_is_refused(raw):
+    # U+212A KELVIN SIGN lowercases to "k"; the name received is not ASCII.
+    with pytest.raises(ValidationError):
+        parse_dns_name(raw)

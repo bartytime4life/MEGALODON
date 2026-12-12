@@ -397,3 +397,12 @@ def test_download_rejects_truncation_or_ambiguous_size(monkeypatch,declared):
         def close(self):pass
     monkeypatch.setattr(module.http.client,'HTTPSConnection',Connection)
     with pytest.raises(ValueError):module.fetch('drop-v4')
+
+
+def test_match_command_reports_a_saved_feed_dated_year_9999_as_unavailable(monkeypatch, capsys):
+    from megalodon import host_security as module
+    feeds = [parse_feed(source, source_body(source), NOW) for source in SOURCES]
+    feeds[0]['publisher_at'] = '9999-12-31T23:59:59Z'  # Its end date would be past the last date Python holds.
+    monkeypatch.setattr(module.HostSecurity, '_json', lambda *_: dict(schema=CACHE_SCHEMA, feeds=feeds))
+    assert module.main(['match', '--ip', '8.8.8.8']) == 2
+    assert capsys.readouterr().out.startswith('Host security unavailable: ')
