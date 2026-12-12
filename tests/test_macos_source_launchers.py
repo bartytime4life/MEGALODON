@@ -1,5 +1,6 @@
 """Safe Mac launcher contract; no real setup or dashboard is executed here."""
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -9,6 +10,50 @@ import pytest
 from tools import macos_evaluation_open as opener
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_smoke_reads_the_whole_mac_page_and_refuses_short_or_unbounded_responses(monkeypatch):
+    pytest.importorskip("pty")
+    from tools import macos_evaluation_smoke as smoke
+    body = b"MEGALODON" + bytes(286365)
+    response = Mock(status=200)
+    response.getheader.return_value = str(len(body))
+    response.read.side_effect = lambda size: body[:size]
+    connection = Mock()
+    connection.getresponse.return_value = response
+    monkeypatch.setattr(smoke, "HTTPConnection", Mock(return_value=connection))
+    assert smoke.request("/") == (200, body)
+    for length in (None, "0", "-1", "invalid", "9999999999", str(len(body) + 1)):
+        response.getheader.return_value = length
+        with pytest.raises(RuntimeError, match="MACOS_LAUNCHER:RESPONSE"):
+            smoke.request("/")
+    response.getheader.return_value = str(len(body))
+    with pytest.raises(RuntimeError, match="MACOS_LAUNCHER:RESPONSE"):
+        smoke.request("/api/summary")
+    assert connection.close.call_count == 8
+
+
+def test_smoke_consumes_terminal_output_while_waiting_for_exit(capsys):
+    pytest.importorskip("pty")
+    from tools import macos_evaluation_smoke as smoke
+    import os
+    master, slave = smoke.pty.openpty()
+    try:
+        with subprocess.Popen([sys.executable, "-I", "-c", "import sys;sys.stdout.write('x'*60000)"],
+                              stdout=slave, stderr=slave) as child:
+            os.close(slave)
+            slave = -1
+            try:
+                smoke.wait_for_stop(master, child, timeout=5)
+                assert child.returncode == 0
+            finally:
+                if child.poll() is None:
+                    child.kill()
+        assert capsys.readouterr() == ("", "")
+    finally:
+        os.close(master)
+        if slave != -1:
+            os.close(slave)
 
 
 def test_setup_help_is_inert_and_discloses_check():

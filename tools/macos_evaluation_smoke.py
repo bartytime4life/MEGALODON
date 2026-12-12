@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import errno
 import fcntl
 from http.client import HTTPConnection
 import json
@@ -19,6 +20,7 @@ import termios
 import time
 
 LIMIT = 65536
+HTML_LIMIT = 512 * 1024
 PORT = 8797
 
 
@@ -58,7 +60,7 @@ def read_until(master: int, selector: selectors.BaseSelector, buffer: bytearray,
             require(len(buffer) <= LIMIT, "MACOS_LAUNCHER:TERMINAL_LIMIT")
 
 
-def stop_timeout(master: int, group: int) -> str:
+def stop_timeout(master: int, group: int, tail: bytearray) -> str:
     """Name why the launcher outlived Ctrl+C: fixed markers, counts and states only."""
     pending = bytearray(4)
     try:
@@ -67,13 +69,12 @@ def stop_timeout(master: int, group: int) -> str:
     except OSError:
         unread = -1
     # Read what is waiting, but never print or keep it beyond fixed markers.
-    tail = bytearray()
     with selectors.DefaultSelector() as selector:
         selector.register(master, selectors.EVENT_READ)
         deadline = time.monotonic() + 2
         while len(tail) < LIMIT and selector.select(max(0.0, deadline - time.monotonic())):
             try:
-                part = os.read(master, 4096)
+                part = os.read(master, min(4096, LIMIT - len(tail)))
             except OSError:
                 break
             if not part:
@@ -94,14 +95,51 @@ def stop_timeout(master: int, group: int) -> str:
     return f"unread={unread}:markers={seen}:group=" + (";".join(states) or "none")
 
 
+def wait_for_stop(master: int, child: subprocess.Popen, timeout: float = 15) -> None:
+    """Drain the private terminal during shutdown, keeping the original exit deadline."""
+    deadline = time.monotonic() + timeout
+    tail = bytearray()
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(master, selectors.EVENT_READ)
+            while child.poll() is None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                if not selector.select(min(0.1, remaining)):
+                    continue
+                try:
+                    part = os.read(master, min(4096, LIMIT + 1 - len(tail)))
+                except OSError as exc:
+                    if exc.errno != errno.EIO:
+                        raise
+                    break  # Some PTYs report EIO when the last slave descriptor closes.
+                if not part:
+                    break
+                tail.extend(part)
+                require(len(tail) <= LIMIT, "MACOS_LAUNCHER:TERMINAL_LIMIT")
+        child.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("MACOS_LAUNCHER:STOP_TIMEOUT:" + stop_timeout(master, child.pid, tail)) from None
+    finally:
+        tail.clear()
+
+
 def request(path: str, authorization: str | None = None) -> tuple[int, bytes]:
     headers = {"Authorization": authorization} if authorization else {}
     connection = HTTPConnection("127.0.0.1", PORT, timeout=3)
     try:
         connection.request("GET", path, headers=headers)
         response = connection.getresponse()
-        body = response.read(LIMIT + 1)
-        require(len(body) <= LIMIT or path == "/", "MACOS_LAUNCHER:RESPONSE_LIMIT")
+        # The dashboard sends a fixed Content-Length. Closing after a prefix
+        # can interrupt the server's write while the launcher is stopping.
+        limit = HTML_LIMIT if path == "/" else LIMIT
+        length = response.getheader("Content-Length")
+        require(bool(re.fullmatch(r"[1-9][0-9]{0,5}", length or "")), "MACOS_LAUNCHER:RESPONSE_LENGTH")
+        size = int(length)
+        require(size <= limit, "MACOS_LAUNCHER:RESPONSE_LIMIT")
+        body = response.read(size)
+        require(len(body) == size, "MACOS_LAUNCHER:RESPONSE_INCOMPLETE")
         return response.status, body
     finally:
         connection.close()
@@ -155,13 +193,11 @@ def main() -> None:
             status, body = request("/api/summary", credential)
             require(status == 200 and isinstance(json.loads(body), dict), "MACOS_LAUNCHER:SUMMARY")
             status, body = request("/", credential)
-            require(status == 200 and b"MEGALODON" in body, "MACOS_LAUNCHER:HTML")
+            require(status == 200 and b"MEGALODON" in body and b"Prepare your Mac" in body,
+                    "MACOS_LAUNCHER:HTML")
         # Only the new process group created above; no host service or PID search.
         os.killpg(child.pid, signal.SIGINT)
-        try:
-            child.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError("MACOS_LAUNCHER:STOP_TIMEOUT:" + stop_timeout(master, child.pid)) from None
+        wait_for_stop(master, child)
         require(child.returncode in {0, 130, -signal.SIGINT}, "MACOS_LAUNCHER:STOP")
     finally:
         if child is not None and child.poll() is None:

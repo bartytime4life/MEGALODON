@@ -20,6 +20,8 @@ from .evidence_storage import utc, epoch
 MAX_LINE=65536
 READ_BYTES=256*1024
 MAX_ALERT_METADATA=8*1024
+ADMISSION_KEYS={('suricata','flows'):'suricata_flows',('suricata','findings'):'suricata_alerts',
+                ('zeek','flows'):'zeek_flows',('zeek_sample','flows'):'zeek_samples'}
 TAIL_BYTES=64
 MAX_EPOCH=253402300799  # 9999-12-31T23:59:59Z, the last representable UTC second
 RAW_CONTENT_FIELDS=frozenset({'payload','payload_printable','packet','packet_base64','raw_packet','raw_payload','http_body','file_data'})
@@ -181,11 +183,12 @@ class FlowIngestor:
                          backlog_bytes=0,rotations=0,gaps=0,sampling_gaps=0,samples=0,updated_at=None,message='Flow collection is stopped.')
         self._alert_intake=dict(state='not_checked',checked_at=None,rejected=0,
                                message='Managed EVE intake has not been checked this session.')
+        self._last_admitted_at=dict.fromkeys(ADMISSION_KEYS.values())
         self._positions={};self._backlog={};self._primary=None;self._select_at=0
 
     def snapshot(self):
         with self._lock:
-            result=dict(self._state)
+            result=dict(self._state,last_admitted_at=dict(self._last_admitted_at))
             intake=dict(self._alert_intake,imported_findings=self._state['imported_findings'])
         if result['state']=='connected' and result['updated_at'] and self.evidence.clock()-epoch(result['updated_at'])>120:
             result.update(state='stale',message='No recent sensor summary update; current source coverage is unknown.')
@@ -386,6 +389,9 @@ class FlowIngestor:
         self._positions[source]=checkpoint
         with self._lock:
             self._state['imported_'+category]+=accepted;self._state['accepted']+=accepted
+            # Session-local write time. A check, empty batch or source switch is not a new admission.
+            if accepted and (key:=ADMISSION_KEYS.get((source,category))):
+                self._last_admitted_at[key]=utc()
         if category=='flows' and self.on_flow:
             for row in batch:self.on_flow(row)
         return accepted

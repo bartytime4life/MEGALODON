@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -31,17 +32,18 @@ import tempfile
 import time
 
 
-def _load_clean_environment():
-    # `python -I` leaves this script's folder off sys.path; load guided setup's sanitizer by path.
+def _load_setup():
+    # Isolated Python leaves this script's folder off sys.path. Share the guided setup checks.
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "megalodon_source_evaluation_setup", Path(__file__).resolve().parent / "source_evaluation_setup.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module._environment
+    return module
 
 
-clean_environment = _load_clean_environment()
+_setup = _load_setup()
+clean_environment = _setup._environment
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 SCHEMA = "megalodon.macos-owned-m1-receipt/v1"
@@ -62,7 +64,8 @@ if sys.platform == "darwin":
     value = ctypes.c_int(0)
     size = ctypes.c_size_t(ctypes.sizeof(value))
     if libc.sysctlbyname(b"sysctl.proc_translated", ctypes.byref(value), ctypes.byref(size), None, 0) == 0:
-        translated = bool(value.value)
+        if size.value == ctypes.sizeof(value) and value.value in (0, 1):
+            translated = bool(value.value)
     elif ctypes.get_errno() == errno.ENOENT:
         translated = False
 print(json.dumps({"implementation": platform.python_implementation(), "platform": sys.platform,
@@ -205,10 +208,12 @@ def run_row(executable: str, workspace: Path, source: Path) -> list[dict]:
 
 def _command_output(command: list[str]) -> str:
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=10,
-                              check=False).stdout.strip() or "not_recorded"
-    except (OSError, subprocess.TimeoutExpired):
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
         return "not_recorded"
+    return "not_recorded"
 
 
 def _git(*args: str) -> str:
@@ -237,8 +242,15 @@ def export_commit(destination: Path) -> Path:
 
 
 def hardware_architecture() -> str:
-    # hw.optional.arm64 is 1 on Apple Silicon even inside a translated process.
-    return "arm64" if _command_output(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"]) == "1" else "x86_64"
+    try:
+        if _setup.darwin_flag(b"hw.optional.arm64") is True:
+            return "arm64"
+        # The arm64 key may be absent on Intel. Require a native x86 process as well.
+        if platform.machine() == "x86_64" and not _setup.rosetta_translated("darwin"):
+            return "x86_64"
+    except (AttributeError, OSError, ValueError):
+        return "unknown"
+    return "unknown"
 
 
 def build_receipt(selected: dict, home: str, source: Path, run=run_row) -> dict:
@@ -251,7 +263,11 @@ def build_receipt(selected: dict, home: str, source: Path, run=run_row) -> dict:
         row = {"python": found["version"], "minor": ".".join(map(str, minor)),
                "executable": redact(executable, home), "source": source_kind(executable),
                "process_architecture": found["machine"], "translated": found["translated"]}
-        if found["translated"] is not False or found["machine"] != architecture:
+        if architecture not in {"arm64", "x86_64"}:
+            row.update(status="refused", reason="hardware architecture unknown. Retry in ordinary Terminal without elevation.")
+        elif found["translated"] is None:
+            row.update(status="refused", reason="Python translation status unknown. Retry in ordinary Terminal without elevation.")
+        elif found["translated"] is not False or found["machine"] != architecture:
             row.update(status="refused", reason="not a native process for this Mac")
         else:
             with tempfile.TemporaryDirectory(prefix="megalodon-owned-mac-") as directory:

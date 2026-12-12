@@ -57,6 +57,21 @@ OPERATIONS_HTML = r'''
     </nav>
     <p class="ops-guide-note">AI is optional. You can inspect facts and coverage without a model. These links open views; they do not start tools.</p>
   </section>
+  <details class="ops-sensor-coverage" id="ops-sensor-coverage">
+    <summary>Sensor coverage <span id="ops-sensor-status">Waiting for a snapshot</span></summary>
+    <p id="ops-sensor-mode">Recording mode unknown</p>
+    <h3>Last successful import this session</h3>
+    <dl>
+      <div><dt>Suricata flows</dt><dd id="ops-sensor-suricata_flows">Unknown</dd></div>
+      <div><dt>Suricata alerts</dt><dd id="ops-sensor-suricata_alerts">Unknown</dd></div>
+      <div><dt>Zeek connection log</dt><dd id="ops-sensor-zeek_flows">Unknown</dd></div>
+      <div><dt>Zeek samples</dt><dd id="ops-sensor-zeek_samples">Unknown</dd></div>
+    </dl>
+    <p id="ops-sensor-alerts">Alert intake unknown</p>
+    <p id="ops-sensor-limits">Session counters unknown</p>
+    <p>Times show when this computer saved records. Events may be older. A file check can succeed without new records.
+    Samples cover short intervals. These records cannot establish continuous coverage or rule out missed activity.</p>
+  </details>
   <div id="ops-capture-warning" class="ops-capture-warning" role="status" hidden><p>Packet capture needs permission. Complete the administrator prompt on this computer, then retry capture. Saved evidence remains available.</p><a href="#support-config-title">Configure capture access →</a></div>
   <!-- OPS_START -->
   <div class="ops-primary-strip" aria-label="Current local activity">
@@ -168,6 +183,15 @@ OPERATIONS_CSS = r'''
 @media(max-width:780px) { .defense-entry-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:400px) { .defense-entry { padding:.65rem; } .defense-entry strong { font-size:.92rem; } }
 @media(forced-colors:active) { .defense-entry:focus-visible { outline-color:Highlight; } }
+.ops-sensor-coverage { margin:0 0 .85rem; padding:0 1rem; background:#0c202b; border:1px solid var(--ops-line); border-radius:8px; overflow-wrap:anywhere; }
+.ops-sensor-coverage summary { padding:.8rem 0; min-height:44px; cursor:pointer; font-weight:650; }
+.ops-sensor-coverage summary span { margin-left:.65rem; font-weight:500; color:#b6dce3; }
+.ops-sensor-coverage[data-gaps="true"] summary span { color:var(--ops-amber); }
+.ops-sensor-coverage h3 { font-size:.96rem; margin:1rem 0 .5rem; }
+.ops-sensor-coverage dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.65rem; margin:.5rem 0 1rem; }
+.ops-sensor-coverage dl div { padding:.75rem; border-left:2px solid var(--ops-teal); background:#112c39; }
+.ops-sensor-coverage p,.ops-sensor-coverage dt { font-size:.85rem; color:#bed0db; line-height:1.5; }
+.ops-sensor-coverage dd { margin:.3rem 0 0; font-size:.91rem; font-variant-numeric:tabular-nums; }
 .ops-guide{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(16rem,1fr);gap:1rem 2rem;margin:.5rem 0 .9rem;padding:1.1rem 1.2rem;border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);border-radius:5px;background:#0a202a}.ops-guide .eyebrow{margin:0 0 .4rem}.ops-guide h3{margin:0;color:var(--text);font-size:1.25rem;line-height:1.3;letter-spacing:-.025em}.ops-guide-copy>p:not(.eyebrow){max-width:72ch;margin:.5rem 0 .75rem;color:var(--ops-muted);font-size:.875rem;line-height:1.55}.ops-guide-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}.ops-guide-actions a,.ops-guide-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;box-sizing:border-box;font-size:.875rem;line-height:1.4}.ops-guide-actions a{padding:.55rem .8rem;border:1px solid #57968d;border-radius:5px;background:#163c41;color:#c6f8ec;text-decoration:none;font-weight:650}.ops-guide-actions button{padding:.55rem .8rem;border:1px solid #4c6b77;background:transparent;color:#d1e4ec}.ops-guide[data-state="unavailable"] .ops-guide-actions button{border-color:#57968d;background:#163c41;color:#c6f8ec;font-weight:650}.ops-guide[data-state="unavailable"] .ops-guide-actions a{border-color:transparent;background:transparent;font-weight:500;text-decoration:underline;text-underline-offset:3px}.ops-guide-actions a:hover,.ops-guide-routes a:hover{background:#16333f;color:#e9fbf5}.ops-guide-routes{display:grid;align-content:center;min-width:0;border-left:1px solid var(--ops-line);padding-left:1.2rem}.ops-guide-routes a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.6rem;align-items:center;min-height:44px;padding:.4rem .3rem;border-bottom:1px solid var(--ops-line);color:#cfe4eb;text-decoration:none;font-size:.825rem;line-height:1.45}.ops-guide-routes a:last-child{border-bottom:0}.ops-guide-routes strong{font-weight:650;color:#b4eddf}.ops-guide-routes a>span{color:var(--ops-muted)}.ops-guide .ops-guide-note{grid-column:1/-1;margin:0;padding-top:.65rem;border-top:1px solid var(--ops-line);font-size:.8rem;line-height:1.5;color:var(--ops-muted)}.ops-guide :is(a,button):focus-visible{outline:3px solid var(--ops-teal);outline-offset:3px}.ops-guide button[aria-disabled="true"]{opacity:.65;cursor:wait}@media(max-width:900px){.ops-guide{grid-template-columns:1fr;gap:.85rem;padding:1rem}.ops-guide-routes{border-left:0;border-top:1px solid var(--ops-line);padding:.4rem 0 0}.ops-guide-routes a{font-size:.875rem;gap:.75rem}.ops-guide .ops-guide-note{font-size:.825rem}}@media(max-width:480px){.ops-guide{padding:.9rem .8rem}.ops-guide-actions{gap:.5rem}.ops-guide-actions :is(a,button){flex:1 1 12rem;text-align:center}.ops-guide-routes a{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}@media(forced-colors:active){.ops-guide,.ops-guide-actions a,.ops-guide-actions button{border-color:CanvasText}}
 .ops-setup-shortcuts{margin:0 0 1.5rem;padding:1rem;border:1px solid #426270;background:#0b202b;border-radius:4px}.ops-setup-shortcuts h3{margin:0 0 .5rem;font-size:1.15rem}.ops-setup-shortcuts p{max-width:80ch;line-height:1.6;color:#b7ccd8;font-size:.9rem}.ops-setup-shortcuts nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}.ops-setup-shortcuts a{display:grid;gap:.45rem;align-content:start;min-height:44px;padding:.9rem;border:1px solid #3e6877;border-radius:4px;background:#102b38;color:#e3f2f5;text-decoration:none;overflow-wrap:anywhere}.ops-setup-shortcuts a strong{display:flex;justify-content:space-between;gap:.5rem;color:#a6eee2}.ops-setup-shortcuts a>span{font-size:.875rem;line-height:1.5;color:#c6d8e2}.ops-setup-shortcuts a:hover{background:#183e4c;border-color:#87e8dc}.ops-setup-shortcuts a:focus-visible{outline:3px solid #edc883;outline-offset:3px}@media(max-width:900px){.ops-setup-shortcuts nav{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ops-setup-shortcuts nav{grid-template-columns:1fr}}
 .ops-reference-coverage{border:1px solid var(--ops-line);border-left:3px solid var(--ops-amber);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-reference-coverage .ops-reference-status{font-weight:700}.ops-reference-coverage p,.ops-reference-coverage li{line-height:1.6}
@@ -229,7 +253,53 @@ OPERATIONS_JS = r'''
   async function request(path,payload){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);try{const options={method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:payload?{'Content-Type':'application/json','X-Megalodon-Defense-Token':view.defense.token}:{'X-Megalodon-Check':'1'},signal:controller.signal};if(payload)options.body=JSON.stringify(payload);const response=await fetch(path,options);if(!response.ok)throw Error(response.status===409?'Another response is already running.':'Local request unavailable.');return await body(response,262144);}finally{clearTimeout(timeout);}}
   const current=()=>view.payload&&!view.failed&&Date.now()-Date.parse(view.payload.observed_at)<=10000&&Date.now()-Date.parse(view.payload.observed_at)>=-5000;
   const sensorObservationCount=p=>new Set(p.endpoints.flatMap(e=>e.findings.map(f=>JSON.stringify([f.source,f.signature,f.observed_at])))).size;
+  function sensorCoverage(){
+    const panel=el('ops-sensor-coverage');if(!panel)return;
+    const put=(key,value)=>{const field=el('ops-sensor-'+key);if(field.textContent!==value)field.textContent=value;};
+    const p=view.payload,active=visible()&&!view.paused&&current();
+    const s=active&&object(p.sensor_ingestion)?p.sensor_ingestion:null;
+    const times=object(s?.last_admitted_at)?s.last_admitted_at:null;
+    // Only the four fixed admission clocks can supply times. Never substitute a poll or event time.
+    const instant=value=>{
+      if(!stamp(value)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(value))return null;
+      const at=Date.parse(value);
+      return new Date(at).toISOString().slice(0,19)===value.slice(0,19)&&at<=Date.parse(p.observed_at)+5000?at:null;
+    };
+    let latest=null,invalid=false;
+    for(const key of ['suricata_flows','suricata_alerts','zeek_flows','zeek_samples']){
+      const value=times?.[key],at=instant(value);
+      if(at!==null)latest=Math.max(latest??at,at);
+      else if(value!==null)invalid=true;
+      put(key,value===null?'No import this session':at===null?'Unknown':
+        (Date.now()-at>120000?'Over 2 min ago · ':'')+date(value));
+    }
+    const primary=s?.source==='suricata'&&s.source_detail==='file'?'suricata_flows':
+      s?.source==='zeek'&&s.source_detail==='file'?'zeek_flows':
+      s?.source==='zeek'&&s.source_detail==='sample'?'zeek_samples':null;
+    const names={suricata_flows:'Suricata flows',zeek_flows:'Zeek connection log',zeek_samples:'Zeek samples'};
+    const primaryTime=primary?instant(times?.[primary]):null;
+    const states={waiting:'waiting',stopped:'stopped',stale:'stale',unavailable:'unavailable',connected:'input reported'};
+    const label=(table,v)=>typeof v==='string'&&Object.hasOwn(table,v)?table[v]:'unknown';
+    const flow=active&&p.recording_mode==='connection_summaries';
+    put('mode',flow?'Connection summaries · '+(names[primary]||'source unknown')+' · '+label(states,s?.state):
+      active&&p.recording_mode==='packet_metadata'?'Packet metadata mode · flow imports are separate from packet capture.':'Recording mode unknown');
+    const intake=s?.suricata_intake;
+    const alerts=label({checked:'checked',partial:'partial',stale:'stale',unavailable:'unavailable',not_checked:'not checked'},intake?.state);
+    const checkedAt=instant(intake?.checked_at);
+    const check=alerts==='checked'&&(checkedAt===null||Date.now()-checkedAt>120000)?(checkedAt===null?'unknown':'stale'):alerts;
+    put('alerts','Suricata alert intake · '+check+(checkedAt===null?'':' · last check '+date(intake.checked_at)));
+    const counters=[s?.gaps,s?.sampling_gaps,s?.rejected,s?.backlog_bytes];
+    const known=counters.every(count);
+    put('limits',known?`This session · ${number(s.gaps)} input gaps · ${number(s.sampling_gaps)} sampling gaps · ${number(s.rejected)} rejected records · ${bytes(s.backlog_bytes)} largest current backlog`:'Session counters unknown');
+    const gaps=Boolean(s&&(!known||counters.some(n=>n>0)||check!=='checked'||invalid||
+      (flow&&(primaryTime===null||Date.now()-primaryTime>120000||s.state!=='connected'||s.source_detail==='sample'))));
+    panel.dataset.gaps=String(gaps);
+    put('status',view.paused||!visible()?'Paused':view.failed?'Refresh failed':!p?'Waiting for a snapshot':
+      !active?'Stale snapshot':!s?'No intake report':gaps?'Review gaps':latest===null?'No imports this session':
+      Date.now()-latest>120000?'Last import over 2 min ago':'Recent import recorded');
+  }
   function guidance(){
+    sensorCoverage();
     const panel=el('ops-guide');if(!panel)return;
     const p=view.payload,sensor=p?.recording_mode==='connection_summaries',observations=p?sensorObservationCount(p):0;
     let state='unavailable',title='Refresh current observations',message='Read this computer’s current activity, then choose what to inspect.',label='Review saved findings →',target='#room-findings-title';

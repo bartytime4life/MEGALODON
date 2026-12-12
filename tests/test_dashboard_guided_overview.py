@@ -52,6 +52,9 @@ def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
     assert attrs['tabindex'] == '-1'
     assert any(tag == 'details' and parent.get('id') == 'operations-history' for tag, parent in parents)
     assert 'Sensor observations' in INDEX_HTML
+    assert page.nodes['ops-sensor-coverage'][0] == 'details'
+    for field in ('suricata_flows', 'suricata_alerts', 'zeek_flows', 'zeek_samples', 'status', 'limits', 'alerts', 'mode'):
+        assert f'ops-sensor-{field}' in page.nodes
     assert 'AI is optional.' in INDEX_HTML
     assert 'aria-live' not in page.nodes['ops-guide'][1], 'routine guidance polling must not announce repeatedly'
 
