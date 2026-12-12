@@ -157,3 +157,26 @@ def test_setup_route_counts_and_card_labels_match_linux_recipes():
     counts = re.findall(r"^\| ([^|]+) \| (\d+) \|", table, re.M)
     assert {route: int(value) for route, value in counts} == Counter(expected.values())
     assert len(re.findall(r"^\| `[^`]+` \|", tasks.split("## Capture and saved", 1)[0], re.M)) == len(expected)
+
+
+def test_github_setup_commands_match_the_review_link_before_launch():
+    """Check the three pastes as text. Never execute a README or fetch a repository."""
+    guide = _text("README.md").split("### Install directly from GitHub\n", 1)[1]
+    guide = guide.split("### Manage the Linux desktop", 1)[0]
+    url = "https://github.com/bartytime4life/MEGALODON"
+    revision, = re.findall(re.escape(url) + r"/commit/([a-f0-9]{40})\)", guide)
+    blocks = re.findall(r"^```(?:bash|powershell)\n(.*?)^```", guide, re.M | re.S)
+    assert len(blocks) == 3
+    for block, launcher in zip(blocks, (
+        "./scripts/install-local.sh install",
+        "/bin/bash ./Start-MEGALODON-Evaluation.command",
+        "Start-MEGALODON-Evaluation.cmd",
+    ), strict=True):
+        assert re.findall(r"[0-9a-f]{40}", block) == [revision]
+        assert f"remote add origin {url}.git" in block
+        assert block.index("fetch --depth=1") < block.index("checkout -q --detach")
+        assert block.index("checkout -q --detach") < block.index("rev-parse HEAD") < block.index(launcher)
+    for block in blocks[:2]:
+        assert 'test "$(git rev-parse HEAD)" = "$rev"' in block
+    assert 'if ($LASTEXITCODE -or $head -ne $rev) { throw' in blocks[2]
+    assert "#" not in blocks[1]  # interactive zsh treats inline comments as arguments
