@@ -105,8 +105,16 @@ def offsets(batch: Batch) -> list[int]:
             (record.observed_at - first).microseconds for record in batch.records]
 
 
+def _label_order(address: str) -> str:
+    # CPython releases spell IPv4-mapped IPv6 differently (::ffff:a00:1 or ::ffff:10.0.0.1); rank by the dotted form.
+    parsed = ipaddress.ip_address(address)
+    mapped = getattr(parsed, 'ipv4_mapped', None)
+    return '::ffff:' + str(mapped) if mapped is not None else address
+
+
 def host_labels(batch: Batch) -> dict[str, str]:
-    addresses = sorted({address for record in batch.records for address in (record.src_ip, record.dst_ip)})
+    addresses = sorted({address for record in batch.records for address in (record.src_ip, record.dst_ip)},
+                       key=_label_order)
     return {address: f'host-{index:05d}' for index, address in enumerate(addresses, 1)}
 
 

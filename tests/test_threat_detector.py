@@ -506,6 +506,44 @@ def test_decoy_rollback_restores_cooldown():
     assert rules(detector.analyze(syn(LAN_A, LAN_B, 2222, T0))) == ["DECOY_TOUCH"]
 
 
+def test_a_cooled_down_alert_stays_cooled_down_while_other_traffic_fills_the_lru():
+    # A suppressed emission refreshes its cooldown key, so a live attack is not re-reported
+    # inside alert_cooldown_seconds once unrelated traffic pushes older keys out.
+    detector = ThreatDetector(ThreatDetectionSettings(max_tracked_keys=16))
+    emitted = []
+    for second in range(120):
+        found = detector.analyze(syn("203.0.113.9", LAN_A, 22, T0 + timedelta(seconds=second)))
+        emitted += [second for rule in rules(found) if rule == "BRUTE_FORCE"]
+        detector.analyze(syn(f"192.168.1.{50 + second % 40}", f"93.184.{second % 200}.{1 + second % 250}", 443,
+                             T0 + timedelta(seconds=second, milliseconds=500)))
+    assert emitted == [emitted[0]]
+
+
+def test_a_cooled_down_watchlist_match_stays_cooled_down_while_other_traffic_fills_the_lru():
+    detector = ThreatDetector(ThreatDetectionSettings(max_tracked_keys=16),
+                              watchlist=Watchlist(parse_lines(["203.0.113.9"])))
+    emitted = []
+    for second in range(120):
+        found = detector.analyze(syn("203.0.113.9", LAN_A, 443, T0 + timedelta(seconds=second)))
+        emitted += [second for rule in rules(found) if rule == "IOC_MATCH"]
+        detector.analyze(syn(f"192.168.1.{50 + second % 40}", f"93.184.{second % 200}.{1 + second % 250}", 443,
+                             T0 + timedelta(seconds=second, milliseconds=500)))
+    assert emitted == [0]
+
+
+def test_dhcpv6_replies_to_many_clients_are_not_a_host_sweep():
+    # DHCP is exempt service-discovery chatter for both address families.
+    detector = ThreatDetector()
+    for i in range(30):
+        event = PacketEvent(T0 + timedelta(milliseconds=200 * i), "fe80::1", f"fe80::{100 + i:x}", "UDP",
+                            src_port=547, dst_port=546, byte_count=120)
+        assert "HOST_SWEEP" not in rules(detector.analyze(event))
+    detector = ThreatDetector()
+    for i in range(30):
+        event = PacketEvent(T0 + timedelta(milliseconds=200 * i), "fe80::50", f"fe80::{100 + i:x}", "UDP",
+                            src_port=546, dst_port=547, byte_count=120)
+        assert "HOST_SWEEP" not in rules(detector.analyze(event))
+
 
 @pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e"])
 def test_a_watchlist_comment_ends_only_at_a_line_end(separator):

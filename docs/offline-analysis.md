@@ -410,8 +410,9 @@ reference-baseline use, byte-count basis, and `action_status: not_attempted`.
 No input/output paths or input hashes enter the receipt. Analysis start/end times
 are receipt times, not exact capture observation timestamps.
 
-Reports replace IPs with deterministic rank labels such as `host-00001`, discard
-the mapping, and use microsecond offsets relative to the earliest observation.
+Reports replace IPs with deterministic rank labels such as `host-00001` (an
+IPv4-mapped IPv6 address ranks by its dotted form, so every Python release gives
+the same input the same labels), discard the mapping, and use microsecond offsets relative to the earliest observation.
 No raw address, absolute observation timestamp, arbitrary metadata dictionary,
 interface, name, credential, or free-text analyzer diagnostic is exported.
 CSV cells come only from numeric fields, fixed enums, and generated labels;

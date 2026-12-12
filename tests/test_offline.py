@@ -400,6 +400,8 @@ def test_flow_mapping_is_separate_and_discards_extra_fields():
     {'conn_state': 'CUSTOM'}, {'ip_proto': 17}, {'http_body': 'SECRET'},
     {'local_orig': 'T'}, {'tunnel_parents': [['nested']]}, {'id.resp_h': '2001:db8::1'},
     {'ts': None}, {'orig_pkts': None}, {'duration': '604800'}, {'history': '\nSECRET'},
+    # Set elements are ASCII like every other string; isalnum alone admits '\u00b2' and new Unicode digits.
+    {'tunnel_parents': ['\u00b2']}, {'tunnel_parents': ['\U00011f50']},
 ])
 def test_invalid_flow(changes):
     with pytest.raises(OfflineError) as caught:
@@ -411,6 +413,22 @@ def test_invalid_flow(changes):
 def test_bad_json(text):
     with pytest.raises(OfflineError):
         zeek.json_object(text)
+
+
+@pytest.mark.parametrize('number', ['1e9999999999999999999', '-1E-9999999999999999999'])
+def test_a_float_past_decimal_range_is_invalid_json(number):
+    # decimal.InvalidOperation is an ArithmeticError, not a ValueError.
+    with pytest.raises(OfflineError, match='INVALID_JSON'):
+        zeek.json_object('{"ts":' + number + '}')
+
+
+def test_host_labels_do_not_depend_on_the_python_release_spelling_of_mapped_addresses():
+    # CPython 3.12 spells ::ffff:10.0.0.1 as ::ffff:a00:1; 3.11 and 3.13 write the dotted form.
+    def labels(first, second):
+        record = SimpleNamespace(src_ip=first, dst_ip=second)
+        return analysis.host_labels(SimpleNamespace(records=(record,)))
+    assert labels('::ffff:a00:1', '::ffff:909:909')['::ffff:a00:1'] == 'host-00001'
+    assert labels('::ffff:10.0.0.1', '::ffff:9.9.9.9')['::ffff:10.0.0.1'] == 'host-00001'
 
 
 def tsv(data=None):
