@@ -221,7 +221,7 @@ def test_mac_catalog_groups_each_presence_once_and_keeps_optional_tools_out_of_c
     assert "offline adapter still requires Linux" in html
 
 
-def test_mac_setup_uses_fixed_copy_only_recipes_and_known_locations(monkeypatch):
+def test_mac_setup_uses_fixed_recipes_and_known_locations(monkeypatch):
     from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
 
     html = macos_setup("darwin")

@@ -2,8 +2,9 @@
 import json
 
 from .macos_readiness import TOOL_IDS
+from .dashboard_installers import FORMULAE, mac_download
 
-# Publisher links only. The dashboard never executes installation instructions.
+# The dashboard never executes installation instructions.
 CATALOG = (
     ("homebrew", "Homebrew", "Optional package manager; not required for the core.", "https://docs.brew.sh/Installation"),
     ("python", "Python 3.15, 3.14, 3.13, 3.12 or 3.11", "Use one native interpreter with SQLite and venv. A working evaluation already has a Python runtime.", "https://www.python.org/downloads/macos/"),
@@ -38,15 +39,7 @@ MAC_GROUPS = (
 )
 
 
-# Closed, copy-only recipes. Never derive a command from a report or DOM text.
-BREW_COMMANDS = {
-    "clamav": "brew install clamav",
-    "yara": "brew install yara",
-    "lynis": "brew install lynis",
-    "aide": "brew install aide",
-    "zeek": "brew install zeek",
-    "suricata": "brew install suricata",
-}
+BREW_COMMANDS = {key: f"brew install {key}" for key in FORMULAE}
 
 GUIDANCE = {
     "wireshark": "Use the signed Mac disk image and move Wireshark to Applications. For saved files, skip ChmodBPF. Check TShark below before installing anything else.",
@@ -72,7 +65,10 @@ def _setup_steps(key: str, title: str) -> str:
     if key in BREW_COMMANDS:
         recipe = (
             f'<div id="macos-recipe-{key}" hidden>'
-            '<p>Review this command before running it in Terminal. Homebrew may download dependencies.</p>'
+            f'{mac_download(key, title)}'
+            '<p>Unzip in Finder, open the .command file and choose Install in the Mac dialog. '
+            'Stop if macOS blocks it. Homebrew may download or update dependencies.</p>'
+            '<p>Prefer Terminal? Review the equivalent command below.</p>'
             f'<code>{BREW_COMMANDS[key]}</code> '
             f'<button type="button" id="macos-copy-{key}" aria-label="Copy install command for {title}">Copy command</button>'
             f'<p id="macos-feedback-{key}" role="status"></p></div>'
@@ -86,6 +82,16 @@ def _setup_steps(key: str, title: str) -> str:
     )
 
 
+def _publisher_link(key: str, url: str) -> str:
+    if key in FORMULAE or key in ("nmap", "tshark", "developer-tools"):
+        label = "Publisher guide"
+        style = ""
+    else:
+        label = "Get for Mac"
+        style = ' class="platform-install"'
+    return f'<a{style} href="{url}" target="_blank" rel="noopener noreferrer">{label} ↗</a>'
+
+
 def macos_setup(platform: str) -> str:
     if platform != "darwin":
         return ""
@@ -93,7 +99,7 @@ def macos_setup(platform: str) -> str:
         key: (
             f'<li><div><strong>{title}</strong><p>{note}</p>{_setup_steps(key, title)}</div>'
             f'<span id="macos-presence-{key}" class="macos-presence">Not checked</span>'
-            f'<a href="{url}" target="_blank" rel="noopener noreferrer">Publisher guide ↗</a></li>'
+            f'{_publisher_link(key, url)}</li>'
         )
         for key, title, note, url in CATALOG
     }
@@ -113,7 +119,7 @@ def macos_setup(platform: str) -> str:
       </div>
       <p>Python can report a different architecture from the Mac. If the separate native check cannot identify the hardware, retry in ordinary Terminal without elevated privileges. Keep the evaluation on hold if the result stays unknown.</p>
       <h4>Set up optional apps</h4>
-      <p>Check this Mac, expand an app, then follow its guide. For selected tools you can copy an install command if Homebrew is found. You decide what runs in Terminal. Wait five seconds after changes before checking again.</p>
+      <p>Check this Mac, expand an app, then follow its guide. For supported tools, choose Download installer or Copy command after Homebrew is found. Other buttons open publisher pages. No install runs in this dashboard. Wait five seconds after changes before checking again.</p>
       <h4>Sensor coverage</h4>
       <p id="macos-sensor-scope">Live sensor coverage is unverified. Finding a tool on disk cannot establish that it is running or supplying records.</p>
       <button id="macos-check" class="setup-primary" type="button">Check Mac software</button>
@@ -145,6 +151,9 @@ MACOS_CSS = r'''
 #workspace-setup .macos-catalog code { overflow-wrap:anywhere; white-space:normal; }
 #workspace-setup .macos-catalog button { min-height:40px; margin:6px 0; }
 #workspace-setup .macos-catalog [hidden] { display:none; }
+#workspace-setup .macos-catalog a.platform-install { display:inline-flex; align-items:center; box-sizing:border-box; max-width:100%; padding:10px 14px; min-height:44px; border-radius:8px; background:#80e5db; color:#052029; font-weight:700; text-decoration:none; overflow-wrap:anywhere; max-width:100%; box-sizing:border-box; }
+#workspace-setup .macos-catalog a.platform-install:hover { background:#b7fff5; }
+#workspace-setup .macos-catalog a.platform-install:focus-visible { outline:3px solid #e5aa44; outline-offset:3px; }
 #workspace-setup .macos-presence { color:var(--settings-muted); font-size:.8rem; min-width:90px; }
 #workspace-setup .macos-catalog a { padding:8px 0; min-height:40px; display:inline-flex; align-items:center; }
 '''
