@@ -64,6 +64,38 @@ This launcher is separate from the Linux `hud` command and from a native
 desktop installation. Native browser and installed-Mac acceptance remain
 separate gates.
 
+### Finder and Dock launcher
+
+**MEGALODON.app** opens an existing Mac core evaluation in
+`~/MEGALODON-Mac`. It does not install or update the core. Keep that
+private checkout and its `.venv` in place. Use a build for your Mac's
+architecture on macOS 15 or 26.
+
+1. Extract the reviewed ZIP in Finder and move **MEGALODON.app** to
+   Applications. Drag the app to the Dock for one-click access.
+2. Open the app. Terminal opens for the private sign-in information.
+   Choose **Start Sample** for a fresh evaluation. If your own Terminal
+   already shows the dashboard listening at `http://127.0.0.1:8797/`,
+   choose **Open Running** to reopen it. That button opens the fixed URL
+   without checking which program owns the port. Cancel if unsure.
+3. Use **megalodon** and the temporary password from the serving Terminal
+   window. Keep it open. If the browser did not open, use the address
+   printed after startup. Control-C in that Terminal stops the sample.
+   Closing a browser tab or removing the Dock icon does not stop it.
+
+The launcher does not store credentials, start capture, install a login
+item or enable host controls. Removing the launcher leaves your checkout
+intact. This is an ad-hoc signed local build without Developer ID or
+notarization. If macOS blocks it, stop and leave Gatekeeper enabled.
+The existing guided source launcher remains a separate option.
+
+Maintainers with Apple developer tools can build from the reviewed
+repository root into a new path using
+`python3 -IB packaging/macos/launcher/build.py "$PWD/MEGALODON.app"`.
+The build packages the existing icon, the local evaluation helper and
+the native dialog. The self-test checks resources only. A successful
+build does not prove Finder launch or acceptance on another Mac.
+
 ### Choosing Python on a Mac
 
 The Mac lane is qualified with CPython **3.15**, **3.14**, **3.13**, **3.12** and **3.11**, each

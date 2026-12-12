@@ -50,7 +50,7 @@ def _valid_sample(value: object) -> bool:
             and type(value.get("processed")) is int and value["processed"] == 13)
 
 
-def run(source: Path) -> int:
+def run(source: Path, *, finder: bool = False) -> int:
     _require_environment(source)
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("an interactive local terminal is required")
@@ -58,7 +58,19 @@ def run(source: Path) -> int:
     print("This opens a fresh synthetic sample only; no existing evidence is read or overwritten.")
     print("Nothing starts capture, models, background tools, host changes or login items.")
     print("The password is displayed in this terminal; keep it private. Stop with Ctrl+C.")
-    if input(f"Type {CONFIRM} to continue: ") != CONFIRM:
+    if finder:
+        # The app ships a copy of this file. Only its own native dialog can confirm.
+        binary = Path(__file__).resolve().parents[1] / "MacOS" / "MEGALODON"
+        if binary.parent.parent.name != "Contents" or binary.parent.parent.parent.suffix != ".app":
+            raise ValueError("Finder requires the application bundle")
+        result = subprocess.run([str(binary), "--confirm"], check=False).returncode
+        if result in (10, 11):
+            print("No new sample started.")
+            return 0
+        if result != 0:
+            raise ValueError("Finder confirmation unavailable")
+        print("Sign in as megalodon using the temporary password below. Keep Terminal open.")
+    elif input(f"Type {CONFIRM} to continue: ") != CONFIRM:
         print("Cancelled. No evaluation created.")
         return 0
     # Recheck immediately before writing. Keep generated synthetic data in a
@@ -70,6 +82,8 @@ def run(source: Path) -> int:
         root = Path(run_dir)
         sample, view = commands(sys.executable)
         print("Preparing synthetic sample…", flush=True)
+        if finder:
+            view.append("--open-browser")
         completed = subprocess.run(sample, cwd=root, stdin=subprocess.DEVNULL,
                                    capture_output=True, timeout=60, check=False)
         if completed.returncode != 0:
@@ -88,6 +102,10 @@ def run(source: Path) -> int:
 
 def main() -> int:
     try:
+        if sys.argv[1:] == ["--finder"]:
+            return run(Path.home() / "MEGALODON-Mac", finder=True)
+        if sys.argv[1:]:
+            return 2
         return run(Path(__file__).absolute().parent.parent)
     except KeyboardInterrupt:
         print("Evaluation stopped.")

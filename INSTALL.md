@@ -116,6 +116,8 @@ targets, and so are Python 3.15, 3.14, 3.13, 3.12 and 3.11 on each. This install
 only the Python core, not a notarized app bundle, launch agent or capture tool.
 Use the acceptance contract for the synthetic evaluation scope.
 
+For an existing `~/MEGALODON-Mac` evaluation, see the [Finder and Dock launcher](docs/source-evaluation-setup.md#finder-and-dock-launcher).
+
 After the guided source setup, use `Open-MEGALODON-Evaluation.command` to open a fresh, confirmed synthetic read-only dashboard. [Mac guided setup and evaluation](docs/source-evaluation-setup.md#open-the-mac-core-evaluation-after-setup).
 
 ## Installation troubleshooting
