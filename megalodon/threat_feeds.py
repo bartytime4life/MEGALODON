@@ -34,7 +34,7 @@ import urllib.request
 from .alerts import AlertConfigError, check_url, read_secret
 from .validation import ValidationError, parse_ja3
 from .watchlist import (MAX_INDICATORS, MAX_WATCHLIST_BYTES, _label, _read_private, parse_domain,
-                        parse_indicator, parse_lines, render, write_private)
+                        parse_indicator, parse_lines, render, watchlist_lines, write_private)
 
 SCHEMA = 'megalodon-feed-state-v1'
 FORMATS = ('ip', 'domain', 'hosts', 'ja3')
@@ -415,7 +415,7 @@ def build_output(settings):
             text = _read_private(str(Path(settings.base).expanduser())).decode('utf-8')
         except UnicodeDecodeError:
             raise FeedError('the base watchlist must be UTF-8 text') from None
-        for indicator, label in parse_lines(text.splitlines()):
+        for indicator, label in parse_lines(watchlist_lines(text)):
             add(indicator, label)
         base = len(entries)
     counts = {}
@@ -428,7 +428,7 @@ def build_output(settings):
     output = Path(settings.output).expanduser()
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     text = render(entries, f'MEGALODON feeds watchlist, generated {_now()}; edit the base list, not this file')
-    parse_lines(text.splitlines())  # The output must load exactly as the service will read it.
+    parse_lines(watchlist_lines(text))  # The output must load exactly as the service will read it.
     write_private(output, text, replace=True)
     return dict(path=str(output), indicators=len(entries), from_base=base, from_feeds=counts,
                 dropped_over_limit=dropped)

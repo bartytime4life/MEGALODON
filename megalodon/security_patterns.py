@@ -450,6 +450,7 @@ def inventory_hour(rows,start,end,previous):
         dependencies=sorted(set(segments)|set(prior['source_segments']))
         if len(dependencies)>MAX_DEPENDENCIES:continue
         for address,current in group['devices'].items():
+            if len(changes)>=32:break  # In all, across every group; the loop goes on to record each baseline.
             old=prior['devices'].get(address)
             if old is None or old['services']!=current['services']:
                 facts=dict(change='Newly observed device' if old is None else 'Observed service labels changed',
@@ -457,5 +458,4 @@ def inventory_hour(rows,start,end,previous):
                 changes.append(candidate('INVENTORY_CHANGE',(address,key[1],key[2],key[3]),start,end,facts,
                     [current['reference']]+([old['reference']] if old else []),dependencies,
                     source_start=prior['start'],gaps=['Discovery and service observations can be incomplete.']))
-                if len(changes)>=32:break
     return baselines,changes

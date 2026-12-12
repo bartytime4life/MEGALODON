@@ -177,15 +177,22 @@ def discovery_jobs(scopes, inventory, *, on_link=True):
         if total>MAX_HOSTS: raise ValueError('Discovery is limited to 4096 addresses in total.')
         selected.append(network)
         if not on_link: continue
-        interface=sorted(candidates)[0]
         segments=network.subnets(new_prefix=24) if network.version==4 and network.prefixlen<24 else [network]
-        jobs.extend((str(segment),interface) for segment in segments)
+        for segment in segments:
+            # Each batch is checked again on its own before it is scanned, so it takes the interface that check
+            # names: another interface may hold this /24 but not the whole scope.
+            if segment is not network:
+                candidates=[name for available,name in inventory['networks']
+                            if available.version==4 and segment.subnet_of(available)]
+            jobs.append((str(segment),sorted(candidates)[0]))
     return jobs
 
 
 def _recent(node, now):
-    """Discovered identities are retained for 24 hours after their last response."""
-    return now-datetime.fromisoformat(node['last_seen'].replace('Z','+00:00')).timestamp()<86400
+    """Discovered identities are retained for 24 hours after their last response.
+
+    One last seen more than a day after now was stamped by a clock since set back: it is not kept for that long."""
+    return -86400<=now-datetime.fromisoformat(node['last_seen'].replace('Z','+00:00')).timestamp()<86400
 
 
 def parse_discovery(raw, target, interface, stamp):
@@ -194,6 +201,9 @@ def parse_discovery(raw, target, interface, stamp):
     # Native Nmap emits this inert declaration. No internal/external DTD or
     # entity declaration is accepted; ElementTree never fetches the stylesheet.
     raw=re.sub(rb'<!DOCTYPE\s+nmaprun\s*>',b'',raw,count=1)
+    # UTF-16 puts a NUL beside every ASCII character, which would hide a declaration from the search below. Nmap
+    # writes UTF-8, and XML allows no NUL character in any encoding.
+    if b'\0' in raw: raise ValueError('Discovery report is invalid')
     if len(raw)>2*1024*1024 or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
         raise ValueError('Discovery report exceeds bounds')
     try: root=ET.fromstring(raw)

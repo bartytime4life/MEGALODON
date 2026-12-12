@@ -235,10 +235,14 @@ def parse_dns_name(value: Any) -> str:
     """
     if not isinstance(value, str):
         raise ValidationError("dns_query_name must be text")
-    name = value.strip().lower()
+    # ASCII before lowercasing: U+212A KELVIN SIGN lowercases to "k".
+    name = value.strip()
+    if not name.isascii():
+        raise ValidationError("dns_query_name is not a valid DNS name")
+    name = name.lower()
     if name.endswith("."):
         name = name[:-1]
-    if not name or len(name) > 253 or not name.isascii():
+    if not name or len(name) > 253:
         raise ValidationError("dns_query_name is not a valid DNS name")
     if not all(_DNS_LABEL.fullmatch(label) for label in name.split(".")):
         raise ValidationError("dns_query_name is not a valid DNS name")
@@ -262,13 +266,13 @@ def parse_mac(value: Any) -> str:
 
 
 def parse_ja3(value: Any) -> str:
-    if not isinstance(value, str) or _JA3.fullmatch(value.strip().lower()) is None:
+    if not isinstance(value, str) or not value.strip().isascii() or _JA3.fullmatch(value.strip().lower()) is None:
         raise ValidationError("tls_ja3 must be a 32-character hexadecimal MD5")
     return value.strip().lower()
 
 
 def parse_ja4(value: Any) -> str:
-    if not isinstance(value, str) or _JA4.fullmatch(value.strip().lower()) is None:
+    if not isinstance(value, str) or not value.strip().isascii() or _JA4.fullmatch(value.strip().lower()) is None:
         raise ValidationError("tls_ja4 is not a valid JA4 fingerprint")
     return value.strip().lower()
 

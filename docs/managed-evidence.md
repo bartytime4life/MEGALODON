@@ -121,10 +121,15 @@ internet peers. Search covers addresses, MACs, observed names and service protoc
 The full address table and technical sources are collapsed initially; selection
 opens one device's activity in place instead of drawing every relationship.
 Local discovery accepts native Nmap XML’s inert
-`DOCTYPE nmaprun`; external/internal DTDs and entities remain rejected. Unicast
+`DOCTYPE nmaprun`; external/internal DTDs and entities remain rejected. A report
+holding a NUL byte, such as a UTF-16 one, is refused: Nmap writes UTF-8, and
+UTF-16 would hide a declaration from that check. Unicast
 addresses are used for device placement. Prior responding devices remain in the
 live inventory for up to 24 hours with their actual last-discovery time; a failed
-probe is not an offline verdict.
+probe is not an offline verdict. A device last discovered more than a day after
+now (stamped by a clock since set back) is not kept. A scope wider than a /24 is
+scanned in /24 batches, each on the interface that holds it: when two interfaces
+hold a batch, the first by name.
 
 Each minute, the worker saves compact per-device rows in bounded batches. It no
 longer attempts to put a whole large topology into one 32-KiB evidence record.
