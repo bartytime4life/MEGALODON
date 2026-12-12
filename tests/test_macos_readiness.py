@@ -186,3 +186,18 @@ def test_native_mac_fixed_location_metadata():
     assert all(row["presence"] in mac.STATUSES for row in report["tools"])
     from megalodon.dashboard_assets import INDEX_HTML
     assert "Prepare your Mac" in INDEX_HTML
+
+
+def test_mac_catalog_groups_each_presence_once_and_keeps_optional_tools_out_of_core():
+    from megalodon.dashboard_macos import MAC_GROUPS
+
+    html = macos_setup("darwin")
+    assert MAC_GROUPS[0] == ("Required for the core", ("python",))
+    assert sorted(key for _, keys in MAC_GROUPS for key in keys) == sorted(mac.TOOL_IDS)
+    for heading, keys in MAC_GROUPS:
+        section = html.split(f"<h4>{heading}</h4>", 1)[1].split("</ul>", 1)[0]
+        for key in keys:
+            target = f'id="macos-presence-{key}"'
+            assert html.count(target) == 1 and target in section
+    assert "does not enable MEGALODON inference" in html
+    assert "offline adapter still requires Linux" in html

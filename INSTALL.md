@@ -81,6 +81,9 @@ translation is included.
 
 ## macOS core evaluation
 
+Use one native Python with SQLite and venv. You can skip the optional apps
+for synthetic evaluation. [Choose Mac software by feature](docs/macos-install-readiness.md#which-apps-do-i-need).
+
 [Mac software, OS readiness and limitations](docs/macos-install-readiness.md) · [Official Python downloads](https://www.python.org/downloads/macos/).
 
 For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.15, 3.14, 3.13, 3.12 or 3.11, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).

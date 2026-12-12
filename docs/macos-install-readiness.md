@@ -5,18 +5,62 @@ Silicon and Intel are separate targets. See [installation](../INSTALL.md),
 [macOS acceptance](macos-core-acceptance.md), [update](updating.md#macos-core-evaluation)
 and [removal](../UNINSTALL.md#macos-core-evaluation).
 
+## Which apps do I need?
+
+**For the Mac core, use one native Python installation with SQLite and venv.**
+Use Terminal for the launchers and a browser for the dashboard. A reviewed
+source archive works without Git. If the sample opens and the signed-in
+dashboard loads, you can stop here. An optional app marked **Not seen** is
+not a failed prerequisite.
+
+From a fresh, private checkout, run `./Start-MEGALODON-Evaluation.command --check`
+before installing. After [guided setup](source-evaluation-setup.md), run
+`./Open-MEGALODON-Evaluation.command` to open a disposable synthetic sample.
+Follow the Terminal prompts. The check expects an absent `.venv`, so do not
+use it to diagnose an already installed environment.
+
+### Choose software by task
+
+Reviewed December 12, 2026. These links describe upstream software and package
+availability. Check the exact OS and CPU before selecting a build. Only the
+first row is required for the guided core. The dashboard checks fixed locations
+for the 14 catalog entries, without installing, running or connecting them.
+
+| Goal | Mac software | What MEGALODON can use today |
+| --- | --- | --- |
+| Run the core | [CPython](https://www.python.org/downloads/macos/) 3.11–3.15 with SQLite and venv | Synthetic samples, bounded JSONL replay, local SQLite storage and the read-only evaluation dashboard. No separate database server. |
+| Obtain or build source | [Git](https://git-scm.com/download/mac), [Homebrew](https://docs.brew.sh/Installation), [Apple developer tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) | Optional routes. Git manages a checkout, Homebrew distributes packages, and Swift builds the candidate setup assistant. None enables the Linux installer. |
+| Review saved network captures | [Wireshark and its TShark command-line tool](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html) | Separate viewing only. Check the Wireshark bundle before looking for another TShark installation. The Mac core needs no capture helper. The [offline adapter](macos-core-acceptance.md) still needs Mac qualification. |
+| Understand network logs and alerts | [Zeek](https://formulae.brew.sh/formula/zeek) for activity logs and [Suricata](https://formulae.brew.sh/formula/suricata) for alerts | Mac packages exist. Neither presence nor a running sensor proves that MEGALODON receives its records. The sample launcher does not import external logs. |
+| Review files and changes | [ClamAV](https://formulae.brew.sh/formula/clamav) for signatures and [AIDE](https://formulae.brew.sh/formula/aide) for file baselines | Separate tools. Neither provides the isolation required by the [Linux file inspector](file-inspection.md). A standalone [YARA](https://formulae.brew.sh/formula/yara) package does not enable that inspector either. |
+| Review host inventory and settings | [osquery](https://osquery.readthedocs.io/en/stable/installation/install-macos/) for inventory and [Lynis](https://cisofy.com/lynis/) for configuration review | Independent utilities. The catalog also lists Nmap for reference. No Mac inventory operation or Linux host watch is enabled by these entries. |
+| Evaluate local AI separately | [Ollama for Mac](https://docs.ollama.com/macos) | Upstream lists macOS 14+, Apple M-series CPU/GPU and x86 CPU only. A model is separate. MEGALODON's [Qwen runtime](qwen-runtime-unbound.md) remains UNBOUND even when Ollama is found. |
+| Explore maps or knowledge features | Optional Python extras in [pyproject.toml](../pyproject.toml) | `geo` supplies a MaxMind reader, not a database. `knowledge` supplies YAML support. Neither extra qualifies a Mac HUD feature or belongs in the core setup. |
+
+### What still needs Mac engineering?
+
+There is no install-all command for Linux feature parity. The following are
+design options, not implemented adapters or permission requests.
+
+| Missing capability | Candidate direction | Evidence needed before enabling it |
+| --- | --- | --- |
+| Process and file events | Apple's [Endpoint Security](https://developer.apple.com/documentation/endpointsecurity) requires an [Apple entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.endpoint-security.client). Separately, [KnockKnock](https://objective-see.org/products/knockknock.html) reviews persistent items and [BlockBlock](https://objective-see.org/products/blockblock.html) monitors changes. | Review permissions, privacy and external lookups first. Test a native metadata adapter, denied access and missing data. Neither utility feeds the dashboard. |
+| Live network visibility and firewall actions | Evaluate [Network Extension](https://developer.apple.com/documentation/networkextension) separately. [LuLu](https://objective-see.org/products/lulu.html) is an independent outbound firewall with its own policy. | Scapy and nftables do not port the Linux controls. Require a reviewed Mac provider, consent, expiry, rollback and readback. MEGALODON does not control LuLu or Apple's firewall. |
+| Desktop startup, update and removal | Evaluate [Service Management](https://developer.apple.com/documentation/servicemanagement/smappservice) for user-controlled startup and the [native kit](native-installer-kits.md) for packaging. | Verify signing, notarization, clean install, upgrade, rollback and removal on each target. Do not enable a login item for the sample. |
+| Local file inspector | Design a separately isolated Mac worker. Reading a Mach-O file on Linux does not establish a Mac runtime. | Verify isolation, resource limits, cancellation and cleanup before accepting files. |
+
+The three Objective-See apps above are independent alternatives for specific
+tasks. The dashboard does not check them. They may require privileges or
+change host behavior. Do not install them just to complete setup.
+
 ## Prepare the Mac
 
 - Use macOS 15 or macOS 26 (the qualified releases) and a reviewed checkout or approved
   evaluation artifact in a private local folder, not a mounted DMG, shared
   location or cloud-synced directory.
-- Use a documented native CPython 3.15, 3.14, 3.13, 3.12 or 3.11 environment. Python.org
-  and Homebrew offer different distribution routes: python.org still
-  publishes 3.15 and 3.14 macOS installers, but its last 3.13, 3.12 and 3.11 macOS
-  installers are 3.13.17, 3.12.10 and 3.11.9, while Homebrew `python@3.13`,
-  `python@3.12` and `python@3.11` follow the later source-only security releases. Select the architecture deliberately: a Python process
-  running under Rosetta is not proof of an Intel Mac, and guided setup refuses
-  one.
+- Select one maintained native CPython 3.15, 3.14, 3.13, 3.12 or 3.11 build.
+  Review [Python distribution choices](source-evaluation-setup.md#choosing-python-on-a-mac)
+  for the selected minor. Guided setup refuses Rosetta translation.
 - Keep the checkout out of `/Volumes`, iCloud Drive and `~/Library/CloudStorage`
   sync folders; guided setup refuses those locations and notes `~/Desktop` and
   `~/Documents`, which iCloud Desktop & Documents may sync.
@@ -39,7 +83,7 @@ Python process runs on macOS. For the documented read-only core dashboard,
 use the local sign-in option:
 
 ```bash
-.venv/bin/python -m megalodon dashboard --host 127.0.0.1 --port 8797 --require-sign-in
+.venv/bin/python -m megalodon dashboard --host 127.0.0.1 --port 8797 --require-sign-in --no-auto-companions
 ```
 
 Use an already qualified private synthetic database as required by the
@@ -67,19 +111,6 @@ for a separate native evaluation.
 The software publisher links are informational; the core does not require
 third-party sensor or model downloads. Native Linux tool management is not
 promoted by a Mac presence observation.
-
-| Software | Scope on macOS |
-| --- | --- |
-| [Python](https://www.python.org/downloads/macos/) | 3.15, 3.14, 3.13, 3.12 or 3.11 required for the current guided core evaluation; reports running interpreter separately |
-| [Homebrew](https://docs.brew.sh/Installation) | Optional; standard architecture-specific prefixes may differ from Terminal or Finder PATH |
-| [Git](https://git-scm.com/download/mac) | Optional for source checkouts; presence can be an OS shim |
-| [Apple developer tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) | Optional Command Line Tools/Xcode locations; no toolchain selection or actual binary verification |
-| [Wireshark](https://www.wireshark.org/download.html), [TShark](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html) | Separate viewer/CLI; Linux offline adapter and live capture remain unsupported; the core does not need ChmodBPF |
-| [Ollama](https://ollama.com/download/mac) | Optional separate software; model selection, runtime qualification and authorization remain separate |
-| [Zeek](https://zeek.org/get-zeek/), [Suricata](https://suricata.io/download/) | Separate optional tools, no accepted Mac integration |
-| [ClamAV](https://www.clamav.net/downloads), [osquery](https://github.com/osquery/osquery/releases/latest) | Separate optional tools, no accepted Mac integration |
-| [Nmap](https://nmap.org/download), [Lynis](https://cisofy.com/lynis/), [AIDE](https://aide.github.io/) | Separate optional tools; no Mac operation enabled |
-| Scapy, nftables | Not checked in this panel; Linux capture/firewall controls are not macOS support |
 
 ### Interpreting a partial Mac evaluation
 
