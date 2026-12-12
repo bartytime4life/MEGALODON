@@ -56,6 +56,9 @@ class SigmaRefused(Exception):
 
 def _shown(value: object) -> str:
     """A rule's own text, bounded and printable, for a refusal reason."""
+    if type(value) is int and value.bit_length() > 64:
+        # str() refuses an integer past 4300 digits, and none is worth showing.
+        return '(a very large number)'
     text = ''.join(c if c.isprintable() else '?' for c in str(value))
     return text if len(text) <= 64 else text[:64] + '...'
 
@@ -137,7 +140,7 @@ def _values(field: str, modifier: str | None, value: object) -> list[object]:
     for item in values:
         if type(item) is int and field == 'DestinationPort':
             if not 0 <= item <= 65535:
-                raise SigmaRefused('VALUE_UNSUPPORTED', f'port {item} is out of range')
+                raise SigmaRefused('VALUE_UNSUPPORTED', f'port {_shown(item)} is out of range')
             result.append(item)
             continue
         if type(item) is not str or not item or len(item) > MAX_VALUE_CHARS or not item.isprintable():
@@ -164,6 +167,10 @@ def _values(field: str, modifier: str | None, value: object) -> list[object]:
                 raise SigmaRefused('VALUE_UNSUPPORTED', f'protocol {_shown(item)} is not tcp or udp')
             result.append(item.lower())
         else:
+            if not item.isascii():
+                # Query names are ASCII and compare case-insensitively in ASCII only; lowercasing U+212A
+                # KELVIN SIGN would give "k" and match names the rule never named.
+                raise SigmaRefused('VALUE_UNSUPPORTED', f'value {_shown(item)} is not ASCII; DNS names are')
             value = item.lower()
             if not value.rstrip('.'):
                 # An empty pattern would match every query name.
@@ -182,8 +189,8 @@ def _selection(category: str, name: str, value: object) -> list[dict[str, Any]]:
         raise SigmaRefused('SELECTION_UNSUPPORTED', f'selection {_shown(name)} must map 1 to {MAX_FIELDS} fields')
     parts = []
     for spec, values in value.items():
-        field, _, rest = spec.partition('|')
-        modifier = rest or None
+        field, bar, rest = spec.partition('|')
+        modifier = rest if bar else None  # 'field|' names an empty, unknown modifier
         if field not in FIELDS[category]:
             supported = ', '.join(FIELDS[category])
             raise SigmaRefused('FIELD_UNSUPPORTED',
@@ -192,7 +199,7 @@ def _selection(category: str, name: str, value: object) -> list[dict[str, Any]]:
         if modifier is not None and modifier not in modifiers:
             allowed = ', '.join(modifiers) or 'none'
             raise SigmaRefused('MODIFIER_UNSUPPORTED',
-                               f'modifier {_shown(rest)} is not supported on {field} (supported: {allowed})')
+                               f'modifier {_shown(rest) or "(empty)"} is not supported on {field} (supported: {allowed})')
         parts.append(dict(field=field, attribute=attribute, modifier=modifier, values=_values(field, modifier, values)))
     return parts
 
