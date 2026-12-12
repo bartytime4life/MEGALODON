@@ -16,6 +16,8 @@ The supported application is a local Linux HUD. Use an ordinary user and owner-p
 
 ## Install or open the Linux app
 
+**Starting from your home folder?** Fetch the source and start setup directly from GitHub with [Linux Bash](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#linux-bash), [macOS Terminal](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#macos-terminal) or [Windows PowerShell](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#windows-powershell). No ZIP extraction required.
+
 **Install** from the root of a reviewed Linux checkout as your ordinary user.
 
 ```bash
