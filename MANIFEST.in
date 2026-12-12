@@ -1,6 +1,7 @@
 include .gitignore
 include .gitattributes
 include LICENSE
+include NOTICE
 include Start-MEGALODON-Evaluation.cmd
 include Start-MEGALODON-Evaluation.command
 include Open-MEGALODON-Evaluation.command
