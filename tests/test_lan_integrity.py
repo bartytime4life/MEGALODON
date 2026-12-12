@@ -231,3 +231,16 @@ def test_routine_bindings_are_not_stored(tmp_path):
     assert b"a4:91:b1:00:00:20" not in raw, "a routine binding never reaches the database"
     with sqlite3.connect(settings.db_path) as connection:
         assert {row[0] for row in connection.execute("SELECT protocol FROM events")} == {"OTHER"}
+
+
+def test_an_ipv4_mapped_dhcp_source_is_checked_as_ipv4():
+    d = detector(dhcp_servers=(GATEWAY,))
+    mapped = PacketEvent(T0, f"::ffff:{ATTACKER}", "255.255.255.255", "UDP", src_port=67, dst_port=68,
+                         byte_count=342, dhcp_message_type=2)
+    found = d.analyze(mapped)
+    assert rules(found) == ["ROGUE_DHCP"] and "protocol" not in found[0].evidence
+    # Port 547 is DHCPv6, which an IPv4 address does not speak.
+    d = detector(dhcp_servers=(GATEWAY,))
+    v4_on_547 = PacketEvent(T0, f"::ffff:{ATTACKER}", f"::ffff:{CLIENT}", "UDP", src_port=547, dst_port=546,
+                            byte_count=300, dhcp_message_type=7)
+    assert rules(d.analyze(v4_on_547)) == []
