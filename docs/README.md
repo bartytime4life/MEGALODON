@@ -1,8 +1,10 @@
 # MEGALODON field guide
 
-![MEGALODON: understand the signal, inspect the evidence, keep authority explicit.](../assets/docs/field-guide-cover.png)
+![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](../assets/docs/field-guide-cover.png)
 
-**Understand your sources. Inspect what happened. Choose the next step.**
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/0fde62420e62ad77eb0bc3c2097a2bb381528f65/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/0fde62420e62ad77eb0bc3c2097a2bb381528f65/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/0fde62420e62ad77eb0bc3c2097a2bb381528f65/README.md#windows-powershell)
+
+Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
 
 MEGALODON brings bounded network metadata, local evidence, visual investigation,
 and separately scoped Linux workflows into one workspace. Start with the task
@@ -91,7 +93,7 @@ an address-free summary in browser tab memory; it is not a live host connection.
 
 [Animated technical tour](wiki/visual-tour.md#animated-technical-explainers) includes still alternatives and public-source provenance.
 
-## December 8 visual provenance
+## December 12 visual provenance
 
 [Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the refreshed diagrams, historical captures, exact digests and reproduction checks.
 
