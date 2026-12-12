@@ -1565,6 +1565,8 @@ def collect(policy, state, now, *, root='/'):
                 # run with another state, never moves the scheduled pass past logins it has not decided.
                 # `seen` names the lines read at the cursor's time, which a later line in the same second shares.
                 kept = state.get('logins_cursor')
+                if isinstance(kept, str) and kept > _iso(now + timedelta(days=1)):
+                    kept = None             # left years ahead by an earlier release: as the auth cursor
                 report = login_watch.check(manifest, cursor=None, after=kept or _legacy_logins(),
                                            seen=state.get('logins_seen') if kept else None)
                 signals += login_signals(report)

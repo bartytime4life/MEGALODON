@@ -1,7 +1,7 @@
 """Login anomalies: successful logins, sudo and su that do not fit the learned baseline."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -219,6 +219,20 @@ def test_wtmp_is_read_when_there_is_no_text_log(tmp_path):
                                                                      ("alice", None, "tty1")]
 
 
+def test_a_wtmp_login_dated_more_than_a_day_ahead_is_left_out(tmp_path):
+    """As a log line is: a record written while the clock was set years ahead would hold the cursor there."""
+    def record(user, seconds):
+        return struct.pack(lw.UTMP_FORMAT, 7, 100, b"pts/0", b"", user.encode(), b"93.184.216.10", 0, 0, 0,
+                           seconds, 0, b"\0" * 16)
+    reference = datetime(2026, 11, 28, 11, 0, tzinfo=timezone.utc)
+    wtmp = tmp_path / "wtmp"
+    wtmp.write_bytes(record("alice", int((reference - timedelta(hours=1)).timestamp()))
+                     + record("bob", int((reference + timedelta(hours=23)).timestamp()))
+                     + record("carol", int((reference + timedelta(days=1, minutes=1)).timestamp()))
+                     + record("dave", int(datetime(2036, 11, 28, tzinfo=timezone.utc).timestamp())))
+    assert [e["user"] for e in lw.events_from_wtmp(wtmp, reference=reference)] == ["alice", "bob"]
+
+
 def test_findings_become_shadow_decisions(paths, tmp_path):
     lw.learn(paths["manifest"], logs=[paths["history"]], cursor=None)
     bad = write(tmp_path / "bad.log", "2026-11-28T10:02:00+00:00 host sshd[24]: Accepted password for daemon from "
@@ -364,6 +378,22 @@ def test_logins_an_earlier_version_already_read_are_not_decided_again(engine, tm
     lw._write(folder / "respond-logins-cursor.json", dict(schema=lw.SCHEMA + "-cursor", last="2026-11-28T10:02:00Z"))
     assert engine() == []
     assert engine(minute=4) == []
+
+
+def test_a_logins_cursor_left_years_ahead_is_dropped(engine, tmp_path):
+    """An earlier release took a login dated years ahead and left the cursor there: kept, it would hold back every
+    login until then. It is dropped, and the log read as a first pass reads it."""
+    first = engine()
+    assert first != []
+    state = json.loads((tmp_path / "state.json").read_text())
+    state["logins_cursor"] = "2036-11-28T10:02:00Z"
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    with open(tmp_path / "auth.log", "a") as log:
+        log.write("2026-11-28T10:04:00+00:00 host sshd[25]: Accepted password for nobody from 45.33.32.10 port 40005 "
+                  "ssh2\n")
+    decided = engine(minute=5)
+    assert decided[:len(first)] == first and len(decided) > len(first), "the later login is decided, the first once"
+    assert json.loads((tmp_path / "state.json").read_text())["logins_cursor"].startswith("2026-11-28T10:04:00")
 
 
 SAME_SECOND = "2026-11-28T09:15:00+00:00 host sudo:    alice : PWD=/home/alice ; USER=postgres ; COMMAND=/bin/psql\n"
