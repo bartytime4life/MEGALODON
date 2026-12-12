@@ -153,7 +153,6 @@ def test_mac_numeric_loopback_bind_never_uses_reverse_dns(monkeypatch):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Mac instructions require a POSIX shell")
 def test_mac_paste_blocks_require_a_fresh_checkout(tmp_path):
-    import os
     import shutil
 
     blocks = []
