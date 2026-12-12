@@ -1,8 +1,14 @@
 <p align="center">
-  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON — understand the signal, inspect the evidence, keep authority explicit" width="1200">
+  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation." width="1200">
 </p>
 
 # MEGALODON
+
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+
+Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
+
+[Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
 ### From a single finding to the evidence behind it
 
@@ -179,7 +185,7 @@ environment for synthetic evaluation. They do not install the Linux HUD.
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/maintenance-lifecycle-mobile.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/maintenance-lifecycle.png">
-  <img src="assets/docs/maintenance-lifecycle.gif" alt="Source diagram: identify the Linux installation, review an exact revision, confirm an update and treat uninstall as a separate choice. No action is performed." width="1200">
+  <img src="assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, check the commit, install or update the Linux desktop, and back up before removal." width="1200">
 </picture>
 
 [Still image](assets/docs/maintenance-lifecycle.png) · [Narrow still](assets/docs/maintenance-lifecycle-mobile.png). One short play, then a still. This explains the source workflow; it does not perform maintenance. [Visual sources and retained historical captures](assets/docs/README.md).
@@ -204,11 +210,11 @@ This browser capture shows why the recording receipt matters. Two packets were r
 | Local resources, source status, connection atlas and retained history | Linked findings, event metadata, run receipts and recorded times | Source-specific reports, local advice and separately authorized fixed workflows |
 | [Monitoring guide](docs/live-connection-globe.md) | [Finding inspector](docs/control-room-contract.md#qualified-finding-evidence-inspector) | [Operator guide](docs/wiki/operator-guide.md) |
 
-The [December 8 visual edition](docs/wiki/visual-assets.md) refreshes diagrams and animations at source `7ed6bfb1`. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
+The [December 12 visual edition](docs/wiki/visual-assets.md) uses [`2f0529ef`](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e) for the diagrams and project timeline. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
 ## What works today
 
-The [December 8 change log](docs/documentation-refresh-2026-12-08.md) covers the rules-based Evidence assistant, guided Mac evaluation, records that survive a full disk and the offline Local AI help pilot through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). It links every commit since the [December 6 log](docs/documentation-refresh-2026-12-06.md) and the checks behind each feature group. Required checks fail at that newest commit; [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction.
+The [December 8 change log](docs/documentation-refresh-2026-12-08.md) covers the rules-based Evidence assistant, guided Mac evaluation, records that survive a full disk and the offline Local AI help pilot through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). It links every commit since the [December 6 log](docs/documentation-refresh-2026-12-06.md) and the checks behind each feature group. For later setup changes see [December 12 evidence](docs/current-state.md#december-12-setup-evidence) and the [app controls](docs/hud-workflow.md#read-the-controls).
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/cybersecurity-coverage-mobile.png">
@@ -293,10 +299,10 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
-  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 12 December 2026, 1,126 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
-MEGALODON began on September 6, 2026. By December 8 `main` held 1,101 commits and 254 Markdown documents. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [Month-by-month summary](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+MEGALODON began on September 6, 2026. Through [the December 12 cutoff](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e), the first-parent history of `main` contains 1,126 commits. The tree includes 257 Markdown files. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 
