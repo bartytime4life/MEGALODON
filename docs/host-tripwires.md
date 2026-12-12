@@ -347,6 +347,8 @@ With `web_log` set in the response policy and `web_scan = true`, every response 
 records the scans newer than the last it read. `megalodon respond init` writes `web_scan = true`, and sets
 `web_log` where the system keeps an access log. A policy written before `web_scan` existed leaves it off, and reads
 the log for a lure's page alone: add `web_scan = true` under `[response.sources]` to turn it on.
+A request dated more than a day after the review is counted as an invalid timestamp and not read, as an auth line
+is: one dated years ahead would otherwise hold back every scan and lure hit after it.
 
 A recorded scan joins the incident of that address's other findings, and is shown in the
 [timeline](incident-timeline.md). It counts toward an [automated campaign](automated-campaigns.md) from the same
