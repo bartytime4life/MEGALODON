@@ -12,7 +12,7 @@ the returned-page filter and saved-capture path.
 
 The supported application is a local Linux HUD. Use an ordinary user and owner-private storage. Synthetic core evaluation does not require a cloud account, model, GPU, capture tool or firewall privilege.
 
-**On a Mac or Windows PC?** Use the [guided core evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md). On macOS 15 or 26, [prepare and check your Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) first. Linux-only watches stop with `PLATFORM:LINUX_REQUIRED` on a Mac.
+**On a Mac or Windows PC?** Use the [guided core evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md). On macOS 15 or 26, [prepare and check your Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) first. See [which Mac apps you need](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md#which-apps-do-i-need) before adding optional software. Linux-only watches stop with `PLATFORM:LINUX_REQUIRED` on a Mac.
 
 ## Install or open the Linux app
 

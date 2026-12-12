@@ -40,6 +40,10 @@ TOOLS = (
     ("nmap", "nmap", (), ()),
     ("lynis", "lynis", (), ()),
     ("aide", "aide", (), ()),
+    ("yara", "yara", (), ()),
+    ("lulu", None, (), ("/Applications/LuLu.app",)),
+    ("knockknock", None, (), ("/Applications/KnockKnock.app",)),
+    ("blockblock", None, (), ("/Library/Objective-See/BlockBlock/BlockBlock.app",)),
 )
 TOOL_IDS = tuple(row[0] for row in TOOLS)
 STATUSES = {"found", "not_seen", "unknown"}

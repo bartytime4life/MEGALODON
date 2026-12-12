@@ -1,6 +1,9 @@
 # Software downloads
 
-Start with Python and a reviewed MEGALODON checkout. Install the local desktop
+**On macOS** start with the [Mac feature and software guide](macos-install-readiness.md#which-apps-do-i-need).
+The core evaluation needs Python with SQLite and venv. Skip the Linux installer below.
+
+**On Linux** start with Python and a reviewed MEGALODON checkout. Install the local desktop
 application with `./scripts/install-local.sh install` from that checkout. [Install](../INSTALL.md) · [Update](updating.md) · [Uninstall](../UNINSTALL.md). Add other software only when your
 chosen workflow needs it. The local HUD offers these publisher links as buttons
 under **Setup → Apps → Installed apps**. The separate publisher directory is
@@ -14,8 +17,6 @@ The links open release pages or installation guides, so you can choose your OS a
 a stale hard-coded installer URL. Upstream availability on an OS does not mean
 the corresponding MEGALODON adapter supports it. Use the
 [platform baseline](platform-baseline.md) for installation and acceptance details.
-
-For macOS, use the separate [Mac preparation and readiness guide](macos-install-readiness.md). The Linux installation and companion controls below are not Mac support.
 
 ## Essentials
 
