@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import ctypes
 from datetime import datetime
 import errno
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -18,6 +20,8 @@ import stat
 import sys
 import tempfile
 import uuid
+import zipfile
+import zlib
 
 
 MAX_ARTIFACT_BYTES = 67_108_864
@@ -38,8 +42,36 @@ PACKET_FILES = (
 ORIGIN_PACKET_FILES = (*PACKET_FILES, "subjects.json")
 LEGACY_SCHEMA = "megalodon-release-evidence-packet-v1"
 ORIGIN_SCHEMA = "megalodon-release-evidence-packet-v2"
+# v3 is v2 plus the third-party library and data files bundled in the wheel listed in the SBOM.
+BUNDLED_SCHEMA = "megalodon-release-evidence-packet-v3"
+ORIGIN_SCHEMAS = (ORIGIN_SCHEMA, BUNDLED_SCHEMA)
+WHEEL_DATA_ROOTS = ("megalodon/assets/", "megalodon/reference/")
+# MEGALODON-authored files under those roots. Every other packaged file there must
+# belong to a bundled component, so new third-party data cannot ship unlisted.
+FIRST_PARTY_DATA = frozenset({
+    "megalodon/assets/megalodon.svg",
+    "megalodon/assets/file-inspection-runtime.json",
+    "megalodon/assets/yara-runtime.json",
+    "megalodon/assets/address-map/manifest.json",
+    "megalodon/assets/address-map/geometry.mjs",
+    "megalodon/assets/address-map/viewer.css",
+    "megalodon/assets/address-map/viewer.mjs",
+})
+FIRST_PARTY_DATA_FOLDERS = ("megalodon/reference/corpus-v1/", "megalodon/reference/layered-v1/")
+SPDX_LICENSES = frozenset({"Apache-2.0", "BSD-3-Clause", "CC-BY-SA-4.0", "CC0-1.0", "MPL-2.0"})
+BUNDLED_LIMITATION = (
+    "The SBOM covers the core package, its declared empty runtime dependency set, the two built subjects, "
+    "and the third-party library and data files bundled in the wheel with the versions, licenses, and hashes "
+    "their manifests record; optional, build, test, OS, and browser components are excluded."
+)
 ORIGIN_LIMITATION = "The retained producer declaration is self-asserted CI context; its digest binds bytes, not builder identity or execution."
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+MEMBER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+PURL_VERSION = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]*$")
+NATURAL_EARTH_SOURCE = re.compile(
+    r"^https://raw\.githubusercontent\.com/nvkelso/natural-earth-vector/([0-9a-f]{40})/geojson/[A-Za-z0-9_.-]+$"
+)
 VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+){2}$")
 # ASCII digits only: \d and strptime both accept other Unicode digits, which
 # would then compare as text after every ASCII date.
@@ -235,9 +267,298 @@ def _match_candidate_artifacts(manifest: dict, artifacts: list[dict]) -> None:
             _fail("ARTIFACT_MISMATCH")
 
 
+def _first_party_data(name: str) -> bool:
+    """A packaged file under the data roots that MEGALODON wrote: its Python code or a listed file."""
+    return name in FIRST_PARTY_DATA or name.startswith(FIRST_PARTY_DATA_FOLDERS) or name.endswith(".py")
+
+
+def _wheel_data(raw: bytes) -> dict[str, bytes]:
+    """The wheel's files under the data roots, read with the artifact size bound."""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+        infos = archive.infolist()
+    except (zipfile.BadZipFile, OSError, EOFError):
+        _fail("BUNDLED_INVALID")
+    names = [info.filename for info in infos]
+    if len(names) != len(set(names)):
+        _fail("BUNDLED_INVALID")
+    members = {}
+    total = 0
+    for info in infos:
+        if not info.filename.startswith(WHEEL_DATA_ROOTS) or info.is_dir():
+            continue
+        if info.file_size > MAX_ARTIFACT_BYTES - total:
+            _fail("BUNDLED_INVALID")
+        try:
+            data = archive.read(info)
+        except (zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError, zlib.error):
+            _fail("BUNDLED_INVALID")
+        total += len(data)
+        members[info.filename] = data
+    return members
+
+
+def _text(value) -> str:
+    if type(value) is not str or not value or len(value) > 1024 or not value.isprintable():
+        _fail("BUNDLED_INVALID")
+    return value
+
+
+def _hex64(value) -> str:
+    if type(value) is not str or HEX64.fullmatch(value) is None:
+        _fail("BUNDLED_INVALID")
+    return value
+
+
+def _member_name(value) -> str:
+    if type(value) is not str or MEMBER_NAME.fullmatch(value) is None:
+        _fail("BUNDLED_INVALID")
+    return value
+
+
+def _member_json(members: dict[str, bytes], path: str) -> dict:
+    if path not in members:
+        _fail("BUNDLED_INVALID")
+    try:
+        value = json.loads(members[path])
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        _fail("BUNDLED_INVALID")
+    if type(value) is not dict:
+        _fail("BUNDLED_INVALID")
+    return value
+
+
+def _licenses(value) -> list[dict]:
+    text = _text(value)
+    return [{"license": {"id": text}}] if text in SPDX_LICENSES else [{"license": {"name": text}}]
+
+
+def _bundled_file(members: dict[str, bytes], path: str, claimed: set[str], recorded=None,
+                  recorded_bytes=None) -> dict:
+    """One packaged file as an SBOM file component; its bytes must match what its manifest records."""
+    if path not in members:
+        _fail("BUNDLED_INVALID")
+    raw = members[path]
+    digest = hashlib.sha256(raw).hexdigest()
+    if recorded is not None and _hex64(recorded) != digest:
+        _fail("BUNDLED_MISMATCH")
+    if recorded_bytes is not None and (type(recorded_bytes) is not int or recorded_bytes != len(raw)):
+        _fail("BUNDLED_MISMATCH")
+    claimed.add(path)
+    return {
+        "type": "file",
+        "bom-ref": "bundled-file:" + path,
+        "name": path,
+        "hashes": [{"alg": "SHA-256", "content": digest}],
+    }
+
+
+def _decoded_matches(members: dict[str, bytes], path: str, recorded, recorded_bytes) -> None:
+    """A gzip-stored file must decode to the bytes its manifest records for the original."""
+    _hex64(recorded)
+    if type(recorded_bytes) is not int or not 0 <= recorded_bytes <= MAX_ARTIFACT_BYTES:
+        _fail("BUNDLED_INVALID")
+    decoder = zlib.decompressobj(wbits=31)
+    try:
+        decoded = decoder.decompress(members[path], recorded_bytes + 1)
+    except zlib.error:
+        _fail("BUNDLED_MISMATCH")
+    if (not decoder.eof or decoder.unused_data or len(decoded) != recorded_bytes
+            or hashlib.sha256(decoded).hexdigest() != recorded):
+        _fail("BUNDLED_MISMATCH")
+
+
+def _bundled_properties(folder: str, *notices: str) -> list[dict]:
+    return [
+        {"name": "megalodon:bundled:folder", "value": folder},
+        *({"name": "megalodon:bundled:notice", "value": notice} for notice in notices),
+    ]
+
+
+def _stored_file(members, folder: str, row: dict, claimed: set[str]) -> dict:
+    if "storage" not in row:
+        _fail("BUNDLED_INVALID")
+    path = folder + _member_name(row["storage"])
+    component = _bundled_file(members, path, claimed, row["compressed_sha256"], row["compressed_bytes"])
+    _decoded_matches(members, path, row["sha256"], row["bytes"])
+    component["properties"] = [
+        {"name": "megalodon:bundled:encoding", "value": "gzip"},
+        {"name": "megalodon:bundled:decoded-sha256", "value": row["sha256"]},
+    ]
+    return component
+
+
+def _maplibre(members: dict[str, bytes], claimed: set[str]) -> dict:
+    folder = "megalodon/assets/address-map/"
+    manifest = _member_json(members, folder + "manifest.json")
+    version = _text(manifest["version"])
+    integrity = _text(manifest["package_integrity"])
+    if PURL_VERSION.fullmatch(version) is None or not integrity.startswith("sha512-"):
+        _fail("BUNDLED_INVALID")
+    digest = base64.b64decode(integrity.removeprefix("sha512-"), validate=True)
+    if len(digest) != 64:
+        _fail("BUNDLED_INVALID")
+    files = []
+    for name, row in sorted(manifest["files"].items()):
+        if "storage" in row:
+            files.append(_stored_file(members, folder, row, claimed))
+        else:
+            files.append(_bundled_file(members, folder + _member_name(name), claimed, row["sha256"], row["bytes"]))
+    return {
+        "type": "library",
+        "bom-ref": "bundled:maplibre-gl",
+        "name": "maplibre-gl",
+        "version": version,
+        "description": _text(manifest["library"]),
+        "licenses": _licenses(manifest["license"]),
+        "purl": "pkg:npm/maplibre-gl@" + version,
+        "hashes": [{"alg": "SHA-512", "content": digest.hex()}],
+        "externalReferences": [{"type": "distribution", "url": _text(manifest["package_url"])}],
+        "properties": _bundled_properties(folder, folder + "LICENSE.txt"),
+        "components": files,
+    }
+
+
+def _natural_earth(members: dict[str, bytes], claimed: set[str]) -> dict:
+    folder = "megalodon/assets/address-map/"
+    manifest = _member_json(members, folder + "manifest.json")
+    files, revisions, licenses = [], set(), set()
+    for row in (manifest["land"], *(row for _name, row in sorted(manifest["boundaries"].items()))):
+        source = _text(row["source"])
+        match = NATURAL_EARTH_SOURCE.fullmatch(source)
+        if match is None:
+            _fail("BUNDLED_INVALID")
+        revisions.add(match.group(1))
+        licenses.add(_text(row["license"]))
+        component = _stored_file(members, folder, row, claimed)
+        component["externalReferences"] = [{"type": "distribution", "url": source}]
+        for key in ("version", "derivation"):
+            if key in row:
+                component["properties"].append({"name": "megalodon:bundled:" + key, "value": _text(row[key])})
+        files.append(component)
+    if len(revisions) != 1 or len(licenses) != 1:
+        _fail("BUNDLED_INVALID")
+    revision = revisions.pop()
+    return {
+        "type": "data",
+        "bom-ref": "bundled:natural-earth",
+        "name": "Natural Earth 1:110m vector data",
+        "version": revision,
+        "licenses": _licenses(licenses.pop()),
+        "externalReferences": [{
+            "type": "vcs", "url": "https://github.com/nvkelso/natural-earth-vector/tree/" + revision,
+        }],
+        "properties": _bundled_properties(folder, folder + "manifest.json"),
+        "components": files,
+    }
+
+
+def _public_suffix_list(members: dict[str, bytes], claimed: set[str]) -> dict:
+    folder = "megalodon/reference/psl-v1/"
+    metadata = _member_json(members, folder + "metadata.json")
+    commit = _text(metadata["commit"])
+    if HEX40.fullmatch(commit) is None:
+        _fail("BUNDLED_INVALID")
+    data = _bundled_file(members, folder + "public_suffix_list.dat", claimed, metadata["sha256"], metadata["bytes"])
+    files = [data, *(_bundled_file(members, folder + name, claimed)
+                     for name in ("LICENSE-MPL-2.0.txt", "NOTICE.txt", "metadata.json"))]
+    return {
+        "type": "data",
+        "bom-ref": "bundled:psl-v1",
+        "name": "Public Suffix List",
+        "version": _text(metadata["version"]),
+        "licenses": _licenses(metadata["license"]),
+        "hashes": data["hashes"],
+        "externalReferences": [{"type": "distribution", "url": _text(metadata["source"])}],
+        "properties": [
+            *_bundled_properties(folder, folder + "LICENSE-MPL-2.0.txt", folder + "NOTICE.txt"),
+            {"name": "megalodon:bundled:upstream-commit", "value": commit},
+        ],
+        "components": files,
+    }
+
+
+def _iana(members: dict[str, bytes], claimed: set[str]) -> dict:
+    folder = "megalodon/reference/iana-v1/"
+    manifest = _member_json(members, folder + "manifest.json")
+    rows = sorted(manifest["artifacts"], key=lambda row: _member_name(row["path"]))
+    if manifest["artifact_count"] != len(rows) or len({row["path"] for row in rows}) != len(rows):
+        _fail("BUNDLED_INVALID")
+    files = [_bundled_file(members, folder + "manifest.json", claimed)]
+    files.extend(_bundled_file(members, folder + row["path"], claimed, row["sha256"], row["bytes"]) for row in rows)
+    return {
+        "type": "data",
+        "bom-ref": "bundled:iana-v1",
+        "name": "IANA service-name, port-number and protocol-number registries",
+        "version": _text(manifest["bundle_id"]),
+        "licenses": _licenses(manifest["license"]["id"]),
+        "externalReferences": [{"type": "distribution", "url": _text(source["canonical_url"])}
+                               for source in manifest["sources"]],
+        "properties": _bundled_properties(folder, folder + "manifest.json"),
+        "components": files,
+    }
+
+
+def _security_starter(members: dict[str, bytes], claimed: set[str]) -> dict:
+    folder = "megalodon/reference/security-v1/"
+    if folder + "starter.sha256" not in members:
+        _fail("BUNDLED_INVALID")
+    try:
+        recorded = members[folder + "starter.sha256"].decode("ascii").split()
+    except UnicodeDecodeError:
+        _fail("BUNDLED_INVALID")
+    if len(recorded) != 1:
+        _fail("BUNDLED_INVALID")
+    starter = _bundled_file(members, folder + "starter.json", claimed, recorded[0])
+    files = [starter, _bundled_file(members, folder + "starter.sha256", claimed)]
+    manifest = _member_json(members, folder + "starter.json")
+    sources = [{
+        "type": "data",
+        "bom-ref": "bundled:security-v1:" + _member_name(key),
+        "name": _text(source["name"]),
+        "version": _text(source["edition"]),
+        "licenses": _licenses(source["license"]),
+        "externalReferences": [{"type": "distribution", "url": _text(source["url"])}],
+        "properties": [
+            {"name": "megalodon:bundled:attribution", "value": _text(source["attribution"])},
+            {"name": "megalodon:bundled:coverage", "value": _text(source["coverage"])},
+            {"name": "megalodon:bundled:upstream-sha256", "value": _hex64(source["sha256"])},
+        ],
+    } for key, source in sorted(manifest["sources"].items())]
+    return {
+        "type": "data",
+        "bom-ref": "bundled:security-v1",
+        "name": "MEGALODON security reference starter",
+        "version": _text(manifest["schema"]),
+        "description": "Offline excerpts of the listed sources; each source keeps its own license.",
+        "properties": _bundled_properties(folder, folder + "starter.json"),
+        "components": [*files, *sources],
+    }
+
+
+BUNDLED_COMPONENTS = (_maplibre, _natural_earth, _public_suffix_list, _iana, _security_starter)
+
+
+def _bundled_components(wheel_raw: bytes) -> list[dict]:
+    """SBOM components for the third-party files bundled in the wheel, read from the wheel itself."""
+    members = _wheel_data(wheel_raw)
+    claimed: set[str] = set()
+    components = []
+    for build in BUNDLED_COMPONENTS:
+        try:
+            components.append(build(members, claimed))
+        except PacketError:
+            raise
+        except (KeyError, TypeError, AttributeError, ValueError):
+            _fail("BUNDLED_INVALID")
+    if any(name not in claimed and not _first_party_data(name) for name in members):
+        _fail("BUNDLED_UNCLASSIFIED")
+    return components
+
+
 def _cyclonedx(
     *, version: str, generated_at: str, manifest: dict, artifacts: list[dict],
-    license_expression: str = DISTRIBUTION_LICENSE,
+    license_expression: str = DISTRIBUTION_LICENSE, bundled: list[dict] | None = None,
 ) -> dict:
     root_ref = f"pkg:pypi/{PACKAGE_NAME}@{version}"
     seed = "|".join([
@@ -260,7 +581,7 @@ def _cyclonedx(
                 "components": [{
                     "type": "application",
                     "name": "MEGALODON release-evidence packet generator",
-                    "version": "1",
+                    "version": "1" if bundled is None else "2",
                 }],
             },
             "component": {
@@ -295,7 +616,7 @@ def _cyclonedx(
                 ],
             }
             for artifact in artifacts
-        ],
+        ] + (bundled or []),
         "dependencies": [{"ref": root_ref, "dependsOn": []}],
         "properties": [
             {"name": "megalodon:evidence:status", "value": "generated-unreviewed"},
@@ -399,7 +720,7 @@ def _packet_manifest(
     *, version: str, generated_at: str, manifest: dict, artifacts: list[dict],
     candidate_bytes: bytes, candidate_manifest_sha256: str, sbom_bytes: bytes,
     provenance_bytes: bytes, subjects_bytes: bytes | None = None,
-    license_expression: str = DISTRIBUTION_LICENSE,
+    license_expression: str = DISTRIBUTION_LICENSE, bundled: bool = False,
 ) -> dict:
     packet = {
         "schema_version": LEGACY_SCHEMA,
@@ -446,7 +767,9 @@ def _packet_manifest(
         "generated_at": generated_at,
     }
     if subjects_bytes is not None:
-        packet["schema_version"] = ORIGIN_SCHEMA
+        packet["schema_version"] = BUNDLED_SCHEMA if bundled else ORIGIN_SCHEMA
+        if bundled:
+            packet["limitations"][1] = BUNDLED_LIMITATION
         packet["producer_declaration"] = {"name": "subjects.json", "sha256": _sha256(subjects_bytes),
                                            "authentication": "not_performed"}
         packet["privacy"] = {
@@ -459,14 +782,14 @@ def _packet_manifest(
 
 
 def _validate_packet_header(packet: dict) -> tuple[str, str]:
-    if type(packet) is not dict or packet.get("schema_version") not in (LEGACY_SCHEMA, ORIGIN_SCHEMA):
+    if type(packet) is not dict or packet.get("schema_version") not in (LEGACY_SCHEMA, *ORIGIN_SCHEMAS):
         _fail("PACKET_INVALID")
     expected_keys = {
         "schema_version", "status", "repository", "source", "package",
         "candidate_evidence", "artifacts", "documents", "privacy", "effects",
         "limitations", "generated_at",
     }
-    if packet["schema_version"] == ORIGIN_SCHEMA:
+    if packet["schema_version"] in ORIGIN_SCHEMAS:
         expected_keys.add("producer_declaration")
         _exact_keys(packet.get("producer_declaration"), {"name", "sha256", "authentication"})
     _exact_keys(packet, expected_keys)
@@ -522,7 +845,7 @@ def _receipt(packet_bytes: bytes, packet: dict, operation: str) -> dict:
         "packet_manifest_sha256": _sha256(packet_bytes),
         "privacy": packet["privacy"],
         "effects": EFFECTS,
-        "origin_binding": ("declared_origin_bound" if packet["schema_version"] == ORIGIN_SCHEMA
+        "origin_binding": ("declared_origin_bound" if packet["schema_version"] in ORIGIN_SCHEMAS
                            else "legacy_origin_unbound"),
     }
 
@@ -555,7 +878,8 @@ def verify_packet_directory(
 
     packet = values["packet.json"]
     version, generated_at = _validate_packet_header(packet)
-    origin_bound = packet["schema_version"] == ORIGIN_SCHEMA
+    origin_bound = packet["schema_version"] in ORIGIN_SCHEMAS
+    bundled = packet["schema_version"] == BUNDLED_SCHEMA
     if set(files) != set(ORIGIN_PACKET_FILES if origin_bound else PACKET_FILES):
         _fail("FILE_SET")
     if not origin_bound and expected_subjects_sha256 is not None:
@@ -576,6 +900,8 @@ def verify_packet_directory(
         version=version, generated_at=generated_at,
         manifest=candidate_manifest, artifacts=artifacts,
         license_expression=packet["package"]["license_expression"],
+        bundled=(_bundled_components(_read_regular(wheel, MAX_ARTIFACT_BYTES, "ARTIFACT_INVALID"))
+                 if bundled else None),
     )
     if values["megalodon.cdx.json"] != sbom:
         _fail("SBOM_MISMATCH")
@@ -607,6 +933,7 @@ def verify_packet_directory(
         provenance_bytes=raws["provenance.intoto.json"],
         subjects_bytes=raws.get("subjects.json"),
         license_expression=packet["package"]["license_expression"],
+        bundled=bundled,
     )
     if packet != expected_packet:
         _fail("BINDING_MISMATCH")
@@ -678,8 +1005,9 @@ def generate_packet(
                                            version, artifacts, expected_subjects_sha256)
     if retained != producer_manifest:
         _fail("PRODUCER_INVALID")
+    bundled = _bundled_components(_read_regular(wheel, MAX_ARTIFACT_BYTES, "ARTIFACT_INVALID"))
     sbom_bytes = _canonical(_cyclonedx(
-        version=version, generated_at=generated_at, manifest=manifest, artifacts=artifacts,
+        version=version, generated_at=generated_at, manifest=manifest, artifacts=artifacts, bundled=bundled,
     ))
     provenance_bytes = _canonical(_provenance(
         version=version, manifest=manifest, artifacts=artifacts,
@@ -696,6 +1024,7 @@ def generate_packet(
         sbom_bytes=sbom_bytes,
         provenance_bytes=provenance_bytes,
         subjects_bytes=subjects_bytes,
+        bundled=True,
     ))
     payload = {
         "candidate-evidence.json": candidate_bytes,

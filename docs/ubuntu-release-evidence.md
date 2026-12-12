@@ -226,7 +226,11 @@ The closed output set is:
 - `candidate-evidence.json`: the canonical validated input wrapper;
 - `subjects.json`: the exact externally pinned v2 subject/producer declaration;
 - `megalodon.cdx.json`: CycloneDX 1.7 JSON for the core package, its declared
-  empty runtime dependency set, and the exact wheel/sdist subjects;
+  empty runtime dependency set, the exact wheel/sdist subjects, and each
+  third-party library and data component bundled in the wheel (MapLibre GL JS,
+  Natural Earth, the Public Suffix List, IANA registry data, and the MITRE,
+  OWASP and CISA starter excerpts) with the version, license and hashes its
+  manifest records;
 - `provenance.intoto.json`: an in-toto Statement v1 with the SLSA provenance v1
   predicate, source identities, candidate digest, and both artifact subjects;
 - `packet.json`: the source, artifact, candidate, SBOM, and provenance digest
@@ -257,10 +261,18 @@ timestamp and the closed declared CI producer fields. They exclude absolute
 paths, usernames, hostnames, unselected environment variables and environment
 dumps, command lines, logs, telemetry, and credentials. Legacy v1 privacy bytes
 remain unchanged. The SBOM scope is
-intentionally the core distribution and declared runtime dependencies; optional,
-build, test, OS, and browser components are not silently presented as covered.
+intentionally the core distribution, its declared runtime dependencies, and the
+third-party files bundled in the wheel; optional, build, test, OS, and browser
+components are not silently presented as covered. The bundled components are
+read from the wheel itself, not the checkout. Generation and verification refuse
+a wheel whose files under `megalodon/assets/` or `megalodon/reference/` include
+one that is neither MEGALODON-authored nor part of a listed component
+(`BUNDLED_UNCLASSIFIED`), or one whose bytes differ from the hash its manifest
+records (`BUNDLED_MISMATCH`). New generation emits
+`megalodon-release-evidence-packet-v3`; v2 packets generated before the bundled
+components were listed still verify byte for byte without them.
 
-Offline verification reads exactly the five regular v2 packet files and the two
+Offline verification reads exactly the five regular v2 or v3 packet files and the two
 artifact subjects, recomputes every digest, rebuilds the expected SBOM and
 provenance shapes, and compares the source to external pins. It invokes no host
 command and performs no network request or write:
@@ -277,7 +289,7 @@ python tools/release_evidence_packet.py verify \
 
 Successful output says only `binding_verified` and
 `authentication: not_performed`, with `origin_binding: declared_origin_bound`
-for v2. This means byte-bound declaration, not authenticated origin. Historical
+for v2 and v3. This means byte-bound declaration, not authenticated origin. Historical
 four-file v1 packets remain verifiable without a producer digest and report
 `legacy_origin_unbound`. The provenance is unsigned and self-asserted;
 the source-pinned workflow builder identity does not establish a SLSA build level. The

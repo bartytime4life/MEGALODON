@@ -64,8 +64,9 @@ separate `tools/release_evidence_packet.py` command accepts only a complete
 GitHub-Actions `candidate_evidence` wrapper plus the exact manifest-bound wheel
 and sdist, a retained v2 subjects manifest with its closed producer declaration,
 and an externally supplied subjects-manifest digest. It emits a closed five-file
-v2 profile: canonical candidate evidence, the unchanged subject declaration,
-a canonical CycloneDX 1.7 SBOM, an in-toto Statement v1 carrying the SLSA
+v3 profile: canonical candidate evidence, the unchanged subject declaration,
+a canonical CycloneDX 1.7 SBOM that also lists the third-party library and data
+components bundled in the wheel, an in-toto Statement v1 carrying the SLSA
 provenance v1 predicate, and a digest-binding manifest. Generation and offline
 verification are documented in
 [the packet guide](../../../docs/ubuntu-release-evidence.md#release-evidence-packet).
