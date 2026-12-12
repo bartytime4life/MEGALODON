@@ -238,6 +238,41 @@ failure. This is page-request instrumentation, not proof that every browser or
 operating-system background process is incapable of egress. Test setup's package
 retrieval is separate from application operation.
 
+## Automated accessibility scan
+
+The same Linux browser job runs `tests/browser_accessibility.py`, but its pass is
+separate from this suite's receipt. It first fetches axe-core 4.14.1 from the npm
+registry and refuses any tarball whose SHA-512 differs from npm's recorded
+integrity. It then runs the axe-core WCAG 2.0, 2.1 and 2.2 level A and AA rules
+over:
+
+- the assembled HUD, with every workspace and every Setup category and every
+  collapsed section open;
+- the sign-in page.
+
+Each view is scanned in default and `prefers-contrast: more` modes, at 1440 and
+390 CSS pixels wide.
+
+All API replies are synthetic `503` responses. No request leaves the page's
+origin, and the scan starts no action.
+
+The scan fails if:
+
+- any rule reports a serious or critical violation;
+- a message that reports an operator action's result sits outside a live region.
+
+Its JSON report lists the engine, the views and any blocking findings. It also
+lists the rules that axe-core could not decide and that still need human review.
+
+This scan does not check:
+
+- non-text contrast for control borders and focus indicators;
+- panels populated with real data;
+- forced-colors mode.
+
+It is not a screen-reader walkthrough. That walkthrough remains a separate,
+recorded human check, and the scan does not establish WCAG conformance.
+
 ## Receipt and exclusions
 
 The final `MEGALODON_BROWSER_ACCEPTANCE` JSON line names the exact checked-out
@@ -256,7 +291,7 @@ upstream 3.51.3 and backports 3.44.6/3.50.7 as fixed. A lower version string alo
 cannot establish the presence or absence of a distribution backport. This test
 neither changes SQLite nor bypasses the separate acceptance decision.
 
-A pass does not complete screen-reader/contrast testing, all malformed offline
+A pass does not complete screen-reader testing, all malformed offline
 report classes, installed TShark, native Windows, OS-level egress containment,
 long-running storage/capture acceptance, or independent review. Existing native
 unit/integration tests continue to cover their own privacy and storage-negative

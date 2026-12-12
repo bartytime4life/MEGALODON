@@ -37,7 +37,8 @@ SUPPORT_CONFIG_HTML = r'''
         <h6 id="support-wireshark-title">Review a capture in Wireshark</h6>
         <p>Open a saved file on this PC to inspect individual packets. MEGALODON’s profile adds colors and shortcuts for connection attempts, DNS, TLS and local network traffic.</p>
         <div class="support-config-actions"><button type="button" id="support-config-wireshark-inspect" disabled aria-describedby="support-wireshark-status">Open Wireshark for saved captures</button><button type="button" id="support-config-wireshark-stop" disabled>Close managed Wireshark</button></div>
-        <p id="support-wireshark-status" class="support-config-note">Checking for Wireshark Desktop…</p>
+        <p id="support-wireshark-status" class="support-config-note"
+           role="status" aria-live="polite">Checking for Wireshark Desktop…</p>
         <p id="support-wireshark-result" class="support-config-note" role="status" hidden></p>
         <details class="support-desktop-options"><summary>Capture live in Wireshark</summary><p class="support-config-note">Use the interface selected for MEGALODON. Wireshark holds a separate packet buffer for up to 15 minutes or 50,000 packets. Save any capture you want to keep before closing.</p><button type="button" id="support-config-wireshark-open" disabled>Open live Wireshark</button></details>
       </section>

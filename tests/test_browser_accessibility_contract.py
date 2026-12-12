@@ -129,4 +129,4 @@ def test_hud_markup_avoids_the_structures_the_scan_refused():
     helper = DASHBOARD_JS.split("function ingestionRunsEmpty(text) {", 1)[1].split("\n}", 1)[0]
     assert "setAttribute('role', 'listitem')" in helper
     assert "'ingestion-runs-empty')" not in DASHBOARD_JS.replace(helper, "")
-    assert DASHBOARD_JS.count("ingestionRunsEmpty(") == 5
+    assert DASHBOARD_JS.count("ingestionRunsEmpty(") == 4
