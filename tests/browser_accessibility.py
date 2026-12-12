@@ -40,8 +40,10 @@ SETUP_CATEGORIES = ("overview", "traffic", "storage", "ai", "apps", "advanced")
 ANNOUNCED_STATUSES = (
     "ai-status", "fw-evidence-context-status", "live-background-status", "network-counterpart-status",
     "network-discovery-status", "ops-block-status", "room-packet-related-status", "security-lab-status",
-    "support-wireshark-status",
 )
+# Not listed: support-wireshark-status sits in a file pinned to a documented model-library source
+# checkpoint (tools/check_model_library_install.py); Wireshark action results are already announced
+# by the separate support-wireshark-result status region.
 ORIGIN = "http://127.0.0.1:18797"
 
 
