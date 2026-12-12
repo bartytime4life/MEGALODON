@@ -18,12 +18,12 @@ ASSETS = ROOT / 'assets/docs'
 FONTS = Path('/usr/share/fonts/truetype/dejavu')
 
 # Source revision counted by the ledger, independent of the rendering host.
-REVIEW = '08 DEC 2026  /  7ed6bfb1'
-FIRST, LAST = date(2026, 9, 6), date(2026, 12, 8)
-PAPER, RULE = '#FAFAF7', '#CCD5D5'
-INK, SECONDARY = '#142439', '#42546A'
-BRAND, BAR, PARTIAL = '#127461', '#2E8C78', '#A9D3C8'
-MARKER_TINT, MARKER_INK = '#D7DFF3', '#374979'
+REVIEW = '12 DEC 2026  /  2f0529ef'
+FIRST, LAST = date(2026, 9, 6), date(2026, 12, 12)
+PAPER, RULE = '#061425', '#34506A'
+INK, SECONDARY = '#F0F8FF', '#B0CCDF'
+BRAND, BAR, PARTIAL = '#4FF3CF', '#50E4C5', '#FFC272'
+MARKER_TINT, MARKER_INK = '#24395A', '#B5CEFF'
 
 
 def font(size, *, bold=False):
@@ -79,11 +79,11 @@ def evolution(data):
 
     # Three headline tiles share one neutral treatment; none is a status.
     tiles = ((f'{total:,}', 'commits on main'),
-             (str(sizes[-1]['value']), 'Markdown documents on 8 Dec'),
+             (str(sizes[-1]['value']), 'Markdown files on 12 Dec'),
              (f"{sizes[0]['value']} → {sizes[-1]['value']}", f"documents, {short(sizes[0]['date'])} to {short(sizes[-1]['date'])}"))
     for index, (value, label) in enumerate(tiles):
         x = 44 + index * 377
-        draw.rounded_rectangle((x, 211, x + 359, 301), radius=9, fill='#E9EEEC')
+        draw.rounded_rectangle((x, 211, x + 359, 301), radius=9, fill='#102942')
         draw.text((x + 16, 219), value, font=font(30, bold=True), fill=INK)
         draw.text((x + 16, 262), label, font=font(21), fill=SECONDARY)
 
@@ -107,7 +107,7 @@ def evolution(data):
         if index % 2 == 1 or index == 0:
             draw.text((x + slot / 2, base + 12), short(row['date']), font=font(18), fill=SECONDARY, anchor='ma')
     draw.rounded_rectangle((92, 648, 112, 664), radius=3, fill=PARTIAL)
-    draw.text((122, 656), 'Partial week: the project began on Sunday 6 September, and this count stops on Tuesday 8 December.',
+    draw.text((122, 656), 'Amber bars cover partial weeks. The count runs from Sunday 6 September to Saturday 12 December.',
               font=font(18), fill=SECONDARY, anchor='lm')
 
     draw.text((44, 700), 'When each area first appeared', font=font(24, bold=True), fill=INK)
@@ -155,10 +155,10 @@ def compact(data):
         partial = index == len(months) - 1
         draw.text((24, y + 17), row['label'], font=font(21), fill=INK, anchor='lm')
         width = 330 * row['value'] / ceiling
-        draw.rounded_rectangle((138, y, 138 + width, y + 34), radius=4, fill=PARTIAL if partial else BAR)
-        draw.rectangle((138, y, 142, y + 34), fill=PARTIAL if partial else BAR)
-        draw.text((148 + width, y + 17), str(row['value']), font=font(21, bold=True), fill=INK, anchor='lm')
-    draw.text((24, 432), f"Markdown documents: {sizes[0]['value']} on {short(sizes[0]['date'])}, {sizes[-1]['value']} on {short(sizes[-1]['date'])}.",
+        draw.rounded_rectangle((156, y, 156 + width, y + 34), radius=4, fill=PARTIAL if partial else BAR)
+        draw.rectangle((156, y, 160, y + 34), fill=PARTIAL if partial else BAR)
+        draw.text((166 + width, y + 17), str(row['value']), font=font(21, bold=True), fill=INK, anchor='lm')
+    draw.text((24, 432), f"Docs grew from {sizes[0]['value']} on {short(sizes[0]['date'])} to {sizes[-1]['value']} on {short(sizes[-1]['date'])}.",
               font=font(19), fill=SECONDARY)
     draw.line((24, 470, 576, 470), fill=RULE, width=2)
     draw.text((24, 492), 'When each area first appeared', font=font(21, bold=True), fill=INK)
@@ -179,7 +179,7 @@ def verify_git(data):
     """Recount first-parent commits by author date in Central time."""
     stamps = subprocess.run(
         ('git', '-C', str(ROOT), 'log', '--first-parent', '--format=%ad', '--date=format-local:%Y-%m-%d',
-         '7ed6bfb1be996897e5a1474f01176310ec13f34c'),
+         '2f0529efc9a56440787649434f33bb0811acd00e'),
         check=True, capture_output=True, text=True, env={**os.environ, 'TZ': 'America/Chicago'}).stdout.split()
     days = [date.fromisoformat(stamp) for stamp in stamps]
     weeks = Counter(day - timedelta(days=day.weekday()) for day in days)
