@@ -34,7 +34,7 @@ PACKET_INSPECTOR_HTML = """
       <dl id="room-packet-fields"></dl>
       <section class="packet-related" aria-labelledby="room-packet-related-title">
         <h5 id="room-packet-related-title">Related findings in this view</h5>
-        <p id="room-packet-related-status" class="room-meta"></p>
+        <p id="room-packet-related-status" class="room-meta" role="status" aria-live="polite"></p>
         <ul id="room-packet-related-list"></ul>
         <p id="room-packet-related-guide" class="room-meta" hidden>Open a related finding to review its exact packet in the current Findings scope. You can also search the returned page in <a id="room-packet-findings-link" href="#room-findings-title">Findings</a> by exact reference. If absent, check the time range, source and pages.</p>
       </section>

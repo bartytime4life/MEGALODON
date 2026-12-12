@@ -30,7 +30,8 @@ SETUP_HTML = """
         <p id="setup-readiness" role="status">Reading startup information…</p>
         <details class="tool-status-details"><summary>See every tool observation</summary>
           <p class="setup-boundary">Found means an executable is in a checked PATH or known installation prefix. A process name is only a point-in-time observation. Neither proves health, installation quality, or a data connection.</p>
-          <div id="setup-tool-status" class="tool-status-list"></div>
+          <div id="setup-tool-status" class="tool-status-list" tabindex="0" role="region"
+               aria-label="Tool status"></div>
         </details>
         <p class="setup-check-boundary">Status lights show recent presence observations: green found, amber setup incomplete, red not found, grey unknown or stale. A matching process or model file does not prove health, a data connection, or AI readiness. Checks never scan, capture, or change configuration. Tool management requires an explicitly enabled launch, its operator token, and your confirmation.</p>
         <button id="tool-check-now" type="button">Check tool presence now</button><p id="tool-check-now-status" role="status">Waiting for a local observation.</p>
