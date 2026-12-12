@@ -379,6 +379,13 @@ Those candidate gates remain below.
 - Retain the complete operator backup/restore/read-only-inspection drill.
 - Generate the digest-bound CycloneDX/provenance packet for the exact candidate,
   retain it with the subjects, and complete independent review/authentication.
+- Record any reproducibility claim and each independent rebuild with
+  `tools/release_rebuild_record.py`, bound to that packet's `packet.json`
+  digest. The record names the claimant, covered artifacts, `SOURCE_DATE_EPOCH`,
+  toolchain and constraint-file digests, and each builder's environment,
+  attempt count and digests. Any mismatch keeps the record `mismatch`; with no
+  rebuild it stays `unverified`. See
+  [the record contract](../contracts/release-reproducibility/v1/README.md).
 - Independently verify license/notice metadata for the exact built subjects.
   The repository Apache-2.0 decision and package metadata merged in #298;
   #255 is closed. This identity-only collector does not inspect license files
