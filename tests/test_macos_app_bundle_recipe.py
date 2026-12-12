@@ -44,3 +44,42 @@ def test_bundle_is_sealed_ad_hoc_only_after_its_final_layout():
     for forbidden in ("Developer ID", "--deep", "xattr", "spctl", "--options",
                       "--entitlements", "notarytool", "stapler"):
         assert forbidden not in commands
+
+
+def test_icon_failure_leaves_destination_available_for_retry(tmp_path):
+    import shutil
+    import subprocess
+
+    import pytest
+
+    bash = shutil.which("bash")
+    if not bash or not Path("/bin/bash").is_file():
+        pytest.skip("Bash required for the macOS recipe")
+    script = (PACKAGING / "build-evaluation-app.sh").read_text(encoding="utf-8")
+    # Run only the recipe through destination creation, with Apple tools stubbed.
+    prefix = script[:script.index('mkdir -p "$app/Contents/MacOS"')]
+    prefix = prefix.replace(next(line for line in prefix.splitlines()
+                                 if "/usr/bin/uname -s" in line), "true")
+    kit = tmp_path / "verified kit"
+    kit.mkdir()
+    app = tmp_path / "Evaluation App.app"
+    work = tmp_path / "temp space"
+    work.mkdir()
+    for resize, convert, expected in (
+        ("false", "true", 1),
+        ("true", "false", 1),
+        ("true", "touch MEGALODON.icns", 1),
+        ("true", "printf sample > MEGALODON.icns", 0),
+        ("true", "true", 2),  # refuse an existing destination
+    ):
+        body = prefix.replace("/usr/bin/sips", resize).replace(
+            "/usr/bin/iconutil -c icns MEGALODON.iconset -o MEGALODON.icns", convert
+        )
+        result = subprocess.run(
+            [bash, "-c", body, "recipe", str(kit), str(app)],
+            cwd=tmp_path, env={"TMPDIR": str(work), "PATH": "/usr/bin:/bin"},
+            capture_output=True, text=True, timeout=10,
+        )
+        assert result.returncode == expected, result.stderr
+        assert app.is_dir() == (expected != 1)
+        assert not list(work.iterdir())
