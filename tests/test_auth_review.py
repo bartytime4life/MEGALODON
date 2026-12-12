@@ -138,6 +138,16 @@ def test_a_time_before_1970_is_an_invalid_timestamp_not_the_end_of_the_review(st
     assert report["input"]["invalid_timestamps"] == 12 and rules(report) == ["AUTH_FAILURE_BURST"]
 
 
+def test_a_line_dated_years_ahead_does_not_pull_the_lines_after_it_into_one_burst():
+    """Times never go back within a read: a line earlier than the last is placed at the last one's time. One line
+    dated years ahead then put every real line after it at that time, so six failures an hour apart were a burst."""
+    lines = [f"2036-01-01T10:00:00Z web sshd[1]: Failed password for root from {ATTACKER} port 1 ssh2"]
+    lines += [(REF - timedelta(hours=7 - h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+              + f" web sshd[{2 + h}]: Failed password for root from 198.51.100.7 port 1 ssh2" for h in range(6)]
+    report, _ = run(lines)
+    assert rules(report) == [] and report["input"]["invalid_timestamps"] == 1
+
+
 @pytest.mark.parametrize("ahead, taken", [(timedelta(hours=12), True), (timedelta(hours=23, minutes=59), True),
                                           (timedelta(days=1, minutes=1), False), (timedelta(days=3650), False)])
 def test_a_time_more_than_a_day_ahead_is_an_invalid_timestamp(ahead, taken):
