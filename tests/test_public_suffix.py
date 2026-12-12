@@ -186,3 +186,12 @@ def test_built_distributions_include_exact_snapshot_metadata_and_notices(variabl
                 with archive.extractfile(name) as stream:
                     raw = stream.read()
             assert raw == (DATA / filename).read_bytes()
+
+
+@pytest.mark.parametrize('name', ['Kexample.com', 'www.example.KZ', 'a.K.example.com'])
+def test_a_letter_that_lowercases_to_ascii_is_a_lossy_mapping_and_refused(name):
+    # U+212A KELVIN SIGN lowercases to "k": merging it with "k" would join two spellings into one identity.
+    with pytest.raises(psl.InvalidDomain):
+        registrable_domain(name)
+    with pytest.raises(psl.InvalidDomain):
+        psl.normalize(name)
