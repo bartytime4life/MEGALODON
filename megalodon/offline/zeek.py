@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import json
 
 from .common import (Batch, FlowRecord, Limits, OfflineError, lines, open_input,
@@ -60,7 +60,8 @@ def json_object(text: str) -> dict:
     try:
         data = json.loads(text, object_pairs_hook=_object, parse_float=Decimal,
                           parse_int=lambda value: uint(value, 2**63 - 1), parse_constant=_constant)
-    except (ValueError, RecursionError):
+    except (ValueError, RecursionError, InvalidOperation):
+        # Decimal refuses an exponent past its range with InvalidOperation, an ArithmeticError.
         raise OfflineError('INVALID_JSON') from None
     if not isinstance(data, dict):
         raise OfflineError('JSON_OBJECT_REQUIRED')
@@ -85,7 +86,7 @@ def parse_flow(data: dict) -> FlowRecord:
                 raise OfflineError('INVALID_ZEEK_FIELD')
         elif field_type == 'set[string]':
             if (not isinstance(value, list) or len(value) > 16 or
-                    any(not isinstance(v, str) or len(v) > 64 or not v.isalnum() for v in value)):
+                    any(not isinstance(v, str) or len(v) > 64 or not (v.isascii() and v.isalnum()) for v in value)):
                 raise OfflineError('INVALID_ZEEK_FIELD')
     if data['proto'] not in {'tcp', 'udp', 'icmp'}:
         raise OfflineError('UNSUPPORTED_ZEEK_PROTOCOL')
