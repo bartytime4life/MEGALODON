@@ -48,6 +48,11 @@ async def exercise_connection_lens(browser, port, password, passed):
                 await route.fulfill(status=503, content_type='application/json', body='{}');return
             value = deepcopy(fixture)
             value['observed_at'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+            value['sensor_ingestion'] = dict(
+                source='zeek', source_detail='sample', state='connected', gaps=1, sampling_gaps=2,
+                rejected=3, backlog_bytes=0, suricata_intake=dict(state='unavailable', checked_at=value['observed_at']),
+                last_admitted_at=dict(suricata_flows=None, suricata_alerts=None,
+                                      zeek_flows=None, zeek_samples=value['observed_at']))
             if scenario['mode'] == 'empty':value['endpoints'] = []
             if scenario['mode'] == 'dense':
                 base = deepcopy(value['endpoints'][1])
@@ -99,6 +104,16 @@ async def exercise_connection_lens(browser, port, password, passed):
         accessible=await lens.aria_snapshot()
         assert 'button "203.0.113.8' in accessible and 'Synthetic TLS SNI' in accessible
         passed('native lens exposes named endpoint buttons and only evidence-supported local links')
+        coverage = page.locator('#ops-sensor-coverage')
+        summary = coverage.locator('summary')
+        await expect(summary).to_contain_text('Review gaps')
+        await summary.press('Enter')
+        await expect(summary).to_be_focused()
+        await expect(coverage.locator('#ops-sensor-zeek_samples')).to_contain_text('UTC')
+        await expect(coverage.locator('#ops-sensor-suricata_alerts')).to_have_text('No import this session')
+        await expect(coverage.locator('#ops-sensor-alerts')).to_contain_text('unavailable')
+        await summary.press('Enter')
+        passed('native sensor coverage separates successful imports from an unavailable alert check')
         await page.locator('#ops-pause').press('Tab')
         await expect(page.locator('#ops-filter-all')).to_be_focused()
         for target in ('observed','review','unknown'):
@@ -142,6 +157,8 @@ async def exercise_connection_lens(browser, port, password, passed):
         scenario['mode']='hold';await page.locator('#ops-refresh').click()
         await asyncio.wait_for(requested.wait(),timeout=5)
         await page.locator('#ops-pause').click();scenario['mode']='empty';release.set()
+        await expect(summary).to_contain_text('Paused')
+        await expect(coverage.locator('#ops-sensor-zeek_samples')).to_have_text('Unknown')
         await asyncio.wait_for(answered.wait(),timeout=5)
         await expect(nodes).to_have_count(6);await expect(page.locator('#ops-pause')).to_have_text('Resume view')
         await page.locator('#ops-pause').click();await expect(lens).to_contain_text('No external endpoint')
@@ -150,6 +167,12 @@ async def exercise_connection_lens(browser, port, password, passed):
         await nodes.first.locator('text').click()
         for width,height in ((1440,1200),(390,844),(320,740)):
             await page.set_viewport_size(dict(width=width,height=height))
+            await summary.press('Enter')
+            await expect(coverage.locator('dl')).to_be_visible()
+            await expect(coverage.locator('#ops-sensor-zeek_samples')).to_contain_text('UTC')
+            assert await coverage.evaluate('n=>n.scrollWidth<=n.clientWidth+1')
+            await summary.press('Enter')
+            passed('native sensor coverage keyboard and width '+str(width))
             await capture(f'{width}-lens.png','ops-lens-title',width,height)
             await capture(f'{width}-inspector.png','ops-inspector-title',width,height)
             for selector in ('#ops-lens','.ops-inspector','#ops-endpoint-list'):
