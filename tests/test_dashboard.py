@@ -435,7 +435,10 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "localStorage" not in DASHBOARD_JS.replace(CONTROLS_JS, "")
     from megalodon.dashboard_setup import SETUP_JS
     from megalodon.dashboard_support_apps import SUPPORT_APPS_JS
+    from megalodon.dashboard_macos import MACOS_JS
     dashboard_without_user_exports = DASHBOARD_JS.replace(CONTROLS_JS, "").replace(SETUP_JS, "").replace(SUPPORT_APPS_JS, "")
+    # The Mac guide copies fixed install recipes only; tests/test_macos_readiness.py checks that in node.
+    dashboard_without_user_exports = dashboard_without_user_exports.replace(MACOS_JS, "")
     assert dashboard_without_user_exports.count("navigator.clipboard") == 1
     assert "navigator.clipboard.writeText(command)" in dashboard_without_user_exports
     assert "reference-library-lookup-v1" in DASHBOARD_JS
