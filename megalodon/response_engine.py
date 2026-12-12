@@ -1661,7 +1661,8 @@ def collect(policy, state, now, *, root='/'):
             web_review.review(web_review.read_lines(path), source=path,
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
-                              reference=now, on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
+                              reference=now,
+                              on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages)
             signals += found
         except (ValidationError, OSError) as exc:
