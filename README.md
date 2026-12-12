@@ -1,8 +1,14 @@
 <p align="center">
-  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON — understand the signal, inspect the evidence, keep authority explicit" width="1200">
+  <img src="assets/docs/field-guide-cover.png" alt="MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation." width="1200">
 </p>
 
 # MEGALODON
+
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+
+Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
+
+[Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
 ### From a single finding to the evidence behind it
 
@@ -56,13 +62,106 @@ The program is never launched or unpacked; results give no safety verdict.
 | **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
 | **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
-### Manage the Linux desktop
+### Install directly from GitHub
 
-**Install** from the root of a reviewed checkout as your ordinary user. Then open **MEGALODON** in the application menu.
+[Linux desktop](#linux-bash) · [Mac evaluation](#macos-terminal) · [Windows evaluation](#windows-powershell)
+
+Open a terminal **in any folder** and copy one complete block. No ZIP or
+Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e).
+These commands require Git and Python. Run as an ordinary user with a private,
+local home directory. Each run creates a new `MEGALODON.*` source folder,
+prints its location and checks the commit before starting setup. Keep the
+folder. The pin stays fixed when `main` moves and is not a signed release.
+
+Already have a ZIP? Extract it first. Open the folder containing `pyproject.toml`
+and follow the [installation instructions](INSTALL.md)
+for your platform. A missing `./scripts/install-local.sh` at the home prompt
+usually means you are outside the checkout.
+
+#### Linux Bash
+
+Use Python 3.11+ with pip, venv and SQLite. This installs or reinstalls the
+per-user desktop app. To update an existing managed app, use the
+[maintenance prompt](#manage-the-linux-desktop) instead.
 
 ```bash
-./scripts/install-local.sh install
+(
+  set -eu
+  umask 077
+  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
+  cd "$folder"
+  echo "Source folder: $PWD"
+  git init -q
+  git remote add origin https://github.com/bartytime4life/MEGALODON.git
+  git fetch --depth=1 --no-tags origin "$rev"
+  git checkout -q --detach "$rev"
+  test "$(git rev-parse HEAD)" = "$rev"
+  ./scripts/install-local.sh install
+)
 ```
+
+Open **MEGALODON** from the application menu.
+
+#### macOS Terminal
+
+Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
+[guided core evaluation](docs/source-evaluation-setup.md) in Bash from zsh or Bash.
+
+```bash
+(
+  set -eu
+  umask 077
+  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
+  cd "$folder"
+  echo "Source folder: $PWD"
+  git init -q
+  git remote add origin https://github.com/bartytime4life/MEGALODON.git
+  git fetch --depth=1 --no-tags origin "$rev"
+  git checkout -q --detach "$rev"
+  test "$(git rev-parse HEAD)" = "$rev"
+  /bin/bash ./Start-MEGALODON-Evaluation.command
+)
+```
+
+#### Windows PowerShell
+
+Use Windows 11 x64 with Git for Windows and `py -3.13`. Check the
+[Windows folder permissions](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
+before continuing.
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $rev = '2f0529efc9a56440787649434f33bb0811acd00e'
+  $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $folder | Out-Null
+  Write-Host "Source folder: $folder"
+  git -C $folder init -q
+  if ($LASTEXITCODE) { throw 'Git initialization failed.' }
+  git -C $folder remote add origin https://github.com/bartytime4life/MEGALODON.git
+  if ($LASTEXITCODE) { throw 'Git remote setup failed.' }
+  git -C $folder fetch --depth=1 --no-tags origin $rev
+  if ($LASTEXITCODE) { throw 'Download failed.' }
+  git -C $folder checkout -q --detach $rev
+  if ($LASTEXITCODE) { throw 'Checkout failed.' }
+  $head = git -C $folder rev-parse HEAD
+  if ($LASTEXITCODE -or $head -ne $rev) { throw 'Revision check failed.' }
+  & (Join-Path $folder 'Start-MEGALODON-Evaluation.cmd')
+  if ($LASTEXITCODE) { throw 'Evaluation setup did not finish.' }
+}
+```
+
+On Mac and Windows, review the setup prompt before typing
+`INSTALL CORE EVALUATION`. These launchers prepare a private Python
+environment for synthetic evaluation. They do not install the Linux HUD.
+
+### Manage the Linux desktop
+
+**Install or reinstall** using [GitHub from any folder](#linux-bash) or
+[an existing checkout](INSTALL.md#linux-reference-desktop).
 
 **Update** an installed desktop app. Right-click **MEGALODON → Update**, or start the same prompt from any directory. Have the full 40-character commit SHA of an independently reviewed newer revision ready.
 
@@ -86,7 +185,7 @@ The program is never launched or unpacked; results give no safety verdict.
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/maintenance-lifecycle-mobile.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/docs/maintenance-lifecycle.png">
-  <img src="assets/docs/maintenance-lifecycle.gif" alt="Source diagram: identify the Linux installation, review an exact revision, confirm an update and treat uninstall as a separate choice. No action is performed." width="1200">
+  <img src="assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, check the commit, install or update the Linux desktop, and back up before removal." width="1200">
 </picture>
 
 [Still image](assets/docs/maintenance-lifecycle.png) · [Narrow still](assets/docs/maintenance-lifecycle-mobile.png). One short play, then a still. This explains the source workflow; it does not perform maintenance. [Visual sources and retained historical captures](assets/docs/README.md).
@@ -111,11 +210,11 @@ This browser capture shows why the recording receipt matters. Two packets were r
 | Local resources, source status, connection atlas and retained history | Linked findings, event metadata, run receipts and recorded times | Source-specific reports, local advice and separately authorized fixed workflows |
 | [Monitoring guide](docs/live-connection-globe.md) | [Finding inspector](docs/control-room-contract.md#qualified-finding-evidence-inspector) | [Operator guide](docs/wiki/operator-guide.md) |
 
-The [December 8 visual edition](docs/wiki/visual-assets.md) refreshes diagrams and animations at source `7ed6bfb1`. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
+The [December 12 visual edition](docs/wiki/visual-assets.md) uses [`2f0529ef`](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e) for the diagrams and project timeline. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
 ## What works today
 
-The [December 8 change log](docs/documentation-refresh-2026-12-08.md) covers the rules-based Evidence assistant, guided Mac evaluation, records that survive a full disk and the offline Local AI help pilot through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). It links every commit since the [December 6 log](docs/documentation-refresh-2026-12-06.md) and the checks behind each feature group. Required checks fail at that newest commit; [#1217](https://github.com/bartytime4life/MEGALODON/pull/1217) proposes the correction.
+The [December 8 change log](docs/documentation-refresh-2026-12-08.md) covers the rules-based Evidence assistant, guided Mac evaluation, records that survive a full disk and the offline Local AI help pilot through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). It links every commit since the [December 6 log](docs/documentation-refresh-2026-12-06.md) and the checks behind each feature group. For later setup changes see [December 12 evidence](docs/current-state.md#december-12-setup-evidence) and the [app controls](docs/hud-workflow.md#read-the-controls).
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/cybersecurity-coverage-mobile.png">
@@ -200,10 +299,10 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
-  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 12 December 2026, 1,126 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
-MEGALODON began on September 6, 2026. By December 8 `main` held 1,101 commits and 254 Markdown documents. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [Month-by-month summary](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+MEGALODON began on September 6, 2026. Through [the December 12 cutoff](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e), the first-parent history of `main` contains 1,126 commits. The tree includes 257 Markdown files. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 
