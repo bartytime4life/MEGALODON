@@ -185,3 +185,39 @@ def test_mac_paste_blocks_require_a_fresh_checkout(tmp_path):
         target.rmdir()
         target.symlink_to("missing")
         assert paste(source).returncode != 0
+
+
+def test_launcher_probe_matches_dashboard_address_reuse(monkeypatch):
+    pytest.importorskip("pty")
+    import socket
+    from unittest.mock import MagicMock, call
+    from tools import macos_evaluation_smoke as smoke
+
+    probe = MagicMock()
+    factory = MagicMock()
+    factory.return_value.__enter__.return_value = probe
+    monkeypatch.setattr(smoke.socket, "socket", factory)
+    smoke.check_launcher_port()
+    assert probe.method_calls == [
+        call.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1),
+        call.bind(("127.0.0.1", 8797)),
+    ]
+
+
+def test_launcher_probe_refuses_active_loopback_listener(monkeypatch):
+    pytest.importorskip("pty")
+    import errno
+    import socket
+    from tools import macos_evaluation_smoke as smoke
+
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        monkeypatch.setattr(smoke, "PORT", listener.getsockname()[1])
+        with pytest.raises(OSError) as error:
+            smoke.check_launcher_port()
+        assert error.value.errno == errno.EADDRINUSE
+        listener.setblocking(False)
+        with pytest.raises(BlockingIOError):
+            listener.accept()
