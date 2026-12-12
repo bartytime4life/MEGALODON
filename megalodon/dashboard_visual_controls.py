@@ -25,7 +25,7 @@ VISUAL_CONTROLS_CSS = r'''
 .shell .vc-range-exact>span { display:block; color:#9ab6c4; font-size:.67rem; margin-bottom:6px; }
 .shell .vc-range-exact input { width:100%!important; max-width:none!important; min-width:0; margin:0!important; font-variant-numeric:tabular-nums; }
 .shell .vc-range[data-invalid="true"] .vc-range-value { font-size:.86rem; color:#efcd95; white-space:normal; }
-.shell .vc-range[data-disabled="true"] { opacity:.55; }
+.shell .vc-range[data-disabled="true"] input { opacity:.55; }
 .shell .vc-preset-editor { display:grid; grid-template-columns:minmax(0,1fr) minmax(90px,.7fr); gap:12px; align-items:start; max-width:540px; margin:8px 0 12px; }
 .shell .vc-preset-editor select,.shell .vc-preset-editor input { width:100%; max-width:none; min-width:0; margin:0!important; }
 .shell .vc-preset-custom { display:block; }

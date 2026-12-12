@@ -169,7 +169,7 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup .settings-nav { display:flex; flex-direction:column; gap:5px; position:sticky; top:0; padding:4px 0; }
 #workspace-setup .settings-nav a { display:flex; align-items:center; gap:10px; padding:12px 10px; min-height:46px; color:#a9bfcc; text-decoration:none; font-size:.88rem; font-weight:550; border-radius:4px; border:1px solid transparent; white-space:nowrap; }
 #workspace-setup .settings-nav a>span:last-child { margin-left:auto; opacity:.6; }
-#workspace-setup .settings-nav-number { font:10px ui-monospace,SFMono-Regular,Consolas,monospace; opacity:.6; }
+#workspace-setup .settings-nav-number { font:10px ui-monospace,SFMono-Regular,Consolas,monospace; opacity:.75; }
 #workspace-setup .settings-nav a[aria-selected="true"] { color:#baf4e6; background:#16352f; border-color:#315b50; }
 #workspace-setup .settings-nav a:hover { color:#e2fff5; background:#112b35; }
 #workspace-setup .settings-content { min-width:0; max-width:1100px; }

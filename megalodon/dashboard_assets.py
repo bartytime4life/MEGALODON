@@ -113,7 +113,7 @@ INDEX_HTML = """<!doctype html>
         <div><dt>Last observed</dt><dd id="traffic-last">—</dd></div>
       </dl>
     </div>
-    <div class="protocol-mix" id="protocol-mix" aria-label="Protocol mix"></div>
+    <div class="protocol-mix" id="protocol-mix" role="group" aria-label="Protocol mix"></div>
     <p class="traffic-boundary">Shows at most 500 source-qualified records tied to ingestion receipts. This is bounded saved metadata, not network speed or proof that capture is complete.</p>
   </section>
 
@@ -243,7 +243,7 @@ INDEX_HTML = """<!doctype html>
     </summary>
     <div class="ingestion-runs-note" role="note">Select one stored source to review its attempts. This filters this panel only; the report builder and Traffic label use the separate all-source snapshot. Stored events, findings, and action records are different units; action records are plans, not host changes. Adapter identity and accepted/rejected counts are not recorded. A running receipt does not prove a process is still active; a completed run does not prove sensor liveness or complete coverage. <a href="#__GLOSSARY_ANCHOR__">What do these receipt statuses mean? →</a></div>
     <div class="ingestion-runs-list" id="ingestion-runs-list" role="list" aria-live="polite" aria-atomic="true">
-      <p class="ingestion-runs-empty">Loading bounded ingestion receipts…</p>
+      <p class="ingestion-runs-empty" role="listitem">Loading bounded ingestion receipts…</p>
     </div>
     <div class="ingestion-runs-actions">
       <label class="ingestion-source-control" for="ingestion-source">Stored source
@@ -662,6 +662,7 @@ DASHBOARD_CSS += r"""
 .tool-status-details { border-top: 1px solid var(--line); }
 .setup-boundary { margin-bottom: 10px !important; }
 .tool-status-list { display: grid; gap: 7px; max-height: 290px; overflow: auto; padding-right: 4px; }
+.tool-status-list:focus-visible { outline: 3px solid #a6f4df; outline-offset: 2px; }
 .tool-status-row { display: grid; grid-template-columns: minmax(110px, .6fr) minmax(0, 1.4fr); gap: 10px; align-items: center; padding: 8px 9px; border: 1px solid var(--line); border-radius: 9px; background: rgba(3, 13, 19, .32); }
 .tool-status-row strong { font-size: .72rem; }
 .tool-status-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
@@ -1167,9 +1168,9 @@ function renderIngestionRuns(runs, selectedSource = 'all') {
     ? `No recorded ${selectedSource === 'all' ? '' : `${selectedSource} `}runs`
     : `${formatNumber(runs.length)} newest ${selectedSource === 'all' ? '' : `${selectedSource} `}receipt${runs.length === 1 ? '' : 's'}`;
   if (runs.length === 0) {
-    list.replaceChildren(textNode('p', selectedSource === 'all'
+    list.replaceChildren(ingestionRunsEmpty(selectedSource === 'all'
       ? 'No ingestion run receipt is recorded in this database.'
-      : `No ${selectedSource} ingestion run receipt is recorded in this bounded result.`, 'ingestion-runs-empty'));
+      : `No ${selectedSource} ingestion run receipt is recorded in this bounded result.`));
     return;
   }
   const cards = runs.map(run => {
@@ -1199,6 +1200,10 @@ function renderIngestionRuns(runs, selectedSource = 'all') {
   });
   list.replaceChildren(...cards);
 }
+// The receipt list keeps its list role; its one-line states are list items.
+function ingestionRunsEmpty(text) {
+  const item = textNode('p', text, 'ingestion-runs-empty'); item.setAttribute('role', 'listitem'); return item;
+}
 function renderIngestionRunsUnavailable(selectedSource = 'all') {
   if (selectedSource === 'all') {
     state.ingestionRuns = [];
@@ -1208,7 +1213,7 @@ function renderIngestionRunsUnavailable(selectedSource = 'all') {
   byId('ingestion-runs-panel').setAttribute('aria-busy', 'false');
   byId('ingestion-runs-status').textContent = 'Unavailable';
   byId('ingestion-runs-list').replaceChildren(
-    textNode('p', 'Ingestion receipts are unavailable or invalid. No partial receipt data is displayed.', 'ingestion-runs-empty')
+    ingestionRunsEmpty('Ingestion receipts are unavailable or invalid. No partial receipt data is displayed.')
   );
 }
 async function loadIngestionRuns() {
@@ -1226,7 +1231,7 @@ async function loadIngestionRuns() {
     if (state.traffic) updateTrafficFreshness();
   }
   byId('ingestion-runs-list').replaceChildren(
-    textNode('p', 'Loading selected source receipts…', 'ingestion-runs-empty')
+    ingestionRunsEmpty('Loading selected source receipts…')
   );
   try {
     if (selectedSource !== 'all' && !ingestionRunSources.has(selectedSource)) throw new Error('invalid source');

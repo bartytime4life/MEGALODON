@@ -68,7 +68,7 @@ AI_PANEL = """
         </div>
       </li>
     </ol>
-    <div class="ai-status" id="ai-status" data-tone="idle">
+    <div class="ai-status" id="ai-status" data-tone="idle" role="status" aria-live="polite">
       <span class="ai-spinner" aria-hidden="true"></span>
       <p id="ai-state" role="status" aria-live="polite">AI has not been checked. It is disabled until configured and verified — choose a model in Setup, or run <code>megalodon ai doctor --config config/settings.toml</code>, then see docs/ai-control-plane.md.</p>
       <a class="ai-setup-link" id="ai-setup-link" href="#support-model-title" hidden>Open Setup → Local AI</a>
