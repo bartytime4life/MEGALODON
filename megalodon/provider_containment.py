@@ -137,9 +137,13 @@ def _read_bindings(
                     continue
                 inode = fields[9] if len(fields) > 9 else None
                 try:
-                    is_loopback = ipaddress.ip_address(address).is_loopback
+                    parsed = ipaddress.ip_address(address)
                 except ValueError:
                     is_loopback = False
+                else:
+                    # A dual-stack socket's ::ffff:a.b.c.d reaches a.b.c.d. Python versions differ on how they
+                    # class a mapped address (3.12 calls ::ffff:127.0.0.1 not loopback), so its IPv4 form decides.
+                    is_loopback = (getattr(parsed, "ipv4_mapped", None) or parsed).is_loopback
                 bindings.append({
                     "family": family,
                     "address": address,
