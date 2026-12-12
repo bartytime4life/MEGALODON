@@ -8,12 +8,13 @@ import hashlib
 import json
 
 from PIL import Image, ImageDraw, ImageFont
+from render_field_guide import plate
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets/docs"
 SIZE = (1200, 700)
-BG, PANEL, LINE = "#071923", "#102c39", "#365363"
-INK, MUTED, CYAN, GOLD = "#e9f5fa", "#abc0cc", "#75e4dc", "#efc57a"
+BG, PANEL, LINE = "#061425", "#102942", "#305576"
+INK, MUTED, CYAN, GOLD = "#f0f8ff", "#b0ccdf", "#4ff3cf", "#ffc272"
 FONTS = Path("/usr/share/fonts/truetype/dejavu")
 
 
@@ -22,25 +23,26 @@ def font(size, bold=False):
 
 
 def render():
-    im = Image.new("RGB", SIZE, BG)
+    im = plate(SIZE)
     d = ImageDraw.Draw(im)
     for x in range(32, 1200, 40):
         for y in range(32, 700, 40):
             d.ellipse((x, y, x+1, y+1), fill="#17313e")
     d.rectangle((44, 40, 50, 149), fill=CYAN)
     d.text((72, 40), "MEGALODON / THE SIGNAL PATH", font=font(18, True), fill=CYAN)
-    d.text((1156, 42), "SOURCE 7ed6bfb1 / 08 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
-    d.text((72, 77), "From an observation to a question you can answer.", font=font(34, True), fill=INK)
-    d.text((72, 130), "A source-linked schematic of the metadata core. Every step keeps its limits.", font=font(21), fill=MUTED)
+    d.text((1156, 42), "SOURCE 2f0529ef / 12 DEC 2026", font=font(14), fill=MUTED, anchor='ra')
+    d.text((72, 77), "How a record reaches the HUD", font=font(34, True), fill=INK)
+    d.text((72, 130), "Follow one record through validation, analysis, storage and review.", font=font(21), fill=MUTED)
     stages = [
         ("01 / ADMIT", "Validate", ["Typed metadata", "Reviewed fields", "Bounded inputs"]),
-        ("02 / ANALYZE", "Recognize a pattern", ["Three fixed heuristics", "Per-source windows", "Reviewable findings"]),
+        ("02 / ANALYZE", "Match a pattern", ["Three fixed heuristics", "Per-source windows", "Reviewable findings"]),
         ("03 / RETAIN", "Keep the evidence", ["Private SQLite", "Event + finding links", "Ingestion receipts"]),
-        ("04 / REVIEW", "Inspect and explain", ["Finding inspector", "History and reports", "Source and time scope"]),
+        ("04 / REVIEW", "Inspect evidence", ["Finding inspector", "History and reports", "Source and time scope"]),
     ]
     for i, (label, title, lines) in enumerate(stages):
         x = 44+i*284
         d.rounded_rectangle((x, 216, x+260, 430), radius=18, fill=PANEL, outline=LINE, width=2)
+        d.line((x+18, 227, x+68, 227), fill=CYAN, width=4)
         d.text((x+17, 237), label, font=font(16, True), fill=CYAN)
         d.text((x+17, 278), title, font=font(21, True), fill=INK)
         for row, line in enumerate(lines):
@@ -52,7 +54,7 @@ def render():
         d.polygon(((x2, y), (x2-7, y-4), (x2-7, y+4)), fill=CYAN)
         paths.append((x1, y, x2, y))
     d.line((174, 430, 174, 467), fill=GOLD, width=2)
-    d.text((44, 480), "Invalid input is refused; a valid record does not authenticate its source.", font=font(22), fill=GOLD)
+    d.text((44, 480), "Valid fields alone cannot establish who produced the record.", font=font(22), fill=GOLD)
     d.rounded_rectangle((44, 533, 1156, 601), radius=14, fill=PANEL, outline=LINE)
     for x, title, detail in [(62, "SYN_FLOOD", "100 / 10 s"), (427, "PORT_SCAN", "20 ports / 5 s"), (792, "DNS_TUNNELING", "length >= 50")]:
         d.text((x, 544), title, font=font(17, True), fill=INK)
@@ -87,8 +89,8 @@ def main():
     manifest = {
         "schema": 1,
         "kind": "explanatory-metadata-schematic",
-        "source_basis": "7ed6bfb1be996897e5a1474f01176310ec13f34c",
-        "rendered_on": "2026-12-08",
+        "source_basis": "2f0529efc9a56440787649434f33bb0811acd00e",
+        "rendered_on": "2026-12-12",
         "motion": "One 4.8-second play; no loop extension; final still retained.",
         "limits": ["Not an application recording", "Not network routes or measured throughput",
                    "No host, model, sensor or private data read"],
