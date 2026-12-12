@@ -136,7 +136,8 @@ def _page(target: str) -> str:
 
 class WebReviewer:
     def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
-                 plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True) -> None:
+                 plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True,
+                 reference: datetime | None = None) -> None:
         def cleaned(pages):
             return {str(page).casefold().rstrip("/") for page in pages if page}
         # Each watched page with its rule: an agent lure's page first, should one path ever be given as both.
@@ -146,6 +147,9 @@ class WebReviewer:
         self.on_finding = on_finding
         # `scan`: False reports lures only, as a policy without web_scan asks for; True uses the default thresholds.
         self.scan = (ScanSettings() if scan is True else scan) or None
+        # No request is logged more than a day after the review (as an auth line is not): the response engine reads
+        # on from the latest finding it took, so one dated years ahead would hide every real one after it.
+        self.latest = (reference or datetime.now(timezone.utc)) + timedelta(days=1)
         self.stats: Counter[str] = Counter()
         self.emitted: OrderedDict[tuple[str, str], datetime] = OrderedDict()
         # For each address, the missing pages it asked for within the window, oldest first, each by a digest and the
@@ -169,7 +173,7 @@ class WebReviewer:
                 self.stats["unrecognized_lines"] += 1
                 continue
             when = _when(match)
-            if when is None:
+            if when is None or when > self.latest:
                 self.stats["invalid_timestamps"] += 1
                 continue
             try:
@@ -405,7 +409,8 @@ def read_lines(path: str) -> Iterable[bytes]:
 
 def review(lines: Iterable[bytes], *, source: str, lure_pages: Iterable[str] = (),
            on_finding=None, plain_lure_pages: Iterable[str] = (),
-           scan: bool | ScanSettings = True) -> tuple[dict[str, Any], WebReviewer]:
-    reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan)
+           scan: bool | ScanSettings = True, reference: datetime | None = None) -> tuple[dict[str, Any], WebReviewer]:
+    reviewer = WebReviewer(lure_pages, on_finding=on_finding, plain_lure_pages=plain_lure_pages, scan=scan,
+                           reference=reference)
     reviewer.feed(lines)
     return reviewer.report(source), reviewer

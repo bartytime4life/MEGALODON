@@ -241,7 +241,7 @@ def test_a_request_for_a_plain_lures_page_is_decided_from_the_web_log(planted, t
     paths["policy_path"].write_text(text + "\n")
     asked = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=2)
 
-    def review(lines, *, source, lure_pages=(), plain_lure_pages=(), on_finding=None):
+    def review(lines, *, source, lure_pages=(), plain_lure_pages=(), on_finding=None, **_):
         reviewer = web_review.WebReviewer(lure_pages, plain_lure_pages=plain_lure_pages, on_finding=on_finding)
         reviewer._request(asked, ATTACKER, "GET", page)
         return reviewer.report(source), reviewer

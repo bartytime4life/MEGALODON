@@ -1182,6 +1182,18 @@ def _lure_summary(address, user, lure, at, *, page=None, plain=False):
     return head + f', {int(gap // 60)} min after it was read: something read the note and acted on it.'
 
 
+def _log_cursor(state, key, now):
+    """The cursor `state[key]` of a log read whole each pass, or a first pass's when there is none.
+
+    A review takes no line dated after tomorrow, but a state written before it did can hold a cursor years ahead,
+    which would hold back every finding until then: such a cursor is dropped, and the log read as a first pass reads
+    it."""
+    cursor = state.get(key)
+    if cursor and str(cursor.get('at') or '') > _iso(now + timedelta(days=1)):
+        cursor = None
+    return cursor or dict(at=_iso(now - timedelta(hours=AUTH_FIRST_HOURS)))
+
+
 def _log_signals(report, cursor, source, cooldown_seconds, describe):
     """Findings from a review of a log read whole each pass (the auth log, a web log) newer than `cursor`, as
     signals from `source`, and the new cursor. `describe(rule, finding, evidence, at)` gives each one's summary
@@ -1626,7 +1638,7 @@ def collect(policy, state, now, *, root='/'):
         from . import auth_review
         from .validation import ValidationError
         try:
-            cursor = state.get('auth_cursor') or dict(at=_iso(now - timedelta(hours=AUTH_FIRST_HOURS)))
+            cursor = _log_cursor(state, 'auth_cursor', now)
             if sources['auth_log'] == JOURNAL:
                 path = JOURNAL
                 # From a day before the cursor, but never a cursor older than a first pass looks back: a quiet
@@ -1655,12 +1667,13 @@ def collect(policy, state, now, *, root='/'):
         from .validation import ValidationError
         path = str(Path(sources['web_log']).expanduser())
         try:
-            cursor = state.get('web_cursor') or dict(at=_iso(now - timedelta(hours=AUTH_FIRST_HOURS)))
+            cursor = _log_cursor(state, 'web_cursor', now)
             fresh = []
             plain = [p for p, lure in pages.items() if lure['plain']]
             web_review.review(web_review.read_lines(path), source=path,
                               lure_pages=[p for p, lure in pages.items() if not lure['plain']],
                               **(dict(plain_lure_pages=plain) if plain else {}), **({} if scan else dict(scan=False)),
+                              reference=now,
                               on_finding=lambda f: fresh.append(f) if _auth_at(f) >= cursor['at'] else None)
             found, state['web_cursor'] = web_signals(dict(findings=fresh), cursor, pages)
             signals += found

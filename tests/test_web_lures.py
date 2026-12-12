@@ -121,7 +121,7 @@ def requested(monkeypatch, *requests):
     """The access log, as the engine reads it: each request handed to the real reviewer as values."""
     seen = {}
 
-    def review(lines, *, source, lure_pages=(), on_finding=None):
+    def review(lines, *, source, lure_pages=(), on_finding=None, **_):
         seen.update(source=source, pages=sorted(lure_pages))
         reviewer = web_review.WebReviewer(lure_pages, on_finding=on_finding)
         for when, address, target in requests:

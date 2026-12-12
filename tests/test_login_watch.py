@@ -494,3 +494,11 @@ def test_a_login_below_a_hex_uid_min_is_a_service_account(tmp_path, monkeypatch)
                  when=datetime(2026, 11, 28, 10, 2, tzinfo=timezone.utc))
     baseline = dict(users={}, sudo={})
     assert [f["rule_id"] for f in lw.judge(baseline, event)] == ["LOGIN_SERVICE_ACCOUNT"]
+
+
+def test_a_line_more_than_a_day_ahead_is_no_login_event():
+    reference = datetime(2026, 11, 28, 11, tzinfo=timezone.utc)
+    lines = [f"{day}T10:00:00+00:00 host sshd[1]: Accepted publickey for eve from 203.0.113.5 port 22 ssh2"
+             for day in ("2026-11-29", "2036-11-28")]
+    assert [e["when"].isoformat() for e in lw.events_from_lines(lines, reference=reference)] == [
+        "2026-11-29T10:00:00+00:00"]
