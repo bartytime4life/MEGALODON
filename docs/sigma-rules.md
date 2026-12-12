@@ -51,8 +51,8 @@ query name and DNS rules match nothing.
 | --- | --- |
 | `LOGSOURCE_UNSUPPORTED` | Any other category, such as `process_creation` or `firewall` |
 | `FIELD_UNSUPPORTED` | `Image`, `Initiated`, `SourceIp`, `DestinationHostname`, `QueryName` |
-| `MODIFIER_UNSUPPORTED` | `re`, `base64`, `windash`, `all`, chained modifiers, `cidr` outside `DestinationIp` |
-| `VALUE_UNSUPPORTED` | Wildcards (`*`, `?`) or escapes, nulls, booleans, ports outside 0–65535, a CIDR with host bits, other protocols, over 256 values |
+| `MODIFIER_UNSUPPORTED` | `re`, `base64`, `windash`, `all`, chained modifiers, an empty modifier (`query\|`), `cidr` outside `DestinationIp` |
+| `VALUE_UNSUPPORTED` | Wildcards (`*`, `?`) or escapes, nulls, booleans, ports outside 0–65535, a `query` value that is not ASCII, a CIDR with host bits, other protocols, over 256 values |
 | `SELECTION_UNSUPPORTED` | List-form selections, keyword lists, names that are not plain identifiers, over 16 selections or 8 fields |
 | `CONDITION_UNSUPPORTED` | `1 of`, `all of`, `them`, wildcard selection names, `\|` aggregations, `timeframe`, unknown names, over 64 tokens or 8 nesting levels |
 | `SCHEMA` | No title, an unknown top-level attribute, an unknown level, a file with more than one rule |

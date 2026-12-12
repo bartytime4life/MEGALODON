@@ -10,6 +10,7 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
 import os
+import re
 import socket
 import sys
 from threading import Event, Thread
@@ -510,6 +511,44 @@ def test_password_only_landing_page_and_session_guard_private_data():
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_a_bare_empty_query_is_no_query_on_the_public_routes():
+    handler = type("EmptyQueryHandler", (dashboard.DashboardHandler,), {
+        "store": Mock(), "http_read_password": "twelve-chars",
+        "http_session_token": "private-session-token",
+        "login_lock": dashboard.Lock(), "login_failures": 0, "login_blocked_until": 0.0,
+    })
+    server, thread = _serve(handler)
+    host = f"127.0.0.1:{server.server_port}"
+
+    def request(path):
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+        try:
+            connection.request("GET", path, headers={"Host": host})
+            response = connection.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            connection.close()
+
+    try:
+        for path in ("/", "/?"):
+            status, headers, _ = request(path)
+            assert status == 303 and headers["Location"] == "/sign-in", path
+        for path in ("/healthz", "/healthz?"):
+            status, _, body = request(path)
+            assert status == 200 and json.loads(body)["status"] == "ready", path
+        for path in ("/sign-in", "/sign-in?"):
+            status, _, body = request(path)
+            assert status == 200 and b"HUD password" in body, path
+        for path in ("/assets/sign-in.css?", "/assets/sign-in.js?"):
+            assert request(path)[0] == 200, path
+        # Only a bare "?" is no query; anything after it still is one.
+        for path in ("/healthz??", "/healthz?x", "/sign-in?next=/"):
+            assert request(path)[0] == 401, path
+        assert not handler.store.summary.called
+    finally:
+        _stop(server, thread)
 
 
 def test_default_hud_opens_without_sign_in_and_keeps_host_guard():
@@ -1153,6 +1192,28 @@ def test_http09_simple_request_gets_fixed_refusal_with_security_headers():
             assert headers[b"x-content-type-options"] == b"nosniff"
             assert headers[b"server"] == b"MEGALODON"
             assert json.loads(body) == {"error": "request refused"}
+        assert not handler.store.summary.called
+    finally:
+        _stop(server, thread)
+
+
+@pytest.mark.parametrize("line", (b"GET / HTTP/1.0 extra", b"GET / FOO", b"GET / HTTP/1", b"GET / HTTP/x.y",
+                                  b"GET / HTTP/2.0", b"GET"))
+def test_malformed_request_line_gets_a_status_line_and_security_headers(line):
+    handler = type("MalformedLineHandler", (dashboard.DashboardHandler,), {"store": Mock()})
+    server, thread = _serve(handler)
+    try:
+        # 3.11/3.12 refuse these before leaving HTTP/0.9, which writes no status
+        # line or headers; the refusal must be the same on every release.
+        response = _raw_request(server, line + b"\r\nHost: 127.0.0.1:%d\r\n\r\n" % server.server_port)
+        head, _, body = response.partition(b"\r\n\r\n")
+        lines = head.split(b"\r\n")
+        assert re.fullmatch(rb"HTTP/1\.0 (400|505) .*", lines[0]), response[:80]
+        headers = {k.lower(): v for k, _, v in (row.partition(b": ") for row in lines[1:])}
+        assert headers[b"x-content-type-options"] == b"nosniff"
+        assert headers[b"cache-control"] == b"no-store"
+        assert headers[b"server"] == b"MEGALODON"
+        assert json.loads(body) == {"error": "request refused"}
         assert not handler.store.summary.called
     finally:
         _stop(server, thread)
