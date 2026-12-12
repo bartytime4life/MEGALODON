@@ -1927,6 +1927,19 @@ def test_maintenance_lock_serializes_mutations_without_blocking_reads(managed_ev
     assert h.calls == [("storage.preview", {})]
 
 
+def test_a_busy_hud_refuses_a_foreign_host_before_the_maintenance_lock(managed_evidence_http):
+    h = managed_evidence_http
+    h.handler.maintenance_lock.acquire()
+    try:
+        # Host validation comes before routing or store access, busy or not.
+        for path in ("/api/ai/ask", "/api/defense", "/api/reports/create", "/api/unknown"):
+            assert h.request("POST", path, {"question": "inert test"},
+                             extra=[("Host", "attacker.invalid")])[0] == 400, path
+        assert h.calls == []
+    finally:
+        h.handler.maintenance_lock.release()
+
+
 def test_protected_ai_cancel_remains_available_during_synchronous_work(managed_evidence_http):
     h = managed_evidence_http
     h.support.token = 'c' * 32

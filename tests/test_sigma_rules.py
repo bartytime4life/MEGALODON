@@ -119,6 +119,18 @@ def rule_with(detection, category='dns', extra=''):
     (rule_with('  sel:\n    query: a\n  condition: sel', extra='level: severe\n'), 'SCHEMA', 'severe'),
     (b'logsource: {category: dns}\ndetection: {sel: {query: a}, condition: sel}\n', 'SCHEMA', 'title'),
     (DNS_RULE + b'---\n' + DNS_RULE, 'SCHEMA', 'exactly one'),
+    # A value YAML reads as an integer too long for str() is refused, not a traceback.
+    pytest.param(rule_with('  sel:\n    DestinationPort: 0x' + 'f' * 3700 + '\n  condition: sel', 'network_connection'),
+                 'VALUE_UNSUPPORTED', 'out of range', id='huge-integer-port'),
+    pytest.param(rule_with('  sel:\n    query: a\n  condition: sel', '0x' + 'f' * 3700), 'LOGSOURCE_UNSUPPORTED',
+                 'category', id='huge-integer-category'),
+    # An empty modifier is an unknown modifier, not plain equality.
+    (rule_with('  sel:\n    query|: a\n  condition: sel'), 'MODIFIER_UNSUPPORTED', 'modifier'),
+    (rule_with("  sel:\n    DestinationIp|: '192.0.2.1'\n  condition: sel", 'network_connection'),
+     'MODIFIER_UNSUPPORTED', 'modifier'),
+    # DNS names compare case-insensitively in ASCII only; U+212A KELVIN SIGN lowercases to "k".
+    (rule_with("  sel:\n    query: 'evil\u212a.example'\n  condition: sel"), 'VALUE_UNSUPPORTED', 'ASCII'),
+    (rule_with("  sel:\n    query|contains: '\u212a'\n  condition: sel"), 'VALUE_UNSUPPORTED', 'ASCII'),
 ])
 def test_unsupported_constructs_are_refused_with_a_named_reason(raw, code, fragment):
     with pytest.raises(SigmaRefused) as refused:
@@ -233,6 +245,16 @@ def test_the_end_of_a_name_is_a_label_boundary_too():
     # Without a trailing dot a value matches the same names as before.
     plain = compile_rule(rule_with("  sel:\n    query|contains: 'evil'\n  condition: sel"))
     assert matches(plain, event(query='evilnot.example')) and not matches(plain, event(query='good.example'))
+
+
+def test_cli_check_reports_a_huge_integer_category_without_aborting_the_batch(tmp_path, capsys):
+    odd, good = tmp_path/'odd.yml', tmp_path/'good.yml'
+    odd.write_bytes(rule_with('  sel:\n    query: a\n  condition: sel', '0x' + 'f' * 3700))
+    good.write_bytes(DNS_RULE)
+    assert run(['sigma', 'check', str(odd), str(good)]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert [r['status'] for r in report['rules']] == ['refused', 'supported']
+    assert report['rules'][0]['code'] == 'LOGSOURCE_UNSUPPORTED'
 
 
 def test_cli_check_reports_a_malformed_category_without_aborting_the_batch(tmp_path, capsys):
