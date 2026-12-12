@@ -167,20 +167,33 @@ firewall change or native updater is provided.
 
 ### macOS core evaluation
 
-Native desktop support remains unproved. From a separately reviewed newer
-checkout in a new private local directory (Python 3.15, 3.14, 3.13, 3.12 or 3.11):
+For an update, use a separately reviewed newer checkout in a fresh private folder. Keep your existing checkout intact.
+In Terminal, type `cd ` followed by a space, drag that folder from Finder
+into Terminal and press Return. Run this from the checkout root as your
+ordinary account. The launcher selects one supported Python and prompts
+before creating the environment.
 
 ```bash
 (
   set -eu
   umask 077
-  test ! -e .venv && test ! -L .venv
-  python3.15 -m venv .venv   # or python3.14 / python3.13 / python3.12 / python3.11
-  .venv/bin/python -m pip install .
-  .venv/bin/python -m pip check
-  .venv/bin/python -m megalodon --help
+  if [ "$PWD" = "$HOME" ] || [ ! -f ./pyproject.toml ] || [ ! -f ./tools/source_evaluation_setup.py ]; then
+    echo "Stop. Open the reviewed MEGALODON source folder first." >&2
+    exit 1
+  fi
+  if [ -e .venv ] || [ -L .venv ]; then
+    echo "Stop. Use a fresh checkout or open the existing evaluation." >&2
+    exit 1
+  fi
+  /bin/bash ./Start-MEGALODON-Evaluation.command
 )
 ```
+
+If an earlier paste reported `Read-only file system: '/include'`, stop.
+Interactive zsh can pass an inline comment and its slashes as additional
+environment paths. Do not retry with elevated privileges. Check the working
+directory and preserve existing environments. For a working installation,
+run `./Open-MEGALODON-Evaluation.command` from its original checkout.
 
 Keep the old environment and evidence until the new synthetic core passes the
 [macOS evaluation contract](macos-core-acceptance.md). No notarized app or
