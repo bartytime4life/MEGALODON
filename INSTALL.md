@@ -26,6 +26,8 @@ Already installed on Linux? [See the update and removal flow](docs/updating.md#l
   required for the core evaluation. Do not elevate, disable OS protections,
   or bypass publisher warnings.
 
+**Starting from your home folder?** Fetch the source and start setup directly from GitHub with [Linux Bash](README.md#linux-bash), [macOS Terminal](README.md#macos-terminal) or [Windows PowerShell](README.md#windows-powershell). No ZIP extraction required.
+
 Choose **Code → Download ZIP** on the reviewed GitHub commit, extract into a
 new local folder, or use Git to create a new checkout and verify its commit.
 A ZIP needs independent review of its identity/contents before execution.
