@@ -66,26 +66,112 @@ def test_reports_and_configuration_are_in_their_own_workspaces():
 
 def test_setup_single_renderer_search_and_direct_configuration_anchor():
     from megalodon.dashboard_integrations import APPS_SETUP_JS, INTEGRATIONS_JS
-    if not shutil.which('node'):
-        pytest.skip('Node unavailable')
-    script=r'''
-const vm=require('node:vm'),assert=require('node:assert/strict'),fs=require('node:fs');
-const code=fs.readFileSync(0,'utf8'),nodes=new Map(),listeners={},mounts=[];
-class E{constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.hidden=false;this.value='';this.events={};this.open=false;this.attrs={};}setAttribute(k,v){this.attrs[k]=String(v);}querySelectorAll(){return [];}append(...children){this.children.push(...children);}addEventListener(k,v){this.events[k]=v;}querySelector(tag){return this.children.find(n=>n.tag===tag);}focus(){this.focused=true;}scrollIntoView(){this.scrolled=true;}}
-const get=id=>{if(!nodes.has(id))nodes.set(id,new E('div'));return nodes.get(id);};
-const context={byId:get,textNode:(tag,text)=>new E(tag,text),installControl:(id)=>new E('button',id),heartbeatLight:()=>new E('i'),heartbeatDetail:()=>new E('span'),MegalodonControls:{ids:['core','tshark','zeek','suricata','scapy','nftables','clamav','osquery','qwen','nmap','lynis','aide'],mount:(parent,id)=>mounts.push(id)},window:{location:{hash:''},addEventListener:(name,fn)=>listeners[name]=fn}};
-vm.runInNewContext(code,context);assert.equal(mounts.length,12);assert.equal(new Set(mounts).size,12);
-for (const [term, count] of [['Ubuntu package',7],['Setup guide',2],['model download',1],['required runtime',1],['python package',1],['BASELINE',1],['packets',1],['no such app',0]]) {
-  get('apps-setup-query').value=term;
-  get('apps-setup-query').events.input();
-  assert.equal(get('apps-setup-cards').children.filter(n=>!n.hidden).length,count,term);
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node unavailable")
+    # Exercise the production link handler and the card renderer together.
+    router = DASHBOARD_JS[DASHBOARD_JS.index("function revealTargetDisclosure("):
+                          DASHBOARD_JS.index("function textNode(")]
+    script = r"""
+const assert = require('node:assert/strict');
+const nodes = new Map(), mounts = [], changes = [];
+class Element {
+  constructor(tag, text = '', style = '') {
+    this.tagName = tag.toUpperCase();
+    this.textContent = text;
+    this.classList = {contains: name => style.split(' ').includes(name)};
+    this.children = [];
+    this.events = {};
+    this.attrs = {};
+    this.value = '';
+    this.hidden = this.open = false;
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k]; }
+  hasAttribute(k) { return Object.hasOwn(this.attrs, k); }
+  querySelectorAll() { return this.children; }
+  querySelector(tag) { return this.children.find(n => n.tagName === tag.toUpperCase()); }
+  append(...children) {
+    this.children.push(...children);
+    for (const child of children) if (child.id) nodes.set(child.id, child);
+  }
+  addEventListener(k, v) { this.events[k] = v; }
+  focus() { document.activeElement = this; }
+  scrollIntoView() { this.scrolled = true; }
 }
-assert.match(get('apps-setup-status').textContent,/No matches/);
-get('apps-setup-query').value='qwen';get('apps-setup-query').events.input();assert.equal(get('apps-setup-cards').children.filter(n=>!n.hidden).length,1);context.window.location.hash='#setup-app-nmap';listeners.hashchange();const nmap=get('apps-setup-cards').children.find(n=>n.id==='setup-app-nmap');assert.equal(nmap.hidden,false);assert.equal(nmap.open,true);assert.equal(nmap.children[0].focused,true);assert.equal(nmap.scrolled,true,'a card revealed by clearing a filter is scrolled into view');assert.equal(mounts.length,12,'navigation reuses the same saved-link controls');
-'''
-    result=subprocess.run([shutil.which('node'),'-e',script],input=APPS_SETUP_JS,text=True,capture_output=True,timeout=10)
-    assert result.returncode==0,result.stderr
-    card=INTEGRATIONS_JS.split('function integrationCard(item)',1)[1].split('function ',1)[0]
+const byId = id => {
+  if (!nodes.has(id)) nodes.set(id, new Element('div'));
+  return nodes.get(id);
+};
+const document = new Element('document');
+const window = {location: {hash: ''}, addEventListener(name, fn) {
+  if (name === 'hashchange') changes.push(fn);
+}};
+const workspaceIds = [];
+const workspaceFromHash = hash => hash.startsWith('#setup-app-') ? 'setup' : null;
+const activateWorkspace = name => assert.equal(name, 'setup');
+const textNode = (...args) => new Element(...args);
+const installControl = id => new Element('button', id);
+const heartbeatLight = () => new Element('i'), heartbeatDetail = () => new Element('span');
+const MegalodonControls = {
+  ids: ['core','tshark','zeek','suricata','scapy','nftables','clamav','osquery','qwen','nmap','lynis','aide'],
+  mount: (parent, id) => mounts.push(id)
+};
+const filters = byId('apps-setup-filters');
+const [all, missing] = ['all', 'missing'].map(value => {
+  const chip = new Element('button');
+  chip.setAttribute('data-apps-filter', value);
+  chip.closest = () => chip;
+  filters.append(chip);
+  return chip;
+});
+""" + router + APPS_SETUP_JS + r"""
+const search = byId('apps-setup-query');
+const visible = () => byId('apps-setup-cards').children.filter(n => !n.hidden);
+function type(term) { search.value = term; search.events.input(); }
+assert.deepEqual(mounts, MegalodonControls.ids);
+for (const [term, count] of [['Ubuntu package',7],['Setup guide',2],['model download',1],['required runtime',1],['python package',1],['BASELINE',1],['packets',1],['no such app',0]]) {
+  type(term);
+  assert.equal(visible().length, count, term);
+}
+assert.match(byId('apps-setup-status').textContent, /No matches/);
+const card = byId('setup-app-nmap');
+function checkDestination() {
+  assert.equal(card.hidden, false, 'linked card must be visible');
+  assert.equal(card.open, true);
+  assert.equal(document.activeElement, card.querySelector('summary'));
+  assert.equal(card.scrolled, true);
+  assert.equal(search.value, '');
+  assert.equal(all.getAttribute('aria-pressed'), 'true');
+  assert.equal(missing.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(mounts, MegalodonControls.ids, 'reuse existing controls');
+}
+type('qwen');
+assert.equal(visible().length, 1);
+window.location.hash = '#' + card.id;
+changes.forEach(fn => fn({type: 'hashchange'}));
+checkDestination();
+
+// Repeating this link does not produce a second hashchange.
+card.open = card.scrolled = false;
+type('qwen');
+filters.events.click({target: missing});
+assert.equal(visible().length, 0);
+const link = new Element('a');
+link.setAttribute('href', window.location.hash);
+link.closest = () => link;
+link.focus();
+document.events.click({target: link, button: 0, ctrlKey: true});
+assert.equal(card.hidden, true, 'modified click leaves the current view alone');
+let prevented = false;
+document.events.click({target: link, button: 0, preventDefault() { prevented = true; }});
+assert.equal(prevented, true, 'preserve focus when the app fragment is already active');
+checkDestination();
+"""
+    result = subprocess.run([node, "-"], input=script, text=True, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    card = INTEGRATIONS_JS.split('function integrationCard(item)', 1)[1].split('function ', 1)[0]
     assert 'MegalodonControls.mount' not in card
     assert 'installControl(' not in card
     assert "configure.href='#setup-app-'+toolId" in card
