@@ -231,6 +231,7 @@ def test_a_wtmp_login_dated_more_than_a_day_ahead_is_left_out(tmp_path):
                      + record("carol", int((reference + timedelta(days=1, minutes=1)).timestamp()))
                      + record("dave", int(datetime(2036, 11, 28, tzinfo=timezone.utc).timestamp())))
     assert [e["user"] for e in lw.events_from_wtmp(wtmp, reference=reference)] == ["alice", "bob"]
+    assert "dave" not in [e["user"] for e in lw.read_events([str(wtmp)])], "read against this clock, too"
 
 
 def test_findings_become_shadow_decisions(paths, tmp_path):
