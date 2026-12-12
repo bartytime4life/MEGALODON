@@ -134,6 +134,18 @@ and linked packet detail were returned, and what remains unknown. It does not
 interpret severity as proof of intent or complete coverage. It clears its
 readout when the exact selection or freshness requirements are no longer met.
 
+For a **Layered activity** pattern, **Before linking the signals** helps you
+check whether the same records support both signals. For example, the two
+signal lists may share 20 references while this view shows only eight. Count
+each shared record once. Different records can also describe the same traffic.
+
+The guide compares the time ranges of the supporting observations. A gap of
+285 seconds means the ranges are 4 minutes and 45 seconds apart. Overlapping
+ranges alone cannot establish simultaneous events. Check which device held
+the address at each time and whether an approved job covered both activities.
+If the comparison is missing or inconsistent, the guide shows **unknown**.
+[How MEGALODON compares the two signals](layered-activity-review.md#evidence-qualification).
+
 This is a rules-based, read-only guide, **not a model-generated review**. It
 uses the already returned Findings data, makes no additional network requests,
 starts no collection or model, persists no new assessment, and grants no
