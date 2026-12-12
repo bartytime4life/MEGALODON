@@ -473,8 +473,11 @@ APPS_SETUP_HTML = r'''
 </section>
 '''
 APPS_SETUP_JS = r'''
-(() => {
- const root=byId('apps-setup-cards');if(!root||typeof window.addEventListener!=='function')return;
+const resetAppFilters = (() => {
+ const root = byId('apps-setup-cards');
+ if (!root || typeof window.addEventListener !== 'function') return;
+ const search = byId('apps-setup-query');
+ const filters = byId('apps-setup-filters');
  const names={core:'Python and SQLite',tshark:'Wireshark / TShark',zeek:'Zeek',suricata:'Suricata',scapy:'Scapy',nftables:'nftables',clamav:'ClamAV',osquery:'osquery',qwen:'Local AI / Ollama',nmap:'Nmap',lynis:'Lynis',aide:'AIDE'};
  const settings={tshark:'support-capture-title',scapy:'support-capture-title',zeek:'support-config-zeek',suricata:'support-config-suricata-setup',clamav:'support-config-clamav-save',osquery:'support-config-osquery',qwen:'support-model-title',nmap:'support-config-nmap-save',lynis:'support-host-security',aide:'support-host-security'};
  // Describe the Linux recipe. Only installControl decides if an action is available.
@@ -508,32 +511,50 @@ APPS_SETUP_JS = r'''
   const options=Object.assign({local:true,compact:true},typeof appConsole==='undefined'?{}:appConsole);MegalodonControls.mount(advanced,id,names[id],options);
   content.append(advanced);card.append(content);root.append(card);cards.push({id,card,status,name:[names[id],id,route,purpose,id==='tshark'?'packets pcap':''].join(' ').toLowerCase()});
  }
- let status='all';
- const statusGroups={running:['running','ready'],attention:['stopped','attention'],missing:['missing']};
- const stateLabels={running:'Running',ready:'Installed',stopped:'Stopped',attention:'Needs attention',missing:'Not found',unknown:'Not checked'};
- function current(id){return typeof heartbeatState==='undefined'||typeof appRailState!=='function'?'unknown':appRailState(heartbeatState.byId.get(id),typeof heartbeatStale==='function'&&heartbeatStale());}
- function filter(){
-  const query=byId('apps-setup-query').value.trim().toLowerCase().slice(0,80);
-  let shown=0;
-  for(const item of cards){
-   const value=current(item.id);
-   item.status.textContent=stateLabels[value]||'Not checked';
-   item.card.hidden=!item.name.includes(query)||(status!=='all'&&!statusGroups[status].includes(value));
-   if(!item.card.hidden)shown++;
-  }
-  byId('apps-setup-status').textContent=shown
-   ? shown+' of '+cards.length+' apps'+(status==='all'?'.':' with this status.')
-   : 'No matches. Clear the search or choose All apps.';
+ let status = 'all';
+ const statusGroups = {running: ['running', 'ready'], attention: ['stopped', 'attention'], missing: ['missing']};
+ const stateLabels = {running: 'Running', ready: 'Installed', stopped: 'Stopped', attention: 'Needs attention', missing: 'Not found', unknown: 'Not checked'};
+
+ function filter() {
+   const query = search.value.trim().toLowerCase().slice(0, 80);
+   const group = statusGroups[status];
+   const stale = typeof heartbeatStale === 'function' && heartbeatStale();
+   let shown = 0;
+   for (const item of cards) {
+     const value = typeof heartbeatState === 'undefined' || typeof appRailState !== 'function'
+       ? 'unknown' : appRailState(heartbeatState.byId.get(item.id), stale);
+     item.status.textContent = stateLabels[value] || 'Not checked';
+     const matchesStatus = !group || group.includes(value);
+     item.card.hidden = !matchesStatus || !item.name.includes(query);
+     if (!item.card.hidden) shown++;
+   }
+   byId('apps-setup-status').textContent = shown
+     ? shown + ' of ' + cards.length + ' apps' + (group ? ' with this status.' : '.')
+     : 'No matches. Clear the search or choose All apps.';
  }
- const filters=byId('apps-setup-filters');
- if(filters)filters.addEventListener('click',event=>{
-  const button=event.target&&typeof event.target.closest==='function'?event.target.closest('[data-apps-filter]'):null;
-  if(!button)return;status=button.getAttribute('data-apps-filter');
-  filters.querySelectorAll('[data-apps-filter]').forEach(node=>node.setAttribute('aria-pressed',String(node===button)));filter();
+
+ function selectStatus(next) {
+   status = next;
+   filters?.querySelectorAll('[data-apps-filter]').forEach(button => {
+     button.setAttribute('aria-pressed', String(button.getAttribute('data-apps-filter') === status));
+   });
+   filter();
+ }
+
+ filters?.addEventListener('click', event => {
+   const button = event.target?.closest?.('[data-apps-filter]');
+   if (button) selectStatus(button.getAttribute('data-apps-filter'));
  });
- window.megalodonAppsRefilter=filter;
- function anchor(){const target=(window.location?.hash||'').slice(1),item=cards.find(item=>'setup-app-'+item.id===target);if(item){byId('apps-setup-query').value='';status='all';if(filters)filters.querySelectorAll('[data-apps-filter]').forEach(node=>node.setAttribute('aria-pressed',String(node.getAttribute('data-apps-filter')==='all')));filter();window.megalodonSettings?.reveal(item.card);item.card.open=true;item.card.querySelector('summary').focus({preventScroll:true});item.card.scrollIntoView?.({block:'start'});}}
- byId('apps-setup-query').addEventListener('input',filter);window.addEventListener('hashchange',anchor);filter();anchor();
+ search.addEventListener('input', filter);
+ window.megalodonAppsRefilter = filter;
+ filter();
+
+ // The workspace router handles direct links, repeated clicks and history.
+ return () => {
+   if (!search.value && status === 'all') return;
+   search.value = '';
+   selectStatus('all');
+ };
 })();
 '''
 INTEGRATIONS_CSS += r'''
