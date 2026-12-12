@@ -6,6 +6,13 @@ UNPROVED.** This document implements the bounded planning/test-fixture slice in
 canonical [platform baseline](platform-baseline.md) and does not add a driver,
 analyzer, firewall backend, service, installer, privilege, or support claim.
 
+In a dashboard served by native Windows Python, **Setup → Apps** offers
+**Get … for Windows** buttons for Python, Git, Wireshark with TShark, ClamAV,
+osquery, Suricata, YARA and Ollama. Each opens a publisher page. Review the
+architecture, publisher and optional components before running a download.
+The HUD does not detect Windows packages or launch installers. WSL uses the
+Linux view. [Mac setup](macos-install-readiness.md) has separate controls.
+
 The machine-readable matrix is
 [`contracts/platform/windows-core-v1/acceptance.json`](../contracts/platform/windows-core-v1/acceptance.json).
 Its historical inspection basis is

@@ -101,10 +101,14 @@ when merely opening this panel.
 2. **Publisher guide** opens an external site. Review the Mac build and its
    permissions. The dashboard does not download a package or verify its signature.
 3. When Homebrew is found and a supported tool is **Not seen**, review its
-   exact command. **Copy command** puts one line on the clipboard. If you
-   choose to install it, review the line in Terminal before running it.
-   Homebrew can download dependencies. An unreadable location, missing
-   Homebrew or invalid result keeps the copy option hidden.
+   exact command. Choose **Download installer** and unzip the file in Finder.
+   Review the script, double-click the extracted `.command` and choose **Install**
+   in the Mac dialog. Cancel is the default. If macOS blocks it, keep protections
+   enabled. **Copy command** remains available for manual review in Terminal.
+   Missing Homebrew, an unreadable location or an invalid result hides both options.
+   The unsigned script checks the standard Homebrew path for the current architecture,
+   skips listed formulae and checks again after installation. Homebrew may download
+   or update dependencies. No service start or configuration is requested.
 4. Follow the app-specific configuration notes. Wait at least five seconds
    for the cached result to expire, then select **Check all locations again**.
    The result covers location only. It cannot verify permissions, definitions,
