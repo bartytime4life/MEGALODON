@@ -107,15 +107,20 @@ def request(path: str, authorization: str | None = None) -> tuple[int, bytes]:
         connection.close()
 
 
+def check_launcher_port() -> None:
+    # Match HTTPServer's address reuse for closed connections in TIME_WAIT.
+    # Do not request SO_REUSEPORT or contact an existing listener.
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(("127.0.0.1", PORT))
+
+
 def main() -> None:
     require(sys.platform == "darwin" and os.geteuid() != 0, "MACOS_LAUNCHER:NATIVE_REQUIRED")
     require(platform.machine() in {"arm64", "x86_64"}, "MACOS_LAUNCHER:ARCH")
     root = Path(__file__).resolve().parent.parent
     require((root / ".venv/bin/python").is_file(), "MACOS_LAUNCHER:VENV_REQUIRED")
-    # Fail if the fixed launcher port is already in use; never terminate any
-    # existing listener. This is a disposable hosted runner, not a host install.
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", PORT))
+    check_launcher_port()
     before = set(root.glob("macos-evaluation-*"))
     master, slave = pty.openpty()
     child = None
