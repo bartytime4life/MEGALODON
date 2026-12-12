@@ -452,6 +452,19 @@ def test_a_scan_dated_years_ahead_does_not_hide_the_scans_after_it(engine):
     assert json.loads(Path(engine["state"]).read_text())["web_cursor"]["at"].startswith("2026-11-30T12:")
 
 
+def test_a_cursor_left_years_ahead_is_dropped(engine):
+    """A pass whose clock was set years ahead took a scan dated then, and left the cursor there: kept, it would hold
+    back every scan until then. It is dropped, and the log read as a first pass reads it."""
+    ahead = NOW + timedelta(days=3650)
+    scanned(engine, start=ahead - timedelta(minutes=5), address=OTHER)
+    run(engine, ahead)
+    assert json.loads(Path(engine["state"]).read_text())["web_cursor"]["at"].startswith("2036-")
+    scanned(engine, extra=[])
+    run(engine, NOW + timedelta(minutes=10))
+    assert [s["entities"] for s in observed(engine)] == [{"address": [OTHER]}, {"address": [ATTACKER]}]
+    assert json.loads(Path(engine["state"]).read_text())["web_cursor"]["at"].startswith("2026-11-30T11:55:")
+
+
 @pytest.mark.parametrize("web_scan", [False, None])
 def test_without_web_scan_and_without_a_lure_the_log_is_not_read(engine, monkeypatch, web_scan):
     engine["policy"].write_text(only_web(engine["default"], web_scan=web_scan))

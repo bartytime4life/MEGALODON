@@ -111,6 +111,19 @@ def test_a_first_pass_looks_back_one_day_only(paths, monkeypatch):
     assert [d["signal"]["entities"]["address"] for d in ledger(paths)] == [[ATTACKER]]
 
 
+def test_a_cursor_left_years_ahead_is_dropped_and_the_log_read_as_a_first_pass(paths, monkeypatch):
+    """A release that took a line dated years ahead left the cursor there: kept, it would hold back every finding
+    until then. It is dropped, and the log read as a first pass reads it."""
+    reviewed(monkeypatch, [finding("AUTH_FAILURE_BURST", 10 * 365 * 86400, source="198.51.100.21")])
+    run(paths)
+    assert json.loads(Path(paths["state_path"]).read_text())["auth_cursor"]["at"].startswith("2036-")
+    reviewed(monkeypatch, [finding("AUTH_FAILURE_BURST", -3 * 86400, source="198.51.100.20"),
+                           finding("AUTH_FAILURE_BURST", 60, source=ATTACKER)])
+    run(paths, now=NOW + timedelta(minutes=10))
+    assert [d["signal"]["entities"]["address"] for d in ledger(paths)] == [["198.51.100.21"], [ATTACKER]]
+    assert json.loads(Path(paths["state_path"]).read_text())["auth_cursor"]["at"] == "2026-11-27T12:01:00Z"
+
+
 def test_an_unreadable_auth_log_is_a_gap(paths):
     Path(paths["log"]).unlink()
     assert any(g.startswith("auth: auth log cannot be opened") for g in run(paths)["gaps"])
