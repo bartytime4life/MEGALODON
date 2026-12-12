@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -38,7 +39,14 @@ def test_composition_retains_every_existing_control_without_runtime_reparenting(
     assert original in source
     exec(compile(source.replace(original, 'INDEX_HTML = compose_findings(INDEX_HTML)'), '<before-settings>', 'exec'), namespace)
     before, after = Elements(namespace['INDEX_HTML']), Elements(INDEX_HTML)
-    assert after.controls == before.controls | {'router-guide-profile','switch-guide-profile','router-guide-mode'}
+    expected = before.controls | {'router-guide-profile', 'switch-guide-profile', 'router-guide-mode'}
+    if sys.platform == 'darwin':
+        from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
+
+        expected.add('macos-check')
+        expected.update('macos-copy-' + key for key in BREW_COMMANDS)
+        expected.update('macos-recheck-' + key for key in GUIDANCE)
+    assert after.controls == expected
     assert not [key for key, count in Counter(after.ids).items() if count > 1]
     assert [panel['data-setup-category'] for panel in after.panels] == ['overview', 'traffic', 'ai', 'apps', 'storage', 'advanced']
     assert ['hidden' in panel for panel in after.panels] == [False, True, True, True, True, True]
