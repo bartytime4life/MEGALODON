@@ -175,17 +175,18 @@ def _statement(row: dict, serial: str, version: int, refs: set[str]) -> dict:
     if type(vulnerability) is not str or VULNERABILITY.fullmatch(vulnerability) is None:
         _fail("STATEMENT_INVALID")
     status = row["status"]
-    if status not in STATES:
+    if type(status) is not str or status not in STATES:
         _fail("STATUS_INVALID")
     justification = row.get("justification")
     if status == "not_affected":
-        if justification not in JUSTIFICATIONS:
+        if type(justification) is not str or justification not in JUSTIFICATIONS:
             _fail("JUSTIFICATION_REQUIRED")
     elif "justification" in row:
         _fail("JUSTIFICATION_INVALID")
     response = row.get("response")
-    if "response" in row and (type(response) is not list or not response or len(set(response)) != len(response)
-                              or any(item not in RESPONSES for item in response)):
+    if "response" in row and (type(response) is not list or not response
+                              or any(type(item) is not str or item not in RESPONSES for item in response)
+                              or len(set(response)) != len(response)):
         _fail("STATEMENT_INVALID")
     if status == "affected" and not response:
         _fail("RESPONSE_REQUIRED")
@@ -303,8 +304,11 @@ def verify(vex_raw: bytes, sbom_raw: bytes) -> dict:
     if references[0].get("url") != f"urn:cdx:{serial.removeprefix('urn:uuid:')}/{sbom_version}":
         _fail("SBOM_MISMATCH")
     # Rebuild from the statements the document carries; any other shape or value is refused.
+    rows, annotations = document.get("vulnerabilities", []), document.get("annotations", [])
+    if type(rows) is not list or type(annotations) is not list:
+        _fail("VEX_INVALID")
     statements = []
-    for row in document.get("vulnerabilities", []):
+    for row in rows:
         try:
             properties = {item["name"]: item["value"] for item in row["properties"]}
             status = properties["megalodon:vex:status"]
@@ -328,7 +332,7 @@ def verify(vex_raw: bytes, sbom_raw: bytes) -> dict:
             _fail("VEX_INVALID")
         statements.append(statement)
     searches = []
-    for row in document.get("annotations", []):
+    for row in annotations:
         try:
             text = row["text"]
             sources = text.removeprefix("No matching advisory found in ").rsplit(" as of ", 1)[0].split(", ")
@@ -397,6 +401,9 @@ def main(argv: list[str] | None = None) -> int:
         sbom_raw = _read_regular(args.sbom, "SBOM_INVALID")
         if args.command == "generate":
             raw = canonical(build(sbom_raw, _read_regular(args.statements, "INPUT_INVALID"), args.generated_at))
+            if len(raw) > MAX_INPUT_BYTES:
+                # Statements grow when written out; never write a document that verify would not read.
+                _fail("OUTPUT_TOO_LARGE")
             receipt = verify(raw, sbom_raw)
             _write_new(args.output, raw)
             receipt["operation"] = "generated"

@@ -319,6 +319,9 @@ python tools/release_vex.py verify /new/path/megalodon.vex.cdx.json \
 **Output and refusals**
 
 - The output file must not exist. It is written with mode `0600`.
+- Generation refuses with `OUTPUT_TOO_LARGE` rather than write a document
+  over the 1 MiB that `verify` reads. Statements grow when written out, so
+  an input under that limit can still be refused.
 - A document checked against a different SBOM is refused with `SBOM_MISMATCH`.
 - A statement without a required field, or with an open value, is refused
   with a fixed reason. The reason never echoes the input.
