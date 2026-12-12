@@ -297,6 +297,54 @@ packet remains `generated_unreviewed` and does not convert the existing SBOM or
 provenance gates to accepted, authenticate the runner or host facts, prove a
 reproducible build, review artifact notices, or grant release authority.
 
+### VEX statements for the candidate SBOM
+
+`tools/release_vex.py` writes one CycloneDX 1.7 VEX document about the packet's
+`megalodon.cdx.json`.
+
+- **Binding.** The document names the SBOM by serial number and by the SHA-256
+  of its exact bytes. Every statement points at components that exist in that
+  SBOM.
+- **Statement fields.** Each statement carries an author, first-issued and
+  last-updated times, a status (`not_affected`, `affected`, `fixed` or
+  `under_investigation`), a rationale and a revision.
+- **Required by status.** `not_affected` needs a justification from
+  CycloneDX's closed list. `affected` needs a response.
+- **No matching advisory.** A search that found no advisory is recorded as
+  exactly that: an annotation listing the sources searched, the time and the
+  author. It is never a `not_affected` statement.
+
+The input is a reviewed statement file (`megalodon-release-vex-input-v1`); see
+[the contract](../contracts/release-vex/v1/README.md) for its fields and the
+closed output profile.
+
+```bash
+python tools/release_vex.py generate \
+  --sbom /path/to/megalodon-release-evidence/megalodon.cdx.json \
+  --statements /path/to/reviewed-vex-statements.json \
+  --generated-at '2026-12-12T20:00:00Z' \
+  --output /new/path/megalodon.vex.cdx.json
+python tools/release_vex.py verify /new/path/megalodon.vex.cdx.json \
+  --sbom /path/to/megalodon-release-evidence/megalodon.cdx.json
+```
+
+**Output and refusals**
+
+- The output file must not exist. It is written with mode `0600`.
+- Generation refuses with `OUTPUT_TOO_LARGE` rather than write a document
+  over the 1 MiB that `verify` reads. Statements grow when written out, so
+  an input under that limit can still be refused.
+- A document checked against a different SBOM is refused with `SBOM_MISMATCH`.
+- A statement without a required field, or with an open value, is refused
+  with a fixed reason. The reason never echoes the input.
+
+**What a pass does and does not prove**
+
+- A pass prints `binding_verified` and `authentication: not_performed`, with
+  the SBOM and VEX digests and a count per status.
+- It is not a signature, an advisory search, or a review of whether each
+  assessment is right.
+
 ### Remaining candidate gates
 
 The [installed-wheel recovery evidence](installed-recovery-evidence.md) now
