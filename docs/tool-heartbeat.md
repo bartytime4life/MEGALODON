@@ -109,6 +109,13 @@ Ambiguous transport failures are not automatically replayed.
 
 ## Install button
 
+[Compare the 12 app cards](software-downloads.md#choose-a-setup-route) ·
+[Check, copy, configure or install](hud-workflow.md#read-the-controls)
+
+**Install TShark** targets the CLI package. Install Wireshark desktop separately
+if you need its graphical viewer. **Download Qwen model** targets the example
+tag. It does not install Ollama or authorize general AI analysis.
+
 After the enabled installation session is ready, tools with a fixed
 package offer an **Install** button:
 
@@ -116,6 +123,8 @@ package offer an **Install** button:
 |------|----------------------|
 | Wireshark / TShark | Ubuntu `tshark` (capture permission preseeded to **No**) |
 | Suricata, nftables, ClamAV, Nmap | Ubuntu packages of the same name |
+| Lynis | Ubuntu `lynis` with its daily timer. An audit may start. |
+| AIDE | Ubuntu `aide` without recommended services. Creating a baseline requires a separate decision. |
 | Scapy | `pip install 'scapy>=2.5,<3'` into the HUD's own Python environment |
 | Qwen | `ollama pull qwen2.5:7b` (after Ollama itself is installed) |
 

@@ -1,5 +1,7 @@
 # Install or run MEGALODON on a local Linux PC
 
+[First launch](gui-quick-start.md) · [Add one optional app](software-downloads.md#choose-a-setup-route) · [Identify the copy to update](updating.md#first-identify-your-linux-installation-no-changes) · [Keep your evidence on removal](../UNINSTALL.md)
+
 Use this guide with an existing, reviewed MEGALODON checkout. The core HUD needs
 Python 3.11 or newer with the standard `sqlite3` and `tomllib` modules. It has no
 third-party runtime dependencies. Optional capture and analysis tools are

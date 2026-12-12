@@ -1,5 +1,9 @@
 # Install MEGALODON
 
+**Choose your platform** · [Linux desktop](#linux-reference-desktop) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation)
+
+For Linux, start with the desktop. Once it opens, [choose optional software by task](docs/software-downloads.md#choose-a-setup-route). For Mac and Windows, use the [guided evaluation launchers](docs/source-evaluation-setup.md) in a fresh, private source folder.
+
 [Repository](README.md) · [Updates](docs/updating.md) · [Uninstall](UNINSTALL.md) · [Releases](https://github.com/bartytime4life/MEGALODON/releases)
 
 Start with **one reviewed copy** in an ordinary user-owned local directory.

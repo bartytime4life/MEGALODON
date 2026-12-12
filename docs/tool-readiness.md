@@ -1,5 +1,9 @@
 # Local tool readiness receipt
 
+**Which check do you need?** Use **Overview → This computer** for the running
+environment, **Apps → Check** for the latest heartbeat, and **Sensors** for
+source activity. [Compare setup methods](software-downloads.md#choose-a-setup-route).
+
 > For live green/red status lights, uptime and one-click installs in the local
 > HUD, see [Tool heartbeat and one-click install](tool-heartbeat.md). This page
 > describes the separate executable-only readiness receipt.

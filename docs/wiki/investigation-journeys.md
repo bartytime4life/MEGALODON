@@ -1,5 +1,7 @@
 # Three investigation journeys
 
+**No new observations?** Check the source and time range before adding software. A [green tool light](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-heartbeat.md) alone cannot establish that a source produced an event.
+
 For a saved packet, open **Live network → Inspect packets** or start from a
 qualified **Findings → Inspect linked packet** record. Read the [current
 workflow and evidence limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).

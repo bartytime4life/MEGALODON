@@ -11,8 +11,8 @@ under **Setup → Advanced → Software reference and publisher guides**; search
 choose a workflow to narrow that directory.
 
 Original download-directory links were checked against publisher pages on
-2026-09-20. Lynis/AIDE links match the current repository catalog. This October
-22 source reconciliation did not revalidate upstream releases or availability.
+2026-09-20. The December 12 setup review compares repository recipes and labels.
+It does not revalidate upstream releases or availability.
 The links open release pages or installation guides, so you can choose your OS and architecture without
 a stale hard-coded installer URL. Upstream availability on an OS does not mean
 the corresponding MEGALODON adapter supports it. Use the
@@ -34,6 +34,48 @@ packages; see [tool heartbeat and one-click install](tool-heartbeat.md). No GPU,
 driver or local AI model is needed to open the HUD.
 For a new environment, follow the [platform setup recipe](platform-baseline.md)
 instead of replacing an existing working environment.
+
+## Choose a setup route
+
+On Linux, go to **Setup → Apps → Installed apps**. Search for a task such as
+`baseline` or a route such as `Ubuntu package`. Expand the card before acting.
+The route describes how the software is supplied. The current session and
+observations determine which buttons are available.
+
+| Route | Cards | What changes if you proceed |
+| --- | ---: | --- |
+| Required runtime | 1 | Python and SQLite already serve this HUD. Inspect versions under Overview. |
+| Ubuntu package | 7 | A confirmed install requests a system package. Some packages start services or timers. |
+| Python package | 1 | Scapy goes into the Python environment running this HUD. |
+| Setup guide | 2 | Read Zeek or osquery instructions and choose the right installation source. |
+| Model download | 1 | Ollama must be available first. The example model can use several GB. |
+
+These counts cover the [12 standard recipes](../megalodon/tool_installer.py).
+The [on-demand file inspector](file-inspection.md) has a separate installer.
+A route count measures neither availability on your machine nor security coverage.
+
+### Match a task to a card
+
+| Search for | Card | What to confirm |
+| --- | --- | --- |
+| `runtime` | Python and SQLite | **Overview → This computer** shows the interpreter used by this HUD. |
+| `packets` | Wireshark / TShark | **Install TShark** supplies the command-line package. Wireshark desktop and capture permission are separate. |
+| `connection logs` | Zeek | Check the private build prefix and the source of the logs. |
+| `sensor alerts` | Suricata | A service may start. Check for a recent source receipt in Sensors. |
+| `Python package` | Scapy | Check the HUD interpreter. An unrelated environment can have its own copy. |
+| `firewall` | nftables | A package check says nothing about the active policy. |
+| `downloaded files` | ClamAV | Check signature freshness and the last completed report separately. |
+| `host inventory` | osquery | Verify the vendor package and the data source. |
+| `model download` | Local AI / Ollama | Verify the saved selection under Local AI. The example download does not lift the [analysis hold](qwen-runtime-unbound.md). |
+| `inventory tooling` | Nmap | Package installation starts no scan. |
+| `audit` | Lynis | The package includes a timer and may start an audit. Check the report date. |
+| `baseline` | AIDE | Baseline creation and review are separate steps. |
+
+**After setup** select **Check**. If a control stays disabled, read the reason
+beside it. For a guide, expand **Publisher, terminal and maintenance options**.
+If the tool is present but the view is empty, check source and time coverage
+before reinstalling. [Button guide](hud-workflow.md#read-the-controls) ·
+[Status lights](tool-heartbeat.md) · [Troubleshooting](companion-setup.md)
 
 ## Capture and saved network evidence
 

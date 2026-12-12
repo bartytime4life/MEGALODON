@@ -1,5 +1,7 @@
 # Visual Tour
 
+**Explore Setup** · Open **Apps**, search for `Ubuntu package`, then expand a card to read its purpose and latest observation. [Follow the decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) or [compare all setup routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route).
+
 ## December 8 visual edition
 
 The current diagrams use source `7ed6bfb1`, with exact input and image digests in the [visual asset register](visual-assets.md). Coverage still uses the December 6 assessment; the October benchmark and historical browser captures retain their original dates and limits. The new rendering does not establish a current test, deployed build or installed-host acceptance.

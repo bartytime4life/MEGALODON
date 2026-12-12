@@ -150,6 +150,9 @@ async function exercise() {
       assert.deepEqual(current.copied, []); current.readOnly();
     }
   } else if (scenario === 'model-focus') {
+    h.tools[2].model = 'missing'; h.repaint();
+    assert.equal(wrap.querySelector('button').attributes['data-setup-action'], 'download');
+    assert.equal(wrap.querySelector('button').textContent, 'Download Qwen model');
     h.tools[2].selected_model = {model: 'local-test-model'}; h.repaint();
     const oldLink = wrap.querySelector('a'); oldLink.focus();
     h.meaningfulChange(); h.repaint();
@@ -162,7 +165,12 @@ async function exercise() {
     h.tools[2].selected_model.model = 'another-local-test-model'; h.repaint();
     assert.equal(h.context.document.activeElement, outside, 'An update must not reclaim focus moved elsewhere');
   } else if (scenario === 'action-identity') {
+    assert.equal(wrap.querySelector('button').attributes['data-setup-action'], 'start');
     h.tools[0].installed = 'no'; h.repaint();
+    assert.equal(wrap.querySelector('button').attributes['data-setup-action'], 'install');
+    h.catalog.push({id:'tshark',method:'apt',one_click:true,terminal:'synthetic'});
+    const tshark = h.wrap('tshark');
+    assert.equal(tshark.querySelector('button').textContent, 'Install TShark');
     const install = wrap.querySelector('button'); assert.match(install.textContent, /Install/); install.focus();
     h.tools[0].installed = 'yes'; h.repaint();
     const start = wrap.querySelector('button'); assert.equal(start.textContent, 'Start service');
