@@ -43,6 +43,7 @@ include scripts/start-support-apps.sh
 include scripts/configure-support-apps.sh
 include scripts/configure-suricata-offline.py
 include scripts/defense.sh
+include packaging/macos/launcher/Start.command packaging/macos/launcher/build.py
 
 recursive-include packaging *.iss
 recursive-include packaging/macos *.swift *.plist *.sh *.png
