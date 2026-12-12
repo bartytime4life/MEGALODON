@@ -69,6 +69,43 @@ This launcher is separate from the Linux `hud` command and from a native
 desktop installation. Native browser and installed-Mac acceptance remain
 separate gates.
 
+### Finder script with a MEGALODON shield
+
+For a reviewed private installation in `~/MEGALODON-Mac`, the optional
+`MEGALODON.command` opens a button dialog in Terminal. This is a script,
+not a notarized application. Keep the original checkout and environment
+in place. Extract the reviewed ZIP in Finder to retain the custom icon.
+Stop if macOS blocks the file. Do not change security settings.
+
+- **Start Sample** creates a temporary synthetic evaluation and asks the
+  signed-in dashboard to open the browser after it binds. Use the name
+  `megalodon` and the temporary password in Terminal. Keep that window
+  open and press Control-C there to stop.
+- **Open Running** opens the fixed URL `http://127.0.0.1:8797/` only.
+  Choose it only when your own MEGALODON Terminal already reports that
+  exact address. The shortcut cannot identify an existing listener.
+- **Cancel** leaves the dashboard alone.
+
+The script uses the installed checkout's evaluation helper and its existing
+environment and receipt checks. It never installs software or changes login
+items. Removing the shortcut leaves the original installation intact.
+
+Maintainers can package this script from a reviewed source root on macOS
+with Swift developer tools. Git does not store Finder icon resource forks.
+Use a fresh output folder and keep the AppleDouble metadata in the ZIP.
+
+```bash
+(
+  set -eu
+  out="$(mktemp -d)"
+  cp -p packaging/macos/MEGALODON.command "$out/MEGALODON.command"
+  xcrun swift packaging/macos/shortcut-icon.swift packaging/macos/megalodon-icon.png "$out/MEGALODON.command"
+  cd "$out"
+  ditto -c -k --sequesterRsrc MEGALODON.command MEGALODON-Icon.zip
+  printf '%s\n' "$out/MEGALODON-Icon.zip"
+)
+```
+
 ### Choosing Python on a Mac
 
 The Mac lane is qualified with CPython **3.15**, **3.14**, **3.13**, **3.12** and **3.11**, each
