@@ -481,7 +481,8 @@ def test_search_matches_names_and_services_but_not_their_json_spelling():
     from megalodon.network_topology import _filtered, _node
     named=_node('192.168.2.40','eth0','device','Nmap host discovery',STAMP)
     named['names']=[dict(name='printer.lan',source='Suricata DNS answer',observed_at=STAMP)]
-    named['services']=[dict(name='ipp',role='server',peer='192.168.2.10',source='Suricata application protocol',observed_at=STAMP)]
+    named['services']=[dict(name='ipp',role='server',peer='192.168.2.10',source='Suricata application protocol',
+                            observed_at=STAMP)]
     bare=_node('192.168.2.41','eth0','device','Nmap host discovery',STAMP)
     rows=[named,bare]
     assert [r['ip'] for r in _filtered(rows,'all','PRINTER.lan','')]==['192.168.2.40']

@@ -231,8 +231,18 @@ def parse_discovery(raw, target, interface, stamp):
     return result
 
 
+def _values(items):
+    """The values a person sees in names and services, not their JSON keys or punctuation."""
+    return ' '.join(str(value) for item in items if isinstance(item, dict)
+                    for value in item.values() if isinstance(value, (str, int)) and not isinstance(value, bool))
+
+
 def _filtered(rows, view, query, group):
-    return [r for r in rows[:MAX_NODES] if (view=='all' or r.get('on_link',True)) and (not group or r['group']==group) and (not query or query.casefold() in (r['ip']+' '+r['name']+' '+r['interface']+' '+str(r['mac'] or '')+' '+json.dumps(r['names'])+' '+json.dumps(r['services'])).casefold())]
+    def text(r):
+        return ' '.join((r['ip'],r['name'],r['interface'],str(r['mac'] or ''),
+                         _values(r['names']),_values(r['services'])))
+    return [r for r in rows[:MAX_NODES] if (view=='all' or r.get('on_link',True)) and (not group or r['group']==group)
+            and (not query or query.casefold() in text(r).casefold())]
 
 
 class NetworkTopology:
