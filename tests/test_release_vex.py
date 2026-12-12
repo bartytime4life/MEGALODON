@@ -265,3 +265,57 @@ def test_tool_is_offline_and_runs_no_host_command():
     source = inspect.getsource(vex)
     for name in ("subprocess", "socket", "urllib", "http.client", "os.system"):
         assert name not in source
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"status": []}, "STATUS_INVALID"),
+    ({"status": {}}, "STATUS_INVALID"),
+    ({"justification": []}, "JUSTIFICATION_REQUIRED"),
+    ({"justification": {}}, "JUSTIFICATION_REQUIRED"),
+    ({"status": "affected", "justification": None, "response": [{}]}, "STATEMENT_INVALID"),
+    ({"status": "affected", "justification": None, "response": [[]]}, "STATEMENT_INVALID"),
+])
+def test_statement_with_an_array_or_object_for_a_closed_value_is_refused_not_raised(tmp_path, capsys, changes,
+                                                                                     reason):
+    (tmp_path / "sbom.json").write_bytes(sbom())
+    (tmp_path / "statements.json").write_bytes(statements([statement(**changes)]))
+    output = tmp_path / "megalodon.vex.cdx.json"
+    assert vex.main(["generate", "--sbom", str(tmp_path / "sbom.json"),
+                     "--statements", str(tmp_path / "statements.json"),
+                     "--generated-at", GENERATED_AT, "--output", str(output)]) == 2
+    assert json.loads(capsys.readouterr().err) == {"reason": reason, "status": "refused"}
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("key", ["vulnerabilities", "annotations"])
+@pytest.mark.parametrize("value", [5, None, True])
+def test_verifier_refuses_a_document_whose_lists_are_not_lists(tmp_path, capsys, key, value):
+    raw, sbom_raw = generate(searches=[search()])
+    document = json.loads(raw)
+    document[key] = value
+    (tmp_path / "sbom.json").write_bytes(sbom_raw)
+    (tmp_path / "vex.json").write_bytes(vex.canonical(document))
+    assert vex.main(["verify", str(tmp_path / "vex.json"), "--sbom", str(tmp_path / "sbom.json")]) == 2
+    assert json.loads(capsys.readouterr().err) == {"reason": "VEX_INVALID", "status": "refused"}
+
+
+def test_generation_never_writes_a_document_its_verifier_would_not_read(tmp_path, capsys):
+    # Each statement grows when written out, so an input under the read limit can produce an output over it.
+    rows = [statement(vulnerability=f"CVE-2026-{index:05d}", detail="r" * 1600) for index in range(1, 513)]
+    raw = statements(rows)
+    assert len(raw) <= vex.MAX_INPUT_BYTES
+    (tmp_path / "sbom.json").write_bytes(sbom())
+    (tmp_path / "statements.json").write_bytes(raw)
+    output = tmp_path / "megalodon.vex.cdx.json"
+    args = ["generate", "--sbom", str(tmp_path / "sbom.json"), "--statements", str(tmp_path / "statements.json"),
+            "--generated-at", GENERATED_AT, "--output", str(output)]
+    assert vex.main(args) == 2
+    assert json.loads(capsys.readouterr().err) == {"reason": "OUTPUT_TOO_LARGE", "status": "refused"}
+    assert not output.exists()
+    # Fewer statements fit, and what is written verifies unchanged.
+    (tmp_path / "statements.json").unlink()
+    (tmp_path / "statements.json").write_bytes(statements(rows[:400]))
+    assert vex.main(args) == 0
+    capsys.readouterr()
+    assert output.stat().st_size <= vex.MAX_INPUT_BYTES
+    assert vex.main(["verify", str(output), "--sbom", str(tmp_path / "sbom.json")]) == 0
