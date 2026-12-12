@@ -581,23 +581,25 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if not self._has_expected_host():
             self._send_json({"error": "invalid request host"}, status=400)
             return
-        if self.path == '/healthz':
+        # A bare empty query is equivalent to no parameters on these exact routes too.
+        exact = self.path[:-1] if self.path.endswith("?") else self.path
+        if exact == '/healthz':
             self._send_json({'status': 'ready', 'package_sha256': PACKAGE_DIGEST})
             return
-        if self.path == "/sign-in" and self._sign_in_enabled():
+        if exact == "/sign-in" and self._sign_in_enabled():
             self._send(200, "text/html; charset=utf-8", SIGNIN_HTML.encode())
             return
-        if self.path == "/sign-in":
+        if exact == "/sign-in":
             self._send(303, "text/plain; charset=utf-8", b"open dashboard",
                        extra_headers={"Location": "/"})
             return
-        if self.path == "/assets/sign-in.css" and self._sign_in_enabled():
+        if exact == "/assets/sign-in.css" and self._sign_in_enabled():
             self._send(200, "text/css; charset=utf-8", SIGNIN_CSS.encode())
             return
-        if self.path == "/assets/sign-in.js" and self._sign_in_enabled():
+        if exact == "/assets/sign-in.js" and self._sign_in_enabled():
             self._send(200, "text/javascript; charset=utf-8", SIGNIN_JS.encode())
             return
-        if not self._has_operator_http_auth(redirect=self.path == "/"):
+        if not self._has_operator_http_auth(redirect=exact == "/"):
             return
         try:
             route = urlparse(self.path)
@@ -1209,6 +1211,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             # Dispatch must not rerun the password check: that would hold the
             # shared one-check-at-a-time admission twice for one request.
             self._operator_authenticated = True
+        # Expected-Host validation comes before routing or store access, so a
+        # busy HUD must not answer a foreign Host with "in progress".
+        if not self._has_expected_host():
+            self._send_json({"error": "invalid request host"}, status=400)
+            return
         if not self.maintenance_lock.acquire(blocking=False):
             self._send_json({'error':'A local operation is in progress; retry shortly.'},status=409)
             return
@@ -2111,6 +2118,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
         """Refuse malformed or unsupported requests through ``_send`` so the fixed security headers apply."""
         self.close_connection = True
+        # 3.11/3.12 refuse a malformed request line while still at their HTTP/0.9
+        # default, which would drop the status line and every header.
+        if getattr(self, "request_version", "HTTP/0.9") == "HTTP/0.9":
+            self.request_version = "HTTP/1.0"
         payload = b"" if self.command == "HEAD" or code < 200 or code in (204, 304) else json.dumps(
             {"error": "request refused"}, separators=(",", ":")).encode()
         self._send(code, "application/json; charset=utf-8", payload, extra_headers={"Connection": "close"})
