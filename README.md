@@ -4,7 +4,7 @@
 
 # MEGALODON
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/0fde62420e62ad77eb0bc3c2097a2bb381528f65/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/0fde62420e62ad77eb0bc3c2097a2bb381528f65/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/0fde62420e62ad77eb0bc3c2097a2bb381528f65/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
 
 Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
 
