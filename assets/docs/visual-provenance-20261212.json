@@ -19,8 +19,8 @@
     "tools/render_security_coverage.py": "c44d1bb6f5ec0ef05178ad26e78bd0b6517e1e04facb4dc8d9a7e74db01d0fa3",
     "tools/render_documentation_motion.py": "097c90bf2056f747f79cbed772c05e91fdfb457847316a8c66f3e0f163c65988",
     "tools/render_field_guide.py": "b7ca28561ab82397835fa172d5797ece8556d3d6ba3573b51e31845b7ff409b7",
-    "tools/render_signal_path.py": "65d62f770d15c828ffa1d368ff7b5fbc4bd7a924ecacca67b0987ec46f8d49d7",
-    "tools/render_wiki_showcase.py": "3188647b03ec7eb86c8b1da2a4be98ce427f11c8f2f8e6cc6df03956543f10bd",
+    "tools/render_signal_path.py": "2518da31e338b6a1efaca5edcac9763a8b1d7267f4230e57d4f6ca5214241969",
+    "tools/render_wiki_showcase.py": "8c13a104a9801aa8667a6cf98f287d9ea293ae5276ce13844ef0085b3e204c9c",
     "tools/render_project_evolution.py": "1369ce7a82df1bc05492e76c0bef03650ed70c2a6190c644ea7506fd4c545301"
   },
   "assets": {

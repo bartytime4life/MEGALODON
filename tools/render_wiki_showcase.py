@@ -1,6 +1,6 @@
 """Render original Wiki diagrams (requires Pillow; no telemetry or network I/O)."""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageDraw, ImageFont
 from render_field_guide import plate
 
 ROOT = Path(__file__).resolve().parents[1]

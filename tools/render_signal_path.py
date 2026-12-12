@@ -7,7 +7,7 @@ from pathlib import Path
 import hashlib
 import json
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageDraw, ImageFont
 from render_field_guide import plate
 
 ROOT = Path(__file__).resolve().parents[1]
