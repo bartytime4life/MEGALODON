@@ -57,6 +57,11 @@ digest, `match` or `mismatch`) and a `result`. The record's `status` is:
 
 `counts` gives the number of rebuilds, matching and mismatching.
 
+`generate` refuses with `OUTPUT_TOO_LARGE`, and writes nothing, when the
+record would be over the 1 MiB that `verify` reads. The record adds
+candidate digests and a comparison per rebuild, so an input under that
+limit can still be refused.
+
 `verify` checks the record against the packet in four steps:
 
 1. It recomputes the record from its own claim and rebuilds against the

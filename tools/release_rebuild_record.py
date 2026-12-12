@@ -293,6 +293,9 @@ def main(argv: list[str] | None = None) -> int:
         packet_raw = _read_regular(args.packet, "PACKET_INVALID")
         if args.command == "generate":
             raw = canonical(build(packet_raw, _read_regular(args.input, "INPUT_INVALID"), args.generated_at))
+            if len(raw) > MAX_INPUT_BYTES:
+                # The record grows past its input; never write one that verify would not read.
+                _fail("OUTPUT_TOO_LARGE")
             receipt = verify(raw, packet_raw)
             _write_new(args.output, raw)
             receipt["operation"] = "generated"
