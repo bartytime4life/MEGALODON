@@ -12,7 +12,7 @@
   "benchmark_observed_on": "2026-10-01",
   "benchmark_rerun": false,
   "inputs": {
-    "docs/cybersecurity-coverage.tsv": "ed11fc33581a052e25586c760448f3d665da612420d78a7ef002a720e1db47e4",
+    "docs/cybersecurity-coverage.tsv": "7c9f31cc4cbb4eeb558154c55df34738b23f1bcb0556a811f62eab5672c4b991",
     "docs/benchmarks/efficient-recording-comparison.json": "c76c78a48f00ef759b8cc4807670699241e31912cccc60bd2ade9243832db398",
     "tools/render_current_visuals.py": "470bd8c239577c426f9aff19e13e5f77909669cc9038d7e17ae77864d0449d23",
     "docs/project-evolution.tsv": "9593a7ece508bc0f26d1d3f6255e2d5a4580d3890e3bd62cf56ff6ba9c50da9d",
