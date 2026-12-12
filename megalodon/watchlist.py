@@ -271,7 +271,9 @@ def load_watchlist(path: str | os.PathLike[str], *, severity: str = "HIGH") -> W
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise ValidationError("watchlist must be UTF-8 text") from None
-    return Watchlist(parse_lines(text.splitlines()), severity=severity, source="file")
+    # A line ends at \n, \r or \r\n only: splitlines would also end one at characters an editor shows
+    # inside a line (U+2028, \x0c, ...), and text after one in a comment would become an indicator.
+    return Watchlist(parse_lines(re.split(r"\r\n|\r|\n", text)), severity=severity, source="file")
 
 
 def stix_indicators(

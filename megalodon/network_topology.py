@@ -182,7 +182,8 @@ def discovery_jobs(scopes, inventory, *, on_link=True):
             # Each batch is checked again on its own before it is scanned, so it takes the interface that check
             # names: another interface may hold this /24 but not the whole scope.
             if segment is not network:
-                candidates=[name for available,name in inventory['networks'] if available.version==4 and segment.subnet_of(available)]
+                candidates=[name for available,name in inventory['networks']
+                            if available.version==4 and segment.subnet_of(available)]
             jobs.append((str(segment),sorted(candidates)[0]))
     return jobs
 
