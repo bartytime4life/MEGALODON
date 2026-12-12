@@ -199,7 +199,8 @@ def _selection(category: str, name: str, value: object) -> list[dict[str, Any]]:
         if modifier is not None and modifier not in modifiers:
             allowed = ', '.join(modifiers) or 'none'
             raise SigmaRefused('MODIFIER_UNSUPPORTED',
-                               f'modifier {_shown(rest) or "(empty)"} is not supported on {field} (supported: {allowed})')
+                               f'modifier {_shown(rest) or "(empty)"} is not supported on {field} '
+                               f'(supported: {allowed})')
         parts.append(dict(field=field, attribute=attribute, modifier=modifier, values=_values(field, modifier, values)))
     return parts
 
