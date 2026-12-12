@@ -7,10 +7,6 @@ kit="$1"; app="$2"
 [[ "$kit" = /* && "$app" = /* && "$app" = *.app ]] || exit 2
 [ -d "$kit" ] && [ ! -L "$kit" ] && [ ! -e "$app" ] && [ ! -L "$app" ] || exit 2
 here="$(cd -P -- "$(dirname -- "$0")" && pwd)"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$here/Info.plist" "$app/Contents/Info.plist"
-/usr/bin/plutil -lint "$app/Contents/Info.plist"
-/usr/bin/ditto "$kit" "$app/Contents/Resources/CoreKit"
 icon_work="$(mktemp -d)"
 trap 'rm -r -- "$icon_work"' EXIT
 iconset="$icon_work/MEGALODON.iconset"
@@ -20,7 +16,17 @@ for size in 16 32 128 256 512; do
   double=$((size * 2))
   /usr/bin/sips -z "$double" "$double" "$here/megalodon-icon.png" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
-/usr/bin/iconutil -c icns "$iconset" -o "$app/Contents/Resources/MEGALODON.icns"
+if ! (cd "$icon_work" && /usr/bin/iconutil -c icns MEGALODON.iconset -o MEGALODON.icns) ||
+    [ ! -s "$icon_work/MEGALODON.icns" ]; then
+  echo 'MEGALODON icon conversion failed. Check iconutil diagnostics and retry with the same app path.' >&2
+  exit 1
+fi
+mkdir "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$here/Info.plist" "$app/Contents/Info.plist"
+/usr/bin/plutil -lint "$app/Contents/Info.plist"
+/usr/bin/ditto "$kit" "$app/Contents/Resources/CoreKit"
+cp "$icon_work/MEGALODON.icns" "$app/Contents/Resources/MEGALODON.icns"
 arch="$(/usr/bin/uname -m)"
 case "$arch" in arm64|x86_64) ;; *) exit 2 ;; esac
 /usr/bin/xcrun swiftc -swift-version 5 -O -target "$arch-apple-macosx15.0" \
