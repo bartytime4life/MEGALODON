@@ -11,7 +11,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `HOST_SWEEP` | one source contacts 24 distinct **internal** hosts within 15 s | MEDIUM | source | T1018, T1046 |
 | `SLOW_SCAN` | one source tries 40 distinct ports on **one host** within 1800 s, too slowly for the core `PORT_SCAN` rule | MEDIUM | source | T1046 |
 | `DATA_EXFILTRATION` | an internal host sends ≥ 100 MiB of reported bytes to **one public address** within 300 s | HIGH | destination | T1041, T1048 |
-| `BEACONING` | 8 consecutive connection starts from an internal host to one public `address:port` at a near-constant interval (≤ 10 % deviation from the median, 5 s – 3600 s) | MEDIUM | destination | T1071, T1573 |
+| `BEACONING` | 9 consecutive connection starts (8 intervals) from an internal host to one public `address:port` at a near-constant interval (≤ 10 % deviation from the median, 5 s – 3600 s) | MEDIUM | destination | T1071, T1573 |
 | `DECOY_TOUCH` | anything contacts a configured **decoy port** or **unassigned decoy address** | CRITICAL | source | T1046, T1018 |
 | `IOC_MATCH` | the source or destination matches an operator-supplied **local watchlist** indicator (an address, or with `dns_names` a looked-up domain) | HIGH (configurable) | matched address, or the querying host | T1071 |
 | `DGA_DOMAIN` | *(opt-in `dns_names`)* a looked-up domain has two or more machine-generated spelling signals | MEDIUM | querying host | T1568.002 |
@@ -49,7 +49,7 @@ Findings view shows next to the finding:
   (RFC 5737/3849), loopback, multicast and broadcast are *not* internal.
   **Public** means globally routable unicast.
 * `HOST_SWEEP` counts TCP connection attempts, ICMP/ICMPv6 and UDP. UDP to
-  service-discovery ports (DNS, DHCP, NTP, NetBIOS, SSDP, mDNS, LLMNR) is exempt.
+  service-discovery ports (DNS, DHCP and DHCPv6, NTP, NetBIOS, SSDP, mDNS, LLMNR) is exempt.
 * `SLOW_SCAN` counts what `PORT_SCAN` counts (TCP to a port without `ACK` or
   `RST`: SYN, FIN, Xmas and flagless probes), but for each pair of hosts and
   over `slow_scan_window_seconds`. A port tried again counts once. See
