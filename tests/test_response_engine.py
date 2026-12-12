@@ -296,7 +296,7 @@ def test_a_clock_set_back_less_than_a_day_keeps_the_rate_limit(paths):
 def test_an_incident_seen_while_the_clock_ran_years_ahead_is_not_open(paths):
     re_.run(signals=process_signal(), now=AHEAD, **paths)
     old = ledger(paths)[-1]["incident"]["id"]
-    re_.run(signals=[network_signal("C2_BEACON", ATTACKER)], now=NOW, **paths)
+    assert re_.run(signals=[network_signal("BEACONING", ATTACKER)], now=NOW, **paths)["decisions"] == 1
     assert ledger(paths)[-1]["incident"]["id"] != old, "a finding of today does not join an incident of 2036"
     assert ledger(paths)[-1]["incident"]["corroborated"] is False
 
