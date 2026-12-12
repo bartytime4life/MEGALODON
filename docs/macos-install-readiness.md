@@ -24,7 +24,7 @@ use it to diagnose an already installed environment.
 Reviewed December 12, 2026. These links describe upstream software and package
 availability. Check the exact OS and CPU before selecting a build. Only the
 first row is required for the guided core. The dashboard checks fixed locations
-for the 14 catalog entries, without installing, running or connecting them.
+for the 18 catalog entries, without installing, running or connecting them.
 
 | Goal | Mac software | What MEGALODON can use today |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ design options, not implemented adapters or permission requests.
 | Local file inspector | Design a separately isolated Mac worker. Reading a Mach-O file on Linux does not establish a Mac runtime. | Verify isolation, resource limits, cancellation and cleanup before accepting files. |
 
 The three Objective-See apps above are independent alternatives for specific
-tasks. The dashboard does not check them. They may require privileges or
+tasks. The dashboard checks only their expected bundle locations. They may require privileges or
 change host behavior. Do not install them just to complete setup.
 
 ## Prepare the Mac
@@ -92,6 +92,34 @@ the full Linux HUD launch or enable automatic tools. The terminal provides
 the local sign-in password. The explicit **Check Mac software** action
 requires that sign-in and a loopback listener. No host observation occurs
 when merely opening this panel.
+
+### Set up one optional app
+
+1. Under **Setup → Apps → Prepare your Mac**, select **Check Mac software**.
+   Expand **Set up** beside the tool you want. A location match means you
+   should review configuration before considering another installation.
+2. **Publisher guide** opens an external site. Review the Mac build and its
+   permissions. The dashboard does not download a package or verify its signature.
+3. When Homebrew is found and a supported tool is **Not seen**, review its
+   exact command. **Copy command** puts one line on the clipboard. If you
+   choose to install it, review the line in Terminal before running it.
+   Homebrew can download dependencies. An unreadable location, missing
+   Homebrew or invalid result keeps the copy option hidden.
+4. Follow the app-specific configuration notes. Wait at least five seconds
+   for the cached result to expire, then select **Check all locations again**.
+   The result covers location only. It cannot verify permissions, definitions,
+   source coverage, runtime health or successful integration.
+
+The fixed Homebrew choices are [ClamAV](https://formulae.brew.sh/formula/clamav),
+[YARA](https://formulae.brew.sh/formula/yara), [Lynis](https://formulae.brew.sh/formula/lynis),
+[AIDE](https://formulae.brew.sh/formula/aide), [Zeek](https://formulae.brew.sh/formula/zeek)
+and [Suricata](https://formulae.brew.sh/formula/suricata). Review
+[signature updates](https://docs.clamav.net/manual/Usage/SignatureManagement.html)
+separately for ClamAV. For local KnockKnock review disable VirusTotal
+integration first and do not submit files or hashes. The dashboard neither
+starts external tools nor changes login items, firewall rules or model settings.
+
+### Read the result
 
 The result reports the macOS version, Python process architecture, running
 Python/SQLite versions, and a fixed-location presence observation (found,

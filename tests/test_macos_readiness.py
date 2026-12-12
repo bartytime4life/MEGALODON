@@ -41,6 +41,8 @@ const nodes=new Map(), get=id=>{
 };
 const button=get('macos-check'), status=get('macos-check-status');
 let calls=0;
+const copied=[];
+const navigator={clipboard:{writeText:async text=>{copied.push(text);}}};
 const report={schema:'macos-evaluation-readiness-v1',macos_version:'26.7.3',process_arch:'arm64',
   python_version:'3.14.8',sqlite_version:'3.45.2',
   tools:ids.map(id=>({id,presence:id==='zeek'?'found':id==='suricata'?'unknown':'not_seen'}))};
@@ -48,21 +50,37 @@ const fetch=async(path,options)=>{
   assert.equal(path,'/api/macos-readiness');assert.equal(options.method,undefined);calls++;
   return {ok:true,json:async()=>report};
 };
-vm.runInNewContext(code,{document:{getElementById:get},window:{setTimeout,clearTimeout},fetch,AbortController});
+vm.runInNewContext(code,{navigator,document:{getElementById:get},window:{setTimeout,clearTimeout},fetch,AbortController});
 (async()=>{
   assert.equal(calls,0);
   await button.click();assert.equal(calls,1);
-  assert.match(status.textContent,/1 found .* 12 not seen .* 1 unknown/);
+  assert.match(status.textContent,/1 found .* 16 not seen .* 1 unknown/);
   assert.equal(get('macos-arch').textContent,'arm64');
   assert.equal(get('macos-presence-suricata').textContent,'Unknown');
   assert.equal(get('macos-presence-zeek').textContent,'Location found');
+  assert.equal(get('macos-recipe-clamav').hidden,true);
+  report.tools[0].presence='found';
+  await get('macos-recheck-clamav').click();
+  assert.equal(get('macos-recipe-clamav').hidden,false);
+  assert.equal(get('macos-recipe-suricata').hidden,true);
+  assert.equal(get('macos-recipe-zeek').hidden,true);
+  await get('macos-copy-zeek').click();
+  await get('macos-copy-clamav').click();
+  assert.deepEqual(copied,['brew install clamav']);
+  assert.match(get('macos-feedback-clamav').textContent,/Nothing was installed/);
+  navigator.clipboard=null;
+  await get('macos-copy-yara').click();
+  assert.match(get('macos-feedback-yara').textContent,/manually/);
   report.macos_version='26x7x3';await button.click();
   assert.equal(get('macos-arch').textContent,'Not checked');
   assert.equal(get('macos-presence-zeek').textContent,'Not checked');
   assert.match(status.textContent,/No current result/);
   report.macos_version='26.7.3';report.tools[0].presence=['found'];await button.click();
   assert.match(status.textContent,/No current result/);
-  assert.equal(calls,3);
+  assert.equal(calls,4);
+  assert.equal(get('macos-recipe-clamav').hidden,true);
+  assert.equal(get('macos-feedback-clamav').textContent,'');
+  assert.deepEqual(copied,['brew install clamav']);
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """
     subprocess.run([node, "-e", script], input=json.dumps(dict(code=MACOS_JS, ids=mac.TOOL_IDS)),
@@ -201,3 +219,36 @@ def test_mac_catalog_groups_each_presence_once_and_keeps_optional_tools_out_of_c
             assert html.count(target) == 1 and target in section
     assert "does not enable MEGALODON inference" in html
     assert "offline adapter still requires Linux" in html
+
+
+def test_mac_setup_uses_fixed_copy_only_recipes_and_known_locations(monkeypatch):
+    from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
+
+    html = macos_setup("darwin")
+    choices = {"clamav", "yara", "aide", "lynis", "zeek", "suricata"}
+    assert set(BREW_COMMANDS) == choices
+    assert set(GUIDANCE) <= set(mac.TOOL_IDS)
+    for key in mac.TOOL_IDS:
+        assert html.count(f'id="macos-copy-{key}"') == int(key in choices)
+        assert html.count(f'id="macos-recheck-{key}"') == int(key in GUIDANCE)
+    for key, command in BREW_COMMANDS.items():
+        assert command == f"brew install {key}"
+        assert f'id="macos-recipe-{key}" hidden' in html
+        assert f"<code>{command}</code>" in html
+
+    known = {
+        "/Applications/LuLu.app", "/Applications/KnockKnock.app",
+        "/Library/Objective-See/BlockBlock/BlockBlock.app",
+    }
+
+    def fake_stat(path):
+        if path in known:
+            return SimpleNamespace(st_mode=stat.S_IFDIR)
+        if path == "/opt/homebrew/bin/yara":
+            return SimpleNamespace(st_mode=stat.S_IFREG | 0o755)
+        raise FileNotFoundError
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(mac.os, "stat", fake_stat)
+        found = {key for key, *locations in mac.TOOLS if mac._presence(*locations) == "found"}
+    assert found == {"lulu", "knockknock", "blockblock", "yara"}
