@@ -7,6 +7,8 @@ Python 3.11 or newer with the standard `sqlite3` and `tomllib` modules. It has n
 third-party runtime dependencies. Optional capture and analysis tools are
 separate choices; the HUD can open before any data exists.
 
+**Starting from your home folder?** Fetch the source and start setup directly from GitHub with [Linux Bash](../README.md#linux-bash), [macOS Terminal](../README.md#macos-terminal) or [Windows PowerShell](../README.md#windows-powershell). No ZIP extraction required.
+
 The desktop installer includes the `geo` extra's small `maxminddb` reader for the
 [live connection atlas](live-connection-globe.md). The geographic database and
 public internet-exit lookup are a separate explicit setup choice in the HUD.
