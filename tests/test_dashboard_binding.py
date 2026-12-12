@@ -38,7 +38,10 @@ def _forbidden(*args, **kwargs):
     raise AssertionError("startup crossed a forbidden boundary")
 
 
-def test_occupied_port_refuses_before_collection_or_browser_open(monkeypatch, capsys, tmp_path):
+@pytest.mark.parametrize("deny_interfaces", [False, True], ids=["normal", "restricted"])
+def test_occupied_port_refuses_before_collection_or_browser_open(
+    monkeypatch, capsys, tmp_path, deny_interfaces
+):
     from megalodon.config import Settings
 
     @contextmanager
@@ -51,12 +54,19 @@ def test_occupied_port_refuses_before_collection_or_browser_open(monkeypatch, ca
     monkeypatch.setattr(dashboard, "setup_snapshot", lambda **kwargs: b"{}")
     monkeypatch.setattr(dashboard.CompanionAutomation, "start", _forbidden)
     monkeypatch.setattr(dashboard.webbrowser, "open_new_tab", _forbidden)
+    if deny_interfaces:
+        if not dashboard._tool_management_user():
+            pytest.skip("Setup requires an ordinary Linux user")
+        denied = Mock(side_effect=PermissionError("Interface list unavailable"))
+        monkeypatch.setattr(socket, "if_nameindex", denied)
     with socket.socket() as occupied:
         occupied.bind(("127.0.0.1", 0))
         occupied.listen(1)
         port = occupied.getsockname()[1]
         args = cli.build_parser().parse_args(["hud", "--port", str(port), "--open-browser"])
         assert cli._dashboard(args) == 2
+        if deny_interfaces:
+            denied.assert_called()
         # The original listener is still present, with no replacement or stop.
         with socket.create_connection(("127.0.0.1", port), timeout=1):
             pass

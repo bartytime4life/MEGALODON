@@ -232,11 +232,17 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`4fde7b02e6c7ab7fdea821469be9a999edb6c6b1` declared by
+`6157ba6b90a9e410a05d4e22c36d7e209fabd46e` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
-`local_model_runtime.py`. This checkpoint includes the model transport admission
+`local_model_runtime.py`. At this checkpoint, Setup can open when Linux denies
+the interface list. The checker pins the updated `support_config.py`. The
+other five source files retain their hashes from
+`4fde7b02e6c7ab7fdea821469be9a999edb6c6b1`. A copy with the earlier
+`support_config.py` will report a mismatch against this checkpoint.
+
+This checkpoint includes the model transport admission
 checks before DNS and between connection/request callbacks, plus the existing
 model-library refusal, operation-lock cleanup, SQLite schema and support admission
 repairs. All six expected hashes match the files at this checkpoint. Earlier

@@ -109,6 +109,12 @@ class ConfigBusy(Exception):
 
 
 def interfaces():
+    try:
+        available = socket.if_nameindex()
+    except OSError:
+        # Restricted sessions can still open Setup. No interface is eligible
+        # until a later read succeeds.
+        return []
     default = ''
     try:
         for row in Path('/proc/net/route').read_text().splitlines()[1:]:
@@ -119,7 +125,7 @@ def interfaces():
     except (OSError, ValueError):
         pass
     values = []
-    for _, name in socket.if_nameindex()[:32]:
+    for _, name in available[:32]:
         if not re.fullmatch(r'[A-Za-z0-9_.:@-]{1,15}', name):
             continue
         try:

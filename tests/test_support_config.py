@@ -19,6 +19,24 @@ from megalodon.managed_capture import ManagedCapture, capture_commands
 from megalodon.offline.tshark import FIELDS
 
 
+def test_unavailable_interfaces_leave_setup_unselected_and_retry(tmp_path, monkeypatch):
+    def denied():
+        raise PermissionError('Interface list unavailable')
+
+    monkeypatch.setattr(config.socket, 'if_nameindex', denied)
+    setup = config.SupportConfiguration(Settings(), home=tmp_path)
+    try:
+        assert setup._settings['interface'] == ''
+        assert config.interfaces() == []
+        with pytest.raises(ValueError, match='existing local network interface'):
+            config.valid_interface('eth0')
+        monkeypatch.setattr(config.socket, 'if_nameindex', lambda: [(1, 'demo0')])
+        assert config.valid_interface('demo0') == 'demo0'
+        assert setup._settings['interface'] == ''
+    finally:
+        setup.close()
+
+
 @pytest.fixture
 def manager(tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'interfaces', lambda:[dict(name='eth0',default=True,up=True)])
