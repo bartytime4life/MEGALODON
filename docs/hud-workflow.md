@@ -93,6 +93,39 @@ historical dates. It is not a complete report. The separate
 memory; it makes no local network requests and cannot control the host. The
 former large raw-JSON preview remains retired.
 
+## Read the controls
+
+In the Linux HUD, open **Setup → Apps**. Try `packets`. The Wireshark / TShark
+card shows how to get TShark even if this session cannot install it.
+Read the task description and current observation separately.
+
+| Control | Effect | Where to look next |
+| --- | --- | --- |
+| **Check** | Requests a fresh heartbeat view. A short server cache can apply. | Read the latest observation and its age. |
+| **Configure** | Moves to a settings section. | Review the settings before saving. |
+| **Publisher ↗** or a guide link | Opens a page in a new tab. | Check the publisher, platform and architecture. |
+| **Copy** | Copies text. Even **Copy install** only copies a command. | Review it in the intended environment. |
+| **Install** · mint | Requests a fixed package after confirmation. | Read the outcome, then check again. |
+| **Download Qwen model** · violet | Requests the example model through Ollama after confirmation. | Check the model list and your saved choice separately. |
+| **Start service** · amber | Requests a service start after confirmation. | Check the observed process and then the actual data source. |
+
+Disabled controls show the reason in text. A stale check, a busy job or an
+observation-only session requires a different response from a missing tool.
+[Installation session](tool-heartbeat.md#authorize-tool-management-for-one-launch) ·
+[All setup routes](software-downloads.md#choose-a-setup-route)
+
+```mermaid
+flowchart TD
+    Check["Check the app"] --> State{"Latest observation"}
+    State -->|Unknown or stale| Retry["Refresh and read the reason"]
+    State -->|Not found| Source["Check location and package source"]
+    State -->|Present| Evidence["Check source and observation time"]
+    Source --> Need{"Needed for this task?"}
+    Need -->|Yes| Review["Review the package or guide"]
+    Need -->|No| Skip["Keep the current setup"]
+    Review -->|After setup| Check
+```
+
 ## One setup entry point for every companion
 
 From a reviewed checkout, use the small wrapper below. It selects that

@@ -1,5 +1,7 @@
 # Quick Start
 
+**Start small.** Open the HUD before adding tools. In Linux **Setup → Apps**, try `baseline` for AIDE or `packets` for TShark. Compare [what each setup route changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route).
+
 To inspect recorded packets from the current source HUD, use **Live network
 → Inspect packets**. See [the HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) for
 the returned-page filter and saved-capture path.

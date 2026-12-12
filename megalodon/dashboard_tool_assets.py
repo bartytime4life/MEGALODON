@@ -42,7 +42,7 @@ const lifecycleCommands = (() => {
       labels: {verify: "Check example model tag", uninstall: "Remove example model", reinstall: "Download example model"},
       note: "Example tag only: all three operations target qwen2.5:7b. This mutable tag is not the approved registry or an artifact digest. Commands contact the local provider; pull can download from the Internet. They neither install/remove Ollama nor establish model containment."
     },
-    lynis: apt("lynis", "command -v lynis", "Audits run only after an explicit request."),
+    lynis: apt("lynis", "command -v lynis", "The Ubuntu package includes a daily timer and may start an audit. HUD audits are separate."),
   aide: apt("aide", "command -v aide", "Installation does not create or approve a baseline."),
   nmap: apt("nmap", "command -v nmap >/dev/null && nmap --version", "No scan is launched by the diagnostic.")
   };

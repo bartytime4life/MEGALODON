@@ -136,3 +136,24 @@ def test_ubuntu_zeek_recipe_verifies_before_extraction_without_managing_zeek():
 
     assert "MEGALODON never launches Zeek" in normalized
     assert "closed-profile conn.log" in normalized
+
+
+def test_setup_route_counts_and_card_labels_match_linux_recipes():
+    from collections import Counter
+
+    from megalodon.dashboard_integrations import APPS_SETUP_JS
+    from megalodon.tool_installer import RECIPES
+
+    methods = {
+        "apt": "Ubuntu package", "pip": "Python package",
+        "guided": "Setup guide", "ollama": "Model download",
+    }
+    expected = {key: "Required runtime" if key == "core" else methods[recipe.kind]
+                for key, recipe in RECIPES.items()}
+    routes = APPS_SETUP_JS.split("const routes={", 1)[1].split("};", 1)[0]
+    assert dict(re.findall(r"^\s+(\w+):\['([^']+)'", routes, re.M)) == expected
+    guide = _text("docs/software-downloads.md").split("## Choose a setup route", 1)[1]
+    table, tasks = guide.split("### Match a task to a card", 1)
+    counts = re.findall(r"^\| ([^|]+) \| (\d+) \|", table, re.M)
+    assert {route: int(value) for route, value in counts} == Counter(expected.values())
+    assert len(re.findall(r"^\| `[^`]+` \|", tasks.split("## Capture and saved", 1)[0], re.M)) == len(expected)

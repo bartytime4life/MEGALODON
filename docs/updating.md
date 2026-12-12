@@ -1,5 +1,9 @@
 # Updating MEGALODON: which copy you have
 
+**Choose the target first** · [Linux desktop](#linux-application-only) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation) · [Companion software](software-downloads.md#choose-a-setup-route)
+
+On a Mac, start with the [guided launcher](source-evaluation-setup.md) from a fresh reviewed checkout. If Terminal reported `/include`, stop and check your working directory. Leave existing environments intact. Avoid pasting lines with trailing comments into interactive zsh.
+
 The app you open, a checkout you develop in, and a scheduled job can each run a different revision. Identify the copy you intend to change first.
 
 ## Choose the installation you are updating

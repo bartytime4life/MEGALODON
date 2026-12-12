@@ -53,7 +53,7 @@ APP_TILES_HTML = (
     '<p class="app-tiles-head"><span>Supporting apps on this PC</span>'
     '<span class="app-tiles-legend" aria-hidden="true"><span><i class="app-dot" data-legend="running"></i>Running</span>'
     '<span><i class="app-dot" data-legend="ready"></i>Installed</span><span><i class="app-dot" data-legend="stopped"></i>Stopped</span>'
-    '<span><i class="app-dot" data-legend="missing"></i>Not installed</span></span></p>'
+    '<span><i class="app-dot" data-legend="missing"></i>Not found</span></span></p>'
     f'<ul class="app-tiles-grid">{_tile_items()}</ul></details>'
 )
 
@@ -181,7 +181,7 @@ body::after { content:""; position:fixed; inset:-20%; pointer-events:none; z-ind
 #app-rail[data-stale="true"] .app-dot { animation:none; opacity:.55; }
 /* Shape carries the state as well as hue, so red/green colour vision is never required:
    filled circle = running, half-filled circle = installed (idle), diamond = stopped or needs setup,
-   hollow ring = not installed, dashed ring = unknown. */
+   hollow ring = not found, dashed ring = unknown. */
 [data-state="stopped"] > .app-dot, [data-state="attention"] > .app-dot, .app-dot[data-legend="stopped"] { border-radius:2px; transform:rotate(45deg) scale(.86); }
 [data-state="missing"] > .app-dot, .app-dot[data-legend="missing"] { background:transparent; border:2px solid var(--dot-missing); box-shadow:0 0 .4rem rgba(255,92,92,.55); }
 [data-state="unknown"] > .app-dot { background:transparent; border:2px dashed var(--dot-unknown); box-shadow:none; }
@@ -426,7 +426,7 @@ body::after { content:""; position:fixed; inset:-20%; pointer-events:none; z-ind
 
 POLISH_JS = r'''
 // ---- Supporting-app status rail and tiles: painted from the shared heartbeat. ----
-const appRailLabels = {running: 'Running', ready: 'Installed', stopped: 'Stopped', attention: 'Needs attention', missing: 'Not installed', unknown: 'Status unknown'};
+const appRailLabels = {running: 'Running', ready: 'Installed', stopped: 'Stopped', attention: 'Needs attention', missing: 'Not found', unknown: 'Status unknown'};
 function appRailState(tool, stale) {
   if (!tool || stale) return 'unknown';
   if (tool.id==='qwen' && tool.selected_model?.binding_status==='UNBOUND') {

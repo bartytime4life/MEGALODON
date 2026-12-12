@@ -73,7 +73,7 @@ themselves.
 | Green, pulsing | Running — the expected process was observed |
 | Soft green | Installed — a standalone tool (Scapy, nftables, Nmap) that runs on demand |
 | Amber | Stopped — installed, but its expected process was not observed, or the Ollama example model is missing |
-| Red | Not installed in the checked locations |
+| Red | Not found in the checked locations. Check private prefixes before reinstalling. |
 | Grey | Unknown, or the last observation is stale |
 
 A dot reports presence, not health or accepted data. Zeek's process can be

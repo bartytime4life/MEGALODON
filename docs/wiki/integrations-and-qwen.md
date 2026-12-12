@@ -1,5 +1,7 @@
 # Integrations and Local AI
 
+**Three separate decisions** · Install Ollama, choose the model you want, then check its status. The violet **Download Qwen model** action targets the example tag. General analysis remains on hold. [Setup routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) · [Model limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/qwen-runtime-unbound.md).
+
 The Linux TShark adapter accepts the 4.6.4 version banner at current source.
 The earlier temporary-file probe and home-directory AppArmor limit remain
 separate. The HUD session browses saved metadata. Wireshark desktop reads the

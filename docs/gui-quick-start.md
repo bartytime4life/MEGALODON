@@ -1,5 +1,11 @@
 # Start with the visual workspace
 
+**First session on Linux** · Open **Setup → Overview → This computer → Check now**.
+Read the Python and SQLite versions, then check which store is selected.
+Already have a saved finding? Open **Findings**. You can review it without
+adding a companion. For a new task, [choose one app](software-downloads.md#choose-a-setup-route)
+and [check what the button does](hud-workflow.md#read-the-controls).
+
 **New to MEGALODON?** [Install the Linux desktop app](../INSTALL.md#linux-reference-desktop), then open **MEGALODON** from the application menu. To try the core on Windows or macOS, use [guided source evaluation](source-evaluation-setup.md).
 
 **Already installed?** Right-click the Linux application icon for **Update** or **Uninstall**. In the HUD, **Setup → Overview → Software maintenance** opens the platform instructions. [Check your installation](updating.md#first-identify-your-linux-installation-no-changes).

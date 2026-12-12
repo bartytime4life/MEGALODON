@@ -466,9 +466,9 @@ byId('integrations-clear').addEventListener('click', () => {
 
 APPS_SETUP_HTML = r'''
 <section class="panel apps-setup" id="apps-connections" aria-labelledby="apps-connections-title">
-  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Install, configure, and check each app here. Their current activity remains in Sensors and the HUD.</p></div><a href="#support-apps-title">Start background tools →</a></div>
-  <div class="apps-setup-search"><label for="apps-setup-query">Find an app<input id="apps-setup-query" type="search" maxlength="80" placeholder="Name or purpose" autocomplete="off"></label><a href="#setup-title">Check this computer →</a></div>
-  <div id="apps-setup-filters" class="polish-chips apps-setup-filters" role="group" aria-label="Show apps by status"><button type="button" class="polish-chip" data-apps-filter="all" aria-pressed="true">All apps</button><button type="button" class="polish-chip" data-apps-filter="running" aria-pressed="false">Running or installed</button><button type="button" class="polish-chip" data-apps-filter="attention" aria-pressed="false">Stopped or needs attention</button><button type="button" class="polish-chip" data-apps-filter="missing" aria-pressed="false">Not installed</button></div>
+  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <strong>Check</strong> refreshes observations. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
+  <div class="apps-setup-search"><label for="apps-setup-query">Find an app<input id="apps-setup-query" type="search" maxlength="80" placeholder="Try packet, baseline or Ubuntu package" autocomplete="off"></label><a href="#setup-title">Check this computer →</a></div>
+  <div id="apps-setup-filters" class="polish-chips apps-setup-filters" role="group" aria-label="Show apps by status"><button type="button" class="polish-chip" data-apps-filter="all" aria-pressed="true">All apps</button><button type="button" class="polish-chip" data-apps-filter="running" aria-pressed="false">Running or installed</button><button type="button" class="polish-chip" data-apps-filter="attention" aria-pressed="false">Stopped or needs attention</button><button type="button" class="polish-chip" data-apps-filter="missing" aria-pressed="false">Not found</button></div>
   <div id="apps-setup-cards" class="apps-setup-cards"></div><p id="apps-setup-status" role="status" class="apps-setup-status"></p>
 </section>
 '''
@@ -477,23 +477,54 @@ APPS_SETUP_JS = r'''
  const root=byId('apps-setup-cards');if(!root||typeof window.addEventListener!=='function')return;
  const names={core:'Python and SQLite',tshark:'Wireshark / TShark',zeek:'Zeek',suricata:'Suricata',scapy:'Scapy',nftables:'nftables',clamav:'ClamAV',osquery:'osquery',qwen:'Local AI / Ollama',nmap:'Nmap',lynis:'Lynis',aide:'AIDE'};
  const settings={tshark:'support-capture-title',scapy:'support-capture-title',zeek:'support-config-zeek',suricata:'support-config-suricata-setup',clamav:'support-config-clamav-save',osquery:'support-config-osquery',qwen:'support-model-title',nmap:'support-config-nmap-save',lynis:'support-host-security',aide:'support-host-security'};
+ // Describe the Linux recipe. Only installControl decides if an action is available.
+ const routes={
+  core:['Required runtime','Runs the HUD and stores local evidence. Check versions under Overview.'],
+  tshark:['Ubuntu package','Read packet metadata. The package supplies TShark only. Wireshark desktop and capture access are separate.'],
+  zeek:['Setup guide','Review connection logs. Check the installation prefix before following the build guide.'],
+  suricata:['Ubuntu package','Review sensor alerts. Installing the package may start a service. Check the input separately.'],
+  scapy:['Python package','Add packet handling to the Python environment running this HUD. Capture permission is separate.'],
+  nftables:['Ubuntu package','Review Linux firewall plans. Installing the tool does not apply a plan.'],
+  clamav:['Ubuntu package','Check downloaded files. A signature update service may start. Check signature freshness separately.'],
+  osquery:['Setup guide','Review host inventory. Use the signed vendor package and check the data source separately.'],
+  qwen:['Model download','Explore local AI. Install Ollama separately. The optional qwen2.5:7b example takes several GB and does not enable analysis.'],
+  nmap:['Ubuntu package','Add inventory tooling. Installing the package starts no scan.'],
+  lynis:['Ubuntu package','Review system audit results. The package includes a timer and may start an audit.'],
+  aide:['Ubuntu package','Compare file integrity against a baseline. Creating a baseline is a separate decision.']
+ };
  const cards=[];
  for(const id of MegalodonControls.ids){
   const card=textNode('details','','apps-setup-card');card.id='setup-app-'+id;
-  const summary=textNode('summary',''),status=textNode('span','Checking…','app-inline-status');summary.append(heartbeatLight(id),textNode('span',names[id]),status);card.append(summary);
-  const content=textNode('div','','apps-setup-content');content.append(heartbeatDetail(id));
+  const summary=textNode('summary',''),status=textNode('span','Checking…','app-inline-status');
+  const [route,purpose]=routes[id];
+  const label=textNode('span',names[id],'app-route-name');
+  label.append(textNode('span',route,'app-route-label'));
+  summary.append(heartbeatLight(id),label,status);card.append(summary);
+  const content=textNode('div','','apps-setup-content');content.append(textNode('p',purpose,'app-route-purpose'), heartbeatDetail(id));
   const actions=textNode('div','','apps-setup-actions');actions.append(installControl(id,names[id]));
   if(settings[id]){const configure=textNode('a','Configure','companion-button');configure.href='#'+settings[id];actions.append(configure);}
   const check=textNode('button','Check','companion-button');check.type='button';check.setAttribute('aria-label','Check '+names[id]);check.addEventListener('click',async()=>{check.disabled=true;try{await pollHeartbeat(true);}finally{check.disabled=false;}});actions.append(check);content.append(actions);
   const advanced=textNode('details','','settings-app-advanced');advanced.append(textNode('summary','Publisher, terminal and maintenance options'));
   const options=Object.assign({local:true,compact:true},typeof appConsole==='undefined'?{}:appConsole);MegalodonControls.mount(advanced,id,names[id],options);
-  content.append(advanced);card.append(content);root.append(card);cards.push({id,card,status,name:(names[id]+' '+id).toLowerCase()});
+  content.append(advanced);card.append(content);root.append(card);cards.push({id,card,status,name:[names[id],id,route,purpose,id==='tshark'?'packets pcap':''].join(' ').toLowerCase()});
  }
  let status='all';
  const statusGroups={running:['running','ready'],attention:['stopped','attention'],missing:['missing']};
- const stateLabels={running:'Running',ready:'Installed',stopped:'Stopped',attention:'Needs attention',missing:'Not installed',unknown:'Not checked'};
+ const stateLabels={running:'Running',ready:'Installed',stopped:'Stopped',attention:'Needs attention',missing:'Not found',unknown:'Not checked'};
  function current(id){return typeof heartbeatState==='undefined'||typeof appRailState!=='function'?'unknown':appRailState(heartbeatState.byId.get(id),typeof heartbeatStale==='function'&&heartbeatStale());}
- function filter(){const query=byId('apps-setup-query').value.trim().toLowerCase().slice(0,80);let shown=0;for(const item of cards){const value=current(item.id);item.status.textContent=stateLabels[value]||'Not checked';item.card.hidden=!item.name.includes(query)||(status!=='all'&&!statusGroups[status].includes(value));if(!item.card.hidden)shown++;}byId('apps-setup-status').textContent=shown+' of '+cards.length+' apps'+(status==='all'?'.':' with this status.');}
+ function filter(){
+  const query=byId('apps-setup-query').value.trim().toLowerCase().slice(0,80);
+  let shown=0;
+  for(const item of cards){
+   const value=current(item.id);
+   item.status.textContent=stateLabels[value]||'Not checked';
+   item.card.hidden=!item.name.includes(query)||(status!=='all'&&!statusGroups[status].includes(value));
+   if(!item.card.hidden)shown++;
+  }
+  byId('apps-setup-status').textContent=shown
+   ? shown+' of '+cards.length+' apps'+(status==='all'?'.':' with this status.')
+   : 'No matches. Clear the search or choose All apps.';
+ }
  const filters=byId('apps-setup-filters');
  if(filters)filters.addEventListener('click',event=>{
   const button=event.target&&typeof event.target.closest==='function'?event.target.closest('[data-apps-filter]'):null;

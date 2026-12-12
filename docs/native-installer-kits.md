@@ -1,10 +1,15 @@
 # Native installation packaging: candidate evidence, not a release
 
+[December 12 arm64 build observation](current-state.md#december-12-setup-evidence) · [Guided source setup](source-evaluation-setup.md) · [Platform limits](platform-baseline.md)
+
+The setup assistant checks the enclosed files. A passing self-test gives no
+evidence that the desktop opened in Finder or that the core was installed.
+
 **Status: proposed / HOLD for public installation.** The PR-only native kit
 workflow builds an exact-source, dependency-free Python wheel with the existing
 hash-locked Linux build requirements, records its bytes and tree, and retains
-an unsigned evaluation kit as a short-lived Actions artifact. Four standard
-public-repository runner lanes retrieve that exact same-run artifact by ID
+an unsigned evaluation kit as a short-lived Actions artifact. Six configured
+[runner lanes](../.github/workflows/native-installer-kit-evidence.yml) retrieve that exact same-run artifact by ID
 with digest mismatch treated as an error, verify the externally pinned
 candidate manifest and closed file set, then build:
 
@@ -17,7 +22,7 @@ candidate manifest and closed file set, then build:
 | macOS 26 Apple Silicon | Separate read-only DMG built and verified on macOS 26 |
 | macOS 26 Intel | Separate read-only DMG built and verified on macOS 26 Intel |
 
-The setup program installs only the kit's three files and an instruction
+The Windows setup program installs only the kit's three files and an instruction
 shortcut. It never executes a wheel, launches Python, installs drivers, creates
 a service, requests Administrator rights, or starts the HUD. The commit-specific
 Windows kit location prevents a newer candidate from replacing an older
