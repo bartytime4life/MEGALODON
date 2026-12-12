@@ -14,7 +14,7 @@ Read-only.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import ipaddress
 import json
@@ -184,8 +184,12 @@ def _sudo_use(rest):
 UTMP_FORMAT = '<h2xi32s4s32s256shhiii16s20x'
 
 
-def events_from_wtmp(path=WTMP):
-    """Logins recorded in wtmp (any login, without method or key)."""
+def events_from_wtmp(path=WTMP, *, reference=None):
+    """Logins recorded in wtmp (any login, without method or key).
+
+    A record dated more than a day after `reference` (now) is left out, as a log line is: written while the clock
+    was set years ahead, it would hold the cursor there and every real login after it would go unread."""
+    latest = (reference or _now()) + timedelta(days=1)
     size = struct.calcsize(UTMP_FORMAT)
     try:
         data = Path(path).read_bytes()[-size * 200000:]
@@ -196,6 +200,9 @@ def events_from_wtmp(path=WTMP):
         kind, _pid, line, _, user, host, _, _, _, seconds, _, address = struct.unpack_from(UTMP_FORMAT, data, offset)
         if kind != 7 or not seconds:
             continue
+        when = datetime.fromtimestamp(seconds, timezone.utc)
+        if when > latest:
+            continue
         name = user.rstrip(b'\0').decode('utf-8', 'replace')
         host_text = host.rstrip(b'\0').decode('utf-8', 'replace')
         source = _address(host_text)
@@ -205,7 +212,7 @@ def events_from_wtmp(path=WTMP):
                 source = str(ipaddress.ip_address(raw))
             except ValueError:
                 source = None
-        out.append(dict(kind='login', when=datetime.fromtimestamp(seconds, timezone.utc).astimezone(),
+        out.append(dict(kind='login', when=when.astimezone(),
                         user=_clean_user(name), source=source, method=None, key=None,
                         via='ssh' if source else line.rstrip(b'\0').decode('utf-8', 'replace')))
     return out

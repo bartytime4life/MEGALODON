@@ -246,6 +246,13 @@ its findings were read from the segment it was made from.
 
 The same finding is decided at most once a day.
 
+The engine keeps the times it decided a finding, counted an action and last
+saw an incident by the machine's clock. One more than a day after the current
+time was kept by a clock since set back (a machine that started with its clock
+years ahead, then set right): that finding is decided again, that action no
+longer counts toward the rate limits, and that incident is no longer open for
+new findings to join. A clock set back by less than a day keeps them.
+
 ## Fresh target-specific support
 
 `max_observation_age_minutes` in `[response]` limits the age of a finding
