@@ -81,6 +81,9 @@ translation is included.
 
 ## macOS core evaluation
 
+Use one native Python with SQLite and venv. You can skip the optional apps
+for synthetic evaluation. [Choose Mac software by feature](docs/macos-install-readiness.md#which-apps-do-i-need).
+
 [Mac software, OS readiness and limitations](docs/macos-install-readiness.md) · [Official Python downloads](https://www.python.org/downloads/macos/).
 
 For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed checkout. The guide covers Python 3.15, 3.14, 3.13, 3.12 or 3.11, Apple Silicon and Intel, and the read-only prerequisite check. [Guided setup](docs/source-evaluation-setup.md).
@@ -96,20 +99,33 @@ For guided setup, open `Start-MEGALODON-Evaluation.command` in your reviewed che
 > `bash ./Start-MEGALODON-Evaluation.command` in Terminal; do not bypass
 > Gatekeeper. [Mac details](docs/source-evaluation-setup.md#macos-details).
 
-For the manual route, use an ordinary account in a private local checkout after reading the
-[macOS acceptance contract](docs/macos-core-acceptance.md):
+Use a fresh, reviewed source folder for the [macOS acceptance contract](docs/macos-core-acceptance.md).
+In Terminal, type `cd ` followed by a space, drag that folder from Finder
+into Terminal and press Return. Run this from the checkout root as your
+ordinary account. The launcher selects one supported Python and prompts
+before creating the environment.
 
 ```bash
 (
   set -eu
   umask 077
-  test ! -e .venv && test ! -L .venv
-  python3.15 -m venv .venv   # or python3.14 / python3.13 / python3.12 / python3.11
-  .venv/bin/python -m pip install .
-  .venv/bin/python -m pip check
-  .venv/bin/python -m megalodon --help
+  if [ "$PWD" = "$HOME" ] || [ ! -f ./pyproject.toml ] || [ ! -f ./tools/source_evaluation_setup.py ]; then
+    echo "Stop. Open the reviewed MEGALODON source folder first." >&2
+    exit 1
+  fi
+  if [ -e .venv ] || [ -L .venv ]; then
+    echo "Stop. Use a fresh checkout or open the existing evaluation." >&2
+    exit 1
+  fi
+  /bin/bash ./Start-MEGALODON-Evaluation.command
 )
 ```
+
+If an earlier paste reported `Read-only file system: '/include'`, stop.
+Interactive zsh can pass an inline comment and its slashes as additional
+environment paths. Do not retry with elevated privileges. Check the working
+directory and preserve existing environments. For a working installation,
+run `./Open-MEGALODON-Evaluation.command` from its original checkout.
 
 macOS 15 and macOS 26, Apple Silicon and Intel, are separate qualification
 targets, and so are Python 3.15, 3.14, 3.13, 3.12 and 3.11 on each. This installs

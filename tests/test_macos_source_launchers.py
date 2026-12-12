@@ -151,6 +151,42 @@ def test_mac_numeric_loopback_bind_never_uses_reverse_dns(monkeypatch):
     resolve.assert_not_called()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Mac instructions require a POSIX shell")
+def test_mac_paste_blocks_require_a_fresh_checkout(tmp_path):
+    import shutil
+
+    blocks = []
+    for relative in ("INSTALL.md", "docs/updating.md"):
+        section = (ROOT / relative).read_text(encoding="utf-8").split("# macOS core evaluation", 1)[1]
+        blocks.append(section.split("```bash\n", 1)[1].split("```", 1)[0])
+    assert blocks[0] == blocks[1] and "#" not in blocks[0]
+    for shell in ("bash", "zsh"):
+        program = shutil.which(shell)
+        if not program:
+            continue
+        source = tmp_path / (shell + " checkout")
+        source.mkdir()
+        env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+
+        def paste(folder):
+            return subprocess.run([program, "-fc", blocks[0]], cwd=folder, env=env,
+                                  capture_output=True, timeout=5, check=False)
+
+        assert paste(tmp_path).returncode != 0
+        assert paste(source).returncode != 0
+        (source / "pyproject.toml").touch()
+        (source / "tools").mkdir()
+        (source / "tools/source_evaluation_setup.py").touch()
+        (source / "Start-MEGALODON-Evaluation.command").write_text("echo guided\n", encoding="utf-8")
+        assert paste(source).stdout == b"guided\n"
+        target = source / ".venv"
+        target.mkdir()
+        assert paste(source).returncode != 0
+        target.rmdir()
+        target.symlink_to("missing")
+        assert paste(source).returncode != 0
+
+
 def test_launcher_probe_matches_dashboard_address_reuse(monkeypatch):
     pytest.importorskip("pty")
     import socket
