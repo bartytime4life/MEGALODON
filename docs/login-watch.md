@@ -54,6 +54,11 @@ journalctl -o short-iso -t sshd -t sudo -t su --since -30d | megalodon logins le
 `wtmp` records logins without the method or key, so key and method rules
 need a text log.
 
+A log line or `wtmp` record dated more than a day after the check is left
+out: written while the clock was set ahead, it would move the check past
+every real login until that date. A response pass whose state holds such a
+time from an earlier release drops it and reads the log as a first pass does.
+
 sshd, in its log and in `wtmp`, writes a client on a link-local IPv6
 address with the interface it came in on (`fe80::1%eth0`). The address is
 read and reported without the interface, as connections and blocks name it.
