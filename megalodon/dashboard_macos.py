@@ -39,7 +39,11 @@ def macos_setup(platform: str) -> str:
         <div><span>macOS version</span><strong id="macos-version">Not checked</strong></div>
         <div><span>Python process architecture</span><strong id="macos-arch">Not checked</strong></div>
         <div><span>Running Python / SQLite</span><strong id="macos-runtime">Not checked</strong></div>
+        <div><span>Hardware and Rosetta</span><strong>Unverified in this view</strong></div>
       </div>
+      <p>Python can report a different architecture from the Mac. If the separate native check cannot identify the hardware, retry in ordinary Terminal without elevated privileges. Keep the evaluation on hold if the result stays unknown.</p>
+      <h4>Sensor coverage</h4>
+      <p id="macos-sensor-scope">Live sensor coverage is unverified. Finding a tool on disk cannot establish that it is running or supplying records.</p>
       <button id="macos-check" class="setup-primary" type="button">Check Mac software</button>
       <p id="macos-check-status" role="status" aria-live="polite">Checks require local dashboard sign-in and run only when clicked.</p>
       <p>Presence checks a small set of system locations, including both Homebrew prefixes. It does not inspect custom or user app directories, check physical CPU/Rosetta, run software, or prove publisher trust. Not seen does not mean not installed.</p>
@@ -74,7 +78,7 @@ MACOS_JS = r'''
   if (!button) return;
   const ids = ''' + _MAC_IDS + r''';
   const status = document.getElementById('macos-check-status');
-  const version = v => typeof v === 'string' && (v === 'unknown' || /^[0-9]{1,3}(?:.[0-9]{1,4}){1,3}$/.test(v));
+  const version = v => typeof v === 'string' && (v === 'unknown' || /^[0-9]{1,3}(?:\.[0-9]{1,4}){1,3}$/.test(v));
   const labels = {found:'Location found',not_seen:'Not seen',unknown:'Unknown'};
   function clear() {
     for (const id of ids) document.getElementById('macos-presence-'+id).textContent='Not checked';
@@ -84,7 +88,7 @@ MACOS_JS = r'''
   function validate(r) {
     return exact(r,['schema','macos_version','process_arch','python_version','sqlite_version','tools']) && r.schema==='macos-evaluation-readiness-v1' &&
       version(r.macos_version) && version(r.python_version) && version(r.sqlite_version) && ['arm64','x86_64','unknown'].includes(r.process_arch) &&
-      Array.isArray(r.tools) && r.tools.length===ids.length && r.tools.every((t,i)=>exact(t,['id','presence']) && t.id===ids[i] && Object.prototype.hasOwnProperty.call(labels,t.presence));
+      Array.isArray(r.tools) && r.tools.length===ids.length && r.tools.every((t,i)=>exact(t,['id','presence']) && t.id===ids[i] && typeof t.presence==='string' && Object.prototype.hasOwnProperty.call(labels,t.presence));
   }
   button.addEventListener('click', async () => {
     if (button.disabled) return;
@@ -103,7 +107,8 @@ MACOS_JS = r'''
       document.getElementById('macos-arch').textContent=r.process_arch;
       document.getElementById('macos-runtime').textContent=r.python_version+' / '+r.sqlite_version;
       for (const t of r.tools) document.getElementById('macos-presence-'+t.id).textContent=labels[t.presence];
-      status.textContent='Fixed-location check complete. Installation and integration are not verified.';
+      const total=key=>r.tools.filter(t=>t.presence===key).length;
+      status.textContent=`Fixed locations · ${total('found')} found · ${total('not_seen')} not seen · ${total('unknown')} unknown. Installation and integration are unverified.`;
     } catch (_) {clear();status.textContent='No current result. Check unavailable or timed out.';}
     finally {window.clearTimeout(timer);button.disabled=false;}
   });

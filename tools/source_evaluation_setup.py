@@ -40,25 +40,24 @@ def elevated(system: str) -> bool:
     return True
 
 
-def rosetta_translated(system: str) -> bool:
-    """True when this macOS process runs under Rosetta translation.
-
-    An x86_64 Python on Apple Silicon reports ``x86_64`` like an Intel Mac,
-    so the architecture alone cannot select the Intel profile. Apple documents
-    ``sysctl.proc_translated``; it is absent (ENOENT) on Intel Macs.
-    """
-    if system != "darwin":
-        return False
+def darwin_flag(name: bytes) -> bool | None:
+    """Return None only for an absent key. A denied or malformed read is inconclusive."""
     libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
     value = ctypes.c_int(0)
     size = ctypes.c_size_t(ctypes.sizeof(value))
-    if libc.sysctlbyname(b"sysctl.proc_translated", ctypes.byref(value),
+    if libc.sysctlbyname(name, ctypes.byref(value),
                          ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
         if ctypes.get_errno() == errno.ENOENT:
-            return False
-        # Inability to establish native execution must not allow setup.
-        raise ValueError("could not establish whether Python runs natively")
+            return None
+        raise ValueError("Mac system query unavailable. Retry in ordinary Terminal without elevated privileges")
+    if size.value != ctypes.sizeof(value) or value.value not in (0, 1):
+        raise ValueError("Mac system query returned an unexpected result")
     return value.value == 1
+
+
+def rosetta_translated(system: str) -> bool:
+    """Apple treats an absent proc_translated key as native. Other errors stop setup."""
+    return system == "darwin" and darwin_flag(b"sysctl.proc_translated") is True
 
 
 # Locations where a macOS checkout is not private and local: mounted disk

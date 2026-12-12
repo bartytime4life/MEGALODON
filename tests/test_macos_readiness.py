@@ -3,7 +3,9 @@ import base64
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
+import shutil
 import stat
+import subprocess
 import sys
 from threading import Thread
 from types import SimpleNamespace
@@ -19,10 +21,52 @@ def test_only_mac_receives_catalog():
     assert macos_setup("linux") == macos_setup("win32") == macos_setup("<script>") == ""
     html = macos_setup("darwin")
     assert "Check Mac software" in html and "Not seen does not mean not installed" in html
+    assert "Hardware and Rosetta" in html and "Live sensor coverage is unverified" in html
     assert tuple(row[0] for row in CATALOG) == mac.TOOL_IDS
     assert all(f'macos-presence-{key}"' in html and url in html for key, _, _, url in CATALOG)
     assert html.count('rel="noopener noreferrer"') == len(CATALOG) + 4
     assert "innerHTML" not in MACOS_JS and "X-Megalodon-Check" in MACOS_JS
+
+
+def test_mac_check_distinguishes_presence_from_coverage_and_clears_previous_results():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node needed for Mac readiness presentation")
+    script = r"""
+const assert=require('node:assert/strict'), vm=require('node:vm');
+const {code,ids}=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const nodes=new Map(), get=id=>{
+  if(!nodes.has(id)) nodes.set(id,{textContent:'',addEventListener(k,fn){this[k]=fn;}});
+  return nodes.get(id);
+};
+const button=get('macos-check'), status=get('macos-check-status');
+let calls=0;
+const report={schema:'macos-evaluation-readiness-v1',macos_version:'26.7.3',process_arch:'arm64',
+  python_version:'3.14.8',sqlite_version:'3.45.2',
+  tools:ids.map(id=>({id,presence:id==='zeek'?'found':id==='suricata'?'unknown':'not_seen'}))};
+const fetch=async(path,options)=>{
+  assert.equal(path,'/api/macos-readiness');assert.equal(options.method,undefined);calls++;
+  return {ok:true,json:async()=>report};
+};
+vm.runInNewContext(code,{document:{getElementById:get},window:{setTimeout,clearTimeout},fetch,AbortController});
+(async()=>{
+  assert.equal(calls,0);
+  await button.click();assert.equal(calls,1);
+  assert.match(status.textContent,/1 found .* 12 not seen .* 1 unknown/);
+  assert.equal(get('macos-arch').textContent,'arm64');
+  assert.equal(get('macos-presence-suricata').textContent,'Unknown');
+  assert.equal(get('macos-presence-zeek').textContent,'Location found');
+  report.macos_version='26x7x3';await button.click();
+  assert.equal(get('macos-arch').textContent,'Not checked');
+  assert.equal(get('macos-presence-zeek').textContent,'Not checked');
+  assert.match(status.textContent,/No current result/);
+  report.macos_version='26.7.3';report.tools[0].presence=['found'];await button.click();
+  assert.match(status.textContent,/No current result/);
+  assert.equal(calls,3);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script], input=json.dumps(dict(code=MACOS_JS, ids=mac.TOOL_IDS)),
+                   check=True, text=True, timeout=10)
 
 
 def test_presence_checks_both_fixed_prefixes_and_never_returns_paths(monkeypatch):

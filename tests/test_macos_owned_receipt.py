@@ -1,4 +1,5 @@
 import json
+import platform
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,51 @@ def found(minor, machine="arm64", translated=False, implementation="CPython"):
 
 def test_qualified_versions_match_guided_setup():
     assert receipt.QUALIFIED == setup.DARWIN_PYTHON_VERSIONS
+
+
+@pytest.mark.parametrize(("arm", "machine", "translation", "expected"), [
+    (1, "arm64", 0, "arm64"),
+    (1, "x86_64", 1, "arm64"),
+    (0, "x86_64", 0, "x86_64"),
+    ("absent", "x86_64", "absent", "x86_64"),
+    ("absent", "x86_64", 1, "unknown"),
+    (0, "x86_64", "denied", "unknown"),
+    ("denied", "arm64", 0, "unknown"),
+    ("denied", "x86_64", 0, "unknown"),
+    ("absent", "arm64", 0, "unknown"),
+    (2, "x86_64", 0, "unknown"),
+    ("short", "x86_64", 0, "unknown"),
+])
+def test_hardware_requires_a_conclusive_mac_probe(monkeypatch, arm, machine, translation, expected):
+    class LibSystem:
+        def sysctlbyname(self, name, value, size, new, new_size):
+            result = {b"hw.optional.arm64": arm, b"sysctl.proc_translated": translation}[name]
+            if result in ("absent", "denied"):
+                setup.ctypes.set_errno(setup.errno.ENOENT if result == "absent" else setup.errno.EPERM)
+                return -1
+            if result == "short":
+                size._obj.value = 1
+            else:
+                value._obj.value = result
+            return 0
+
+    monkeypatch.setattr(receipt, "_command_output", lambda command: "not_recorded")
+    monkeypatch.setattr(setup.ctypes, "CDLL", lambda *args, **kw: LibSystem())
+    monkeypatch.setattr(platform, "machine", lambda: machine)
+    assert receipt.hardware_architecture() == expected
+
+
+@pytest.mark.parametrize("machine", ["arm64", "x86_64", "unknown"])
+def test_unverified_hardware_never_runs_a_receipt_row(monkeypatch, machine):
+    monkeypatch.setattr(receipt, "_git", lambda *args: "a" * 40)
+    monkeypatch.setattr(receipt, "_command_output", lambda command: "not_recorded")
+    monkeypatch.setattr(receipt, "hardware_architecture", lambda: "unknown")
+    selected = {(3, 12): ("/usr/local/bin/python3.12", found((3, 12), machine=machine))}
+    document = receipt.build_receipt(selected, "/Users/test", Path("/unused"),
+                                     lambda *args: pytest.fail("must refuse before running"))
+    assert document["hardware"]["architecture"] == "unknown"
+    assert document["rows"][0]["status"] == "refused"
+    assert "hardware architecture unknown" in document["rows"][0]["reason"]
 
 
 def test_default_candidates_search_newest_first_then_path(monkeypatch):

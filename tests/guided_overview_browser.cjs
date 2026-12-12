@@ -41,6 +41,44 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   expect('observed', 'Explore observed connections', '#ops-lens-title');
   assert.equal(get('defense-entry-network').textContent, 'Packet capture running');
   assert.match(get('ops-guide-message').textContent, /No sensor alert labels returned/);
+  const coverage = id => get('ops-sensor-'+id).textContent;
+  assert.match(coverage('status'), /No intake report/);
+  assert.equal(coverage('suricata_flows'), 'Unknown');
+  const times = {suricata_flows:fixture.observed_at, suricata_alerts:null,
+    zeek_flows:'2026-09-30T22:57:00.000000Z', zeek_samples:null};
+  const intake = {source:'suricata',source_detail:'file',state:'connected',gaps:0,sampling_gaps:0,rejected:0,
+    backlog_bytes:0,updated_at:fixture.observed_at,last_admitted_at:times,
+    suricata_intake:{state:'checked',checked_at:fixture.observed_at}};
+  payload={...fixture,recording_mode:'connection_summaries',sensor_ingestion:intake};
+  await poll();
+  assert.match(coverage('mode'), /Suricata/);
+  assert.match(coverage('suricata_flows'), /2026-09-30 23:00:00 UTC/);
+  assert.match(coverage('zeek_flows'), /Over 2 min/);
+  assert.match(coverage('suricata_alerts'), /No import this session/);
+  assert.match(coverage('alerts'), /checked/i);
+  assert.match(coverage('status'), /Recent import/);
+  payload.sensor_ingestion={...intake,source:'zeek'};
+  await poll();
+  assert.match(coverage('status'), /Review gaps/,'recent secondary activity cannot refresh the primary');
+  payload.sensor_ingestion={...intake,source:'zeek',source_detail:'sample',gaps:2,sampling_gaps:3,rejected:4,
+    backlog_bytes:10,suricata_intake:{state:'unavailable',checked_at:fixture.observed_at}};
+  await poll();
+  assert.match(coverage('status'), /Review gaps/);
+  assert.match(coverage('mode'), /Zeek samples/);
+  assert.match(coverage('alerts'), /unavailable/i);
+  assert.match(coverage('limits'), /2 input gaps.*3 sampling gaps.*4 rejected.*10 B/);
+  assert.match(coverage('zeek_samples'), /No import this session/);
+  payload.sensor_ingestion={...intake,state:'stale',last_admitted_at:{...times,
+    suricata_alerts:'2026-09-30T23:05:00Z',zeek_flows:'2026-02-31T23:00:00Z',zeek_samples:'<invalid>'}};
+  await poll();
+  assert.match(coverage('mode'), /stale/i);
+  for(const id of ['suricata_alerts','zeek_flows','zeek_samples']) assert.equal(coverage(id),'Unknown');
+  payload.sensor_ingestion={...intake,source:'<invalid>',source_detail:'file',gaps:-1};
+  await poll();
+  assert.doesNotMatch(coverage('mode'), /invalid|Suricata|Zeek/);
+  assert.match(coverage('limits'), /unknown/i);
+  payload=structuredClone(fixture);await poll();
+  assert.equal(coverage('suricata_flows'),'Unknown','missing fields must clear old admission times');
   const next = get('ops-guide-next'); next.focus(); await poll();
   assert.equal(get('ops-guide-next'), next); assert.equal(document.activeElement, next, 'polling preserves the focused link');
   const refresh = get('ops-guide-refresh'); refresh.focus();
@@ -87,16 +125,23 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   }
   payload = {...payload, endpoints: [], timeline: [], protocols: [], summary: Object.fromEntries(Object.keys(fixture.summary).map(key => [key, 0]))};
   await poll(); expect('waiting', 'Waiting for sensor observations', '#integrations-title');
-  payload = {...structuredClone(fixture), recording_mode: 'packet_metadata'}; await poll();
+  payload = {...structuredClone(fixture), recording_mode: 'packet_metadata',sensor_ingestion:intake}; await poll();
+  assert.match(coverage('mode'), /Packet metadata/);
   await click('ops-pause'); expect('unavailable', 'Resume current observations', '#ops-lens-title');
+  assert.match(coverage('status'), /Paused/);
+  assert.equal(coverage('suricata_flows'),'Unknown');
   assert.equal(get('ops-guide-refresh').textContent, 'Resume view');
   assert.equal(get('defense-entry-network').textContent, 'View paused');
   const paused = requests.length; await click('ops-guide-refresh');
   assert.equal(requests.length, paused + 1, 'resume changes display refresh only');
   expect('observed', 'Explore observed connections', '#ops-lens-title');
   now += 11000; await poll(); expect('unavailable', 'Refresh current observations', '#room-findings-title');
+  assert.match(coverage('status'), /Stale/);
+  assert.equal(coverage('suricata_flows'),'Unknown');
   assert.match(get('ops-guide-message').textContent, /no longer current/);
   failure = true; await poll(); expect('unavailable', 'Refresh current observations', '#room-findings-title');
+  assert.match(coverage('status'), /Refresh failed/);
+  assert.equal(coverage('suricata_flows'),'Unknown');
   assert.equal(get('defense-entry-network').textContent, 'Current status unavailable');
   assert.match(get('ops-guide-message').textContent, /could not be checked/);
   failure = false; now = Date.parse(fixture.observed_at); payload = structuredClone(fixture);

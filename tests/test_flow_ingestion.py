@@ -54,6 +54,33 @@ def all_history(evidence):
         if cursor is None:return rows
 
 
+def test_admission_times_are_independent_of_source_poll_and_alert_checks(evidence,tmp_path,monkeypatch):
+    path=tmp_path/'eve.json'
+    worker=reader(evidence,path)
+    initial=worker.snapshot()['last_admitted_at']
+    assert initial==dict(suricata_flows=None,suricata_alerts=None,zeek_flows=None,zeek_samples=None)
+    write(path,[eve()])
+    first=utc()
+    monkeypatch.setattr('megalodon.flow_ingestion.utc',lambda *args:utc(*args) if args else first)
+    assert worker.poll('suricata')==1
+    state=worker.snapshot()['last_admitted_at']
+    assert state==dict(initial,suricata_flows=first)
+    state['zeek_flows']=first
+    later=utc(time.time()+1)
+    monkeypatch.setattr('megalodon.flow_ingestion.utc',lambda *args:utc(*args) if args else later)
+    assert worker.poll('suricata')==0
+    assert worker.snapshot()['suricata_intake']['checked_at']==later
+    assert worker.snapshot()['last_admitted_at']==dict(initial,suricata_flows=first)
+    alert=eve();alert.update(event_type='alert',alert=dict(signature='Synthetic',signature_id=7001,severity=2))
+    write(path,[alert],mode='a')
+    assert worker.poll('suricata',include_flows=False)==1
+    worker.paths['zeek']=tmp_path/'conn.log'
+    write(worker.paths['zeek'],[zeek()])
+    assert worker.poll('zeek')==1
+    assert worker.snapshot()['last_admitted_at']==dict(initial,suricata_flows=first,suricata_alerts=later,zeek_flows=later)
+    assert reader(evidence,path).snapshot()['last_admitted_at']==initial
+
+
 def test_managed_alert_intake_distinguishes_unchecked_admitted_failed_and_stale(evidence,tmp_path,monkeypatch):
     path=tmp_path/'eve.json'
     worker=reader(evidence,path)
@@ -106,6 +133,7 @@ def test_alert_storage_failure_is_visible_and_does_not_leak_diagnostics(evidence
     monkeypatch.setattr(evidence,'append_records',fail)
     with pytest.raises(OSError):worker.poll('suricata',include_flows=False)
     intake=worker.snapshot()['suricata_intake']
+    assert worker.snapshot()['last_admitted_at']['suricata_alerts'] is None
     assert intake['state']=='unavailable' and intake['imported_findings']==0
     assert 'PRIVATE_STORAGE' not in json.dumps(intake)
     assert evidence.history(category='findings')['total']==0
@@ -264,6 +292,7 @@ def test_failed_later_batch_resumes_after_committed_batch_without_duplicates(evi
 def test_post_commit_failure_resumes_from_stored_checkpoint_without_reimport(evidence,tmp_path,monkeypatch):
     path=tmp_path/'eve.json';write(path,[eve(1)])
     worker=reader(evidence,path);assert worker.poll('suricata')==1
+    previous=worker.snapshot()['last_admitted_at']
     write(path,[eve(i) for i in range(2,6)],'a')
     original=evidence._save;fired=[]
     def fail_once(**kwargs):
@@ -273,6 +302,7 @@ def test_post_commit_failure_resumes_from_stored_checkpoint_without_reimport(evi
     with pytest.raises(OSError):worker.poll('suricata')
     assert evidence.history()['total']==5
     worker.poll('suricata')
+    assert worker.snapshot()['last_admitted_at']==previous
     records=all_history(evidence)
     assert len(records)==5 and {r['data']['source_id'] for r in records}=={'1','2','3','4','5'}
 
@@ -629,7 +659,10 @@ def test_zeek_sample_ingestion_is_deduplicated_source_qualified_and_explicitly_g
     raw=b'\n'.join(json.dumps(zeek(i)).encode() for i in range(3))
     args=sample_args()
     assert worker.ingest_zeek_sample(raw,**args)==3
+    admitted=worker.snapshot()['last_admitted_at']
+    assert admitted['zeek_samples'] and admitted['zeek_flows'] is None
     assert worker.ingest_zeek_sample(raw,**args)==0
+    assert worker.snapshot()['last_admitted_at']==admitted
     restarted=reader(evidence,tmp_path/'missing-eve.json');assert restarted.ingest_zeek_sample(raw,**args)==0
     rows=all_history(evidence)
     assert len(rows)==len(callback)==3 and all(row['source']=='zeek-sample' for row in rows)

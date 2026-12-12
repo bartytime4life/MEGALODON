@@ -181,8 +181,8 @@ above. The unsupported platform catalog remains unchanged.
 
 ### Owned-Mac receipts
 
-No owned-Mac receipt exists yet for any qualified Python; every receipt above
-is a hosted run. To record one on your own Mac, use an
+Each hosted result above covers its runner only. [Issue #1254](https://github.com/bartytime4life/MEGALODON/issues/1254)
+tracks separate owner evidence. To record a receipt on your own Mac, use an
 ordinary account, a clean reviewed checkout in a private local folder, and any
 qualified Python already installed. Nothing is installed outside temporary
 environments.
@@ -201,6 +201,14 @@ and a read-only dashboard store read of all 165 events.
 A Python running under Rosetta, or one built for the other architecture, is
 recorded as refused instead of run. Versions not installed are listed as
 missing.
+
+If the hardware query is denied or returns a malformed value, the receipt
+reports `hardware.architecture` as `unknown` and refuses the rows before
+installation. A missing arm64 key only permits the Intel label when the
+running process reports x86_64 and the translation check establishes native
+execution. An inconclusive interpreter check also refuses that row. Retry in
+ordinary Terminal with a new output filename. Keep the result on hold if
+the query remains unavailable.
 
 The JSON receipt records:
 

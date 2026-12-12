@@ -58,6 +58,12 @@ locations, Python framework and two conventional Homebrew prefixes,
 folders or all package-manager records. Unreadable locations remain unknown;
 not seen is not proof of absence. No discovered program is run.
 
+The summary counts fixed-location results separately for found, not seen
+and unknown. **Hardware and Rosetta** remain unverified in this panel.
+The Python process label cannot establish the Mac's CPU or live sensor
+coverage. Use the [owned-Mac receipt](macos-core-acceptance.md#owned-mac-receipts)
+for a separate native evaluation.
+
 The software publisher links are informational; the core does not require
 third-party sensor or model downloads. Native Linux tool management is not
 promoted by a Mac presence observation.
@@ -74,6 +80,20 @@ promoted by a Mac presence observation.
 | [ClamAV](https://www.clamav.net/downloads), [osquery](https://github.com/osquery/osquery/releases/latest) | Separate optional tools, no accepted Mac integration |
 | [Nmap](https://nmap.org/download), [Lynis](https://cisofy.com/lynis/), [AIDE](https://aide.github.io/) | Separate optional tools; no Mac operation enabled |
 | Scapy, nftables | Not checked in this panel; Linux capture/firewall controls are not macOS support |
+
+### Interpreting a partial Mac evaluation
+
+An operator report for [source `2c578a1c`](https://github.com/bartytime4life/MEGALODON/tree/2c578a1cbdd826a683bae3b42b934376730241d1)
+on macOS 26.7.3 described three isolated arm64 core runs on Python 3.12,
+3.14 and 3.15. Each read back 165 synthetic events. The dashboard returned
+its initial page on loopback. Browser rendering and platform acceptance
+remain unverified on that Mac.
+
+The same evaluation reported restricted system queries and two
+`iconutil` failures. The cause of the icon conversion failure is unknown.
+Stop the app build on that error. A separate Swift compile or kit self-test
+does not qualify the incomplete bundle for Finder launch, signing or
+installation. Keep the original OS protections enabled.
 
 ## Script and OS qualification checklist
 

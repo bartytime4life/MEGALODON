@@ -205,6 +205,26 @@ reconciliation-required events. History uses the same linked-window limit and
 also filters finding timestamps to the requested UTC range. These are bounded
 views, not complete detection totals; query-budget exhaustion remains unavailable.
 
+## Read sensor coverage
+
+Open **Live network → Sensor coverage** to see the last successful local
+import of Suricata flows, Suricata alerts, Zeek connection logs and bounded
+Zeek samples. Each time advances only when the store confirms the entire
+batch. A successful file check, a change of source or an empty poll leaves
+the times alone. The panel uses the existing operations read.
+
+| What you see | How to interpret it |
+| --- | --- |
+| UTC time | This collector saved records then. The underlying events may be older. Times over two minutes old are labeled. |
+| No import this session | This collector has no confirmed write for that source since it started. It may have been inactive or another source may have been selected. |
+| Unknown | The snapshot or timestamp is unavailable, invalid, paused or stale. Refresh the view before relying on it. |
+| Review gaps | Inspect the selected input, alert check, rejected records, input and sampling gaps, and largest current backlog. Counters cover the session across inputs. |
+
+For example, a new Zeek sample and an unavailable Suricata alert check can
+appear together. A recent import cannot establish sensor health, continuous
+coverage or the absence of threats. The times reset when the collector
+restarts. The panel does not start collection or change retention.
+
 ## Inspect separately stored Suricata evidence
 
 When an existing compatible private Suricata store has already been populated
