@@ -43,6 +43,13 @@ def test_finder_confirmation_before_any_sample(tmp_path, monkeypatch, choice):
     assert not list(tmp_path.iterdir())
 
 
+def test_launcher_recipe_ships_with_the_source():
+    # The roundtrip below runs only on macOS; this runs everywhere, including from the unpacked sdist.
+    launcher = ROOT / "packaging/macos/launcher"
+    for name in ("Launcher.swift", "Start.command", "build.py"):
+        assert (launcher / name).is_file(), name
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="native Finder app recipe")
 def test_native_launcher_roundtrip(tmp_path):
     if not shutil.which("swiftc"):
