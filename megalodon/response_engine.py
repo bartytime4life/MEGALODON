@@ -1565,6 +1565,8 @@ def collect(policy, state, now, *, root='/'):
                 # run with another state, never moves the scheduled pass past logins it has not decided.
                 # `seen` names the lines read at the cursor's time, which a later line in the same second shares.
                 kept = state.get('logins_cursor')
+                if isinstance(kept, str) and kept > _iso(now + timedelta(days=1)):
+                    kept = None             # left years ahead by an earlier release: as the auth cursor
                 report = login_watch.check(manifest, cursor=None, after=kept or _legacy_logins(),
                                            seen=state.get('logins_seen') if kept else None)
                 signals += login_signals(report)
@@ -1760,9 +1762,12 @@ class Guards:
         self.protected = set(protected if protected is not None else _protected_addresses(root))
         self.networks = [ipaddress.ip_network(n) for n in policy.never_touch_addresses]
         self.me = {'root', _account_name()}
-        day = now - timedelta(days=1)
+        day, ahead = now - timedelta(days=1), now + timedelta(days=1)
+        # An action counted more than a day ahead was counted by a clock since set back: it would hold the limit
+        # until then.
         state['recent_actions'] = [r for r in state.get('recent_actions', [])
-                                   if datetime.fromisoformat(r['at'].replace('Z', '+00:00')) >= day][-10_000:]
+                                   if day <= datetime.fromisoformat(r['at'].replace('Z', '+00:00')) <= ahead
+                                   ][-10_000:]
 
     def check(self, action, target):
         """None when the plan may proceed, else the guard's reason."""
@@ -1852,12 +1857,13 @@ def correlate(state, signals, now, window_minutes, merges=None, *, exclude=froze
     incidents = state.setdefault('incidents', [])
     excluded_keys = {f'address:{address}' for address in exclude}
     scope = hashlib.sha256('\n'.join(sorted(excluded_keys)).encode()).hexdigest()
-    cutoff = now - timedelta(minutes=window_minutes)
+    cutoff, ahead = now - timedelta(minutes=window_minutes), now + timedelta(days=1)
     # Older incidents may already contain false joins through these addresses.
     # The capped entity list may have lost the address that joined them, so its
     # absence is not proof of safety. Preserve history, but with exclusions in
     # force, inherit sources only from incidents correlated under this scope.
-    open_ = [i for i in incidents if datetime.fromisoformat(i['last_seen'].replace('Z', '+00:00')) >= cutoff
+    # One seen more than a day ahead was seen by a clock since set back: it is not open until then.
+    open_ = [i for i in incidents if cutoff <= datetime.fromisoformat(i['last_seen'].replace('Z', '+00:00')) <= ahead
              and (not excluded_keys or i.get('correlation_exclusions_sha256') == scope)]
     assigned = {}
     for signal in signals:
@@ -1924,8 +1930,10 @@ def decide(policy, state, signals, now, *, guards=None, observations=None, incom
     """
     guards = guards or Guards(policy, state, now)
     seen = state.setdefault('seen', {})
-    cutoff = now - timedelta(hours=SEEN_HOURS)
-    for key in [k for k, at in seen.items() if datetime.fromisoformat(at.replace('Z', '+00:00')) < cutoff]:
+    cutoff, ahead = now - timedelta(hours=SEEN_HOURS), now + timedelta(days=1)
+    # A finding decided more than a day ahead was decided by a clock since set back: it is decided again.
+    for key in [k for k, at in seen.items()
+                if not cutoff <= datetime.fromisoformat(at.replace('Z', '+00:00')) <= ahead]:
         del seen[key]
     current = list({s.key: s for s in signals}.values())
     # One address trying many kinds of attack at machine speed is a campaign: raised from the new findings, it joins

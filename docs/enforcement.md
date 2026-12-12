@@ -198,6 +198,22 @@ carries out new decisions:
   submits one notice for the process, with one representative result carrying
   the notification outcome. This is not an exactly-once guarantee across
   interrupted runs or failed journal writes.
+
+### Records written by a clock since set back
+
+A record holds the time it was written by this machine's clock. A record
+written more than a day after the current time was written by a clock since
+set back, for example on a machine that started with its clock years ahead
+and was set right later. Its times are not the current clock's:
+
+* a timed pause it records is resumed at the next run, since how long it has
+  lasted cannot be known, instead of waiting for an end years ahead;
+* an address block it records has ended by itself, as nftables counts the
+  block's time from when it was added. It is no longer listed, and undoing
+  another block of the same address does not renew it;
+* its action does not count toward `max_actions_per_hour`.
+
+A record written less than a day ahead keeps all three.
 * **A resume that fails**, for example for lack of permission, is reported as
   failed and makes `run` exit 1. The process stays listed by `enforce list`,
   and the next run tries again.
