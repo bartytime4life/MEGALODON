@@ -39,6 +39,7 @@ MAC_GROUPS = (
 )
 
 
+# Closed recipes from the fixed FORMULAE list. Never derive a command from a report or DOM text.
 BREW_COMMANDS = {key: f"brew install {key}" for key in FORMULAE}
 
 GUIDANCE = {
