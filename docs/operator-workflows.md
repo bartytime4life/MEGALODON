@@ -1,5 +1,7 @@
 # Operator workflow index
 
+**First session** · [Open the HUD](gui-quick-start.md) → [Choose one app](software-downloads.md#choose-a-setup-route) → [Read its status](tool-heartbeat.md) → [Review evidence](findings-review.md) → [Prepare a report](efficient-recording-reports.md).
+
 Status: **IMPLEMENTED DOCUMENTATION INDEX; NO NEW RUNTIME OR OPERATIONAL
 AUTHORITY.** This page adds no installation, data access, sensor, response,
 release, or operational authority. Follow the linked document for the complete

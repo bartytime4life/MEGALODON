@@ -1,5 +1,7 @@
 # Roadmap and Current Limits
 
+**Check the latest setup evidence** · [Linux recipe counts and one Mac arm64 build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) · [Platform acceptance limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md)
+
 The [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 counts 36 named product outcomes and records the evidence needed for each.
 The December 2 weighted estimate below keeps its historical basis.

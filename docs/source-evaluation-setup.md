@@ -1,5 +1,10 @@
 # Guided source setup: Windows and macOS core evaluation
 
+**Before the first run** · Keep the old folder until the new core passes its
+checks. Use the folder containing `pyproject.toml` and the launcher. An extracted
+validation kit with only a wheel and build files is a different artifact.
+[Mac readiness](macos-install-readiness.md) · [Windows checks](windows-core-acceptance.md) · [What the installer kit proves](native-installer-kits.md)
+
 **Evaluation only. No native desktop acceptance or approved release.**
 If you have an independently reviewed checkout or source archive extracted
 into a new private, local directory, source setup is available from that folder:

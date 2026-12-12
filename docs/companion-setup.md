@@ -9,8 +9,11 @@ Upstream instructions were consulted on **2026-09-22**; package versions remain 
 that anything is installed or accepted on your computer. Do not run the whole
 page as one script. Stop at an error and use the troubleshooting table.
 
-In the local HUD, open **Setup → Apps → Installed apps**, select Scapy, then
-**Easy setup and verification**. These cards belong to the local application;
+In the local HUD, open **Setup → Apps → Installed apps**, search for
+`Python package`, and expand **Scapy**. Select **Check** to refresh presence.
+For commands, expand **Publisher, terminal and maintenance options → Install,
+configure, verify and uninstall**. [Compare the app cards](software-downloads.md#choose-a-setup-route).
+These cards belong to the local application;
 the separate hosted Site is a snapshot viewer.
 Copy buttons copy text only: they do not install, execute, probe, or mark a
 tool as verified. The hosted Site cannot inspect your computer.
