@@ -99,3 +99,13 @@ def test_damaged_database_data_is_a_cached_miss_not_a_live_failure():
     geo._reader=module.OfflineLocations(SimpleNamespace(get=get))
     assert geo.lookup('8.8.8.8') is None and geo.lookup('8.8.8.8') is None
     assert calls==['8.8.8.8']
+
+
+def test_a_damaged_record_is_a_miss_for_that_address_in_a_batch_lookup():
+    from megalodon.offline_locations import OfflineLocations
+    def get(ip):
+        if ip=='1.1.1.1':
+            raise RuntimeError('data section contains bad data')  # maxminddb.InvalidDatabaseError subclasses RuntimeError
+        return {'location':{'latitude':40.1,'longitude':-75.2},'country':{'iso_code':'US'}}
+    found=OfflineLocations(SimpleNamespace(get=get)).lookup(['8.8.8.8','1.1.1.1'])
+    assert set(found['locations'])=={'8.8.8.8'} and found['status']=='available'
