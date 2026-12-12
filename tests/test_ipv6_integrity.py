@@ -297,3 +297,21 @@ def test_routine_neighbour_bindings_are_not_stored(tmp_path):
     assert CLIENT_MAC.encode() not in raw, "a routine binding never reaches the database"
     with sqlite3.connect(settings.db_path) as connection:
         assert {row[0] for row in connection.execute("SELECT protocol FROM events")} == {"ICMPV6"}
+
+
+def test_a_router_heard_late_is_not_active_after_its_window():
+    # Two sensors' records merged: OTHER's single advertisement (t=40) arrives after ROUTER's t=101.
+    d = detector(router_window_seconds=60)
+    assert rules(d.analyze(ra(0))) == [] and rules(d.analyze(ra(101))) == []
+    assert rules(d.analyze(ra(40, src=OTHER, mac=OTHER_MAC))) == ["ROGUE_IPV6_ROUTER"]
+    assert rules(d.analyze(ra(130))) == [], "OTHER was last heard 90 s before; the window is 60 s"
+
+
+def test_an_older_claim_heard_late_is_measured_by_its_real_gap():
+    d = detector()
+    assert rules(d.analyze(na(1000, CLIENT, CLIENT_MAC))) == []
+    assert rules(d.analyze(na(0, CLIENT, OTHER_MAC, src=OTHER))) == [], "1000 s apart, beyond arp_rebind_seconds"
+    d = detector()
+    d.analyze(na(100, CLIENT, CLIENT_MAC))
+    found = d.analyze(na(40, CLIENT, OTHER_MAC, src=OTHER))
+    assert rules(found) == ["NDP_SPOOFING"] and found[0].evidence["seconds_since_previous"] == 60
