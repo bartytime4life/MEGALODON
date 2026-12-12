@@ -40,7 +40,7 @@ class DocumentationDistributionBoundary(unittest.TestCase):
 class DocumentationVisuals(unittest.TestCase):
     def test_full_manifest_matches_actual_inputs_and_images(self):
         data = visuals.validate()
-        self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 16)
+        self.assertEqual(sum(r["disposition"] == "refreshed" for r in data["assets"].values()), 19)
 
     def test_manifest_and_evolution_catalog_cover_every_public_image(self):
         data = visuals.validate()
@@ -49,8 +49,8 @@ class DocumentationVisuals(unittest.TestCase):
                   for folder in ("assets/docs", "assets/wiki")
                   for path in (ROOT / folder).iterdir()
                   if path.suffix in {".png", ".gif"}}
-        self.assertTrue(evolution.isdisjoint(data["assets"]))
-        self.assertEqual(actual, set(data["assets"]) | evolution)
+        self.assertTrue(evolution.issubset(data["assets"]))
+        self.assertEqual(actual, set(data["assets"]))
 
     def test_coverage_render_does_not_promote_historical_assessment(self):
         data = visuals.validate()
@@ -118,7 +118,7 @@ class DocumentationVisuals(unittest.TestCase):
         for page in (ROOT / "docs/wiki").glob("*.md"):
             urls.extend(re.findall(r'https://raw\.githubusercontent\.com/bartytime4life/MEGALODON/([^/\s]+)/(assets/[^\s)"<>]+)', page.read_text()))
         matches = [(ref, name) for ref, name in urls if name in refreshed]
-        self.assertTrue(matches)
+        self.assertEqual({name for _, name in matches}, refreshed)
         self.assertTrue(all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref, _ in matches))
         self.assertEqual(len({ref for ref, _ in matches}), 1)
         self.assertTrue((ROOT / "docs/wiki/visual-assets.md").is_file())
