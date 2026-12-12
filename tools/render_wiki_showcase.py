@@ -1,10 +1,11 @@
 """Render original Wiki diagrams (requires Pillow; no telemetry or network I/O)."""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageDraw, ImageFont
+from render_field_guide import plate
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "wiki"
-INK, MUTED, CYAN, GOLD = "#e9f5fa", "#abc0cc", "#75e4dc", "#efc57a"
+INK, MUTED, CYAN, GOLD = "#f0f8ff", "#b0ccdf", "#4ff3cf", "#ffc272"
 FONT = Path("/usr/share/fonts/truetype/dejavu")
 
 
@@ -13,15 +14,11 @@ def font(size, bold=False):
 
 
 def canvas(kicker, title, subtitle):
-    image = Image.new("RGB", (1600, 1000), "#081923")
+    image = plate((1600, 1000))
     draw = ImageDraw.Draw(image)
-    for x in range(0, 1600, 80):
-        draw.line((x, 0, x, 1000), fill="#102733")
-    for y in range(0, 1000, 80):
-        draw.line((0, y, 1600, y), fill="#102733")
     draw.rectangle((70, 68, 78, 200), fill=CYAN)
     draw.text((105, 64), kicker, font=font(20, True), fill=CYAN)
-    draw.text((1530, 64), "RENDERED 08 DEC 2026 / SOURCE 7ed6bfb1", font=font(18), fill=MUTED, anchor='ra')
+    draw.text((1530, 64), "RENDERED 12 DEC 2026 / SOURCE 2f0529ef", font=font(18), fill=MUTED, anchor='ra')
     draw.text((105, 108), title, font=font(52, True), fill=INK)
     draw.text((105, 183), subtitle, font=font(24), fill=MUTED)
     return image, draw
@@ -29,7 +26,8 @@ def canvas(kicker, title, subtitle):
 
 def card(draw, box, number, title, lines, accent=CYAN):
     x, y, _right, _bottom = box
-    draw.rounded_rectangle(box, radius=18, fill="#102c39", outline="#365363", width=2)
+    draw.rounded_rectangle(box, radius=18, fill="#102942", outline="#305576", width=2)
+    draw.line((x+26, y+12, x+106, y+12), fill=accent, width=4)
     draw.text((x+26, y+22), number, font=font(20, True), fill=accent)
     draw.text((x+26, y+62), title, font=font(29, True), fill=INK)
     for i, line in enumerate(lines):
@@ -43,7 +41,7 @@ def arrow(draw, x1, y1, x2, y2, color=CYAN):
 
 def architecture():
     image, draw = canvas("MEGALODON / SYSTEM DESIGN", "Evidence before action.",
-                         "Local metadata becomes inspectable evidence; authority stays explicit.")
+                         "Follow a record from its source through the local evidence store.")
     card(draw, (70, 280, 510, 548), "01 / OBSERVE", "Bounded inputs",
          ["Packet metadata + offline logs", "Fixed collectors and source IDs", "Payloads stay outside core"])
     card(draw, (580, 280, 1020, 548), "02 / QUALIFY", "Deterministic core",
@@ -78,7 +76,7 @@ def benchmark():
     for y, label, case, color in [(300, "Before", before, GOLD), (462, "Balanced", after, CYAN)]:
         draw.text((left, y), label, font=font(25, True), fill=INK)
         draw.rectangle((left, y+47, left+full, y+93), fill="#1b3543")
-        length = max(14, round(full*case["os_write_bytes"]/before["os_write_bytes"]))
+        length = round(full*case["os_write_bytes"]/before["os_write_bytes"])
         draw.rectangle((left, y+47, left+length, y+93), fill=color)
         draw.text((left, y+104), f'{case["os_write_bytes"]:,} bytes', font=font(23), fill=MUTED)
     card(draw, (70, 685, 770, 890), "TRADEOFF / DISCLOSED", "History-query p95 increased",

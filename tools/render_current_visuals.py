@@ -14,17 +14,19 @@ import struct
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = "7ed6bfb1be996897e5a1474f01176310ec13f34c"
-MANIFEST = "assets/docs/visual-provenance-20261208.json"
+SOURCE = "2f0529efc9a56440787649434f33bb0811acd00e"
+MANIFEST = "assets/docs/visual-provenance-20261212.json"
 RENDERERS = (
     "tools/render_security_coverage.py", "tools/render_documentation_motion.py",
-    "tools/render_signal_path.py", "tools/render_wiki_showcase.py",
+    "tools/render_field_guide.py", "tools/render_signal_path.py",
+    "tools/render_wiki_showcase.py", "tools/render_project_evolution.py",
 )
 INPUTS = (
     "docs/cybersecurity-coverage.tsv", "docs/benchmarks/efficient-recording-comparison.json",
-    "tools/render_current_visuals.py", *RENDERERS,
+    "tools/render_current_visuals.py", "docs/project-evolution.tsv", *RENDERERS,
 )
 REFRESHED = {
+    "field-guide-cover", "project-evolution", "project-evolution-mobile",
     "cybersecurity-coverage", "cybersecurity-coverage-mobile", "packet-review-workflow",
     "evidence-flow", "model-authority", "recovery-evidence", "signal-path",
     "evidence-architecture", "recording-result", "maintenance-lifecycle", "maintenance-lifecycle-mobile",
@@ -39,66 +41,72 @@ def lifecycle():
     """Fixed instructions and moving emphasis only; no command is executed."""
     from PIL import Image, ImageDraw, ImageFont
 
-    image = Image.new("RGB", (1200, 750), "#071923")
+    from render_field_guide import plate
+    image = plate((1200, 750))
     draw = ImageDraw.Draw(image)
     fonts = Path("/usr/share/fonts/truetype/dejavu")
 
-    def write(x, y, value, size=21, *, bold=False, color="#e9f5fa", max_width=1112):
+    def write(x, y, value, size=21, *, bold=False, color="#f0f8ff", max_width=1112):
         face = ImageFont.truetype(str(fonts / ("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf")), size)
         if draw.textlength(value, font=face) > max_width:
             raise ValueError("Lifecycle label exceeds its panel")
         draw.text((x, y), value, font=face, fill=color)
 
-    write(44, 35, "MEGALODON / DESKTOP LIFECYCLE", 18, bold=True, color="#75e4dc")
-    write(44, 78, "Know what changes. Keep what matters.", 39, bold=True)
-    write(44, 140, "Linux desktop controls and Windows/macOS core evaluation are distinct.", color="#abc0cc")
+    write(44, 35, "MEGALODON / DESKTOP LIFECYCLE", 18, bold=True, color="#4ff3cf")
+    write(44, 78, "From GitHub to your desktop", 39, bold=True)
+    write(44, 140, "Linux installs the desktop. Mac and Windows launch a guided core evaluation.", color="#b0ccdf")
     boxes = [(44, 205, 585, 407), (615, 205, 1156, 407), (44, 435, 585, 637), (615, 435, 1156, 637)]
     content = [
-        ("IDENTIFY / FIRST", "Which installation?", "Check manager and service identity.", "Keep settings and evidence together."),
-        ("REVIEW / EXACT REVISION", "Choose reviewed bytes", "Use the full 40-character commit.", "Required checks and review come first."),
-        ("UPDATE / EXPLICIT CONFIRMATION", "Stage, then verify", "Desktop or terminal confirmation.", "Check package, listener and saved config."),
-        ("UNINSTALL / SEPARATE CHOICE", "Removal has its own prompt", "Standard removal keeps saved data.", "Review backups before choosing removal."),
+        ("01   /   GET THE SOURCE", "Choose your platform", "Use the GitHub block for your shell.", "Keep the new private source folder."),
+        ("02   /   CHECK THE REVISION", "Match all 40 characters", "Compare HEAD with the reviewed commit.", "Stop if they differ."),
+        ("03   /   LINUX DESKTOP", "Install or update?", "First install runs inside the checkout.", "Updates use the desktop menu prompt."),
+        ("04   /   SEPARATE DECISION", "Remove the desktop", "Verify backups before you confirm.", "Standard removal keeps saved data."),
     ]
-    for (left, top, right, bottom), lines in zip(boxes, content, strict=True):
-        draw.rounded_rectangle((left, top, right, bottom), radius=15, fill="#102c39", outline="#365363", width=2)
-        write(left + 22, top + 18, lines[0], 16, bold=True, color="#75e4dc", max_width=497)
+    colors = ("#4ff3cf", "#68bfff", "#4ff3cf", "#ffc272")
+    for (left, top, right, bottom), lines, color in zip(boxes, content, colors, strict=True):
+        draw.rounded_rectangle((left, top, right, bottom), radius=15, fill="#102942", outline="#305576", width=2)
+        write(left + 22, top + 18, lines[0], 16, bold=True, color=color, max_width=497)
         write(left + 22, top + 53, lines[1], 26, bold=True, max_width=497)
         for offset, line in enumerate(lines[2:]):
-            write(left + 22, top + 105 + offset * 34, line, 20, color="#abc0cc", max_width=497)
-    write(44, 673, "EXPLANATORY DIAGRAM / NO INSTALL, SERVICE CHANGE OR DATA ACCESS", 17, bold=True, color="#abc0cc")
-    write(44, 709, "Source 7ed6bfb1 / rendered 08 DEC 2026 / user confirmation remains separate", 17, color="#abc0cc")
+            write(left + 22, top + 105 + offset * 34, line, 20, color="#b0ccdf", max_width=497)
+    write(44, 673, "EXPLANATORY DIAGRAM / NO INSTALL, SERVICE CHANGE OR DATA ACCESS", 17, bold=True, color="#b0ccdf")
+    write(44, 709, "Source 2f0529ef / rendered 12 DEC 2026 / user confirmation remains separate", 17, color="#b0ccdf")
     output = ROOT / "assets/docs"
     still = image.copy()
-    for box in boxes:
-        ImageDraw.Draw(still).rounded_rectangle(box, radius=15, outline="#75e4dc", width=3)
+    for box, color in zip(boxes, colors, strict=True):
+        ImageDraw.Draw(still).rounded_rectangle(box, radius=15, outline=color, width=3)
     still.save(output / "maintenance-lifecycle.png", optimize=True)
     frames = []
-    for box in boxes:
+    for box, color in zip(boxes, colors, strict=True):
         frame = image.copy()
-        ImageDraw.Draw(frame).rounded_rectangle(box, radius=15, outline="#75e4dc", width=4)
+        ImageDraw.Draw(frame).rounded_rectangle(box, radius=15, outline=color, width=4)
         frames.append(frame)
     frames.append(still)
     frames[0].save(output / "maintenance-lifecycle.gif", save_all=True, append_images=frames[1:],
                    duration=[900, 900, 900, 900, 1200], optimize=True, disposal=1)
 
-    mobile = Image.new("RGB", (600, 1050), "#071923")
+    mobile = Image.new("RGB", (600, 1050), "#061425")
     md = ImageDraw.Draw(mobile)
     face = ImageFont.truetype(str(fonts / "DejaVuSans.ttf"), 20)
     title = ImageFont.truetype(str(fonts / "DejaVuSans-Bold.ttf"), 27)
-    md.text((24, 28), "MEGALODON / LIFECYCLE", font=title, fill="#75e4dc")
-    md.text((24, 76), "Linux desktop / source 7ed6bfb1", font=face, fill="#abc0cc")
+    md.text((24, 28), "MEGALODON / LIFECYCLE", font=title, fill="#4ff3cf")
+    md.text((24, 76), "GitHub → Linux desktop   /   2f0529ef", font=face, fill="#b0ccdf")
     for index, lines in enumerate(content):
         top = 130 + index * 200
-        md.rounded_rectangle((24, top, 576, top + 180), radius=14, fill="#102c39", outline="#75e4dc", width=2)
+        md.rounded_rectangle((24, top, 576, top + 180), radius=14, fill="#102942", outline=colors[index], width=2)
         for number, line in enumerate(lines):
-            md.text((42, top + 16 + number * 38), line, font=face,
-                    fill="#75e4dc" if number == 0 else "#e9f5fa")
-    md.text((24, 957), "Rendered 08 DEC 2026. No action performed.", font=face, fill="#abc0cc")
-    md.text((24, 996), "Update and removal are separate choices.", font=face, fill="#abc0cc")
+            md.text((42, top + 16 + number * 38), line, font=title if number == 1 else face,
+                    fill=colors[index] if number == 0 else "#f0f8ff")
+    md.text((24, 957), "Rendered 12 DEC 2026. No action performed.", font=face, fill="#b0ccdf")
+    md.text((24, 996), "Update and removal are separate choices.", font=face, fill="#b0ccdf")
     mobile.save(output / "maintenance-lifecycle-mobile.png", optimize=True)
 
 
 def classify(path):
+    if path.stem in {"project-evolution", "project-evolution-mobile"}:
+        return "repository-history"
+    if path.stem == "field-guide-cover":
+        return "editorial-identity"
     if path.stem == "recording-result":
         return "historical-benchmark-refresh"
     if path.stem in REFRESHED:
@@ -167,7 +175,7 @@ def build_manifest():
             assets[str(path.relative_to(ROOT))] = {
                 "kind": classify(path), "disposition": "refreshed" if path.stem in REFRESHED else "retained",
                 "bytes": path.stat().st_size, "sha256": digest(path), **image_metadata(path)}
-    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "rendered_on": "2026-12-08",
+    return {"schema": "megalodon-public-visuals-v1", "source_basis": SOURCE, "rendered_on": "2026-12-12",
             "coverage_assessed_on": "2026-12-06", "coverage_assessed_source": "819deb8e30d4cd7526e63b5be2de2990967d016a",
             "coverage_counts": dict(Counter(row["status"] for row in outcomes)),
             "benchmark_observed_on": "2026-10-01", "benchmark_rerun": False,
@@ -200,7 +208,8 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.check:
-        subprocess.run([sys.executable, str(ROOT / RENDERERS[0]), "--check"], check=True)
+        for renderer in ("render_security_coverage.py", "render_project_evolution.py"):
+            subprocess.run([sys.executable, str(ROOT / "tools" / renderer), "--check"], check=True)
     else:
         for renderer in RENDERERS:
             subprocess.run([sys.executable, str(ROOT / renderer)], check=True)
