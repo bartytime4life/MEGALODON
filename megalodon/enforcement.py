@@ -135,6 +135,15 @@ def _parse(text):
     return datetime.strptime(text, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
 
 
+def _written_ahead(record, now):
+    """Whether a record was written more than a day after `now`: by a clock since set back (a machine that started
+    with its clock years ahead, then set right). Its times are not this clock's."""
+    try:
+        return _parse(record['at']) > now + timedelta(days=1)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 # ------------------------------------------------------------------ the enforcement policy
 
 def init(path=DEFAULT_POLICY, *, response_policy=engine.DEFAULT_POLICY, replace=False):
@@ -957,8 +966,9 @@ def run(*, policy_path=DEFAULT_POLICY, response_policy=engine.DEFAULT_POLICY, le
 def due(journal=DEFAULT_JOURNAL, now=None):
     """Paused processes whose suspend_minutes are up."""
     now = now or _now()
+    # A pause written by a clock since set back would otherwise wait for its end years ahead.
     return [r for r in _unresolved(journal) if r['action'] == 'suspend_process' and r.get('until')
-            and _parse(r['until']) <= now]
+            and (_parse(r['until']) <= now or _written_ahead(r, now))]
 
 
 def expire(*, journal=DEFAULT_JOURNAL, executor=None, now=None):
@@ -1088,9 +1098,11 @@ def _run(*, policy, response_policy, ledger, journal, state_path, now, executor,
             applied_keys.add(hashlib.sha256(json.dumps([entry['decided_at'], entry['signal_key'], entry['action'],
                                                        entry.get('target')]).encode()).hexdigest())
     hour_ago = now - timedelta(hours=1)
+    # One written by a clock since set back is not of the last hour.
     recent = len({e['id'] for e in history if (e.get('status') == 'applied' or
                   (e.get('status') == 'pending' and e.get('action') == 'suspend_process'))
-                  and e.get('action') not in ('collect_evidence', 'notify') and _parse(e['at']) >= hour_ago})
+                  and e.get('action') not in ('collect_evidence', 'notify')
+                  and hour_ago <= _parse(e['at']) <= now + timedelta(days=1)})
     applied, refused, records = [], [], []
     for decision in decisions:
         # Containment first: the process is paused, and the address blocked, before evidence is collected, which
@@ -1207,7 +1219,9 @@ def _block_ended(record, now):
     """Whether an address block's time is up: its nftables element expired by itself, with nothing to undo."""
     until = (record.get('undo') or {}).get('until') if record.get('action') == 'block_address' else None
     try:
-        return isinstance(until, str) and _parse(until) <= now
+        # The kernel counts the element's timeout from when it was added, whatever the clock said: a block written
+        # by a clock since set back has ended too, and undoing another block of the address must not renew it.
+        return isinstance(until, str) and (_parse(until) <= now or _written_ahead(record, now))
     except ValueError:
         return False
 
