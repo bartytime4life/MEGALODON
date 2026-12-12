@@ -10,8 +10,8 @@ This refresh updates the documentation pointers, catalog and visuals against sou
 ## The project so far
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/project-evolution-mobile.png">
-  <img src="../assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2f0529efc9a56440787649434f33bb0811acd00e/assets/docs/project-evolution-mobile.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/2f0529efc9a56440787649434f33bb0811acd00e/assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 8 December 2026, 1,101 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
 The chart counts 1,101 first-parent commits on `main` in 94 days. Activity peaked at 193 commits in the week of November 30. Tracked Markdown grew from 34 documents on September 13 to 254 at this cutoff.
@@ -23,7 +23,7 @@ The chart counts 1,101 first-parent commits on `main` in 94 days. Activity peake
 | November | 254 | [File inspection](file-inspection.md), [host protection](host-protection.md), [response engine](response-engine.md), [enforcement](enforcement.md), [fleet](fleet.md), [security report](security-report.md) |
 | December (through the 8th) | 220 | [Sigma rules](sigma-rules.md), [coverage ledger](cybersecurity-coverage.md), [update guide](updating.md), [Mac readiness](macos-install-readiness.md), [Local AI help pilot](local-ai-first-value.md) |
 
-[Weekly counts and marker dates](project-evolution.tsv) · [How the chart is drawn and verified](../assets/docs/README.md#december-8-project-evolution). The earlier dated logs keep their own detail: [October 22](documentation-refresh-2026-10-22.md), [October 27](documentation-refresh-2026-10-27.md), [November 11](documentation-refresh-2026-11-11.md), [December 4](documentation-refresh-2026-12-04.md) and [December 6](documentation-refresh-2026-12-06.md).
+[Weekly counts and marker dates](https://github.com/bartytime4life/MEGALODON/blob/2f0529efc9a56440787649434f33bb0811acd00e/docs/project-evolution.tsv) · [How the chart is drawn and verified](https://github.com/bartytime4life/MEGALODON/blob/2f0529efc9a56440787649434f33bb0811acd00e/assets/docs/README.md#december-8-project-evolution). The earlier dated logs keep their own detail: [October 22](documentation-refresh-2026-10-22.md), [October 27](documentation-refresh-2026-10-27.md), [November 11](documentation-refresh-2026-11-11.md), [December 4](documentation-refresh-2026-12-04.md) and [December 6](documentation-refresh-2026-12-06.md).
 
 ## Since the last log
 

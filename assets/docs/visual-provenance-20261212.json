@@ -1,0 +1,291 @@
+{
+  "schema": "megalodon-public-visuals-v1",
+  "source_basis": "2f0529efc9a56440787649434f33bb0811acd00e",
+  "rendered_on": "2026-12-12",
+  "coverage_assessed_on": "2026-12-06",
+  "coverage_assessed_source": "819deb8e30d4cd7526e63b5be2de2990967d016a",
+  "coverage_counts": {
+    "Has": 15,
+    "Partial / held": 15,
+    "Should have": 6
+  },
+  "benchmark_observed_on": "2026-10-01",
+  "benchmark_rerun": false,
+  "inputs": {
+    "docs/cybersecurity-coverage.tsv": "ed11fc33581a052e25586c760448f3d665da612420d78a7ef002a720e1db47e4",
+    "docs/benchmarks/efficient-recording-comparison.json": "c76c78a48f00ef759b8cc4807670699241e31912cccc60bd2ade9243832db398",
+    "tools/render_current_visuals.py": "470bd8c239577c426f9aff19e13e5f77909669cc9038d7e17ae77864d0449d23",
+    "docs/project-evolution.tsv": "9593a7ece508bc0f26d1d3f6255e2d5a4580d3890e3bd62cf56ff6ba9c50da9d",
+    "tools/render_security_coverage.py": "c44d1bb6f5ec0ef05178ad26e78bd0b6517e1e04facb4dc8d9a7e74db01d0fa3",
+    "tools/render_documentation_motion.py": "097c90bf2056f747f79cbed772c05e91fdfb457847316a8c66f3e0f163c65988",
+    "tools/render_field_guide.py": "b7ca28561ab82397835fa172d5797ece8556d3d6ba3573b51e31845b7ff409b7",
+    "tools/render_signal_path.py": "2518da31e338b6a1efaca5edcac9763a8b1d7267f4230e57d4f6ca5214241969",
+    "tools/render_wiki_showcase.py": "8c13a104a9801aa8667a6cf98f287d9ea293ae5276ce13844ef0085b3e204c9c",
+    "tools/render_project_evolution.py": "1369ce7a82df1bc05492e76c0bef03650ed70c2a6190c644ea7506fd4c545301"
+  },
+  "assets": {
+    "assets/docs/cybersecurity-coverage-mobile.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 44983,
+      "sha256": "72ce3fc4627009737267685e624eeea585dce07e9d6191a3ef91b1b5db3c64ec",
+      "width": 600,
+      "height": 680,
+      "frames": 1
+    },
+    "assets/docs/cybersecurity-coverage.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 104314,
+      "sha256": "b1eea90e756b67d0dd306c48602f1db90cf3481074401f94bb0870b1e1cb933e",
+      "width": 1200,
+      "height": 740,
+      "frames": 1
+    },
+    "assets/docs/evidence-flow.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 60621,
+      "sha256": "e5c37933495f5a18fa93fb804790ce504b994197b4616f0e21df884243d6a6e1",
+      "width": 1200,
+      "height": 620,
+      "frames": 4,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/evidence-flow.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 63049,
+      "sha256": "78ec5fea1f5482a502bac026b9b80bc6379c71d675d14a752c3dea474a0238e4",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/field-guide-cover.png": {
+      "kind": "editorial-identity",
+      "disposition": "refreshed",
+      "bytes": 166842,
+      "sha256": "07ab7c16129178a4123b76c06081fdd36e50e82ea34b6d790dc665c93b24557b",
+      "width": 2400,
+      "height": 820,
+      "frames": 1
+    },
+    "assets/docs/finding-inspector-desktop.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 319142,
+      "sha256": "da6bd1a7ad79e5b3adee6852df0aaf925265aef12419690c32d9594caef665ce",
+      "width": 1440,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/docs/finding-inspector-mobile.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 73700,
+      "sha256": "ae9cf8dae1a57c6fcdd94cf84cb59e3755de789f960278cfa07044b1eb960572",
+      "width": 390,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/docs/finding-walkthrough.gif": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 911674,
+      "sha256": "b8f9cdd527f7ba3efbddff57a81c00e0b84ba46ffabb724f0ddb789aad257969",
+      "width": 1200,
+      "height": 960,
+      "frames": 4,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/finding-walkthrough.png": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 407765,
+      "sha256": "400c92c77dca6174dae8a89802819cbe17e799e0f8d31308986fc332811b8a50",
+      "width": 1200,
+      "height": 960,
+      "frames": 1
+    },
+    "assets/docs/investigation-timeline-1440.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 53068,
+      "sha256": "cafa60e12d51bb2307acc3b6258432628779d141726c8e1dddbf29f7e48df8de",
+      "width": 573,
+      "height": 432,
+      "frames": 1
+    },
+    "assets/docs/investigation-timeline-390.png": {
+      "kind": "historical-synthetic-capture",
+      "disposition": "retained",
+      "bytes": 53892,
+      "sha256": "ed784172c4137006ecd63a534074dacc65c7f03cd37cecde57fcf139c7e1e2ba",
+      "width": 311,
+      "height": 600,
+      "frames": 1
+    },
+    "assets/docs/maintenance-lifecycle-mobile.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 76727,
+      "sha256": "fbab7449628b367ed2dc27cb359fe52af6e6bcacd5ecbfe673b05d2ca4b0a10c",
+      "width": 600,
+      "height": 1050,
+      "frames": 1
+    },
+    "assets/docs/maintenance-lifecycle.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 113562,
+      "sha256": "4cda527ba773a2d5a5ef1b7796f72f50e5217bbf039125884c726e6cc723a4da",
+      "width": 1200,
+      "height": 750,
+      "frames": 5,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/maintenance-lifecycle.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 81554,
+      "sha256": "06b914cfb293a55fa662e908fe702794077bbc656f2fbb399bb8e98fcf4a1268",
+      "width": 1200,
+      "height": 750,
+      "frames": 1
+    },
+    "assets/docs/model-authority.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 64059,
+      "sha256": "ccf0951fb3a9aaae2a0e519646c1b90675a7978eeea8cc64c963a3c585307c97",
+      "width": 1200,
+      "height": 620,
+      "frames": 3,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/model-authority.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 70571,
+      "sha256": "cae30e56d69f298d273deda2c59cfb51e4abbcd14d5ac2431b38d8c7e80efd5e",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/packet-review-workflow.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 84283,
+      "sha256": "4b8d30c764a0ed5058c14f4f1e7b83af4392a1ad255f70d601117af8e94dc14b",
+      "width": 1200,
+      "height": 665,
+      "frames": 1
+    },
+    "assets/docs/project-evolution-mobile.png": {
+      "kind": "repository-history",
+      "disposition": "refreshed",
+      "bytes": 75848,
+      "sha256": "d9e822fdc6bc4ae82c5bc69eab7184e23585aff1b40762c02544d24c9d3b79c1",
+      "width": 600,
+      "height": 880,
+      "frames": 1
+    },
+    "assets/docs/project-evolution.png": {
+      "kind": "repository-history",
+      "disposition": "refreshed",
+      "bytes": 107981,
+      "sha256": "d038f4f55b1f927d2a2c8aa18c6a2e9426cf97a77d793633a4dd16fd52b4a854",
+      "width": 1200,
+      "height": 1010,
+      "frames": 1
+    },
+    "assets/docs/recovery-evidence.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 62248,
+      "sha256": "c68cb2af6cd817f235d8a9d3776a224d44e9e3ef2abe31bdb67c5d46000b3f2a",
+      "width": 1200,
+      "height": 620,
+      "frames": 3,
+      "loop_extension": 1,
+      "total_play_ms": 4800
+    },
+    "assets/docs/recovery-evidence.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 71914,
+      "sha256": "fe0178fb2fbfc7f770e3780efe494967230e2bee573b512b7653c8e3c00f97f7",
+      "width": 1200,
+      "height": 620,
+      "frames": 1
+    },
+    "assets/docs/signal-path.gif": {
+      "kind": "source-animation",
+      "disposition": "refreshed",
+      "bytes": 356836,
+      "sha256": "94ec0b798b9984f8baa723f24b0e87a100f6796b0531a4c4fedb8147215a192b",
+      "width": 1200,
+      "height": 700,
+      "frames": 61,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/signal-path.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 72794,
+      "sha256": "ed262d0d2581ade011b231924140a8b71059053e2f40067b1d4b265802662ebd",
+      "width": 1200,
+      "height": 700,
+      "frames": 1
+    },
+    "assets/docs/workspace-reel.gif": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 1003281,
+      "sha256": "2e9d294f331b362bf1e54520f76f9f71981f0ee00c7323b01c65d8ccc2f3a34b",
+      "width": 1200,
+      "height": 900,
+      "frames": 61,
+      "loop_extension": null,
+      "total_play_ms": 4800
+    },
+    "assets/docs/workspace-reel.png": {
+      "kind": "historical-capture-annotation",
+      "disposition": "retained",
+      "bytes": 328449,
+      "sha256": "43532755455e73a23e2e26c414805ac2f5ccdd252efe29449a289179c2a0feeb",
+      "width": 1200,
+      "height": 900,
+      "frames": 1
+    },
+    "assets/wiki/evidence-architecture.png": {
+      "kind": "source-diagram",
+      "disposition": "refreshed",
+      "bytes": 106210,
+      "sha256": "18165d4a0a696a79d8a60d096cc11d24ff745a5ed39acf4b291618a461c426d9",
+      "width": 1600,
+      "height": 1000,
+      "frames": 1
+    },
+    "assets/wiki/recording-result.png": {
+      "kind": "historical-benchmark-refresh",
+      "disposition": "refreshed",
+      "bytes": 100622,
+      "sha256": "7ca7550867ce331609dd471c80521679705c689491a5d8d2630babae6fa545ab",
+      "width": 1600,
+      "height": 1000,
+      "frames": 1
+    }
+  },
+  "limits": [
+    "Source diagrams are not application screenshots or live telemetry.",
+    "Historical captures retain their original revisions and exact bytes.",
+    "Rendering does not rerun tests, benchmarks, model evaluation or installed acceptance.",
+    "Wiki publication remains the reviewed main-branch projection."
+  ]
+}
