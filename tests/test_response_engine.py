@@ -260,6 +260,47 @@ def test_each_finding_is_decided_once_and_rate_limits_hold(paths):
     assert "rate limit" in ledger(paths)[-1]["actions"][1]["guard"]
 
 
+AHEAD = NOW + timedelta(days=3650)     # a machine that booted with its clock years ahead, set right later
+
+
+def observed(signals, when):
+    return [replace(s, observed_at=re_._iso(when)) for s in signals]
+
+
+def test_a_finding_decided_while_the_clock_ran_years_ahead_is_decided_again(paths):
+    re_.run(signals=process_signal(), now=AHEAD, **paths)
+    assert re_.run(signals=process_signal(), now=NOW, **paths)["decisions"] == 1
+    state = json.loads(Path(paths["state_path"]).read_text())
+    assert all(at <= re_._iso(NOW) for at in state["seen"].values())
+
+
+def test_actions_counted_while_the_clock_ran_years_ahead_do_not_hold_the_rate_limit(paths):
+    edit_policy(paths, "max_actions_per_hour = 20", "max_actions_per_hour = 3")
+    signals = [s for i in range(3) for s in process_signal(exe=f"/tmp/t{i}", remotes=[f"203.0.114.{20 + i}:1"])]
+    re_.run(signals=observed(signals, AHEAD), now=AHEAD, **paths)
+    assert "rate limit" in ledger(paths)[-1]["actions"][1]["guard"]
+    re_.run(signals=process_signal(exe="/tmp/t9", remotes=["203.0.114.29:1"]), now=NOW, **paths)
+    assert [a["status"] for a in ledger(paths)[-1]["actions"]
+            if a["action"] in ("suspend_process", "block_address")] == ["would_apply", "would_apply"]
+
+
+def test_a_clock_set_back_less_than_a_day_keeps_the_rate_limit(paths):
+    edit_policy(paths, "max_actions_per_hour = 20", "max_actions_per_hour = 3")
+    signals = [s for i in range(3) for s in process_signal(exe=f"/tmp/t{i}", remotes=[f"203.0.114.{20 + i}:1"])]
+    later = NOW + timedelta(minutes=30)
+    re_.run(signals=observed(signals, later), now=later, **paths)
+    re_.run(signals=process_signal(exe="/tmp/t9", remotes=["203.0.114.29:1"]), now=NOW, **paths)
+    assert "rate limit" in ledger(paths)[-1]["actions"][1]["guard"]
+
+
+def test_an_incident_seen_while_the_clock_ran_years_ahead_is_not_open(paths):
+    re_.run(signals=process_signal(), now=AHEAD, **paths)
+    old = ledger(paths)[-1]["incident"]["id"]
+    assert re_.run(signals=[network_signal("BEACONING", ATTACKER)], now=NOW, **paths)["decisions"] == 1
+    assert ledger(paths)[-1]["incident"]["id"] != old, "a finding of today does not join an incident of 2036"
+    assert ledger(paths)[-1]["incident"]["corroborated"] is False
+
+
 def test_backdoor_accounts_are_locked_but_never_root(paths):
     report = {"checked_at": "2026-11-18T22:00:00Z", "findings": [
         {"change": "added", "category": "account", "location": "svc-backup", "severity": "CRITICAL"},
