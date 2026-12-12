@@ -18,8 +18,29 @@ This NOTICE file is provided under Apache License, Version 2.0, Section
   pytest, jsonschema) are separately licensed upstream projects. They are
   not redistributed by this repository; consult each project's own license
   and notice files when that extra is installed.
-- No third-party source, model weights, font, or media file is currently
-  bundled in this repository under a license that requires a notice here.
-  If that changes, record the exact source, version, license, and required
-  notice text in this file per CONTRIBUTING.md's "Licensing contributions"
-  section before the addition merges.
+- The package bundles the third-party library and data files below. Each
+  keeps its own license; the file named after it holds that license, its
+  notice, or the source record. The release-evidence SBOM lists the same
+  components with versions and hashes (tools/release_evidence_packet.py),
+  and refuses a packaged data file that belongs to none of them.
+
+  - MapLibre GL JS 6.15.0 (BSD-3-Clause), copyright MapLibre contributors
+    and Mapbox, including code from glfx.js (Evan Wallace) and d3-color
+    (Mike Bostock) under their own notices:
+    megalodon/assets/address-map/LICENSE.txt
+  - Natural Earth 1:110m land, country and state/province boundary geometry
+    (public domain): megalodon/assets/address-map/manifest.json
+  - Public Suffix List (MPL-2.0), unmodified:
+    megalodon/reference/psl-v1/LICENSE-MPL-2.0.txt and
+    megalodon/reference/psl-v1/NOTICE.txt
+  - IANA service-name, port-number and protocol-number registry data
+    (CC0-1.0): megalodon/reference/iana-v1/manifest.json
+  - Offline excerpts of MITRE ATT&CK (MITRE ATT&CK license), MITRE ATLAS
+    (Apache-2.0), MITRE D3FEND (MITRE D3FEND license), OWASP GenAI
+    (CC-BY-SA-4.0) and CISA KEV (CC0-1.0), each with its attribution and
+    license text in megalodon/reference/security-v1/starter.json
+
+  Before another third-party source, model weights, font, or media file is
+  added, record its exact source, version, license, and required notice
+  text here per CONTRIBUTING.md's "Licensing contributions" section, and
+  list it in the release-evidence SBOM.

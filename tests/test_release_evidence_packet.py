@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import base64
+import functools
+import gzip
+import hashlib
 import importlib.util
 import inspect
+import io
 import json
 from pathlib import Path
 import stat
 import tomllib
+import zipfile
 
 import pytest
 
@@ -49,12 +55,41 @@ def verify_packet_directory(*args, **kwargs):
         expected_subjects_sha256=origin_inputs(args[1])["expected_subjects_sha256"], **kwargs)
 
 
-def make_inputs(tmp_path: Path):
+def packaged_data_files() -> dict[str, Path]:
+    """Every file pyproject's package-data puts under megalodon/assets and megalodon/reference."""
+    package_data = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]
+    files = {}
+    for package in ("megalodon.assets", "megalodon.reference"):
+        base = ROOT / package.replace(".", "/")
+        for pattern in package_data[package]:
+            for path in base.glob(pattern):
+                if path.is_file():
+                    files[path.relative_to(ROOT).as_posix()] = path
+    return dict(sorted(files.items()))
+
+
+def wheel_bytes(extra: dict[str, bytes] | None = None, *, omit: tuple[str, ...] = ()) -> bytes:
+    members = {name: path.read_bytes() for name, path in packaged_data_files().items() if name not in omit}
+    members["megalodon/__init__.py"] = (ROOT / "megalodon/__init__.py").read_bytes()
+    members.update(extra or {})
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_STORED) as archive:
+        for name in sorted(members):
+            archive.writestr(zipfile.ZipInfo(name, (2026, 9, 20, 0, 0, 0)), members[name])
+    return stream.getvalue()
+
+
+@functools.cache
+def synthetic_wheel() -> bytes:
+    return wheel_bytes()
+
+
+def make_inputs(tmp_path: Path, wheel_raw: bytes | None = None):
     subject_dir = tmp_path / "subjects"
     subject_dir.mkdir()
     wheel = subject_dir / f"megalodon_defense-{VERSION}-py3-none-any.whl"
     sdist = subject_dir / f"megalodon_defense-{VERSION}.tar.gz"
-    wheel.write_bytes(b"bounded synthetic wheel subject\n")
+    wheel.write_bytes(synthetic_wheel() if wheel_raw is None else wheel_raw)
     sdist.write_bytes(b"bounded synthetic sdist subject\n")
 
     manifest = deepcopy(FIXTURE)
@@ -93,8 +128,8 @@ def make_inputs(tmp_path: Path):
     return candidate, wheel, sdist, wrapper
 
 
-def generate(tmp_path: Path):
-    candidate, wheel, sdist, wrapper = make_inputs(tmp_path)
+def generate(tmp_path: Path, wheel_raw: bytes | None = None):
+    candidate, wheel, sdist, wrapper = make_inputs(tmp_path, wheel_raw)
     output = tmp_path / "packet"
     receipt = generate_packet(
         candidate, wheel, sdist, output, VERSION, GENERATED_AT,
@@ -128,7 +163,7 @@ def test_generator_emits_canonical_bound_packet_and_privacy_minimized_receipt(tm
     assert sbom["specVersion"] == "1.7"
     assert sbom["metadata"]["component"]["purl"] == "pkg:pypi/megalodon-defense@0.1.0"
     assert sbom["metadata"]["component"]["licenses"] == [{"expression": tool.DISTRIBUTION_LICENSE}]
-    assert [row["name"] for row in sbom["components"]] == [wheel.name, sdist.name]
+    assert [row["name"] for row in sbom["components"][:2]] == [wheel.name, sdist.name]
 
     provenance = json.loads((output / "provenance.intoto.json").read_text())
     assert provenance["_type"] == "https://in-toto.io/Statement/v1"
@@ -458,3 +493,186 @@ def test_generated_at_accepts_only_ascii_digits(value):
     # Unicode digits pass \d and strptime but sort after every ASCII date.
     with pytest.raises(tool.PacketError, match="INPUT_INVALID"):
         tool._timestamp(value)
+
+
+def _bundled(sbom: dict) -> dict[str, dict]:
+    return {row["bom-ref"]: row for row in sbom["components"] if row["bom-ref"].startswith("bundled:")}
+
+
+def _files(component: dict) -> dict[str, str]:
+    """Wheel path -> SHA-256 of every file a bundled component lists, nested data sources included."""
+    rows = {}
+    for child in component.get("components", []):
+        if child["type"] == "file":
+            assert [h["alg"] for h in child["hashes"]] == ["SHA-256"]
+            rows[child["name"]] = child["hashes"][0]["content"]
+        rows.update(_files(child))
+    return rows
+
+
+def _license(component: dict) -> list:
+    return component["licenses"]
+
+
+def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_hashes(tmp_path):
+    output, *_ = generate(tmp_path)
+    packet = json.loads((output / "packet.json").read_text())
+    sbom = json.loads((output / "megalodon.cdx.json").read_text())
+    assert packet["schema_version"] == tool.BUNDLED_SCHEMA
+    assert sbom["metadata"]["tools"]["components"] == [{
+        "type": "application", "name": "MEGALODON release-evidence packet generator", "version": "2",
+    }]
+    bundled = _bundled(sbom)
+    assert sorted(bundled) == ["bundled:iana-v1", "bundled:maplibre-gl", "bundled:natural-earth",
+                               "bundled:psl-v1", "bundled:security-v1"]
+
+    address = json.loads((ROOT / "megalodon/assets/address-map/manifest.json").read_text())
+    maplibre = bundled["bundled:maplibre-gl"]
+    assert (maplibre["type"], maplibre["name"], maplibre["version"]) == ("library", "maplibre-gl", "6.15.0")
+    assert maplibre["purl"] == "pkg:npm/maplibre-gl@6.15.0"
+    assert _license(maplibre) == [{"license": {"id": "BSD-3-Clause"}}]
+    integrity = base64.b64decode(address["package_integrity"].removeprefix("sha512-")).hex()
+    assert maplibre["hashes"] == [{"alg": "SHA-512", "content": integrity}]
+    assert {"type": "distribution", "url": address["package_url"]} in maplibre["externalReferences"]
+    expected = {"megalodon/assets/address-map/" + row.get("storage", name): row.get("compressed_sha256", row["sha256"])
+                for name, row in address["files"].items()}
+    assert _files(maplibre) == expected
+
+    earth = bundled["bundled:natural-earth"]
+    assert earth["type"] == "data"
+    assert _license(earth) == [{"license": {"name": "Public domain"}}]
+    assert earth["version"] == "ca96624a56bd078437bca8184e78163e5039ad19"
+    expected = {"megalodon/assets/address-map/" + address["land"]["storage"]: address["land"]["compressed_sha256"]}
+    expected.update({"megalodon/assets/address-map/" + row["storage"]: row["compressed_sha256"]
+                     for row in address["boundaries"].values()})
+    assert _files(earth) == expected
+
+    psl = json.loads((ROOT / "megalodon/reference/psl-v1/metadata.json").read_text())
+    suffixes = bundled["bundled:psl-v1"]
+    assert (suffixes["name"], suffixes["version"]) == ("Public Suffix List", psl["version"])
+    assert _license(suffixes) == [{"license": {"id": "MPL-2.0"}}]
+    assert _files(suffixes)["megalodon/reference/psl-v1/public_suffix_list.dat"] == psl["sha256"]
+    assert set(_files(suffixes)) == {f"megalodon/reference/psl-v1/{name}" for name in (
+        "public_suffix_list.dat", "LICENSE-MPL-2.0.txt", "NOTICE.txt", "metadata.json")}
+
+    iana = json.loads((ROOT / "megalodon/reference/iana-v1/manifest.json").read_text())
+    registry = bundled["bundled:iana-v1"]
+    assert (registry["type"], registry["version"]) == ("data", iana["bundle_id"])
+    assert _license(registry) == [{"license": {"id": "CC0-1.0"}}]
+    for row in iana["artifacts"]:
+        assert _files(registry)["megalodon/reference/iana-v1/" + row["path"]] == row["sha256"]
+
+    starter = json.loads((ROOT / "megalodon/reference/security-v1/starter.json").read_text())
+    security = bundled["bundled:security-v1"]
+    sources = {row["bom-ref"]: row for row in security["components"] if row["type"] == "data"}
+    assert sorted(sources) == sorted("bundled:security-v1:" + key for key in starter["sources"])
+    for key, source in starter["sources"].items():
+        row = sources["bundled:security-v1:" + key]
+        assert (row["name"], row["version"]) == (source["name"], source["edition"])
+        spdx = source["license"] in {"Apache-2.0", "CC0-1.0", "CC-BY-SA-4.0"}
+        assert _license(row) == [{"license": {"id" if spdx else "name": source["license"]}}]
+    digest = (ROOT / "megalodon/reference/security-v1/starter.sha256").read_text().split()[0]
+    assert _files(security)["megalodon/reference/security-v1/starter.json"] == digest
+
+
+def test_every_packaged_data_file_belongs_to_an_sbom_component_or_is_first_party(tmp_path):
+    output, *_ = generate(tmp_path)
+    sbom = json.loads((output / "megalodon.cdx.json").read_text())
+    listed = {}
+    for component in _bundled(sbom).values():
+        listed.update(_files(component))
+    packaged = packaged_data_files()
+    unclaimed = sorted(name for name in packaged if name not in listed and not tool._first_party_data(name))
+    assert unclaimed == []
+    for name, digest in listed.items():
+        assert hashlib.sha256(packaged[name].read_bytes()).hexdigest() == digest, name
+    assert not any(tool._first_party_data(name) for name in listed)
+
+
+@pytest.mark.parametrize("extra", [
+    "megalodon/reference/psl-v1/unlisted.txt",
+    "megalodon/assets/address-map/extra.mjs",
+    "megalodon/reference/new-dataset-v1/data.json",
+    "megalodon/assets/font.woff2",
+])
+def test_packaged_data_file_that_belongs_to_no_component_is_refused(tmp_path, extra):
+    with pytest.raises(tool.PacketError, match="BUNDLED_UNCLASSIFIED"):
+        generate(tmp_path, wheel_bytes({extra: b"unreviewed third-party bytes\n"}))
+    assert not (tmp_path / "packet").exists()
+
+
+@pytest.mark.parametrize("member", [
+    "megalodon/assets/address-map/maplibre-gl.mjs.gz",
+    "megalodon/assets/address-map/land.geojson.gz",
+    "megalodon/reference/psl-v1/public_suffix_list.dat",
+    "megalodon/reference/iana-v1/protocol-numbers.part-001.jsonl",
+    "megalodon/reference/security-v1/starter.json",
+])
+def test_bundled_file_that_differs_from_its_recorded_hash_is_refused(tmp_path, member):
+    raw = (ROOT / member).read_bytes()
+    changed = gzip.compress(gzip.decompress(raw) + b" ", mtime=0) if member.endswith(".gz") else raw + b"\n"
+    with pytest.raises(tool.PacketError, match="BUNDLED_MISMATCH"):
+        generate(tmp_path, wheel_bytes({member: changed}))
+
+
+@pytest.mark.parametrize("member", [
+    "megalodon/assets/address-map/manifest.json",
+    "megalodon/reference/psl-v1/metadata.json",
+    "megalodon/reference/iana-v1/manifest.json",
+    "megalodon/reference/security-v1/starter.sha256",
+])
+def test_wheel_without_a_bundled_manifest_is_refused(tmp_path, member):
+    with pytest.raises(tool.PacketError, match="BUNDLED_INVALID"):
+        generate(tmp_path, wheel_bytes(omit=(member,)))
+
+
+def test_wheel_that_is_not_a_zip_archive_is_refused(tmp_path):
+    with pytest.raises(tool.PacketError, match="BUNDLED_INVALID"):
+        generate(tmp_path, b"bounded synthetic wheel subject\n")
+
+
+def test_origin_packet_from_before_bundled_data_still_verifies_byte_for_byte(tmp_path):
+    fixture = json.loads((ROOT / "tests/fixtures/release-packet-v2.json").read_text())
+    output = tmp_path / "origin"
+    output.mkdir()
+    for name, raw in fixture["files"].items():
+        (output / name).write_text(raw)
+    wheel = tmp_path / f"megalodon_defense-{VERSION}-py3-none-any.whl"
+    sdist = tmp_path / f"megalodon_defense-{VERSION}.tar.gz"
+    wheel.write_text(fixture["wheel"])
+    sdist.write_text(fixture["sdist"])
+    packet = json.loads(fixture["files"]["packet.json"])
+    assert packet["schema_version"] == tool.ORIGIN_SCHEMA
+    receipt = tool.verify_packet_directory(output, wheel, sdist, fixture["source"]["commit"],
+        fixture["source"]["tree"], expected_subjects_sha256=fixture["subjects_sha256"])
+    assert receipt["origin_binding"] == "declared_origin_bound"
+    assert {p.name: p.read_text() for p in output.iterdir()} == fixture["files"]
+
+
+def test_bundled_packet_relabelled_as_an_older_schema_is_refused(tmp_path):
+    output, _candidate, wheel, sdist, wrapper, _receipt = generate(tmp_path)
+    packet = json.loads((output / "packet.json").read_text())
+    packet["schema_version"] = tool.ORIGIN_SCHEMA
+    (output / "packet.json").write_bytes(_json_bytes(packet))
+    with pytest.raises(tool.PacketError, match="SBOM_MISMATCH"):
+        verify_packet_directory(output, wheel, sdist,
+            wrapper["manifest"]["source"]["observed_commit"], wrapper["manifest"]["source"]["observed_tree"])
+
+
+def test_notice_names_each_bundled_component_and_its_license_file():
+    notice = (ROOT / "NOTICE").read_text()
+    assert "No third-party source, model weights, font, or media file is currently" not in notice
+    for name, path in (
+        ("MapLibre GL JS", "megalodon/assets/address-map/LICENSE.txt"),
+        ("Natural Earth", "megalodon/assets/address-map/manifest.json"),
+        ("Public Suffix List", "megalodon/reference/psl-v1/LICENSE-MPL-2.0.txt"),
+        ("Public Suffix List", "megalodon/reference/psl-v1/NOTICE.txt"),
+        ("IANA", "megalodon/reference/iana-v1/manifest.json"),
+        ("MITRE ATT&CK", "megalodon/reference/security-v1/starter.json"),
+        ("MITRE ATLAS", "megalodon/reference/security-v1/starter.json"),
+        ("MITRE D3FEND", "megalodon/reference/security-v1/starter.json"),
+        ("OWASP GenAI", "megalodon/reference/security-v1/starter.json"),
+        ("CISA KEV", "megalodon/reference/security-v1/starter.json"),
+    ):
+        assert name in notice and path in notice, name
+        assert (ROOT / path).is_file(), path
