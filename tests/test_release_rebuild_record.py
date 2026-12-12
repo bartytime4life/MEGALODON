@@ -194,7 +194,7 @@ def test_verifier_refuses_a_record_whose_outcome_was_edited(change):
     assert value["status"] == "mismatch"
     changed = deepcopy(value)
     change(changed)
-    with pytest.raises(record.RecordError, match="RECORD_INVALID|PACKET_MISMATCH"):
+    with pytest.raises(record.RecordError, match="RECORD_INVALID"):
         record.verify(record.canonical(changed), packet())
 
 
