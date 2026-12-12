@@ -62,7 +62,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/35c213a2e485b45e6755b83531a65b1f64bec1f4).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
@@ -83,7 +83,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=35c213a2e485b45e6755b83531a65b1f64bec1f4
+  rev=2f0529efc9a56440787649434f33bb0811acd00e
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -107,7 +107,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=35c213a2e485b45e6755b83531a65b1f64bec1f4
+  rev=2f0529efc9a56440787649434f33bb0811acd00e
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -129,7 +129,7 @@ before continuing.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '35c213a2e485b45e6755b83531a65b1f64bec1f4'
+  $rev = '2f0529efc9a56440787649434f33bb0811acd00e'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"
