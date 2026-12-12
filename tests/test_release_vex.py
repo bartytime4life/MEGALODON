@@ -30,7 +30,8 @@ def sbom(serial: str = "urn:uuid:3c6b1f0e-1d2a-5b3c-8d4e-5f6a7b8c9d0e") -> bytes
                      "component": {"type": "application", "bom-ref": ROOT_REF, "name": "megalodon-defense",
                                    "version": "0.1.0", "purl": ROOT_REF}},
         "components": [
-            {"type": "file", "bom-ref": "artifact:wheel:sha256:" + "a" * 64, "name": "megalodon_defense-0.1.0-py3-none-any.whl"},
+            {"type": "file", "bom-ref": "artifact:wheel:sha256:" + "a" * 64,
+             "name": "megalodon_defense-0.1.0-py3-none-any.whl"},
             {"type": "library", "bom-ref": "bundled:maplibre-gl", "name": "maplibre-gl", "version": "6.15.0",
              "components": [{"type": "file", "bom-ref": "bundled-file:megalodon/assets/address-map/maplibre-gl.mjs.gz",
                              "name": "megalodon/assets/address-map/maplibre-gl.mjs.gz"}]},
