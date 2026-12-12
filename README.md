@@ -62,13 +62,106 @@ The program is never launched or unpacked; results give no safety verdict.
 | **Windows 11 x64** | [Guided core evaluation](docs/source-evaluation-setup.md) · [PowerShell instructions](INSTALL.md#windows-core-evaluation) |
 | **macOS Intel or Apple Silicon** | [Guided core evaluation](docs/source-evaluation-setup.md) · [Terminal instructions](INSTALL.md#macos-core-evaluation) · [Mac apps by feature](docs/macos-install-readiness.md#which-apps-do-i-need) · [Prepare and check your Mac](docs/macos-install-readiness.md) |
 
-### Manage the Linux desktop
+### Install directly from GitHub
 
-**Install** from the root of a reviewed checkout as your ordinary user. Then open **MEGALODON** in the application menu.
+[Linux desktop](#linux-bash) · [Mac evaluation](#macos-terminal) · [Windows evaluation](#windows-powershell)
+
+Open a terminal **in any folder** and copy one complete block. No ZIP or
+Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e).
+These commands require Git and Python. Run as an ordinary user with a private,
+local home directory. Each run creates a new `MEGALODON.*` source folder,
+prints its location and checks the commit before starting setup. Keep the
+folder. The pin stays fixed when `main` moves and is not a signed release.
+
+Already have a ZIP? Extract it first. Open the folder containing `pyproject.toml`
+and follow the [installation instructions](INSTALL.md)
+for your platform. A missing `./scripts/install-local.sh` at the home prompt
+usually means you are outside the checkout.
+
+#### Linux Bash
+
+Use Python 3.11+ with pip, venv and SQLite. This installs or reinstalls the
+per-user desktop app. To update an existing managed app, use the
+[maintenance prompt](#manage-the-linux-desktop) instead.
 
 ```bash
-./scripts/install-local.sh install
+(
+  set -eu
+  umask 077
+  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
+  cd "$folder"
+  echo "Source folder: $PWD"
+  git init -q
+  git remote add origin https://github.com/bartytime4life/MEGALODON.git
+  git fetch --depth=1 --no-tags origin "$rev"
+  git checkout -q --detach "$rev"
+  test "$(git rev-parse HEAD)" = "$rev"
+  ./scripts/install-local.sh install
+)
 ```
+
+Open **MEGALODON** from the application menu.
+
+#### macOS Terminal
+
+Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
+[guided core evaluation](docs/source-evaluation-setup.md) in Bash from zsh or Bash.
+
+```bash
+(
+  set -eu
+  umask 077
+  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
+  cd "$folder"
+  echo "Source folder: $PWD"
+  git init -q
+  git remote add origin https://github.com/bartytime4life/MEGALODON.git
+  git fetch --depth=1 --no-tags origin "$rev"
+  git checkout -q --detach "$rev"
+  test "$(git rev-parse HEAD)" = "$rev"
+  /bin/bash ./Start-MEGALODON-Evaluation.command
+)
+```
+
+#### Windows PowerShell
+
+Use Windows 11 x64 with Git for Windows and `py -3.13`. Check the
+[Windows folder permissions](docs/platform-baseline.md#5-w1-windows-installation-and-evaluation)
+before continuing.
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $rev = '2f0529efc9a56440787649434f33bb0811acd00e'
+  $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $folder | Out-Null
+  Write-Host "Source folder: $folder"
+  git -C $folder init -q
+  if ($LASTEXITCODE) { throw 'Git initialization failed.' }
+  git -C $folder remote add origin https://github.com/bartytime4life/MEGALODON.git
+  if ($LASTEXITCODE) { throw 'Git remote setup failed.' }
+  git -C $folder fetch --depth=1 --no-tags origin $rev
+  if ($LASTEXITCODE) { throw 'Download failed.' }
+  git -C $folder checkout -q --detach $rev
+  if ($LASTEXITCODE) { throw 'Checkout failed.' }
+  $head = git -C $folder rev-parse HEAD
+  if ($LASTEXITCODE -or $head -ne $rev) { throw 'Revision check failed.' }
+  & (Join-Path $folder 'Start-MEGALODON-Evaluation.cmd')
+  if ($LASTEXITCODE) { throw 'Evaluation setup did not finish.' }
+}
+```
+
+On Mac and Windows, review the setup prompt before typing
+`INSTALL CORE EVALUATION`. These launchers prepare a private Python
+environment for synthetic evaluation. They do not install the Linux HUD.
+
+### Manage the Linux desktop
+
+**Install or reinstall** using [GitHub from any folder](#linux-bash) or
+[an existing checkout](INSTALL.md#linux-reference-desktop).
 
 **Update** an installed desktop app. Right-click **MEGALODON → Update**, or start the same prompt from any directory. Have the full 40-character commit SHA of an independently reviewed newer revision ready.
 
