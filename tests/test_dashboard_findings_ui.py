@@ -86,6 +86,15 @@ def test_read_only_evidence_assistant_works_without_model_and_clears_stale_conte
     assert 'No AI inference, new collection or action.' in FINDINGS_HTML
 
 
+def test_findings_distinguishes_filtered_partial_unavailable_and_stale_pages():
+    fixture = findings_fixture()
+    fixture['model'].update(review_block='OWNER_MODEL_BINDING_NOT_RECORDED', release_hold=True)
+    fixture['selected']['gaps'] = []
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=fixture, pageEvidence=True)
+    assert 'id="fw-clear-page-filters"' in FINDINGS_HTML
+
+
 def test_review_history_filters_returned_assessments_without_changing_or_copying_evidence():
     fixture = findings_fixture()
     fixture['items'][1]['review_state'] = 'expected'

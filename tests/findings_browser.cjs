@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
@@ -11,7 +11,64 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  let getGate=null,activeGets=0,maxGets=0;const baseFetch=context.fetch;context.fetch=async(path,options)=>{if(options.method==='POST')return baseFetch(path,options);activeGets++;maxGets=Math.max(maxGets,activeGets);try{if(getGate)await getGate;return await baseFetch(path,options);}finally{activeGets--;}};
  const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));},click=async id=>{get(id).focus();await get(id).events.click();await settle();},poll=async()=>{const t=[...timers].find(([,x])=>x.ms===3000);assert.ok(t,'poll scheduled');timers.delete(t[0]);await t[1].fn();await settle();},posts=()=>requests.filter(r=>r.opts.method==='POST'),body=()=>JSON.parse(posts().at(-1).opts.body),text=n=>n.textContent+' '+n.children.map(text).join(' ');
  if(initialHandoff)get('workspace-findings').hidden=true;
+ if(pageEvidence)fail=true;
  vm.runInNewContext(code,context);await settle();
+ if(pageEvidence){
+  const panel=get('fw-page-note'),clear=get('fw-clear-page-filters'),search=get('fw-search'),filter=get('fw-review-filter');
+  const title=()=>get('fw-page-reason').textContent,hint=()=>get('fw-page-hint').textContent;
+  const assistant=()=>text(get('fw-evidence-assistant-result')),list=get('fw-list');
+  const find=value=>{search.value=value;search.events.input();};
+  const review=value=>{filter.value=value;filter.events.change();};
+  assert.match(title(),/Current results unknown/);assert.match(hint(),/No page received/);
+  assert.equal(clear.hidden,true);
+  fail=false;await poll();
+  assert.equal(panel.hidden,true);
+  assert.doesNotMatch(assistant(),/Partial coverage/,'an ordinary next page is not a source gap');
+  const start=requests.length;
+  find('never echo <script>');assert.match(title(),/Search hides 2 observations/);
+  assert.doesNotMatch(hint(),/never echo/);
+  review('expected');assert.match(title(),/Search and review history/);
+  assert.equal(clear.hidden,false);
+  get('fw-feed').open=false;await click('fw-clear-page-filters');
+  assert.equal(get('fw-feed').open,true);assert.equal(document.activeElement,search);
+  assert.equal(search.value,'');assert.equal(filter.value,'all');assert.equal(panel.hidden,true);
+  assert.equal(list.querySelectorAll('button').length,2);assert.equal(get('fw-case-title').textContent,fixture.items[0].title);
+  review('investigate');assert.match(title(),/Review history hides/);
+  assert.equal(requests.length,start,'filter recovery uses no new read or action');
+  feed.state='partial';feed.gaps=['One source unavailable.'];await poll();
+  assert.match(hint(),/partial/i);assert.match(assistant(),/Partial coverage.*Range & coverage/);
+  assert.doesNotMatch(assistant(),/No explicit gap was returned/);
+  feed.state='available';feed.gaps=[];await poll();assert.doesNotMatch(assistant(),/Partial coverage/);
+  fail=true;await poll();assert.match(title(),/Current results unknown/);
+  assert.equal(clear.hidden,true);assert.equal(get('fw-evidence-assistant-result').children.length,0);
+  fail=false;await poll();assert.match(title(),/Review history hides/);
+  get('fw-severity').value='critical';get('fw-scope').events.change();
+  assert.match(hint(),/Update view/);assert.equal(clear.hidden,true);
+  feed.items=[];feed.selected=null;feed.page.returned=0;feed.state='partial';
+  await get('fw-scope').events.submit({preventDefault(){}});await settle();
+  assert.match(title(),/Partial coverage/);assert.match(hint(),/Next/);assert.equal(clear.hidden,true);
+  feed.page.next_cursor=null;await poll();assert.doesNotMatch(hint(),/Next/);
+  feed.state='unavailable';await poll();
+  assert.match(title(),/Evidence unavailable/);assert.doesNotMatch(text(list),/No matching/);
+  for(const id of ['fw-chart-count','fw-feed-count','fw-queue-count','fw-cluster-caption']){
+   assert.doesNotMatch(get(id).textContent,/\b0\b/,'unknown count for '+id);
+  }
+  feed.state='empty';feed.page.truncated=false;await poll();
+  assert.match(title(),/No matches for this severity/);assert.match(hint(),/Refine view/);
+  assert.match(get('fw-chart-count').textContent,/^0 observations/);
+  assert.doesNotMatch(text(get('fw-timeline')),/unavailable/i);
+  feed.scope.review='reviewed';await poll();assert.doesNotMatch(title(),/severity/);
+  delete feed.scope.review;
+  feed.page.candidate_count='3';await poll();assert.doesNotMatch(title(),/severity/);
+  feed.page.candidate_count=0;await poll();
+  assert.match(title(),/No matching records/);assert.match(hint(),/cannot establish/i);
+  assert.equal(clear.hidden,true,'filters cannot restore a genuinely empty page');
+  fail=true;await poll();assert.match(title(),/Current results unknown/);
+  fail=false;feed=structuredClone(fixture);review('all');await poll();
+  assert.equal(panel.hidden,true);assert.equal(title(),'');assert.equal(hint(),'');
+  assert.equal(get('fw-analyze').disabled,true);assert.equal(posts().length,0);
+  return;
+ }
  if(evidenceAssistant){
   const result=get('fw-evidence-assistant-result'),status=get('fw-evidence-assistant-status');
   assert.match(status.textContent,/Current returned evidence.*not model output/);

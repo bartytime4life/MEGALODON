@@ -30,8 +30,23 @@ can invalidate assessments. The row timestamp remains the observation time,
 not a review time. This view uses existing retained assessment state, makes
 no new writes, and is not a complete or independent investigation archive.
 
-Coverage labels describe the actual bounded read. An empty page is not proof of
-a quiet or safe network, and recorded severity is not an AI risk score.
+## Why is the observation list empty?
+
+Read the explanation above the list, even when **Browse observations** is
+collapsed on a phone.
+
+| What Findings shows | What to do |
+| --- | --- |
+| Search or review history hides the rows | **Clear page filters** restores the rows already on this page. It keeps the selection, time range, source and severity, makes no request and saves nothing. |
+| No matches for this severity | The bounded read found records with other labels. Check severity in **Refine view**. |
+| No matching records returned | Check the selected time range and source. An empty result cannot establish that the network was quiet. |
+| Partial coverage | Open **Range & coverage** for source gaps. The evidence assistant also flags partial coverage when the selected finding has no gap of its own. |
+| Evidence unavailable or current results unknown | The count is unknown or the last page may be stale. Wait for a successful refresh before drawing conclusions. |
+
+**Next** leads to another page of results. Pagination alone does not signal
+missing evidence. Recorded severity is a source label, independent of AI.
+
+## Reading the retained evidence
 
 The HUD's **Sensor observations** count is returned passive Suricata connection
 context. Its guidance opens the connection inspector; those labels do not prove

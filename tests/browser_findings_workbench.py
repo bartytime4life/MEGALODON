@@ -75,9 +75,11 @@ async def exercise_findings_workbench(browser, port, password, passed):
         value['generated_at'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
         for key in ('start', 'end', 'source', 'severity'):
             if key in query:value['scope'][key] = query[key][0]
-        if scenario['mode'] == 'empty':
-            value.update(state='empty', items=[], selected=None)
-            value['page'].update(returned=0, next_cursor=None, candidate_count=0, truncated=False)
+        if scenario['mode'] in ('empty', 'partial', 'unavailable'):
+            partial = scenario['mode'] == 'partial'
+            value.update(state=scenario['mode'], items=[], selected=None,
+                         gaps=['Synthetic source gap.'] if partial else [])
+            value['page'].update(returned=0, next_cursor=None, candidate_count=0, truncated=partial)
         elif query.get('selected'):
             selected = next((row for row in value['items'] if row['id'] == query['selected'][0]), None)
             value['selected']['finding'] = selected
@@ -247,8 +249,18 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(rows).to_have_count(0)
         await page.locator('#fw-search').fill('no-synthetic-match')
         await expect(rows).to_have_count(0)
-        await page.locator('#fw-search').fill('')
+        page_note = page.locator('#fw-page-note')
+        clear = page.get_by_role('button', name='Clear page filters', exact=True)
+        await expect(page_note).to_contain_text('Search hides 2 observations')
+        await history_filter.select_option('expected')
+        await expect(page_note).to_contain_text('Search and review history hide')
+        await clear.press('Enter')
+        await expect(page.locator('#fw-search')).to_be_focused()
+        await expect(page.locator('#fw-search')).to_have_value('')
+        await expect(history_filter).to_have_value('all')
+        await expect(page_note).to_be_hidden()
         await expect(rows).to_have_count(2)
+        await expect(page.locator('#fw-case-title')).to_have_text(base['items'][0]['title'])
         passed('native Findings search preserves the selected case and changes no evidence')
 
         scenario['review_block'] = 'OWNER_MODEL_BINDING_NOT_RECORDED'
@@ -319,7 +331,15 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await expect(milestones).to_have_count(0)
         await expect(page.locator('#fw-status')).to_have_attribute('data-state', 'unavailable')
         await expect(page.locator('#fw-analyze')).to_be_disabled()
+        await expect(page_note).to_contain_text('Current results unknown')
+        await refresh('unavailable')
+        await expect(page_note).to_contain_text('Evidence unavailable')
+        await expect(page.locator('#fw-chart-count')).to_have_text('Observation count unknown')
+        await refresh('partial')
+        await expect(page_note).to_contain_text('Partial coverage')
         await refresh('empty')
+        await expect(page_note).to_contain_text('No matching records returned')
+        await expect(clear).to_be_hidden()
         await expect(rows).to_have_count(0)
         await expect(page.locator('#fw-analyze')).to_be_disabled()
         await refresh('available')
@@ -328,6 +348,15 @@ async def exercise_findings_workbench(browser, port, password, passed):
             await page.locator('#fw-feed > summary').click()
         await expect(rows).to_have_count(2)
         passed('native failed and empty Findings stay explicit and recover through navigation')
+        await page.locator('#fw-search').fill('no-synthetic-match')
+        await page.locator('#fw-feed > summary').click()
+        await expect(clear).to_be_visible()
+        passed('native phone page explanation fits outside the collapsed list',
+               await page_note.evaluate('n => n.scrollWidth <= n.clientWidth + 1'))
+        await clear.press('Enter')
+        await expect(page.locator('#fw-search')).to_be_focused()
+        await expect(rows).to_have_count(2)
+        passed('native phone page filters recover without losing keyboard focus')
         await history_filter.select_option('expected')
         await expect(rows).to_have_count(1)
         passed('native phone review filter fits its feed',
