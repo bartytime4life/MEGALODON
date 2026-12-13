@@ -163,7 +163,7 @@ environment for synthetic evaluation. They do not install the Linux HUD.
 **Install or reinstall** using [GitHub from any folder](#linux-bash) or
 [an existing checkout](INSTALL.md#linux-reference-desktop).
 
-**Update** an installed desktop app. Right-click **MEGALODON → Update**, or start the same prompt from any directory. Have the full 40-character commit SHA of an independently reviewed newer revision ready.
+**Update** an installed desktop app. Right-click **MEGALODON → Update**, or start the same prompt from any directory. Choose **1** to check GitHub, review the proposed revision, then type **Y** to install. If the prompt only asks for a SHA, follow the [older prompt instructions](docs/updating.md#linux-application-only).
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update

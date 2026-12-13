@@ -203,3 +203,89 @@ def test_git_source_environment_ignores_git_config_and_import_overrides(monkeypa
     assert env["GIT_TERMINAL_PROMPT"] == "0" and env["PATH"] == "/usr/bin:/bin"
     assert not any(key in env for key in ("GIT_CONFIG_COUNT", "GIT_DIR", "GIT_SSL_NO_VERIFY",
                                          "PYTHONPATH", "LD_PRELOAD"))
+
+
+@pytest.fixture
+def github(desktop, monkeypatch):
+    desktop[1]["installed_at"] = "2026-12-01T00:00:00Z"
+    run = dict(id=44, run_attempt=2, event="push", head_sha=SHA, head_branch="main",
+               path=".github/workflows/ci.yml", status="completed", conclusion="success",
+               created_at="2026-12-02T00:00:00Z")
+    jobs = [dict(name=name, head_sha=SHA, run_id=44, run_attempt=2, status="completed",
+                 conclusion="success") for name in ("test", "wheel-smoke")]
+    replies = {
+        "git/ref/heads/main": {"object": {"type": "commit", "sha": SHA}},
+        f"actions/workflows/ci.yml/runs?branch=main&event=push&head_sha={SHA}&per_page=1": {"workflow_runs": [run]},
+        "actions/runs/44/attempts/2/jobs?per_page=100": {"total_count": 2, "jobs": jobs},
+    }
+    monkeypatch.setattr(maintenance, "_github", replies.pop)
+    return run, jobs, replies
+
+
+@pytest.mark.parametrize("answer", ["", "N", "yes", "Y", "y"])
+def test_guided_update_requires_explicit_confirmation(desktop, github, monkeypatch, answer):
+    _answers(monkeypatch, "1", answer)
+    assert maintenance.run_interactive("update") == 0
+    assert not github[2]
+    assert desktop[2] == (["lock", "stage", "prepare", "install", "unlock"] if answer.lower() == "y" else [])
+
+
+@pytest.mark.parametrize("field,value", [
+    ("event", "pull_request"), ("head_sha", "b" * 40), ("status", "queued"),
+    ("conclusion", "failure"), ("path", "different.yml"), ("id", True), ("created_at", None),
+])
+def test_guided_update_rejects_unverified_runs(desktop, github, monkeypatch, field, value):
+    github[0][field] = value
+    _answers(monkeypatch, "1")
+    assert maintenance.run_interactive("update") == 2
+    assert desktop[2] == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("name", "test"), ("conclusion", "skipped"), ("run_attempt", 1),
+    ("run_id", 45), ("head_sha", "b" * 40), ("status", "in_progress"),
+])
+def test_guided_update_needs_both_jobs_on_same_revision_and_attempt(desktop, github, monkeypatch, field, value):
+    github[1][1][field] = value
+    _answers(monkeypatch, "1")
+    assert maintenance.run_interactive("update") == 2
+    assert desktop[2] == []
+
+
+def test_no_guided_offer_for_run_before_installation(desktop, github, monkeypatch):
+    desktop[1]["installed_at"] = "2026-12-03T00:00:00Z"
+    _answers(monkeypatch, "1")
+    assert maintenance.run_interactive("update") == 0
+    assert desktop[2] == []
+
+
+def test_guided_update_rechecks_selection(desktop, github, monkeypatch):
+    def answer(prompt):
+        if "[y/N]" in prompt:
+            desktop[1]["active_release"] = "changed"
+            return "y"
+        return "1"
+
+    monkeypatch.setattr("builtins.input", answer)
+    assert maintenance.run_interactive("update") == 2
+    assert desktop[2] == ["lock", "unlock"]
+
+
+@pytest.mark.parametrize("status,raw", [(302, b"{}"), (403, b"{}"), (200, b"[]"),
+                                        (200, b"{"), (200, b" " * (512 * 1024) + b"{}")])
+def test_github_check_refuses_redirect_errors_and_bad_data(monkeypatch, status, raw):
+    from unittest.mock import MagicMock
+
+    connection = MagicMock()
+    response = connection.getresponse.return_value.__enter__.return_value
+    response.status = status
+    response.read.return_value = raw
+    connect = MagicMock(return_value=connection)
+    monkeypatch.setattr(maintenance.http.client, "HTTPSConnection", connect)
+    with pytest.raises(local_install.InstallError):
+        maintenance._github("git/ref/heads/main")
+    connect.assert_called_once_with("api.github.com", timeout=10)
+    connection.request.assert_called_once()
+    assert connection.request.call_args.args == ("GET", "/repos/bartytime4life/MEGALODON/git/ref/heads/main")
+    assert set(connection.request.call_args.kwargs["headers"]) == {"User-Agent", "Accept"}
+    connection.close.assert_called_once()
