@@ -48,7 +48,16 @@ OPERATIONS_HTML = r'''
 <section class="ops-desk" aria-labelledby="operations-title">
   <header class="ops-heading"><h2 id="operations-title" tabindex="-1">Live network</h2><span id="ops-status" class="ops-status" role="status">Connecting to local telemetry</span></header>
   <section class="ops-guide" id="ops-guide" data-state="unavailable" aria-labelledby="ops-guide-title">
-    <div class="ops-guide-copy"><p class="eyebrow">MEGALODON ASSISTANT · RULES-BASED</p><h3 id="ops-guide-title">Refresh current observations</h3><p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p><div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
+    <div class="ops-guide-copy">
+      <p class="eyebrow">MEGALODON ASSISTANT · RULES-BASED</p>
+      <h3 id="ops-guide-title">Refresh current observations</h3>
+      <p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p>
+      <dl id="brief-executive" aria-label="Executive briefing" hidden>
+        <div><dt>Last change</dt><dd id="brief-latest"></dd></div>
+        <div id="brief-other-row" hidden><dt>Also review</dt><dd id="brief-other"></dd></div>
+        <div><dt>Still unknown</dt><dd id="brief-limit"></dd></div>
+      </dl>
+      <div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
     <nav class="ops-guide-routes" aria-label="Inspect local evidence">
       <a href="#room-findings-title"><strong>Review findings <span aria-hidden="true">→</span></strong><span>Read the recorded facts.</span></a>
       <a href="#ops-lens-title"><strong>Explore connections <span aria-hidden="true">→</span></strong><span>Inspect retained address activity.</span></a>
@@ -81,7 +90,7 @@ OPERATIONS_HTML = r'''
         </div>
       </div>
       <details id="brief-history" hidden>
-        <summary id="brief-history-summary">What changed <span id="brief-latest"></span></summary>
+        <summary id="brief-history-summary">What changed <span id="brief-history-count"></span></summary>
         <ol id="brief-entries"></ol>
         <p>Only the last five changes in this view are kept. Seen is a reminder for you, not a resolution. It never hides a warning or changes evidence.</p>
       </details>
@@ -225,6 +234,13 @@ OPERATIONS_CSS = r'''
 .ops-sensor-coverage p,.ops-sensor-coverage dt { font-size:.85rem; color:#bed0db; line-height:1.5; }
 .ops-sensor-coverage dd { margin:.3rem 0 0; font-size:.91rem; font-variant-numeric:tabular-nums; }
 .ops-guide{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(16rem,1fr);gap:1rem 2rem;margin:.5rem 0 .9rem;padding:1.1rem 1.2rem;border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);border-radius:5px;background:#0a202a}.ops-guide .eyebrow{margin:0 0 .4rem}.ops-guide h3{margin:0;color:var(--text);font-size:1.25rem;line-height:1.3;letter-spacing:-.025em}.ops-guide-copy>p:not(.eyebrow){max-width:72ch;margin:.5rem 0 .75rem;color:var(--ops-muted);font-size:.875rem;line-height:1.55}.ops-guide-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}.ops-guide-actions a,.ops-guide-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;box-sizing:border-box;font-size:.875rem;line-height:1.4}.ops-guide-actions a{padding:.55rem .8rem;border:1px solid #57968d;border-radius:5px;background:#163c41;color:#c6f8ec;text-decoration:none;font-weight:650}.ops-guide-actions button{padding:.55rem .8rem;border:1px solid #4c6b77;background:transparent;color:#d1e4ec}.ops-guide[data-state="unavailable"] .ops-guide-actions button{border-color:#57968d;background:#163c41;color:#c6f8ec;font-weight:650}.ops-guide[data-state="unavailable"] .ops-guide-actions a{border-color:transparent;background:transparent;font-weight:500;text-decoration:underline;text-underline-offset:3px}.ops-guide-actions a:hover,.ops-guide-routes a:hover{background:#16333f;color:#e9fbf5}.ops-guide-routes{display:grid;align-content:center;min-width:0;border-left:1px solid var(--ops-line);padding-left:1.2rem}.ops-guide-routes a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.6rem;align-items:center;min-height:44px;padding:.4rem .3rem;border-bottom:1px solid var(--ops-line);color:#cfe4eb;text-decoration:none;font-size:.825rem;line-height:1.45}.ops-guide-routes a:last-child{border-bottom:0}.ops-guide-routes strong{font-weight:650;color:#b4eddf}.ops-guide-routes a>span{color:var(--ops-muted)}.ops-guide .ops-guide-note{grid-column:1/-1;margin:0;padding-top:.65rem;border-top:1px solid var(--ops-line);font-size:.8rem;line-height:1.5;color:var(--ops-muted)}.ops-guide :is(a,button):focus-visible{outline:3px solid var(--ops-teal);outline-offset:3px}.ops-guide button[aria-disabled="true"]{opacity:.65;cursor:wait}@media(max-width:900px){.ops-guide{grid-template-columns:1fr;gap:.85rem;padding:1rem}.ops-guide-routes{border-left:0;border-top:1px solid var(--ops-line);padding:.4rem 0 0}.ops-guide-routes a{font-size:.875rem;gap:.75rem}.ops-guide .ops-guide-note{font-size:.825rem}}@media(max-width:480px){.ops-guide{padding:.9rem .8rem}.ops-guide-actions{gap:.5rem}.ops-guide-actions :is(a,button){flex:1 1 12rem;text-align:center}.ops-guide-routes a{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}@media(forced-colors:active){.ops-guide,.ops-guide-actions a,.ops-guide-actions button{border-color:CanvasText}}
+#brief-executive{margin:0 0 .85rem;font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}
+#brief-executive>div:not([hidden]){display:grid;grid-template-columns:7.6rem 1fr;gap:.6rem;padding:.45rem 0;border-top:1px solid var(--ops-line)}
+#brief-executive dt{font-weight:650;color:var(--ops-teal)}
+#brief-executive dd{margin:0;color:var(--text)}
+#brief-other-row dt{color:var(--ops-amber)}
+#brief-latest{font-variant-numeric:tabular-nums}
+@media(max-width:540px){#brief-executive>div:not([hidden]){grid-template-columns:minmax(0,1fr);gap:.12rem}}
 .ops-assistant-brief{grid-column:1/-1;min-width:0;border-top:1px solid var(--ops-line);padding-top:.8rem;line-height:1.45}
 .ops-assistant-brief .brief-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.25rem 1rem;flex-wrap:wrap;margin-bottom:.6rem}
 .ops-assistant-brief h4,.ops-assistant-brief p{margin:0;color:var(--text);font-size:.95rem}
@@ -390,44 +406,85 @@ OPERATIONS_JS = r'''
     brief.question=brief.question===key?null:key;
     showBriefAnswer();
   });
+  // A timestamped change is historical. Build the other two lines only
+  // from the current checks. Seen markers never remove an active concern.
+  function executiveBrief(checks,state,target,n){
+    const panel=el('brief-executive');
+    if(!panel)return;
+    panel.hidden=!checks;
+    const other=[];
+    if(checks){
+      const storage=checks.storage.key,coverage=checks.coverage.key;
+      const budget=target==='#storage-history-title';
+      const intake=target==='#ops-sensor-coverage'||target==='#integrations-title';
+      if(n&&state!=='sensor')other.push(number(n)+(n===1?' sensor label':' sensor labels'));
+      if(!budget&&checks.storage.attention){
+        other.push(storage==='unknown'?'budget usage unavailable':
+          storage==='limit'?'evidence budget reached':'evidence budget near its limit');
+      }
+      if(!intake&&checks.coverage.attention){
+        other.push(coverage==='gaps'?'possible gaps in coverage':'recent sensor intake not verified');
+      }
+      if(!brief.entries.length)briefSet('brief-latest','No change in review status since the first reading.');
+    }else{
+      briefSet('brief-latest','');
+      briefSet('brief-history-count','');
+    }
+    el('brief-other-row').hidden=!other.length;
+    briefSet('brief-other',other.join(' · '));
+    briefSet('brief-limit',checks?brief.answers.limit:'');
+  }
   // Derive every answer from the same bounded snapshot as the lead. A topic
   // switch changes the visible answer, not the user's selected question.
   function explainBrief(checks,state,target,label,n){
     if(!checks)return;
     const p=view.payload,s=p.storage;
-    let why,proof,unknown;
+    let why,proof,unknown,limit;
     if(state==='capture'){
       why='Check recording first. Without a running capture, an empty view could mean no new records are arriving.';
       proof=p.capture.failure_reason==='permission_required'?'The capture report says permission is required.':'The latest capture report does not show a running session.';
+      limit='What, if anything, went unrecorded.';
       unknown='The report cannot tell you what happened while recording was unavailable. Saved records describe earlier activity.';
     }else if(state==='sensor'){
       why='Start with the connections the sensor flagged. The labels give you something specific to check, not a verdict.';
       proof=number(n)+(n===1?' distinct label appears':' distinct labels appear')+' in this window. Matching source, label and time count once, even when both ends of a connection show it.';
+      limit='Whether the labeled activity was harmful or is still happening.';
       unknown='A label alone cannot tell you whether the activity was harmful, who was responsible, or whether it is still happening.';
+    }else if(target==='#storage-history-title'&&checks.storage.key==='unknown'){
+      why='Check storage history before estimating how much room is left for evidence.';
+      proof='The latest snapshot does not provide a usable reading for both usage and the configured limit.';
+      limit='How much of the evidence budget is in use.';
+      unknown='You cannot tell whether the evidence budget is nearly full. A missing reading is not zero or a disk-space measurement.';
     }else if(target==='#storage-history-title'){
       const left=Math.max(0,s.limit_bytes-s.used_bytes);
       why='The history budget is close to its limit or already there. Check how much past activity you can still review.';
       proof=bytes(s.used_bytes)+' is reported against a '+bytes(s.limit_bytes)+' budget. '+(left?bytes(left)+' remains in that budget.':'No room remains within that budget.')+' The reminder starts at 90%.';
+      limit='How much space is free on the drive or how many days of history remain.';
       unknown='This budget is not a disk-space reading. It does not tell you whether records were removed or how many days of history remain.';
     }else if(target==='#ops-sensor-coverage'||target==='#integrations-title'){
       why='Check the source before interpreting a quiet window. Missing records can look just like a quiet network.';
       proof=checks.coverage.key==='gaps'?'The intake check flagged a gap or uncertainty. Inspect the last import times and session counters to see which checks need review.':
         checks.coverage.key==='recent'?'An import was recorded recently, but the current window has no observed activity.':'The report does not establish a recent import from the selected source.';
+      limit='Whether any activity was missed, and how much.';
       unknown='You cannot tell from this view alone how much activity was missed, if any. A recent import would not prove continuous coverage.';
     }else if(state==='waiting'){
       why='Start by checking that new records are arriving before interpreting an empty view.';
       proof='Capture reports running, but this window returned no observed activity.';
+      limit='Whether the window is quiet or observations are missing.';
       unknown='The current view cannot distinguish a quiet period from missing observations.';
     }else{
       why='No alert labels were returned. Reviewing the connections shows what was actually observed, without assuming the network is safe.';
       proof='The latest snapshot lists '+number(p.endpoints.length)+(p.endpoints.length===1?' endpoint':' endpoints')+' and no sensor alert labels in the returned window.';
+      limit='Whether every connection was observed.';
       unknown='This snapshot cannot establish that every connection was observed or that earlier activity was harmless.';
     }
-    brief.answers={why,proof,unknown,target,label};showBriefAnswer();
+    brief.answers={why,proof,unknown,limit,target,label};showBriefAnswer();
   }
   function briefHistoryLabel(){
     const latest=brief.entries[0],unseen=brief.entries.filter(e=>!e.seen).length;
-    briefSet('brief-latest',(unseen?unseen+' unseen':'All seen')+' · '+latest.clock+' · '+latest.message);
+    const countLabel=unseen?unseen+' unseen':'All seen';
+    briefSet('brief-history-count',countLabel);
+    briefSet('brief-latest',latest.clock+' · '+latest.message);
   }
   function resetBrief(){
     brief.answers=null;brief.question=null;showBriefAnswer();
@@ -567,7 +624,7 @@ OPERATIONS_JS = r'''
       state='capture';target='#support-capture-title';label='Review capture settings →';
       title=p.capture.state==='failed'&&p.capture.failure_reason==='permission_required'?'Review capture access':'Choose what to observe';
       message=p.capture.state==='failed'&&p.capture.failure_reason==='permission_required'?'To collect new observations, review capture permissions on this computer. Saved findings and reports remain available.':'Capture is not reporting a running session. To collect new observations, review capture settings. Saved findings and reports remain available.';
-    }else if(observations){state='sensor';title='Review sensor observations';message=`${observations} returned sensor ${observations===1?'observation':'observations'} in the retained live window. Inspect the connection context; these labels are separate from saved Findings.`;label='Inspect connection context →';target='#ops-lens-title';}
+    }else if(observations){state='sensor';title='Review sensor observations';message=`This window shows ${number(observations)} ${observations===1?'sensor label':'sensor labels'}. Check the related connections. These labels are separate from saved Findings.`;label='Inspect connection context →';target='#ops-lens-title';}
     else if(p.summary.packets>0||p.summary.bytes>0||p.endpoints.some(e=>e.packets>0||e.connections>0)){
       state='observed';title=sensor?'Explore sensor summaries':'Explore observed connections';message=sensor?'Sensor-reported connection updates are available in this window. No sensor alert labels were returned; coverage remains bounded.':'No sensor alert labels returned in this live window. Inspect retained connection metadata; coverage remains bounded.';label='Explore connections →';target='#ops-lens-title';
     }else{state='waiting';title=sensor?'Waiting for sensor observations':'Waiting for observations';message=sensor?'This sensor-summary window has no observed metadata yet. Review sensor status or inspect saved evidence.':'Capture reports running, but this live window has no observed metadata yet. Review capture settings or inspect saved evidence.';label=sensor?'Review sensor status →':'Review capture settings →';target=sensor?'#integrations-title':'#support-capture-title';}
@@ -575,15 +632,20 @@ OPERATIONS_JS = r'''
     if(checks&&state!=='capture'&&state!=='sensor'){
       if(checks.storage.key==='limit'||checks.storage.key==='near'){
         title=checks.storage.key==='limit'?'Your evidence budget has been reached':'Your evidence budget is nearly full';
-        message='Review how much history fits in the configured budget. This is not a warning about the whole drive.';
+        message=bytes(p.storage.used_bytes)+' used against a '+bytes(p.storage.limit_bytes)+' evidence budget. This limit is for saved records, not the whole drive.';
         label='Review storage history →';target='#storage-history-title';
       }else if(checks.coverage.key==='gaps'||(sensor&&checks.coverage.key==='unknown'&&state!=='waiting')){
         title='Your network view may be incomplete';
         message='Check when the sensor last supplied records. A quiet window alone cannot tell you whether activity was missed.';
         label='Check sensor coverage →';target='#ops-sensor-coverage';
+      }else if(checks.storage.key==='unknown'&&state!=='waiting'){
+        title='Evidence usage is unavailable';
+        message='Check the storage reading before estimating how much history fits. A missing value does not mean the budget is full.';
+        label='Review storage history →';target='#storage-history-title';
       }
     }
     explainBrief(checks,state,target,label,observations);
+    executiveBrief(checks,state,target,observations);
     panel.dataset.state=state;
     // Keep the same controls and announce nothing on routine polling.
     for(const [id,value]of [['ops-guide-title',title],['ops-guide-message',message],['ops-guide-next',label],['ops-guide-refresh',view.paused?'Resume view':'Refresh observations']])if(el(id).textContent!==value)el(id).textContent=value;

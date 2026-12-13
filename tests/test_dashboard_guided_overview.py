@@ -80,6 +80,14 @@ def test_briefing_uses_existing_views_and_a_single_change_announcement():
     for key in ('brief-response', 'brief-follow'):
         assert 'hidden' in page.nodes[key][1]
     assert page.nodes['brief-meter'][0] == 'meter'
+    tag, attrs, _ = page.nodes['brief-executive']
+    assert tag == 'dl' and 'hidden' in attrs and 'aria-live' not in attrs
+    for key in ('brief-latest', 'brief-other', 'brief-limit'):
+        tag, attrs, parents = page.nodes[key]
+        assert tag == 'dd' and 'aria-live' not in attrs
+        assert any(parent.get('id') == 'brief-executive' for _, parent in parents)
+    assert 'hidden' in page.nodes['brief-other-row'][1]
+    assert list(page.nodes).index('brief-executive') < list(page.nodes).index('ops-guide-next')
     assert 'hidden' in page.nodes['brief-history'][1]
     assert page.nodes['brief-announce'][1]['aria-live'] == 'polite'
     assert page.nodes['brief-announce'][1]['aria-atomic'] == 'true'
