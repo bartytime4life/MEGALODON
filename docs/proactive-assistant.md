@@ -2,21 +2,25 @@
 
 ## What the HUD can do now
 
-The Live network **MEGALODON assistant · rules-based** guide updates during the existing visible, unpaused operations refresh. It tells you what to inspect next and keeps a three-part **What needs attention** briefing:
+Open **Live network**. The assistant checks the existing local readings automatically while this view is visible and unpaused. There is nothing to start for each check. **Auto-updating** refers to the dashboard, not to recording or AI. The time beside it is the last accepted observation in UTC. If a refresh fails, the dashboard retries on its normal schedule. **Refresh observations** is a shortcut during recovery. A deliberate pause still requires **Resume view**.
+
+Read the headline and follow the highlighted link. For a different concern, select its tile. The bars show up to 12 distinct readings, oldest to newest. They show categories, not event counts, risk scores or elapsed time. Short bars mean no flag for that check, taller bars mean review, and the tallest mark a budget at or over its limit. Stripes mean unknown. Empty slots are unused. A repeated timestamp does not add a bar. A conflicting reading clears that strip; a mode switch or a break in the visible session clears them all.
+
+**Follow-ups** tracks areas you have not reviewed. **What changed** counts unseen updates, not issues. Open **Why this recommendation?** for the latest change, the evidence, questions, the session briefing and more review links. None of these sections needs to be open for the checks to update.
 
 - **Sensor coverage:** a recent admitted import is not complete coverage. A reported gap, uncertain intake, missing or stale admission time is a reason to review the existing Sensor coverage panel.
-- **Sensor observations:** counts the distinct returned `(source, signature, observed_at)` labels in the bounded live window, not attacks or the saved Findings count. Absence of labels does not establish safety.
+- **Sensor labels:** counts the distinct returned `(source, signature, observed_at)` labels in the bounded live window, not attacks or the saved Findings count. Absence of labels does not establish safety.
 - **Evidence budget:** displays a review cue when the accepted operations snapshot reports usage at least 90% of the configured evidence budget, at/over the budget, or when usage cannot be established. The 90% threshold is a display cue, not a retention threshold or evidence of disk exhaustion. It does not change storage or delete evidence.
 
 The briefing clears current values on pause, hidden workspace, failed refresh or expired snapshot. The existing guidance links remain the next step. The display sends **no new requests**, adds no timers, does not interrogate a model, and never executes a tool. It is not a background notification service and does not monitor while the HUD is closed. It is available while general Local AI is held. Historical records can still be examined separately through their existing authorized views.
 
 ## Executive briefing
 
-Read the headline first. The link beneath it opens the relevant evidence or settings for review. Nothing runs automatically when the recommendation changes.
+Under **Why this recommendation?**, the executive briefing separates the last change from current conditions. A recommendation never triggers a response action.
 
 - **Last change** shows the latest change in review status with its UTC time, not the time of the most recent refresh. A new view starts with a baseline. A quiet history does not mean the current view has no warnings.
 - **Also review** lists other current concerns, in priority order, without repeating the lead. It disappears if nothing else needs review. Marking an earlier change seen does not remove a current concern.
-- **Still unknown** states what the current observations cannot establish. The follow-up questions below the three checks provide more detail.
+- **Still unknown** states what the current observations cannot establish. The follow-up questions provide more detail.
 
 For example, if two labels appear while the evidence budget fills, the lead points to the connections and **Also review** keeps the budget visible. If the labels leave the window, the link switches to storage history. The last change records their disappearance, not a resolution. The unseen count stays with **What changed**.
 
@@ -24,7 +28,7 @@ A missing or unusable budget reading is never counted as zero or described as a 
 
 ## Read the change, not every refresh
 
-The lead link prioritizes capture problems, then returned labels, then a budget at or above 90%, then a reported coverage gap or unverified active summary source. The three links below it let you inspect simultaneous issues without waiting for the lead to change. The meter uses reported bytes and the configured limit, caps the graphic at 100%, and disappears when either measurement is unusable.
+The lead link prioritizes capture problems, then returned labels, then a budget at or above 90%, then a reported coverage gap or unverified active summary source. The three links below it let you inspect simultaneous issues without waiting for the lead to change. The budget tile rounds down to a whole percentage and distinguishes at limit, over budget and not measured. The circular gauge appears when a measured budget is the lead, caps at 100% and never shows missing data as zero.
 
 **What changed** groups changes from a single snapshot together and keeps the last five in this visible session, newest first. For example, when a label appears while storage reaches its budget, both changes are shown. When the label leaves the window, the assistant reports that fact, not a resolution. Only category changes count: two labels becoming three updates the count without creating another interruption. This is not a record of individual events.
 
@@ -40,7 +44,7 @@ No separate timer, model call, voice synthesis or OS notification is involved. P
 
 ## Ask about the lead recommendation
 
-Choose **Why this first?**, **What supports it?** or **What’s still unknown?** below the three checks. These are fixed, rules-based questions, not free-form chat. The answer and review link follow the current lead on each valid refresh. Select the same question again to close it. A failed or expired observation clears the answer rather than reusing the last explanation.
+Open **Why this recommendation?** and choose **Why this first?**, **What supports it?** or **What’s still unknown?**. These are fixed, rules-based questions, not free-form chat. The answer and review link follow the current lead on each valid refresh. Select the same question again to close it. A failed or expired observation clears the answer rather than reusing the last explanation.
 
 For example, if reported usage is 92 MiB against a 100 MiB budget, **What supports it?** explains the 8 MiB remaining within that budget. If two sensor labels then appear, the same question explains the label count instead, and the link changes to connection context. The budget warning remains visible. No model or extra data request is involved.
 
@@ -48,7 +52,7 @@ Open **What changed** and choose **Mark seen** beside a particular update. **See
 
 ## Session briefing
 
-**Session briefing** appears after a tracked change, or when a warning has appeared on every reading for at least 30 seconds. The visible paragraph describes one pattern, what the readings cannot prove and, when appropriate, one other current concern. Its link opens the evidence for the paragraph. Expand **Review changes by area** for the other patterns. A past return is not necessarily an active warning.
+Inside **Why this recommendation?**, **Session briefing** appears after a tracked change, or when a warning has appeared on every reading for at least 30 seconds. The paragraph describes one pattern, what the readings cannot prove and, when appropriate, one other current concern. Its link opens the evidence for the paragraph. Expand **Review changes by area** for the other patterns. A past return is not necessarily an active warning.
 
 The summary prioritizes a current recording failure, visible labels, a high evidence budget, then coverage warnings. Without an active warning it can explain a missing reading or the latest category change. When a warning has eased, its historical review link can differ from the dashboard’s current recommendation. Neither link performs an action.
 
