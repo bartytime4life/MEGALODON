@@ -14,6 +14,18 @@ Setup → Overview → **After a restart** separates three things:
   An invalid saved profile disables AI rather than activating a different
   default. It does not erase the invalid file.
 
+The cards update automatically from the existing settings refresh. **Now**
+shows current monitoring activity separately from what resumes next time.
+Choose **Check startup** to check sign-in and boot services, then expand
+**Services at boot** for individual results. Only the applicable sign-in
+change appears after a confirmed check.
+
+In **Setup → Local AI**, read the four indicators separately: a restored
+profile does not mean Ollama is reachable, and a passed response test does
+not turn on live analysis. Changing the model or compute mode hides the
+previous pass for the new selection. A failed settings refresh marks the
+cards unavailable rather than leaving old success indicators on screen.
+
 **Check startup** performs bounded, read-only service-manager queries. Page
 loads, polling and restart only read the cached startup result; they do not
 start, enable, install or probe services through this panel.

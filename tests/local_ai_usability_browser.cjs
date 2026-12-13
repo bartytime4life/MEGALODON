@@ -14,6 +14,9 @@ process.stdin.on('end',async()=>{
  get('support-model-compute').value='auto';get('support-model-compute').events.change();
  if(!/Unsaved/.test(get('support-model-test-status').textContent))issues.push('Editing compute leaves the earlier test pass visible as current');
  assert.equal(get('support-model-test').disabled,true);await poll();
+ assert.equal(get('model-signal-test').textContent,'Save first');
+ assert.equal(get('model-signal-profile').textContent,'Unsaved edits');
+ assert.equal(get('support-model-draft').hidden,false);
  if(!/Unsaved/.test(get('support-model-test-status').textContent))issues.push('Polling restores a stale pass over the unsaved choice');
  assert.equal(posts().length,0,'draft editing and polling never save or run a test');
  // Exact installed-version adoption is selection, not runtime inference.

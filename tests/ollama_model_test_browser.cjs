@@ -13,6 +13,9 @@ process.stdin.on('end',async()=>{
  assert.match(get('support-ollama-connection').textContent,/Ollama connected/);
  assert.match(get('support-model-next').textContent,/Test selected model/);
  assert.equal(get('support-model-test').dataset.next,'true');
+ assert.equal(get('model-signal-ollama').textContent,'Reached');
+ assert.equal(get('model-signal-test').textContent,'Not run');
+ assert.equal(get('model-signal-analysis').textContent,'Paused');
  assert.equal(get('support-model-test').disabled,false);assert.equal(get('support-model-load').disabled,true);
  get('support-model-compute').value='cpu';get('support-model-compute').events.change();assert.equal(get('support-model-test').disabled,true,'save changed preferences before testing');
  payload={...payload,job:{...fixture.job,state:'finished',action:'model_select'}};
@@ -26,12 +29,20 @@ process.stdin.on('end',async()=>{
  assert.ok(!JSON.stringify([...nodes.values()]).includes(fixture.token));
  payload={...clean,job:{...fixture.job,state:'running',action:'model_test'},model:{...clean.model,response_test:{...model_test,state:'running',started_at:'2026-11-03T04:00:00Z'}}};
  await poll(10000);assert.equal(get('support-model-test').disabled,true);assert.equal(get('support-model-test-cancel').disabled,false);
+ assert.equal(get('support-model-test-cancel').hidden,false);
+ assert.equal(get('support-model-test').hidden,true);
+ assert.equal(get('model-signal-test').textContent,'Testing…');
  await click('support-model-test-cancel');assert.deepEqual(JSON.parse(posts().at(-1).opts.body),{action:'model_test_cancel'});
  payload={...clean,job:{...fixture.job,state:'finished',action:'model_test'},model:{...clean.model,response_test:{...model_test,state:'passed',message:'Local response test passed.',finished_at:'2026-11-03T04:00:02Z',duration_ms:2000}}};
  await poll(2000);assert.match(get('support-model-test-status').textContent,/Local response test passed/);assert.equal(get('support-model-load').disabled,true,'fixed probe never enables operational loading');
  const total=posts().length;await poll(10000);assert.equal(posts().length,total,'polling does not rerun a model test');
  assert.match(get('support-model-next').textContent,/test passed/);
  assert.match(get('support-model-next').textContent,/analysis remains paused/);
+ assert.equal(get('support-model-test-cancel').hidden,true);
+ assert.equal(get('support-model-test').hidden,false);
+ assert.equal(get('model-signal-test').textContent,'Passed');
+ assert.equal(get('model-signal-analysis').textContent,'Paused');
+ assert.equal(get('support-model-draft').hidden,true);
  // A later read failure must clear all actionable success claims.
  payload={...payload,model:{...payload.model,connection_state:'unavailable'}};
  await poll(10000);assert.match(get('support-model-next').textContent,/could not be reached/);
