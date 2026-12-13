@@ -609,11 +609,14 @@ def load_folders(path=DEFAULT_FOLDERS_FILE):
     except FileNotFoundError:
         raise WatchError(f'no folders saved at {target}: run `megalodon ransomware init --dir FOLDER`') \
             from None
-    with os.fdopen(fd, 'rb') as stream:
-        info = os.fstat(stream.fileno())
+    try:
+        # Checked on the descriptor before it is wrapped: wrapping a folder's fails with its number, not its name.
+        info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
             raise WatchError(f'{target} must be a file owned by you that others cannot change')
-        raw = stream.read(64 * 1024)
+        raw = os.read(fd, 64 * 1024)
+    finally:
+        os.close(fd)
     try:
         data = json.loads(raw)
     except (ValueError, RecursionError):

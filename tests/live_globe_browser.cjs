@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');
 let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end',async()=>{
  const {code,fixture}=JSON.parse(input),nodes=new Map(),listeners={},timers=new Map(),frames=new Map(),requests=[],draws=[],strokes=[];let seq=0,payload=structuredClone(fixture),failure=false,oversized=false,now=Date.parse(fixture.generated_at),workspaceChanged=null,mediaChanged=null,resized=null,transforms=[];
- const ctx=()=>({globalAlpha:1,fillStyle:'',strokeStyle:'',setTransform(...values){transforms.push(values);},clearRect(){},createRadialGradient(){return {addColorStop(){}};},beginPath(){this.points=[];},rect(){},arc(x,y,r){draws.push({x,y,r,color:this.fillStyle});},moveTo(x,y){this.points.push([x,y]);},lineTo(x,y){this.points.push([x,y]);},fill(){},stroke(){strokes.push({color:this.strokeStyle,alpha:this.globalAlpha,points:this.points});}});
+ const ctx=()=>({globalAlpha:1,fillStyle:'',strokeStyle:'',setTransform(...values){transforms.push(values);},clearRect(){},createRadialGradient(){return {addColorStop(){}};},beginPath(){this.points=[];},rect(){},arc(x,y,r){draws.push({x,y,r,alpha:this.globalAlpha,color:this.fillStyle});},moveTo(x,y){this.points.push([x,y]);},lineTo(x,y){this.points.push([x,y]);},fill(){},stroke(){strokes.push({color:this.strokeStyle,alpha:this.globalAlpha,points:this.points});}});
  function element(tag=''){return {tag,hidden:false,open:false,disabled:false,width:640,height:560,textContent:'',children:[],dataset:{},attributes:{},events:{},value:'',setAttribute(k,v){this.attributes[k]=v;},append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;},addEventListener(k,v){this.events[k]=v;},getContext:()=>ctx(),focus(){},setPointerCapture(){}};}
  const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};const document={hidden:false,getElementById:get,createElement:element,addEventListener:(k,v)=>listeners[k]=v};
  const media={matches:false,addEventListener:(_k,v)=>mediaChanged=v};const window={devicePixelRatio:3,matchMedia:()=>media,setTimeout(fn,ms){const id=++seq;timers.set(id,{fn,ms});return id;},clearTimeout(id){timers.delete(id);},requestAnimationFrame(fn){const id=++seq;frames.set(id,fn);return id;},cancelAnimationFrame(id){frames.delete(id);},megalodonSupportConfiguration:{refresh:()=>{},open:()=>{get('configured').textContent='open';}}};
@@ -14,6 +14,24 @@ let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end'
  // One-way observations animate only one direction; a poll must not restart particle phase.
  frame(0);assert.equal(particles().length,1);assert.equal(paths().length,1,'only the recently observed direction has a path');assert.ok(draws.some(d=>d.r===236),'land and traffic render in the same animation frame');frame(16);assert.ok(draws.some(d=>d.r===236),'land is not throttled to a separate 15fps clock');frame(800);assert.equal(particles().length,1);const before={...particles()[0]};draws.length=0;await poll();const after=particles()[0];assert.ok(Math.abs(before.x-after.x)<1e-8&&Math.abs(before.y-after.y)<1e-8,'phase and orientation survive refresh');
  payload=structuredClone(fixture);payload.connections[0].b_to_a={packets:2,bytes:100,last_seen:fixture.generated_at};await poll();frame(832);assert.equal(particles().length,2,'only observed reverse traffic adds a second particle');assert.equal(paths().length,2,'reverse path appears only with recent reverse packet evidence');assert.deepEqual(new Set(particles().map(p=>p.color)),new Set(['#72e7e2','#c7b0fc']));
+ // Fresh polls must not brighten old evidence. Each direction ages independently.
+ const halos=()=>draws.filter(d=>d.r>=4&&d.r<=10&&['#72e7e2','#c7b0fc'].includes(d.color));
+ assert.deepEqual(halos().map(d=>d.r),[10,10]);
+ const freshAlpha=halos()[0].alpha;
+ now+=7500;
+ payload.generated_at=new Date(now).toISOString();
+ payload.connections[0].b_to_a.last_seen=payload.generated_at;
+ payload.connections[0].last_seen=payload.generated_at;
+ await poll();frame(840);
+ assert.deepEqual(halos().map(d=>d.r),[7,10]);
+ assert.ok(halos()[0].alpha<freshAlpha);
+ assert.equal(halos()[1].alpha,freshAlpha);
+ now+=7500;payload.generated_at=new Date(now).toISOString();
+ await poll();frame(848);
+ assert.deepEqual(halos().map(d=>d.r),[4,7]);
+ now+=1;await poll();frame(856);
+ assert.deepEqual(halos().map(d=>d.color),['#c7b0fc']);
+ now=Date.parse(fixture.generated_at);payload=structuredClone(fixture);
  // Color derives from the local endpoint, never lexicographic A/B ordering.
  assert.equal(math.color({a:{local:false},b:{local:true}},'a_to_b'),'#c7b0fc');assert.equal(math.color({a:{local:false},b:{local:true}},'b_to_a'),'#72e7e2');assert.equal(math.color({a:{local:false},b:{local:false}},'a_to_b'),'#a8bed3');
  // Closed, inactive, stopped and old connections leave reference geometry but no traffic paths.

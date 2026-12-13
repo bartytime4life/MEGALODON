@@ -363,3 +363,20 @@ def test_a_named_pipe_in_place_of_the_file_is_refused_not_waited_on(name, tmp_pa
         worker.join(10)
     assert not waiting, f"the {name} loader waited on a named pipe"
     assert refused
+
+
+@pytest.mark.parametrize("text", ["[]", "null", "7", '"x"', "true", "[{}]"])
+def test_a_response_state_that_is_not_an_object_is_refused_not_read_as_empty(text, tmp_path):
+    """Read as empty, the next pass decides again every finding it had decided, and writes over the damaged file."""
+    path = tmp_path / "state.json"
+    path.write_text(text)
+    os.chmod(path, 0o600)
+    with pytest.raises(re_.ResponseError, match="unsupported format"):
+        re_._read_state(path)
+    assert re_._read_state(write(tmp_path / "new.json", {})) == {}             # a state with nothing in it yet
+
+
+def test_a_folder_in_place_of_the_ransomware_folders_file_is_refused_by_its_name(tmp_path):
+    (tmp_path / "ransomware.json").mkdir()
+    with pytest.raises(rw.WatchError, match=r"ransomware\.json must be a file owned by you"):
+        rw.load_folders(tmp_path / "ransomware.json")
