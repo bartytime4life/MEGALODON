@@ -2082,7 +2082,9 @@ class _StateLock:
 
 
 def observations_path(ledger=DEFAULT_LEDGER):
-    return Path(ledger).expanduser().with_name(OBSERVATIONS_NAME)
+    path = Path(ledger).expanduser()
+    # A folder with no name (. or /) is not a ledger: reading it as one says so.
+    return path.with_name(OBSERVATIONS_NAME) if path.name else path / OBSERVATIONS_NAME
 
 
 def _append_ledger(path, decisions):

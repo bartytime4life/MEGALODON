@@ -89,7 +89,8 @@ def _records(path):
     """The JSON records of a private log and its rotated copy, oldest first; [] when neither exists."""
     path = Path(path).expanduser()
     out = []
-    for candidate in (path.with_name(path.name + '.1'), path):
+    # A folder with no name (. or /) has no rotated copy beside it.
+    for candidate in ((path.with_name(path.name + '.1'), path) if path.name else (path,)):
         if not candidate.exists():
             continue
         for line in _lines(candidate):
