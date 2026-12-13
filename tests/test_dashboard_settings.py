@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -32,13 +33,33 @@ class Elements(HTMLParser):
             self.panels.append(value)
 
 
-def test_composition_retains_every_existing_control_without_runtime_reparenting():
+def before_settings():
     source = Path('megalodon/dashboard_assets.py').read_text()
     namespace = {'__package__': 'megalodon'}
     original='INDEX_HTML = compose_findings(compose_settings(INDEX_HTML))'
     assert original in source
     exec(compile(source.replace(original, 'INDEX_HTML = compose_findings(INDEX_HTML)'), '<before-settings>', 'exec'), namespace)
-    before, after = Elements(namespace['INDEX_HTML']), Elements(INDEX_HTML)
+    return namespace['INDEX_HTML']
+
+
+def test_readiness_starts_with_the_platform_check(monkeypatch):
+    from megalodon import dashboard_settings
+
+    original = before_settings()
+    monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='linux'))
+    linux = dashboard_settings.compose_settings(original)
+    assert linux.index('id="setup-check"') < linux.index('id="settings-apps-summary"') < linux.index('Software maintenance')
+    assert 'href="#setup-category-apps"><span>Optional apps' in linux
+    monkeypatch.setattr(dashboard_settings, 'sys', SimpleNamespace(platform='darwin'))
+    mac = dashboard_settings.compose_settings(original)
+    overview = mac.split('id="setup-category-overview"', 1)[1].split('id="setup-category-traffic"', 1)[0]
+    visible, hidden = overview.split('<div hidden>', 1)
+    assert 'href="#macos-software-title"' in visible and 'id="macos-software-title"' in mac
+    assert 'id="settings-apps-summary"' in hidden and 'id="setup-check"' in hidden
+
+
+def test_composition_retains_every_existing_control_without_runtime_reparenting():
+    before, after = Elements(before_settings()), Elements(INDEX_HTML)
     expected = before.controls | {'router-guide-profile', 'switch-guide-profile', 'router-guide-mode'}
     if sys.platform == 'darwin':
         from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE

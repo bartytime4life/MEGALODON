@@ -70,11 +70,31 @@ text as well as color, and coverage remains visible when results are empty or
 unavailable. The optional local-AI explanation, your assessment and a separate
 response preview remain distinct from the recorded facts.
 
-Setup has **Overview**, **Traffic**, **Local AI**, **Apps**, **Storage** and
-**Advanced** categories. Start at **Overview → This computer → Check now**;
-expand **Observation details** for the source and tool observations. Installed
-tool controls are in **Apps → Installed apps**. Manual IANA context lookup is
-under **Evidence → Reference Library**.
+## System readiness
+
+On Linux, open **Setup → Overview → This computer → Check now**. The HUD
+shows the running Python and SQLite versions and one next step for your data.
+
+| Data store | Next step | What to look for |
+| --- | --- | --- |
+| Readable | **Review evidence** | Check the time range and coverage. A readable store can be empty. |
+| No data file yet | **Open import help** | Find the import instructions. You can finish setup without data. |
+| Needs attention | **Review launch settings** | Check the selected path before relaunching. |
+
+Expand **Review all four checks** for the local service, runtime, data store
+and optional tools. **Observation details** shows when the check ran. If a
+refresh fails, previous results are marked stale. The next step and report
+download become available again after a successful check.
+
+The **Traffic**, **Local AI** and **Optional apps** cards open their own
+settings. The Overview uses the [tool heartbeat](tool-heartbeat.md) to count optional apps
+separately from the required runtime. An unknown result means the HUD could
+not confirm presence. For example, Scapy is optional for the HUD. The HUD
+capture path uses dumpcap and TShark. A local model can pass a response test
+while **Analysis paused** still applies.
+
+On macOS, choose **Mac setup and readiness** for the evaluation checks.
+Manual IANA context lookup is under **Evidence → Reference Library**.
 
 ## Visual reports and advanced exports
 
