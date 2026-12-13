@@ -264,6 +264,76 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.equal(get('brief-follow').hidden,true);assert.equal(entries().length,0);
   await click('ops-pause');assert.equal(entries().length,0);
   assert.equal(get('brief-meter').hidden,true);assert.equal(get('brief-meter').value,0);
+  // Each script starts in a new view. Steps and expected live-region
+  // updates are in seconds. Numbers in steps are percentages of the budget.
+  await click('ops-pause');
+  const timelines = [
+    ['Capture access changes', {2:'permission', 6:'running', 8:'permission'}, [2,32], 36],
+    ['Storage reminder followed by a persistent limit', {2:90,4:100}, [2,32], 64],
+    ['Short-lived increase', {2:90,4:100,8:70}, [2], 36],
+    ['Budget falls below its limit but stays near it', {2:100,34:93}, [2], 38],
+    ['Multiple changes, labels leave before the deadline', {2:90,4:'permission',6:'labels',10:'clear',12:100}, [2,32], 38],
+    ['Refresh lost with a pending update', {2:91,4:101,8:'fail',10:'fresh'}, [2], 42],
+    ['Idle baseline', {}, [], 36],
+    ['One change, then stable', {2:92,4:94,6:95}, [2], 40],
+    ['Reported usage unavailable', {2:'unknown',6:60}, [2], 36],
+    ['Permission failure while using summaries', {2:'summary'}, [], 36],
+    ['Two labels become three, then disappear', {2:'labels',4:'more',8:'clear'}, [2], 36],
+    ['New view after a long gap', {2:92,4:101,8:'jump'}, [2], 42]
+  ];
+
+  for(const [title,steps,expected,duration] of timelines){
+    payload=structuredClone(fixture);
+    payload.storage={status:'ready',used_bytes:40,limit_bytes:100};
+    payload.recording_mode='packet_metadata';
+    failure=true;await poll();failure=false;
+    assert.equal(announcement(),'');
+    let previous='';
+    const updates=[];
+    for(let sec=0;sec<=duration;sec+=2){
+      const action=steps[sec];
+      if(typeof action==='number')payload.storage={status:'ready',used_bytes:action,limit_bytes:100};
+      if(action==='summary')payload.recording_mode='connection_summaries';
+      if(action==='permission'||action==='summary')payload.capture={state:'failed',failure_reason:'permission_required'};
+      if(action==='running')payload.capture={state:'running'};
+      if(action==='labels'||action==='more'){
+        payload.endpoints[1].findings=Array.from({length:action==='labels'?2:3},
+          (_,i)=>({...shared,source:'fixture',signature:'private '+i}));
+      }
+      if(action==='clear')payload.endpoints[1].findings=[];
+      if(action==='unknown')payload.storage={status:'unavailable',limit_bytes:null,used_bytes:null};
+      if(action==='jump')now+=11000;
+      failure=action==='fail';
+      const lastRow=entries()[0];
+      await tick();
+      assert.ok(entries().length<=5);
+      const live=announcement();
+      if(live&&live!==previous){
+        updates.push(sec);
+        assert.doesNotMatch(live,/private|fixture/);
+        if(!action)assert.equal(entries()[0],lastRow,'delivery alone never appends a change');
+      }
+      previous=live;
+      if(action==='permission'){
+        assert.match(get('brief-latest').textContent,/needs permission.*may be missing/);
+        assert.equal(get('ops-guide-next').attributes.href,'#support-capture-title');
+      }
+      if(action==='running')assert.match(get('brief-latest').textContent,/Earlier gaps may remain/);
+      if(action==='labels'&&sec===2)assert.match(live,/do not prove harm/);
+      if(action===93)assert.equal(get('brief-storage').dataset.attention,'true');
+      if(sec===30&&steps[4]===100){
+        // The clock reaches the deadline, but this read still has the old
+        // observation timestamp. The next fresh tick must decide what to say.
+        now+=2000;await poll();now-=2000;
+        assert.equal(announcement(),previous,'cached read cannot deliver a pending notice');
+      }
+      if(sec===32&&steps[12]===100){
+        assert.match(live,/permission.*budget.*does not mean the disk is full/);
+        assert.doesNotMatch(live,/label|90%/);
+      }
+    }
+    assert.deepEqual(updates,expected,title);
+  }
   assert.ok(requests.every(request => request.options.method === 'GET'), 'guidance never posts or starts a protected action');
   assert.ok(requests.every(request => ['/api/operations', '/api/defense'].includes(request.path)), 'no new endpoint or background read');
   assert.equal(next.events.click, undefined, 'next step remains a native read-only fragment link');
