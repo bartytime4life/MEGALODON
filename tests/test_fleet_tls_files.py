@@ -1,6 +1,7 @@
 """The fleet collector's TLS certificate and private key: a mistake with either is named, never passed over."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 
@@ -93,6 +94,32 @@ def test_a_key_behind_a_passphrase_is_still_asked_for_on_a_terminal(tmp_path, pe
                  private_key=pems / "locked.key").server_close()
     message = _refusal(tmp_path, pems / "one.crt", pems / "locked.key")
     assert "passphrase" in message and "was not accepted" in message and len(asked) == 2, message
+
+
+def test_a_terminal_is_one_openssl_can_ask_on_even_with_standard_input_redirected(tmp_path, pems):
+    # OpenSSL asks on /dev/tty, the controlling terminal, so `fleet serve ... < /dev/null` from a terminal can still
+    # be asked for a passphrase; with no controlling terminal and no terminal on standard input, it cannot.
+    import pty
+
+    def answer(controlling):
+        pid, master = pty.fork() if controlling else (os.fork(), None)
+        if pid == 0:
+            code = 3
+            try:
+                if not controlling:
+                    os.setsid()
+                os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+                code = 1 if fleet._terminal() else 0
+            finally:
+                os._exit(code)
+        try:
+            return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        finally:
+            if master is not None:
+                os.close(master)
+
+    assert answer(controlling=True) == 1
+    assert answer(controlling=False) == 0
 
 
 def test_good_certificate_files_still_start_the_collector(tmp_path, pems):
