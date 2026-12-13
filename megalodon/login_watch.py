@@ -191,8 +191,14 @@ def events_from_wtmp(path=WTMP, *, reference=None):
     was set years ahead, it would hold the cursor there and every real login after it would go unread."""
     latest = (reference or _now()) + timedelta(days=1)
     size = struct.calcsize(UTMP_FORMAT)
+    keep = size * 200000                # the last 200,000 records; the rest of the file is not read into memory
     try:
-        data = Path(path).read_bytes()[-size * 200000:]
+        with open(path, 'rb') as stream:
+            if stream.seekable():
+                stream.seek(max(0, stream.seek(0, os.SEEK_END) - keep))
+                data = stream.read(keep)
+            else:
+                data = stream.read()[-keep:]
     except OSError as exc:
         raise LoginError(f'{path} cannot be read: {exc.strerror}') from None
     out = []
