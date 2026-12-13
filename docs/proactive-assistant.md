@@ -47,6 +47,16 @@ A return needs a warning, an observed non-warning state, then another warning. F
 
 The summary keeps four small records in page memory, not an event list. Earlier confirmed returns survive the five-entry history limit and **Mark seen**. Counts stop at 100 and display as **100+**. Unknown data breaks the affected comparison without erasing earlier counts. Pausing, leaving the view, failed or expired snapshots, a backward timestamp, a gap over ten seconds or a switch between packet and summary modes starts a new session briefing. This summary adds no timers, live announcements, requests, model calls, persistent history or automatic actions.
 
+### Follow-ups: what still needs a look?
+
+Open **Follow-ups** to see which areas you have not reviewed in this continuous view. An observed recording failure, visible sensor labels, a budget warning or a reported coverage gap opens one row per area, even on the first reading. The time is when the view first saw the warning or last reopened the row, not when an incident began. The sentence beside it describes the latest reading. Links open the existing review panels, not a saved copy of the earlier reading.
+
+For example, if usage reaches 92%, choose **Mark reviewed**. At 96% the row stays reviewed. At 100% it reopens because the budget has been reached. At 70% that follow-up stays on the list even if you have not looked yet. At 94% it says **Warning returned**. No amount of unchanged polling adds more rows. A higher label count by itself is not another follow-up; the list tracks categories, not individual findings.
+
+- **Mark seen** applies to one history update. **Mark reviewed** applies to one follow-up and can be undone. Neither hides a warning, changes its priority, silences an announcement or certifies a fix.
+- If a warning becomes unreadable, its row reopens to flag that uncertainty. A warning directly after an unknown reading opens for review without claiming a return. Unknown readings by themselves do not create follow-ups.
+- The list survives eviction from the five-update history but shares the session briefing’s reset rules. A conflicting timestamp drops the affected comparison. There is no saved review record, background watcher, model request or new notification channel.
+
 ## Model roles — proposed, not accepted
 
 Ollama's installed tags and profile aliases are inventory, not model acceptance. A smaller model may suffice for routine documentation help; a longer context profile can be useful for large approved documentation passages; a larger model is optional, and needs evidence of incremental value before adoption. Use independently pinned artifacts and actual provider measurements, not model marketing names or file sizes. The following are example owner-created profiles, not required downloads or default model selections:

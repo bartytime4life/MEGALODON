@@ -84,6 +84,26 @@ OPERATIONS_HTML = r'''
           </dl>
         </details>
       </section>
+      <details id="brief-checks" hidden>
+        <summary>Follow-ups <span id="check-count"></span></summary>
+        <p>For this view only. Reviewed means you looked, not that the issue is fixed. Links show current information.</p>
+        <div id="check-capture" hidden>
+          <div><a href="#support-capture-title">Recording</a><p id="check-capture-note"></p></div>
+          <button type="button" id="check-capture-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-findings" hidden>
+          <div><a href="#ops-lens-title">Sensor labels</a><p id="check-findings-note"></p></div>
+          <button type="button" id="check-findings-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-storage" hidden>
+          <div><a href="#storage-history-title">Evidence budget</a><p id="check-storage-note"></p></div>
+          <button type="button" id="check-storage-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-coverage" hidden>
+          <div><a href="#ops-sensor-coverage">Coverage</a><p id="check-coverage-note"></p></div>
+          <button type="button" id="check-coverage-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+      </details>
       <div class="brief-follow" id="brief-follow" hidden>
         <div class="brief-prompts" role="group" aria-label="Ask about this snapshot">
           <button type="button" id="brief-why" aria-controls="brief-response" aria-pressed="false">Why this first?</button>
@@ -263,6 +283,12 @@ OPERATIONS_CSS = r'''
 .ops-assistant-brief ol strong{font-size:.825rem;color:var(--text);margin:0}
 .ops-assistant-brief .brief-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:740px){.ops-assistant-brief ul{grid-template-columns:1fr}.ops-assistant-brief ol li{grid-template-columns:1fr;gap:.1rem}.ops-assistant-brief summary span{display:block;margin:.25rem 0 0}}
+#brief-checks>div:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;border-left:3px solid var(--ops-amber);background:#102b37;padding:.6rem .8rem;margin-top:.45rem}
+#brief-checks>div[data-reviewed="true"]{border-color:var(--ops-muted);background:transparent}
+#brief-checks>div>div{flex:1 1 18rem;min-width:0;overflow-wrap:anywhere}
+#brief-checks a{display:inline-block;color:#b4eddf;text-underline-offset:4px;font-size:.9rem;padding:.15rem 0}
+#brief-checks button{min-height:44px;min-width:9rem}
+#brief-checks summary span[data-pending="true"]{color:var(--ops-amber)}
 #brief-session{border-block:1px solid var(--ops-line);padding:.8rem 0 .3rem;margin-top:.75rem}
 #brief-session .brief-heading{margin-bottom:.3rem}
 #session-title{margin:0;color:var(--ops-teal);font-size:.95rem}
@@ -407,6 +433,58 @@ OPERATIONS_JS = r'''
   };
   const sessionAreas=Object.keys(sessionTopics);
   let session=null;
+  // A follow-up represents an area, never an individual event. Keep its
+  // last trigger even if the warning leaves the window before review.
+  const checkPrompts={
+    capture:{failed:'Recording reports a failure. Some activity may be missing.',running:'Recording is running now. Earlier gaps may remain.',unknown:'Recording is not confirmed.'},
+    findings:{present:'Labels are visible. Check the connections behind them.',none:'Labels left the window. That does not prove a fix.'},
+    storage:{near:'Usage is at least 90% but below budget.',limit:'Usage is at or over budget. This is not a disk reading.',
+      below:'Usage is now below 90%. The readings do not explain why.',unknown:'Budget usage is unknown, not zero.'},
+    coverage:{gaps:'There may be gaps in coverage.',recent:'A recent import does not rule out earlier gaps.',unknown:'A recent import cannot be verified.'}
+  };
+  function paintChecks(){
+    const pending=[];
+    let total=0;
+    for(const area of sessionAreas){
+      const item=session?.areas[area],check=item?.check;
+      const id='check-'+area,row=el(id),button=el(id+'-toggle');
+      row.hidden=!check;
+      const reviewed=!!check?.reviewed;
+      row.dataset.reviewed=String(reviewed);
+      button.setAttribute('aria-pressed',String(reviewed));
+      briefSet(id+'-toggle',reviewed?'Reviewed · undo':'Mark reviewed');
+      const name=sessionTopics[area].name;
+      button.setAttribute('aria-label',button.textContent+' · '+name);
+      if(!check){briefSet(id+'-note','');continue;}
+      total++;
+      if(!reviewed)pending.push(name);
+      briefSet(id+'-note',check.reason+' at '+check.clock+' UTC. '+checkPrompts[area][item.key]);
+    }
+    const panel=el('brief-checks');
+    panel.hidden=!total;
+    if(!total)panel.open=false;
+    el('check-count').dataset.pending=String(!!pending.length);
+    briefSet('check-count',!total?'':pending.length?pending.length+' to review · '+pending.join(', '):'All reviewed · '+total);
+  }
+  function nextCheck(item,level,at){
+    const prior=item?.level;
+    const higher=level>0&&level>(prior??0);
+    const lost=level===null&&prior>0;
+    if(!higher&&!lost)return item?.check;
+    let reason='Warning observed';
+    if(lost)reason='Reading lost after a warning';
+    else if(prior>0)reason='Budget reached';
+    else if(prior===0&&item.raised)reason='Warning returned';
+    else if(prior===null)reason='Warning after an unknown reading';
+    return {reason,clock:new Date(at).toISOString().slice(11,19),reviewed:false};
+  }
+  for(const area of sessionAreas)el('check-'+area+'-toggle')?.addEventListener('click',()=>{
+    if(!visible()||view.paused||brief.waiting||!current()){guidance();return;}
+    const check=session?.areas[area]?.check;
+    if(!check)return;
+    check.reviewed=!check.reviewed;
+    paintChecks();
+  });
   function hideSessionStory(){
     el('brief-session').hidden=true;
     briefSet('brief-pattern','');
@@ -422,6 +500,7 @@ OPERATIONS_JS = r'''
     if(!el('brief-session'))return;
     hideSessionStory();
     briefSet('brief-since','');
+    paintChecks();
     sessionAreas.forEach(clearSessionArea);
   }
   function sessionChange(area,key,previous){
@@ -524,13 +603,15 @@ OPERATIONS_JS = r'''
       // A redraw can age coverage before the next observation. Do not infer
       // order from a shared timestamp or discard unrelated return counts.
       if(!session||session.mode!==mode){clearSession();return;}
+      let conflict=false;
       for(const area of sessionAreas){
         const item=session.areas[area];
         if(!item||item.key===keyFor(area))continue;
         delete session.areas[area];
+        conflict=true;
         clearSessionArea(area);
-        hideSessionStory();
       }
+      if(conflict){paintChecks();hideSessionStory();}
       return;
     }
     if(!session||session.mode!==mode){
@@ -538,13 +619,14 @@ OPERATIONS_JS = r'''
       session={mode,areas:{}};
       briefSet('brief-since','Since '+date(new Date(at).toISOString()));
     }
-    let changed=false;
+    let changed=false,repaint=false;
     for(const area of sessionAreas){
       const key=keyFor(area);
       const topic=sessionTopics[area],item=session.areas[area];
       const level=Object.hasOwn(topic.levels,key)?topic.levels[key]:null;
       if(!item){
-        session.areas[area]={key,level,raised:level>0,returns:0,copy:'',
+        repaint=true;
+        session.areas[area]={check:nextCheck(null,level,at),key,level,raised:level>0,returns:0,copy:'',
           since:level>0?at:null,sustained:false,previous:null,changedAt:at,hitLimit:key==='limit'};
         continue;
       }
@@ -553,6 +635,10 @@ OPERATIONS_JS = r'''
       item.since=level>0?(item.since??at):null;
       const sustained=item.since!==null&&at-item.since>=30000;
       if(item.key===key&&item.sustained===sustained)continue;
+      if(item.key!==key){
+        item.check=nextCheck(item,level,at);
+        repaint=true;
+      }
       // Only a known warning -> lower state -> warning is a return.
       // An unreadable measurement breaks the chain, never clears a warning.
       if(level===null)item.raised=false;
@@ -579,6 +665,7 @@ OPERATIONS_JS = r'''
       briefSet('session-'+area+'-text',item.text);
       changed=true;
     }
+    if(repaint)paintChecks();
     if(!changed&&(!panel.hidden||!sessionAreas.some(area=>session.areas[area].text)))return;
     showSessionStory();
     panel.hidden=false;

@@ -234,3 +234,25 @@ def test_initial_overview_ai_label_matches_binding_before_scripts(monkeypatch, h
                               run_name='megalodon._overview_probe')['DEFENSE_OVERVIEW_HTML']
     assert f'<span id="defense-entry-ai">{expected}</span>' in overview
     assert '__AI_OVERVIEW_STATE__' not in overview
+
+
+def test_session_followups_are_local_controls_with_existing_review_routes():
+    page = Composition()
+    page.feed(INDEX_HTML)
+    tag, attrs, _ = page.nodes['brief-checks']
+    assert tag == 'details' and 'hidden' in attrs and 'aria-live' not in attrs
+    routes = {parent['id']: link['href'] for link, parents in page.links
+              for tag, parent in parents if tag == 'div' and parent.get('id', '').startswith('check-')}
+    assert routes == {
+        'check-capture': '#support-capture-title',
+        'check-findings': '#ops-lens-title',
+        'check-storage': '#storage-history-title',
+        'check-coverage': '#ops-sensor-coverage',
+    }
+    for row, route in routes.items():
+        assert route[1:] in page.nodes
+        assert 'hidden' in page.nodes[row][1]
+        assert 'aria-live' not in page.nodes[row + '-note'][1]
+        tag, attrs, parents = page.nodes[row + '-toggle']
+        assert tag == 'button' and attrs['type'] == 'button' and attrs['aria-pressed'] == 'false'
+        assert any(parent.get('id') == 'brief-checks' for _, parent in parents)
