@@ -170,7 +170,8 @@ def _bundles(root):
         if not _BUNDLE.fullmatch(folder.name) or folder.is_symlink() or not folder.is_dir():
             continue
         try:
-            raw = (folder / 'manifest.json').read_bytes()
+            with evidence.open_regular(folder / 'manifest.json') as stream:
+                raw = stream.read()
             manifest = json.loads(raw)
         except (OSError, ValueError):
             continue                    # still being written, or not a bundle
@@ -312,7 +313,7 @@ def _push(settings, send, cursor_path, log, evidence_root, now, budget, dry_run)
                 path = folder / listed['file']
                 while offset < listed['size']:
                     try:
-                        with open(path, 'rb') as stream:
+                        with evidence.open_regular(path) as stream:
                             stream.seek(offset)
                             data = stream.read(CHUNK)
                     except OSError:
