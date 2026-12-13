@@ -102,32 +102,33 @@ def compose_settings(html: str) -> str:
     apps = apps.replace('Apps &amp; connections', 'Installed apps')
     management = management.replace('Authorize Install, Start and Open', 'Installation session and terminal options')
     health = health.replace('<p class="setup-step">01 / CHECK YOUR COMPUTER</p>', '').replace(
-        'Know what is ready', 'This computer').replace(
-        'Read the local service, Python and SQLite versions, selected data store, and tool presence.',
-        'Check the service, data store and available tools.',
+        'Know what is ready', 'This computer'
     ).replace('Check this computer <span aria-hidden="true">→</span>', 'Check now')
     # Observation definitions are important, but do not belong in the default
     # decision path. The live status and check controls remain visible.
     health = re.sub(r'(<p id="setup-source".*?)(<button id="tool-check-now".*?</p>)',
                     lambda match: _disclosure('Observation details', match[1] + match[2]), health, flags=re.S)
 
-    overview = '''<div class="settings-overview" aria-label="Current setup summary">
-      <a href="#support-capture-title"><span>Traffic</span><strong id="settings-traffic-summary">Checking…</strong><small>Interface and capture</small><b aria-hidden="true">↗</b></a>
-      <a href="#support-model-title"><span>Local AI</span><strong id="settings-model-summary">Checking…</strong><small id="settings-model-name">Saved model</small><b aria-hidden="true">↗</b></a>
-      <a href="#apps-connections-title"><span>Apps</span><strong id="settings-apps-summary">Checking…</strong><small>Install and configure</small><b aria-hidden="true">↗</b></a>
-    </div>''' + update_handoff(sys.platform) + startup + health
+    cards = '''<div class="settings-overview" aria-label="Current setup summary">
+      <a href="#support-capture-title"><span>Traffic</span><strong id="settings-traffic-summary">Checking…</strong><small>Review capture settings</small><b aria-hidden="true">↗</b></a>
+      <a href="#support-model-title"><span>Local AI</span><strong id="settings-model-summary">Checking…</strong><small id="settings-model-name">Review saved model</small><b aria-hidden="true">↗</b></a>
+      <a href="#setup-category-apps"><span>Optional apps</span><strong id="settings-apps-summary">Checking…</strong><small id="settings-apps-detail">Review optional tools</small><b aria-hidden="true">↗</b></a>
+    </div>'''
     traffic = ROUTER_COMPATIBILITY_HTML + capture + network_defense + _disclosure('Background sensors · Zeek and Suricata',
         _inside(services).split('<div class="support-tool-settings">', 1)[1].rsplit('</div>', 1)[0])
     traffic += _disclosure('Device discovery', network) + _disclosure('IP location data', geography)
     app_body = apps + management + collectors + _disclosure('Host security and threat context', security)
     if sys.platform == 'darwin':
         app_body = macos_setup(sys.platform) + '<div hidden>' + app_body + '</div>'
-        overview = overview.replace('Install and configure</small>', 'Mac setup and readiness</small>').replace('#apps-connections-title', '#macos-software-title')
-        overview = overview.replace(startup + health, '<p>Mac evaluation: use Setup → Apps for fixed-location checks. Linux collection controls are not accepted on macOS.</p><div hidden>' + startup + health + '</div>')
+        overview = ('<p>Mac evaluation: use Setup → Apps for fixed-location checks. Linux collection controls are not accepted on macOS.</p>'
+                    '<a href="#macos-software-title">Mac setup and readiness →</a>' + update_handoff(sys.platform)
+                    + '<div hidden>' + cards + startup + health + '</div>')
+    else:
+        overview = health + cards + update_handoff(sys.platform) + startup
     advanced_body = _disclosure('Local sign-in', account) + launch + data + directories + results
     advanced_body += _disclosure('Software reference and publisher guides', software) + advanced
     groups = [
-        ('overview', 'Overview', 'Your local setup at a glance', overview),
+        ('overview', 'Overview', 'System readiness' if sys.platform == 'linux' else 'Your local setup at a glance', overview),
         ('traffic', 'Traffic', 'Capture and local sensors', traffic),
         ('ai', 'Local AI', 'One saved model. A clear connection state.', model + _disclosure('Knowledge and automatic review', knowledge)),
         ('apps', 'Apps', 'The tools you choose to use', app_body),
@@ -354,15 +355,45 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
  });
  document.addEventListener('click',event=>{const link=event.target.closest?.('a[href^="#"]');if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;const target=document.getElementById(link.getAttribute('href').slice(1));if(tabs.includes(link)){event.preventDefault();if(typeof activateWorkspace==='function')activateWorkspace('setup');reveal(target);if(window.location.hash!==link.getAttribute('href'))window.history.pushState(null,'',link.getAttribute('href'));link.focus({preventScroll:true});return;}reveal(target,false);},true);
  window.addEventListener('hashchange',()=>fromHash(true));window.addEventListener('popstate',()=>fromHash(true));fromHash();
- window.addEventListener('megalodon-support-state',event=>{
-  const value=event.detail;if(!value)return;
-  if(value.status==='unavailable'){document.getElementById('settings-traffic-summary').textContent='Unavailable';document.getElementById('settings-model-summary').textContent='Unavailable';return;}
-  document.getElementById('settings-traffic-summary').textContent={idle:'Not capturing',stopped:'Stopped',starting:'Starting',running:'Capturing',failed:'Needs attention'}[value.capture?.state]||'Unavailable';
-  const model=value.model,lifecycle=model?.lifecycle;
-  document.getElementById('settings-model-summary').textContent=model?.selection_state==='none'?'No model saved':model?.selection_state==='invalid'?'Saved profile needs attention':model?.response_test?.state==='passed'?'Local test passed':model?.model_state==='unbound'||lifecycle?.state==='unbound'?'Choice saved · analysis paused':lifecycle?.state==='ready'&&model.loaded===true?'Loaded':lifecycle?.state==='retrying'?'Reconnecting':model?.loaded===true?'Loaded':model?.loaded===false?'Not loaded':'Not checked';
-  document.getElementById('settings-model-name').textContent=model?.model||'No saved model';
+ function modelSummary(model, paused) {
+   if (!model) return 'Not checked';
+   if (model.selection_state === 'none') return 'No model saved';
+   if (model.selection_state === 'invalid') return 'Saved profile needs attention';
+   if (paused) return 'Analysis paused';
+   const test = model.response_test;
+   if (test?.state === 'passed' && test.model === model.model && test.selection_saved) return 'Local test passed';
+   if (model.lifecycle?.state === 'retrying') return 'Reconnecting';
+   return model.loaded === true ? 'Loaded' : model.loaded === false ? 'Not loaded' : 'Not checked';
+ }
+ window.addEventListener('megalodon-support-state', event => {
+   const value = event.detail;
+   if (!value) return;
+   const traffic = document.getElementById('settings-traffic-summary');
+   const ai = document.getElementById('settings-model-summary');
+   if (value.status === 'unavailable') {
+     traffic.textContent = ai.textContent = 'Unavailable';
+     return;
+   }
+   const states = {idle:'Not capturing', stopped:'Stopped', starting:'Starting', running:'Capturing', failed:'Needs attention'};
+   traffic.textContent = states[value.capture?.state] || 'Unavailable';
+   ai.textContent = modelSummary(value.model, value.analysisPaused);
+   document.getElementById('settings-model-name').textContent = value.model?.model || 'No saved model';
  });
- function apps(){const count=heartbeatState.report?.tools.filter(tool=>tool.installed==='yes').length;document.getElementById('settings-apps-summary').textContent=heartbeatStale()?'Status unavailable':count===undefined?'Checking…':count+' installed';}
+ function apps() {
+   const summary = document.getElementById('settings-apps-summary');
+   const detail = document.getElementById('settings-apps-detail');
+   const tools = heartbeatState.report?.tools.filter(tool => tool.id !== 'core');
+   const stale = heartbeatStale();
+   if (stale || !tools?.length) {
+     summary.textContent = stale ? 'Status unavailable' : 'Checking…';
+     if (detail) detail.textContent = 'Review optional tools';
+     return;
+   }
+   const found = tools.filter(tool => tool.installed === 'yes').length;
+   const missing = tools.filter(tool => tool.installed === 'no').length;
+   summary.textContent = found + ' of ' + tools.length + ' found';
+   if (detail) detail.textContent = missing + ' not found · ' + (tools.length - found - missing) + ' unknown';
+ }
  const original=window.megalodonAppsRefilter;window.megalodonAppsRefilter=()=>{original?.();apps();};apps();
 })();
 '''
