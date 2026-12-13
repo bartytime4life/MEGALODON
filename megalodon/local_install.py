@@ -930,17 +930,24 @@ def _uninstall_selected(selected: InstallPaths) -> dict[str, object]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="megalodon-local-install",
+        prog="megalodon-manage",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Installed desktop examples (copy the full line):\n"
+            '  "$HOME/.local/bin/megalodon-manage" status\n'
+            '  "$HOME/.local/bin/megalodon-manage" maintenance update\n'
+            "Typing install alone runs the Linux file utility."
+        ),
         description="Install and maintain the local MEGALODON desktop launcher for this user.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    install_parser = commands.add_parser("install", help="install or upgrade from a reviewed checkout")
+    install_parser = commands.add_parser("install", help="install from a reviewed checkout (requires --source)")
     install_parser.add_argument('--inspect-protected', action='store_true', help='allow read-only sudo checks at the retained-release limit')
     install_parser.add_argument("--source", type=Path, required=True)
     status_parser = commands.add_parser("status", help="check the installed release and desktop artifacts")
     status_parser.add_argument("--json", action="store_true", help="print the bounded status receipt as JSON")
     commands.add_parser("repair", help="restore missing managed launchers without changing data")
-    commands.add_parser("uninstall", help="remove managed code and launchers while preserving data and settings")
+    commands.add_parser("uninstall", help="remove directly without prompting (preserves settings and data)")
     maintenance = commands.add_parser("maintenance", help="interactively update or remove this desktop installation")
     maintenance.add_argument("action", choices=("update", "uninstall"))
     maintenance.add_argument("--from-menu", action="store_true", help="keep the terminal open after the result")

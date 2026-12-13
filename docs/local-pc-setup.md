@@ -275,15 +275,21 @@ package version.
 ~/.local/bin/megalodon-manage status
 ~/.local/bin/megalodon-manage status --json
 ~/.local/bin/megalodon-manage --help
+```
+
+**Only if a managed launcher is missing**, run this separately to restore it.
+If the manager itself is missing, use `./scripts/install-local.sh repair` from
+the root of a reviewed checkout. Repair does not fetch an update.
+
+```bash
 ~/.local/bin/megalodon-manage repair
 ```
 
 **Repair** restores missing managed launchers but refuses modified or unsafe
 artifacts. To upgrade, review a newer checkout and run its
-`./scripts/install-local.sh`; activation happens only after the new installed
-package passes an import and origin check. `./scripts/update-megalodon.sh` pulls
-the checkout, reinstalls the app and updates the copy scheduled checks run in one
-step ([updating](updating.md)). **Uninstall** removes the managed
+`./scripts/install-local.sh install` from its root. Activation requires an
+import and origin check. For scheduled jobs too, [preview the broader update](updating.md#update-them-all-at-once)
+and review which checkouts qualify before proceeding. **Uninstall** removes the managed
 application releases, launchers, desktop entry, and icon. It preserves the data
 directory and settings file. Prefer the confirmed maintenance prompt above; the
 [removal guide](../UNINSTALL.md#linux-desktop--standard-removal) describes the
@@ -311,11 +317,12 @@ remove any other drop-in yourself.
 
 ## Alternative: check and run this checkout
 
-From the repository directory:
+For an installed desktop, open **MEGALODON** from the application menu.
+Use this alternative only for source evaluation with no other HUD running.
+The checkout can select different settings and storage. From its root, run
 
 ```bash
-./scripts/start-local.sh --check
-./scripts/start-local.sh
+./scripts/start-local.sh --check && ./scripts/start-local.sh
 ```
 
 Open the localhost address printed in the terminal, normally
@@ -530,7 +537,7 @@ cannot connect to or operate this PC; the local launcher does not publish it.
 | Python 3.11 or newer is required | Use a compatible interpreter with SQLite, TOML, and venv support. Upgrading pip does not upgrade Python. Run from the source folder (`python3 -m megalodon`), an older `python3` says `megalodon needs Python 3.11 or newer` and names itself: a version manager such as pyenv may put an older one first on `PATH`, so name the system's (`/usr/bin/python3 -m megalodon`) or a newer one. |
 | Installer refuses root or `sudo` | Run it as the ordinary desktop user who will open MEGALODON. |
 | Build or package installation failed | Preserve the terminal output. Check Python venv support, network/package-source access, and declared build requirements; the selected release is unchanged. |
-| Installation needs repair | Run `~/.local/bin/megalodon-manage status`, then `repair`. Modified artifacts are refused so they can be reviewed instead of overwritten. |
+| Installation needs repair | Run `~/.local/bin/megalodon-manage status`, then `~/.local/bin/megalodon-manage repair` for missing launchers. Modified artifacts are refused so they can be reviewed instead of overwritten. |
 | MEGALODON is missing from the application menu | Run `status`; if ready, sign out/in or refresh the desktop application cache. The stable `~/.local/bin/megalodon-hud` launcher remains available. |
 | Capture permission required | On this computer, open **Setup → Traffic → Network capture** and use **Configure capture access**. Complete the operating-system administrator prompt, then retry capture. Reading the message does not grant permissions. Other capture or storage failures keep their separate diagnostics. |
 | Address already in use | Another program holds that port, and the requested settings were not applied. Choose another port if it belongs to a different program. If a HUD is running, follow the relaunch steps above: a different port does not release its managed evidence store. |

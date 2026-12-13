@@ -1,4 +1,5 @@
 """The HUD hands the operator off to fixed OS-specific maintenance guides."""
+import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -85,3 +86,26 @@ def test_maintenance_guides_and_readme_entry_points():
         sections = (root / path).read_text(encoding="utf-8").splitlines()
         for heading in headings:
             assert any(line in sections for line in ("## " + heading, "### " + heading))
+
+
+def test_desktop_checks_are_separate_from_changes():
+    root = Path(__file__).resolve().parents[1]
+    for name in ("README.md", "INSTALL.md", "UNINSTALL.md", "docs/local-pc-setup.md",
+                 "docs/updating.md", "docs/wiki/quick-start.md"):
+        guide = (root / name).read_text(encoding="utf-8")
+        for block in re.findall(r"^```bash\n(.*?)^```", guide, re.M | re.S):
+            if "megalodon-manage" not in block:
+                continue
+            actions = re.findall(r'megalodon-manage"?\s+(\S+)', block)
+            if any(action in {"repair", "maintenance", "uninstall"} for action in actions):
+                assert len(actions) == 1, (name, block)
+
+
+def test_desktop_removal_reference_opens_confirmation():
+    from megalodon.dashboard_tool_assets import LIFECYCLE_JS
+    from megalodon.tool_installer import terminal_command
+
+    command = terminal_command("core", "uninstall")
+    assert command == "~/.local/bin/megalodon-manage maintenance uninstall"
+    assert f'uninstall: "{command}"' in LIFECYCLE_JS
+    assert "megalodon-manage uninstall" not in LIFECYCLE_JS

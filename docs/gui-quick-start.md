@@ -82,7 +82,8 @@ port does not release the shared managed evidence store. See
 or the [protected-launch handoff](local-pc-setup.md#optional-require-a-password-for-a-launch)
 for file inspection.
 
-To try the checkout without installing it, run `./scripts/start-local.sh` and
+For source evaluation only, stop any other HUD first. From the reviewed
+checkout, run `./scripts/start-local.sh --check && ./scripts/start-local.sh` and
 open the printed local address (normally <http://127.0.0.1:8797/>).
 
 If Python is missing or startup fails, use [software downloads](software-downloads.md)
