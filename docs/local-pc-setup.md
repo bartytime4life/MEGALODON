@@ -493,8 +493,9 @@ also protects this action. On a signed-in HUD, use the button in the browser.
 ## Use your data
 
 **Setup → Overview → This computer** contains **Check now** for a fresh,
-explicit metadata check. Expand **Observation details** for the selected source
-and tool observations. **Setup → Apps → Installed apps** has the supported
+explicit metadata check. Expand **Review all four checks** for the service,
+runtime, store and tool results. See [System readiness](hud-workflow.md#system-readiness)
+for the next step for each store result. **Setup → Apps → Installed apps** has the supported
 installation/configuration controls and tool heartbeat (see
 [tool heartbeat](tool-heartbeat.md)). The older capability reference under
 **Setup → Advanced** keeps its startup observations until the HUD is reopened.

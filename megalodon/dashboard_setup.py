@@ -14,13 +14,15 @@ SETUP_HTML = """
       <section class="setup-health" aria-labelledby="setup-check-title">
         <p class="setup-step">01 / CHECK YOUR COMPUTER</p>
         <h3 id="setup-check-title">Know what is ready</h3>
-        <p>Read the local service, Python and SQLite versions, selected data store, and tool presence.</p>
+        <p id="setup-check-guide">Python and SQLite run the HUD. Check their versions and whether the selected data store can be read.</p>
         <div class="setup-check-actions"><button id="setup-check" class="setup-primary" type="button">Check this computer <span aria-hidden="true">→</span></button>
           <button id="setup-download-report" class="setup-report-button" type="button" disabled>Save check report</button></div>
         <p id="setup-check-status" class="setup-check-status" role="status" aria-live="polite">Ready when you are. Checks run only when you click.</p>
-        <div id="setup-check-results" class="setup-check-results" aria-busy="false">
-          <p class="setup-check-empty">Your checklist will appear here, with a next step for anything that needs attention.</p>
-        </div>
+        <a id="setup-check-next" hidden></a>
+        <details id="setup-check-breakdown" hidden>
+          <summary id="setup-check-breakdown-title">Review all four checks</summary>
+          <div id="setup-check-results" class="setup-check-results" aria-busy="false"></div>
+        </details>
         <p id="setup-source" role="status">Reading the selected data source…</p>
         <div id="hb-summary" class="hb-summary" role="status" aria-live="polite">Reading tool heartbeat…</div>
         <div class="setup-status-grid" aria-label="Tool observations">
@@ -362,20 +364,40 @@ function renderSoftwareShelf() {
 function renderLocalCheckResults() {
   const report = localCheckState.snapshot;
   byId('setup-download-report').disabled = !report || localCheckState.busy || localCheckState.failed;
+  const nextStep = byId('setup-check-next');
+  nextStep.hidden = !report || localCheckState.failed;
+  byId('setup-check-breakdown').hidden = !report;
+  byId('setup-check-breakdown-title').textContent = localCheckState.failed ? 'Previous checks · stale' : 'Review all four checks';
+  if (localCheckState.failed) byId('setup-check-guide').textContent = 'Runtime and data store access could not be verified.';
   if (!report) {
     if (localCheckState.failed) byId('setup-readiness').textContent = 'Current checks are unavailable. Any startup observations shown below are stale.';
     return;
   }
   const source = {
-    available: ['Readable', 'The selected store passed a bounded read. Review Traffic for qualified evidence.'],
-    not_configured: ['No data file yet', 'You can use setup without data. After importing into the configured location, refresh the HUD to check again. Open Help for import guidance; a different data source needs a new session.'],
-    unavailable: ['Needs attention', 'The selected store could not be read. Review your launch settings and the local PC setup guide.']
+    available: {
+      result: 'Readable', detail: 'The selected store passed a bounded read. Open Evidence to review the records.',
+      label: 'Review evidence', target: '#workspace-analysis'
+    },
+    not_configured: {
+      result: 'No data file yet', detail: 'You can use setup without data. After importing into the configured location, refresh the HUD. A different data source needs a new session.',
+      label: 'Open import help', target: '#room-help-title'
+    },
+    unavailable: {
+      result: 'Needs attention', detail: 'The selected store could not be read. Review your launch settings and the local PC setup guide.',
+      label: 'Review launch settings', target: '#setup-category-advanced'
+    }
   }[report.source.status];
+  const runtime = `Python ${report.environment.python_version} · SQLite ${report.environment.sqlite_version}`;
+  if (!localCheckState.failed) {
+    byId('setup-check-guide').textContent = `Data store — ${source.result}. ${runtime}`;
+    nextStep.textContent = source.label + ' →';
+    nextStep.setAttribute('href', source.target);
+  }
   const optional = optionalToolSummary(report.readiness);
   const checks = [
     ['Local service', 'Responded', 'The HUD answered this check on this computer.', 'ready'],
-    ['Active runtime', `Python ${report.environment.python_version} · SQLite ${report.environment.sqlite_version}`, `Reported by the running service · ${report.environment.platform}.`, 'ready'],
-    ['Selected data store', source[0], source[1], report.source.status === 'available' ? 'ready' : 'attention'],
+    ['Active runtime', runtime, `Reported by the running service · ${report.environment.platform}.`, 'ready'],
+    ['Selected data store', source.result, source.detail, report.source.status === 'available' ? 'ready' : 'attention'],
     ['Optional tools', optional.result, optional.detail, optional.state]
   ];
   byId('setup-check-results').replaceChildren(...checks.map(([title, result, detail, observation]) => {
@@ -401,11 +423,16 @@ function localCheckFocusTargetAvailable(control) {
 }
 async function runLocalChecks(focusTool = null) {
   if (localCheckState.busy) return {ok: false, message: 'A check is already running. Wait for it to finish.'};
-  if (Date.now() < localCheckState.retryAt) { const message = 'A check is already running. Wait five seconds, then choose Check this computer.'; byId('setup-check-status').textContent = message; return {ok: false, message}; }
+  if (Date.now() < localCheckState.retryAt) { const message = 'A check is already running. Wait five seconds, then try again.'; byId('setup-check-status').textContent = message; return {ok: false, message}; }
   const initiatingControl = document.activeElement;
   const initiatingControlId = initiatingControl && initiatingControl.id;
   const initiatingWorkspace = initiatingControl?.closest?.('.workspace-view');
   localCheckState.busy = true; localCheckState.focusTool = focusTool;
+  const nextStep = byId('setup-check-next');
+  nextStep.hidden = true;
+  nextStep.removeAttribute('href');
+  byId('setup-check-guide').textContent = 'Checking the runtime and data store…';
+  byId('setup-check-breakdown-title').textContent = 'Previous checks · refreshing';
   byId('setup-check').disabled = true; byId('setup-check').textContent = 'Checking this computer…';
   byId('setup-check-results').setAttribute('aria-busy', 'true'); byId('setup-download-report').disabled = true;
   byId('setup-check-status').textContent = 'Reading local versions, the selected store, and tool observations…';
@@ -414,7 +441,7 @@ async function runLocalChecks(focusTool = null) {
     const report = await requestLocalCheck();
     localCheckState.snapshot = report; localCheckState.failed = false; localCheckState.retryAt = 0;
     const item = softwareCatalog.find(entry => entry.id === focusTool);
-    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete at ${formatRefreshTime(new Date(report.checked_at))}. Review your checklist below.`;
+    byId('setup-check-status').textContent = item ? `${item.name}: ${softwarePresence(item)}. All local checks updated.` : `Check complete at ${formatRefreshTime(new Date(report.checked_at))}. Review the four checks below.`;
     return {ok: true, message: byId('setup-check-status').textContent};
   } catch (error) {
     localCheckState.failed = true;
@@ -434,7 +461,7 @@ async function runLocalChecks(focusTool = null) {
     const restoreFocus = !document.hidden && !initiatingWorkspace?.hidden
       && (!currentFocus || currentFocus === document.body || currentFocus === initiatingControl);
     localCheckState.busy = false;
-    byId('setup-check').disabled = false; byId('setup-check').textContent = localCheckState.failed ? 'Try checking again' : 'Check this computer →';
+    byId('setup-check').disabled = false; byId('setup-check').textContent = localCheckState.failed ? 'Try checking again' : 'Check now';
     byId('setup-check-results').setAttribute('aria-busy', 'false');
     renderLocalCheckResults(); renderSoftwareShelf();
     // Rendering replaces shelf controls too. Keep the operator's newer target
