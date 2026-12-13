@@ -89,8 +89,12 @@ def test_session_patterns_are_optional_and_do_not_add_an_announcement_channel():
     page = Composition()
     page.feed(INDEX_HTML)
     tag, attrs, _ = page.nodes['brief-session']
-    assert tag == 'details' and 'hidden' in attrs and 'aria-live' not in attrs
-    for key in ('brief-since', 'brief-pattern', 'session-storage-text', 'session-capture-text',
+    assert tag == 'section' and 'hidden' in attrs and 'aria-live' not in attrs
+    assert attrs['aria-labelledby'] == 'session-title'
+    assert page.nodes['session-breakdown'][0] == 'details'
+    assert page.nodes['session-review'][1]['href'] == '#ops-lens-title'
+    assert all(tag != 'details' for tag, _ in page.nodes['brief-pattern'][2])
+    for key in ('brief-since', 'brief-pattern', 'session-review', 'session-storage-text', 'session-capture-text',
                 'session-coverage-text', 'session-findings-text'):
         _, attrs, parents = page.nodes[key]
         assert any(parent.get('id') == 'brief-session' for _, parent in parents)

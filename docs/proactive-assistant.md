@@ -28,7 +28,11 @@ Open **What changed** and choose **Mark seen** beside a particular update. **See
 
 ## Session briefing
 
-**Session briefing** appears after a tracked change, or when a warning has appeared on every reading for at least 30 seconds. Its headline highlights one pattern. Expand it for the latest change and return count in each relevant area: recording, sensor labels, evidence budget and coverage. Read the current lead first; a past return is not necessarily an active warning.
+**Session briefing** appears after a tracked change, or when a warning has appeared on every reading for at least 30 seconds. The visible paragraph describes one pattern, what the readings cannot prove and, when appropriate, one other current concern. Its link opens the evidence for the paragraph. Expand **Review changes by area** for the other patterns. A past return is not necessarily an active warning.
+
+The summary prioritizes a current recording failure, visible labels, a high evidence budget, then coverage warnings. Without an active warning it can explain a missing reading or the latest category change. When a warning has eased, its historical review link can differ from the dashboard’s current recommendation. Neither link performs an action.
+
+Suppose the evidence budget was reached, dropped below 90%, then rose to 94%. The briefing says the 90% warning returned once and usage is now below the limit. It does not claim that files were deleted, infer free disk space or declare a fix. The comparison uses fixed wording, normalized categories and the current view’s timestamps, not generated text or a model. If two readings at the same timestamp disagree about categories or mode, the narrative clears until a fresh reading. Only the conflicting categories restart their comparisons; changing recording mode resets all four.
 
 For example, consider the share of the configured evidence budget used:
 

@@ -179,18 +179,23 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   {
     const start=now;
     const panel=get('brief-session'),headline=()=>get('brief-pattern').textContent;
+    const review=()=>get('session-review').attributes.href;
     const trend=area=>get('session-'+area+'-text').textContent;
     const sample=async(ms=2000)=>{now+=ms;payload.observed_at=new Date(now).toISOString();await poll();};
     const budget=async used=>{payload.storage={status:'ready',used_bytes:used,limit_bytes:100};await sample();};
     const cleared=()=>{
       assert.equal(panel.hidden,true);
       assert.equal(headline(),'');
+      assert.equal(get('session-review').textContent,'');
+      assert.equal(review(),'#ops-lens-title');
       for(const area of ['capture','findings','storage','coverage'])assert.equal(trend(area),'');
     };
     cleared();
     await budget(90);
     assert.equal(panel.hidden,false);
-    assert.match(headline(),/90% reminder/);
+    assert.match(trend('storage'),/90% reminder/);
+    assert.match(headline(),/90%.*disk space/);
+    assert.equal(review(),'#storage-history-title');
     const since=get('brief-since').textContent;
     const first=headline();
     await poll();await budget(95);
@@ -200,7 +205,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
     for(let n=0;n<13;n++)await sample();
     assert.equal(headline(),first,'no persistence milestone at 28 seconds');
     await sample();
-    assert.match(headline(),/every reading for at least 30 seconds/);
+    assert.match(headline(),/every reading for at least 30 seconds/i);
     assert.equal(get('brief-entries').children[0],firstHistory);
     assert.equal(get('brief-announce').textContent,firstNotice);
     await poll();assert.doesNotMatch(headline(),/returned/);
@@ -208,17 +213,22 @@ process.stdin.on('data', value => input += value).on('end', async () => {
     await budget(98);assert.match(trend('storage'),/back under budget.*90%/);
     await budget(101);assert.doesNotMatch(headline(),/returned/,'remaining above 90% is one warning');
     await budget(50);assert.match(headline(),/fell below/);
-    assert.doesNotMatch(headline(),/every reading/);
+    assert.doesNotMatch(headline(),/every reading/i);
     await budget(90);assert.match(headline(),/returned once/);
     get('brief-entries').children[0].children[2].events.click();
     assert.match(headline(),/returned once/,'seen is not recovery');
     await budget(80);await budget(99);
     assert.equal(get('brief-entries').children.length,5);
-    assert.match(headline(),/returned 2 times/);
+    assert.match(trend('storage'),/returned 2 times/);
+    assert.match(headline(),/reached the evidence budget earlier.*returned twice.*below the budget/);
     assert.equal(get('brief-since').textContent,since);
     payload.storage={status:'unavailable',used_bytes:null,limit_bytes:null};
     await sample();assert.match(trend('storage'),/unknown/);
+    assert.match(headline(),/unreadable value is not zero/i);
+    assert.doesNotMatch(headline(),/earlier|returned|below/);
     await budget(10);assert.doesNotMatch(trend('storage'),/fell|back under/);
+    assert.match(headline(),/cannot compare.*gap.*below 90%/);
+    assert.doesNotMatch(headline(),/fell|returned|earlier/);
     await budget(100);assert.match(trend('storage'),/returned 2 times/,'unknown broke the comparison');
 
     const label={...shared,source:'private source',signature:'private label'};
@@ -228,13 +238,18 @@ process.stdin.on('data', value => input += value).on('end', async () => {
     payload.endpoints[1].findings=[];await sample();
     assert.match(trend('findings'),/does not show the issue was resolved/);
     payload.endpoints[1].findings=[label];await sample();
-    assert.match(headline(),/Sensor labels returned once/);
+    assert.match(headline(),/Sensor labels returned once.*budget is also at its limit/);
+    assert.equal(review(),'#ops-lens-title');
+    assert.doesNotMatch(headline(),/private|fixture/);
     payload.capture={state:'failed'};await sample();
     payload.capture={state:'running'};await sample();
     assert.match(trend('capture'),/Earlier gaps may remain/);
     payload.capture={state:'failed'};await sample();
-    assert.match(headline(),/Recording failures returned once/);
+    assert.match(headline(),/Recording failures returned once.*labels also need review/);
+    assert.equal(review(),'#support-capture-title');
+    assert.doesNotMatch(headline(),/private|fixture/);
     payload.recording_mode='connection_summaries';await sample();cleared();
+    payload.endpoints[1].findings=[];payload.storage.used_bytes=50;
     payload.sensor_ingestion=structuredClone(intake);
     payload.sensor_ingestion.last_admitted_at.suricata_flows=new Date(now).toISOString();
     payload.sensor_ingestion.suricata_intake.checked_at=new Date(now).toISOString();
@@ -243,10 +258,22 @@ process.stdin.on('data', value => input += value).on('end', async () => {
     assert.match(trend('coverage'),/does not prove continuous coverage/);
     payload.sensor_ingestion.gaps=1;await sample();
     assert.match(trend('coverage'),/returned once/);
+    assert.match(headline(),/Coverage warnings returned once.*cannot tell/);
+    assert.equal(review(),'#ops-sensor-coverage');
     await sample(11000);cleared();
-    await budget(50);assert.equal(panel.hidden,false);
+    await budget(100);assert.equal(panel.hidden,false);
     await sample(-1000);cleared();
     await budget(99);assert.doesNotMatch(headline(),/returned/);
+    payload.storage.used_bytes=50;await poll();cleared();
+    await sample();cleared();
+    await budget(92);assert.doesNotMatch(headline(),/returned|earlier/);
+    // A single return count saturates rather than growing with every cycle.
+    payload.sensor_ingestion.gaps=0;
+    for(let i=0;i<101;i++){await budget(70);await budget(92);}
+    assert.match(headline(),/returned at least 100 times/);
+    assert.match(trend('storage'),/100[+] times/);
+    assert.ok(headline().split(/\s+/).length<=60);
+    assert.equal(get('brief-entries').children.length,5);
     failure=true;await poll();cleared();assert.equal(get('brief-since').textContent,'');
     failure=false;now=start;payload=structuredClone(fixture);await poll();cleared();
   }
