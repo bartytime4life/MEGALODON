@@ -34,21 +34,30 @@ The terminal commands under [Linux application only](#linux-application-only) an
 
 ### First identify your Linux installation (no changes)
 
-`pipx` is optional, not a prerequisite for MEGALODON's Linux desktop
-installer. If Ubuntu reports `pipx: command not found`, that establishes
-only that pipx is unavailable in this shell; it does not establish how
-MEGALODON was installed. Do not install pipx or force-reinstall into another
-Python environment just to update an existing copy.
+**Using the Linux desktop app?** Run these two checks as the user who
+installed it. Copy each full line, including the path to the manager.
 
-Run these read-only checks as your ordinary user:
+```bash
+"$HOME/.local/bin/megalodon-manage" status
+"$HOME/.local/bin/megalodon-manage" --help
+```
+
+If status says `ready` for the intended installation and help lists
+`maintenance`, go straight to [the update prompt](#linux-application-only).
+If status says `needs_repair`, [check the affected components](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation) before updating. For `not_installed`, check for other copies below.
+If a ready manager lacks `maintenance`, follow the [older manager instructions](#older-manager-one-time-reviewed-source-bootstrap).
+
+**Saw `install: missing file operand`?** Typing `install` alone runs the
+Linux file utility. That error means no MEGALODON update started. The words
+in the manager’s help are subcommands that go after `megalodon-manage`.
+
+**Manager missing or unsure which copy you use?** Check for other installations.
+The desktop installer does not require `pipx`. If you saw `pipx: command not found`,
+skip that check. Avoid installing another copy while identifying the first one.
 
 ```bash
 type -a megalodon
 find "$HOME" -maxdepth 5 -type f -path '*/bin/megalodon' 2>/dev/null
-if [ -x "$HOME/.local/bin/megalodon-manage" ]; then
-   "$HOME/.local/bin/megalodon-manage" status
-   "$HOME/.local/bin/megalodon-manage" --help
-fi
 if command -v pipx >/dev/null 2>&1; then
    pipx list
 fi
@@ -80,13 +89,17 @@ Do not remove existing copies, settings, evidence or models to resolve uncertain
 
 ### Linux application only
 
+**Before you begin**, have the full 40-character lowercase commit SHA of an
+independently reviewed newer revision ready. The selected release ID from
+`status` and the package version cannot substitute for that SHA.
+
 **Start from the application menu.** Close active work. Right-click **MEGALODON → Update**, or open the same prompt from a terminal as the user who installed the app.
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update
 ```
 
-Enter the full 40-character lowercase SHA of an independently reviewed newer GitHub commit. Review the selected installation, then type `UPDATE MEGALODON` when prompted. Pressing Enter at either prompt cancels. The manager stages that exact revision in a temporary private directory and checks it before activation. The build may download dependencies and restart a running managed HUD. Settings, saved evidence and your development checkouts are retained. [Desktop maintenance details](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
+Paste the reviewed SHA at the first prompt. Review the selected installation, then type `UPDATE MEGALODON` when prompted. Pressing Enter at either prompt cancels. The manager stages that exact revision in a temporary private directory and checks it before activation. The build may download dependencies and restart a running managed HUD. Settings, saved evidence and your development checkouts are retained. [Desktop maintenance details](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
 
 **Older manager without `maintenance`?** Use the [one-time reviewed-source bootstrap](#older-manager-one-time-reviewed-source-bootstrap) below. If you already have a clean, independently reviewed newer checkout, verify its commit and tree, close active work, then run this from its root as your ordinary user.
 

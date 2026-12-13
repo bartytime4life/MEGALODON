@@ -182,6 +182,20 @@ def test_shell_entry_ignores_python_environment_overrides():
     assert 'exec "$local_python" -E -s -m megalodon.local_install "$@"' in source
 
 
+def test_manager_help_matches_desktop_update_guide():
+    parser = local_install.build_parser()
+    help_text = parser.format_help()
+    guide = (Path(__file__).parents[1] / "docs/updating.md").read_text()
+    assert parser.prog == "megalodon-manage"
+    for args in (["status"], ["maintenance", "update"]):
+        example = '"$HOME/.local/bin/megalodon-manage" ' + " ".join(args)
+        assert example in help_text and example in guide
+        parsed = parser.parse_args(args)
+        assert parsed.command == args[0]
+        if parsed.command == "maintenance":
+            assert parsed.action == "update"
+
+
 def test_checkout_wrappers_distinguish_installed_maintenance_from_source_update():
     if not shutil.which('bash'):
         pytest.skip('Bash required')
@@ -191,6 +205,8 @@ def test_checkout_wrappers_distinguish_installed_maintenance_from_source_update(
                                  env=environment, capture_output=True, text=True, timeout=5)
     assert help_result.returncode == 0
     assert 'installed manager' in help_result.stdout and 'does not fetch a GitHub update' in help_result.stdout
+    assert '"$HOME/.local/bin/megalodon-manage" maintenance update' in help_result.stdout
+    assert '"$HOME/.local/bin/megalodon-manage" maintenance uninstall' in help_result.stdout
     wrong_entry = subprocess.run(['bash', str(root / 'scripts/install-local.sh'), 'maintenance', 'update'],
                                  env=environment, capture_output=True, text=True, timeout=5)
     assert wrong_entry.returncode == 2 and wrong_entry.stdout == ''
@@ -198,6 +214,7 @@ def test_checkout_wrappers_distinguish_installed_maintenance_from_source_update(
     launcher = subprocess.run(['bash', str(root / 'Start-MEGALODON.sh'), '--help'],
                               env=environment, capture_output=True, text=True, timeout=5)
     assert launcher.returncode == 0 and 'does not fetch GitHub' in launcher.stdout
+    assert '"$HOME/.local/bin/megalodon-manage" maintenance update' in launcher.stdout
 
 
 @pytest.mark.parametrize('override', ['/synthetic/not-a-python', 'python3'])
