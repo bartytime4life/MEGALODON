@@ -120,7 +120,9 @@ def test_a_yum_stamp_takes_the_year_the_log_was_written_in(tmp_path):
 
 def test_a_log_line_with_a_date_python_cannot_take_is_one_unread_line(tmp_path):
     """A day no month has, a month 13, year 0, the calendar's last second or an offset past a day stopped the
-    whole check with a traceback; each is one line not read, and the lines around it still explain changes."""
+    whole check with a traceback; each is one line not read, and the lines around it still explain changes.
+    Python 3.11 can place the calendar's last second in local time and 3.12 cannot, so either way is right for
+    those two lines: only the dated lines Python reads the same on every version are compared."""
     logs = tmp_path / "var/log"
     logs.mkdir(parents=True)
     (logs / "dpkg.log").write_text("2026-02-30 10:00:00 install a\n"
@@ -132,8 +134,8 @@ def test_a_log_line_with_a_date_python_cannot_take_is_one_unread_line(tmp_path):
                                       "2026-01-03T10:00:00+9999 SUBDEBUG Upgrade: g\n"
                                       "9999-12-31T23:59:59 SUBDEBUG Upgrade: h\n"
                                       "2026-01-04T10:00:00Z SUBDEBUG Upgrade: i\n")
-    found = bi.package_activity(str(tmp_path))
-    assert [t.replace(tzinfo=None) for t in found] == [datetime(2026, 1, 2, 10, 0), datetime(2026, 1, 4, 10, 0)]
+    found = [t.replace(tzinfo=None) for t in bi.package_activity(str(tmp_path))]
+    assert [t for t in found if t.year < 9999] == [datetime(2026, 1, 2, 10, 0), datetime(2026, 1, 4, 10, 0)]
 
 
 @pytest.mark.parametrize("written", [253402300800 * 4, -62135596800 * 4, 253402300800 - 3600])
@@ -145,7 +147,15 @@ def test_a_log_written_at_a_time_python_cannot_take_still_gives_its_dated_lines(
     (logs / "dpkg.log").write_text("2026-01-02 10:00:00 status installed e\n")
     (logs / "yum.log").write_text("Dec 31 22:00:00 Updated: kernel-a\n")
     # ext4 holds times only to 2446; btrfs and tmpfs hold these, so hand the reader the time the file would have.
-    monkeypatch.setattr(bi.os, "fstat", lambda fd: SimpleNamespace(st_mtime=written))
+    # bi.os is the os module itself, and pytest's own output capture calls os.fstat during the test on Python
+    # 3.11: keep every other field of the real answer and change only the modification time.
+    real = os.fstat
+
+    def fstat(fd):
+        info = real(fd)
+        fields = {name: getattr(info, name) for name in dir(info) if name.startswith("st_")}
+        return SimpleNamespace(**{**fields, "st_mtime": written})
+    monkeypatch.setattr(bi.os, "fstat", fstat)
     found = bi.package_activity(str(tmp_path))
     assert datetime(2026, 1, 2, 10, 0) in [t.replace(tzinfo=None) for t in found]
 
