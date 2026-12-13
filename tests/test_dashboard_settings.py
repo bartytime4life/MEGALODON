@@ -64,7 +64,7 @@ def test_composition_retains_every_existing_control_without_runtime_reparenting(
     if sys.platform == 'darwin':
         from megalodon.dashboard_macos import BREW_COMMANDS, GUIDANCE
 
-        expected.add('macos-check')
+        expected.update({'macos-check', 'macos-search', 'macos-task', 'macos-reset'})
         expected.update('macos-copy-' + key for key in BREW_COMMANDS)
         expected.update('macos-recheck-' + key for key in GUIDANCE)
     assert after.controls == expected

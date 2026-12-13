@@ -29,8 +29,9 @@ Windows kit location prevents a newer candidate from replacing an older
 candidate's wheel by default. Removing the kit does not uninstall a separate
 core environment. The macOS disk image contains a native **setup assistant .app** with the
 MEGALODON icon and Applications shortcut, but does not contain or launch a
-native HUD. The assistant displays guidance and opens the enclosed files or
-Python publisher page only after an explicit click. The Linux archive is not
+native HUD. The assistant opens the enclosed files, Python downloads or a
+[task-specific software guide](macos-install-readiness.md#which-apps-do-i-need)
+only after an explicit choice. The optional guides open in the browser. The Linux archive is not
 a .deb or AppImage. Each kit has
 explicit offline core evaluation, update and uninstall instructions, with a
 new environment rather than a copied virtual environment.

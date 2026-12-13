@@ -73,6 +73,50 @@ struct Kit {
     }
 }
 
+// Fixed publisher links kept in sync with dashboard_macos by the catalog test.
+private let optionalGuides: [(String, [(String, String)])] = [
+    ("Optional source and build tools", [
+        ("Git", "https://git-scm.com/download/mac"),
+        ("Homebrew", "https://docs.brew.sh/Installation"),
+        ("Apple developer tools", "https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/"),
+    ]),
+    ("Separate network tools", [
+        ("Wireshark", "https://www.wireshark.org/download.html"),
+        ("TShark", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),
+        ("Zeek", "https://zeek.org/get-zeek/"),
+        ("Suricata", "https://suricata.io/download/"),
+        ("Nmap", "https://nmap.org/download"),
+    ]),
+    ("Separate file and system tools", [
+        ("ClamAV", "https://formulae.brew.sh/formula/clamav"),
+        ("YARA", "https://formulae.brew.sh/formula/yara"),
+        ("osquery", "https://github.com/osquery/osquery/releases/latest"),
+        ("Lynis", "https://cisofy.com/lynis/"),
+        ("AIDE", "https://aide.github.io/"),
+    ]),
+    ("Independent Mac protections", [
+        ("KnockKnock", "https://objective-see.org/products/knockknock.html"),
+        ("BlockBlock", "https://objective-see.org/products/blockblock.html"),
+        ("LuLu", "https://objective-see.org/products/lulu.html"),
+    ]),
+    ("Separate local AI runtime", [
+        ("Ollama", "https://ollama.com/download/mac"),
+    ]),
+    ("Local AI research", [
+        ("Qwen3.8", "https://ollama.com/library/qwen3.8"),
+        ("MLX-LM", "https://github.com/ml-explore/mlx-lm"),
+        ("Qwen4 3-bit", "https://huggingface.co/mlx-community/Qwen4-35B-A3B-3bit/tree/1eb06ea4deb54f888e9b32d5680a4516db8401f4"),
+    ]),
+    ("Optional Python libraries", [
+        ("MaxMind DB reader", "https://pypi.org/project/maxminddb/"),
+        ("PyYAML", "https://pypi.org/project/PyYAML/"),
+    ]),
+    ("Independent file tools", [
+        ("LIEF", "https://lief.re/doc/stable/installation.html"),
+        ("Detect It Easy", "https://github.com/horsicq/DIE-engine/releases"),
+    ]),
+]
+
 final class SetupDelegate: NSObject, NSApplicationDelegate {
     private let kit: Kit
     private var window: NSWindow?
@@ -81,7 +125,7 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
     init(kit: Kit) { self.kit = kit }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 470),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 560),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = "MEGALODON • Mac Core Setup"
@@ -118,16 +162,33 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
         let actions = NSStackView(views: [guide, reveal, python])
         actions.spacing = 12
         actions.alignment = .centerY
+        let guides = NSPopUpButton(frame: .zero, pullsDown: true)
+        guides.addItem(withTitle: "Optional software guides")
+        for (heading, links) in optionalGuides {
+            let group = NSMenuItem(title: heading, action: nil, keyEquivalent: "")
+            let menu = NSMenu(title: heading)
+            for (title, address) in links {
+                let item = NSMenuItem(title: title, action: #selector(openGuide(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = address
+                menu.addItem(item)
+            }
+            group.submenu = menu
+            guides.menu?.addItem(group)
+        }
+        guides.setAccessibilityLabel("Optional software guides")
+        let hint = label("Opens a software guide in your browser. Only Python is required for the core. For location checks, choose Setup → Apps in the dashboard.", size: 13)
+        hint.textColor = .secondaryLabelColor
         let foot = label("Keep Gatekeeper and privacy protections enabled. A matching local checksum is not publisher verification. Native desktop qualification is still required.", size: 13)
         foot.textColor = .secondaryLabelColor
         let status = label("Kit contents matched their local receipt; signing and release authority are not established.", size: 12)
         status.textColor = .secondaryLabelColor
         self.status = status
 
-        let stack = NSStackView(views: [brand, warning, explanation, source, actions, foot, status])
+        let stack = NSStackView(views: [brand, warning, explanation, source, actions, guides, hint, foot, status])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 18
+        stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -136,6 +197,7 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -30),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24),
             explanation.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            hint.widthAnchor.constraint(equalTo: stack.widthAnchor),
             foot.widthAnchor.constraint(equalTo: stack.widthAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
@@ -159,6 +221,15 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func revealFiles() {
         NSWorkspace.shared.activateFileViewerSelecting([kit.wheel, kit.receipt, kit.instructions])
+    }
+
+    @objc private func openGuide(_ sender: NSMenuItem) {
+        guard let address = sender.representedObject as? String,
+              optionalGuides.contains(where: { group in group.1.contains(where: { $0.1 == address }) }),
+              let url = URL(string: address), url.scheme == "https" else { return }
+        status?.stringValue = NSWorkspace.shared.open(url)
+            ? "Opened the guide for \(sender.title). No software was installed."
+            : "Could not open the guide. Check your default browser."
     }
 
     @objc private func openPython() {
