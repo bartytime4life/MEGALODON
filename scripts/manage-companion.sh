@@ -25,7 +25,9 @@ read-only dependency plan. Review the package manager's final plan too.
 Guided tools have no automatic removal recipe.
 
 For the MEGALODON application itself, use ./scripts/install-local.sh install
-or ~/.local/bin/megalodon-manage uninstall (preserves settings and data).
+from the reviewed checkout root. For the desktop removal prompt, run
+  "$HOME/.local/bin/megalodon-manage" maintenance uninstall
+For older managers without maintenance, see UNINSTALL.md.
 
 Uses the reviewed checkout's .venv312/.venv if present, else Python 3.11+.
 Set MEGALODON_PYTHON to choose a specific interpreter. Run as your ordinary

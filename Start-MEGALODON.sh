@@ -10,7 +10,8 @@ case "${1:-}" in
     echo 'Double-click this script and choose Run in Terminal, or run ./Start-MEGALODON.sh.'
     echo 'The first run installs MEGALODON. Later runs reopen the local HUD.'
     echo 'Use --update to install this checkout again (it does not fetch GitHub), or --check for status.'
-    echo 'For a confirmed GitHub desktop update, use the installed megalodon-manage maintenance update command; see docs/updating.md for older managers.'
+    echo 'For a confirmed GitHub desktop update, run the full command below. See docs/updating.md for older managers.'
+    echo '  "$HOME/.local/bin/megalodon-manage" maintenance update'
     echo 'If Linux hides process records at the release limit, use --update-with-process-check for a read-only administrator check.'
     exit 0 ;;
   ''|--update|--update-with-process-check|--check) ;;
