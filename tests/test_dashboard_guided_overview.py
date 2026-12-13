@@ -57,6 +57,32 @@ def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
         assert f'ops-sensor-{field}' in page.nodes
     assert 'AI is optional.' in INDEX_HTML
     assert 'aria-live' not in page.nodes['ops-guide'][1], 'routine guidance polling must not announce repeatedly'
+    for key in ('ops-assistant-title', 'ops-assistant-status', 'ops-assistant-notices',
+                'ops-assistant-coverage', 'ops-assistant-findings', 'ops-assistant-storage'):
+        assert any(attrs.get('id') == 'ops-guide' for _, attrs in page.nodes[key][2])
+        assert 'aria-live' not in page.nodes[key][1], 'assistant does not repeatedly announce routine polling'
+    assert 'hidden' in page.nodes['ops-assistant-notices'][1]
+    assert page.nodes['ai-model-roles'][0] == 'details'
+
+
+
+def test_briefing_uses_existing_views_and_a_single_change_announcement():
+    page = Composition()
+    page.feed(INDEX_HTML)
+    targets = [attrs['href'] for attrs, parents in page.links
+               if any(parent.get('id') == 'ops-assistant-notices' for _, parent in parents)]
+    assert targets == ['#ops-lens-title', '#ops-sensor-coverage', '#storage-history-title']
+    assert all(link[1:] in page.nodes for link in targets)
+    for key in ('brief-why', 'brief-proof', 'brief-unknown'):
+        tag, attrs, _ = page.nodes[key]
+        assert tag == 'button' and attrs['type'] == 'button'
+        assert attrs['aria-controls'] == 'brief-response' and attrs['aria-pressed'] == 'false'
+    for key in ('brief-response', 'brief-follow'):
+        assert 'hidden' in page.nodes[key][1]
+    assert page.nodes['brief-meter'][0] == 'meter'
+    assert 'hidden' in page.nodes['brief-history'][1]
+    assert page.nodes['brief-announce'][1]['aria-live'] == 'polite'
+    assert page.nodes['brief-announce'][1]['aria-atomic'] == 'true'
 
 
 def test_defense_overview_reaches_existing_workflows():
