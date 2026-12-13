@@ -31,6 +31,7 @@ stopped or removed.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import errno
 import hashlib
 import json
 import os
@@ -466,9 +467,23 @@ def _write(folder, name, value):
         os.close(fd)
 
 
+def open_regular(path):
+    """A file of a bundle, opened for reading. A named pipe or device put in a file's place is refused rather than
+    waited on: opening a pipe waits until something writes to it."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_CLOEXEC', 0)
+                 | getattr(os, 'O_BINARY', 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, 'not a regular file', str(path))
+        return os.fdopen(fd, 'rb')
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def _file_digest(path):
     digest = hashlib.sha256()
-    with open(path, 'rb') as stream:
+    with open_regular(path) as stream:
         for chunk in iter(lambda: stream.read(1 << 20), b''):
             digest.update(chunk)
     return digest.hexdigest()
@@ -540,8 +555,10 @@ def verify(bundle, *, expected=None):
     base = Path(bundle).expanduser()
     manifest_path = base / 'manifest.json'
     try:
-        digest = _file_digest(manifest_path)
-        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        with open_regular(manifest_path) as stream:
+            raw = stream.read()
+        digest = hashlib.sha256(raw).hexdigest()
+        manifest = json.loads(raw.decode('utf-8'))
     except (OSError, ValueError, RecursionError) as exc:
         raise EvidenceError(f'{manifest_path} cannot be read: {exc}') from None
     if not isinstance(manifest, dict) or manifest.get('schema') != SCHEMA:
@@ -555,8 +572,11 @@ def verify(bundle, *, expected=None):
     if type(files) is not list or len(listed) != len(files):
         # A manifest changed into something else is reported like any other change, not fallen over on.
         problems.append(dict(file='manifest.json', problem='does not list each file with its SHA-256'))
-    present = {str(p.relative_to(base)) for p in base.rglob('*') if p.is_file()} - {'manifest.json'}
-    for name in sorted(set(listed) | present):
+    # Every entry but a folder: a named pipe, a device or a link to nothing or to a folder is added too.
+    entries = [p for p in base.rglob('*') if p.is_symlink() or not p.is_dir()]
+    present = {str(p.relative_to(base)) for p in entries if p.is_file()} - {'manifest.json'}
+    others = {str(p.relative_to(base)) for p in entries if not p.is_file()} - set(listed) - {'manifest.json'}
+    for name in sorted(set(listed) | present | others):
         if name not in listed:
             problems.append(dict(file=name, problem='not in the manifest'))
         elif name not in present:
