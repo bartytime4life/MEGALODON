@@ -62,6 +62,30 @@ forcing a successful scan. The scanner check itself performs no download.
 
 Open **Reports** to read the latest saved report. **Make report now** covers the last 24 hours by default. Choose Today, Last 7 days, or custom dates when needed. **Save report** downloads a self-contained visual HTML file; **Print / save PDF** uses the browser's print dialog. Technical CSV and JSON are under **Advanced exports**.
 
+The saved report opens on a populated view when possible. Tap a view name,
+or use Tab and the arrow keys. No model, extra download or new collection
+is needed to change views.
+
+- **Addresses** shows up to eight leading address labels. Select one to count
+  retained finding details with the same source or destination string. A row
+  counts once even if both ends match. This is not a device identification
+  or a connection diagram. The separate retained map uses recorded topology.
+- **Activity** groups the 48 packet intervals into eight equal windows.
+  Select a bar for its time range and count. An empty bar is not an all-clear.
+- **PC load** compares whole-PC CPU with MEGALODON CPU and memory. Marks
+  under the bars distinguish a measured zero from a missing interval.
+- **What needs attention** uses the existing report labels (MEGALODON High
+  or Critical and Suricata EVE 1). The ring shows their share of all returned
+  findings, not a score. Open a sample of up to three records, check coverage
+  limits or review saved outcomes. The report cannot determine authorization
+  or intent and does not perform actions.
+
+For a handout, check **Print visual summary only** before **Print / save PDF**.
+This excludes the detailed sections from printing, not from the saved HTML.
+The summary still contains local addresses and may include finding references.
+Leave it unchecked for the complete report. Page count varies by evidence and
+print settings.
+
 Finding details and page controls follow the selected saved report. Switching
 reports or expiry clears the previous details, including when a completed report
 becomes selected automatically. A failed detail page keeps the last successful
