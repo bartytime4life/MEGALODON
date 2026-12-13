@@ -315,6 +315,63 @@ def test_a_client_that_connects_and_says_nothing_does_not_hold_up_the_others(tmp
         httpd.server_close()
 
 
+def _cut_short(port):
+    """A heartbeat request that promises ten bytes and sends two."""
+    return f"POST /heartbeat HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 10\r\n\r\n{{}}".encode()
+
+
+def _settled(capsys, seconds=3.0):
+    """What the collector wrote to its log once its connection threads have finished."""
+    written, until = "", time.monotonic() + seconds
+    while time.monotonic() < until:
+        time.sleep(0.1)
+        written += capsys.readouterr().err
+    return written
+
+
+def test_a_view_request_with_no_headers_is_refused_not_a_traceback(collector, capsys):
+    # HTTP/0.9: a request line and nothing else. The standard server reads no headers for it.
+    port = int(collector[2].rsplit(":", 1)[1])
+    with socket.create_connection(("127.0.0.1", port)) as old:
+        old.sendall(b"GET /status\r\n\r\n")
+        old.settimeout(5)
+        reply = b""
+        while chunk := old.recv(4096):
+            reply += chunk
+    assert b"the view answers requests for this machine only" in reply
+    assert "Traceback" not in _settled(capsys, 1.0)
+
+
+def test_a_client_that_goes_away_mid_request_leaves_no_traceback_in_the_log(collector, capsys):
+    port = int(collector[1].rsplit(":", 1)[1])
+    client = socket.create_connection(("127.0.0.1", port))
+    client.sendall(_cut_short(port))
+    time.sleep(0.3)
+    client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\x01\x00\x00\x00\x00\x00\x00\x00")   # close with a reset
+    client.close()
+    assert "Traceback" not in _settled(capsys, 1.5)
+    request = urllib.request.Request(collector[1] + "/heartbeat", data=b"{}", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as answer:
+        urllib.request.urlopen(request, timeout=5)
+    assert answer.value.code == 400, "and the collector still answers"
+
+
+def test_a_client_that_falls_silent_mid_request_is_let_go_without_a_traceback(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(fleet.Handler, "timeout", 1)
+    httpd = fleet.server("127.0.0.1", 0, data=tmp_path / "fleet")
+    fleet.serve_in_background(httpd)
+    port = httpd.server_address[1]
+    try:
+        with socket.create_connection(("127.0.0.1", port)) as silent:
+            silent.sendall(_cut_short(port))
+            silent.settimeout(5)
+            assert silent.recv(1) == b"", "let go once its time is up"
+        assert "Traceback" not in _settled(capsys, 1.0)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_a_machine_name_that_is_refused_says_why(tmp_path):
     for name in ("x" * 254, ".hidden", "-x", "a b", ""):
         with pytest.raises(fleet.FleetError, match=r"starts with a letter or digit.*up to 253 characters"):
