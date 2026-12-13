@@ -16,7 +16,15 @@ The lead link prioritizes capture problems, then returned labels, then a budget 
 
 **What changed** groups changes from a single snapshot together and keeps the last five in this visible session, newest first. For example, when a label appears while storage reaches its budget, both changes are shown. When the label leaves the window, the assistant reports that fact, not a resolution. Only category changes count: two labels becoming three updates the count without creating another interruption. This is not a record of individual events.
 
-The first snapshot is a baseline. Unchanged polls do not speak. A new review condition can prompt a polite screen-reader announcement at most once per 30 seconds in a continuous view. This is not voice synthesis or an OS notification. Visible details still update during that interval. Pause, hidden view, failed or stale data, a clock reversal or a gap over ten seconds resets the comparison. The history stays in page memory, with no raw sensor labels, addresses, or stored browsing data.
+### When the assistant speaks up
+
+The first snapshot is a silent baseline, even if a warning is already visible. After that, an explicit capture failure joins the three checks in **What changed** and the review count. A permission failure says “Recording needs permission. New activity may be missing.” An idle capture or an unrelated capture failure while viewing connection summaries does not trigger that warning. Returning to running does not fill an earlier gap.
+
+A polite screen-reader update can occur at most once per 30 seconds in a continuous view. The visible lead and history update immediately. During the quiet period the HUD remembers only **which areas changed**, not a queue of old messages. On the next distinct, fresh snapshot at or after the deadline it combines only pending issues that still apply. A label that left the window is omitted. A budget falling from full to nearly full stays visible without a new interruption. Marking an update seen does not mute the live region.
+
+For example, a budget crosses 90% at second 2 and reaches its limit at second 4. The limit appears immediately. If it still applies at second 32, the screen reader gets one update about the limit, not another history entry. If usage dropped below 90% first, there is no delayed warning.
+
+No separate timer, model call, voice synthesis or OS notification is involved. Pause, hidden view, failed or stale data, a snapshot clock reversal or a gap over ten seconds resets both the comparison and pending notices. Only the next valid snapshot establishes the new baseline. History stays in page memory, with no raw sensor labels, addresses, or stored browsing data.
 
 ## Ask about the lead recommendation
 
