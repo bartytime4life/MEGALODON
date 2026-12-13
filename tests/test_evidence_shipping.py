@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import threading
 import urllib.error
 import urllib.request
 
@@ -110,6 +111,31 @@ def test_the_log_and_a_bundle_leave_the_machine_and_verify_there(collector, tmp_
     assert evidence.verify(copy)["intact"], "the copy is an ordinary bundle: `evidence verify` reads it too"
     row = fleet.status(data=data)["machines"][0]
     assert row["evidence"]["command_lines"] == 3 and row["evidence"]["bundles_complete"] == 1
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes")
+@pytest.mark.parametrize("swapped,manifests,incomplete", [("manifest.json", 0, 0), ("processes.json", 1, 1)])
+def test_a_named_pipe_in_a_bundle_does_not_stop_the_push(collector, tmp_path, swapped, manifests, incomplete):
+    """A pipe in place of the manifest leaves that bundle unsent, as an unreadable manifest does; a pipe in place of
+    a listed file leaves it incomplete on the collector. Neither waits for something to write to the pipe."""
+    data, url, _view = collector
+    web = Machine(tmp_path, url, data)
+    bundle = web.bundle("20261119T120000Z", {"processes.json": b"[]\n"})
+    unseal(bundle)
+    (bundle / swapped).unlink()
+    os.mkfifo(bundle / swapped)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(web.push()), daemon=True)
+    worker.start()
+    worker.join(30)
+    if worker.is_alive():
+        try:
+            os.close(os.open(bundle / swapped, os.O_WRONLY | os.O_NONBLOCK))
+        except OSError:
+            pass
+        worker.join(30)
+        pytest.fail("the push waited for something to write to the pipe")
+    assert (results[0]["manifests"], results[0]["bundles_incomplete"]) == (manifests, incomplete)
 
 
 def test_the_end_the_heartbeat_named_is_checked(collector, tmp_path):

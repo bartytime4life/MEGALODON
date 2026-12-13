@@ -13,6 +13,7 @@ import stat
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -108,6 +109,63 @@ def test_tampering_is_detected(tmp_path, bundle_dir, no_reports):
     with pytest.raises(ev.EvidenceError, match="cannot be read"):
         ev.verify(tmp_path / "nothing")
 
+
+
+fifos = pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes")
+
+
+def finishes(call, *fifos_to_release, seconds=10):
+    """Run call in a thread; True if it returned. A reader stuck opening a FIFO is let go, so a failure does not
+    hang the run."""
+    outcome = []
+    worker = threading.Thread(target=lambda: outcome.append(call()), daemon=True)
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        for fifo in fifos_to_release:
+            try:
+                os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+            except OSError:
+                pass
+        worker.join(seconds)
+        return False
+    return True
+
+
+@fifos
+def test_a_named_pipe_in_place_of_the_manifest_is_refused_not_waited_on(tmp_path):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    os.mkfifo(bundle / "manifest.json")
+    errors = []
+
+    def run():
+        try:
+            ev.verify(bundle)
+        except ev.EvidenceError as exc:
+            errors.append(str(exc))
+
+    assert finishes(run, bundle / "manifest.json"), "verify waited for something to write to the pipe"
+    assert errors and "cannot be read" in errors[0]
+
+
+@fifos
+def test_a_pipe_or_a_link_added_to_a_bundle_is_reported(bundle_dir, no_reports):
+    """`verify` exits 1 if anything was added: a named pipe, a link to nothing or a link to a folder is not a
+    file the manifest lists."""
+    ev.collect(output=bundle_dir, hours=1, verify_programs=False, copy_suspicious=False)
+    unseal(bundle_dir)
+    os.mkfifo(bundle_dir / "planted")
+    os.symlink(bundle_dir / "nothing-here", bundle_dir / "dangling")
+    os.symlink(bundle_dir.parent, bundle_dir / "folder-link")
+    try:
+        report = ev.verify(bundle_dir)
+    finally:
+        for link in ("dangling", "folder-link"):     # the fixture's clean-up changes modes through links
+            os.unlink(bundle_dir / link)
+    assert report["intact"] is False and sorted(map(tuple, (p.values() for p in report["problems"]))) == [
+        ("dangling", "not in the manifest"), ("folder-link", "not in the manifest"),
+        ("planted", "not in the manifest")]
 
 
 @pytest.mark.parametrize("files", ["abc", None, [{"name": "network.json"}], [{"file": "network.json", "sha256": 1}],
