@@ -121,6 +121,7 @@ async def exercise_findings_workbench(browser, port, password, passed):
         await page.locator('#password').fill(password)
         await page.locator('#submit').click()
         await page.locator('#workspace-tab-live').click()
+        await page.locator('#guide-details > summary').click()
         await page.get_by_role('link', name='Inspect packets').press('Enter')
         await page.locator('#room-activity-table tbody button').first.press('Enter')
         await expect(page.locator('#room-packet-details-title')).to_be_focused()
