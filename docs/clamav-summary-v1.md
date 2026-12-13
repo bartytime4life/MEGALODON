@@ -21,7 +21,8 @@ reported nonzero `Total errors`, inconsistent match count/status, trailing
 unexpected output, or reports over 1 MiB. Accepted reports use the `clamscan`
 summary format with `Known viruses`, numeric engine version, scanned directory
 and file counts, infected file count, data scanned/read, time, local start/end
-dates. Some optional action fields are refused. `Total errors` is optional when
+dates. The dates must be written in ASCII digits, as `clamscan` writes them and
+the HUD reads them. Some optional action fields are refused. `Total errors` is optional when
 zero, as the producer prints it only when nonzero. Only a whole
 `----------- SCAN SUMMARY -----------` line starts the summary, and the summary
 must be UTF-8. File-result lines before it carry scanned file names, which
