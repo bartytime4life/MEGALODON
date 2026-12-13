@@ -97,6 +97,10 @@ class Element {
     for (const child of children) if (child.id) nodes.set(child.id, child);
   }
   addEventListener(k, v) { this.events[k] = v; }
+  get firstChild() { return this.children[0]; }
+  get hash() { return this.href; }
+  contains(node) { return this === node || this.children.some(child => child.contains(node)); }
+  replaceChildren(...items) { this.children = items; }
   focus() { document.activeElement = this; }
   scrollIntoView() { this.scrolled = true; }
 }
@@ -108,6 +112,7 @@ const document = new Element('document');
 const window = {location: {hash: ''}, addEventListener(name, fn) {
   if (name === 'hashchange') changes.push(fn);
 }};
+const heartbeatState = {report: {}, failed: false};
 const workspaceIds = [];
 const workspaceFromHash = hash => hash.startsWith('#setup-app-') ? 'setup' : null;
 const activateWorkspace = name => assert.equal(name, 'setup');
@@ -158,8 +163,23 @@ card.open = card.scrolled = false;
 type('qwen');
 filters.events.click({target: missing});
 assert.equal(visible().length, 0);
-const link = new Element('a');
-link.setAttribute('href', window.location.hash);
+// Follow an actual change row back to its filtered card.
+const heartbeatLabels = {red: 'Not found', green: 'Presence observed'};
+let rows = [{id: 'nmap', at: '2026-12-12T10:30:00Z', from: 'red', to: 'green'}];
+function recentAppChanges() { return rows; }
+const list = byId('app-change-list');
+const count = byId('app-change-count');
+const summary = new Element('summary');
+byId('app-changes').append(summary);
+window.megalodonAppsRefilter();
+assert.equal(count.textContent, '1 app');
+const link = list.firstChild.firstChild;
+assert.equal(link.href, window.location.hash);
+assert.equal(link.children[1].children[2].textContent, 'Presence observed');
+assert.equal(link.children[2].dateTime, rows[0].at);
+window.megalodonAppsRefilter();
+assert.equal(list.firstChild.firstChild, link, 'unchanged observations preserve the link');
+link.setAttribute('href', link.href);
 link.closest = () => link;
 link.focus();
 document.events.click({target: link, button: 0, ctrlKey: true});
@@ -168,6 +188,15 @@ let prevented = false;
 document.events.click({target: link, button: 0, preventDefault() { prevented = true; }});
 assert.equal(prevented, true, 'preserve focus when the app fragment is already active');
 checkDestination();
+link.focus();
+rows = null;
+window.megalodonAppsRefilter();
+assert.equal(count.textContent, 'History unavailable');
+assert.equal(list.children.length, 0);
+assert.equal(document.activeElement, summary);
+rows = [];
+window.megalodonAppsRefilter();
+assert.equal(count.textContent, 'No changes recorded');
 """
     result = subprocess.run([node, "-"], input=script, text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
