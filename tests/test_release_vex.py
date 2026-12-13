@@ -253,6 +253,29 @@ def test_cli_writes_a_new_private_file_verifies_it_and_never_overwrites(tmp_path
     assert json.loads(capsys.readouterr().out)["operation"] == "verified"
 
 
+@pytest.mark.parametrize("error", [28, 5])  # ENOSPC, EIO
+def test_cli_write_failure_is_refused_and_leaves_no_partial_file(tmp_path, capsys, monkeypatch, error):
+    (tmp_path / "sbom.json").write_bytes(sbom())
+    (tmp_path / "statements.json").write_bytes(statements(searches=[search()]))
+    output = tmp_path / "megalodon.vex.cdx.json"
+    args = ["generate", "--sbom", str(tmp_path / "sbom.json"), "--statements", str(tmp_path / "statements.json"),
+            "--generated-at", GENERATED_AT, "--output", str(output)]
+    real_write = vex.os.write
+
+    def failing_write(descriptor, data):
+        if descriptor > 2 and len(data) > 64:
+            real_write(descriptor, bytes(data[:64]))  # part of it reaches the disk first
+            raise OSError(error, "write failed")
+        return real_write(descriptor, data)
+
+    monkeypatch.setattr(vex.os, "write", failing_write)
+    assert vex.main(args) == 2
+    assert json.loads(capsys.readouterr().err) == {"reason": "OUTPUT_INVALID", "status": "refused"}
+    assert not output.exists() and not output.is_symlink()
+    monkeypatch.setattr(vex.os, "write", real_write)
+    assert vex.main(args) == 0
+
+
 def test_cli_refusal_does_not_echo_private_paths(tmp_path, capsys):
     private = tmp_path / "private-user-sentinel"
     private.mkdir()

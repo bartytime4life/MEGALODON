@@ -274,15 +274,45 @@ _MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct',
 def _yearless(match, written):
     """A stamp with no year, in the latest year that does not put it after the log was last written (`written`, local
     time): yum's log is kept a year, and a line from December read in January is last year's. None if no such day."""
+    if written is None:
+        return None                 # the log's own time is not a date: no year to give its lines
     month, day, hour, minute, second = _MONTHS.index(match.group(1)) + 1, *(int(g) for g in match.groups()[1:])
     for year in range(written.year, written.year - 5, -1):
         try:
             stamp = datetime(year, month, day, hour, minute, second)
         except ValueError:
             continue                # February 29 of a year that has none, or a day no month has
-        if stamp <= written + timedelta(days=1):
+        # Subtracting, as adding a day to the calendar's last day overflows.
+        if stamp - written <= timedelta(days=1):
             return stamp.astimezone()
     return None
+
+
+def _written(handle):
+    """When the log was last written, in local time; None for a time Python cannot take as a date (past 9999 or
+    before year 1, which btrfs and tmpfs can hold)."""
+    try:
+        return datetime.fromtimestamp(os.fstat(handle.fileno()).st_mtime)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _stamp(line, written):
+    """The time a package log line was written, or None. A date Python cannot take (a day no month has, a month 13,
+    year 0, the calendar's last second in local time, an offset of a day or more) is one line not read."""
+    match = _DPKG.match(line)
+    if match:
+        return datetime.strptime(match.group(1), '%Y-%m-%d %H:%M:%S').astimezone()
+    match = _ISO.match(line)
+    if match:
+        stamp = datetime.strptime(match.group(1), '%Y-%m-%dT%H:%M:%S')
+        zone = match.group(2)
+        if zone and zone != 'Z':
+            offset = timedelta(hours=int(zone[1:3]), minutes=int(zone[3:5])) * (1 if zone[0] == '+' else -1)
+            return stamp.replace(tzinfo=timezone(offset))
+        return stamp.replace(tzinfo=timezone.utc) if zone else stamp.astimezone()
+    match = _YEARLESS.match(line)
+    return _yearless(match, written) if match else None
 
 
 def package_activity(root='/'):
@@ -291,30 +321,17 @@ def package_activity(root='/'):
     for log in PACKAGE_LOGS:
         try:
             with open(_under(root, log), encoding='utf-8', errors='replace') as handle:
-                written = datetime.fromtimestamp(os.fstat(handle.fileno()).st_mtime)
+                written = _written(handle)
                 lines = handle.readlines()[-200000:]
         except OSError:
             continue
         for line in lines:
             if line.rstrip().endswith(DNF_LOG_MARKER):
                 continue        # dnf started; that is not a package installed
-            match = _DPKG.match(line)
-            if match:
-                times.append(datetime.strptime(match.group(1), '%Y-%m-%d %H:%M:%S').astimezone())
+            try:
+                stamp = _stamp(line, written)
+            except (ValueError, OverflowError):
                 continue
-            match = _ISO.match(line)
-            if match:
-                stamp = datetime.strptime(match.group(1), '%Y-%m-%dT%H:%M:%S')
-                zone = match.group(2)
-                if zone and zone != 'Z':
-                    offset = timedelta(hours=int(zone[1:3]), minutes=int(zone[3:5])) * (1 if zone[0] == '+' else -1)
-                    stamp = stamp.replace(tzinfo=timezone(offset))
-                else:
-                    stamp = stamp.replace(tzinfo=timezone.utc) if zone else stamp.astimezone()
-                times.append(stamp)
-                continue
-            match = _YEARLESS.match(line)
-            stamp = _yearless(match, written) if match else None
             if stamp is not None:
                 times.append(stamp)
     return sorted(times)
