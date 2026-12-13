@@ -387,7 +387,7 @@ OPERATIONS_JS = r'''
   }
   // Only categories and fixed copy survive between refreshes. Never keep an
   // endpoint, alert signature, or model output in the view's change history.
-  const brief={last:null,entries:[],announcedAt:-Infinity,waiting:false,question:null,answers:null};
+  const brief={last:null,entries:[],pending:new Set(),announcedAt:-Infinity,waiting:false,question:null,answers:null};
   const briefSet=(id,value)=>{const field=el(id);if(field&&field.textContent!==value)field.textContent=value;};
   const briefQuestions=['why','proof','unknown'];
   function showBriefAnswer(){
@@ -488,7 +488,7 @@ OPERATIONS_JS = r'''
   }
   function resetBrief(){
     brief.answers=null;brief.question=null;showBriefAnswer();
-    brief.last=null;brief.entries=[];brief.announcedAt=-Infinity;
+    brief.last=null;brief.entries=[];brief.pending.clear();brief.announcedAt=-Infinity;
     el('brief-history').hidden=true;el('brief-entries').replaceChildren();
     briefSet('brief-latest','');briefSet('brief-announce','');
   }
@@ -501,13 +501,32 @@ OPERATIONS_JS = r'''
     const changes=[];
     if(brief.last){
       for(const [area,entry] of Object.entries(states)){
-        if(brief.last.keys[area]!==entry.key)changes.push(entry);
+        const before=brief.last.keys[area];
+        if(before===entry.key)continue;
+        changes.push(entry);
+        // A retreat from the limit is useful history, not a fresh escalation.
+        if(entry.attention&&!(area==='storage'&&before==='limit'&&entry.key==='near'))brief.pending.add(area);
+        else brief.pending.delete(area);
       }
     }
     brief.last={at,keys:Object.fromEntries(Object.entries(states).map(([k,v])=>[k,v.key]))};
+    // Keep only category names. Recheck the latest state on a distinct fresh
+    // snapshot, even when no category changed on this particular refresh.
+    const now=Date.now(),due=brief.pending.size&&now-brief.announcedAt>=30000;
+    if(!changes.length&&!due)return;
+    const clock=new Date(at).toISOString().slice(11,19)+' UTC';
+    if(due){
+      const currentAlerts=Object.entries(states)
+        .filter(([area,item])=>brief.pending.has(area)&&item.attention)
+        .map(([,item])=>item.notice);
+      brief.pending.clear();
+      if(currentAlerts.length){
+        briefSet('brief-announce',clock+' · '+currentAlerts.join(' '));
+        brief.announcedAt=now;
+      }
+    }
     if(!changes.length)return;
     const message=changes.map(item=>item.change).join(' ');
-    const clock=new Date(at).toISOString().slice(11,19)+' UTC';
     // Acknowledgement belongs to a single transition, not a sensor, a
     // category or the current assessment. Keep existing controls in place.
     const row=node('li'),toggle=node('button','Mark seen','brief-seen');
@@ -533,11 +552,6 @@ OPERATIONS_JS = r'''
     }else list.replaceChildren(...brief.entries.map(item=>item.row));
     briefHistoryLabel();
     el('brief-history').hidden=false;
-    // Normal polls, counts changing within one category and quiet transitions
-    // never speak. Current tiles still change during the announcement cooldown.
-    if(changes.some(item=>item.attention)&&Date.now()-brief.announcedAt>=30000){
-      briefSet('brief-announce',clock+' · '+message);brief.announcedAt=Date.now();
-    }
   }
   function assistantBrief(coverageStatus,observations){
     const list=el('ops-assistant-notices');if(!list||!el('ops-assistant-status'))return null;
@@ -554,30 +568,44 @@ OPERATIONS_JS = r'''
         !p||brief.waiting?'Waiting for current local observations.':'Current observations expired or have an invalid time. Refresh before relying on them.');
       return null;
     }
-    const storage=p.storage,states={};
-    const put=(area,key,value,copy,change,attention)=>{
-      states[area]={key,attention,change};
+    // The lead already shows capture status. Track explicit failures only;
+    // an idle capture or a switch to summaries is not a recording failure.
+    const storage=p.storage,summaryMode=p.recording_mode==='connection_summaries';
+    const failed=!summaryMode&&p.capture.state==='failed';
+    const permission=failed&&p.capture.failure_reason==='permission_required';
+    const captureChange=permission?'Recording needs permission. New activity may be missing.':
+      failed?'Capture reported a failure. New activity may be missing.':
+      summaryMode?'The view now uses connection summaries.':
+      p.capture.state==='running'?'Capture now reports running. Earlier gaps may remain.':
+      'Capture is not reporting a running session.';
+    const states={capture:{key:permission?'permission':failed?'failed':'other',
+      attention:failed,change:captureChange,notice:captureChange}};
+    const put=(area,key,value,copy,change,attention,notice=change)=>{
+      states[area]={key,attention,change,notice};
       const tile=el('brief-'+area);
       tile.dataset.attention=String(attention);tile.dataset.tone=key;
       briefSet('brief-'+area+'-value',value);briefSet('ops-assistant-'+area,copy);
     };
     put('findings',observations?'present':'none',observations?number(observations)+(observations===1?' label':' labels'):'No labels',
       observations?'Review the connections behind these labels. They are not confirmed attacks.':'None returned in this window. This is not an all-clear.',
-      observations?'Sensor labels appeared in this window.':'The window no longer shows sensor labels.',observations>0);
+      observations?'Sensor labels appeared in this window.':'The window no longer shows sensor labels.',observations>0,'Sensor labels need review. They do not prove harm.');
     if(coverageStatus==='Review gaps')put('coverage','gaps','Check coverage','The latest report shows gaps or uncertain coverage. Some activity may be missing.','Sensor coverage needs review.',true);
     else if(coverageStatus==='Recent import recorded')put('coverage','recent','Recent import','A recent import was recorded. It does not prove continuous coverage.','A recent sensor import is visible.',false);
-    else put('coverage','unknown','Not verified','Recent sensor intake is not established. Check when records last arrived.','Recent sensor intake is no longer verified.',true);
+    else put('coverage','unknown','Not verified','Recent sensor intake is not established. Check when records last arrived.','Recent sensor intake is no longer verified.',true,'Recent sensor intake is not verified.');
     const known=storage.status==='ready'&&count(storage.used_bytes)&&count(storage.limit_bytes)&&storage.limit_bytes>0;
     const ratio=known?storage.used_bytes/storage.limit_bytes:0;
     meter.hidden=!known;meter.value=Math.min(100,ratio*100);
     const usage=bytes(storage.used_bytes)+' of '+bytes(storage.limit_bytes);
     if(!known)put('storage','unknown','Not measured','Usage is unavailable. Check storage history before estimating capacity.','Evidence budget usage is unavailable.',true);
-    else if(storage.used_bytes>=storage.limit_bytes)put('storage','limit','Budget reached',usage+'. Usage is at or over the budget. This does not establish a full disk.','Evidence usage reached the configured budget.',true);
+    else if(storage.used_bytes>=storage.limit_bytes)put('storage','limit','Budget reached',usage+'. Usage is at or over the budget. This does not establish a full disk.','Evidence usage reached the configured budget.',true,'The evidence budget has been reached. This does not mean the disk is full.');
     else if(ratio>=0.9)put('storage','near','Near the limit',usage+'. At least 90% of the evidence budget is in use.','Evidence usage is near the limit (90% or more).',true);
     else put('storage','below',usage,'Usage is below 90% of the evidence budget. This measures stored records, not free disk space.','Evidence usage is below 90% of the budget.',false);
     const issues=Object.values(states).filter(item=>item.attention).length;
     briefSet('ops-assistant-status',(issues?number(issues)+(issues===1?' area merits':' areas merit')+' review':'No additional review flags')+' · '+date(p.observed_at));
-    list.hidden=false;recordBrief(at,states);
+    list.hidden=false;
+    // Read combined notices in the same order as the lead recommendation.
+    const {capture,findings,storage:budget,coverage}=states;
+    recordBrief(at,{capture,findings,storage:budget,coverage});
     return states;
   }
   function guidance(){
