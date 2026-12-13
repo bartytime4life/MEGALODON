@@ -38,7 +38,12 @@ megalodon fleet serve --listen 0.0.0.0:8650 --certificate fleet.crt --private-ke
 It receives heartbeats at `/heartbeat` and alerts at `/alert`, and answers
 nothing else. Off loopback it needs TLS, because alert tokens would otherwise
 cross the network in the clear. `--plain-http` is only for running behind a
-TLS proxy. Each connection is handled on its own: one that stays silent for
+TLS proxy. A certificate or key file that can't be used stops the collector
+with the file's name and what is wrong with it. `--private-key` alone is
+refused, because without `--certificate` there would be no TLS; one file may
+hold both, given as `--certificate`. A key behind a passphrase is asked for on
+its terminal, even with standard input redirected; with no terminal, as
+under systemd, it is refused. Each connection is handled on its own: one that stays silent for
 30 seconds, in its TLS handshake or partway through a request, is closed,
 and it holds up no other machine's. An IPv6 address goes in brackets:
 `--listen [::]:8650` listens on IPv6, and `--view [::1]:8651` puts the
