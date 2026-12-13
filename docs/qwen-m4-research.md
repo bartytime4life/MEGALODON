@@ -2,7 +2,11 @@
 
 **December 13, 2026 · Stage 0 · PREPARATION_ONLY / UNBOUND / HOLD**
 
-**Start the next offline evaluation with Qwen3.8 MLX on low reasoning.**
+**Follow-up on 100 new questions.** Qwen3.8 MLX low returned 97 exact
+answers. All three errors recurred during the [30-minute endurance test](research/m4-pilot/README.md).
+The larger experiment tested only this profile.
+
+**Earlier six-case comparison.** Qwen3.8 MLX used low reasoning.
 It returned all six expected objects. Qwen4 returned four. The six requests
 took about 84 seconds on each model despite Qwen4's faster generation.
 Keep counts, identifiers and status decisions in code.
