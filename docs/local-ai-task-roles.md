@@ -22,6 +22,13 @@ the underlying event history or decide whether the retry succeeded.
 | Review a long chapter | Defer until a separate context study passes | Table of contents and scoped excerpts |
 | Change settings, approve evidence, issue a verdict or execute a tool | No model role | Existing authorized human workflow |
 
+For the next offline trial, start with Qwen3.8 MLX low and a written
+answer key. Reserve Qwen4 for a separate comparison on short explanations.
+Its [matched run](qwen-m4-research.md#matched-prompts-on-the-m4) dropped
+both contributing IDs from a correct total. Include unseen examples where
+different sets of records sum to the same number. Check the IDs and the
+total separately. No model has passed a product-help evaluation here.
+
 The [Mac observations](qwen-m4-research.md) make both 27B variants worth
 testing. Quick lost a missing receipt and invented an ID in the 250-record
 case. Keep it away from extraction. The 4B candidate missed the queued-test
