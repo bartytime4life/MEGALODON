@@ -160,8 +160,14 @@ def _under(root, path):
 
 
 def _read(root, path, gaps):
+    """A file's bytes. A named pipe is not read: any account can put one where its own .npmrc or pip.conf goes, and
+    opening it would wait until something wrote to it, stopping the check there."""
     try:
-        with open(_under(root, path), 'rb') as stream:
+        fd = os.open(_under(root, path), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, 'rb') as stream:
+            if stat.S_ISFIFO(os.fstat(fd).st_mode):
+                gaps.append(f'{path} could not be read: it is a named pipe')
+                return None
             raw = stream.read(MAX_FILE_BYTES + 1)
     except FileNotFoundError:
         return None

@@ -387,6 +387,9 @@ administrator's to put back.
   - container registries.
 * **A project's files are its owner's to change.** Write access is checked
   for the system's files only, as for accounts' own settings.
+* **A named pipe is not read.** Any account can put one where its own
+  `.npmrc`, `pip.conf` or login file goes. Opening it would wait until
+  something wrote to it, so it is listed as a gap and the check goes on.
 * **No expiry or revocation.** Key signatures are not parsed, so an expired or
   revoked key is reported only by its size and algorithm.
 * **The files as written.** Settings given on apt's command line, or a
