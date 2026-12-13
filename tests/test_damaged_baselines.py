@@ -378,5 +378,5 @@ def test_a_response_state_that_is_not_an_object_is_refused_not_read_as_empty(tex
 
 def test_a_folder_in_place_of_the_ransomware_folders_file_is_refused_by_its_name(tmp_path):
     (tmp_path / "ransomware.json").mkdir()
-    with pytest.raises(rw.WatchError, match="ransomware.json must be a file owned by you"):
+    with pytest.raises(rw.WatchError, match=r"ransomware\.json must be a file owned by you"):
         rw.load_folders(tmp_path / "ransomware.json")
