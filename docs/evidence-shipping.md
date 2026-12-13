@@ -37,7 +37,9 @@ megalodon fleet evidence web-1 --verify --key-file /media/usb/megalodon-commands
   rest goes next time. The [scheduler](scheduling.md) runs it every five
   minutes. A heartbeat monitor that is not a fleet collector answers 404, and
   the push then sends nothing and does not fail. Run it as root, the account
-  that writes the command log and the bundles.
+  that writes the command log and the bundles. A named pipe or device in place
+  of a manifest or a listed file is not read, so it cannot hold up the push:
+  that bundle is not sent, or that file stays missing on the collector.
 * **`fleet evidence`** lists, for each machine, what the collector holds:
   - each copy of its command log, with its first and last line and when the
     last one arrived;
