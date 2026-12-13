@@ -125,7 +125,8 @@ to jump straight to that card, even if your search hid it.
 
 | Control | Effect | Where to look next |
 | --- | --- | --- |
-| **Check** | Requests a fresh heartbeat view. A short server cache can apply. | Read the latest observation and its age. |
+| **Check presence** | Requests a fresh heartbeat view. A short server cache can apply. | Read the latest observation and its age. |
+| **Review results** | Opens the collector’s summary for ClamAV, osquery or Nmap. | Check the date and scope of the last completed result. |
 | **Configure** | Moves to a settings section. | Review the settings before saving. |
 | **Publisher ↗** or a guide link | Opens a page in a new tab. | Check the publisher, platform and architecture. |
 | **Copy** | Copies text. Even **Copy install** only copies a command. | Review it in the intended environment. |

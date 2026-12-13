@@ -71,7 +71,7 @@ A route count measures neither availability on your machine nor security coverag
 | `audit` | Lynis | The package includes a timer and may start an audit. Check the report date. |
 | `baseline` | AIDE | Baseline creation and review are separate steps. |
 
-**After setup** select **Check**. If a control stays disabled, read the reason
+**After setup** select **Check presence**. If a control stays disabled, read the reason
 beside it. For a guide, expand **Publisher, terminal and maintenance options**.
 If the tool is present but the view is empty, check source and time coverage
 before reinstalling. [Button guide](hud-workflow.md#read-the-controls) ·
