@@ -2,13 +2,15 @@
 
 **December 13, 2026 · Stage 0 · PREPARATION_ONLY / UNBOUND / HOLD**
 
-The next experiment should compare the two Qwen3.8 profiles on approved
-product help. Both passed nine of ten development checks. On fresh questions
-the research profile still misplaced a job status and dropped an item from a
-list. Keep counts, time arithmetic and status decisions in ordinary code.
-See [how to divide tasks](local-ai-task-roles.md).
+**Start the next offline evaluation with Qwen3.8 MLX on low reasoning.**
+It returned all six expected objects. Qwen4 returned four. The six requests
+took about 84 seconds on each model despite Qwen4's faster generation.
+Keep counts, identifiers and status decisions in code.
+See [the matched comparison](#matched-prompts-on-the-m4) and
+[proposed task roles](local-ai-task-roles.md).
 
-These were standalone Ollama 0.40.19 experiments on one M4 Air with a
+These standalone tests used Ollama 0.40.19 for Qwen3.8 and earlier models
+and MLX-LM for Qwen4 on one M4 Air with a
 10-core GPU and 32 GB shared memory. No request went through MEGALODON.
 The [release fence](qwen-runtime-unbound.md) still applies. Short IDs below
 identify local observations only. Neither installed names nor scores establish
@@ -81,7 +83,41 @@ the output cap from 128 to 1,536. Both structured 27B runs missed slicing.
 The 6/6 result used known cases and multiple simultaneous changes. It does
 not predict performance on unseen questions.
 
-Replay the 54 saved comparisons from the repository root without inference.
+## Matched prompts on the M4
+
+The [additional 30 answers](research/qwen-m4-comparison.json) cover five
+runs on the same six fictional cases. The guided and low runs used identical
+messages across models, with field names and types in the system prompt.
+Neither enforced a JSON schema or supplied the earlier task-specific hints.
+Guided disabled thinking and allowed 128 output tokens. Low enabled low
+reasoning and allowed 1,536 tokens. Both used greedy generation. Changing
+both settings together prevents attributing gains to reasoning alone.
+
+| Model | Mode | Exact | Median tokens/s | Median response (s) | Six responses (s) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Qwen4 | Direct | 0/6 | 40.37 | 3.56 | 30.34 |
+| Qwen3.8 MLX | Guided | 4/6 | 28.88 | 3.13 | 26.28 |
+| Qwen4 | Guided | 2/6 | 41.27 | 1.38 | 24.92 |
+| Qwen3.8 MLX | Low | 6/6 | 21.33 | 11.40 | 84.14 |
+| Qwen4 | Low | 4/6 | 39.95 | 8.04 | 84.00 |
+
+Direct used only the user prompt with thinking off and a 128-token cap.
+All six Qwen4 direct answers included Markdown fences. Removing fences
+alone would recover cases 3 and 6. The strict score remains zero.
+
+**Where Qwen4 low missed.** On case 3 it computed 22 but returned an empty
+ID list instead of A and C. On case 4 it spent 39.65 seconds reaching the
+1,536-token limit without a final answer. Both count as misses. Qwen3.8
+MLX finished all six within budget. A correct total cannot establish which
+records contributed. Validate membership independently and treat an empty
+response as unavailable.
+
+Times sum the recorded requests, including failures. Qwen4 loaded separately
+in 6.08 seconds for the low run. Ollama request times can include loading.
+Tokenizers, quantization and runtimes differ. These single runs on familiar
+questions measure neither sustained throughput nor end-to-end HUD latency.
+
+Replay all 84 saved comparisons from the repository root without inference.
 
 ~~~sh
 python -m pytest -q tests/test_m4_research_records.py
@@ -99,8 +135,12 @@ and warm trials and record memory pressure before setting a latency target.
 
 The [official Qwen4 packages](https://ollama.com/library/qwen4/tags)
 observed started at 36 GB. A separate [community 3-bit build](https://huggingface.co/mlx-community/Qwen4-35B-A3B-3bit/tree/1eb06ea4deb54f888e9b32d5680a4516db8401f4)
-was about 25.24 GB. The comparison archive records file verification,
-an unsupported architecture error on Ollama import and no Metal device
-available to the standalone MLX session. **No Qwen4 inference score.**
-This does not establish hardware incompatibility. Long context, embeddings,
-vision, sustained throughput and real product-help accuracy remain untested.
+was about 25.24 GB. Ollama rejected the import and the initial session
+lacked Metal access. In Mac Terminal, MLX-VLM expected a five-dimensional
+vision projection where the checkpoint supplied a matrix. The same files
+loaded with MLX 0.32.5 and [MLX-LM PR 2141 at the tested revision](https://github.com/ml-explore/mlx-lm/tree/9e1accb772d078c8702a5173b0ba4dfc3d50d030).
+All three Qwen4 runs used that standalone runtime.
+
+Peak MLX allocation reached 25.63 GB on low. MLX warned that model size
+approached its recommended limit. Test one resident model at a time.
+Long context, embeddings, vision and real product-help accuracy remain open.

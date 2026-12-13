@@ -566,7 +566,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.connection.do_handshake()
             except (OSError, ValueError):
                 return
-        super().handle()
+        try:
+            super().handle()
+        except (ConnectionError, ssl.SSLError):
+            # The client went away mid-request: there is no one to answer and nothing wrong here. Left to the
+            # standard server, each one writes a traceback to the collector's log, and anyone who can connect can
+            # do it as often as they like.
+            return
 
     def log_message(self, format, *args):          # noqa: A002 - quiet; nothing secret is logged
         pass
@@ -592,7 +598,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """Whether the request names this machine: a loopback address or localhost, with any port (an SSH tunnel can
         forward another local port). A page in a browser here whose own name was pointed at 127.0.0.1 (DNS
         rebinding) sends its own name, and is refused."""
-        values = self.headers.get_all('Host', [])
+        # A request line with no version (HTTP/0.9) has no headers read for it at all, so names no host.
+        headers = getattr(self, 'headers', None)
+        values = headers.get_all('Host', []) if hasattr(headers, 'get_all') else []
         if len(values) != 1:
             return False
         host = values[0]
