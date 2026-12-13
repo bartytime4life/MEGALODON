@@ -241,13 +241,17 @@ def verify(record_raw: bytes, packet_raw: bytes) -> dict:
         _fail("NONCANONICAL_JSON")
     try:
         named = value["candidate"]["packet_sha256"]
+    except (KeyError, TypeError):
+        _fail("RECORD_INVALID")
+    # Compare the packet first: a claim read against another packet fails for the wrong reason.
+    if named != _sha256(packet_raw):
+        _fail("PACKET_MISMATCH")
+    try:
         rebuilds = [{key: row[key] for key in REBUILD_KEYS} for row in value["rebuilds"]]
         rebuilt = build(packet_raw, canonical({"schema": INPUT_SCHEMA, "claim": value["claim"], "rebuilds": rebuilds}),
                         value["generated_at"])
     except (KeyError, TypeError, AttributeError):
         _fail("RECORD_INVALID")
-    if named != _sha256(packet_raw):
-        _fail("PACKET_MISMATCH")
     if rebuilt != value:
         _fail("RECORD_INVALID")
     return {
