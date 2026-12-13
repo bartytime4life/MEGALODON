@@ -77,6 +77,24 @@ def test_a_key_behind_a_passphrase_says_so(tmp_path, pems, monkeypatch):
     assert "Errno" not in message and "_ssl.c" not in message, message
 
 
+def test_a_key_behind_a_passphrase_is_still_asked_for_on_a_terminal(tmp_path, pems, monkeypatch):
+    # Control: with a terminal the passphrase is OpenSSL's to ask for, as before; here its answer is stood in for.
+    assert fleet._terminal() in (True, False)
+    monkeypatch.setattr(fleet, "_terminal", lambda: True)
+    asked = []
+    real = fleet.ssl.SSLContext.load_cert_chain
+
+    def answering(self, certfile, keyfile=None, password=None):
+        asked.append(keyfile)
+        return real(self, certfile, keyfile, password="stand-in" if len(asked) == 1 else "wrong")
+
+    monkeypatch.setattr(fleet.ssl.SSLContext, "load_cert_chain", answering)
+    fleet.server("127.0.0.1", 0, data=tmp_path / "fleet", certificate=pems / "one.crt",
+                 private_key=pems / "locked.key").server_close()
+    message = _refusal(tmp_path, pems / "one.crt", pems / "locked.key")
+    assert "passphrase" in message and "was not accepted" in message and len(asked) == 2, message
+
+
 def test_good_certificate_files_still_start_the_collector(tmp_path, pems):
     # Controls: a certificate with its key, and one file holding both, as load_cert_chain has always taken.
     for certificate, key in ((pems / "one.crt", pems / "one.key"), (pems / "both.pem", None)):

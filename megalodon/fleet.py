@@ -40,6 +40,7 @@ import secrets
 import socket
 import ssl
 import stat
+import sys
 import tempfile
 import threading
 
@@ -694,10 +695,57 @@ def _listener(host, port, handler):
     return (_ListenerIPv6 if ipv6 else http.server.ThreadingHTTPServer)((host, port), handler)
 
 
+def _terminal():
+    try:
+        return sys.stdin.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def _tls_context(certificate, private_key):
+    """The collector's TLS settings, or a FleetError that names the file at fault and what is wrong with it."""
+    key_file, held = private_key or certificate, {}
+    for path in (certificate, key_file):
+        try:
+            with open(path, 'rb') as handle:
+                held[path] = handle.read(1024 * 1024)
+        except OSError as exc:
+            raise FleetError(f'{path} could not be read: {exc.strerror or exc}') from None
+    locked = b'ENCRYPTED' in held[key_file]
+    if locked and not _terminal():
+        # OpenSSL asks for the passphrase on a terminal. With none, as under systemd, it printed its question and
+        # stopped with "[Errno 22] Invalid argument".
+        raise FleetError(f'{key_file} is behind a passphrase, and there is no terminal to ask for it on: give a '
+                         'private key without one, in a file only this account can read')
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        context.load_cert_chain(certificate, private_key)
+    except ssl.SSLError as exc:
+        if 'KEY_VALUES_MISMATCH' in str(exc):
+            problem = f'the private key in {key_file} does not belong to the certificate in {certificate}'
+        elif b'CERTIFICATE-----' not in held[certificate]:
+            problem = f'{certificate} holds no PEM certificate'
+        elif b'PRIVATE KEY-----' not in held[key_file]:
+            problem = f'{key_file} holds no PEM private key' + ('' if private_key else ': give it with --private-key')
+        elif locked:
+            problem = f'the passphrase for {key_file} was not accepted'
+        else:
+            problem = (f'{certificate} and {key_file} could not be loaded as a TLS certificate and private key '
+                       f'({exc.reason or "OpenSSL gave no reason"})')
+        raise FleetError(problem) from None
+    except OSError as exc:
+        raise FleetError(f'{certificate} and {key_file} could not be loaded: {exc.strerror or exc}') from None
+    return context
+
+
 def server(host='127.0.0.1', port=8650, *, data=DEFAULT_DATA, certificate=None, private_key=None, max_gap=900,
            plain_http=False):
     """A ready (not yet serving) collector. Off loopback, TLS is required unless plain_http says otherwise."""
     local = ipaddress.ip_address(host).is_loopback if re.fullmatch(r'[0-9a-fA-F:.]+', host) else host == 'localhost'
+    if private_key and not certificate:
+        # On loopback this used to start without TLS and without a word about the key it had been given.
+        raise FleetError('--private-key needs --certificate: with a key alone the collector would not use TLS')
     if not local and not certificate and not plain_http:
         raise FleetError('listening beyond this machine needs --certificate and --private-key: alert tokens '
                          'would cross the network in the clear')
@@ -706,9 +754,7 @@ def server(host='127.0.0.1', port=8650, *, data=DEFAULT_DATA, certificate=None, 
     httpd = _listener(host, port, handler)
     httpd.daemon_threads = True
     if certificate:
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.minimum_version = ssl.TLSVersion.TLSv1_2
-        context.load_cert_chain(certificate, private_key)
+        context = _tls_context(certificate, private_key)
         httpd.socket = context.wrap_socket(httpd.socket, server_side=True, do_handshake_on_connect=False)
     return httpd
 
