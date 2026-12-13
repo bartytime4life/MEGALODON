@@ -69,10 +69,21 @@ OPERATIONS_HTML = r'''
           <strong id="brief-storage-value"></strong><meter min="0" max="100" id="brief-meter" aria-label="Share of evidence budget used, capped at 100 percent" hidden></meter>
           <span id="ops-assistant-storage"></span></li>
       </ul>
+      <div class="brief-follow" id="brief-follow" hidden>
+        <div class="brief-prompts" role="group" aria-label="Ask about this snapshot">
+          <button type="button" id="brief-why" aria-controls="brief-response" aria-pressed="false">Why this first?</button>
+          <button type="button" id="brief-proof" aria-controls="brief-response" aria-pressed="false">What supports it?</button>
+          <button type="button" id="brief-unknown" aria-controls="brief-response" aria-pressed="false">What’s still unknown?</button>
+        </div>
+        <div id="brief-response" hidden>
+          <p id="brief-answer"></p>
+          <a id="brief-source" href="#ops-lens-title">Review connections</a>
+        </div>
+      </div>
       <details id="brief-history" hidden>
-        <summary>What changed <span id="brief-latest"></span></summary>
+        <summary id="brief-history-summary">What changed <span id="brief-latest"></span></summary>
         <ol id="brief-entries"></ol>
-        <p>Last five changes in this view. A label leaving the window does not mean the underlying issue is resolved.</p>
+        <p>Only the last five changes in this view are kept. Seen is a reminder for you, not a resolution. It never hides a warning or changes evidence.</p>
       </details>
       <span class="brief-announce" id="brief-announce" aria-live="polite" aria-atomic="true"></span>
     </section>
@@ -237,6 +248,17 @@ OPERATIONS_CSS = r'''
 .ops-assistant-brief ol strong{font-size:.825rem;color:var(--text);margin:0}
 .ops-assistant-brief .brief-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:740px){.ops-assistant-brief ul{grid-template-columns:1fr}.ops-assistant-brief ol li{grid-template-columns:1fr;gap:.1rem}.ops-assistant-brief summary span{display:block;margin:.25rem 0 0}}
+.ops-assistant-brief .brief-prompts{display:flex;flex-wrap:wrap;gap:.45rem;margin:.8rem 0 .45rem}
+.ops-assistant-brief button{background:#0c202b;color:#d6eaf1;font:inherit;font-size:.84rem;line-height:1.4;padding:.5rem .7rem;border:1px solid #466673;border-radius:6px;cursor:pointer;min-height:42px}
+.ops-assistant-brief button:hover{border-color:var(--ops-teal)}
+.ops-assistant-brief button[aria-pressed="true"]{background:#173d40;color:#bcf6e9;border-color:var(--ops-teal)}
+.ops-assistant-brief #brief-response{border-left:3px solid var(--ops-teal);padding:.75rem 1rem;background:#0e2d37}
+.ops-assistant-brief #brief-answer{font-size:.93rem;line-height:1.55;max-width:78ch;color:var(--text)}
+.ops-assistant-brief #brief-source{display:inline-block;padding:.45rem 0;color:#b4eddf;text-underline-offset:4px;font-size:.86rem}
+.ops-assistant-brief ol li{grid-template-columns:7rem minmax(0,1fr) auto;align-items:center}
+.ops-assistant-brief .brief-seen{min-width:7rem}
+@media(max-width:740px){.ops-assistant-brief ol li{grid-template-columns:minmax(0,1fr) auto;gap:.2rem .6rem}.ops-assistant-brief ol li span{grid-column:1/-1;grid-row:2}.ops-assistant-brief .brief-prompts button{flex:1 1 9rem}}
+@media(forced-colors:active){.ops-assistant-brief button[aria-pressed="true"]{outline:2px solid Highlight}}
 @media(forced-colors:active){.ops-assistant-brief ul li{border-color:CanvasText}}
 
 
@@ -349,9 +371,66 @@ OPERATIONS_JS = r'''
   }
   // Only categories and fixed copy survive between refreshes. Never keep an
   // endpoint, alert signature, or model output in the view's change history.
-  const brief={last:null,entries:[],announcedAt:-Infinity,waiting:false};
+  const brief={last:null,entries:[],announcedAt:-Infinity,waiting:false,question:null,answers:null};
   const briefSet=(id,value)=>{const field=el(id);if(field&&field.textContent!==value)field.textContent=value;};
+  const briefQuestions=['why','proof','unknown'];
+  function showBriefAnswer(){
+    if(!el('brief-follow'))return;
+    const q=brief.question,answers=brief.answers;
+    el('brief-follow').hidden=!answers;
+    for(const key of briefQuestions)el('brief-'+key).setAttribute('aria-pressed',String(q===key));
+    el('brief-response').hidden=!answers||!q;
+    briefSet('brief-answer',answers&&q?answers[q]:'');
+    briefSet('brief-source',answers&&q?answers.label:'');
+    el('brief-source').setAttribute('href',answers&&q?answers.target:'#ops-lens-title');
+  }
+  for(const key of briefQuestions)el('brief-'+key)?.addEventListener('click',()=>{
+    if(!visible()||view.paused||brief.waiting||!current()){guidance();return;}
+    if(!brief.answers)return;
+    brief.question=brief.question===key?null:key;
+    showBriefAnswer();
+  });
+  // Derive every answer from the same bounded snapshot as the lead. A topic
+  // switch changes the visible answer, not the user's selected question.
+  function explainBrief(checks,state,target,label,n){
+    if(!checks)return;
+    const p=view.payload,s=p.storage;
+    let why,proof,unknown;
+    if(state==='capture'){
+      why='Check recording first. Without a running capture, an empty view could mean no new records are arriving.';
+      proof=p.capture.failure_reason==='permission_required'?'The capture report says permission is required.':'The latest capture report does not show a running session.';
+      unknown='The report cannot tell you what happened while recording was unavailable. Saved records describe earlier activity.';
+    }else if(state==='sensor'){
+      why='Start with the connections the sensor flagged. The labels give you something specific to check, not a verdict.';
+      proof=number(n)+(n===1?' distinct label appears':' distinct labels appear')+' in this window. Matching source, label and time count once, even when both ends of a connection show it.';
+      unknown='A label alone cannot tell you whether the activity was harmful, who was responsible, or whether it is still happening.';
+    }else if(target==='#storage-history-title'){
+      const left=Math.max(0,s.limit_bytes-s.used_bytes);
+      why='The history budget is close to its limit or already there. Check how much past activity you can still review.';
+      proof=bytes(s.used_bytes)+' is reported against a '+bytes(s.limit_bytes)+' budget. '+(left?bytes(left)+' remains in that budget.':'No room remains within that budget.')+' The reminder starts at 90%.';
+      unknown='This budget is not a disk-space reading. It does not tell you whether records were removed or how many days of history remain.';
+    }else if(target==='#ops-sensor-coverage'||target==='#integrations-title'){
+      why='Check the source before interpreting a quiet window. Missing records can look just like a quiet network.';
+      proof=checks.coverage.key==='gaps'?'The intake check flagged a gap or uncertainty. Inspect the last import times and session counters to see which checks need review.':
+        checks.coverage.key==='recent'?'An import was recorded recently, but the current window has no observed activity.':'The report does not establish a recent import from the selected source.';
+      unknown='You cannot tell from this view alone how much activity was missed, if any. A recent import would not prove continuous coverage.';
+    }else if(state==='waiting'){
+      why='Start by checking that new records are arriving before interpreting an empty view.';
+      proof='Capture reports running, but this window returned no observed activity.';
+      unknown='The current view cannot distinguish a quiet period from missing observations.';
+    }else{
+      why='No alert labels were returned. Reviewing the connections shows what was actually observed, without assuming the network is safe.';
+      proof='The latest snapshot lists '+number(p.endpoints.length)+(p.endpoints.length===1?' endpoint':' endpoints')+' and no sensor alert labels in the returned window.';
+      unknown='This snapshot cannot establish that every connection was observed or that earlier activity was harmless.';
+    }
+    brief.answers={why,proof,unknown,target,label};showBriefAnswer();
+  }
+  function briefHistoryLabel(){
+    const latest=brief.entries[0],unseen=brief.entries.filter(e=>!e.seen).length;
+    briefSet('brief-latest',(unseen?unseen+' unseen':'All seen')+' · '+latest.clock+' · '+latest.message);
+  }
   function resetBrief(){
+    brief.answers=null;brief.question=null;showBriefAnswer();
     brief.last=null;brief.entries=[];brief.announcedAt=-Infinity;
     el('brief-history').hidden=true;el('brief-entries').replaceChildren();
     briefSet('brief-latest','');briefSet('brief-announce','');
@@ -372,11 +451,30 @@ OPERATIONS_JS = r'''
     if(!changes.length)return;
     const message=changes.map(item=>item.change).join(' ');
     const clock=new Date(at).toISOString().slice(11,19)+' UTC';
-    brief.entries.unshift({clock,message});brief.entries.length=Math.min(5,brief.entries.length);
-    briefSet('brief-latest',clock+' · '+message);
-    el('brief-entries').replaceChildren(...brief.entries.map(entry=>{
-      const row=node('li');row.append(node('strong',entry.clock),node('span',entry.message));return row;
-    }));
+    // Acknowledgement belongs to a single transition, not a sensor, a
+    // category or the current assessment. Keep existing controls in place.
+    const row=node('li'),toggle=node('button','Mark seen','brief-seen');
+    const entry={clock,message,row,seen:false};
+    toggle.type='button';
+    function paint(){
+      toggle.setAttribute('aria-pressed',String(entry.seen));
+      toggle.textContent=entry.seen?'Seen · undo':'Mark seen';
+      toggle.setAttribute('aria-label',toggle.textContent+' · '+clock+' · '+message);
+    }
+    toggle.addEventListener('click',()=>{
+      if(!visible()||view.paused||brief.waiting||!current()){guidance();return;}
+      if(!brief.entries.includes(entry))return;
+      entry.seen=!entry.seen;paint();briefHistoryLabel();
+    });
+    paint();row.append(node('strong',clock),node('span',message),toggle);
+    brief.entries.unshift(entry);
+    const expired=brief.entries.length>5?brief.entries.pop():null;
+    const list=el('brief-entries');
+    if(list.prepend){
+      if(expired?.row.contains(document.activeElement))el('brief-history-summary').focus();
+      expired?.row.remove();list.prepend(row);
+    }else list.replaceChildren(...brief.entries.map(item=>item.row));
+    briefHistoryLabel();
     el('brief-history').hidden=false;
     // Normal polls, counts changing within one category and quiet transitions
     // never speak. Current tiles still change during the announcement cooldown.
@@ -457,6 +555,7 @@ OPERATIONS_JS = r'''
         label='Check sensor coverage →';target='#ops-sensor-coverage';
       }
     }
+    explainBrief(checks,state,target,label,observations);
     panel.dataset.state=state;
     // Keep the same controls and announce nothing on routine polling.
     for(const [id,value]of [['ops-guide-title',title],['ops-guide-message',message],['ops-guide-next',label],['ops-guide-refresh',view.paused?'Resume view':'Refresh observations']])if(el(id).textContent!==value)el(id).textContent=value;

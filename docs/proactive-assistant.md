@@ -18,6 +18,14 @@ The lead link prioritizes capture problems, then returned labels, then a budget 
 
 The first snapshot is a baseline. Unchanged polls do not speak. A new review condition can prompt a polite screen-reader announcement at most once per 30 seconds in a continuous view. This is not voice synthesis or an OS notification. Visible details still update during that interval. Pause, hidden view, failed or stale data, a clock reversal or a gap over ten seconds resets the comparison. The history stays in page memory, with no raw sensor labels, addresses, or stored browsing data.
 
+## Ask about the lead recommendation
+
+Choose **Why this first?**, **What supports it?** or **What’s still unknown?** below the three checks. These are fixed, rules-based questions, not free-form chat. The answer and review link follow the current lead on each valid refresh. Select the same question again to close it. A failed or expired observation clears the answer rather than reusing the last explanation.
+
+For example, if reported usage is 92 MiB against a 100 MiB budget, **What supports it?** explains the 8 MiB remaining within that budget. If two sensor labels then appear, the same question explains the label count instead, and the link changes to connection context. The budget warning remains visible. No model or extra data request is involved.
+
+Open **What changed** and choose **Mark seen** beside a particular update. **Seen · undo** reverses the reminder. Each update groups the changes from one snapshot, so the unseen count is a count of updates, not alerts or unresolved incidents. A later recurrence after recovery starts unseen. Marking a change seen does not silence announcements, clear a warning, mark a finding resolved, or write a receipt. Acknowledgements expire with their history entries and are never saved across sessions.
+
 ## Model roles — proposed, not accepted
 
 Ollama's installed tags and profile aliases are inventory, not model acceptance. A smaller model may suffice for routine documentation help; a longer context profile can be useful for large approved documentation passages; a larger model is optional, and needs evidence of incremental value before adoption. Use independently pinned artifacts and actual provider measurements, not model marketing names or file sizes. The following are example owner-created profiles, not required downloads or default model selections:

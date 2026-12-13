@@ -73,6 +73,12 @@ def test_briefing_uses_existing_views_and_a_single_change_announcement():
                if any(parent.get('id') == 'ops-assistant-notices' for _, parent in parents)]
     assert targets == ['#ops-lens-title', '#ops-sensor-coverage', '#storage-history-title']
     assert all(link[1:] in page.nodes for link in targets)
+    for key in ('brief-why', 'brief-proof', 'brief-unknown'):
+        tag, attrs, _ = page.nodes[key]
+        assert tag == 'button' and attrs['type'] == 'button'
+        assert attrs['aria-controls'] == 'brief-response' and attrs['aria-pressed'] == 'false'
+    for key in ('brief-response', 'brief-follow'):
+        assert 'hidden' in page.nodes[key][1]
     assert page.nodes['brief-meter'][0] == 'meter'
     assert 'hidden' in page.nodes['brief-history'][1]
     assert page.nodes['brief-announce'][1]['aria-live'] == 'polite'
