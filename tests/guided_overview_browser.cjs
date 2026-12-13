@@ -12,7 +12,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   }
   function get(id) {if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id);}
   const document = {hidden: false, activeElement: null, getElementById: get, createElement: element,
-    createElementNS: (_, tag) => element(tag), addEventListener() {}};
+    createElementNS: (_, tag) => element(tag), addEventListener(key, fn) {this[key]=fn;}};
   class Clock extends Date {static now() {return now;}}
   const context = {localHudLaunch: {}, window: {}, document, Date: Clock, TextEncoder, TextDecoder, Uint8Array,
     AbortController, setTimeout(callback, ms) {const id = ++serial; timers.set(id, {callback, ms}); return id;},
@@ -48,7 +48,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.match(get('ops-assistant-storage').textContent, /below 90%/);
   // A current budget warning is about the configured evidence budget, not a full disk.
   payload={...fixture,storage:{status:'ready',used_bytes:90,limit_bytes:100,percent:0}};
-  await poll(); assert.match(get('ops-assistant-storage').textContent, /at least 90%/);
+  await poll(); assert.match(get('ops-assistant-storage').textContent, /at least 90%/i);
   assert.match(get('ops-assistant-status').textContent, /2 areas merit review/);
   payload={...fixture,storage:{status:'ready',used_bytes:100,limit_bytes:100}};
   await poll(); assert.match(get('ops-assistant-storage').textContent, /at or over.*does not establish a full disk/);
@@ -133,11 +133,12 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   payload.endpoints[0].findings = [{...shared, source: 'a|b', signature: 'c'}];
   await poll(); assert.match(get('ops-guide-message').textContent, /2 returned sensor observations/);
   assert.equal(get('ops-findings').textContent, '2', 'distinct tuples survive delimiters and duplicate endpoint labels count once');
-  assert.match(get('ops-assistant-findings').textContent, /2 distinct sensor labels.*not confirmed attacks/);
+  assert.equal(get('brief-findings-value').textContent,'2 labels');
+  assert.match(get('ops-assistant-findings').textContent, /not confirmed attacks/);
   assert.doesNotMatch(get('ops-assistant-findings').textContent, /a\|b|Synthetic fixture/,'raw sensor labels and source strings are not echoed by the briefing');
   for (const state of ['idle', 'stopped', 'failed']) {
     payload = {...structuredClone(fixture), recording_mode: 'connection_summaries', capture: {state}};
-    await poll(); expect('observed', 'Explore sensor summaries', '#ops-lens-title');
+    await poll(); expect('observed', 'Your network view may be incomplete', '#ops-sensor-coverage');
     assert.equal(get('defense-entry-network').textContent, 'Sensor summary view');
     assert.doesNotMatch(get('ops-guide-message').textContent, /capture settings/);
     payload.endpoints[1].findings = [{...shared, source: 'Synthetic sensor context', signature: 'Observe'}];
@@ -182,6 +183,45 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.match(get('ops-assistant-status').textContent,/unavailable/);
   payload=structuredClone(fixture); await poll();
   assert.equal(get('ops-assistant-notices').hidden,false,'a valid refresh recovers the briefing');
+  const tick=async()=>{now+=2000;payload.observed_at=new Date(now).toISOString();await poll();};
+  const entries=()=>get('brief-entries').children;
+  const announcement=()=>get('brief-announce').textContent;
+  assert.equal(entries().length,0,'first observation is a baseline, not a change');
+  await tick();assert.equal(entries().length,0);
+  payload.storage={status:'ready',used_bytes:92,limit_bytes:100};await tick();
+  assert.equal(get('ops-guide-next').attributes.href,'#storage-history-title');
+  assert.equal(get('brief-meter').value,92);assert.equal(entries().length,1);
+  const firstAnnouncement=announcement();assert.match(firstAnnouncement,/90/);
+  const stable=entries()[0];payload.storage.used_bytes=95;await tick();await poll();
+  assert.equal(entries()[0],stable,'small fluctuations and repeat snapshots do not append entries');
+  assert.equal(get('brief-meter').value,95);
+  payload.storage.used_bytes=101;payload.endpoints[1].findings=[{...shared,source:'private source',signature:'private label'}];
+  await tick();
+  assert.equal(get('brief-meter').value,100);
+  assert.equal(get('ops-guide-next').attributes.href,'#ops-lens-title','labels lead but storage stays visible');
+  assert.equal(entries().length,2);assert.match(get('brief-latest').textContent,/labels appeared.*reached/);
+  assert.doesNotMatch(get('brief-latest').textContent,/private/);
+  assert.equal(announcement(),firstAnnouncement,'cooldown does not suppress visible updates');
+  payload.endpoints[1].findings.push({...shared,source:'x',signature:'y'});await tick();
+  assert.equal(entries().length,2,'a count change within one category is not a new alert');
+  assert.equal(get('brief-findings-value').textContent,'2 labels');
+  payload.endpoints[1].findings=[];await tick();
+  assert.match(get('brief-latest').textContent,/no longer shows/);
+  assert.equal(get('ops-guide-title').textContent,'Your evidence budget has been reached');
+  for(let i=0;i<12;i++){payload.storage.used_bytes=i%2?94:40;await tick();}
+  assert.equal(entries().length,5);assert.notEqual(announcement(),firstAnnouncement);
+  document.hidden=true;document.visibilitychange();await settle();
+  assert.equal(get('ops-assistant-notices').hidden,true);
+  assert.equal(entries().length,0);assert.equal(announcement(),'');
+  held=new Promise(resolve=>release=resolve);
+  document.hidden=false;document.visibilitychange();await settle();
+  assert.equal(get('ops-assistant-notices').hidden,true,'resume awaits a fresh read');
+  release();held=null;await settle();
+  assert.equal(entries().length,0);assert.equal(get('ops-assistant-notices').hidden,false);
+  payload.storage.used_bytes=95;await tick();assert.equal(entries().length,0);
+  payload.storage.used_bytes=100;await tick();assert.equal(entries().length,1);
+  await click('ops-pause');assert.equal(entries().length,0);
+  assert.equal(get('brief-meter').hidden,true);assert.equal(get('brief-meter').value,0);
   assert.ok(requests.every(request => request.options.method === 'GET'), 'guidance never posts or starts a protected action');
   assert.ok(requests.every(request => ['/api/operations', '/api/defense'].includes(request.path)), 'no new endpoint or background read');
   assert.equal(next.events.click, undefined, 'next step remains a native read-only fragment link');

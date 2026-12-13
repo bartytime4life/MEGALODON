@@ -10,6 +10,14 @@ The Live network **MEGALODON assistant · rules-based** guide updates during the
 
 The briefing clears current values on pause, hidden workspace, failed refresh or expired snapshot. The existing guidance links remain the next step. The display sends **no new requests**, adds no timers, does not interrogate a model, and never executes a tool. It is not a background notification service and does not monitor while the HUD is closed. It is available while general Local AI is held. Historical records can still be examined separately through their existing authorized views.
 
+## Read the change, not every refresh
+
+The lead link prioritizes capture problems, then returned labels, then a budget at or above 90%, then a reported coverage gap or unverified active summary source. The three links below it let you inspect simultaneous issues without waiting for the lead to change. The meter uses reported bytes and the configured limit, caps the graphic at 100%, and disappears when either measurement is unusable.
+
+**What changed** groups changes from a single snapshot together and keeps the last five in this visible session, newest first. For example, when a label appears while storage reaches its budget, both changes are shown. When the label leaves the window, the assistant reports that fact, not a resolution. Only category changes count: two labels becoming three updates the count without creating another interruption. This is not a record of individual events.
+
+The first snapshot is a baseline. Unchanged polls do not speak. A new review condition can prompt a polite screen-reader announcement at most once per 30 seconds in a continuous view. This is not voice synthesis or an OS notification. Visible details still update during that interval. Pause, hidden view, failed or stale data, a clock reversal or a gap over ten seconds resets the comparison. The history stays in page memory, with no raw sensor labels, addresses, or stored browsing data.
+
 ## Model roles — proposed, not accepted
 
 Ollama's installed tags and profile aliases are inventory, not model acceptance. A smaller model may suffice for routine documentation help; a longer context profile can be useful for large approved documentation passages; a larger model is optional, and needs evidence of incremental value before adoption. Use independently pinned artifacts and actual provider measurements, not model marketing names or file sizes. The following are example owner-created profiles, not required downloads or default model selections:
