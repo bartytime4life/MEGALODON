@@ -528,6 +528,8 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         await card.locator("summary").first.click()
         await expect(card.locator(".app-route-label")).to_have_text("Ubuntu package")
         await expect(card.locator(".app-route-purpose")).to_contain_text("TShark only")
+        await expect(card.locator(".app-observations dt")).to_have_text(["Presence", "Process", "HUD capture"])
+        await expect(card.get_by_role("button", name="Check presence of Wireshark / TShark")).to_be_visible()
         for width in (375, 1440):
             await page.set_viewport_size({"width": width, "height": 1000})
             fits = await card.evaluate("""el => el.scrollWidth <= el.clientWidth + 1

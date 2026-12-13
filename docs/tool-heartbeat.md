@@ -25,6 +25,29 @@ indicator and a dated list observation, not a verified model response or an
 accepted analysis runtime. Unknown/stopped process observation does not turn
 green. See the separate explicit [fixed response test](ollama-response-test.md).
 
+## Read an expanded app card
+
+In **Setup → Apps → Installed apps**, expand a tool before deciding to reinstall it.
+**Check presence** refreshes the heartbeat. Setup reads saved preferences separately.
+
+| Field | What the HUD checked |
+| --- | --- |
+| Presence | Whether the heartbeat found the tool or a matching process within its observation limits. |
+| Process | **Observed** means a matching process was seen. **Not observed** can be normal between runs. **Not tracked** means the heartbeat has no process check for that tool. |
+| Collector settings | Whether the HUD has saved settings for ClamAV, osquery or Nmap. |
+| HUD capture | The HUD session state, separate from any TShark process running elsewhere. |
+| Model choice | The selection in Local AI. A saved choice can coexist with paused analysis. |
+
+For example, ClamAV can show **Found**, **Not observed** and **Saved** together.
+Choose **Review results** to see whether a completed summary exists and check
+its date and scope. Opening this view starts no collector. A saved configuration
+alone gives no evidence of a completed run.
+
+If the heartbeat fails, presence and process become **Unavailable**. If Setup
+fails, the settings or capture field becomes **Unavailable**. Either source
+can recover independently. An **Unknown** field means the available observation
+did not settle that question.
+
 ## History since the HUD started
 
 The detail line also shows how the tool has behaved since you opened the HUD:
