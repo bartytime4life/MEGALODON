@@ -102,7 +102,8 @@ def _signed(key, entry):
 def _private_read(path, what):
     path = Path(path).expanduser()
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        # O_NONBLOCK: a named pipe would wait for a writer here, before the check below could refuse it.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except FileNotFoundError:
         raise CommandLogError(f'no {what} at {path}; run megalodon commands init') from None
     try:
