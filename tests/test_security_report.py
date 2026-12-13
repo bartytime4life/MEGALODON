@@ -367,6 +367,48 @@ def test_the_command_writes_a_private_page_and_prints_the_verdict(home, tmp_path
     assert run_cli(["report", "--hours", "0"]) == 2
 
 
+def test_a_folder_or_a_link_as_the_output_is_an_error_message_not_a_traceback(home, tmp_path, capsys):
+    (tmp_path / "elsewhere.html").write_text("kept")
+    (tmp_path / "link").symlink_to(tmp_path / "elsewhere.html")
+    for target in (tmp_path, tmp_path / "link"):
+        assert run_cli(["report", "--output", str(target)]) == 2
+        captured = capsys.readouterr()
+        assert captured.err == f"megalodon: {target} exists and is not a regular file\n" and not captured.out
+    assert (tmp_path / "elsewhere.html").read_text() == "kept"
+
+
+NO_ACCOUNT = "~megalodon-no-such-account/x.json"
+
+
+@pytest.mark.parametrize("argv", [
+    ["report", "--output", NO_ACCOUNT], ["persistence", "check", "--manifest", NO_ACCOUNT],
+    ["timeline", "list", "--ledger", NO_ACCOUNT], ["commands", "status", "--state", NO_ACCOUNT],
+    ["fleet", "status", "--data", NO_ACCOUNT], ["respond", "report", "--ledger", NO_ACCOUNT],
+    ["evidence", "verify", NO_ACCOUNT], ["tamper", "check", "--manifest", NO_ACCOUNT]])
+def test_a_path_under_the_home_of_an_account_that_does_not_exist_is_an_error_message(argv, home, capsys):
+    assert run_cli(argv) == 2
+    captured = capsys.readouterr()
+    assert captured.err == f"megalodon: {NO_ACCOUNT}: no home folder is known for that account\n" and not captured.out
+
+
+def test_a_path_under_your_own_home_is_still_expanded(home, capsys):
+    assert run_cli(["report", "--output", "~/r.txt"]) == 0 and (home / "r.txt").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("option", ["--ledger", "--journal"])
+@pytest.mark.parametrize("folder", [".", "/", ""])
+def test_a_folder_with_no_name_as_a_timeline_file_is_refused_like_any_folder(option, folder, home, capsys):
+    assert run_cli(["timeline", "list", option, folder]) == 2
+    assert capsys.readouterr().err == f"megalodon: {folder or '.'} must be a mode-600 file owned by you\n"
+
+
+@pytest.mark.parametrize("command", ["check", "accept"])
+@pytest.mark.parametrize("folder", [".", "/", ""])
+def test_a_folder_with_no_name_as_the_log_baseline_is_refused_like_any_folder(command, folder, home, capsys):
+    assert run_cli(["logwatch", command, "--manifest", folder]) == 2
+    assert capsys.readouterr().err == f"megalodon: log baseline {folder or '.'} must be a mode-600 file owned by you\n"
+
+
 def test_the_schedule_writes_the_page_every_morning():
     from megalodon import schedule
     from megalodon.cli import build_parser
