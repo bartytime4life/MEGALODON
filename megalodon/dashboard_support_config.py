@@ -65,17 +65,30 @@ SUPPORT_CONFIG_HTML = r'''
   </div></details>
   <details class="support-service-settings"><summary>Local AI and background sensors</summary><div class="support-tool-settings">
     <section aria-labelledby="support-model-title" class="settings-model">
-      <div class="model-hero"><p class="eyebrow">YOUR LOCAL MODEL</p><h5 id="support-model-title" tabindex="-1">Your local AI</h5>
-      <p id="support-model-saved" class="support-config-note">Saved model preference has not been checked.</p><p id="support-model-persistence" class="support-config-note">Your saved choice is restored when the HUD starts.</p></div>
+      <div class="model-hero">
+        <h5 id="support-model-title" tabindex="-1">Your local AI</h5>
+        <p id="support-model-saved" class="support-config-note">Reading saved model…</p>
+        <dl class="model-signals" aria-label="Local AI status">
+          <div><dt>Profile</dt><dd id="model-signal-profile" class="setup-indicator">Not checked</dd></div>
+          <div><dt>Last Ollama check</dt><dd id="model-signal-ollama" class="setup-indicator">Not checked</dd></div>
+          <div><dt>Response test</dt><dd id="model-signal-test" class="setup-indicator">Not checked</dd></div>
+          <div><dt>Live analysis</dt><dd id="model-signal-analysis" class="setup-indicator">Not checked</dd></div>
+        </dl>
+      </div>
       <p id="support-model-next" class="support-config-feedback" role="status" aria-live="polite">Checking your saved model…</p>
       <details id="support-model-authorization" class="support-config-feedback" hidden><summary>Live-analysis AI is paused in this build</summary><p>Choosing and testing a model works independently. Automatic loading and network analysis use the release acceptance record.</p><a href="https://github.com/bartytime4life/MEGALODON/issues/446" target="_blank" rel="noopener noreferrer">View acceptance record (#446)</a></details>
-      <div class="model-step"><h6><span class="support-step">1</span> Choose your model</h6><div class="settings-model-fields"><div><label for="support-model-select">Installed model</label><select id="support-model-select" disabled><option value="">Checking installed models…</option></select></div><div><label for="support-model-compute">Compute</label><select id="support-model-compute" disabled><option value="cpu">CPU · keep GPU available</option><option value="auto">Ollama automatic · may use GPU</option></select></div></div>
+      <div class="model-step"><h6>Model settings</h6><div class="settings-model-fields"><div><label for="support-model-select">Installed model</label><select id="support-model-select" disabled><option value="">Checking installed models…</option></select></div><div><label for="support-model-compute">Compute</label><select id="support-model-compute" disabled><option value="cpu">CPU · keep GPU available</option><option value="auto">Ollama automatic · may use GPU</option></select></div></div>
       <div class="support-config-actions"><button type="button" id="support-model-save" class="support-config-primary" disabled>Save model</button><button type="button" id="support-model-refresh" disabled>Refresh list</button><button type="button" id="support-model-adopt" hidden>Use installed version</button></div>
       <p id="support-model-draft" class="support-config-note" role="status"></p></div>
-      <div class="model-step"><h6><span class="support-step">2</span> Check the connection</h6><p id="support-ollama-connection" role="status" class="support-config-note">Ollama connection has not been checked in this session.</p>
+      <div class="model-step"><h6>Optional response test</h6>
       <div class="support-config-actions"><button type="button" id="support-model-test" disabled>Test selected model</button><button type="button" id="support-model-test-cancel" disabled>Cancel model test</button></div>
-      <p id="support-model-test-status" role="status" aria-live="polite" class="support-config-note">Save an installed model, then test its response.</p>
-      <p class="support-config-note">The test sends only a fixed request to reply READY to local Ollama. It may load the saved model with a 512-token context and a 60-second idle lease. No network observations or personal data are sent. A successful test does not accept the model for live analysis.</p>
+      <p class="support-config-note">Asks local Ollama to reply READY. This may load the model for 60 seconds. No personal data or network observations are sent.</p>
+      <details id="model-check-details" class="settings-disclosure"><summary>Saved settings and test details</summary>
+        <p id="support-model-persistence" class="support-config-note">Reading preference…</p>
+        <p id="support-ollama-connection" class="support-config-note">Not checked.</p>
+        <p id="support-model-test-status" role="status" aria-live="polite" class="support-config-note"></p>
+        <p class="support-config-note">The test uses a 512-token context and a 60-second idle lease. Passing does not authorize live analysis.</p>
+      </details>
       </div><details class="settings-disclosure" id="support-model-loading-options"><summary>Advanced: automatic loading preferences</summary><div class="model-step"><h6>Loading preference</h6><div class="settings-switch-row"><label class="settings-switch-copy" for="support-model-ready"><strong>Keep model ready while HUD is running</strong><small>Load the saved model at startup and retry after a lost connection.</small></label><input id="support-model-ready" class="settings-switch" type="checkbox" role="switch" disabled></div>
       <div id="support-model-loaded-state" class="settings-model-state" role="status" aria-live="polite"><strong id="support-model-loaded">Checking loaded state…</strong><button type="button" id="support-model-load" disabled>Load now</button></div>
       <p id="support-model-lifecycle" class="support-config-note">Checking automatic loading…</p>
@@ -251,6 +264,10 @@ renderHostTripwires = stableReview(renderHostTripwires);
     if(!state.valid)return;
     const test=state.payload?.model?.response_test;
     const draft=['model','compute_mode','timeout_seconds'].some(key=>state.dirty.has(key));
+    if(test?.state==='passed'&&!draft&&!testMatchesProfile(state.payload.model)){
+      el('support-model-test-status').textContent='No verified result for this profile.';
+      return;
+    }
     el('support-model-test-status').textContent=draft?'Unsaved changes · save, then test this choice. Previous results apply to saved settings.':test?(test.state==='running'?'Testing '+test.model+' · limit '+test.timeout_seconds+' s.':(test.model?test.model+' · ':'')+test.message+(test.finished_at?' · '+time(test.finished_at):'')):'Model testing is unavailable in this service version.';
   }
   // Read only the already validated snapshot and current draft. Never probe or act here.
@@ -259,23 +276,25 @@ renderHostTripwires = stableReview(renderHostTripwires);
     const draft=['model','compute_mode','timeout_seconds'].some(key=>state.dirty.has(key));
     const selected=model?.options.some(row=>row.name===el('support-model-select').value);
     let message,action='';
-    if(!state.valid) { message='Model status is unavailable. Retry model status before continuing.';action='refresh'; }
+    if(!state.hydrated&&state.pending)message='Reading saved settings…';
+    else if(!state.valid) { message='Model status is unavailable. Retry model status before continuing.';action='refresh'; }
     else if((state.pending&&(!state.readDone||!state.hydrated))||working()) message=test?.state==='running'?'Testing your saved model. You can cancel this test below.':'Updating local status. Wait for the current action to finish.';
-    else if(!model) message='Local AI status is unavailable in this service version.';
+    else if(!model) {message='Local AI status is unavailable. Retry model status to check again.';action='refresh';}
     else if(test?.state==='running') message='Testing your saved model. You can cancel this test below.';
+    else if(model.selection_state==='invalid'){message='Saved settings could not be read. Refresh the list to choose a model.';action='refresh';}
     else if(model.drift) { message='The saved model is missing or its version changed. Refresh the list, choose the intended model and save it again.';action='refresh'; }
     else if(['unavailable','error'].includes(model.connection_state)) {message='Ollama could not be reached. Check its local service, then refresh the installed list. No service is started here.';action='refresh';}
     else if(draft) { message=selected?'Your changes are not saved. Save model before testing.':'Refresh the installed list and choose a model before saving.';action=selected?'save':'refresh'; }
-    else if(test?.selection_saved===true){
-      if(test.state==='passed') message='The fixed local response test passed. Your model choice is saved. Live-analysis acceptance is separate.';
+    else if(testMatchesProfile(model)){
+      if(test.state==='passed') message='Local response test passed. Your choice is saved.';
       else if(['failed','cancelled'].includes(test.state)){message='Your model choice is saved, but the response test did not pass. Review the result below before retrying.';action='test';}
-      else { message='Your model choice is saved. Test selected model when you want to check one local response.';action='test'; }
+      else { message='Saved. Use Test selected model for an optional response check.';action='test'; }
     }
     else if(!model.options.length){message='Start with Refresh installed models. Then choose your existing model from the list; no model details to type.';action='refresh';}
     else if(!selected) message='Choose your existing model from the installed list. MEGALODON handles its exact version for you.';
     else {message='Save model to remember this choice on your computer.';action='save';}
-    if(model&&modelUnbound(model))message+=' AI analysis remains paused in this build.';
-    el('support-model-next').textContent=message;
+    if(state.valid&&model&&modelUnbound(model))message+=' AI analysis remains paused in this build.';
+    if(el('support-model-next').textContent!==message)el('support-model-next').textContent=message;
     for(const name of ['refresh','save','test']){
       const button=el('support-model-'+name);
       button.dataset.next=String(action===name&&!button.disabled);
@@ -285,7 +304,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     const changing=state.pending && (!state.readDone || !state.hydrated);
     const blocked=changing || !state.valid || !workspaceVisible();
     const aiBlocked=blocked||modelUnbound();
-    const choiceBlocked=blocked||(modelUnbound()&&state.payload?.model?.selection_available!==true);
+    const choiceBlocked=blocked||!state.payload?.model||(modelUnbound()&&state.payload?.model?.selection_available!==true);
     for(const [id,action] of Object.entries(actions)){
       if(!el(id))continue;el(id).disabled=blocked || (working() && !['capture_stop','background_stop','model_cancel','model_test_cancel'].includes(action)) || (interfaceActions.includes(action)&&!el('support-config-interface').value)
         || (action==='capture_start'&&!!capturing()) || (action==='capture_stop'&&!capturing())
@@ -308,12 +327,17 @@ renderHostTripwires = stableReview(renderHostTripwires);
     for(const id of inputIds)el(id).disabled=(id.startsWith('support-model-')?choiceBlocked:blocked)||!!working();
     if(el('support-rules-home-net'))el('support-rules-home-net').disabled=blocked||!!working();
     // A failed status read or an authorization hold must retain a read-only retry.
-    el('support-model-refresh').disabled=state.pending||!workspaceVisible()||(state.valid&&(!!working()||choiceBlocked));
-    el('support-model-refresh').textContent=!state.valid?'Retry model status':'Refresh installed models';
+    const missingModel=!state.valid||!state.payload?.model;
+    el('support-model-refresh').disabled=state.pending||!workspaceVisible()||(!missingModel&&(!!working()||choiceBlocked));
+    el('support-model-refresh').textContent=missingModel?'Retry model status':'Refresh installed models';
     el('support-config-retry').disabled=state.pending;if(el('live-action-retry'))el('live-action-retry').disabled=state.pending;
     el('support-config').setAttribute('aria-busy',changing?'true':'false');
     const draft=['model','compute_mode','timeout_seconds'].some(key=>state.dirty.has(key));
-    if(el('support-model-draft'))el('support-model-draft').textContent=draft?'Unsaved changes · save to use these settings after restart.':'Your saved choice stays selected across restarts. Refresh only to choose a different installed model.';
+    if(el('support-model-draft')){
+      el('support-model-draft').hidden=!draft;
+      el('support-model-draft').textContent=draft?'Unsaved changes · save to use these settings after restart.':'';
+    }
+    modelSignals(state.valid?state.payload?.model:null,draft);
     modelTestStatus();
     modelGuidance();
     startupControls(blocked);
@@ -377,7 +401,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
       if(model.last_attempt_at)metrics.push('Last attempt '+time(model.last_attempt_at));if(model.response_ms!==null)metrics.push('Last attempt duration '+(model.response_ms/1000).toFixed(2)+' s');
       if(model.loaded===false)metrics.push('Selected model is unloaded');else if(model.loaded===true&&model.memory_bytes!==null&&model.vram_bytes!==null)metrics.push('Loaded allocation '+(model.memory_bytes/1024**3).toFixed(1)+' GiB · GPU '+(model.vram_bytes/1024**3).toFixed(1)+' GiB');
       if(model.updated_at)metrics.push('Availability checked '+time(model.updated_at));el('support-model-metrics').textContent=unbound?(model.updated_at?'Installed list checked '+time(model.updated_at)+'. Model loading and responses remain unverified.':'Click Refresh installed models to read local choices. Model loading and responses remain unverified.'):metrics.join(' · ');
-    }
+    }else modelUnavailable();
     const selected=state.dirty.has('interface')||document.activeElement===el('support-config-interface') ? el('support-config-interface').value : (v.settings.interface || (v.interfaces.find(i=>i.default&&i.up)||v.interfaces.find(i=>i.up)||{}).name || '');
     const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=v.interfaces.length?'Select an interface':'No interfaces returned';
     const options=v.interfaces.map(i=>{const option=document.createElement('option');option.value=i.name;option.textContent=`${i.name}${i.default?' · default':''}${i.up?'':' · down'}`;return option;});
@@ -441,8 +465,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
   }
   function accept(v){if(state.submitted && v.job.action===state.submitted.action && ['finished','failed'].includes(v.job.state)){if(v.job.state==='finished'){const action=state.submitted.action;if(interfaceActions.includes(action))state.dirty.delete('interface');if(action==='nmap_configure')state.dirty.delete('nmap_target');if(action==='clamav_configure')state.dirty.delete('scan_folder');if(action==='tool_directory_set')state.dirty.delete('tool_directory');if(action==='model_policy')state.dirty.delete('keep_ready');if(action==='model_select'){state.dirty.delete('model');state.dirty.delete('compute_mode');state.dirty.delete('timeout_seconds');}}state.submitted=null;}state.payload=v;if(v.token)state.token=v.token;state.valid=true;state.hydrated=true;el('support-config-retry').hidden=true;if(el('live-action-retry'))el('live-action-retry').hidden=true;render(v);}
   function modelUnavailable(){
-    if(el('support-notifications-status'))el('support-notifications-status').textContent='Desktop notification preference unavailable.';
-    if(el('support-rules-status'))el('support-rules-status').textContent='Rules status unavailable. Recheck before using an earlier result.';
+    if(el('support-model-persistence'))el('support-model-persistence').textContent='Saved settings unavailable.';
     const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Model list unavailable · retry status';
     const select=el('support-model-select');select.replaceChildren(placeholder);delete select.dataset.optionsKey;
     el('support-model-authorization').hidden=true;
@@ -455,7 +478,11 @@ renderHostTripwires = stableReview(renderHostTripwires);
     el('support-model-status').textContent='Unable to read Local AI status. Use Retry model status to check again.';
     el('support-model-metrics').textContent='';el('support-model-adopt').hidden=true;
   }
-  function fail(error){modelUnavailable();renderRecoveryReadiness(el('recovery-readiness'),null);renderHostFindings(el('host-findings'),null);renderHardening(el('hardening-review'),null);renderPersistence(el('persistence-review'),null);renderGateway(el('gateway-review'),null);renderProcessNetwork(el('process-network-review'),null);renderHostTripwires(el('host-tripwires-review'),null);el('host-security-status').textContent='Host security status unavailable.';el('host-security-results').replaceChildren();state.valid=false;state.token=null;if(!state.payload){if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface unavailable';if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent='Location-update setting unavailable';}el('support-capture-state').textContent='Status unavailable';el('support-capture-state').dataset.state='failed';el('support-capture-drop-count').hidden=true;el('support-wireshark-status').textContent='Wireshark Desktop status unavailable.';el('support-wireshark-result').hidden=true;const prefix=error.status===400?'The settings were rejected. Check the target, folder and interface.':error.status===403?'The action could not pass its local permission or session check.':'Unable to confirm configuration status.';feedback(document.hidden?'Status updates paused while this tab is hidden. The last request failed; check again when you return.':prefix+' Check again before retrying.',document.hidden?'stale':'failed');el('support-config-retry').hidden=false;if(state.liveAction&&el('live-action-retry'))el('live-action-retry').hidden=false;if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('megalodon-support-state',{detail:{status:'unavailable'}}));}
+  function fail(error){
+    startupRender({});
+    if(el('support-notifications-status'))el('support-notifications-status').textContent='Desktop notification preference unavailable.';
+    if(el('support-rules-status'))el('support-rules-status').textContent='Rules status unavailable. Recheck before using an earlier result.';
+    modelUnavailable();renderRecoveryReadiness(el('recovery-readiness'),null);renderHostFindings(el('host-findings'),null);renderHardening(el('hardening-review'),null);renderPersistence(el('persistence-review'),null);renderGateway(el('gateway-review'),null);renderProcessNetwork(el('process-network-review'),null);renderHostTripwires(el('host-tripwires-review'),null);el('host-security-status').textContent='Host security status unavailable.';el('host-security-results').replaceChildren();state.valid=false;state.token=null;if(!state.payload){if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface unavailable';if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent='Location-update setting unavailable';}el('support-capture-state').textContent='Status unavailable';el('support-capture-state').dataset.state='failed';el('support-capture-drop-count').hidden=true;el('support-wireshark-status').textContent='Wireshark Desktop status unavailable.';el('support-wireshark-result').hidden=true;const prefix=error.status===400?'The settings were rejected. Check the target, folder and interface.':error.status===403?'The action could not pass its local permission or session check.':'Unable to confirm configuration status.';feedback(document.hidden?'Status updates paused while this tab is hidden. The last request failed; check again when you return.':prefix+' Check again before retrying.',document.hidden?'stale':'failed');el('support-config-retry').hidden=false;if(state.liveAction&&el('live-action-retry'))el('live-action-retry').hidden=false;if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('megalodon-support-state',{detail:{status:'unavailable'}}));}
   async function read(force=false){if(state.pending||!workspaceVisible()||(!force&&!viewVisible()))return;cancel();let finished;state.readDone=new Promise(resolve=>{finished=resolve;});state.pending=true;if(!state.hydrated)feedback('Checking available tools and capture settings…','checking');controls();try{accept(await request());}catch(error){fail(error);}finally{state.pending=false;state.readDone=null;controls();schedule();finished();}}
   function payloadFor(action){
     const value={action};
@@ -503,7 +530,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     if(value){if(typeof window!=='undefined')window.megalodonSettings?.select('traffic');el('support-config-title').focus();read(true);}else{el('support-apps-configure').focus();schedule();}}
   el('support-apps-configure').addEventListener('click',()=>open(!state.open));el('support-config-close').addEventListener('click',()=>open(false));el('support-config-retry').addEventListener('click',()=>read(true));if(el('live-action-retry'))el('live-action-retry').addEventListener('click',()=>read(true));
   for(const [id,action] of Object.entries(actions))if(el(id)&&!['support-model-ready','support-model-refresh'].includes(id))el(id).addEventListener('click',()=>act(action));
-  el('support-model-refresh').addEventListener('click',()=>!state.valid?read(true):act('model_refresh'));
+  el('support-model-refresh').addEventListener('click',()=>!state.valid||!state.payload?.model?read(true):act('model_refresh'));
   el('support-model-ready').addEventListener('change',()=>{if(el('support-model-ready').disabled)return;state.dirty.add('keep_ready');act('model_policy');});
   el('support-model-adopt').addEventListener('click',()=>{
     const model=state.payload?.model;if(!model||model.drift!=='digest_changed')return;

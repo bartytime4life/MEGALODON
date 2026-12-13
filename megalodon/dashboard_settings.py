@@ -361,7 +361,8 @@ SETTINGS_JS = ROUTER_COMPATIBILITY_JS + r'''
    if (model.selection_state === 'invalid') return 'Saved profile needs attention';
    if (paused) return 'Analysis paused';
    const test = model.response_test;
-   if (test?.state === 'passed' && test.model === model.model && test.selection_saved) return 'Local test passed';
+   if (model.drift) return 'Check installed version';
+   if (test?.state === 'passed' && test.model === model.model && test.compute_mode === model.compute_mode && test.selection_saved) return 'Local test passed';
    if (model.lifecycle?.state === 'retrying') return 'Reconnecting';
    return model.loaded === true ? 'Loaded' : model.loaded === false ? 'Not loaded' : 'Not checked';
  }
