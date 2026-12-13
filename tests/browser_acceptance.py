@@ -300,6 +300,8 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
         await expect(page.locator("#operations-title")).to_be_visible()
         await expect(page.locator("#ops-pulse-title")).to_be_visible()
         await expect(page.locator("#workspace-live #room-traffic-grid")).to_be_hidden()
+        # The evidence links sit inside the collapsed recommendation details.
+        await page.locator("#guide-details > summary").click()
         await page.get_by_role("link", name="Inspect packets").press("Enter")
         await expect(page.locator("#operations-history")).to_have_attribute("open", "")
         await expect(page.locator("#room-packet-title")).to_be_focused()
