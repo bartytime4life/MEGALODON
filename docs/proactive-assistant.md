@@ -10,6 +10,18 @@ The Live network **MEGALODON assistant · rules-based** guide updates during the
 
 The briefing clears current values on pause, hidden workspace, failed refresh or expired snapshot. The existing guidance links remain the next step. The display sends **no new requests**, adds no timers, does not interrogate a model, and never executes a tool. It is not a background notification service and does not monitor while the HUD is closed. It is available while general Local AI is held. Historical records can still be examined separately through their existing authorized views.
 
+## Executive briefing
+
+Read the headline first. The link beneath it opens the relevant evidence or settings for review. Nothing runs automatically when the recommendation changes.
+
+- **Last change** shows the latest change in review status with its UTC time, not the time of the most recent refresh. A new view starts with a baseline. A quiet history does not mean the current view has no warnings.
+- **Also review** lists other current concerns, in priority order, without repeating the lead. It disappears if nothing else needs review. Marking an earlier change seen does not remove a current concern.
+- **Still unknown** states what the current observations cannot establish. The follow-up questions below the three checks provide more detail.
+
+For example, if two labels appear while the evidence budget fills, the lead points to the connections and **Also review** keeps the budget visible. If the labels leave the window, the link switches to storage history. The last change records their disappearance, not a resolution. The unseen count stays with **What changed**.
+
+A missing or unusable budget reading is never counted as zero or described as a full disk. With observed activity and no higher-priority concern, the lead asks you to review storage history. While waiting for activity, the missing reading stays secondary. The briefing clears when current observations are no longer available. It adds no separate announcements, model requests, background polling or stored summaries.
+
 ## Read the change, not every refresh
 
 The lead link prioritizes capture problems, then returned labels, then a budget at or above 90%, then a reported coverage gap or unverified active summary source. The three links below it let you inspect simultaneous issues without waiting for the lead to change. The meter uses reported bytes and the configured limit, caps the graphic at 100%, and disappears when either measurement is unusable.
