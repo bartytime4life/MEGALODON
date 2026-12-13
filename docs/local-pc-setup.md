@@ -249,8 +249,10 @@ for the action you intend to take. **Update:**
 ```
 
 Choose only one. Both begin by identifying the ready managed installation.
-Update asks for the full SHA of a separately reviewed GitHub commit, then for
-explicit confirmation. It fetches just that commit from the fixed official
+Choose **1** to check the current main revision and its test results on GitHub.
+Review the links, then type **Y** to install or press Enter to cancel.
+[Manual selection and older prompts](updating.md#linux-application-only) accept
+a reviewed full commit SHA instead. After confirmation the manager fetches just that commit from the fixed official
 repository to a temporary directory inside the existing private application
 directory, checks its identity, and uses the existing release installer. The
 build may download dependencies; a running managed HUD may restart. It does
