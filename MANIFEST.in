@@ -47,3 +47,4 @@ include scripts/defense.sh
 
 recursive-include packaging *.iss
 recursive-include packaging/macos *.swift *.plist *.sh *.png *.command
+recursive-include docs/research/m4-pilot *.json *.jsonl *.py
