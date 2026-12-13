@@ -4242,6 +4242,7 @@ def _run_and_keep(args) -> int:
 
 def _report(args: argparse.Namespace) -> int:
     from . import security_report as sr
+    from .timeline import TimelineError
     try:
         report = sr.build(hours=args.hours, every=args.all)
         content = (sr.page(report) if args.format == "html" else
@@ -4252,7 +4253,7 @@ def _report(args: argparse.Namespace) -> int:
                                   headline=report["headline"]), sort_keys=True))
         else:
             sys.stdout.write(content)
-    except OSError as exc:
+    except (OSError, TimelineError) as exc:
         print(f"megalodon: {exc}", file=sys.stderr)
         return 2
     return 0
