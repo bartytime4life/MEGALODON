@@ -57,8 +57,9 @@ root. With `--alert`, findings also go to the
 
 Kernel and bootloader updates change boot files all the time. Each change is
 matched against the package manager's own log (`/var/log/dpkg.log`,
-`dnf.rpm.log`, `yum.log` or `pacman.log`). A change whose time falls within
-30 minutes before, or 5 minutes after, package activity counts as explained.
+`dnf.rpm.log`, `yum.log` or `pacman.log`). A change made from 5 minutes before
+to 30 minutes after package activity counts as explained: an update logs its
+start, then writes its files, and rebuilding an initramfs can take a while.
 A dnf run that installs nothing, such as the hourly `dnf makecache`, is not
 package activity, though it writes its start to `dnf.rpm.log`.
 A packaged file that matches its package is also explained.
