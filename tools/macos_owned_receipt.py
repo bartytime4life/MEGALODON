@@ -303,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("commit or set aside tracked changes first; a receipt names one exact tree")
         if any(not os.path.isabs(path) for path in args.python):
             raise ValueError("--python must name absolute interpreter paths")
+        if args.output is not None and (args.output.exists() or args.output.is_symlink()):
+            # Refuse before installing or running anything; the receipt never replaces a file.
+            raise ValueError("--output already exists; choose a new file name")
         selected = select(args.python or default_candidates())
         if not selected:
             raise ValueError("no CPython 3.11 to 3.15 was found; nothing was installed or run")
@@ -314,7 +317,17 @@ def main(argv: list[str] | None = None) -> int:
     text = json.dumps(receipt, indent=2, sort_keys=True)
     print(text)
     if args.output is not None:
-        descriptor = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            descriptor = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                                 0o600)
+        except FileExistsError:
+            print("macos_owned_receipt: --output already exists; the receipt above was not saved",
+                  file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"macos_owned_receipt: could not create --output ({exc.strerror}); the receipt above was not saved",
+                  file=sys.stderr)
+            return 2
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(text + "\n")
     return 0 if all(row["status"] == "passed" for row in receipt["rows"]) else 1
