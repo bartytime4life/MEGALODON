@@ -367,6 +367,16 @@ def test_the_command_writes_a_private_page_and_prints_the_verdict(home, tmp_path
     assert run_cli(["report", "--hours", "0"]) == 2
 
 
+def test_a_folder_or_a_link_as_the_output_is_an_error_message_not_a_traceback(home, tmp_path, capsys):
+    (tmp_path / "elsewhere.html").write_text("kept")
+    (tmp_path / "link").symlink_to(tmp_path / "elsewhere.html")
+    for target in (tmp_path, tmp_path / "link"):
+        assert run_cli(["report", "--output", str(target)]) == 2
+        captured = capsys.readouterr()
+        assert captured.err == f"megalodon: {target} exists and is not a regular file\n" and not captured.out
+    assert (tmp_path / "elsewhere.html").read_text() == "kept"
+
+
 def test_the_schedule_writes_the_page_every_morning():
     from megalodon import schedule
     from megalodon.cli import build_parser
