@@ -102,6 +102,9 @@ def test_a_scan_date_in_other_digits_is_refused(old, new):
         value = summarize_report(report(), 0)
         line = new.decode().split(": ", 1)[1].strip()
         value["scan_start_local" if new.startswith(b"Start") else "scan_end_local"] = line
-        js = CLAMAV_JS + '\nconst fs=require("node:fs");try{validateClamavSummary(fs.readFileSync(0,"utf8"));console.log("accepted")}catch(e){console.log("refused")}'
-        result = subprocess.run([node, '-e', js], input=json.dumps(value), text=True, capture_output=True, timeout=10, check=True)
+        js = CLAMAV_JS + ('\nconst fs=require("node:fs");'
+                          'try{validateClamavSummary(fs.readFileSync(0,"utf8"));console.log("accepted")}'
+                          'catch(e){console.log("refused")}')
+        result = subprocess.run([node, '-e', js], input=json.dumps(value), text=True, capture_output=True,
+                                timeout=10, check=True)
         assert result.stdout.strip() == "refused"
