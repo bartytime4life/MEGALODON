@@ -6,6 +6,9 @@ installer owns activation, rollback, uninstall scope and the maintenance lock.
 
 from __future__ import annotations
 
+from datetime import datetime
+import http.client
+import json
 import os
 from pathlib import Path
 import re
@@ -16,7 +19,9 @@ import tempfile
 from . import execution_boundary, local_install
 
 
-REPOSITORY = "https://github.com/bartytime4life/MEGALODON.git"
+PROJECT = "bartytime4life/MEGALODON"
+PROJECT_URL = f"https://github.com/{PROJECT}"
+REPOSITORY = PROJECT_URL + ".git"
 GIT = "/usr/bin/git"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 
@@ -71,6 +76,81 @@ def _stage_source(directory: Path, commit: str) -> Path:
     return directory
 
 
+def _github(path: str) -> dict:
+    """Public metadata only. No credentials, redirects, downloads or shell commands."""
+    execution_boundary.require_effects_allowed()
+    connection = http.client.HTTPSConnection("api.github.com", timeout=10)
+    try:
+        connection.request("GET", f"/repos/{PROJECT}/{path}", headers={
+            "User-Agent": "MEGALODON-desktop-update",
+            "Accept": "application/vnd.github+json",
+        })
+        with connection.getresponse() as response:
+            if response.status != 200:
+                raise local_install.InstallError(f"GitHub returned HTTP {response.status}. Try again later.")
+            raw = response.read(512 * 1024 + 1)
+            if len(raw) <= 512 * 1024:
+                value = json.loads(raw)
+                if isinstance(value, dict):
+                    return value
+    except (OSError, http.client.HTTPException, ValueError, RecursionError) as exc:
+        raise local_install.InstallError("Cannot check GitHub right now. Try again later.") from exc
+    finally:
+        connection.close()
+    raise local_install.InstallError("Unexpected GitHub response. No update selected.")
+
+
+def _tested_main(installed_at: object) -> str | None:
+    """Offer only the current main tip with a successful push run and both jobs."""
+    execution_boundary.require_effects_allowed()
+    commit = _github("git/ref/heads/main").get("object")
+    if (not isinstance(commit, dict) or commit.get("type") != "commit"
+            or not isinstance(commit.get("sha"), str) or not COMMIT.fullmatch(commit["sha"])):
+        raise local_install.InstallError("Could not identify the main revision.")
+    sha = commit["sha"]
+    runs = _github(f"actions/workflows/ci.yml/runs?branch=main&event=push&head_sha={sha}&per_page=1")
+    items = runs.get("workflow_runs")
+    if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+        raise local_install.InstallError("No CI result for the newest revision yet. Try again later.")
+    run = items[0]
+    if (run.get("head_sha") != sha or run.get("head_branch") != "main"
+            or run.get("event") != "push" or run.get("path") != ".github/workflows/ci.yml"
+            or any(type(run.get(k)) is not int or run[k] <= 0 for k in ("id", "run_attempt"))):
+        raise local_install.InstallError("Cannot verify the GitHub test run for main.")
+    run_id, attempt = run["id"], run["run_attempt"]
+    print(f"Review changes: {PROJECT_URL}/commit/{sha}")
+    print(f"Test results: {PROJECT_URL}/actions/runs/{run_id}/attempts/{attempt}")
+    if run.get("status") != "completed":
+        raise local_install.InstallError("GitHub is still checking this revision. Try again later.")
+    if run.get("conclusion") != "success":
+        raise local_install.InstallError("This revision did not pass CI. Nothing installed.")
+    created = run.get("created_at")
+    try:
+        fmt = "%Y-%m-%dT%H:%M:%SZ"
+        if not isinstance(created, str) or not isinstance(installed_at, str):
+            raise ValueError
+        if datetime.strptime(created, fmt) <= datetime.strptime(installed_at, fmt):
+            print("No newer main CI run since installation. Use a reviewed SHA to select another revision.")
+            return None
+    except (TypeError, ValueError) as exc:
+        raise local_install.InstallError("Cannot compare the install and CI dates. Use a reviewed SHA.") from exc
+    result = _github(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+    jobs = result.get("jobs")
+    if (not isinstance(jobs, list) or result.get("total_count") != len(jobs)
+            or not all(isinstance(job, dict) for job in jobs)):
+        raise local_install.InstallError("Incomplete GitHub test results.")
+    for name in ("test", "wheel-smoke"):
+        matches = [job for job in jobs if job.get("name") == name]
+        if len(matches) != 1 or any(matches[0].get(k) != v for k, v in {
+            "head_sha": sha, "run_id": run_id, "run_attempt": attempt,
+            "status": "completed", "conclusion": "success",
+        }.items()):
+            raise local_install.InstallError(f"Cannot confirm that {name} passed for this revision.")
+    print(f"Tests and package checks passed. CI started {created} (UTC).")
+    print("Check the changes above before confirming. CI cannot verify your installed source revision.")
+    return sha
+
+
 def _maintain(action: str) -> int:
     execution_boundary.require_effects_allowed()
     local_install._require_supported_user()
@@ -88,23 +168,34 @@ def _maintain(action: str) -> int:
     print(f"MEGALODON desktop • {manifest['version']} • {manifest['active_release']}")
     print("Only this user's managed desktop release is selected. Settings and saved evidence are retained.")
     print("Source checkouts, separately scheduled jobs, companion tools and models are not changed.")
+    guided = False
     if action == "update":
-        print("Use the full commit SHA from an independently reviewed newer GitHub revision.")
-        print("The commit is not automatically approved or selected by this tool.")
-        commit = input("Reviewed commit SHA (Enter cancels): ").strip()
+        print("1  Check for updates on GitHub (no installation yet)")
+        print("Or paste a full 40-character SHA you have independently reviewed.")
+        commit = input("Choose 1, paste a SHA, or press Enter to cancel: ").strip()
+        guided = commit == "1"
+        if guided:
+            print("Checking the latest revision and package tests…", flush=True)
+            commit = _tested_main(manifest.get("installed_at"))
+            if commit is None:
+                return 0
         if not commit:
             print("Cancelled. Nothing changed.")
             return 0
         if COMMIT.fullmatch(commit) is None:
             raise local_install.InstallError("enter an exact 40-character lowercase Git commit")
-        print(f"Fetch and install {commit} from {REPOSITORY} into the private desktop release manager.")
+        print(f"Proposed desktop update: {commit} from {PROJECT_URL}")
         print("The package build may download build requirements; an existing HUD may restart.")
         confirmation = "UPDATE MEGALODON"
     else:
         print("Close active work and verify backups before removing the selected desktop application.")
         print("The managed HUD service and launchers will be removed. This is not full PC removal.")
         confirmation = "UNINSTALL MEGALODON"
-    if input(f"Type {confirmation} to proceed (anything else cancels): ") != confirmation:
+    if guided:
+        confirmed = input(f"Install reviewed revision {commit[:12]}? [y/N] ").strip().lower() == "y"
+    else:
+        confirmed = input(f"Type {confirmation} to proceed (anything else cancels): ") == confirmation
+    if not confirmed:
         print("Cancelled. Nothing changed.")
         return 0
 

@@ -143,6 +143,15 @@ class Stage0InstallerTests(unittest.TestCase):
             self.assertEqual(self.boundary.status()['mode'], 'stage0_offline')
             self.assertFalse(self.boundary.status()['acceptance_authority'])
 
+    def test_guided_update_denies_before_github_lookup(self):
+        self.boundary.select_stage0()
+        with patch.object(desktop_maintenance.http.client, "HTTPSConnection") as connect:
+            with self.assertRaises(self.boundary.Stage0Denied):
+                desktop_maintenance._tested_main(None)
+            with self.assertRaises(self.boundary.Stage0Denied):
+                desktop_maintenance._github("git/ref/heads/main")
+            connect.assert_not_called()
+
     def test_desktop_maintenance_denies_before_prompt_or_preflight(self):
         self.boundary.select_stage0()
         with patch.object(builtins, 'input', side_effect=AssertionError('prompt reached')):
