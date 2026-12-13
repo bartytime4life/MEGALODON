@@ -26,6 +26,11 @@ Check which copy the manager sees. Run this as the user who installed the app, f
 "$HOME/.local/bin/megalodon-manage" --help
 ```
 
+**Check for `maintenance` in the help output.** The plain `uninstall`
+subcommand removes the app directly. For a chance to review and cancel,
+use the full `maintenance uninstall` command below. If `maintenance` is
+missing, read the older manager instructions first.
+
 **Open the removal prompt.** Close active work and verify your backup. Right-click **MEGALODON → Uninstall** in the application menu, or run the equivalent command.
 
 ```bash

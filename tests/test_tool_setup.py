@@ -77,7 +77,7 @@ def test_uninstall_is_closed_preview_and_requires_terminal_confirmation(monkeypa
     monkeypatch.setattr(tool_installer.os,'geteuid',lambda:1000)
     for guided in ('core','zeek','osquery','nftables'):
         assert tool_installer.uninstall_command(guided,which=which) is None
-    assert tool_installer.terminal_command('core','uninstall')=='~/.local/bin/megalodon-manage uninstall'
+    assert tool_installer.terminal_command('core','uninstall')=='~/.local/bin/megalodon-manage maintenance uninstall'
     assert tool_installer.terminal_command('nftables','uninstall') is None
     monkeypatch.setattr(tool_setup,'uninstall_command',lambda tool:['fixed',tool])
     monkeypatch.setattr(tool_setup,'preview_apt_removal',lambda tool,command: True)

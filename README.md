@@ -306,14 +306,17 @@ MEGALODON began on September 6, 2026. Through [the December 12 cutoff](https://g
 
 ## Open it on Linux
 
-Run from the root of a **reviewed checkout**, as your ordinary user:
+**Already installed?** Open **MEGALODON** from the application menu or run
+`~/.local/bin/megalodon-hud`. This reuses the managed desktop service.
+
+**Trying the source without installing?** Use a separate test workspace with
+no running desktop HUD. Run from the root of a **reviewed checkout** as your ordinary user:
 
 ```bash
-./scripts/start-local.sh --check
-./scripts/start-local.sh
+./scripts/start-local.sh --check && ./scripts/start-local.sh
 ```
 
-The first command performs preflight. The second serves the checkout at its
+If preflight succeeds, the source HUD serves the checkout at its
 printed loopback address; keep the foreground terminal open. It does not install
 packages, generate samples or enable capture. Python 3.11+ with SQLite is required.
 
@@ -548,11 +551,18 @@ Replace `nmap` with a supported companion. Some vendor, role, container and
 firewall tools deliberately have no automatic removal recipe. See
 [companion workflow](docs/hud-workflow.md).
 
-Use the included manager for maintenance:
+Check the installed desktop and list its supported commands from any directory:
 
 ```bash
 ~/.local/bin/megalodon-manage status
 ~/.local/bin/megalodon-manage --help
+```
+
+**Only if a managed launcher is missing**, run this separately to restore it.
+If the manager itself is missing, use `./scripts/install-local.sh repair` from
+the root of a reviewed checkout. Repair does not fetch an update.
+
+```bash
 ~/.local/bin/megalodon-manage repair
 ```
 
