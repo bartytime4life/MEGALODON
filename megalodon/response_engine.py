@@ -2014,9 +2014,7 @@ def _read_state(path):
         value = json.loads(_private_file(path, 'response state', MAX_STATE_BYTES))
     except (ValueError, RecursionError):
         raise ResponseError(f'response state {path} is not valid JSON') from None
-    if not isinstance(value, dict):
-        return {}
-    if not _state_kept(value):
+    if not isinstance(value, dict) or not _state_kept(value):
         # A state changed by hand or by someone else stops the pass with this message, not a traceback.
         raise ResponseError(f'response state {path} has an unsupported format; move it aside to start a new one '
                             '(findings already decided may then be decided again)')
