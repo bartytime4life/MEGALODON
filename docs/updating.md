@@ -21,7 +21,7 @@ The app you open, a checkout you develop in, and a scheduled job can each run a 
 flowchart TD
     HUD["HUD · Setup → Software maintenance"] --> Guide["Read the platform guide"]
     Menu["Linux application menu"] --> Choice{"Choose an action"}
-    Choice -->|Update| Pin["Enter the reviewed commit SHA"]
+    Choice -->|Update| Pin["Check GitHub or paste a reviewed SHA"]
     Pin --> ConfirmUpdate{"Confirm update?"}
     ConfirmUpdate -->|Yes| Update["Stage, verify and install"]
     Choice -->|Uninstall| ConfirmRemove{"Confirm removal?"}
@@ -89,17 +89,30 @@ Do not remove existing copies, settings, evidence or models to resolve uncertain
 
 ### Linux application only
 
-**Before you begin**, have the full 40-character lowercase commit SHA of an
-independently reviewed newer revision ready. The selected release ID from
-`status` and the package version cannot substitute for that SHA.
-
 **Start from the application menu.** Close active work. Right-click **MEGALODON → Update**, or open the same prompt from a terminal as the user who installed the app.
 
 ```bash
 "$HOME/.local/bin/megalodon-manage" maintenance update
 ```
 
-Paste the reviewed SHA at the first prompt. Review the selected installation, then type `UPDATE MEGALODON` when prompted. Pressing Enter at either prompt cancels. The manager stages that exact revision in a temporary private directory and checks it before activation. The build may download dependencies and restart a running managed HUD. Settings, saved evidence and your development checkouts are retained. [Desktop maintenance details](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
+1. Type **1** and press Enter to check GitHub. This reads public revision and test information. It does not install anything.
+2. Review the commit and test links. Save active work. Type **Y** and press Enter to install the displayed revision. Pressing Enter alone cancels.
+
+**Only seeing “Reviewed commit SHA”?** That version needs one manual update
+before it can offer the guided option. Paste the full 40-character lowercase
+SHA of an independently reviewed newer GitHub commit, then type
+`UPDATE MEGALODON` to confirm. This manual route also works at the new first
+prompt. The installed release ID and version number cannot substitute for a SHA.
+
+**Why was no update offered?** The guided check needs a successful GitHub
+push run for the current `main` revision, including both `test` and
+`wheel-smoke` in the same attempt. If checks are pending, try later. It
+does not fall back to older builds. It skips runs created at or before the
+local installation time. This date comparison cannot establish Git ancestry,
+especially for a custom build or an incorrect clock. Review the revision
+before accepting it. A passing build does not establish owner approval.
+
+The manager stages that exact revision in a temporary private directory and checks it before activation. The build may download dependencies and restart a running managed HUD. Settings, saved evidence and your development checkouts are retained. [Desktop maintenance details](local-pc-setup.md#check-repair-upgrade-or-remove-the-installation).
 
 **Older manager without `maintenance`?** Use the [one-time reviewed-source bootstrap](#older-manager-one-time-reviewed-source-bootstrap) below. If you already have a clean, independently reviewed newer checkout, verify its commit and tree, close active work, then run this from its root as your ordinary user.
 
