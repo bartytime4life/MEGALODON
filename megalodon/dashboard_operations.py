@@ -69,6 +69,16 @@ OPERATIONS_HTML = r'''
           <strong id="brief-storage-value"></strong><meter min="0" max="100" id="brief-meter" aria-label="Share of evidence budget used, capped at 100 percent" hidden></meter>
           <span id="ops-assistant-storage"></span></li>
       </ul>
+      <details id="brief-session" hidden>
+        <summary>Session briefing <span id="brief-pattern"></span></summary>
+        <p><span id="brief-since"></span> · A return means the warning disappeared from a reading and then came back. It does not count individual incidents.</p>
+        <dl>
+          <div id="session-capture" hidden><dt>Recording</dt><dd id="session-capture-text"></dd></div>
+          <div id="session-findings" hidden><dt>Sensor labels</dt><dd id="session-findings-text"></dd></div>
+          <div id="session-storage" hidden><dt>Evidence budget</dt><dd id="session-storage-text"></dd></div>
+          <div id="session-coverage" hidden><dt>Coverage</dt><dd id="session-coverage-text"></dd></div>
+        </dl>
+      </details>
       <div class="brief-follow" id="brief-follow" hidden>
         <div class="brief-prompts" role="group" aria-label="Ask about this snapshot">
           <button type="button" id="brief-why" aria-controls="brief-response" aria-pressed="false">Why this first?</button>
@@ -248,6 +258,14 @@ OPERATIONS_CSS = r'''
 .ops-assistant-brief ol strong{font-size:.825rem;color:var(--text);margin:0}
 .ops-assistant-brief .brief-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:740px){.ops-assistant-brief ul{grid-template-columns:1fr}.ops-assistant-brief ol li{grid-template-columns:1fr;gap:.1rem}.ops-assistant-brief summary span{display:block;margin:.25rem 0 0}}
+#brief-session{border-block:1px solid var(--ops-line);padding:.2rem 0}
+#brief-session[open] #brief-pattern{display:none}
+#brief-session dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.65rem;margin:.6rem 0}
+#brief-session dl>div{border-inline-start:3px solid var(--ops-teal);padding:.35rem .7rem;overflow-wrap:anywhere}
+#brief-session [data-trend="review"]{border-color:var(--ops-amber)}
+#brief-session [data-trend="unknown"]{border-color:var(--ops-muted)}
+#brief-session dt{font-weight:650;color:var(--text);font-size:.875rem}
+#brief-session dd{font-size:.825rem;line-height:1.5;color:var(--ops-muted);margin:.2rem 0 0}
 .ops-assistant-brief .brief-prompts{display:flex;flex-wrap:wrap;gap:.45rem;margin:.8rem 0 .45rem}
 .ops-assistant-brief button{background:#0c202b;color:#d6eaf1;font:inherit;font-size:.84rem;line-height:1.4;padding:.5rem .7rem;border:1px solid #466673;border-radius:6px;cursor:pointer;min-height:42px}
 .ops-assistant-brief button:hover{border-color:var(--ops-teal)}
@@ -369,6 +387,104 @@ OPERATIONS_JS = r'''
     put('status',status);
     return status;
   }
+  // One summary per category, independent of the five-entry change list.
+  // Store only normalized statuses, fixed copy and bounded return counts.
+  const sessionTopics={
+    capture:{name:'Recording failures',levels:{running:0,failed:1}},
+    findings:{name:'Sensor labels',levels:{none:0,present:1}},
+    storage:{name:'Budget warnings',levels:{below:0,near:1,limit:2}},
+    coverage:{name:'Coverage warnings',levels:{recent:0,gaps:1}}
+  };
+  const sessionAreas=Object.keys(sessionTopics);
+  let session=null;
+  function clearSession(){
+    session=null;
+    const panel=el('brief-session');
+    if(!panel)return;
+    panel.hidden=true;
+    briefSet('brief-pattern','');
+    briefSet('brief-since','');
+    for(const area of sessionAreas){
+      el('session-'+area).hidden=true;
+      briefSet('session-'+area+'-text','');
+    }
+  }
+  function sessionChange(area,key,previous){
+    if(area==='capture'){
+      if(key==='unknown')return 'Capture is not reporting a running session.';
+      if(key==='failed')return 'Recording reported a failure. Some activity may be missing.';
+      return previous==='failed'?'Recording reports running again. Earlier gaps may remain.':'Recording now reports running.';
+    }
+    if(area==='findings')return key==='present'?'Labels are visible. They are not proof of harm.':
+      'Labels left the window. That does not show the issue was resolved.';
+    if(area==='coverage'){
+      if(key==='unknown')return 'Recent intake cannot be verified.';
+      if(key==='gaps')return 'Coverage needs review. Some activity may be missing.';
+      return 'A recent import is visible. It does not prove continuous coverage.';
+    }
+    if(key==='unknown')return 'Budget usage is unknown. No comparison is possible.';
+    if(previous==='unknown')return key==='limit'?'The new reading is at or over budget.':
+      key==='near'?'The new reading is at least 90% but below budget.':'The new reading is below 90% of budget.';
+    if(key==='limit')return 'Usage reached the evidence budget. This is not a disk reading.';
+    if(key==='near')return previous==='limit'?'Usage is back under budget, but still at least 90%.':
+      'Usage reached the 90% reminder threshold.';
+    return 'Usage fell below 90% of the evidence budget.';
+  }
+  function summarizeSession(at,states){
+    const panel=el('brief-session');
+    if(!panel)return;
+    const p=view.payload,mode=p.recording_mode==='connection_summaries'?'summaries':'packets';
+    if(!session||session.mode!==mode){
+      clearSession();
+      session={mode,areas:{}};
+      briefSet('brief-since','Since '+date(new Date(at).toISOString()));
+    }
+    const capture=mode==='packets'&&['failed','running'].includes(p.capture.state)?p.capture.state:'unknown';
+    let changed=false;
+    for(const area of sessionAreas){
+      const key=area==='capture'?capture:states[area].key;
+      const topic=sessionTopics[area],item=session.areas[area];
+      const level=Object.hasOwn(topic.levels,key)?topic.levels[key]:null;
+      if(!item){
+        session.areas[area]={key,level,raised:level>0,returns:0,copy:'',
+          since:level>0?at:null,sustained:false};
+        continue;
+      }
+      // Record one persistence milestone, not a running timer. Changing
+      // a count or moving between near and full does not restart the span.
+      item.since=level>0?(item.since??at):null;
+      const sustained=item.since!==null&&at-item.since>=30000;
+      if(item.key===key&&item.sustained===sustained)continue;
+      // Only a known warning -> lower state -> warning is a return.
+      // An unreadable measurement breaks the chain, never clears a warning.
+      if(level===null)item.raised=false;
+      if(level>0){
+        if(item.level===0&&item.raised)item.returns=Math.min(100,item.returns+1);
+        item.raised=true;
+      }
+      if(item.key!==key)item.copy=sessionChange(area,key,item.key);
+      item.key=key;item.level=level;item.sustained=sustained;
+      const times=item.returns===1?'once':item.returns===100?'100+ times':number(item.returns)+' times';
+      const lines=[];
+      if(item.returns)lines.push(topic.name+' returned '+times+'.');
+      if(item.copy)lines.push(item.copy);
+      if(sustained)lines.push(topic.name+' appeared in every reading for at least 30 seconds.');
+      item.text=lines.join(' ');
+      const row=el('session-'+area);
+      row.hidden=false;
+      row.dataset.trend=level===null?'unknown':level>0?'review':'lower';
+      briefSet('session-'+area+'-text',item.text);
+      changed=true;
+    }
+    if(!changed)return;
+    // Highlight an active return first. A past return is not a current alert.
+    const items=sessionAreas.map(area=>session.areas[area]).filter(item=>item.text);
+    const active=items.filter(item=>item.level>0);
+    const lead=active.find(item=>item.returns)||active[0]||
+      items.find(item=>item.level===null)||items.find(item=>item.returns)||items[0];
+    briefSet('brief-pattern',lead.text);
+    panel.hidden=false;
+  }
   // Only categories and fixed copy survive between refreshes. Never keep an
   // endpoint, alert signature, or model output in the view's change history.
   const brief={last:null,entries:[],announcedAt:-Infinity,waiting:false,question:null,answers:null};
@@ -433,6 +549,7 @@ OPERATIONS_JS = r'''
     brief.answers=null;brief.question=null;showBriefAnswer();
     brief.last=null;brief.entries=[];brief.announcedAt=-Infinity;
     el('brief-history').hidden=true;el('brief-entries').replaceChildren();
+    clearSession();
     briefSet('brief-latest','');briefSet('brief-announce','');
   }
   function recordBrief(at,states){
@@ -441,6 +558,7 @@ OPERATIONS_JS = r'''
     const previous=brief.last;
     if(previous&&previous.at===at)return;
     if(previous&&(at<previous.at||at-previous.at>10000))resetBrief();
+    summarizeSession(at,states);
     const changes=[];
     if(brief.last){
       for(const [area,entry] of Object.entries(states)){

@@ -26,6 +26,23 @@ For example, if reported usage is 92 MiB against a 100 MiB budget, **What suppor
 
 Open **What changed** and choose **Mark seen** beside a particular update. **Seen · undo** reverses the reminder. Each update groups the changes from one snapshot, so the unseen count is a count of updates, not alerts or unresolved incidents. A later recurrence after recovery starts unseen. Marking a change seen does not silence announcements, clear a warning, mark a finding resolved, or write a receipt. Acknowledgements expire with their history entries and are never saved across sessions.
 
+## Session briefing
+
+**Session briefing** appears after a tracked change, or when a warning has appeared on every reading for at least 30 seconds. Its headline highlights one pattern. Expand it for the latest change and return count in each relevant area: recording, sensor labels, evidence budget and coverage. Read the current lead first; a past return is not necessarily an active warning.
+
+For example, consider the share of the configured evidence budget used:
+
+| Readings | What the briefing can say |
+| --- | --- |
+| 92% → 96% → 100% | The budget was reached. This is still one warning, not three. |
+| 100% → 93% | Back under budget, but still above the 90% reminder threshold. |
+| 93% → 70% → 94% | The warning returned once. This says nothing about why usage changed or how much disk space remains. |
+| 94% → unavailable → 70% → 94% | The new value is known, but the gap breaks comparison. No return is added across it. |
+
+A return needs a warning, an observed non-warning state, then another warning. For recording that means failed → running → failed. For labels it means present → absent → present, **not** the same event or actor returning. A recent import after a gap is not proof of continuous coverage. A warning already present at the baseline counts as the start of a run. Repeated snapshots with the same time do not advance it.
+
+The summary keeps four small records in page memory, not an event list. Earlier confirmed returns survive the five-entry history limit and **Mark seen**. Counts stop at 100 and display as **100+**. Unknown data breaks the affected comparison without erasing earlier counts. Pausing, leaving the view, failed or expired snapshots, a backward timestamp, a gap over ten seconds or a switch between packet and summary modes starts a new session briefing. This summary adds no timers, live announcements, requests, model calls, persistent history or automatic actions.
+
 ## Model roles — proposed, not accepted
 
 Ollama's installed tags and profile aliases are inventory, not model acceptance. A smaller model may suffice for routine documentation help; a longer context profile can be useful for large approved documentation passages; a larger model is optional, and needs evidence of incremental value before adoption. Use independently pinned artifacts and actual provider measurements, not model marketing names or file sizes. The following are example owner-created profiles, not required downloads or default model selections:

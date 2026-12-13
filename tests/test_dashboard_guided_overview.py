@@ -85,6 +85,18 @@ def test_briefing_uses_existing_views_and_a_single_change_announcement():
     assert page.nodes['brief-announce'][1]['aria-atomic'] == 'true'
 
 
+def test_session_patterns_are_optional_and_do_not_add_an_announcement_channel():
+    page = Composition()
+    page.feed(INDEX_HTML)
+    tag, attrs, _ = page.nodes['brief-session']
+    assert tag == 'details' and 'hidden' in attrs and 'aria-live' not in attrs
+    for key in ('brief-since', 'brief-pattern', 'session-storage-text', 'session-capture-text',
+                'session-coverage-text', 'session-findings-text'):
+        _, attrs, parents = page.nodes[key]
+        assert any(parent.get('id') == 'brief-session' for _, parent in parents)
+        assert 'aria-live' not in attrs and 'role' not in attrs
+
+
 def test_defense_overview_reaches_existing_workflows():
     page = Composition()
     page.feed(INDEX_HTML)
