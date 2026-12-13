@@ -1,0 +1,118 @@
+"""The saved HTML stays inert; touch navigation is native to the document."""
+from copy import deepcopy
+from html.parser import HTMLParser
+
+import pytest
+
+from megalodon.reporting import render_html, REPORT_CSS
+
+
+class Inventory(HTMLParser):
+    def __init__(self, document):
+        super().__init__()
+        self.tags = []
+        self.feed(document)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
+@pytest.fixture
+def sample():
+    stamp = '2026-12-12T00:00:00Z'
+    finding = dict(observed_at=stamp, title='Sample', severity='HIGH', source='MEGALODON detector',
+                   src_ip='192.0.2.1', dst_ip='192.0.2.1', evidence_reference='local-1')
+    return dict(id='sample', start=stamp, end='2026-12-13T00:00:00Z', created_at=stamp,
+                summary=dict(packet_records=48, packet_bytes=1968, finding_count=1, resource_samples=0),
+                endpoints={'192.0.2.1': 48, '192.0.2.2': 48}, timeline=[1]*48,
+                coverage=dict(gaps=['Continuity unknown'], aggregation_complete=True, processed_records=48,
+                              oldest_at=stamp, newest_at=stamp),
+                finding_severities={'MEGALODON / HIGH': 1}, findings=[finding], flow_sources=[],
+                resources=[], source_counts={}, packet_protocols={'TCP': 48}, responses=[])
+
+
+def test_native_view_controls_have_unique_labels_and_no_action_or_script(sample):
+    before = deepcopy(sample)
+    document = render_html(sample)
+    assert sample == before
+    tags = Inventory(document).tags
+    ids = [a['id'] for _, a in tags if 'id' in a]
+    assert len(set(ids)) == len(ids)
+    controls = [a for t, a in tags if t == 'input']
+    assert sorted(a['id'] for a in controls) == sorted(a['for'] for t, a in tags if t == 'label')
+    assert {a['id'] for a in controls if a['type'] == 'checkbox'} == {'brief-print'}
+    assert '#brief-print:checked~section' in REPORT_CSS
+    assert 'checked' not in next(a for a in controls if a['id'] == 'brief-print')
+    assert all(a['type'] == 'radio' for a in controls if a['id'] != 'brief-print')
+    assert sorted(a['name'] for a in controls if 'checked' in a) == ['lens', 'place', 'window']
+    assert not any(t in ('script', 'form', 'iframe', 'button', 'a') for t, a in tags)
+    assert REPORT_CSS in document and 'choice:focus-visible' in REPORT_CSS
+    assert '1 saved finding mentions this address' in document
+    assert '0 saved findings mention this address' in document
+    assert '1 high-priority finding needs review.' in document
+    assert document.count('6 packet records</strong>') == 8
+
+
+def test_truncated_detail_and_untrusted_labels_are_not_controls(sample):
+    rogue = '"><img src=x onerror=bad()>'
+    sample['endpoints'] = {rogue: 100, 'Other / grouping limit': 200, 'Unknown': 100}
+    sample['findings'][0].update(title=rogue, evidence_reference=rogue, severity='low')
+    sample['coverage'].update(aggregation_complete=False, finding_details_truncated=True, gaps=[rogue])
+    document = render_html(sample)
+    assert 'Some finding details are missing' in document and 'No corresponding details' in document
+    assert 'Incomplete' in document
+    assert '<img' not in document and '&lt;img' in document
+    assert document.count('name="place"') == 1
+    assert not any(k.startswith('on') for _, attrs in Inventory(document).tags for k in attrs)
+
+
+def test_empty_report_does_not_claim_safety_or_fabricate_a_graph(sample):
+    sample.update(endpoints={}, findings=[], finding_severities={}, timeline=[0]*48, packet_protocols={})
+    sample['summary'].update(packet_records=0, packet_bytes=0, finding_count=0)
+    sample['coverage'].update(oldest_at=None, newest_at=None, processed_records=0, matched_records=0)
+    document = render_html(sample)
+    assert 'No matching evidence' in document and 'no activity' in document
+    assert 'name="place"' not in document and 'name="window"' not in document
+    assert '0 of 48 intervals, Unavailable' in document
+
+
+def test_saved_counts_are_bounded_and_peak_is_selected(sample):
+    sample['endpoints'] = {f'192.0.2.{n}': n for n in range(1, 21)}
+    sample['timeline'] = [0]*47+[48]
+    document = render_html(sample)
+    assert document.count('name="place"') == 8
+    assert 'id="window-7" checked' in document and 'id="window-0" checked' not in document
+    assert '<bdi>192.0.2.20</bdi>' in document and '<bdi>192.0.2.1</bdi>' not in document
+
+
+def test_zero_and_missing_resource_measurements_are_distinct(sample):
+    sample['resources'] = [dict(bin=14, interfaces={}, system_cpu_percent=0, suite_cpu_percent=None,
+                                suite_memory_percent=3.25)]
+    sample['summary']['resource_samples'] = 1
+    document = render_html(sample)
+    assert 'Whole PC · CPU, 1 of 48 intervals, Peak 0.0%' in document
+    assert 'MEGALODON · CPU, 0 of 48 intervals, Unavailable' in document
+    assert 'MEGALODON · RAM, 1 of 48 intervals' in document
+
+
+def test_priority_sample_respects_source_specific_labels(sample):
+    sample['finding_severities'] = {'other / 1': 1, 'suricata-eve / 1': 1}
+    sample['summary']['finding_count'] = 2
+    sample['findings'] = [dict(sample['findings'][0], source=source, severity='1', title=source)
+                          for source in ['other', 'suricata-eve']]
+    document = render_html(sample)
+    assert '1 high-priority finding needs review.' in document
+    assert '<article><strong>suricata-eve</strong>' in document
+    assert '<article><strong>other</strong>' not in document
+
+
+def test_first_populated_view_is_ready_without_a_click(sample):
+    sample['endpoints'] = {}
+    assert 'id="lens-1" checked' in render_html(sample)
+    sample['timeline'] = [0]*48
+    sample['resources'] = [dict(bin=0, interfaces={}, system_cpu_percent=37,
+                                suite_cpu_percent=5, suite_memory_percent=2)]
+    assert 'id="lens-2" checked' in render_html(sample)
+    sample['coverage']['aggregation_complete'] = False
+    sample['finding_severities'] = {'Other / grouping limit': 1}
+    assert 'Check coverage.' in render_html(sample)
