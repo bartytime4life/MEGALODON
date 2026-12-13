@@ -25,7 +25,8 @@ process.stdin.on('end', async () => {
           }
           return null;
         },
-        setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(k, v) { this.listeners[k] = v; },
+        setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
+        addEventListener(k, v) { this.listeners[k] = v; },
         focus(options) { context.document.activeElement = this; this.focusOptions = options; },
         click() { this.clicked = true; if (this.download) downloads.push(this.download); }, set innerHTML(_) { throw Error('Unsafe HTML sink'); }};
     }
@@ -183,6 +184,10 @@ process.stdin.on('end', async () => {
     assert.match(allText(byId('setup-check-results')), /Python.*SQLite/);
     assert.match(allText(byId('setup-check-results')), /importing into the configured location, refresh the HUD/);
     assert.equal(timers.size, 0);
+    const nextStep = byId('setup-check-next');
+    assert.equal(nextStep.attrs.href, '#room-help-title');
+    assert.equal(nextStep.hidden, false);
+    assert.equal(byId('setup-check-breakdown').hidden, false);
     byId('setup-download-report').listeners.click();
     assert.deepEqual(downloads, ['megalodon-local-checks.json']);
     assert.deepEqual(JSON.parse(await artifacts[0].text()), report);
@@ -197,6 +202,15 @@ process.stdin.on('end', async () => {
     oldGuidance.open = false; oldGuidance.listeners.toggle();
     run('renderSoftwareShelf()');
     assert.equal(guidance('python').open, true, 'Removed nodes must not overwrite current instructions');
+    for (const [status, href] of [['unavailable', '#setup-category-advanced'], ['available', '#workspace-analysis']]) {
+      context.fetch = async () => response({...report, source: {status}});
+      const refresh = run('runLocalChecks()');
+      assert.equal(nextStep.hidden, true);
+      assert.equal(nextStep.attrs.href, undefined);
+      await refresh;
+      assert.equal(nextStep.hidden, false);
+      assert.equal(nextStep.attrs.href, href);
+    }
     const unchecked = structuredClone(report);
     unchecked.readiness.tools.forEach(tool => {tool.status = 'not_checked';});
     context.fetch = async () => response(unchecked);
@@ -226,6 +240,9 @@ process.stdin.on('end', async () => {
     context.fetch = async () => {throw Error('PRIVATE_PATH');};
     const failedCheck = await run('runLocalChecks()');
     assert.equal(failedCheck.ok, false);
+    assert.equal(nextStep.hidden, true);
+    assert.equal(nextStep.attrs.href, undefined);
+    assert.match(byId('setup-check-breakdown-title').textContent, /Previous/);
     assert.match(failedCheck.message, /could not be completed/);
     assert.match(byId('setup-check-status').textContent, /Previous results are stale/);
     assert.doesNotMatch(byId('setup-check-status').textContent, /PRIVATE_PATH/);
@@ -236,6 +253,7 @@ process.stdin.on('end', async () => {
     let resolveRequest;
     context.fetch = () => new Promise(resolve => {resolveRequest = resolve;});
     const pending = run('runLocalChecks("zeek")');
+    assert.equal(nextStep.hidden, true);
     assert.equal(byId('setup-check').disabled, true);
     await run('runLocalChecks()');
     resolveRequest(response(report)); await pending;

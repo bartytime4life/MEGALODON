@@ -2,7 +2,7 @@ const assert = require('node:assert/strict'), vm = require('node:vm');
 let input = '';
 process.stdin.on('data', value => input += value);
 process.stdin.on('end', async () => {
-  const {code, settings_code, fixture} = JSON.parse(input), nodes = new Map(), listeners = new Map(), timers = new Map(), requests = [];
+  const {code, settings_code, fixture, unbound_model} = JSON.parse(input), nodes = new Map(), listeners = new Map(), timers = new Map(), requests = [];
   let serial = 0, failure = false, hold = null;
   const model = {model: 'Synthetic saved model', message: 'Saved choice.', compute_mode: 'cpu', options: [],
     updated_at: null, last_response_at: null, last_attempt_at: null, response_ms: null,
@@ -21,7 +21,10 @@ process.stdin.on('end', async () => {
   const window = {location: {hash: ''}, addEventListener(type, listener) {
     if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(listener);
   }, dispatchEvent(event) { for (const listener of listeners.get(event.type) || []) listener(event); }};
-  const context = {document, window, localHudLaunch: {}, heartbeatState: {report: {tools: [{installed: 'yes'}]}}, heartbeatStale: () => false,
+  const tools = [{id: 'core', installed: 'yes'}, {id: 'tshark', installed: 'yes'},
+    {id: 'scapy', installed: 'no'}, {id: 'zeek', installed: 'unknown'}];
+  let stale = false;
+  const context = {document, window, localHudLaunch: {}, heartbeatState: {report: {tools}}, heartbeatStale: () => stale,
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init.detail; } },
     TextEncoder, TextDecoder, Uint8Array, AbortController,
     setTimeout(fn, delay) { const id = ++serial; timers.set(id, {fn, delay}); return id; }, clearTimeout(id) { timers.delete(id); },
@@ -32,7 +35,7 @@ process.stdin.on('end', async () => {
   await window.megalodonSupportConfiguration.refresh(true);
   assert.equal(get('settings-traffic-summary').textContent, 'Capturing');
   assert.equal(get('settings-model-summary').textContent, 'Local test passed');
-  assert.equal(get('settings-apps-summary').textContent, '1 installed');
+  assert.equal(get('settings-apps-summary').textContent, '1 of 3 found');
   let release; hold = new Promise(resolve => release = resolve);
   const reading = window.megalodonSupportConfiguration.refresh(true);
   assert.equal(get('settings-traffic-summary').textContent, 'Capturing', 'pending is distinct from a failed observation');
@@ -41,7 +44,7 @@ process.stdin.on('end', async () => {
   assert.equal(get('settings-traffic-summary').textContent, 'Unavailable');
   assert.equal(get('settings-model-summary').textContent, 'Unavailable');
   assert.equal(get('settings-model-name').textContent, 'Synthetic saved model', 'a failed observation does not erase the saved preference');
-  assert.equal(get('settings-apps-summary').textContent, '1 installed', 'installed-app heartbeat is a separate source');
+  assert.equal(get('settings-apps-summary').textContent, '1 of 3 found', 'installed-app heartbeat is a separate source');
   for (const id of ['support-config-capture-start', 'support-config-qwen', 'support-model-test']) {
     assert.equal(get(id).disabled, true, id + ' must refuse stale authority');
     await get(id).events.click?.();
@@ -53,6 +56,29 @@ process.stdin.on('end', async () => {
   await window.megalodonSupportConfiguration.refresh(true);
   assert.equal(get('settings-traffic-summary').textContent, 'Stopped');
   assert.equal(get('settings-model-summary').textContent, 'Not loaded');
+  assert.equal(get('settings-apps-detail').textContent, '1 not found · 1 unknown');
+  stale = true;
+  window.megalodonAppsRefilter();
+  assert.equal(get('settings-apps-summary').textContent, 'Status unavailable');
+  assert.doesNotMatch(get('settings-apps-detail').textContent, /1 not found/);
+  assert.equal(get('settings-traffic-summary').textContent, 'Stopped');
+  stale = false;
+  tools[2].installed = 'yes';
+  window.megalodonAppsRefilter();
+  assert.equal(get('settings-apps-summary').textContent, '2 of 3 found');
+  for (const hold of [{binding_status: 'UNBOUND'}, {model_state: 'unbound'}, {lifecycle: unbound_model.lifecycle},
+      {error_code: 'OWNER_MODEL_BINDING_NOT_RECORDED'}]) {
+    payload = {...payload, model: {...model, ...hold}};
+    await window.megalodonSupportConfiguration.refresh(true);
+    assert.equal(get('settings-model-summary').textContent, 'Analysis paused');
+    assert.equal(get('settings-model-name').textContent, 'Synthetic saved model');
+  }
+  for (const mismatch of [{model: 'Different model'}, {selection_saved: false}]) {
+    payload = {...payload, model: {...model, response_test: {...model.response_test, ...mismatch}}};
+    await window.megalodonSupportConfiguration.refresh(true);
+    assert.notEqual(get('settings-model-summary').textContent, 'Local test passed');
+  }
+  assert.ok(requests.every(request => request.options.method === 'GET'));
   console.log('Setup summaries preserve pending/read failure/recovery and independent source states');
 });
 process.on('unhandledRejection', error => { console.error(error); process.exitCode = 1; });
