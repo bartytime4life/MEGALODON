@@ -180,6 +180,20 @@ def test_verifier_accepts_the_record_and_refuses_a_different_packet():
         record.verify(raw, packet(wheel=OTHER))
 
 
+@pytest.mark.parametrize("other", [
+    # A packet for another candidate that has no artifact the claim names.
+    lambda value: value.update(artifacts=[row for row in value["artifacts"] if row["id"] == "sdist"]),
+    lambda value: value.update(artifacts=[]),
+    lambda value: value["source"].update(commit="3" * 40),
+])
+def test_verifier_names_a_different_packet_before_reading_the_claim_against_it(other):
+    raw = record.canonical(build([rebuild()]))
+    value = json.loads(packet())
+    other(value)
+    with pytest.raises(record.RecordError, match="PACKET_MISMATCH"):
+        record.verify(raw, record.canonical(value))
+
+
 @pytest.mark.parametrize("change", [
     lambda r: r.update(status="reproduced"),
     lambda r: r["counts"].update(mismatching=0, matching=1),
