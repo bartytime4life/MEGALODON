@@ -61,6 +61,10 @@ matched against the package manager's own log (`/var/log/dpkg.log`,
 30 minutes before, or 5 minutes after, package activity counts as explained.
 A dnf run that installs nothing, such as the hourly `dnf makecache`, is not
 package activity, though it writes its start to `dnf.rpm.log`.
+A log line whose date cannot be read as a date (a day no month has, for
+example) is skipped, and so it explains nothing. yum's lines carry no year,
+so they take it from the time the log was last written. If that time is
+past year 9999, they are skipped too.
 A packaged file that matches its package is also explained.
 
 The change time used is the file's *change* time (ctime), not its
