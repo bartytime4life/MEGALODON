@@ -704,6 +704,13 @@ def _listener(host, port, handler):
 
 
 def _terminal():
+    # OpenSSL asks on the controlling terminal, /dev/tty, so standard input sent elsewhere does not stop it; with
+    # no controlling terminal it falls back to standard input.
+    try:
+        os.close(os.open('/dev/tty', os.O_RDWR | os.O_NOCTTY))
+        return True
+    except OSError:
+        pass
     try:
         return sys.stdin.isatty()
     except (AttributeError, ValueError):
