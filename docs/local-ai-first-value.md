@@ -13,6 +13,8 @@ misread a manual, invent unsupported settings, or provide confusing answers.
 The initial offline exercise measures basic comprehension and abstention
 before spending time on a candidate's usefulness review.
 
+See the [M4 development results](qwen-m4-research.md) and [proposed task roles](local-ai-task-roles.md) for the next offline comparison.
+
 ## What works now
 
 - Setup can explicitly discover, select and test an installed local model
