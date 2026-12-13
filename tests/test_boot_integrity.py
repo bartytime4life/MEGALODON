@@ -1,7 +1,7 @@
 """Boot integrity: kernels against their packages, changes against package activity, boot-time protections."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import hashlib
 import json
 import os
@@ -91,6 +91,22 @@ def test_an_initramfs_rebuilt_during_an_update_is_explained(root, tmp_path):
     assert "package activity" in report["explained"][0]["detail"]
     bi.accept(manifest)
     assert bi.check(manifest)["explained"] == []
+
+
+@pytest.mark.parametrize("minutes,explained", [(-20, True), (3, True), (20, False), (-40, False)])
+def test_a_change_up_to_30_minutes_after_or_5_before_package_activity_is_explained(root, tmp_path, minutes,
+                                                                                    explained):
+    """`minutes` is when the package activity was, against the change (now): a change from 5 minutes before to
+    30 minutes after the activity is the update's own; one made earlier or later is not."""
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    stamp = (datetime.now() + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+    with open(root / "var/log/dpkg.log", "a") as log:
+        log.write(f"{stamp} trigproc initramfs-tools:all 0.142 <none>\n")
+    (root / "boot/initrd.img-6.1.0-9").write_bytes(b"initramfs rebuilt")
+    report = bi.check(manifest)
+    assert [e["subject"] for e in report["explained"]] == (["/boot/initrd.img-6.1.0-9"] if explained else [])
+    assert rules(report) == ([] if explained else [("BOOT_FILE_CHANGED", "/boot/initrd.img-6.1.0-9")])
 
 
 def test_a_kernel_installed_by_yum_is_explained(root, tmp_path):

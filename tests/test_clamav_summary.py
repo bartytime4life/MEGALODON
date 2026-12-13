@@ -83,3 +83,28 @@ def test_shared_hud_and_browser_accept_export():
         value = summarize_report(report(), 0)
         result = subprocess.run([node, '-e', js], input=json.dumps(value), text=True, capture_output=True, timeout=10, check=True)
         assert json.loads(result.stdout) == value
+
+
+@pytest.mark.parametrize("old,new", [
+    (b"Start Date: 2026", "Start Date: ٢٠٢٦".encode()),
+    (b"End Date:   2026:09:26 12", "End Date:   2026:09:26 1٢".encode()),
+    (b"End Date:   2026:09:26 12:00:01", "End Date:   2026:09:26 12:00:0１".encode()),
+])
+def test_a_scan_date_in_other_digits_is_refused(old, new):
+    # clamscan writes its dates with ASCII digits, and the HUD reads only those:
+    # a summary it would refuse is not exported.
+    raw = report().replace(old, new)
+    assert raw != report()
+    with pytest.raises(ValueError, match="scan date"):
+        summarize_report(raw, 0)
+    node = shutil.which('node')
+    if node:
+        value = summarize_report(report(), 0)
+        line = new.decode().split(": ", 1)[1].strip()
+        value["scan_start_local" if new.startswith(b"Start") else "scan_end_local"] = line
+        js = CLAMAV_JS + ('\nconst fs=require("node:fs");'
+                          'try{validateClamavSummary(fs.readFileSync(0,"utf8"));console.log("accepted")}'
+                          'catch(e){console.log("refused")}')
+        result = subprocess.run([node, '-e', js], input=json.dumps(value), text=True, capture_output=True,
+                                timeout=10, check=True)
+        assert result.stdout.strip() == "refused"
