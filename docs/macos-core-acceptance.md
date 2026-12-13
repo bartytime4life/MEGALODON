@@ -191,6 +191,10 @@ environments.
 python3 -I -B tools/macos_owned_receipt.py --output ~/megalodon-owned-mac-receipt.json
 ```
 
+The tool never replaces a file. If the `--output` file already exists, it is
+refused before anything is installed or run. If the file appears while the
+receipt runs, the receipt is printed but not saved.
+
 The tool looks for each of Python 3.11 to 3.15 at the python.org and Homebrew
 locations, then on `PATH` (or use `--python /absolute/path`, repeated). For
 each one it creates a fresh environment outside the checkout and installs only

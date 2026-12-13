@@ -241,13 +241,17 @@ def verify(record_raw: bytes, packet_raw: bytes) -> dict:
         _fail("NONCANONICAL_JSON")
     try:
         named = value["candidate"]["packet_sha256"]
+    except (KeyError, TypeError):
+        _fail("RECORD_INVALID")
+    # Compare the packet first: a claim read against another packet fails for the wrong reason.
+    if named != _sha256(packet_raw):
+        _fail("PACKET_MISMATCH")
+    try:
         rebuilds = [{key: row[key] for key in REBUILD_KEYS} for row in value["rebuilds"]]
         rebuilt = build(packet_raw, canonical({"schema": INPUT_SCHEMA, "claim": value["claim"], "rebuilds": rebuilds}),
                         value["generated_at"])
     except (KeyError, TypeError, AttributeError):
         _fail("RECORD_INVALID")
-    if named != _sha256(packet_raw):
-        _fail("PACKET_MISMATCH")
     if rebuilt != value:
         _fail("RECORD_INVALID")
     return {
@@ -265,12 +269,23 @@ def _write_new(path: Path, raw: bytes) -> None:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     except OSError:
         _fail("OUTPUT_EXISTS" if path.exists() or path.is_symlink() else "OUTPUT_INVALID")
+    created = os.fstat(fd)
     try:
-        view = memoryview(raw)
-        while view:
-            view = view[os.write(fd, view):]
-    finally:
-        os.close(fd)
+        try:
+            view = memoryview(raw)
+            while view:
+                view = view[os.write(fd, view):]
+        finally:
+            os.close(fd)
+    except OSError:
+        # A full disk or failed write leaves no partial file behind, and only removes the file this call made.
+        try:
+            current = os.lstat(path)
+            if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+                os.unlink(path)
+        except OSError:
+            pass
+        _fail("OUTPUT_INVALID")
 
 
 def parser() -> argparse.ArgumentParser:

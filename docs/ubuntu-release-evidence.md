@@ -331,6 +331,9 @@ python tools/release_vex.py verify /new/path/megalodon.vex.cdx.json \
 **Output and refusals**
 
 - The output file must not exist. It is written with mode `0600`.
+- A write that fails part way, for example on a full disk, is refused with
+  `OUTPUT_INVALID` and removes the partial file, so the same name can be
+  used again.
 - Generation refuses with `OUTPUT_TOO_LARGE` rather than write a document
   over the 1 MiB that `verify` reads. Statements grow when written out, so
   an input under that limit can still be refused.
