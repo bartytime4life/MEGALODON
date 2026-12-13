@@ -86,6 +86,22 @@ def test_read_only_evidence_assistant_works_without_model_and_clears_stale_conte
     assert 'No AI inference, new collection or action.' in FINDINGS_HTML
 
 
+def test_page_brief_prioritizes_recorded_labels_without_changing_an_open_case():
+    fixture = findings_fixture()
+    fixture['model'].update(review_block='OWNER_MODEL_BINDING_NOT_RECORDED', release_hold=True)
+    a, b = fixture['items']
+    a.update(severity='critical', review_state='expected')
+    b.update(severity='high')
+    fixture['items'].extend([
+        dict(b, id='pattern:'+'c'*32, severity='critical', review_state='incorrect'),
+        dict(b, id='pattern:'+'d'*32, title='Second high label'),
+        dict(b, id='pattern:'+'e'*32, severity='unknown'),
+    ])
+    fixture['page'].update(returned=5, candidate_count=6)
+    run_harness('findings_browser.cjs', code=FINDINGS_JS, html=FINDINGS_HTML,
+                fixture=fixture, priorityBrief=True)
+
+
 def test_findings_distinguishes_filtered_partial_unavailable_and_stale_pages():
     fixture = findings_fixture()
     fixture['model'].update(review_block='OWNER_MODEL_BINDING_NOT_RECORDED', release_hold=True)

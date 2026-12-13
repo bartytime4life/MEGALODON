@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 (async()=>{
- const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
+ const {code,html,fixture,stress=false,longText=false,cadence=false,linked=false,initialHandoff=false,contextPanel=false,investigation=false,reviewHistory=false,aiBlocked=false,pageEvidence=false,priorityBrief=false,evidenceAssistant=false}=JSON.parse(fs.readFileSync(0,'utf8')),nodes=new Map(),timers=new Map(),requests=[],mutations=[];let serial=0,feed=structuredClone(fixture),fail=false,postFail=false,current=Date.parse(feed.generated_at),caution=null,confirm=false;
  class E{constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attrs={};this.events={};this.textContent='';this.value='';this.disabled=false;this.hidden=false;this.isConnected=true;}setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}append(...x){this.children.push(...x);}replaceChildren(...x){if(this.children.includes(document.activeElement))document.activeElement=null;this.children=x;this.textContent='';}addEventListener(k,f){this.events[k]=f;}querySelectorAll(s){return this.children.flatMap(x=>[...(x.tagName===s.toUpperCase()?[x]:[]),...x.querySelectorAll(s)]);}focus(){document.activeElement=this;}contains(n){return n===this||[...nodes.values()].includes(n);}set innerHTML(v){throw Error('Unsafe HTML sink');}}
  const get=id=>{if(!nodes.has(id)){const e=new E();e.id=id;nodes.set(id,e);}return nodes.get(id);};for(const id of html.matchAll(/\bid="([^"]+)"/g))get(id[1]);get('findings-workbench').setAttribute('data-findings-owned','true');get('fw-range').value='24';get('fw-source').value=get('fw-severity').value=get('fw-review-filter').value='all';for(const choice of ['expected','investigate','incorrect']){const b=new E('button');b.dataset.choice=choice;get('fw-feedback').append(b);}
  const document={hidden:false,activeElement:null,getElementById:get,createElement:t=>new E(t),addEventListener(){}};
@@ -13,6 +13,54 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  if(initialHandoff)get('workspace-findings').hidden=true;
  if(pageEvidence)fail=true;
  vm.runInNewContext(code,context);await settle();
+ if(priorityBrief){
+  const panel=get('fw-brief'),chart=get('fw-severity-bar'),key=get('fw-severity-key');
+  const open=get('fw-open-priority'),headline=get('fw-priority'),reason=get('fw-priority-reason');
+  const selected=()=>get('fw-case-title').textContent;
+  const find=value=>{const search=get('fw-search');search.value=value;search.events.input();};
+  const review=value=>{const filter=get('fw-review-filter');filter.value=value;filter.events.change();};
+  assert.equal(requests.length,2,'the usual page and detail reads, no extra request');
+  assert.equal(selected(),fixture.items[1].title,'skip critical rows marked Expected or Incorrect');
+  assert.equal(panel.hidden,false);assert.equal(open.hidden,true);
+  assert.match(headline.textContent,/Review first: Unusual volume/);
+  assert.match(reason.textContent,/High severity.*No assessment returned/);
+  assert.match(text(key),/Critical 2.*High 2.*Unknown 1/);
+  assert.deepEqual(chart.children.map(s=>s.style['--count']),['2','2','1']);
+  const stableBar=chart.children[0];await poll();
+  assert.equal(chart.children[0],stableBar,'identical reads keep the existing graph');
+  assert.equal(requests.length,3);
+  feed.items[3].severity='critical';feed.items[3].review_state='investigate';
+  feed.items[3].title='New <script> label';
+  await poll();
+  assert.equal(requests.length,4);assert.equal(selected(),fixture.items[1].title);
+  assert.match(headline.textContent,/New <script> label/);
+  assert.match(reason.textContent,/Critical severity.*Investigate/);
+  assert.equal(open.hidden,false);assert.equal(open.disabled,false);
+  find(fixture.items[1].id);
+  assert.equal(open.hidden,true);assert.match(text(key),/High 1/);assert.doesNotMatch(text(key),/Critical/);
+  find('not in the returned records');assert.equal(panel.hidden,true);assert.equal(chart.children.length,0);
+  find('');review('expected');assert.doesNotMatch(headline.textContent,/Review first/);assert.equal(open.hidden,true);
+  review('all');assert.equal(requests.length,4,'no requests on filter edits');
+  feed.state='partial';await poll();assert.match(get('fw-breakdown-label').textContent,/Partial coverage/);
+  assert.match(text(get('fw-evidence-assistant-result')),/Check Range & coverage/);
+  await click('fw-open-priority');assert.equal(selected(),feed.items[3].title);
+  assert.equal(requests.length,6,'one detail read on explicit navigation');
+  assert.equal(open.hidden,true);
+  feed.items[3].review_state='incorrect';await poll();assert.equal(open.hidden,false);
+  current+=16000;const before=requests.length;await click('fw-open-priority');
+  assert.equal(requests.length,before,'expired navigation cannot fetch another selection');
+  await poll();assert.equal(panel.hidden,true);assert.equal(headline.textContent,'');
+  feed.generated_at=new Date(current).toISOString();await poll();assert.equal(panel.hidden,false);
+  get('workspace-findings').hidden=true;mutations[0]();assert.equal(panel.hidden,true);
+  get('workspace-findings').hidden=false;await poll();assert.equal(panel.hidden,false);
+  fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(text(key).trim(),'');
+  fail=false;await poll();assert.equal(panel.hidden,false);
+  feed.state='unavailable';await poll();assert.equal(panel.hidden,true);
+  feed.state='available';await poll();assert.equal(panel.hidden,false);
+  get('fw-scope').events.change();assert.equal(panel.hidden,true);
+  assert.equal(get('fw-analyze').disabled,true);assert.equal(posts().length,0);
+  return;
+ }
  if(pageEvidence){
   const panel=get('fw-page-note'),clear=get('fw-clear-page-filters'),search=get('fw-search'),filter=get('fw-review-filter');
   const title=()=>get('fw-page-reason').textContent,hint=()=>get('fw-page-hint').textContent;
@@ -144,7 +192,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
  }
  if(aiBlocked){
   const ask=get('fw-analyze'),state=get('fw-ai-state'),message=get('fw-ai-message'),setup=get('fw-ai-setup');
-  assert.equal(ask.disabled,true);assert.equal(state.textContent,'Analysis paused');
+  assert.equal(ask.disabled,true);assert.equal(ask.hidden,true);assert.equal(state.textContent,'Analysis paused');
   assert.match(message.textContent,/UNBOUND.*OWNER_MODEL_BINDING_NOT_RECORDED.*cannot lift this hold/);
   assert.equal(setup.hidden,false);assert.match(text(get('fw-facts')),/30/);
   assert.equal(get('fw-feedback').children[0].disabled,false,'recorded assessment remains independent');
