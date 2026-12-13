@@ -57,6 +57,13 @@ def test_guidance_precedes_tools_and_uses_existing_read_only_routes():
         assert f'ops-sensor-{field}' in page.nodes
     assert 'AI is optional.' in INDEX_HTML
     assert 'aria-live' not in page.nodes['ops-guide'][1], 'routine guidance polling must not announce repeatedly'
+    for key in ('ops-assistant-title', 'ops-assistant-status', 'ops-assistant-notices',
+                'ops-assistant-coverage', 'ops-assistant-findings', 'ops-assistant-storage'):
+        assert any(attrs.get('id') == 'ops-guide' for _, attrs in page.nodes[key][2])
+        assert 'aria-live' not in page.nodes[key][1], 'assistant does not repeatedly announce routine polling'
+    assert 'hidden' in page.nodes['ops-assistant-notices'][1]
+    assert page.nodes['ai-model-roles'][0] == 'details'
+
 
 
 def test_defense_overview_reaches_existing_workflows():

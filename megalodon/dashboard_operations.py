@@ -48,14 +48,23 @@ OPERATIONS_HTML = r'''
 <section class="ops-desk" aria-labelledby="operations-title">
   <header class="ops-heading"><h2 id="operations-title" tabindex="-1">Live network</h2><span id="ops-status" class="ops-status" role="status">Connecting to local telemetry</span></header>
   <section class="ops-guide" id="ops-guide" data-state="unavailable" aria-labelledby="ops-guide-title">
-    <div class="ops-guide-copy"><p class="eyebrow">YOUR NEXT STEP</p><h3 id="ops-guide-title">Refresh current observations</h3><p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p><div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
+    <div class="ops-guide-copy"><p class="eyebrow">MEGALODON ASSISTANT · RULES-BASED</p><h3 id="ops-guide-title">Refresh current observations</h3><p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p><div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
     <nav class="ops-guide-routes" aria-label="Inspect local evidence">
       <a href="#room-findings-title"><strong>Review findings <span aria-hidden="true">→</span></strong><span>Read the recorded facts.</span></a>
       <a href="#ops-lens-title"><strong>Explore connections <span aria-hidden="true">→</span></strong><span>Inspect retained address activity.</span></a>
       <a href="#room-packet-title"><strong>Inspect packets <span aria-hidden="true">→</span></strong><span>Search saved packet metadata.</span></a>
       <a href="#room-reports-title"><strong>Open reports <span aria-hidden="true">→</span></strong><span>Read, save or print a local summary.</span></a>
     </nav>
-    <p class="ops-guide-note">AI is optional. You can inspect facts and coverage without a model. These links open views; they do not start tools.</p>
+    <section class="ops-assistant-brief" aria-labelledby="ops-assistant-title">
+      <h4 id="ops-assistant-title">What needs attention</h4>
+      <p id="ops-assistant-status">Waiting for current local observations.</p>
+      <ul id="ops-assistant-notices" hidden>
+        <li><strong>Sensor coverage</strong><span id="ops-assistant-coverage"></span></li>
+        <li><strong>Sensor observations</strong><span id="ops-assistant-findings"></span></li>
+        <li><strong>Evidence budget</strong><span id="ops-assistant-storage"></span></li>
+      </ul>
+    </section>
+    <p class="ops-guide-note">AI is optional. You can inspect facts and coverage without a model. The assistant updates with this view, uses returned facts only, and never starts tools or makes changes.</p>
   </section>
   <details class="ops-sensor-coverage" id="ops-sensor-coverage">
     <summary>Sensor coverage <span id="ops-sensor-status">Waiting for a snapshot</span></summary>
@@ -193,6 +202,8 @@ OPERATIONS_CSS = r'''
 .ops-sensor-coverage p,.ops-sensor-coverage dt { font-size:.85rem; color:#bed0db; line-height:1.5; }
 .ops-sensor-coverage dd { margin:.3rem 0 0; font-size:.91rem; font-variant-numeric:tabular-nums; }
 .ops-guide{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(16rem,1fr);gap:1rem 2rem;margin:.5rem 0 .9rem;padding:1.1rem 1.2rem;border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);border-radius:5px;background:#0a202a}.ops-guide .eyebrow{margin:0 0 .4rem}.ops-guide h3{margin:0;color:var(--text);font-size:1.25rem;line-height:1.3;letter-spacing:-.025em}.ops-guide-copy>p:not(.eyebrow){max-width:72ch;margin:.5rem 0 .75rem;color:var(--ops-muted);font-size:.875rem;line-height:1.55}.ops-guide-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}.ops-guide-actions a,.ops-guide-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;box-sizing:border-box;font-size:.875rem;line-height:1.4}.ops-guide-actions a{padding:.55rem .8rem;border:1px solid #57968d;border-radius:5px;background:#163c41;color:#c6f8ec;text-decoration:none;font-weight:650}.ops-guide-actions button{padding:.55rem .8rem;border:1px solid #4c6b77;background:transparent;color:#d1e4ec}.ops-guide[data-state="unavailable"] .ops-guide-actions button{border-color:#57968d;background:#163c41;color:#c6f8ec;font-weight:650}.ops-guide[data-state="unavailable"] .ops-guide-actions a{border-color:transparent;background:transparent;font-weight:500;text-decoration:underline;text-underline-offset:3px}.ops-guide-actions a:hover,.ops-guide-routes a:hover{background:#16333f;color:#e9fbf5}.ops-guide-routes{display:grid;align-content:center;min-width:0;border-left:1px solid var(--ops-line);padding-left:1.2rem}.ops-guide-routes a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.6rem;align-items:center;min-height:44px;padding:.4rem .3rem;border-bottom:1px solid var(--ops-line);color:#cfe4eb;text-decoration:none;font-size:.825rem;line-height:1.45}.ops-guide-routes a:last-child{border-bottom:0}.ops-guide-routes strong{font-weight:650;color:#b4eddf}.ops-guide-routes a>span{color:var(--ops-muted)}.ops-guide .ops-guide-note{grid-column:1/-1;margin:0;padding-top:.65rem;border-top:1px solid var(--ops-line);font-size:.8rem;line-height:1.5;color:var(--ops-muted)}.ops-guide :is(a,button):focus-visible{outline:3px solid var(--ops-teal);outline-offset:3px}.ops-guide button[aria-disabled="true"]{opacity:.65;cursor:wait}@media(max-width:900px){.ops-guide{grid-template-columns:1fr;gap:.85rem;padding:1rem}.ops-guide-routes{border-left:0;border-top:1px solid var(--ops-line);padding:.4rem 0 0}.ops-guide-routes a{font-size:.875rem;gap:.75rem}.ops-guide .ops-guide-note{font-size:.825rem}}@media(max-width:480px){.ops-guide{padding:.9rem .8rem}.ops-guide-actions{gap:.5rem}.ops-guide-actions :is(a,button){flex:1 1 12rem;text-align:center}.ops-guide-routes a{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}@media(forced-colors:active){.ops-guide,.ops-guide-actions a,.ops-guide-actions button{border-color:CanvasText}}
+.ops-assistant-brief{grid-column:1/-1;min-width:0;border-top:1px solid var(--ops-line);padding-top:.65rem}.ops-assistant-brief h4{margin:0 0 .3rem;font-size:.95rem;color:var(--text)}.ops-assistant-brief>p{margin:0 0 .45rem;font-size:.825rem;color:var(--ops-muted);line-height:1.45}.ops-assistant-brief ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:0;padding:0}.ops-assistant-brief ul[hidden]{display:none}.ops-assistant-brief li{min-width:0;padding:.65rem;border:1px solid var(--ops-line);border-radius:5px;font-size:.825rem;line-height:1.45;color:var(--ops-muted)}.ops-assistant-brief li strong{display:block;margin-bottom:.2rem;color:var(--text)}.ops-assistant-brief li span{display:block;overflow-wrap:anywhere}.ops-assistant-brief li[data-attention="true"]{border-left:3px solid #f1cf94}@media(max-width:740px){.ops-assistant-brief ul{grid-template-columns:1fr}}
+
 .ops-setup-shortcuts{margin:0 0 1.5rem;padding:1rem;border:1px solid #426270;background:#0b202b;border-radius:4px}.ops-setup-shortcuts h3{margin:0 0 .5rem;font-size:1.15rem}.ops-setup-shortcuts p{max-width:80ch;line-height:1.6;color:#b7ccd8;font-size:.9rem}.ops-setup-shortcuts nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}.ops-setup-shortcuts a{display:grid;gap:.45rem;align-content:start;min-height:44px;padding:.9rem;border:1px solid #3e6877;border-radius:4px;background:#102b38;color:#e3f2f5;text-decoration:none;overflow-wrap:anywhere}.ops-setup-shortcuts a strong{display:flex;justify-content:space-between;gap:.5rem;color:#a6eee2}.ops-setup-shortcuts a>span{font-size:.875rem;line-height:1.5;color:#c6d8e2}.ops-setup-shortcuts a:hover{background:#183e4c;border-color:#87e8dc}.ops-setup-shortcuts a:focus-visible{outline:3px solid #edc883;outline-offset:3px}@media(max-width:900px){.ops-setup-shortcuts nav{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ops-setup-shortcuts nav{grid-template-columns:1fr}}
 .ops-reference-coverage{border:1px solid var(--ops-line);border-left:3px solid var(--ops-amber);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-reference-coverage .ops-reference-status{font-weight:700}.ops-reference-coverage p,.ops-reference-coverage li{line-height:1.6}
 .ops-name-review{border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-name-signal[data-level=review]{border-left:3px solid var(--ops-amber);padding-left:.6rem}.ops-name-signal-title{font-weight:700}.ops-name-review p,.ops-name-review li{line-height:1.6}
@@ -294,12 +305,53 @@ OPERATIONS_JS = r'''
     const gaps=Boolean(s&&(!known||counters.some(n=>n>0)||check!=='checked'||invalid||
       (flow&&(primaryTime===null||Date.now()-primaryTime>120000||s.state!=='connected'||s.source_detail==='sample'))));
     panel.dataset.gaps=String(gaps);
-    put('status',view.paused||!visible()?'Paused':view.failed?'Refresh failed':!p?'Waiting for a snapshot':
+    const status=view.paused||!visible()?'Paused':view.failed?'Refresh failed':!p?'Waiting for a snapshot':
       !active?'Stale snapshot':!s?'No intake report':gaps?'Review gaps':latest===null?'No imports this session':
-      Date.now()-latest>120000?'Last import over 2 min ago':'Recent import recorded');
+      Date.now()-latest>120000?'Last import over 2 min ago':'Recent import recorded';
+    put('status',status);
+    return status;
+  }
+  function assistantBrief(coverageStatus){
+    const status=el('ops-assistant-status'),list=el('ops-assistant-notices');
+    if(!status||!list)return;
+    const set=(element,value)=>{if(element&&element.textContent!==value)element.textContent=value;};
+    const fields=['coverage','findings','storage'];
+    // Retained values never masquerade as a current briefing. Neither this
+    // projection nor its refresh loop initiates any additional request.
+    if(view.paused||!visible()||!current()){
+      list.hidden=true;
+      for(const key of fields)set(el('ops-assistant-'+key),'');
+      set(status,view.paused||!visible()?'Current briefing paused. Saved observations remain separate.':
+        view.failed?'Current observations unavailable. No current assessment can be made.':
+        view.payload?'Current observations expired. No current assessment can be made.':'Waiting for current local observations.');
+      return;
+    }
+    const p=view.payload,observations=sensorObservationCount(p),storage=p.storage;
+    const issues=[];
+    const put=(key,value,attention)=>{
+      const field=el('ops-assistant-'+key);set(field,value);
+      if(field?.parentElement)field.parentElement.dataset.attention=String(attention);
+      if(attention)issues.push(key);
+    };
+    if(coverageStatus==='Review gaps')put('coverage','Sensor intake reports gaps or uncertain coverage. Review Sensor coverage before drawing conclusions.',true);
+    else if(coverageStatus==='Recent import recorded')put('coverage','A recent import was recorded. That does not establish complete sensor coverage.',false);
+    else put('coverage','Recent sensor intake is not established. Open Sensor coverage for the available evidence.',true);
+    put('findings',observations?`${number(observations)} distinct sensor ${observations===1?'label':'labels'} returned in the retained window. Review connection context; these are not confirmed attacks.`:'No sensor alert labels were returned in this bounded window. This is not an all-clear.',observations>0);
+    if(storage.status!=='ready'||!count(storage.used_bytes)||!count(storage.limit_bytes)||storage.limit_bytes===0){
+      put('storage','Current evidence-budget usage is unavailable. Review Storage & history; available disk space is not established here.',true);
+    }else if(storage.used_bytes>=storage.limit_bytes){
+      put('storage','Reported usage is at or over the configured evidence budget. Review Storage & history; this does not establish a full disk.',true);
+    }else if(storage.used_bytes/storage.limit_bytes>=0.9){
+      put('storage','Reported usage is at least 90% of the configured evidence budget. Review Storage & history; no storage changes are made here.',true);
+    }else{
+      put('storage','Reported usage is below 90% of the configured evidence budget. This does not establish overall disk health.',false);
+    }
+    set(status,`${issues.length?number(issues.length)+' '+(issues.length===1?'area merits':'areas merit')+' review.':'No additional review flags in these three checks.'} Snapshot ${date(p.observed_at)}. This is not a security verdict.`);
+    list.hidden=false;
   }
   function guidance(){
-    sensorCoverage();
+    const coverageStatus=sensorCoverage();
+    assistantBrief(coverageStatus);
     const panel=el('ops-guide');if(!panel)return;
     const p=view.payload,sensor=p?.recording_mode==='connection_summaries',observations=p?sensorObservationCount(p):0;
     let state='unavailable',title='Refresh current observations',message='Read this computer’s current activity, then choose what to inspect.',label='Review saved findings →',target='#room-findings-title';

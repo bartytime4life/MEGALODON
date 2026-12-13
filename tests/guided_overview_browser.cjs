@@ -41,6 +41,21 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   expect('observed', 'Explore observed connections', '#ops-lens-title');
   assert.equal(get('defense-entry-network').textContent, 'Packet capture running');
   assert.match(get('ops-guide-message').textContent, /No sensor alert labels returned/);
+  assert.equal(get('ops-assistant-notices').hidden, false);
+  assert.match(get('ops-assistant-status').textContent, /1 area merits review/);
+  assert.match(get('ops-assistant-coverage').textContent, /not established/);
+  assert.match(get('ops-assistant-findings').textContent, /not an all-clear/);
+  assert.match(get('ops-assistant-storage').textContent, /below 90%/);
+  // A current budget warning is about the configured evidence budget, not a full disk.
+  payload={...fixture,storage:{status:'ready',used_bytes:90,limit_bytes:100,percent:0}};
+  await poll(); assert.match(get('ops-assistant-storage').textContent, /at least 90%/);
+  assert.match(get('ops-assistant-status').textContent, /2 areas merit review/);
+  payload={...fixture,storage:{status:'ready',used_bytes:100,limit_bytes:100}};
+  await poll(); assert.match(get('ops-assistant-storage').textContent, /at or over.*does not establish a full disk/);
+  payload={...fixture,storage:{status:'ready',used_bytes:10,limit_bytes:0}};
+  await poll(); assert.match(get('ops-assistant-storage').textContent, /unavailable/);
+  payload=structuredClone(fixture); await poll();
+
   const coverage = id => get('ops-sensor-'+id).textContent;
   assert.match(coverage('status'), /No intake report/);
   assert.equal(coverage('suricata_flows'), 'Unknown');
@@ -57,9 +72,12 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.match(coverage('suricata_alerts'), /No import this session/);
   assert.match(coverage('alerts'), /checked/i);
   assert.match(coverage('status'), /Recent import/);
+  assert.match(get('ops-assistant-coverage').textContent, /recent import was recorded/i);
+  assert.match(get('ops-assistant-status').textContent, /No additional review flags/);
   payload.sensor_ingestion={...intake,source:'zeek'};
   await poll();
   assert.match(coverage('status'), /Review gaps/,'recent secondary activity cannot refresh the primary');
+  assert.match(get('ops-assistant-coverage').textContent, /gaps or uncertain coverage/);
   payload.sensor_ingestion={...intake,source:'zeek',source_detail:'sample',gaps:2,sampling_gaps:3,rejected:4,
     backlog_bytes:10,suricata_intake:{state:'unavailable',checked_at:fixture.observed_at}};
   await poll();
@@ -115,6 +133,8 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   payload.endpoints[0].findings = [{...shared, source: 'a|b', signature: 'c'}];
   await poll(); assert.match(get('ops-guide-message').textContent, /2 returned sensor observations/);
   assert.equal(get('ops-findings').textContent, '2', 'distinct tuples survive delimiters and duplicate endpoint labels count once');
+  assert.match(get('ops-assistant-findings').textContent, /2 distinct sensor labels.*not confirmed attacks/);
+  assert.doesNotMatch(get('ops-assistant-findings').textContent, /a\|b|Synthetic fixture/,'raw sensor labels and source strings are not echoed by the briefing');
   for (const state of ['idle', 'stopped', 'failed']) {
     payload = {...structuredClone(fixture), recording_mode: 'connection_summaries', capture: {state}};
     await poll(); expect('observed', 'Explore sensor summaries', '#ops-lens-title');
@@ -130,6 +150,9 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   await click('ops-pause'); expect('unavailable', 'Resume current observations', '#ops-lens-title');
   assert.match(coverage('status'), /Paused/);
   assert.equal(coverage('suricata_flows'),'Unknown');
+  assert.equal(get('ops-assistant-notices').hidden,true);
+  assert.equal(get('ops-assistant-findings').textContent,'');
+  assert.match(get('ops-assistant-status').textContent,/paused/i);
   assert.equal(get('ops-guide-refresh').textContent, 'Resume view');
   assert.equal(get('defense-entry-network').textContent, 'View paused');
   const paused = requests.length; await click('ops-guide-refresh');
@@ -139,13 +162,26 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.match(coverage('status'), /Stale/);
   assert.equal(coverage('suricata_flows'),'Unknown');
   assert.match(get('ops-guide-message').textContent, /no longer current/);
+  assert.equal(get('ops-assistant-notices').hidden,true);
+  assert.equal(get('ops-assistant-storage').textContent,'');
+  assert.match(get('ops-assistant-status').textContent,/expired/);
   failure = true; await poll(); expect('unavailable', 'Refresh current observations', '#room-findings-title');
   assert.match(coverage('status'), /Refresh failed/);
   assert.equal(coverage('suricata_flows'),'Unknown');
   assert.equal(get('defense-entry-network').textContent, 'Current status unavailable');
   assert.match(get('ops-guide-message').textContent, /could not be checked/);
+  assert.match(get('ops-assistant-status').textContent,/unavailable/);
+  assert.equal(get('ops-assistant-notices').hidden,true);
   failure = false; now = Date.parse(fixture.observed_at); payload = structuredClone(fixture);
   await click('ops-guide-refresh'); expect('observed', 'Explore observed connections', '#ops-lens-title');
+  payload={...fixture,observed_at:new Date(now+6000).toISOString()}; await poll();
+  assert.equal(get('ops-assistant-notices').hidden,true,'future snapshot outside allowed clock tolerance cannot supply a current briefing');
+  assert.equal(get('ops-assistant-coverage').textContent,'');
+  payload={...fixture,summary:null}; await poll();
+  assert.equal(get('ops-assistant-notices').hidden,true,'rejected refresh cannot re-use previous briefing');
+  assert.match(get('ops-assistant-status').textContent,/unavailable/);
+  payload=structuredClone(fixture); await poll();
+  assert.equal(get('ops-assistant-notices').hidden,false,'a valid refresh recovers the briefing');
   assert.ok(requests.every(request => request.options.method === 'GET'), 'guidance never posts or starts a protected action');
   assert.ok(requests.every(request => ['/api/operations', '/api/defense'].includes(request.path)), 'no new endpoint or background read');
   assert.equal(next.events.click, undefined, 'next step remains a native read-only fragment link');

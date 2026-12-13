@@ -1,0 +1,34 @@
+# Proactive local assistant
+
+## What the HUD can do now
+
+The Live network **MEGALODON assistant · rules-based** guide updates during the existing visible, unpaused operations refresh. It tells you what to inspect next and keeps a three-part **What needs attention** briefing:
+
+- **Sensor coverage:** a recent admitted import is not complete coverage. A reported gap, uncertain intake, missing or stale admission time is a reason to review the existing Sensor coverage panel.
+- **Sensor observations:** counts the distinct returned `(source, signature, observed_at)` labels in the bounded live window, not attacks or the saved Findings count. Absence of labels does not establish safety.
+- **Evidence budget:** displays a review cue when the accepted operations snapshot reports usage at least 90% of the configured evidence budget, at/over the budget, or when usage cannot be established. The 90% threshold is a display cue, not a retention threshold or evidence of disk exhaustion. It does not change storage or delete evidence.
+
+The briefing clears current values on pause, hidden workspace, failed refresh or expired snapshot. The existing guidance links remain the next step. The display sends **no new requests**, adds no timers, does not interrogate a model, and never executes a tool. It is not a background notification service and does not monitor while the HUD is closed. It is available while general Local AI is held. Historical records can still be examined separately through their existing authorized views.
+
+## Model roles — proposed, not accepted
+
+Ollama's installed tags and profile aliases are inventory, not model acceptance. A smaller model may suffice for routine documentation help; a longer context profile can be useful for large approved documentation passages; a larger model is optional, and needs evidence of incremental value before adoption. Use independently pinned artifacts and actual provider measurements, not model marketing names or file sizes. The following are example owner-created profiles, not required downloads or default model selections:
+
+| Example local model | Proposed role | Qualification focus |
+| --- | --- | --- |
+| `qwen-local-fast:16k` (Qwen3 8B) | Short plain-language product help, concise approved-document explanations | Exact source support, abstention, latency, format validity |
+| `qwen-local-long:32k` (Qwen3 8B) | Larger approved-document sets | Actual allocated context, first/last passage recall, truncation, source fidelity |
+| `qwen-local-deep:16k` (Qwen4) | Optional independent second reading of difficult documentation | Incremental correctness relative to the small model, response completeness, memory and latency limits |
+| `qwen3-embedding:0.6b` | Proposed local retrieval of approved reference documentation only | Held-out retrieval accuracy, source IDs, version-specific index, bounded context; no generative authority |
+| Other local models | Compare when a specific measured gap justifies them | Same role-specific criteria; no automatic fallback or substitution |
+
+The two Qwen3 profiles may share underlying weights, but their configuration and manifest identities are separate. A tag can be replaced; a passing benchmark does not attest loaded-byte identity. Embedding results are similarity hints, not proof of relevance or truth; index changes require a separately reviewed migration. The deeper profile is not automatically more correct. No role uses raw security logs, private host data, tools or an autonomous action path under this proposal.
+
+## Acceptance sequence — PREPARATION_ONLY / UNBOUND / HOLD
+
+1. Use existing explicit Setup inventory and fixed READY diagnostic, separately from operational acceptance.
+2. Collect and review actual artifact/component and provider identity plus source/license and native containment evidence in the existing [acceptance workbench](local-model-acceptance-workbench.md). Each model and profile needs its own role-specific review.
+3. Compare candidate explanations on independent synthetic product-help cases and approved documentation using the [first assignment](local-ai-first-value.md). Track unsupported claims, correct abstention, source support, readability, response completion, and measured end-to-end latency. An embedding pilot would use an independent approved-document retrieval evaluation; similarity alone is insufficient.
+4. Preserve the deterministic briefing as the fallback. Only after the required review, signed evaluation, owner acceptance and reviewed admission implementation may a separate proposal consider model-rendered plain-language explanations. A future candidate must receive only approved bounded material; it must never create, rank or suppress evidence, authorize actions, request tools, or substitute a model when the selected candidate is unavailable.
+
+The current [runtime fence](qwen-runtime-unbound.md) and Stage 0 remain unchanged. This feature is not a binding mechanism, model router, scheduled inference, escalation pathway, or deployment permission. If a model fails or is held, the existing facts and rules-based briefing remain available. The current implementation adds no model calls and claims no accepted model quality.
