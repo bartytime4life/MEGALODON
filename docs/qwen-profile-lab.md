@@ -10,6 +10,8 @@ is a reproducible way to bind one operator-owned model artifact, compare
 bounded candidates, and preserve the difference between model quality,
 provider containment, and operational authority.
 
+See the [M4 development results](qwen-m4-research.md) and [proposed task roles](local-ai-task-roles.md) for the next offline comparison.
+
 ## What this slice adds
 
 `tools/qwen_profile_lab.py` accepts only explicit operator-supplied JSON files.
