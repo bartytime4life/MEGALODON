@@ -10,8 +10,8 @@ from .dashboard_operations import _take
 FINDINGS_HTML = r'''
 <section class="workspace-view" id="workspace-findings" role="tabpanel" aria-labelledby="workspace-tab-findings" hidden>
 <div id="findings-workbench" data-findings-owned="true">
-<header class="fw-heading"><div><p class="eyebrow">INVESTIGATION STUDIO</p><h2 id="room-findings-title" tabindex="-1">Findings <span>Follow the signal.</span></h2></div><div class="fw-heading-links"><a href="#fw-overview-title" id="fw-explore">Explore activity ↓</a><a href="#knowledge-setup">AI preferences ↗</a></div></header>
-<details class="fw-filter-panel" id="fw-filters"><summary><span id="fw-filter-summary">Past24hours · all sources</span><span>Refine view</span></summary><form id="fw-scope" class="fw-scope" aria-label="Findings scope">
+<header class="fw-heading"><div><h2 id="room-findings-title" tabindex="-1">Findings</h2></div><div class="fw-heading-links"><a href="#fw-overview-title" id="fw-explore">Explore activity ↓</a><a href="#knowledge-setup">AI preferences ↗</a></div></header>
+<details class="fw-filter-panel" id="fw-filters"><summary><span id="fw-filter-summary">Past 24 hours · all sources</span><span>Refine view</span></summary><form id="fw-scope" class="fw-scope" aria-label="Findings scope">
 <label>Time range<select id="fw-range"><option value="24">Past 24 hours</option><option value="1">Past hour</option><option value="168">Past 7 days</option><option value="custom">Custom range</option></select></label>
 <label id="fw-start-label" hidden>From (local time)<input id="fw-start" type="datetime-local"></label><label id="fw-end-label" hidden>Until (local time)<input id="fw-end" type="datetime-local"></label>
 <label>Source<select id="fw-source"><option value="all">All sources</option><option value="detector">Packet detector</option><option value="sensor">Sensor alert</option><option value="pattern">Pattern candidate</option></select></label>
@@ -19,6 +19,20 @@ FINDINGS_HTML = r'''
 </form></details>
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
+<section id="fw-brief" aria-label="Findings on this page" hidden>
+  <div class="fw-brief-copy">
+    <div role="status" aria-atomic="true">
+      <strong id="fw-priority"></strong>
+      <p id="fw-priority-reason"></p>
+    </div>
+    <button type="button" id="fw-open-priority" aria-controls="fw-case-title" hidden>Review finding →</button>
+  </div>
+  <div class="fw-breakdown">
+    <p id="fw-breakdown-label"></p>
+    <div id="fw-severity-bar" aria-hidden="true"></div>
+    <ul id="fw-severity-key" aria-labelledby="fw-breakdown-label"></ul>
+  </div>
+</section>
 <div id="fw-page-note" hidden>
  <div role="status" aria-atomic="true"><strong id="fw-page-reason"></strong><p id="fw-page-hint"></p></div>
  <button type="button" id="fw-clear-page-filters" aria-controls="fw-list" hidden>Clear page filters</button>
@@ -51,7 +65,7 @@ FINDINGS_HTML = r'''
 <ol id="fw-conversation-packets" aria-label="Returned packets in time order" role="list"></ol></section></details>
 <p id="fw-conversation-unavailable" class="fw-meta" hidden>Conversation detail is unavailable for this packet.</p></details>
 <p id="fw-linked-packet-unavailable" class="fw-meta" role="status" hidden>Linked packet detail is unavailable for this finding.</p><details id="fw-source-summary" class="fw-source-summary" hidden><summary>Read complete source summary</summary><p id="fw-source-summary-full"></p></details><details class="fw-trace"><summary>All facts &amp; evidence details</summary><p id="fw-basis"></p><dl id="fw-facts" class="fw-facts"></dl><h4>Evidence references</h4><ol id="fw-refs"></ol><h4>Coverage gaps</h4><ul id="fw-gaps"></ul><p id="fw-context" class="fw-mono"></p></details></section>
-<section class="fw-ai" aria-labelledby="fw-ai-title"><section class="fw-evidence-assistant" aria-labelledby="fw-evidence-assistant-title"><header><div><p class="eyebrow">READ-ONLY · RULES-BASED</p><h3 id="fw-evidence-assistant-title">Evidence assistant</h3></div><span class="fw-badge">No model required</span></header><p id="fw-evidence-assistant-status" class="fw-meta" role="status" aria-live="polite">Choose a returned finding.</p><div id="fw-evidence-assistant-result" class="fw-ai-result"></div><p class="fw-meta">Uses returned facts only. No AI inference, new collection or action.</p></section><header><div><p class="eyebrow">LOCAL AI · ADVICE ONLY</p><h3 id="fw-ai-title" tabindex="-1">A second perspective</h3></div><span id="fw-ai-state" class="fw-badge">Not requested</span></header><div class="fw-ai-controls"><button id="fw-analyze" type="button" disabled>Ask local AI ↗</button><button id="fw-cancel" type="button" hidden disabled>Cancel review</button></div><p id="fw-ai-message" tabindex="-1" role="status" aria-live="polite">Ask about this observation’s exact evidence.</p><p id="fw-ai-setup" class="fw-meta" hidden><a href="#support-model-title">Setup → Local AI diagnostic</a> (an optional fixed response check, not model acceptance).</p><div id="fw-ai-result"></div><details class="fw-ai-technical"><summary>Model, citations &amp; sources</summary><p id="fw-model" class="fw-meta">Checking saved model…</p><div id="fw-ai-sources"></div></details><p class="fw-ai-boundary">Interpretation, never action authority.</p></section>
+<section class="fw-ai" aria-labelledby="fw-ai-title"><section class="fw-evidence-assistant" aria-labelledby="fw-evidence-assistant-title"><header><div><p class="eyebrow">READ-ONLY · RULES-BASED</p><h3 id="fw-evidence-assistant-title">Evidence assistant</h3></div><span class="fw-badge">No model required</span></header><p id="fw-evidence-assistant-status" class="fw-meta" role="status" aria-live="polite">Choose a returned finding.</p><div id="fw-evidence-assistant-result" class="fw-ai-result"></div><p class="fw-meta">No AI inference, new collection or action.</p></section><header><div><p class="eyebrow">LOCAL AI · ADVICE ONLY</p><h3 id="fw-ai-title" tabindex="-1">A second perspective</h3></div><span id="fw-ai-state" class="fw-badge">Not requested</span></header><div class="fw-ai-controls"><button id="fw-analyze" type="button" disabled>Ask local AI ↗</button><button id="fw-cancel" type="button" hidden disabled>Cancel review</button></div><p id="fw-ai-message" tabindex="-1" role="status" aria-live="polite">Ask about this observation’s exact evidence.</p><p id="fw-ai-setup" class="fw-meta" hidden><a href="#support-model-title">Setup → Local AI diagnostic</a> (an optional fixed response check, not model acceptance).</p><div id="fw-ai-result"></div><details class="fw-ai-technical"><summary>Model, citations &amp; sources</summary><p id="fw-model" class="fw-meta">Checking saved model…</p><div id="fw-ai-sources"></div></details><p class="fw-ai-boundary">Interpretation, never action authority.</p></section>
 <section class="fw-overview" aria-labelledby="fw-overview-title"><header><div><h3 id="fw-overview-title" tabindex="-1">Activity ribbon</h3><p id="fw-chart-count">Returned page only</p></div><div id="fw-sources" class="fw-source-key"></div></header><div id="fw-timeline" class="fw-timeline" aria-label="Observation groups"><p>Waiting for observations.</p></div><div id="fw-axis" class="fw-axis"></div><div class="fw-ribbon-footer"><label id="fw-cluster-label"><span id="fw-cluster-caption">Choose an observation</span><select id="fw-observation" disabled></select></label><p id="fw-severities"></p></div></section>
 <section class="fw-assessment" aria-labelledby="fw-assessment-title"><h3 id="fw-assessment-title">Your assessment</h3><div class="fw-actions" id="fw-feedback" role="group" aria-labelledby="fw-assessment-title"><button type="button" data-choice="expected" disabled aria-pressed="false">Expected</button><button type="button" data-choice="investigate" disabled aria-pressed="false">Investigate</button><button type="button" data-choice="incorrect" disabled aria-pressed="false">Incorrect match</button></div><p id="fw-assessment-status" tabindex="-1" role="status">Saved with this finding; detectors stay active.</p></section>
 <section class="fw-response" aria-labelledby="fw-response-title"><header><div><p class="eyebrow">OPTIONAL RESPONSE</p><h3 id="fw-response-title" tabindex="-1">A temporary pause</h3></div><span class="fw-duration">5 min · this PC</span></header><div class="fw-response-choice"><label>Recorded target<select id="fw-target" disabled><option value="">No target selected</option></select></label><div class="fw-actions"><button id="fw-preview" type="button" disabled>Preview containment</button><button id="fw-apply" type="button" hidden disabled>Review caution &amp; confirm</button></div></div><p id="fw-eligibility">A recorded address alone does not grant permission.</p><details class="fw-impact-details"><summary>What this can affect</summary><div id="fw-impact"></div></details><p id="fw-action-status" tabindex="-1" role="status" aria-live="polite"></p><div id="fw-receipt" class="fw-meta"></div><div id="fw-blocks"></div></section>
@@ -179,6 +193,30 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #fw-conversation-packets li[data-direction="reverse"] .fw-conversation-description strong { color:#e9c393; }
 .fw-conversation-anchor { display:inline-block; font-size:.72rem; font-weight:700; color:#e7f4f6; border:1px solid #a8dfe6; border-radius:4px; padding:.1rem .35rem; }
 @media(max-width:400px){.fw-conversation-counts{grid-template-columns:1fr}.fw-conversation-endpoints>div{padding:.45rem}.fw-conversation-time{flex-direction:column}}
+#fw-brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 32px;align-items:center;border:1px solid #325563;border-left:4px solid var(--level,#74cdbe);border-radius:10px;padding:15px 18px;background:#0c2330;margin:0 0 16px;overflow-wrap:anywhere}
+#fw-brief[hidden],#fw-open-priority[hidden],#findings-workbench #fw-analyze[hidden]{display:none!important}
+#fw-brief[data-level="critical"],#fw-brief [data-level="critical"]{--level:#ff9297}
+#fw-brief[data-level="high"],#fw-brief [data-level="high"]{--level:#ffbc79}
+#fw-brief [data-level="medium"]{--level:#eedb83}
+#fw-brief [data-level="low"]{--level:#7acbdf}
+#fw-brief [data-level="unknown"]{--level:#b8b9d5}
+#fw-brief .fw-brief-copy{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#fw-brief .fw-brief-copy>div{flex:1 1 190px}
+#fw-brief #fw-priority{font-size:1.02rem;line-height:1.4;color:#eef7fb}
+#fw-brief p,#fw-brief ul{margin:0;font-size:.78rem;color:#bad1dc;line-height:1.5}
+#fw-brief #fw-priority-reason{margin-top:4px;color:var(--level,#bad1dc)}
+#fw-brief #fw-open-priority{font-size:.8rem;min-height:44px;color:#baf1e6;background:#163543;border:1px solid #4c7a83;padding:8px 12px}
+#fw-severity-bar{display:flex;gap:3px;overflow:hidden;border-radius:4px;height:10px;margin:8px 0}
+#fw-severity-bar span{flex:var(--count) 1 0;background:var(--level)}
+#fw-severity-key{list-style:none;display:flex;gap:4px 14px;flex-wrap:wrap;padding:0}
+#fw-severity-key li{display:flex;gap:5px;align-items:center}
+#fw-severity-key li:before{content:'';background:var(--level);width:8px;height:8px;border-radius:50%}
+#findings-workbench .fw-next-step{background:#0c2833;border-left:3px solid #88d8c8;padding:12px 14px;border-radius:0 8px 8px 0}
+#findings-workbench .fw-next-step strong{font-size:.95rem;color:#dcf8f2;line-height:1.45}
+#findings-workbench .fw-next-step p{margin:.4rem 0 0;color:#b5d3de;font-size:.78rem}
+#findings-workbench .fw-guide-details>summary{color:#bce4e2;cursor:pointer;padding:10px 0;font-size:.85rem}
+#findings-workbench .fw-guide-details>.fw-ai-readout{margin:10px 0}
+@media(max-width:900px){#fw-brief{grid-template-columns:1fr;padding:14px}}
 @media(prefers-reduced-motion:reduce){#findings-workbench *{transition:none!important;transform:none!important}.containment-caution::backdrop{backdrop-filter:none}}
 .containment-caution{color:#e6eef0;background:#0c202b;border:1px solid #bc8b5c;border-top:3px solid #e5b36e;border-radius:12px;padding:28px;width:min(600px,calc(100% - 28px));max-height:calc(100dvh - 40px);overflow:auto;box-shadow:0 24px 100px #0009}.containment-caution::backdrop{background:#020b12c9;backdrop-filter:blur(3px)}.containment-caution h2{font-size:1.6rem;line-height:1.25;margin:8px 0 18px}.containment-caution h3{font-size:.9rem;margin:22px 0 6px}.containment-caution p,.containment-caution li{font-size:.86rem;line-height:1.6;color:#c0d1d8}.containment-caution p.caution-ip{font:600 1.3rem ui-monospace,monospace;color:#f4d0a2;overflow-wrap:anywhere}.caution-scope{display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-block:1px solid #42535b;color:#e6c38e;font-size:.85rem}.caution-ack{display:flex!important;flex-direction:row!important;align-items:start;gap:12px;margin:20px 0;font-size:.9rem;line-height:1.6;color:#e8eef0}.caution-ack input{accent-color:#edbe80;width:20px!important;min-width:20px;min-height:20px!important;margin:3px 0}.caution-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}.caution-actions button{min-height:44px;font:600 .85rem system-ui,sans-serif;border:1px solid #59717b;border-radius:7px;color:#e4edef;background:#142e3a;padding:10px 16px;cursor:pointer}.caution-actions #caution-confirm{background:#e8b67b;color:#231a0e;border-color:#e8b67b}.caution-actions #caution-confirm:disabled{opacity:.4;cursor:default}.containment-caution :focus-visible{outline:2px solid #e8c58d;outline-offset:4px}
 
@@ -247,7 +285,7 @@ FINDINGS_JS = r'''
  }
  function detail(v){if(v===null)return true;const a=v?.analysis,i=v?.impact;return object(v)&&summary(v.finding)&&hash(v.context_sha256)&&object(v.facts)&&bounded(v.facts)&&strings(v.evidence_refs)&&validLinkedPacket(v)&&validReferenceContext(v.reference_context)&&strings(v.gaps)&&object(a)&&['not_requested','running','ready','failed','cancelled','invalidated'].includes(a.state)&&['explanation','alternative','missing','model','model_digest'].every(k=>a[k]===null||text(a[k],16384))&&strings(a.citations,64)&&list(a.references,32)&&a.references.every(r=>object(r)&&bounded(r))&&a.context_sha256===v.context_sha256&&text(a.message,4096)&&object(i)&&text(i.effect,2048)&&i.duration_seconds===300&&i.preview_seconds===60&&strings(i.caution,32)&&strings(i.unknowns,32)&&list(i.targets,32)&&i.targets.every(t=>object(t)&&text(t.ip,64)&&t.ip.length&&typeof t.eligible==='boolean'&&text(t.reason,2048)&&list(t.observed_ports,64)&&t.observed_ports.every(p=>object(p)&&bounded(p))&&list(t.observed_services,64)&&t.observed_services.every(p=>object(p)&&bounded(p))&&strings(t.observed_peers,64));}
  function defense(v){return object(v)&&v.schema==='megalodon-defense-v1'&&token(v.token)&&typeof v.audit_ready==='boolean'&&object(v.job)&&['idle','running','finished','failed'].includes(v.job.state)&&text(v.job.message,2048)&&list(v.plans,64)&&list(v.recent,64)&&list(v.active,64)&&v.active.every(r=>object(r)&&text(r.ip,64)&&['applied','expiry_elapsed','needs_review'].includes(r.state)&&stamp(r.expires_at)&&typeof r.verified==='boolean');}
- const reviewBlocks={OWNER_MODEL_BINDING_NOT_RECORDED:['Analysis paused','Local AI is off in this release: owner model binding is UNBOUND (OWNER_MODEL_BINDING_NOT_RECORDED). Saving or testing an installed model cannot lift this hold. Recorded facts remain available.'],DISABLED:['AI disabled','Local AI is disabled in saved settings. Saving settings does not authorize a model binding.'],REVIEW_UNAVAILABLE:['Analysis unavailable','Local AI review admission is unavailable. No review was queued.'],UNKNOWN:['Availability unknown','This view did not report local review admission. Refresh or update the HUD; a saved model is not proof that review is available.']};
+ const reviewBlocks={OWNER_MODEL_BINDING_NOT_RECORDED:['Analysis paused','No model is approved for live review (UNBOUND · OWNER_MODEL_BINDING_NOT_RECORDED). Saving or testing a model cannot lift this hold.'],DISABLED:['AI disabled','Local AI is disabled in saved settings. Saving settings does not authorize a model binding.'],REVIEW_UNAVAILABLE:['Analysis unavailable','Local AI review admission is unavailable. No review was queued.'],UNKNOWN:['Availability unknown','This view did not report local review admission. Refresh or update the HUD; a saved model is not proof that review is available.']};
  function reviewBlock(){const model=S.feed?.model;if(model?.release_hold===true)return 'OWNER_MODEL_BINDING_NOT_RECORDED';return model&&Object.hasOwn(model,'review_block')?model.review_block:'UNKNOWN';}
  function checked(v){if(!object(v)||v.schema!=='megalodon-findings-v1'||!stamp(v.generated_at)||!['available','empty','partial','unavailable'].includes(v.state)||!token(v.token)||!object(v.scope)||!stamp(v.scope.start)||!stamp(v.scope.end)||!['all','detector','sensor','pattern'].includes(v.scope.source)||!['all','critical','high','medium','low','unknown'].includes(v.scope.severity)||!list(v.items,50)||!v.items.every(summary)||new Set(v.items.map(x=>x.id)).size!==v.items.length||!object(v.page)||!Number.isSafeInteger(v.page.returned)||v.page.returned!==v.items.length||!(v.page.next_cursor===null||text(v.page.next_cursor,4096))||!strings(v.gaps,256)||!detail(v.selected)||!(v.selection_message===null||text(v.selection_message,2048))||!object(v.job)||!['idle','running','ready','failed','cancelled'].includes(v.job.state)||!text(v.job.message,4096)||!defense(v.defense)||!object(v.model)||!(v.model.name===null||text(v.model.name,256))||!(v.model.digest===null||text(v.model.digest,256))||!hash(v.model.settings_sha256)||(Object.hasOwn(v.model,'review_block')&&v.model.review_block!==null&&!['OWNER_MODEL_BINDING_NOT_RECORDED','DISABLED','REVIEW_UNAVAILABLE'].includes(v.model.review_block))||(Object.hasOwn(v.model,'release_hold')&&typeof v.model.release_hold!=='boolean'))throw Error('Findings data could not be validated.');if(Date.now()-Date.parse(v.generated_at)>15000||Date.now()-Date.parse(v.generated_at)<-5000)throw Error('Returned Findings snapshot is stale. Refresh before taking action.');if(v.scope.source!==S.scope.source||v.scope.severity!==S.scope.severity||Date.parse(v.scope.start)!==Date.parse(S.scope.start)||Date.parse(v.scope.end)!==Date.parse(S.scope.end))throw Error('Returned findings scope no longer matches this view.');if(v.selected&&v.selected.finding.id!==S.selected)throw Error('Selected evidence no longer matches this view.');return v;}
  function invalidate(){const hadPreview=Boolean(S.plan||S.planRequest);S.plan=null;S.planRequest=null;window.MegalodonCaution?.invalidate('findings');if(hadPreview)el('fw-action-status').textContent='Preview is no longer current. Evidence, scope or model changed, or its time limit expired. Request a fresh preview.';}
@@ -260,7 +298,7 @@ FINDINGS_JS = r'''
  function canAct(){return fresh()&&!S.pending&&S.detail&&S.detail.finding.id===S.selected&&visible();}
  function planValid(){const p=S.plan,t=selectedTarget();return Boolean(canAct()&&p&&t?.eligible&&p.ip===t.ip&&p.binding===identity()&&Date.parse(p.expires_at)>Date.now()&&S.feed.defense.audit_ready&&S.feed.defense.job.state!=='running'&&S.feed.defense.plans.some(r=>object(r)&&r.id===p.id&&r.ip===p.ip&&r.expires_at===p.expires_at));}
  async function request(payload){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{let path='/api/findings';const options={method:payload?'POST':'GET',headers:payload?{'Content-Type':'application/json','X-Megalodon-Findings-Token':S.feed.token}:{'X-Megalodon-Check':'1'},credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal};if(payload)options.body=JSON.stringify(payload);else{const q=new URLSearchParams({...S.scope,limit:String(S.limit)});if(S.cursor)q.set('cursor',S.cursor);if(S.selected)q.set('selected',S.selected);path+='?'+q;}const r=await fetch(path,options);if(Number(r.headers.get('content-length'))>1048576)throw Error('Findings response exceeded its display limit.');const raw=await r.text();if(raw.length>1048576)throw Error('Findings response exceeded its display limit.');const value=JSON.parse(raw);if(!r.ok)throw Error(text(value.error,2048)?value.error:'Findings request was not accepted.');return value;}finally{clearTimeout(timer);}}
- function setStatus(message,state){el('fw-status').textContent=message;el('fw-status').dataset.state=state;}
+ function setStatus(message,state){if(el('fw-status').textContent!==message)el('fw-status').textContent=message;el('fw-status').dataset.state=state;}
  function conversationPacketLabel(protocol,flags){
    if(protocol!=='TCP'||!flags.length)return protocol;
    const recorded=flags.join(', ');
@@ -425,7 +463,11 @@ FINDINGS_JS = r'''
    }else status.textContent=({no_match:'No mapped reference returned from the local library.',not_mapped:'This finding has no supported rule-to-reference mapping.',unavailable:'Local knowledge context unavailable.'}[ref?.state]||'No local knowledge context supplied by this view.');
    assessment.textContent=`Operator assessment: ${reviewLabels[d.finding.review_state]}. This does not authorize an action.`;
  }
- function controls(){evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';el('fw-analyze').disabled=!okay||busy||reviewBlock()!==null;el('fw-ai-setup').hidden=!S.feed||reviewBlock()===null;const cancelFocused=document.activeElement===el('fw-cancel');el('fw-cancel').hidden=!busy;el('fw-cancel').disabled=!fresh()||S.pending||!visible();if(cancelFocused&&!busy&&!el('fw-analyze').disabled)el('fw-analyze').focus({preventScroll:true});for(const b of el('fw-feedback').querySelectorAll('button')){b.disabled=!okay;b.setAttribute('aria-pressed',String(S.detail?.finding.review_state===b.dataset.choice));}el('fw-target').disabled=!okay||S.detail.impact.targets.length===0;el('fw-preview').disabled=!okay||!selectedTarget()?.eligible||!S.feed.defense.audit_ready||S.feed.defense.job.state==='running';el('fw-apply').hidden=!S.plan;el('fw-apply').disabled=!planValid();el('fw-prev').disabled=S.pending||S.navigating||!S.history.length;el('fw-next').disabled=S.pending||S.navigating||S.feedPage!==JSON.stringify([S.scope,S.cursor,S.limit])||!S.feed?.page.next_cursor;for(const b of el('fw-blocks').querySelectorAll('button'))b.disabled=!canRelease(b.dataset.releaseIp);}
+ function controls(){evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';const ask=el('fw-analyze'),blocked=reviewBlock()!==null;
+   if(blocked&&document.activeElement===ask)el('fw-ai-title').focus({preventScroll:true});
+   ask.disabled=!okay||busy||blocked;
+   ask.hidden=blocked;
+   el('fw-ai-setup').hidden=!S.feed||!blocked;const cancelFocused=document.activeElement===el('fw-cancel');el('fw-cancel').hidden=!busy;el('fw-cancel').disabled=!fresh()||S.pending||!visible();if(cancelFocused&&!busy&&!el('fw-analyze').disabled)el('fw-analyze').focus({preventScroll:true});for(const b of el('fw-feedback').querySelectorAll('button')){b.disabled=!okay;b.setAttribute('aria-pressed',String(S.detail?.finding.review_state===b.dataset.choice));}el('fw-target').disabled=!okay||S.detail.impact.targets.length===0;el('fw-preview').disabled=!okay||!selectedTarget()?.eligible||!S.feed.defense.audit_ready||S.feed.defense.job.state==='running';el('fw-apply').hidden=!S.plan;el('fw-apply').disabled=!planValid();el('fw-prev').disabled=S.pending||S.navigating||!S.history.length;el('fw-next').disabled=S.pending||S.navigating||S.feedPage!==JSON.stringify([S.scope,S.cursor,S.limit])||!S.feed?.page.next_cursor;for(const b of el('fw-blocks').querySelectorAll('button'))b.disabled=!canRelease(b.dataset.releaseIp);}
  function scoped(){const s=S.feed.scope;el('fw-filter-summary').textContent=`${Math.round((Date.parse(s.end)-Date.parse(s.start))/3600000)}h · ${s.source==='all'?'All sources':kinds[s.source]} · ${s.severity==='all'?'all recorded severities':s.severity+' severity'}`;el('fw-window').textContent=`${utc(s.start)} → ${utc(s.end)} · ${s.source==='all'?'All source types':kinds[s.source]} · ${s.severity==='all'?'All recorded severities':s.severity+' severity'} · checked ${date(S.feed.generated_at)}`;el('fw-coverage').replaceChildren(...S.feed.gaps.map(g=>node('li',g)));const count=S.feed.page.returned;const pageNote=` · page ${S.page}${S.feed.page.next_cursor?' · more records available':''}`;setStatus(S.stale?'Connection lost · last returned evidence retained; actions paused':S.dirty?'Scope changed · choose Update view; actions paused':S.feed.state==='unavailable'?'Findings unavailable · source coverage is unknown':S.feed.state==='partial'?`${count} returned findings · partial source coverage${pageNote}`:S.feed.state==='empty'?'No matching records returned · missing data is not an all-clear':`${count} returned findings · bounded retained evidence${pageNote}`,S.stale?'stale':S.feed.state);}
  function groupPicker(){const rows=S.groups[S.cluster]||[],key=JSON.stringify(rows.map(r=>[r.id,r.title,r.subject]));if(key!==S.pickerKey){S.pickerKey=key;el('fw-observation').replaceChildren(...(rows.length?rows.map((r,index)=>{const option=node('option',`${index+1}. ${r.title} · ${r.subject||'Subject unknown'}`);option.value=r.id;return option;}):[node('option','No returned observations')]));}el('fw-observation').disabled=!rows.length;el('fw-observation').value=rows.some(r=>r.id===S.selected)?S.selected:S.packetHandoff?'':rows[0]?.id||'';el('fw-cluster-caption').textContent=rows.length?`${rows.length} in group`:'No group available';}
  function visuals(){
@@ -441,6 +483,60 @@ FINDINGS_JS = r'''
  function queueMatches(row){return reviewMatches(row)&&(id(S.query)?row.id===S.query:(row.subject+' '+row.title+' '+row.source+' '+row.summary).toLowerCase().includes(S.query));}
  // A cursor means another page exists. It does not by itself indicate lost evidence.
  const partialCoverage=feed=>feed.state==='partial'||feed.gaps.length>0;
+ // Source labels guide reading order, not risk scores or model conclusions.
+ const severityLabels={critical:'Critical',high:'High',medium:'Medium',low:'Low',unknown:'Unknown'};
+ function priorityRow(rows){
+   for(const level of ['critical','high']){
+     const candidate=rows.find(r=>r.severity===level&&['unreviewed','investigate'].includes(r.review_state));
+     if(candidate)return candidate;
+   }
+   return null;
+ }
+ function canBrief(){
+   return fresh()&&visible()&&!S.navigating&&!S.packetHandoff&&['available','partial'].includes(S.feed.state);
+ }
+ function pageBrief(items){
+   const rows=canBrief()?items.filter(queueMatches):[];
+   const lead=priorityRow(rows),counts=Object.keys(severityLabels).map(level=>[level,rows.filter(r=>r.severity===level).length]);
+   const marked=rows.filter(r=>r.review_state==='investigate').length;
+   const missing=rows.filter(r=>r.review_state==='unreviewed').length;
+   const partial=Boolean(rows.length&&partialCoverage(S.feed));
+   const key=JSON.stringify([counts,marked,missing,partial,lead?.id,lead?.title,lead?.review_state,lead?.severity,
+     lead?.id===S.selected,S.pending,items.length]);
+   if(S.briefKey===key)return;
+   S.briefKey=key;
+   const panel=el('fw-brief'),open=el('fw-open-priority'),bar=el('fw-severity-bar'),legend=el('fw-severity-key');
+   const canOpen=lead&&lead.id!==S.selected;
+   if(!canOpen&&document.activeElement===open)el('fw-case-title').focus({preventScroll:true});
+   open.hidden=!canOpen;open.disabled=!canOpen||S.pending;
+   open.dataset.priorityId=lead?.id||'';
+   panel.hidden=!rows.length;panel.dataset.level=lead?.severity||'';
+   let headline='',reason='',label='';
+   if(rows.length){
+     const title=lead?.title.trim()||'Untitled finding';
+     headline=lead?'Review first: '+(title.length>88?title.slice(0,87)+'…':title):
+       marked?marked+' marked for investigation':missing?missing+(missing===1?' finding':' findings')+' without an assessment on this page':'Assessments returned for all shown findings';
+     reason=lead?severityLabels[lead.severity]+' severity · '+reviewLabels[lead.review_state]:
+       'Severity is a source label, not proof of harm.';
+     label='Recorded severity · '+rows.length+' of '+items.length+' on this page'+(partial?' · Partial coverage':'');
+   }
+   for(const [name,value] of [['fw-priority',headline],['fw-priority-reason',reason],['fw-breakdown-label',label]]){
+     const field=el(name);if(field.textContent!==value)field.textContent=value;
+   }
+   bar.replaceChildren();legend.replaceChildren();
+   for(const [level,count] of counts){
+     if(!count)continue;
+     const segment=node('span'),item=node('li',severityLabels[level]+' '+count);
+     segment.dataset.level=item.dataset.level=level;
+     segment.style.setProperty('--count',String(count));
+     bar.append(segment);legend.append(item);
+   }
+ }
+ el('fw-open-priority').addEventListener('click',()=>{
+   if(!canBrief()||S.pending||el('fw-open-priority').disabled)return;
+   const lead=priorityRow(S.feed.items.filter(queueMatches));
+   if(lead&&lead.id===el('fw-open-priority').dataset.priorityId&&lead.id!==S.selected)return select(lead.id,true);
+ });
  function pageReason(items){
    if(!S.feed)return el('fw-status').dataset.state==='unavailable'?
      ['Current results unknown','No page received. Wait for the next refresh.']:[];
@@ -473,7 +569,7 @@ FINDINGS_JS = r'''
  }
  function reviewHistoryStatus(){
    const status=el('fw-review-history-note'),notice=el('fw-review-selection-note'),items=S.feed?.items||[];
-   pageNotice(items);
+   pageNotice(items);pageBrief(items);
    const assessed=items.filter(r=>r.review_state!=='unreviewed').length;
    const copy=!S.feed||S.feed.state==='unavailable'?'Returned assessments unavailable.':
      S.navigating?'Previous returned page · waiting for the requested page.':!fresh()?'Last returned page · assessments may be stale.':`${assessed} of ${items.length} returned observations have an assessment. Other pages and unavailable assessments are not counted.`;
@@ -569,7 +665,20 @@ FINDINGS_JS = r'''
    const gaps=d.gaps.slice(0,2).join(' '),remaining=Math.max(0,d.gaps.length-2);
    const coverage=partial?'Partial coverage. Check Range & coverage for gaps in this view. ':'';
    const unknown=coverage+(gaps||(partial?'No additional gap was reported for this finding.':'No explicit gap was returned; this does not establish completeness.'))+(remaining?` ${remaining} more recorded gap${remaining===1?'':'s'} in All facts & evidence details.`:'')+' Malicious intent, identity and authorization are not established by a recorded severity label.';
-   result.replaceChildren(prose('What was recorded?',recorded),prose('What evidence is available?',support),prose('What remains unknown?',unknown));
+   const next=!n?'Check the original record. No supporting references were returned.':
+     partial?'Check Range & coverage for missing sources before drawing conclusions.':
+     d.gaps.length?'Check what is missing before assessing this finding.':
+     d.linked_packet?'Compare the linked packet with the recorded observation.':
+     'Compare the time and source with work you expected.';
+   const cue=node('div',undefined,'fw-next-step');
+   cue.append(node('strong',next),node('p',[
+     n+' returned reference'+(n===1?'':'s'),d.linked_packet?'Packet linked':'No linked packet',
+     partial?'Partial coverage':null
+   ].filter(Boolean).join(' · ')));
+   const details=node('details',undefined,'fw-guide-details');
+   details.append(node('summary','Evidence and limitations'),prose('What was recorded?',recorded),
+     prose('What evidence is available?',support),prose('What remains unknown?',unknown));
+   result.replaceChildren(cue,details);
    if(guide){
      const panel=node('section',undefined,'fw-ai-readout fw-layered-guide');
      panel.append(node('h4','Before linking the signals'),...guide.map(line=>node('p',line)));
@@ -617,7 +726,11 @@ FINDINGS_JS = r'''
  });
  window.MegalodonFindings={openPacketFinding};
  function render(){if(!S.feed){controls();return;}scoped();visuals();queue();evidence();ai();targets();acceptPlan();blocks();controls();}
- async function read(){if(S.reading){S.readAgain=true;return;}if(S.pending||!visible())return;S.reading=true;S.readAgain=false;const serial=++S.serial;controls();try{const raw=await request();if(serial!==S.serial)return;const value=qualifyPacketHandoff(checked(raw));const old=identity();S.feed=value;S.feedPage=JSON.stringify([S.scope,S.cursor,S.limit]);S.navigating=false;S.detail=value.selected;S.stale=false;S.lastOk=Date.now();if(old!==identity()||!S.detail)invalidate();render();if(!S.selected&&value.items.length&&S.reviewFilter==='all'){S.selected=value.items[0].id;S.readAgain=true;}}catch(e){if(serial!==S.serial)return;S.stale=true;invalidate();if(S.packetHandoff){S.detail=null;S.factKey='';packetHandoffStatus('Exact linked finding could not be verified. No other case was selected.');if(S.feed)render();else evidence();}setStatus(e.message+' Last evidence retained; actions paused.','unavailable');controls();}finally{S.reading=false;if(serial===S.serial)S.navigating=false;controls();if(S.readAgain){S.readAgain=false;await read();}}}
+ async function read(){if(S.reading){S.readAgain=true;return;}if(S.pending||!visible())return;S.reading=true;S.readAgain=false;const serial=++S.serial;controls();try{const raw=await request();if(serial!==S.serial)return;const value=qualifyPacketHandoff(checked(raw));const old=identity();S.feed=value;S.feedPage=JSON.stringify([S.scope,S.cursor,S.limit]);S.navigating=false;S.detail=value.selected;S.stale=false;S.lastOk=Date.now();if(old!==identity()||!S.detail)invalidate();render();if(!S.selected&&canBrief()&&value.items.length&&S.reviewFilter==='all'&&!S.query){
+     // Reuse the usual initial detail read; never switch an open case on refresh.
+     S.selected=(priorityRow(value.items)||value.items[0]).id;
+     S.readAgain=true;
+   }}catch(e){if(serial!==S.serial)return;S.stale=true;invalidate();if(S.packetHandoff){S.detail=null;S.factKey='';packetHandoffStatus('Exact linked finding could not be verified. No other case was selected.');if(S.feed)render();else evidence();}setStatus(e.message+' Last evidence retained; actions paused.','unavailable');controls();}finally{S.reading=false;if(serial===S.serial)S.navigating=false;controls();if(S.readAgain){S.readAgain=false;await read();}}}
  function supersedeRead(){S.serial++;S.readAgain=true;controls();}
  async function select(value,focus=false){if(value===S.selected&&!S.packetHandoff){if(focus)el('fw-case-title').focus();return;}clearPacketHandoff();invalidate();S.selected=value;S.detail=null;supersedeRead();S.factKey='';evidence();controls();await read();if(focus)el('fw-case-title').focus();}
  async function act(payload){if(payload.action==='analyze'&&reviewBlock()!==null)return;if(S.pending||!visible()||(payload.action==='release_containment'?!canRelease(payload.ip):!fresh()||payload.action!=='cancel'&&!canAct()))return;const lane=el(['analyze','cancel'].includes(payload.action)?'fw-ai-message':payload.action==='feedback'?'fw-assessment-status':'fw-action-status'),initiating=document.activeElement,wasHere=root.contains(initiating);S.pending=true;const binding=identity();if(wasHere)lane.focus({preventScroll:true});controls();lane.textContent='Sending your explicit request…';try{const v=await request(payload);if(!object(v)||v.schema!=='megalodon-findings-action-v1'||!defense(v.defense))throw Error('The action response could not be validated.');if(payload.action==='plan_containment'){if(!text(v.defense.job.request_id,128)||v.defense.job.action!=='plan_containment')throw Error('The preview request identity is unavailable.');S.planRequest={id:v.defense.job.request_id,binding};}else if(['apply_containment','release_containment'].includes(payload.action)){S.actionRequest={id:v.defense.job.request_id};invalidate();}lane.textContent=payload.action==='feedback'?'Assessment request accepted. Checking the saved result.':'Request accepted. Checking its asynchronous result; no success is assumed.';}catch(e){S.stale=true;invalidate();lane.textContent='Outcome unconfirmed. '+e.message+' Checking current state; this request will not be replayed.';}finally{S.pending=false;await read();controls();if(wasHere&&document.activeElement===lane){const next=payload.action==='analyze'&&!el('fw-cancel').disabled&&!el('fw-cancel').hidden?el('fw-cancel'):payload.action==='plan_containment'&&planValid()?el('fw-apply'):payload.action==='cancel'||payload.action==='analyze'?el('fw-analyze'):initiating;if(next?.isConnected&&!next.disabled)next.focus({preventScroll:true});else el('fw-ai-title').focus({preventScroll:true});}}}

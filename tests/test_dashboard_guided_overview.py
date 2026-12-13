@@ -87,10 +87,36 @@ def test_briefing_uses_existing_views_and_a_single_change_announcement():
         assert tag == 'dd' and 'aria-live' not in attrs
         assert any(parent.get('id') == 'brief-executive' for _, parent in parents)
     assert 'hidden' in page.nodes['brief-other-row'][1]
-    assert list(page.nodes).index('brief-executive') < list(page.nodes).index('ops-guide-next')
+    assert list(page.nodes).index('ops-guide-next') < list(page.nodes).index('brief-executive')
+    assert page.nodes['guide-details'][0] == 'details'
+    assert 'open' not in page.nodes['guide-details'][1]
+    for key in ('brief-executive', 'brief-follow', 'guide-evidence', 'brief-session'):
+        assert any(p.get('id') == 'guide-details' for _, p in page.nodes[key][2])
+    for key in ('ops-guide-next', 'ops-guide-refresh', 'ops-assistant-notices', 'brief-history', 'brief-checks'):
+        assert not any(tag == 'details' for tag, _ in page.nodes[key][2])
+    for area in ('findings', 'coverage', 'storage'):
+        _, attrs, parents = page.nodes['trail-' + area]
+        assert attrs['role'] == 'img' and 'aria-live' not in attrs and attrs['aria-label']
+        assert any(tag == 'a' for tag, _ in parents)
     assert 'hidden' in page.nodes['brief-history'][1]
     assert page.nodes['brief-announce'][1]['aria-live'] == 'polite'
     assert page.nodes['brief-announce'][1]['aria-atomic'] == 'true'
+
+
+def test_session_patterns_are_optional_and_do_not_add_an_announcement_channel():
+    page = Composition()
+    page.feed(INDEX_HTML)
+    tag, attrs, _ = page.nodes['brief-session']
+    assert tag == 'section' and 'hidden' in attrs and 'aria-live' not in attrs
+    assert attrs['aria-labelledby'] == 'session-title'
+    assert page.nodes['session-breakdown'][0] == 'details'
+    assert page.nodes['session-review'][1]['href'] == '#ops-lens-title'
+    assert [p['id'] for tag, p in page.nodes['brief-pattern'][2] if tag == 'details'] == ['guide-details']
+    for key in ('brief-since', 'brief-pattern', 'session-review', 'session-storage-text', 'session-capture-text',
+                'session-coverage-text', 'session-findings-text'):
+        _, attrs, parents = page.nodes[key]
+        assert any(parent.get('id') == 'brief-session' for _, parent in parents)
+        assert 'aria-live' not in attrs and 'role' not in attrs
 
 
 def test_defense_overview_reaches_existing_workflows():
@@ -226,3 +252,25 @@ def test_initial_overview_ai_label_matches_binding_before_scripts(monkeypatch, h
                               run_name='megalodon._overview_probe')['DEFENSE_OVERVIEW_HTML']
     assert f'<span id="defense-entry-ai">{expected}</span>' in overview
     assert '__AI_OVERVIEW_STATE__' not in overview
+
+
+def test_session_followups_are_local_controls_with_existing_review_routes():
+    page = Composition()
+    page.feed(INDEX_HTML)
+    tag, attrs, _ = page.nodes['brief-checks']
+    assert tag == 'details' and 'hidden' in attrs and 'aria-live' not in attrs
+    routes = {parent['id']: link['href'] for link, parents in page.links
+              for tag, parent in parents if tag == 'div' and parent.get('id', '').startswith('check-')}
+    assert routes == {
+        'check-capture': '#support-capture-title',
+        'check-findings': '#ops-lens-title',
+        'check-storage': '#storage-history-title',
+        'check-coverage': '#ops-sensor-coverage',
+    }
+    for row, route in routes.items():
+        assert route[1:] in page.nodes
+        assert 'hidden' in page.nodes[row][1]
+        assert 'aria-live' not in page.nodes[row + '-note'][1]
+        tag, attrs, parents = page.nodes[row + '-toggle']
+        assert tag == 'button' and attrs['type'] == 'button' and attrs['aria-pressed'] == 'false'
+        assert any(parent.get('id') == 'brief-checks' for _, parent in parents)

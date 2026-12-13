@@ -30,6 +30,23 @@ can invalidate assessments. The row timestamp remains the observation time,
 not a review time. This view uses existing retained assessment state, makes
 no new writes, and is not a complete or independent investigation archive.
 
+## What should I review first?
+
+The colored bar counts **visible rows on this page**, not incidents or total
+network activity. Search and review filters change the bar. Unknown severity
+has its own label. Partial coverage means some records may be missing.
+
+**Review first** points to a Critical finding, then High, with either no
+returned assessment or an Investigate assessment. Ties keep the feed order.
+Expected and Incorrect match still count in the chart but do not trigger
+the suggestion. Severity is a source label, not a verdict.
+
+With no open case or page filters, Findings opens the suggested record, or
+the first row if there is no suggestion. A refresh never replaces an open
+case. If a different record takes priority, **Review finding** opens it.
+The chart and suggestion disappear for an exact packet handoff, a pending
+scope change, stale or unavailable data, or an empty view.
+
 ## Why is the observation list empty?
 
 Read the explanation above the list, even when **Browse observations** is
@@ -143,7 +160,8 @@ to fill a gap in yesterday's alert.
 ## Ask for another perspective
 
 The **Evidence assistant** is always available for a current returned finding,
-including when Local AI is disabled or held. It answers three fixed questions
+including when Local AI is disabled or held. It shows one next step and a
+reference count. Expand **Evidence and limitations** for three fixed questions
 using the selected record only: what was recorded, which retained references
 and linked packet detail were returned, and what remains unknown. It does not
 interpret severity as proof of intent or complete coverage. It clears its
@@ -168,7 +186,7 @@ action authority. The separate Local AI panel below retains its own model
 status and acceptance rules.
 
 The current evaluation release keeps local-model execution `UNBOUND`.
-The Findings panel now explicitly reports the release hold, disables **Ask local AI**,
+The Findings panel now explicitly reports the release hold, disables and hides **Ask local AI**,
 and links to the separate Setup diagnostic. A direct selected-review request
 is refused before resolving the finding, saving a running receipt or starting
 a worker. Existing recorded facts and operator assessments remain available.

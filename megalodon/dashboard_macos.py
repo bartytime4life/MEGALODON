@@ -8,13 +8,13 @@ CATALOG = (
     ("homebrew", "Homebrew", "Optional package manager; not required for the core.", "https://docs.brew.sh/Installation"),
     ("python", "Python 3.15, 3.14, 3.13, 3.12 or 3.11", "Use one native interpreter with SQLite and venv. A working evaluation already has a Python runtime.", "https://www.python.org/downloads/macos/"),
     ("git", "Git", "Only needed for Git workflows. A reviewed source archive works without Git. The Apple command may be a shim.", "https://git-scm.com/download/mac"),
-    ("developer-tools", "Apple developer tools", "For building the Swift setup assistant or supporting development tools. Skip for a prebuilt core wheel.", "https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/"),
+    ("developer-tools", "Apple developer tools", "Xcode or Command Line Tools for Swift builds. Skip for a prebuilt core wheel.", "https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/"),
     ("wireshark", "Wireshark", "View saved captures separately. Skip capture helpers for the core evaluation.", "https://www.wireshark.org/download.html"),
     ("tshark", "TShark", "Command-line companion in the Wireshark bundle. The MEGALODON offline adapter still requires Linux.", "https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallOSXInstall.html"),
     ("ollama", "Ollama", "Runs local models separately. Installing Ollama or downloading Qwen does not enable MEGALODON inference.", "https://ollama.com/download/mac"),
     ("zeek", "Zeek", "Produces network activity logs. No accepted Mac connection to MEGALODON.", "https://zeek.org/get-zeek/"),
     ("suricata", "Suricata", "Produces sensor alerts. Finding it does not confirm an active sensor or imported alerts.", "https://suricata.io/download/"),
-    ("clamav", "ClamAV", "Checks files against signatures independently. It does not enable the Linux file inspector.", "https://www.clamav.net/downloads"),
+    ("clamav", "ClamAV", "Checks files against signatures independently. It does not enable the Linux file inspector.", "https://formulae.brew.sh/formula/clamav"),
     ("osquery", "osquery", "Reports system inventory. It does not enable Linux host watches.", "https://github.com/osquery/osquery/releases/latest"),
     ("nmap", "Nmap", "No Mac inventory operation is enabled. Skip for the core evaluation.", "https://nmap.org/download"),
     ("lynis", "Lynis", "Reviews system configuration independently. Linux hardening checks remain unavailable.", "https://cisofy.com/lynis/"),
@@ -48,7 +48,29 @@ BREW_COMMANDS = {
     "suricata": "brew install suricata",
 }
 
+# Independent references never participate in the fixed-location receipt.
+REFERENCE_GROUPS = (
+    ("Local AI research", (
+        ("Qwen3.8", "Optional model for Ollama. Check memory and build compatibility separately. No model is required for setup.", "https://ollama.com/library/qwen3.8"),
+        ("MLX-LM", "Standalone Apple silicon research runtime. Keep it in a separate Python environment.", "https://github.com/ml-explore/mlx-lm"),
+        ("Qwen4 3-bit", "Experimental community model for MLX-LM. The 32 GB M4 trial needed a specific runtime revision and reached 25.63 GB.", "https://huggingface.co/mlx-community/Qwen4-35B-A3B-3bit/tree/1eb06ea4deb54f888e9b32d5680a4516db8401f4"),
+    )),
+    ("Optional Python libraries", (
+        ("MaxMind DB reader", "The geo extra uses maxminddb to read a separately supplied IP location database.", "https://pypi.org/project/maxminddb/"),
+        ("PyYAML", "The knowledge extra uses this library to read YAML. Skip it for core evaluation.", "https://pypi.org/project/PyYAML/"),
+    )),
+    ("Independent file tools", (
+        ("LIEF", "File format library. Installing it separately does not enable Inspect a File on macOS.", "https://lief.re/doc/stable/installation.html"),
+        ("Detect It Easy", "Separate file identification app. The MEGALODON inspector still requires Linux isolation.", "https://github.com/horsicq/DIE-engine/releases"),
+    )),
+)
+
 GUIDANCE = {
+    "python": "If the dashboard is open, first check Running Python / SQLite above. For a fresh setup, choose one native Python from python.org with SQLite and venv. Use Terminal and a browser for the evaluation.",
+    "homebrew": "Skip this if you use publisher packages. If a chosen tool needs Homebrew, review the official installation guide, then check locations again.",
+    "git": "Skip Git when using a reviewed archive. For a checkout, verify Git is available before choosing a Mac package. The Apple shim alone does not confirm availability.",
+    "developer-tools": "For a Swift source build, follow Apple’s Command Line Tools instructions. A prepared core evaluation needs no Xcode installation.",
+    "nmap": "Reference only. No Mac inventory integration is available. Leave this out of the core evaluation.",
     "wireshark": "Use the signed Mac disk image and move Wireshark to Applications. For saved files, skip ChmodBPF. Check TShark below before installing anything else.",
     "tshark": "Look inside the Wireshark app bundle first. The Mac check already includes the bundled executable, so changing PATH is unnecessary.",
     "ollama": "Use the Mac app from the publisher. Keep network exposure and cloud features off for local use. No model download or login item is needed for this dashboard.",
@@ -79,10 +101,17 @@ def _setup_steps(key: str, title: str) -> str:
         )
     return (
         f'<details><summary>Set up {title}</summary>'
-        f'<p id="macos-next-{key}">Check Mac software first, then review the publisher guide.</p>'
+        f'<p id="macos-next-{key}">Check Mac software first, then review the linked guide.</p>'
         f'{recipe}<p>{GUIDANCE[key]}</p>'
         f'<button type="button" id="macos-recheck-{key}">Check all locations again</button>'
         '</details>'
+    )
+
+
+def _catalog_group(heading: str, rows: str) -> str:
+    return (
+        f'<div class="macos-group"><h4>{heading}</h4>'
+        f'<ul class="macos-catalog">{rows}</ul></div>'
     )
 
 
@@ -91,35 +120,49 @@ def macos_setup(platform: str) -> str:
         return ""
     rows = {
         key: (
-            f'<li><div><strong>{title}</strong><p>{note}</p>{_setup_steps(key, title)}</div>'
+            f'<li data-mac-app="{key}"><div><strong>{title}</strong><p>{note}</p>{_setup_steps(key, title)}</div>'
             f'<span id="macos-presence-{key}" class="macos-presence">Not checked</span>'
-            f'<a href="{url}" target="_blank" rel="noopener noreferrer">Publisher guide ↗</a></li>'
+            f'<a href="{url}" aria-label="Setup guide for {title} (opens in new tab)" target="_blank" rel="noopener noreferrer">Setup guide ↗</a></li>'
         )
         for key, title, note, url in CATALOG
     }
     groups = "".join(
-        f'<h4>{heading}</h4><ul class="macos-catalog">'
-        + "".join(rows[key] for key in keys) + "</ul>"
+        _catalog_group(heading, "".join(rows[key] for key in keys))
         for heading, keys in MAC_GROUPS
+    )
+    for heading, entries in REFERENCE_GROUPS:
+        groups += _catalog_group(heading, "".join(
+            f'<li data-mac-app="reference"><div><strong>{title}</strong><p>{note}</p></div>'
+            '<span class="macos-presence">Manual review</span>'
+            f'<a href="{url}" aria-label="Guide for {title} (opens in new tab)" '
+            'target="_blank" rel="noopener noreferrer">View guide ↗</a></li>'
+            for title, note, url in entries
+        ))
+    options = "".join(
+        f'<option value="{heading}">{heading}</option>'
+        for heading, _ in MAC_GROUPS + REFERENCE_GROUPS
     )
     return '''<section class="macos-evaluation" aria-labelledby="macos-software-title">
       <header><p class="eyebrow">MACOS / CORE EVALUATION</p><h3 id="macos-software-title">Prepare your Mac</h3>
-      <p>This evaluation is read-only. Native HUD collection, companion installation, capture, firewall and model operations are not accepted on macOS.</p></header>
+      <p>Only Python is required for the core. Use Terminal and a browser to open the sample. Choose optional software by task.</p></header>
       <div class="macos-os-summary">
         <div><span>macOS version</span><strong id="macos-version">Not checked</strong></div>
         <div><span>Python process architecture</span><strong id="macos-arch">Not checked</strong></div>
         <div><span>Running Python / SQLite</span><strong id="macos-runtime">Not checked</strong></div>
         <div><span>Hardware and Rosetta</span><strong>Unverified in this view</strong></div>
       </div>
-      <p>Python can report a different architecture from the Mac. If the separate native check cannot identify the hardware, retry in ordinary Terminal without elevated privileges. Keep the evaluation on hold if the result stays unknown.</p>
-      <h4>Set up optional apps</h4>
-      <p>Check this Mac, expand an app, then follow its guide. For selected tools you can copy an install command if Homebrew is found. You decide what runs in Terminal. Wait five seconds after changes before checking again.</p>
-      <h4>Sensor coverage</h4>
-      <p id="macos-sensor-scope">Live sensor coverage is unverified. Finding a tool on disk cannot establish that it is running or supplying records.</p>
       <button id="macos-check" class="setup-primary" type="button">Check Mac software</button>
-      <p id="macos-check-status" role="status" aria-live="polite">Checks require local dashboard sign-in and run only when clicked.</p>
-      <p>Presence checks a small set of system locations, including both Homebrew prefixes. It does not inspect custom or user app directories, check physical CPU/Rosetta, run software, or prove publisher trust. Not seen does not mean not installed.</p>
-      <p><strong>Already running this dashboard?</strong> You can use the synthetic evaluation without installing any of the optional apps. A missing optional tool does not block setup.</p>
+      <p id="macos-check-status" role="status" aria-live="polite">Check fixed locations after signing in. No software runs or installs.</p>
+      <details><summary>What does the check cover?</summary>
+      <p>Checks run only when clicked and include both Homebrew prefixes. Custom and user app directories are excluded. Not seen does not mean not installed. Manual review entries have no location check. Wait five seconds after changes before checking again.</p>
+      <p id="macos-sensor-scope">Live sensor coverage is unverified. A location cannot establish trust, running status or integration. The Python process may differ from the physical CPU. Use the separate native check for Rosetta.</p>
+      <p>Native HUD collection, companion installation, capture, firewall and model operations are not accepted on macOS. Selected tools offer a copyable command when Homebrew is found. You decide what runs in Terminal.</p></details>
+      <div class="macos-filters">
+        <label>Find software<input type="search" id="macos-search" placeholder="App name or purpose" maxlength="100"></label>
+        <label>Task<select id="macos-task"><option value="">All tasks</option>''' + options + '''</select></label>
+        <button type="button" id="macos-reset">Show all</button>
+      </div>
+      <p id="macos-matches" role="status"></p>
       ''' + groups + '''
       <h4>macOS permissions and prerequisites</h4>
       <p>Keep Gatekeeper, System Integrity Protection, Privacy &amp; Security and existing firewall protections enabled. No Full Disk Access, BPF helper, launch daemon, Rosetta installation or OS security exception is needed for this evaluation. Scapy and nftables are not checked; the existing Linux integration remains gated. Python and SQLite versions report the running evaluation process, not every installed version.</p>
@@ -133,6 +176,13 @@ def macos_setup(platform: str) -> str:
 MACOS_CSS = r'''
 #workspace-setup .macos-evaluation { margin:12px 0 24px; padding:18px; border:1px solid var(--settings-line); border-radius:8px; background:var(--settings-surface); }
 #workspace-setup .macos-evaluation p { color:var(--settings-muted); line-height:1.5; font-size:.88rem; }
+#workspace-setup .macos-filters { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-top:18px; }
+#workspace-setup .macos-filters label { flex:1 1 200px; min-width:0; display:grid; gap:6px; font-size:.85rem; }
+#workspace-setup .macos-filters :is(input,select,button) { min-height:42px; min-width:0; max-width:100%; box-sizing:border-box; }
+#workspace-setup .macos-filters :is(input,select) { width:100%; }
+#workspace-setup .macos-group[hidden], #workspace-setup .macos-catalog li[hidden] { display:none; }
+#workspace-setup .macos-group { margin-top:18px; }
+#workspace-setup .macos-group h4 { margin:0; }
 #workspace-setup .macos-os-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:9px; margin:16px 0; }
 #workspace-setup .macos-os-summary>div { display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--settings-line); border-radius:6px; }
 #workspace-setup .macos-os-summary span { color:var(--settings-muted); font-size:.75rem; }
@@ -159,6 +209,37 @@ MACOS_JS = r'''
   const recipes = ''' + json.dumps(BREW_COMMANDS) + r''';
   const guided = ''' + json.dumps(list(GUIDANCE)) + r''';
   const get = id => document.getElementById(id);
+  const search = get('macos-search'), task = get('macos-task');
+  const catalog = button.closest?.('.macos-evaluation');
+  if (catalog) {
+    const groups = Array.from(catalog.querySelectorAll('.macos-group'), group => ({
+      group, title:group.querySelector('h4').textContent,
+      rows:Array.from(group.querySelectorAll('[data-mac-app]'), row => ({
+        row, text:[row.dataset.macApp, row.querySelector('strong').textContent,
+                   row.querySelector('p').textContent].join(' ').toLowerCase()
+      }))
+    }));
+    function filter() {
+      const query = search.value.trim().toLowerCase();
+      let count = 0;
+      for (const {group,title,rows} of groups) {
+        const before = count;
+        for (const {row,text} of rows) {
+          row.hidden = (task.value !== '' && task.value !== title) ||
+            !(text + ' ' + title.toLowerCase()).includes(query);
+          if (!row.hidden) count++;
+        }
+        group.hidden = count === before;
+      }
+      get('macos-matches').textContent = count ?
+        count + (count === 1 ? ' entry' : ' entries') + ' · Manual review items are optional and unchecked.' :
+        'No matches. Try a different name or choose Show all.';
+    }
+    search.addEventListener('input',filter);
+    task.addEventListener('change',filter);
+    get('macos-reset').addEventListener('click',()=>{search.value='';task.value='';filter();search.focus();});
+    filter();
+  }
   function updateSteps(tools) {
     const seen = new Map(tools.map(t => [t.id,t.presence]));
     for (const id of guided) {
@@ -168,8 +249,8 @@ MACOS_JS = r'''
         state === 'found' ? 'Location found. Review configuration before reinstalling.' :
         state === 'unknown' ? 'Location unreadable. Check manually before installing.' :
         offer ? 'Check for a custom installation first. If needed, use the Homebrew option below.' :
-        state === 'not_seen' ? 'Check for a custom installation first. Use the publisher guide if needed.' :
-        'Check Mac software first, then review the publisher guide.';
+        state === 'not_seen' ? 'Check for a custom installation first. Use the linked guide if needed.' :
+        'Check Mac software first, then review the linked guide.';
       if (recipes[id]) {
         get('macos-recipe-'+id).hidden = !offer;
         get('macos-feedback-'+id).textContent = '';

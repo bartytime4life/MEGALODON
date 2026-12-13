@@ -21,10 +21,30 @@ use it to diagnose an already installed environment.
 
 ### Choose software by task
 
-Reviewed December 12, 2026. These links describe upstream software and package
+Reviewed December 13, 2026. These links describe upstream software and package
 availability. Check the exact OS and CPU before selecting a build. Only the
 first row is required for the guided core. The dashboard checks fixed locations
-for the 18 catalog entries, without installing, running or connecting them.
+for 18 entries without installing, running or connecting them.
+
+In **Setup → Apps**, search for an app or choose a task. **Show all** clears
+both filters. Expand **Set up** for instructions. **Check Mac software**
+checks all 18 catalog entries with fixed locations even when the list is filtered.
+The six existing Homebrew commands are copy-only and appear when the tool
+is unseen and Homebrew is found. Review custom installations first.
+
+The native Mac setup assistant keeps **Python downloads** separate and
+lists the other 24 guides under **Optional software guides**. Selecting a
+guide opens the browser. It does not install software or grant permissions.
+
+Seven entries marked **Manual review** are outside the location check.
+
+| Task | Optional references | Limit |
+| --- | --- | --- |
+| Local AI research | Qwen3.8, MLX-LM, Qwen4 3-bit | See the [M4 comparison](qwen-m4-research.md). The Qwen4 experiment used a specific MLX-LM revision. No model is required. |
+| Python extras | MaxMind DB reader, PyYAML | The reader needs its own database. Neither library enables a Mac dashboard feature by itself. |
+| File tools | LIEF, Detect It Easy | Independent tools only. The integrated inspector remains Linux-only. |
+
+### Core and optional tool guide
 
 | Goal | Mac software | What MEGALODON can use today |
 | --- | --- | --- |

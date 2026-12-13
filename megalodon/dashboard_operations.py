@@ -48,55 +48,128 @@ OPERATIONS_HTML = r'''
 <section class="ops-desk" aria-labelledby="operations-title">
   <header class="ops-heading"><h2 id="operations-title" tabindex="-1">Live network</h2><span id="ops-status" class="ops-status" role="status">Connecting to local telemetry</span></header>
   <section class="ops-guide" id="ops-guide" data-state="unavailable" aria-labelledby="ops-guide-title">
+    <div class="guide-strip">
+      <span class="eyebrow">Megalodon assistant</span>
+      <span id="guide-signal">Connecting</span>
+    </div>
     <div class="ops-guide-copy">
-      <p class="eyebrow">MEGALODON ASSISTANT · RULES-BASED</p>
-      <h3 id="ops-guide-title">Refresh current observations</h3>
-      <p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p>
-      <dl id="brief-executive" aria-label="Executive briefing" hidden>
-        <div><dt>Last change</dt><dd id="brief-latest"></dd></div>
-        <div id="brief-other-row" hidden><dt>Also review</dt><dd id="brief-other"></dd></div>
-        <div><dt>Still unknown</dt><dd id="brief-limit"></dd></div>
-      </dl>
-      <div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
-    <nav class="ops-guide-routes" aria-label="Inspect local evidence">
-      <a href="#room-findings-title"><strong>Review findings <span aria-hidden="true">→</span></strong><span>Read the recorded facts.</span></a>
-      <a href="#ops-lens-title"><strong>Explore connections <span aria-hidden="true">→</span></strong><span>Inspect retained address activity.</span></a>
-      <a href="#room-packet-title"><strong>Inspect packets <span aria-hidden="true">→</span></strong><span>Search saved packet metadata.</span></a>
-      <a href="#room-reports-title"><strong>Open reports <span aria-hidden="true">→</span></strong><span>Read, save or print a local summary.</span></a>
-    </nav>
+      <span id="guide-mark" aria-hidden="true"><span id="guide-symbol">…</span></span>
+      <div>
+        <h3 id="ops-guide-title">Reading local observations</h3>
+        <p id="ops-guide-message">Waiting for the first reading.</p>
+      </div>
+      <div class="ops-guide-actions">
+        <button id="ops-guide-refresh" type="button">Refresh observations</button>
+        <a id="ops-guide-next" href="#room-findings-title">Review saved findings →</a>
+      </div>
+    </div>
     <section class="ops-assistant-brief" aria-labelledby="ops-assistant-title">
-      <div class="brief-heading">
-        <h4 id="ops-assistant-title">What needs attention</h4>
-        <p id="ops-assistant-status">Waiting for current local observations.</p>
-      </div>
+      <h4 class="sr-only" id="ops-assistant-title">What needs attention</h4>
       <ul id="ops-assistant-notices" hidden>
-        <li id="brief-findings"><a href="#ops-lens-title">Sensor observations <span aria-hidden="true">↗</span></a>
-          <strong id="brief-findings-value"></strong><span id="ops-assistant-findings"></span></li>
-        <li id="brief-coverage"><a href="#ops-sensor-coverage">Sensor coverage <span aria-hidden="true">↗</span></a>
-          <strong id="brief-coverage-value"></strong><span id="ops-assistant-coverage"></span></li>
-        <li id="brief-storage"><a href="#storage-history-title">Evidence budget <span aria-hidden="true">↗</span></a>
-          <strong id="brief-storage-value"></strong><meter min="0" max="100" id="brief-meter" aria-label="Share of evidence budget used, capped at 100 percent" hidden></meter>
-          <span id="ops-assistant-storage"></span></li>
+        <li id="brief-findings">
+          <a href="#ops-lens-title">
+            <span class="guide-caption">Sensor labels</span>
+            <strong id="brief-findings-value"></strong>
+            <span id="trail-findings" class="guide-trail" role="img" aria-label="No readings"></span>
+          </a>
+        </li>
+        <li id="brief-coverage">
+          <a href="#ops-sensor-coverage">
+            <span class="guide-caption">Sensor coverage</span>
+            <strong id="brief-coverage-value"></strong>
+            <span id="trail-coverage" class="guide-trail" role="img" aria-label="No readings"></span>
+          </a>
+        </li>
+        <li id="brief-storage">
+          <a href="#storage-history-title">
+            <span class="guide-caption">Evidence budget</span>
+            <strong id="guide-usage"></strong>
+            <span id="trail-storage" class="guide-trail" role="img" aria-label="No readings"></span>
+          </a>
+        </li>
       </ul>
-      <div class="brief-follow" id="brief-follow" hidden>
-        <div class="brief-prompts" role="group" aria-label="Ask about this snapshot">
-          <button type="button" id="brief-why" aria-controls="brief-response" aria-pressed="false">Why this first?</button>
-          <button type="button" id="brief-proof" aria-controls="brief-response" aria-pressed="false">What supports it?</button>
-          <button type="button" id="brief-unknown" aria-controls="brief-response" aria-pressed="false">What’s still unknown?</button>
-        </div>
-        <div id="brief-response" hidden>
-          <p id="brief-answer"></p>
-          <a id="brief-source" href="#ops-lens-title">Review connections</a>
-        </div>
+      <div id="guide-key" hidden>
+        <span>Recent readings → newest</span>
+        <span><i data-level="0"></i>No flag</span>
+        <span><i data-level="1"></i>Review</span>
+        <span><i data-level="2"></i>At limit</span>
+        <span><i data-level="unknown"></i>Unknown</span>
       </div>
+      <details id="brief-checks" hidden>
+        <summary>Follow-ups <span id="check-count"></span></summary>
+        <p>For this view only. Reviewed means you looked, not that the issue is fixed. Links show current information.</p>
+        <div id="check-capture" hidden>
+          <div><a href="#support-capture-title">Recording</a><p id="check-capture-note"></p></div>
+          <button type="button" id="check-capture-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-findings" hidden>
+          <div><a href="#ops-lens-title">Sensor labels</a><p id="check-findings-note"></p></div>
+          <button type="button" id="check-findings-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-storage" hidden>
+          <div><a href="#storage-history-title">Evidence budget</a><p id="check-storage-note"></p></div>
+          <button type="button" id="check-storage-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-coverage" hidden>
+          <div><a href="#ops-sensor-coverage">Coverage</a><p id="check-coverage-note"></p></div>
+          <button type="button" id="check-coverage-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+      </details>
       <details id="brief-history" hidden>
         <summary id="brief-history-summary">What changed <span id="brief-history-count"></span></summary>
         <ol id="brief-entries"></ol>
         <p>Only the last five changes in this view are kept. Seen is a reminder for you, not a resolution. It never hides a warning or changes evidence.</p>
       </details>
+      <details id="guide-details">
+        <summary>Why this recommendation?</summary>
+        <p id="ops-assistant-status">Waiting for current local observations.</p>
+        <dl id="brief-executive" aria-label="Executive briefing" hidden>
+          <div><dt>Last change</dt><dd id="brief-latest"></dd></div>
+          <div id="brief-other-row" hidden><dt>Also review</dt><dd id="brief-other"></dd></div>
+          <div><dt>Still unknown</dt><dd id="brief-limit"></dd></div>
+        </dl>
+        <div id="guide-evidence" hidden>
+          <p><b>Sensor labels</b> <span id="ops-assistant-findings"></span></p>
+          <p><b>Coverage</b> <span id="ops-assistant-coverage"></span></p>
+          <p><b id="brief-storage-value"></b> <span id="ops-assistant-storage"></span></p>
+          <meter min="0" max="100" id="brief-meter" aria-label="Share of evidence budget used, capped at 100 percent" hidden></meter>
+        </div>
+        <div class="brief-follow" id="brief-follow" hidden>
+          <div class="brief-prompts" role="group" aria-label="Ask about this snapshot">
+            <button type="button" id="brief-why" aria-controls="brief-response" aria-pressed="false">Why this first?</button>
+            <button type="button" id="brief-proof" aria-controls="brief-response" aria-pressed="false">What supports it?</button>
+            <button type="button" id="brief-unknown" aria-controls="brief-response" aria-pressed="false">What’s still unknown?</button>
+          </div>
+          <div id="brief-response" hidden>
+            <p id="brief-answer"></p>
+            <a id="brief-source" href="#ops-lens-title">Review connections</a>
+          </div>
+        </div>
+        <section id="brief-session" aria-labelledby="session-title" hidden>
+          <div class="brief-heading"><h5 id="session-title">Session briefing</h5><p id="brief-since"></p></div>
+          <p id="brief-pattern"></p>
+          <a id="session-review" href="#ops-lens-title"></a>
+          <details id="session-breakdown">
+            <summary>Review changes by area</summary>
+            <p>A return means the warning disappeared from a reading and then came back. It does not count individual incidents.</p>
+            <dl>
+              <div id="session-capture" hidden><dt>Recording</dt><dd id="session-capture-text"></dd></div>
+              <div id="session-findings" hidden><dt>Sensor labels</dt><dd id="session-findings-text"></dd></div>
+              <div id="session-storage" hidden><dt>Evidence budget</dt><dd id="session-storage-text"></dd></div>
+              <div id="session-coverage" hidden><dt>Coverage</dt><dd id="session-coverage-text"></dd></div>
+            </dl>
+          </details>
+        </section>
+        <nav class="ops-guide-routes" aria-label="Inspect local evidence">
+          <a href="#room-findings-title"><strong>Review findings <span aria-hidden="true">→</span></strong></a>
+          <a href="#ops-lens-title"><strong>Explore connections <span aria-hidden="true">→</span></strong></a>
+          <a href="#room-packet-title"><strong>Inspect packets <span aria-hidden="true">→</span></strong></a>
+          <a href="#room-reports-title"><strong>Open reports <span aria-hidden="true">→</span></strong></a>
+        </nav>
+        <p class="ops-guide-note">AI is optional. These checks use local rules. Review links do not change your system.</p>
+      </details>
       <span class="brief-announce" id="brief-announce" aria-live="polite" aria-atomic="true"></span>
     </section>
-    <p class="ops-guide-note">AI is optional. This read-only briefing uses the current view, not a model. Review links open evidence, not response actions.</p>
   </section>
   <details class="ops-sensor-coverage" id="ops-sensor-coverage">
     <summary>Sensor coverage <span id="ops-sensor-status">Waiting for a snapshot</span></summary>
@@ -233,7 +306,88 @@ OPERATIONS_CSS = r'''
 .ops-sensor-coverage dl div { padding:.75rem; border-left:2px solid var(--ops-teal); background:#112c39; }
 .ops-sensor-coverage p,.ops-sensor-coverage dt { font-size:.85rem; color:#bed0db; line-height:1.5; }
 .ops-sensor-coverage dd { margin:.3rem 0 0; font-size:.91rem; font-variant-numeric:tabular-nums; }
-.ops-guide{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(16rem,1fr);gap:1rem 2rem;margin:.5rem 0 .9rem;padding:1.1rem 1.2rem;border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);border-radius:5px;background:#0a202a}.ops-guide .eyebrow{margin:0 0 .4rem}.ops-guide h3{margin:0;color:var(--text);font-size:1.25rem;line-height:1.3;letter-spacing:-.025em}.ops-guide-copy>p:not(.eyebrow){max-width:72ch;margin:.5rem 0 .75rem;color:var(--ops-muted);font-size:.875rem;line-height:1.55}.ops-guide-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}.ops-guide-actions a,.ops-guide-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;box-sizing:border-box;font-size:.875rem;line-height:1.4}.ops-guide-actions a{padding:.55rem .8rem;border:1px solid #57968d;border-radius:5px;background:#163c41;color:#c6f8ec;text-decoration:none;font-weight:650}.ops-guide-actions button{padding:.55rem .8rem;border:1px solid #4c6b77;background:transparent;color:#d1e4ec}.ops-guide[data-state="unavailable"] .ops-guide-actions button{border-color:#57968d;background:#163c41;color:#c6f8ec;font-weight:650}.ops-guide[data-state="unavailable"] .ops-guide-actions a{border-color:transparent;background:transparent;font-weight:500;text-decoration:underline;text-underline-offset:3px}.ops-guide-actions a:hover,.ops-guide-routes a:hover{background:#16333f;color:#e9fbf5}.ops-guide-routes{display:grid;align-content:center;min-width:0;border-left:1px solid var(--ops-line);padding-left:1.2rem}.ops-guide-routes a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.6rem;align-items:center;min-height:44px;padding:.4rem .3rem;border-bottom:1px solid var(--ops-line);color:#cfe4eb;text-decoration:none;font-size:.825rem;line-height:1.45}.ops-guide-routes a:last-child{border-bottom:0}.ops-guide-routes strong{font-weight:650;color:#b4eddf}.ops-guide-routes a>span{color:var(--ops-muted)}.ops-guide .ops-guide-note{grid-column:1/-1;margin:0;padding-top:.65rem;border-top:1px solid var(--ops-line);font-size:.8rem;line-height:1.5;color:var(--ops-muted)}.ops-guide :is(a,button):focus-visible{outline:3px solid var(--ops-teal);outline-offset:3px}.ops-guide button[aria-disabled="true"]{opacity:.65;cursor:wait}@media(max-width:900px){.ops-guide{grid-template-columns:1fr;gap:.85rem;padding:1rem}.ops-guide-routes{border-left:0;border-top:1px solid var(--ops-line);padding:.4rem 0 0}.ops-guide-routes a{font-size:.875rem;gap:.75rem}.ops-guide .ops-guide-note{font-size:.825rem}}@media(max-width:480px){.ops-guide{padding:.9rem .8rem}.ops-guide-actions{gap:.5rem}.ops-guide-actions :is(a,button){flex:1 1 12rem;text-align:center}.ops-guide-routes a{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}@media(forced-colors:active){.ops-guide,.ops-guide-actions a,.ops-guide-actions button{border-color:CanvasText}}
+.ops-guide{--guide-accent:var(--ops-teal);margin:.5rem 0 .9rem;padding:1rem 1.2rem .4rem;border:1px solid var(--ops-line);border-radius:12px;background:#0a1d29;overflow-wrap:anywhere}
+.ops-guide [hidden]{display:none!important}
+.ops-guide[data-priority="review"]{--guide-accent:var(--ops-amber)}
+.ops-guide[data-priority="limit"]{--guide-accent:#ffab94}
+.ops-guide[data-state="unavailable"]{--guide-accent:#bfceda}
+.guide-strip,.ops-guide-copy,.ops-guide-actions,#guide-key{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.guide-strip{justify-content:space-between;color:var(--ops-muted);font-size:.8rem;font-variant-numeric:tabular-nums}
+.ops-guide .eyebrow{margin:0;text-transform:uppercase;color:var(--ops-teal);font-weight:700;letter-spacing:.12em;font-size:.72rem}
+#guide-signal{display:flex;align-items:center;gap:.5rem}
+#guide-signal:before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor}
+.ops-guide[data-update="auto"] #guide-signal:before{background:var(--ops-teal);box-shadow:0 0 0 4px #70dbc221}
+.ops-guide[data-update="retry"] #guide-signal:before{background:var(--ops-amber)}
+.ops-guide-copy{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1rem;margin:.95rem 0 1.15rem}
+#guide-mark{display:grid;place-items:center;color:var(--guide-accent);width:3rem;height:3rem;font-weight:700;font-size:1.6rem;border:2px solid currentColor;border-radius:50%;background:color-mix(in srgb,currentColor 9%,transparent)}
+#guide-mark[data-dial="true"]{border:0;font-size:.82rem;width:3.5rem;height:3.5rem;font-variant-numeric:tabular-nums}
+#guide-mark[data-dial="true"] span{display:grid;place-items:center;background:#0a1d29;width:calc(100% - 8px);height:calc(100% - 8px);border-radius:50%}
+.ops-guide h3{font-size:clamp(1.2rem,2.1vw,1.55rem);line-height:1.18;color:var(--text);letter-spacing:-.025em;margin:0}
+#ops-guide-message{font-size:.91rem;color:var(--ops-muted);line-height:1.45;margin:.32rem 0 0;max-width:72ch}
+.ops-guide-actions{max-width:19rem;justify-content:end}
+.ops-guide-actions :is(a,button){display:inline-flex;box-sizing:border-box;text-align:center;align-items:center;justify-content:center;min-height:44px;line-height:1.35;font-size:.88rem;padding:.55rem .9rem;border:1px solid transparent;border-radius:7px;font-weight:650;cursor:pointer;background:#9de6d6;color:#06272a;text-decoration:none}
+.ops-guide-actions :is(a,button):hover{background:#bff8ed;color:#08252c}
+.ops-guide[data-state="unavailable"] .ops-guide-actions a{color:var(--ops-muted);background:none;text-decoration:underline;text-underline-offset:4px}
+.ops-guide:not([data-update="paused"],[data-update="retry"]) #ops-guide-refresh:not(:focus){display:none}
+.ops-guide button[aria-disabled="true"]{opacity:.7;cursor:wait}
+.ops-guide :is(a,button,summary):focus-visible{outline:3px solid var(--ops-teal);outline-offset:3px}
+.ops-guide-routes{display:flex;flex-wrap:wrap;gap:.25rem 1.2rem;margin:.55rem 0}
+.ops-guide-routes a{color:#b4eddf;display:flex;align-items:center;font-size:.84rem;min-height:44px;text-underline-offset:4px}
+.ops-assistant-brief{min-width:0;line-height:1.45}
+#ops-assistant-notices{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin:0;padding:0}
+#ops-assistant-notices li{--cue:var(--ops-teal);border-radius:9px;background:#102b39;border:1px solid #2f5162;min-width:0;padding:0}
+#ops-assistant-notices li[data-attention="true"]{--cue:var(--ops-amber);background:#28292a;border-color:#736044}
+#ops-assistant-notices li[data-tone="limit"]{--cue:#ffae97;background:#31272c;border-color:#905744}
+#ops-assistant-notices li[data-tone="unknown"]{--cue:#ccd7e1;background:#1d2c39;border-color:#526577}
+#ops-assistant-notices a{display:block;padding:.85rem 1rem;color:#c4d6df;text-decoration:none;border-radius:inherit}
+#ops-assistant-notices a:hover{box-shadow:inset 0 0 0 1px var(--cue)}
+.guide-caption{display:flex;justify-content:space-between;align-items:center;font-size:.84rem;font-weight:550;gap:.4rem}
+.guide-caption:after{content:"↗";font-size:1.03rem;color:var(--cue)}
+#ops-assistant-notices strong{font-variant-numeric:tabular-nums;display:block;color:var(--cue);font-size:clamp(1.02rem,1.6vw,1.25rem);letter-spacing:-.02em;line-height:1.3;margin:.14rem 0 .55rem}
+.guide-trail{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end;gap:4px;height:20px}
+.guide-trail i,#guide-key i{box-sizing:border-box;border-radius:2px;background:#47606c;height:2px}
+.guide-trail i[data-level="0"],#guide-key i[data-level="0"]{height:6px;background:var(--ops-teal)}
+.guide-trail i[data-level="1"],#guide-key i[data-level="1"]{height:16px;background:var(--ops-amber)}
+.guide-trail i[data-level="2"],#guide-key i[data-level="2"]{height:20px;background:#ffae97}
+.guide-trail i[data-level="unknown"],#guide-key i[data-level="unknown"]{height:11px;background:repeating-linear-gradient(120deg,#a5b9c9 0 2px,transparent 2px 5px)}
+#guide-key{font-size:.76rem;color:var(--ops-muted);gap:.35rem 1rem;margin:.6rem 0 .85rem}
+#guide-key span{display:flex;align-items:center;gap:.35rem}
+#guide-key span:first-child{margin-right:auto}
+#guide-key i{display:inline-block;width:.8rem}
+#guide-key i[data-level="1"]{height:.75rem}
+#guide-key i[data-level="2"]{height:.95rem}
+.ops-assistant-brief>details{border-top:1px solid var(--ops-line)}
+.ops-assistant-brief>details>summary{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:.45rem 0;box-sizing:border-box;list-style:none}
+.ops-assistant-brief>details>summary::-webkit-details-marker{display:none}
+.ops-assistant-brief>details>summary:after{content:"";margin:0 .4rem 0 auto;flex:none;width:.48rem;height:.48rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.ops-assistant-brief>details[open]>summary:after{transform:rotate(225deg)}
+.ops-assistant-brief>details[open]{padding-bottom:.75rem}
+#guide-evidence p,#ops-assistant-status{margin-bottom:.5rem}
+#guide-evidence b{color:var(--text);margin-right:.35rem}
+@media(max-width:850px){
+  .ops-guide-copy{grid-template-columns:auto minmax(0,1fr);gap:.7rem}
+  .ops-guide-actions{grid-column:2;justify-content:start;max-width:none}
+  #ops-assistant-notices a{padding:.7rem}
+}
+@media(max-width:660px){
+  .ops-guide{padding:.8rem .8rem .25rem}
+  #guide-mark{width:2rem;height:2rem;font-size:1.1rem;align-self:start}
+  #guide-mark[data-dial="true"]{width:2.9rem;height:2.9rem;font-size:.69rem}
+  .ops-guide-actions{grid-column:1/-1}
+  .ops-guide-actions :is(a,button){flex:1 1 100%}
+  #ops-assistant-notices{grid-template-columns:1fr;gap:.45rem}
+  #ops-assistant-notices a{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center;gap:.1rem .6rem;padding:.6rem .75rem}
+  #ops-assistant-notices strong{margin:0;grid-column:1}
+  .guide-caption{justify-content:start;font-size:.79rem}
+  .guide-trail{grid-column:2;grid-row:1/3;gap:3px}
+  #guide-key{gap:.25rem .65rem}
+  #guide-key span:first-child{flex-basis:100%}
+}
+@media(forced-colors:active){
+  .guide-trail i[data-level],#guide-key i{border:1px solid CanvasText}
+  .guide-trail i[data-level="unknown"],#guide-key i[data-level="unknown"]{border-style:dashed}
+  .ops-guide-actions :is(a,button){border-color:CanvasText}
+}
 #brief-executive{margin:0 0 .85rem;font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}
 #brief-executive>div:not([hidden]){display:grid;grid-template-columns:7.6rem 1fr;gap:.6rem;padding:.45rem 0;border-top:1px solid var(--ops-line)}
 #brief-executive dt{font-weight:650;color:var(--ops-teal)}
@@ -241,29 +395,40 @@ OPERATIONS_CSS = r'''
 #brief-other-row dt{color:var(--ops-amber)}
 #brief-latest{font-variant-numeric:tabular-nums}
 @media(max-width:540px){#brief-executive>div:not([hidden]){grid-template-columns:minmax(0,1fr);gap:.12rem}}
-.ops-assistant-brief{grid-column:1/-1;min-width:0;border-top:1px solid var(--ops-line);padding-top:.8rem;line-height:1.45}
 .ops-assistant-brief .brief-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.25rem 1rem;flex-wrap:wrap;margin-bottom:.6rem}
 .ops-assistant-brief h4,.ops-assistant-brief p{margin:0;color:var(--text);font-size:.95rem}
 .ops-assistant-brief p,.ops-assistant-brief li{font-size:.825rem;color:var(--ops-muted)}
-.ops-assistant-brief ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:0;padding:0}
 .ops-assistant-brief [hidden]{display:none}
-.ops-assistant-brief ul li{--cue:var(--ops-teal);min-width:0;padding:.7rem .85rem;border:1px solid var(--ops-line);border-top:3px solid var(--cue);border-radius:6px;background:#0d2834;overflow-wrap:anywhere}
-.ops-assistant-brief li[data-attention="true"]{--cue:#f4c77c;background:#222a2f}
-.ops-assistant-brief li[data-tone="limit"]{--cue:#ffae97;background:#30282b}
-.ops-assistant-brief ul a{display:flex;justify-content:space-between;align-items:center;color:var(--text);text-underline-offset:4px;min-height:28px}
-.ops-assistant-brief li strong{display:block;color:var(--cue);font-size:1.1rem;font-variant-numeric:tabular-nums;margin:.2rem 0}
 .ops-assistant-brief meter{width:100%;height:.65rem;margin:.1rem 0 .4rem;display:block;background:#354953;border:none;border-radius:4px}
 .ops-assistant-brief meter::-webkit-meter-bar{background:#354953;border:none}
 .ops-assistant-brief meter::-webkit-meter-optimum-value{background:var(--cue)}
 .ops-assistant-brief meter::-moz-meter-bar{background:var(--cue)}
-.ops-assistant-brief details{margin-top:.55rem}
 .ops-assistant-brief summary{cursor:pointer;padding:.5rem 0;color:var(--text);font-size:.9rem;font-weight:650}
 .ops-assistant-brief summary span{color:#b4eddf;margin-left:.6rem;font-weight:400;overflow-wrap:anywhere}
 .ops-assistant-brief ol{margin:.1rem 0 .5rem;padding:0;list-style:none;border-left:2px solid var(--ops-line)}
 .ops-assistant-brief ol li{display:grid;grid-template-columns:7rem 1fr;gap:.5rem;padding:.35rem .7rem}
 .ops-assistant-brief ol strong{font-size:.825rem;color:var(--text);margin:0}
 .ops-assistant-brief .brief-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(max-width:740px){.ops-assistant-brief ul{grid-template-columns:1fr}.ops-assistant-brief ol li{grid-template-columns:1fr;gap:.1rem}.ops-assistant-brief summary span{display:block;margin:.25rem 0 0}}
+@media(max-width:740px){.ops-assistant-brief ol li{grid-template-columns:1fr;gap:.1rem}.ops-assistant-brief summary span{display:block;margin:.25rem 0 0}}
+#brief-checks>div:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;border-left:3px solid var(--ops-amber);background:#102b37;padding:.6rem .8rem;margin-top:.45rem}
+#brief-checks>div[data-reviewed="true"]{border-color:var(--ops-muted);background:transparent}
+#brief-checks>div>div{flex:1 1 18rem;min-width:0;overflow-wrap:anywhere}
+#brief-checks a{display:inline-block;color:#b4eddf;text-underline-offset:4px;font-size:.9rem;padding:.15rem 0}
+#brief-checks button{min-height:44px;min-width:9rem}
+#brief-checks summary span[data-pending="true"]{color:var(--ops-amber)}
+#brief-session{border-block:1px solid var(--ops-line);padding:.8rem 0 .3rem;margin-top:.75rem}
+#brief-session .brief-heading{margin-bottom:.3rem}
+#session-title{margin:0;color:var(--ops-teal);font-size:.95rem}
+#brief-session #brief-pattern{max-width:82ch;font-size:.94rem;line-height:1.55;color:var(--text);overflow-wrap:anywhere}
+#session-review{display:inline-block;color:#b4eddf;padding:.55rem 0;text-underline-offset:4px;font-size:.875rem}
+#brief-session details{margin-top:0}
+#brief-session summary{font-weight:500;font-size:.85rem}
+#brief-session dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.65rem;margin:.6rem 0}
+#brief-session dl>div{border-inline-start:3px solid var(--ops-teal);padding:.35rem .7rem;overflow-wrap:anywhere}
+#brief-session [data-trend="review"]{border-color:var(--ops-amber)}
+#brief-session [data-trend="unknown"]{border-color:var(--ops-muted)}
+#brief-session dt{font-weight:650;color:var(--text);font-size:.875rem}
+#brief-session dd{font-size:.825rem;line-height:1.5;color:var(--ops-muted);margin:.2rem 0 0}
 .ops-assistant-brief .brief-prompts{display:flex;flex-wrap:wrap;gap:.45rem;margin:.8rem 0 .45rem}
 .ops-assistant-brief button{background:#0c202b;color:#d6eaf1;font:inherit;font-size:.84rem;line-height:1.4;padding:.5rem .7rem;border:1px solid #466673;border-radius:6px;cursor:pointer;min-height:42px}
 .ops-assistant-brief button:hover{border-color:var(--ops-teal)}
@@ -385,6 +550,317 @@ OPERATIONS_JS = r'''
     put('status',status);
     return status;
   }
+  // One summary per category, independent of the five-entry change list.
+  // Store only normalized statuses, fixed copy and bounded return counts.
+  const sessionTopics={
+    capture:{name:'Recording failures',target:'#support-capture-title',review:'Review capture settings →',levels:{running:0,failed:1}},
+    findings:{name:'Sensor labels',target:'#ops-lens-title',review:'Inspect connection context →',levels:{none:0,present:1}},
+    storage:{name:'Budget warnings',target:'#storage-history-title',review:'Review storage history →',levels:{below:0,near:1,limit:2}},
+    coverage:{name:'Coverage warnings',target:'#ops-sensor-coverage',review:'Check sensor coverage →',levels:{recent:0,gaps:1}}
+  };
+  const sessionAreas=Object.keys(sessionTopics);
+  let session=null;
+  // A follow-up represents an area, never an individual event. Keep its
+  // last trigger even if the warning leaves the window before review.
+  const checkPrompts={
+    capture:{failed:'Recording reports a failure. Some activity may be missing.',running:'Recording is running now. Earlier gaps may remain.',unknown:'Recording is not confirmed.'},
+    findings:{present:'Labels are visible. Check the connections behind them.',none:'Labels left the window. That does not prove a fix.'},
+    storage:{near:'Usage is at least 90% but below budget.',limit:'Usage is at or over budget. This is not a disk reading.',
+      below:'Usage is now below 90%. The readings do not explain why.',unknown:'Budget usage is unknown, not zero.'},
+    coverage:{gaps:'There may be gaps in coverage.',recent:'A recent import does not rule out earlier gaps.',unknown:'A recent import cannot be verified.'}
+  };
+  function paintChecks(){
+    const pending=[];
+    let total=0;
+    for(const area of sessionAreas){
+      const item=session?.areas[area],check=item?.check;
+      const id='check-'+area,row=el(id),button=el(id+'-toggle');
+      row.hidden=!check;
+      const reviewed=!!check?.reviewed;
+      row.dataset.reviewed=String(reviewed);
+      button.setAttribute('aria-pressed',String(reviewed));
+      briefSet(id+'-toggle',reviewed?'Reviewed · undo':'Mark reviewed');
+      const name=sessionTopics[area].name;
+      button.setAttribute('aria-label',button.textContent+' · '+name);
+      if(!check){briefSet(id+'-note','');continue;}
+      total++;
+      if(!reviewed)pending.push(name);
+      briefSet(id+'-note',check.reason+' at '+check.clock+' UTC. '+checkPrompts[area][item.key]);
+    }
+    const panel=el('brief-checks');
+    panel.hidden=!total;
+    if(!total)panel.open=false;
+    el('check-count').dataset.pending=String(!!pending.length);
+    briefSet('check-count',!total?'':pending.length?pending.length+' to review':'All reviewed · '+total);
+    el('check-count').setAttribute('title',pending.join(', '));
+  }
+  function nextCheck(item,level,at){
+    const prior=item?.level;
+    const higher=level>0&&level>(prior??0);
+    const lost=level===null&&prior>0;
+    if(!higher&&!lost)return item?.check;
+    let reason='Warning observed';
+    if(lost)reason='Reading lost after a warning';
+    else if(prior>0)reason='Budget reached';
+    else if(prior===0&&item.raised)reason='Warning returned';
+    else if(prior===null)reason='Warning after an unknown reading';
+    return {reason,clock:new Date(at).toISOString().slice(11,19),reviewed:false};
+  }
+  for(const area of sessionAreas)el('check-'+area+'-toggle')?.addEventListener('click',()=>{
+    if(!visible()||view.paused||brief.waiting||!current()){guidance();return;}
+    const check=session?.areas[area]?.check;
+    if(!check)return;
+    check.reviewed=!check.reviewed;
+    paintChecks();
+  });
+  // Read the same normalized categories as the session story. A slot is
+  // one distinct observation, not elapsed time, alert volume, or risk.
+  const trailAreas=['findings','coverage','storage'];
+  const trailLength=12;
+  function clearTrail(area){
+    if(!trailAreas.includes(area))return;
+    const strip=el('trail-'+area);
+    strip.replaceChildren();
+    strip.setAttribute('aria-label','No readings');
+  }
+  function addReading(area,level){
+    if(!trailAreas.includes(area))return;
+    const strip=el('trail-'+area);
+    const bars=Array.from(strip.children);
+    while(bars.length<trailLength)bars.push(node('i'));
+    const next=level===null?'unknown':String(level);
+    // Once full and steady there is no visible change to draw.
+    if(bars.every(bar=>bar.dataset.level===next))return;
+    const last=bars.shift();
+    last.dataset.level=next;
+    bars.push(last);
+    strip.replaceChildren(...bars);
+    const labels={0:'no flag',1:'review',2:'budget reached',unknown:'unknown'};
+    const readings=bars.filter(b=>b.dataset.level).map(b=>labels[b.dataset.level]);
+    strip.setAttribute('aria-label','Oldest to newest: '+readings.join(', '));
+  }
+  function guideStatus(checks,state,target){
+    const panel=el('ops-guide'),paused=view.paused||!visible();
+    const retry=!checks&&!paused&&(view.failed||(!brief.waiting&&view.payload));
+    panel.dataset.update=paused?'paused':checks?'auto':retry?'retry':'waiting';
+    let signal=paused?'Updates paused':retry?'Retrying automatically':'Connecting';
+    const budget=target==='#storage-history-title';
+    const attention=state==='capture'||state==='sensor'||budget||target==='#ops-sensor-coverage';
+    const limit=budget&&checks?.storage.key==='limit';
+    panel.dataset.priority=limit?'limit':attention?'review':'normal';
+    el('guide-key').hidden=!checks;
+    el('guide-evidence').hidden=!checks;
+    let usage='',dialText='';
+    const mark=el('guide-mark');
+    const dial=budget&&checks&&checks.storage.key!=='unknown';
+    mark.dataset.dial=String(!!dial);
+    mark.style.backgroundImage=dial?
+      'conic-gradient(var(--guide-accent) '+el('brief-meter').value+'%,#40515e 0)':'';
+    if(checks){
+      const p=view.payload,s=p.storage;
+      const clock=new Date(p.observed_at).toISOString().slice(11,19);
+      signal='Auto-updating · '+clock+' UTC';
+      if(checks.storage.key==='unknown')usage='Not measured';
+      else if(s.used_bytes>s.limit_bytes){usage='Over budget';dialText='100%+';}
+      else if(s.used_bytes===s.limit_bytes){usage='100% used';dialText='100%';}
+      else{
+        const percent=Math.min(99,Math.floor(s.used_bytes*100/s.limit_bytes));
+        dialText=(percent===0&&s.used_bytes>0?'<1':String(percent))+'%';
+        usage=dialText+' used';
+      }
+    }
+    const symbol=paused?'Ⅱ':!checks?(retry?'?':'…'):attention?'!':state==='waiting'?'…':'→';
+    briefSet('guide-symbol',dial?dialText:symbol);
+    briefSet('guide-signal',signal);
+    briefSet('guide-usage',usage);
+  }
+  function hideSessionStory(){
+    el('brief-session').hidden=true;
+    briefSet('brief-pattern','');
+    briefSet('session-review','');
+    el('session-review').setAttribute('href','#ops-lens-title');
+  }
+  function clearSessionArea(area){
+    clearTrail(area);
+    el('session-'+area).hidden=true;
+    briefSet('session-'+area+'-text','');
+  }
+  function clearSession(){
+    session=null;
+    if(!el('brief-session'))return;
+    hideSessionStory();
+    briefSet('brief-since','');
+    paintChecks();
+    sessionAreas.forEach(clearSessionArea);
+  }
+  function sessionChange(area,key,previous){
+    if(area==='capture'){
+      if(key==='unknown')return 'Capture is not reporting a running session.';
+      if(key==='failed')return 'Recording reported a failure. Some activity may be missing.';
+      return previous==='failed'?'Recording reports running again. Earlier gaps may remain.':'Recording now reports running.';
+    }
+    if(area==='findings')return key==='present'?'Labels are visible. They are not proof of harm.':
+      'Labels left the window. That does not show the issue was resolved.';
+    if(area==='coverage'){
+      if(key==='unknown')return 'Recent intake cannot be verified.';
+      if(key==='gaps')return 'Coverage needs review. Some activity may be missing.';
+      return 'A recent import is visible. It does not prove continuous coverage.';
+    }
+    if(key==='unknown')return 'Budget usage is unknown. No comparison is possible.';
+    if(previous==='unknown')return key==='limit'?'The new reading is at or over budget.':
+      key==='near'?'The new reading is at least 90% but below budget.':'The new reading is below 90% of budget.';
+    if(key==='limit')return 'Usage reached the evidence budget. This is not a disk reading.';
+    if(key==='near')return previous==='limit'?'Usage is back under budget, but still at least 90%.':
+      'Usage reached the 90% reminder threshold.';
+    return 'Usage fell below 90% of the evidence budget.';
+  }
+  function sessionStory(area,item){
+    const {key,previous,returns,sustained}=item;
+    const times=returns===1?'once':returns===2?'twice':returns>=100?'at least 100 times':number(returns)+' times';
+    const sentences=[];
+    if(area==='storage'){
+      if(key==='unknown')return 'The latest reading cannot tell us how much of the evidence budget is in use. An unreadable value is not zero.';
+      if(previous==='unknown'){
+        sentences.push('The budget reading is available again, but we cannot compare it across the gap.');
+      }else if(item.hitLimit&&key!=='limit'){
+        sentences.push('Usage reached the evidence budget earlier in this view.');
+      }
+      if(returns&&previous!=='unknown')sentences.push('The 90% warning returned '+times+'.');
+      if(sustained)sentences.push('Every reading for at least 30 seconds showed usage of 90% or more.');
+      if(key==='limit')sentences.push('Usage is now at or over the evidence budget. That does not mean the drive is full.');
+      else if(key==='near'){
+        sentences.push(sustained?'Usage is currently below the budget limit.':
+          'Usage is at least 90% but below the budget limit.');
+        sentences.push('Free disk space is a separate measurement.');
+      }else sentences.push(previous==='unknown'?'Usage is now below 90%.':'Usage fell below 90%. The readings do not explain why.');
+    }else if(area==='capture'){
+      if(key==='unknown')return 'Recording is not confirmed. Saved records cannot fill in an unobserved interval.';
+      if(returns&&previous!=='unknown')sentences.push('Recording failures returned '+times+'.');
+      if(key==='running')sentences.push('Recording is running now. Earlier gaps may remain.');
+      else{
+        sentences.push(sustained?'Every reading for at least 30 seconds reported a recording failure.':
+          previous==='running'?'Recording was running before the latest failure.':'Recording reports a failure.');
+        sentences.push('We cannot tell what activity went unrecorded.');
+      }
+    }else if(area==='findings'){
+      if(returns)sentences.push('Sensor labels returned '+times+'.');
+      if(key==='none')sentences.push('No labels are visible now. That does not establish that the issue was resolved.');
+      else{
+        if(sustained)sentences.push('Labels appeared in every reading for at least 30 seconds.');
+        else if(!returns)sentences.push(previous==='none'?'Labels appeared after a period with none.':
+          'This window shows labeled connections.');
+        sentences.push('Labels alone cannot establish harm or identify who was responsible.');
+      }
+    }else{
+      if(key==='unknown')return 'A recent import cannot be verified. A quiet window may simply reflect missing observations.';
+      if(returns&&previous!=='unknown')sentences.push('Coverage warnings returned '+times+'.');
+      if(key==='recent')sentences.push('A recent import is now visible. It does not prove continuous coverage.');
+      else{
+        sentences.push(sustained?'Every reading for at least 30 seconds raised a coverage concern.':
+          previous==='recent'?'A recent import was visible before the coverage warning.':'The latest reading flags possible gaps in coverage.');
+        sentences.push('We cannot tell how much activity was missed, if any.');
+      }
+    }
+    return sentences.join(' ');
+  }
+  function showSessionStory(){
+    // A changed area may already have recovered. Prefer a current concern
+    // (including one present at baseline), then the latest actual transition.
+    const areas=session.areas;
+    const changed=sessionAreas.filter(area=>areas[area].text);
+    const latest=changed.reduce((a,b)=>areas[b].changedAt>areas[a].changedAt?b:a);
+    const active=sessionAreas.filter(name=>areas[name].level>0);
+    const area=active[0]||changed.find(name=>areas[name].level===null)||latest;
+    const {target,review}=sessionTopics[area];
+    const link=el('session-review');
+    let story=sessionStory(area,areas[area]);
+    // One secondary concern at most, never an inference about cause.
+    if(active[1]==='findings')story+=' Sensor labels also need review.';
+    else if(active[1]==='storage')story+=areas.storage.key==='limit'?
+      ' The evidence budget is also at its limit or higher.':' Evidence usage is also near its limit.';
+    else if(active[1]==='coverage')story+=' Coverage also needs review.';
+    briefSet('brief-pattern',story);
+    briefSet('session-review',review);
+    link.setAttribute('href',target);
+  }
+  function summarizeSession(at,states){
+    const panel=el('brief-session');
+    if(!panel)return;
+    const p=view.payload,mode=p.recording_mode==='connection_summaries'?'summaries':'packets';
+    const capture=mode==='packets'&&['failed','running'].includes(p.capture.state)?p.capture.state:'unknown';
+    const keyFor=area=>area==='capture'?capture:states[area].key;
+    if(brief.last?.at===at){
+      // A redraw can age coverage before the next observation. Do not infer
+      // order from a shared timestamp or discard unrelated return counts.
+      if(!session||session.mode!==mode){clearSession();return;}
+      let conflict=false;
+      for(const area of sessionAreas){
+        const item=session.areas[area];
+        if(!item||item.key===keyFor(area))continue;
+        delete session.areas[area];
+        conflict=true;
+        clearSessionArea(area);
+      }
+      if(conflict){paintChecks();hideSessionStory();}
+      return;
+    }
+    if(!session||session.mode!==mode){
+      clearSession();
+      session={mode,areas:{}};
+      briefSet('brief-since','Since '+date(new Date(at).toISOString()));
+    }
+    let changed=false,repaint=false;
+    for(const area of sessionAreas){
+      const key=keyFor(area);
+      const topic=sessionTopics[area],item=session.areas[area];
+      const level=Object.hasOwn(topic.levels,key)?topic.levels[key]:null;
+      addReading(area,level);
+      if(!item){
+        repaint=true;
+        session.areas[area]={check:nextCheck(null,level,at),key,level,raised:level>0,returns:0,copy:'',
+          since:level>0?at:null,sustained:false,previous:null,changedAt:at,hitLimit:key==='limit'};
+        continue;
+      }
+      // Record one persistence milestone, not a running timer. Changing
+      // a count or moving between near and full does not restart the span.
+      item.since=level>0?(item.since??at):null;
+      const sustained=item.since!==null&&at-item.since>=30000;
+      if(item.key===key&&item.sustained===sustained)continue;
+      if(item.key!==key){
+        item.check=nextCheck(item,level,at);
+        repaint=true;
+      }
+      // Only a known warning -> lower state -> warning is a return.
+      // An unreadable measurement breaks the chain, never clears a warning.
+      if(level===null)item.raised=false;
+      if(level>0){
+        if(item.level===0&&item.raised)item.returns=Math.min(100,item.returns+1);
+        item.raised=true;
+      }
+      if(item.key!==key){
+        item.copy=sessionChange(area,key,item.key);
+        item.previous=item.key;item.changedAt=at;
+        if(level===null)item.hitLimit=false;
+        if(key==='limit')item.hitLimit=true;
+      }
+      item.key=key;item.level=level;item.sustained=sustained;
+      const times=item.returns===1?'once':item.returns===100?'100+ times':number(item.returns)+' times';
+      const lines=[];
+      if(item.returns)lines.push(topic.name+' returned '+times+'.');
+      if(item.copy)lines.push(item.copy);
+      if(sustained)lines.push(topic.name+' appeared in every reading for at least 30 seconds.');
+      item.text=lines.join(' ');
+      const row=el('session-'+area);
+      row.hidden=false;
+      row.dataset.trend=level===null?'unknown':level>0?'review':'lower';
+      briefSet('session-'+area+'-text',item.text);
+      changed=true;
+    }
+    if(repaint)paintChecks();
+    if(!changed&&(!panel.hidden||!sessionAreas.some(area=>session.areas[area].text)))return;
+    showSessionStory();
+    panel.hidden=false;
+  }
   // Only categories and fixed copy survive between refreshes. Never keep an
   // endpoint, alert signature, or model output in the view's change history.
   const brief={last:null,entries:[],pending:new Set(),announcedAt:-Infinity,waiting:false,question:null,answers:null};
@@ -490,14 +966,16 @@ OPERATIONS_JS = r'''
     brief.answers=null;brief.question=null;showBriefAnswer();
     brief.last=null;brief.entries=[];brief.pending.clear();brief.announcedAt=-Infinity;
     el('brief-history').hidden=true;el('brief-entries').replaceChildren();
+    clearSession();
     briefSet('brief-latest','');briefSet('brief-announce','');
   }
   function recordBrief(at,states){
     // Compare only successive observations in the same view. Re-rendering
     // controls or getting the same cached snapshot is not a new observation.
     const previous=brief.last;
-    if(previous&&previous.at===at)return;
     if(previous&&(at<previous.at||at-previous.at>10000))resetBrief();
+    summarizeSession(at,states);
+    if(previous&&previous.at===at)return;
     const changes=[];
     if(brief.last){
       for(const [area,entry] of Object.entries(states)){
@@ -589,7 +1067,7 @@ OPERATIONS_JS = r'''
     put('findings',observations?'present':'none',observations?number(observations)+(observations===1?' label':' labels'):'No labels',
       observations?'Review the connections behind these labels. They are not confirmed attacks.':'None returned in this window. This is not an all-clear.',
       observations?'Sensor labels appeared in this window.':'The window no longer shows sensor labels.',observations>0,'Sensor labels need review. They do not prove harm.');
-    if(coverageStatus==='Review gaps')put('coverage','gaps','Check coverage','The latest report shows gaps or uncertain coverage. Some activity may be missing.','Sensor coverage needs review.',true);
+    if(coverageStatus==='Review gaps')put('coverage','gaps','Possible gaps','The latest report shows gaps or uncertain coverage. Some activity may be missing.','Sensor coverage needs review.',true);
     else if(coverageStatus==='Recent import recorded')put('coverage','recent','Recent import','A recent import was recorded. It does not prove continuous coverage.','A recent sensor import is visible.',false);
     else put('coverage','unknown','Not verified','Recent sensor intake is not established. Check when records last arrived.','Recent sensor intake is no longer verified.',true,'Recent sensor intake is not verified.');
     const known=storage.status==='ready'&&count(storage.used_bytes)&&count(storage.limit_bytes)&&storage.limit_bytes>0;
@@ -613,39 +1091,40 @@ OPERATIONS_JS = r'''
     const panel=el('ops-guide');if(!panel)return;
     const p=view.payload,sensor=p?.recording_mode==='connection_summaries',observations=p?sensorObservationCount(p):0;
     const checks=assistantBrief(coverageStatus,observations);
-    let state='unavailable',title='Refresh current observations',message='Read this computer’s current activity, then choose what to inspect.',label='Review saved findings →',target='#room-findings-title';
+    let state='unavailable',title='Waiting for current observations',message='The next check runs automatically.',label='Review saved findings →',target='#room-findings-title';
     if(view.paused){title='Resume current observations';message='The view is paused. Retained evidence remains available; capture has its own controls.';label='Explore retained connections →';target='#ops-lens-title';}
     else if(!current()||brief.waiting||!visible()||(!checks&&el('ops-assistant-notices'))){
-      if(view.failed)message='Current activity could not be checked. Refresh observations; retained data may be older.';
+      if(view.failed)message='Current activity could not be checked. Retrying automatically.';
       else if(brief.waiting||!visible())message='Waiting for a fresh observation before resuming the briefing.';
-      else if(p)message='This snapshot is no longer current. Refresh observations before reviewing live activity.';
+      else if(p)message='This snapshot is no longer current. Waiting for a fresh reading.';
       else if(view.pending){title='Reading local observations';message='Checking the current local snapshot. Saved evidence remains available separately.';}
     }else if(!sensor&&p.capture.state!=='running'){
       state='capture';target='#support-capture-title';label='Review capture settings →';
       title=p.capture.state==='failed'&&p.capture.failure_reason==='permission_required'?'Review capture access':'Choose what to observe';
-      message=p.capture.state==='failed'&&p.capture.failure_reason==='permission_required'?'To collect new observations, review capture permissions on this computer. Saved findings and reports remain available.':'Capture is not reporting a running session. To collect new observations, review capture settings. Saved findings and reports remain available.';
-    }else if(observations){state='sensor';title='Review sensor observations';message=`This window shows ${number(observations)} ${observations===1?'sensor label':'sensor labels'}. Check the related connections. These labels are separate from saved Findings.`;label='Inspect connection context →';target='#ops-lens-title';}
+      message=p.capture.state==='failed'&&p.capture.failure_reason==='permission_required'?'Recording needs permission. Saved records are still available.':'Recording is not confirmed. Check the settings before relying on this view.';
+    }else if(observations){state='sensor';title='Review sensor observations';message=`This window shows ${number(observations)} ${observations===1?'sensor label':'sensor labels'}. Labels are separate from saved Findings and do not prove harm.`;label='Review connections →';target='#ops-lens-title';}
     else if(p.summary.packets>0||p.summary.bytes>0||p.endpoints.some(e=>e.packets>0||e.connections>0)){
-      state='observed';title=sensor?'Explore sensor summaries':'Explore observed connections';message=sensor?'Sensor-reported connection updates are available in this window. No sensor alert labels were returned; coverage remains bounded.':'No sensor alert labels returned in this live window. Inspect retained connection metadata; coverage remains bounded.';label='Explore connections →';target='#ops-lens-title';
+      state='observed';title=sensor?'Explore sensor summaries':'Explore observed connections';message=sensor?'No sensor labels in this window. Coverage may be incomplete.':'No sensor alert labels returned. This view may not cover all activity.';label='Explore connections →';target='#ops-lens-title';
     }else{state='waiting';title=sensor?'Waiting for sensor observations':'Waiting for observations';message=sensor?'This sensor-summary window has no observed metadata yet. Review sensor status or inspect saved evidence.':'Capture reports running, but this live window has no observed metadata yet. Review capture settings or inspect saved evidence.';label=sensor?'Review sensor status →':'Review capture settings →';target=sensor?'#integrations-title':'#support-capture-title';}
     // One lead recommendation; simultaneous issues stay visible below.
     if(checks&&state!=='capture'&&state!=='sensor'){
       if(checks.storage.key==='limit'||checks.storage.key==='near'){
         title=checks.storage.key==='limit'?'Your evidence budget has been reached':'Your evidence budget is nearly full';
-        message=bytes(p.storage.used_bytes)+' used against a '+bytes(p.storage.limit_bytes)+' evidence budget. This limit is for saved records, not the whole drive.';
-        label='Review storage history →';target='#storage-history-title';
+        message=bytes(p.storage.used_bytes)+' used against a '+bytes(p.storage.limit_bytes)+' budget for records, not the whole drive.';
+        label='Check storage →';target='#storage-history-title';
       }else if(checks.coverage.key==='gaps'||(sensor&&checks.coverage.key==='unknown'&&state!=='waiting')){
         title='Your network view may be incomplete';
-        message='Check when the sensor last supplied records. A quiet window alone cannot tell you whether activity was missed.';
+        message='Check when records last arrived. Some activity may be missing.';
         label='Check sensor coverage →';target='#ops-sensor-coverage';
       }else if(checks.storage.key==='unknown'&&state!=='waiting'){
         title='Evidence usage is unavailable';
         message='Check the storage reading before estimating how much history fits. A missing value does not mean the budget is full.';
-        label='Review storage history →';target='#storage-history-title';
+        label='Check storage →';target='#storage-history-title';
       }
     }
     explainBrief(checks,state,target,label,observations);
     executiveBrief(checks,state,target,observations);
+    guideStatus(checks,state,target);
     panel.dataset.state=state;
     // Keep the same controls and announce nothing on routine polling.
     for(const [id,value]of [['ops-guide-title',title],['ops-guide-message',message],['ops-guide-next',label],['ops-guide-refresh',view.paused?'Resume view':'Refresh observations']])if(el(id).textContent!==value)el(id).textContent=value;

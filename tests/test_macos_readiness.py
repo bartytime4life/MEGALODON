@@ -2,7 +2,9 @@
 import base64
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -14,7 +16,7 @@ from unittest.mock import Mock
 import pytest
 
 from megalodon import dashboard, execution_boundary, macos_readiness as mac
-from megalodon.dashboard_macos import CATALOG, macos_setup, MACOS_JS
+from megalodon.dashboard_macos import CATALOG, macos_setup, MACOS_JS, REFERENCE_GROUPS
 
 
 def test_only_mac_receives_catalog():
@@ -24,7 +26,7 @@ def test_only_mac_receives_catalog():
     assert "Hardware and Rosetta" in html and "Live sensor coverage is unverified" in html
     assert tuple(row[0] for row in CATALOG) == mac.TOOL_IDS
     assert all(f'macos-presence-{key}"' in html and url in html for key, _, _, url in CATALOG)
-    assert html.count('rel="noopener noreferrer"') == len(CATALOG) + 4
+    assert html.count('rel="noopener noreferrer"') == len(CATALOG) + sum(len(entries) for _, entries in REFERENCE_GROUPS) + 4
     assert "innerHTML" not in MACOS_JS and "X-Megalodon-Check" in MACOS_JS
 
 
@@ -40,6 +42,15 @@ const nodes=new Map(), get=id=>{
   return nodes.get(id);
 };
 const button=get('macos-check'), status=get('macos-check-status');
+const search=get('macos-search'),task=get('macos-task');
+const makeGroup=(heading, title)=>{
+  const row={dataset:{macApp:'reference'},querySelector:key=>({textContent:key==='strong'?title:'description'})};
+  return {querySelector:()=>({textContent:heading}),querySelectorAll:()=>[row]};
+};
+const groups=[makeGroup('Core','Python'),makeGroup('Research','Qwen4')];
+button.closest=()=>({querySelectorAll:()=>groups});
+search.value=task.value='';
+search.focus=()=>{search.focused=true;};
 let calls=0;
 const copied=[];
 const navigator={clipboard:{writeText:async text=>{copied.push(text);}}};
@@ -52,6 +63,13 @@ const fetch=async(path,options)=>{
 };
 vm.runInNewContext(code,{navigator,document:{getElementById:get},window:{setTimeout,clearTimeout},fetch,AbortController});
 (async()=>{
+  search.value=' QWEN4 ';search.input();
+  assert.deepEqual(groups.map(g=>g.hidden),[true,false]);
+  task.value='Core';task.change();
+  assert.match(get('macos-matches').textContent,/No matches/);
+  get('macos-reset').click();
+  assert.deepEqual(groups.map(g=>g.hidden),[false,false]);
+  assert.equal(search.focused,true);
   assert.equal(calls,0);
   await button.click();assert.equal(calls,1);
   assert.match(status.textContent,/1 found .* 16 not seen .* 1 unknown/);
@@ -227,7 +245,7 @@ def test_mac_setup_uses_fixed_copy_only_recipes_and_known_locations(monkeypatch)
     html = macos_setup("darwin")
     choices = {"clamav", "yara", "aide", "lynis", "zeek", "suricata"}
     assert set(BREW_COMMANDS) == choices
-    assert set(GUIDANCE) <= set(mac.TOOL_IDS)
+    assert set(GUIDANCE) == set(mac.TOOL_IDS)
     for key in mac.TOOL_IDS:
         assert html.count(f'id="macos-copy-{key}"') == int(key in choices)
         assert html.count(f'id="macos-recheck-{key}"') == int(key in GUIDANCE)
@@ -252,3 +270,26 @@ def test_mac_setup_uses_fixed_copy_only_recipes_and_known_locations(monkeypatch)
         scoped.setattr(mac.os, "stat", fake_stat)
         found = {key for key, *locations in mac.TOOLS if mac._presence(*locations) == "found"}
     assert found == {"lulu", "knockknock", "blockblock", "yara"}
+
+def test_native_guides_match_mac_setup_and_manual_entries_stay_separate():
+    from megalodon.dashboard_macos import MAC_GROUPS
+
+    swift = (Path(__file__).resolve().parents[1] /
+             "packaging/macos/MEGALODONSetup.swift").read_text(encoding="utf-8")
+    menu = swift.split("private let optionalGuides:", 1)[1].split("final class SetupDelegate", 1)[0]
+    names = {key: (name, url) for key, name, _, url in CATALOG}
+    assert names["python"][1] in swift and 'title: "Python downloads"' in swift
+    expected = [(heading, [names[k] for k in keys]) for heading, keys in MAC_GROUPS[1:]]
+    expected.extend((h, [(n, u) for n, _, u in items]) for h, items in REFERENCE_GROUPS)
+    actual = [(heading, re.findall(r'\("([^"]+)", "(https://[^"]+)"\)', body))
+              for heading, body in re.findall(r'\("([^"]+)", \[(.*?)\]\),', menu, re.S)]
+    assert actual == expected
+    html = macos_setup("darwin")
+    assert html.count('data-mac-app="reference"') == sum(len(items) for _, items in REFERENCE_GROUPS)
+    assert html.count('class="macos-presence">Not checked') == len(mac.TOOL_IDS)
+    for heading, entries in REFERENCE_GROUPS:
+        group = html.split(f"<h4>{heading}</h4>", 1)[1].split("</ul>", 1)[0]
+        assert "macos-recheck-" not in group and "macos-copy-" not in group
+        for name, _, url in entries:
+            assert f"<strong>{name}</strong>" in group and f'href="{url}"' in group
+    assert html.count('<option value=') == len(expected) + 2

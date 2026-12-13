@@ -73,10 +73,13 @@ process.stdin.on('end', async () => {
     assert.equal(get('settings-model-summary').textContent, 'Analysis paused');
     assert.equal(get('settings-model-name').textContent, 'Synthetic saved model');
   }
-  for (const mismatch of [{model: 'Different model'}, {selection_saved: false}]) {
+  for (const mismatch of [{model: 'Different model'}, {selection_saved: false}, {compute_mode: 'auto'}]) {
     payload = {...payload, model: {...model, response_test: {...model.response_test, ...mismatch}}};
     await window.megalodonSupportConfiguration.refresh(true);
     assert.notEqual(get('settings-model-summary').textContent, 'Local test passed');
+    assert.notEqual(get('model-signal-test').textContent, 'Passed');
+    assert.doesNotMatch(get('support-model-next').textContent,/test passed/i);
+    assert.doesNotMatch(get('support-model-test-status').textContent,/Synthetic completed reply/);
   }
   assert.ok(requests.every(request => request.options.method === 'GET'));
   console.log('Setup summaries preserve pending/read failure/recovery and independent source states');

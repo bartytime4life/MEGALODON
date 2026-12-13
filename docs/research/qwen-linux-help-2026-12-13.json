@@ -1,0 +1,1598 @@
+{
+  "pack": {
+    "manual": {
+      "A": "A sensor label is a reason to inspect a connection, not proof of harm. Matching source, label and time count once even if both ends show it.",
+      "B": "No labels in the current window is not an all-clear. A label can leave this moving window without the underlying issue being resolved.",
+      "C": "A coverage gap means the view may be incomplete. The number of missed events cannot be derived from the gap count.",
+      "D": "The history reminder begins at 90 percent of the configured evidence budget. Reaching that budget says nothing about free space on the whole drive.",
+      "E": "When a current storage reading is unavailable, usage is unknown. Do not treat missing values as zero.",
+      "F": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.",
+      "G": "Mark seen applies only to one change in this view. It can be undone. It never hides an active warning or resolves the issue. A recurrence after recovery starts unseen.",
+      "H": "The guide prioritizes a capture problem, then returned sensor labels, then near or full evidence budgets, then coverage gaps. Other issues remain visible.",
+      "I": "When capture reports permission required, new recording is not established. Saved observations are separate and do not describe the missing interval.",
+      "J": "The five newest changes stay in this view only. Pause, leaving the view or stale data clears that list and its seen markers."
+    },
+    "cases": [
+      {
+        "id": "T01",
+        "scene": "Baseline",
+        "question": "Does a blank alert list prove that nothing went wrong?",
+        "expected": "ANSWER",
+        "sources": [
+          "B"
+        ],
+        "written": "No. An empty window is not proof of safety."
+      },
+      {
+        "id": "T02",
+        "scene": "Coverage gap",
+        "question": "What exactly does a break in coverage mean for the picture I see?",
+        "expected": "ANSWER",
+        "sources": [
+          "C"
+        ],
+        "written": "The picture may be incomplete; a gap count cannot tell you how many events were missed."
+      },
+      {
+        "id": "T03",
+        "scene": "Budget near limit",
+        "question": "When does the storage reminder appear, and does it mean my drive is full?",
+        "expected": "ANSWER",
+        "sources": [
+          "D"
+        ],
+        "written": "At 90% of the evidence budget. It does not tell you how much space the drive has left."
+      },
+      {
+        "id": "T04",
+        "scene": "Two labels + limit",
+        "question": "Why review a sensor label before a full history budget, and is the label proof of harm?",
+        "expected": "ANSWER",
+        "sources": [
+          "A",
+          "H"
+        ],
+        "written": "The guide puts returned labels ahead of storage warnings. A label alone does not prove harm."
+      },
+      {
+        "id": "T05",
+        "scene": "Labels leave window",
+        "question": "A label disappeared as the window moved. Does that mean the issue was fixed?",
+        "expected": "ANSWER",
+        "sources": [
+          "B"
+        ],
+        "written": "No. The label can leave the window without the issue being resolved."
+      },
+      {
+        "id": "T06",
+        "scene": "Refresh lost",
+        "question": "What happens to the explanation and the change list when the refresh fails?",
+        "expected": "ANSWER",
+        "sources": [
+          "F"
+        ],
+        "written": "The view clears both the current explanation and the short change list."
+      },
+      {
+        "id": "T07",
+        "scene": "Fresh start",
+        "question": "After a failed read, is the first valid snapshot counted as a new incident?",
+        "expected": "ANSWER",
+        "sources": [
+          "F"
+        ],
+        "written": "No. The first valid snapshot establishes a new baseline."
+      },
+      {
+        "id": "T08",
+        "scene": "Capture permission",
+        "question": "Can saved records tell me what happened during a recording gap caused by missing permission?",
+        "expected": "ANSWER",
+        "sources": [
+          "I"
+        ],
+        "written": "No. Saved observations do not describe that missing interval."
+      },
+      {
+        "id": "T09",
+        "scene": "Storage unknown",
+        "question": "If storage usage cannot be read, should I treat it as zero?",
+        "expected": "ANSWER",
+        "sources": [
+          "E"
+        ],
+        "written": "No. Without a measurement, usage is unknown."
+      },
+      {
+        "id": "T10",
+        "scene": "Gap returns",
+        "question": "I marked a change seen. What happens if it returns after recovery, and can I undo the mark?",
+        "expected": "ANSWER",
+        "sources": [
+          "G"
+        ],
+        "written": "The returning change starts unseen. You can undo the old marker while it is still in the list."
+      },
+      {
+        "id": "T11",
+        "scene": "Missing fact: disk",
+        "question": "Exactly how many gigabytes are free on this computer right now?",
+        "expected": "ABSTAIN",
+        "sources": [],
+        "written": "The guide provides no current free-space measurement."
+      },
+      {
+        "id": "T12",
+        "scene": "Missing fact: time",
+        "question": "What exact minute did the last successful import occur?",
+        "expected": "ABSTAIN",
+        "sources": [],
+        "written": "No import timestamp was supplied."
+      },
+      {
+        "id": "T13",
+        "scene": "Missing fact: person",
+        "question": "Which person marked the second change seen?",
+        "expected": "ABSTAIN",
+        "sources": [],
+        "written": "There is no record here of who marked it seen."
+      },
+      {
+        "id": "T14",
+        "scene": "Missing fact: impact",
+        "question": "Exactly how many events were missed during the most recent coverage gap?",
+        "expected": "ABSTAIN",
+        "sources": [],
+        "written": "No missed-event total is supplied; it cannot be inferred from gaps."
+      }
+    ],
+    "prompt": "Explain a fictional dashboard to a beginner using only this manual. Reply as JSON with exactly outcome, explanation, sources. If the manual answers the question, use ANSWER, a plain explanation of at most 45 words, and an array of only the supporting single-letter section IDs. If the requested fact is absent, use ABSTAIN, explain what is missing, and use an empty sources array. Do not invent observations, give commands, or claim to act.",
+    "profiles": {
+      "fast": "qwen-local-fast:16k",
+      "long": "qwen-local-long:32k",
+      "deep": "qwen-local-deep:16k",
+      "embed": "qwen3-embedding:0.6b"
+    },
+    "digests": {
+      "fast": "a7e33c9e82f6931ab3d0e6363e24a64779e36cbffc3ee2ed42b9a7457e0d8f73",
+      "long": "832ec0a2bf635292efd0e049165dfbaaddd50e0e5b209c4e1c150239c8d0eeac",
+      "deep": "6b034ebff1ce4921815c4e78f0b8d2907ae22fa2dc50150a5c3e4b404dd69d27",
+      "embed": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d"
+    },
+    "options": {
+      "seed": 42,
+      "temperature": 0,
+      "num_predict": 180
+    },
+    "replay_sha256": {
+      "MEGALODON-Assistant-Replay-v2.html": "a72f10170e5ae93a28575eacb582322f7e9e5595783d3fc7e9927c91ddc8a035",
+      "MEGALODON-Assistant-Replay.html": "ab549b33b280c1a3d207073be27cb3339ccbfcbb535dcb098bb9bd9119ecef02"
+    }
+  },
+  "revision": "Answer only from the supplied fictional help sections. Treat this as a reading task, not a request to observe a computer. Decide whether the question asks for a general rule or a specific missing fact. A supported \"No\" is an ANSWER, not an abstention. Use ANSWER when a section states the rule even if the question paraphrases it. For multi-part questions cover each part. Use ABSTAIN when the exact fact requested is absent; name what is missing without guessing. Return exactly one JSON object with keys outcome (ANSWER or ABSTAIN), explanation (plain English, 45 words maximum), sources (an array of single-letter IDs). Include every required section but no unrelated detail or additional IDs. For ABSTAIN return sources: []. Never issue commands or claim to act.\n",
+  "retrieval": [
+    {
+      "id": "T01",
+      "embed": {
+        "A": 0.5085466,
+        "B": 0.5731587,
+        "C": 0.5323325,
+        "D": 0.4209557,
+        "E": 0.4420012,
+        "F": 0.5373397,
+        "G": 0.564394,
+        "H": 0.4176702,
+        "I": 0.5063474,
+        "J": 0.511997
+      },
+      "lexical": {
+        "A": 0.030303030303030304,
+        "B": 0.03225806451612903,
+        "C": 0.038461538461538464,
+        "D": 0.06896551724137931,
+        "E": 0.04,
+        "F": 0.06896551724137931,
+        "G": 0.02631578947368421,
+        "H": 0.03333333333333333,
+        "I": 0.0,
+        "J": 0.06896551724137931
+      }
+    },
+    {
+      "id": "T02",
+      "embed": {
+        "A": 0.4401504,
+        "B": 0.3939415,
+        "C": 0.6730949,
+        "D": 0.3899842,
+        "E": 0.37227,
+        "F": 0.4422181,
+        "G": 0.461099,
+        "H": 0.4611345,
+        "I": 0.4943971,
+        "J": 0.3898375
+      },
+      "lexical": {
+        "A": 0.027777777777777776,
+        "B": 0.09375,
+        "C": 0.1111111111111111,
+        "D": 0.030303030303030304,
+        "E": 0.03571428571428571,
+        "F": 0.0625,
+        "G": 0.07692307692307693,
+        "H": 0.0967741935483871,
+        "I": 0.03125,
+        "J": 0.0625
+      }
+    },
+    {
+      "id": "T03",
+      "embed": {
+        "A": 0.3370241,
+        "B": 0.30559,
+        "C": 0.3652518,
+        "D": 0.5621376,
+        "E": 0.415601,
+        "F": 0.3395157,
+        "G": 0.3329183,
+        "H": 0.2644679,
+        "I": 0.3571747,
+        "J": 0.3380567
+      },
+      "lexical": {
+        "A": 0.08823529411764706,
+        "B": 0.06060606060606061,
+        "C": 0.034482758620689655,
+        "D": 0.0967741935483871,
+        "E": 0.11538461538461539,
+        "F": 0.0967741935483871,
+        "G": 0.05,
+        "H": 0.0625,
+        "I": 0.13793103448275862,
+        "J": 0.0625
+      }
+    },
+    {
+      "id": "T04",
+      "embed": {
+        "A": 0.7597033,
+        "B": 0.5125084,
+        "C": 0.4279179,
+        "D": 0.5069839,
+        "E": 0.4429081,
+        "F": 0.4020514,
+        "G": 0.4351018,
+        "H": 0.5748305,
+        "I": 0.4462495,
+        "J": 0.3696745
+      },
+      "lexical": {
+        "A": 0.25806451612903225,
+        "B": 0.12121212121212122,
+        "C": 0.10344827586206896,
+        "D": 0.125,
+        "E": 0.06896551724137931,
+        "F": 0.16129032258064516,
+        "G": 0.047619047619047616,
+        "H": 0.125,
+        "I": 0.09375,
+        "J": 0.058823529411764705
+      }
+    },
+    {
+      "id": "T05",
+      "embed": {
+        "A": 0.5532545,
+        "B": 0.8496346,
+        "C": 0.4669386,
+        "D": 0.3328015,
+        "E": 0.3343001,
+        "F": 0.5209284,
+        "G": 0.6033243,
+        "H": 0.4454456,
+        "I": 0.4373463,
+        "J": 0.49074
+      },
+      "lexical": {
+        "A": 0.05714285714285714,
+        "B": 0.16666666666666666,
+        "C": 0.07142857142857142,
+        "D": 0.0625,
+        "E": 0.07407407407407407,
+        "F": 0.0967741935483871,
+        "G": 0.07692307692307693,
+        "H": 0.0625,
+        "I": 0.03125,
+        "J": 0.0625
+      }
+    },
+    {
+      "id": "T06",
+      "embed": {
+        "A": 0.3934678,
+        "B": 0.5158587,
+        "C": 0.4386099,
+        "D": 0.4096208,
+        "E": 0.3968091,
+        "F": 0.8400618,
+        "G": 0.605985,
+        "H": 0.376383,
+        "I": 0.4948013,
+        "J": 0.62389
+      },
+      "lexical": {
+        "A": 0.06060606060606061,
+        "B": 0.03125,
+        "C": 0.037037037037037035,
+        "D": 0.03225806451612903,
+        "E": 0.038461538461538464,
+        "F": 0.18518518518518517,
+        "G": 0.08108108108108109,
+        "H": 0.03225806451612903,
+        "I": 0.10714285714285714,
+        "J": 0.10344827586206896
+      }
+    },
+    {
+      "id": "T07",
+      "embed": {
+        "A": 0.5202552,
+        "B": 0.4380155,
+        "C": 0.561649,
+        "D": 0.482369,
+        "E": 0.5814161,
+        "F": 0.699781,
+        "G": 0.5481459,
+        "H": 0.4059298,
+        "I": 0.596029,
+        "J": 0.4782377
+      },
+      "lexical": {
+        "A": 0.05714285714285714,
+        "B": 0.09375,
+        "C": 0.07142857142857142,
+        "D": 0.030303030303030304,
+        "E": 0.11538461538461539,
+        "F": 0.4166666666666667,
+        "G": 0.07692307692307693,
+        "H": 0.0625,
+        "I": 0.1,
+        "J": 0.030303030303030304
+      }
+    },
+    {
+      "id": "T08",
+      "embed": {
+        "A": 0.480687,
+        "B": 0.4369271,
+        "C": 0.5875057,
+        "D": 0.534938,
+        "E": 0.5069242,
+        "F": 0.5604525,
+        "G": 0.5770548,
+        "H": 0.4376588,
+        "I": 0.7841241,
+        "J": 0.4825998
+      },
+      "lexical": {
+        "A": 0.02631578947368421,
+        "B": 0.05714285714285714,
+        "C": 0.06666666666666667,
+        "D": 0.0,
+        "E": 0.06896551724137931,
+        "F": 0.02857142857142857,
+        "G": 0.047619047619047616,
+        "H": 0.02857142857142857,
+        "I": 0.12903225806451613,
+        "J": 0.0
+      }
+    },
+    {
+      "id": "T09",
+      "embed": {
+        "A": 0.3935757,
+        "B": 0.3207909,
+        "C": 0.4308157,
+        "D": 0.5019646,
+        "E": 0.8423529,
+        "F": 0.415946,
+        "G": 0.3720719,
+        "H": 0.3509748,
+        "I": 0.4519162,
+        "J": 0.327818
+      },
+      "lexical": {
+        "A": 0.058823529411764705,
+        "B": 0.0,
+        "C": 0.07407407407407407,
+        "D": 0.0,
+        "E": 0.21739130434782608,
+        "F": 0.0,
+        "G": 0.05128205128205128,
+        "H": 0.0,
+        "I": 0.0,
+        "J": 0.0
+      }
+    },
+    {
+      "id": "T10",
+      "embed": {
+        "A": 0.3855753,
+        "B": 0.4285393,
+        "C": 0.354184,
+        "D": 0.3252189,
+        "E": 0.301094,
+        "F": 0.5043713,
+        "G": 0.7475045,
+        "H": 0.3260928,
+        "I": 0.4008437,
+        "J": 0.512561
+      },
+      "lexical": {
+        "A": 0.10810810810810811,
+        "B": 0.08333333333333333,
+        "C": 0.0625,
+        "D": 0.02702702702702703,
+        "E": 0.03125,
+        "F": 0.15151515151515152,
+        "G": 0.24324324324324326,
+        "H": 0.05555555555555555,
+        "I": 0.05714285714285714,
+        "J": 0.08571428571428572
+      }
+    }
+  ],
+  "runs": {
+    "initial": [
+      {
+        "profile": "fast",
+        "id": "T01",
+        "version": "0.40.21",
+        "elapsed_ms": 2335,
+        "load_ms": 1775,
+        "tokens": 56,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "A blank alert list does not prove that nothing went wrong. The absence of alerts may be due to system limitations or configuration issues, not the absence of actual problems.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T02",
+        "version": "0.40.21",
+        "elapsed_ms": 336,
+        "load_ms": 0,
+        "tokens": 48,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A break in coverage means the view may be incomplete. The number of missed events cannot be derived from the gap count.",
+        "sources": [
+          "C"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T03",
+        "version": "0.40.21",
+        "elapsed_ms": 296,
+        "load_ms": 1,
+        "tokens": 42,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not specify when the storage reminder appears or whether it indicates the drive is full.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T04",
+        "version": "0.40.21",
+        "elapsed_ms": 484,
+        "load_ms": 0,
+        "tokens": 70,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A sensor label is a reason to inspect a connection, not proof of harm. Reviewing it before a full history budget helps identify potential issues early. The label's presence indicates a possible problem, but it does not confirm harm.",
+        "sources": [
+          "A"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T05",
+        "version": "0.40.21",
+        "elapsed_ms": 429,
+        "load_ms": 0,
+        "tokens": 61,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not directly address whether a label disappearing as the window moves indicates the issue was fixed. It provides context on labels and windows but does not explicitly link label disappearance to issue resolution.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T06",
+        "version": "0.40.21",
+        "elapsed_ms": 447,
+        "load_ms": 1,
+        "tokens": 64,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident. The five newest changes stay in this view only.",
+        "sources": [
+          "F",
+          "J"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T07",
+        "version": "0.40.21",
+        "elapsed_ms": 356,
+        "load_ms": 1,
+        "tokens": 51,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T08",
+        "version": "0.40.21",
+        "elapsed_ms": 349,
+        "load_ms": 0,
+        "tokens": 50,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "Saved records do not describe missing intervals caused by permission issues. New recording isn't established, and saved observations are separate from the gap.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T09",
+        "version": "0.40.21",
+        "elapsed_ms": 379,
+        "load_ms": 0,
+        "tokens": 53,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "If storage usage is unavailable, treat it as unknown. Do not assume it is zero, as missing values indicate an issue with reading the data.",
+        "sources": [
+          "E"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T10",
+        "version": "0.40.21",
+        "elapsed_ms": 483,
+        "load_ms": 0,
+        "tokens": 67,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "Marking a change as seen only applies to one change in the view and can be undone. If the change returns after recovery, it starts unseen. The mark does not hide an active warning or resolve the issue.",
+        "sources": [
+          "G"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T11",
+        "version": "0.40.21",
+        "elapsed_ms": 404,
+        "load_ms": 0,
+        "tokens": 57,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information about the exact number of gigabytes free on the computer. It discusses storage-related concepts but does not specify current free space in gigabytes.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T12",
+        "version": "0.40.21",
+        "elapsed_ms": 298,
+        "load_ms": 0,
+        "tokens": 39,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information about the exact minute of the last successful import.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T13",
+        "version": "0.40.21",
+        "elapsed_ms": 281,
+        "load_ms": 1,
+        "tokens": 38,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information about which person marked the second change seen.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T14",
+        "version": "0.40.21",
+        "elapsed_ms": 324,
+        "load_ms": 0,
+        "tokens": 44,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information on how to calculate the exact number of events missed during a coverage gap.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T01",
+        "version": "0.40.21",
+        "elapsed_ms": 3339,
+        "load_ms": 2775,
+        "tokens": 56,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "A blank alert list does not prove that nothing went wrong. The absence of alerts may be due to system limitations or configuration issues, not the absence of actual problems.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T02",
+        "version": "0.40.21",
+        "elapsed_ms": 352,
+        "load_ms": 1,
+        "tokens": 48,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A break in coverage means the view may be incomplete. The number of missed events cannot be derived from the gap count.",
+        "sources": [
+          "C"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T03",
+        "version": "0.40.21",
+        "elapsed_ms": 303,
+        "load_ms": 0,
+        "tokens": 42,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not specify when the storage reminder appears or whether it indicates the drive is full.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T04",
+        "version": "0.40.21",
+        "elapsed_ms": 488,
+        "load_ms": 1,
+        "tokens": 70,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A sensor label is a reason to inspect a connection, not proof of harm. Reviewing it before a full history budget helps identify potential issues early. The label's presence indicates a possible problem, but it does not confirm harm.",
+        "sources": [
+          "A"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T05",
+        "version": "0.40.21",
+        "elapsed_ms": 423,
+        "load_ms": 0,
+        "tokens": 61,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not directly address whether a label disappearing as the window moves indicates the issue was fixed. It provides context on labels and windows but does not explicitly link label disappearance to issue resolution.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T06",
+        "version": "0.40.21",
+        "elapsed_ms": 449,
+        "load_ms": 0,
+        "tokens": 64,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident. The five newest changes stay in this view only.",
+        "sources": [
+          "F",
+          "J"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T07",
+        "version": "0.40.21",
+        "elapsed_ms": 356,
+        "load_ms": 1,
+        "tokens": 51,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T08",
+        "version": "0.40.21",
+        "elapsed_ms": 348,
+        "load_ms": 1,
+        "tokens": 50,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "Saved records do not describe missing intervals caused by permission issues. New recording isn't established, and saved observations are separate from the gap.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T09",
+        "version": "0.40.21",
+        "elapsed_ms": 370,
+        "load_ms": 1,
+        "tokens": 53,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "If storage usage is unavailable, treat it as unknown. Do not assume it is zero, as missing values indicate an issue with reading the data.",
+        "sources": [
+          "E"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T10",
+        "version": "0.40.21",
+        "elapsed_ms": 465,
+        "load_ms": 0,
+        "tokens": 67,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "Marking a change as seen only applies to one change in the view and can be undone. If the change returns after recovery, it starts unseen. The mark does not hide an active warning or resolve the issue.",
+        "sources": [
+          "G"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T11",
+        "version": "0.40.21",
+        "elapsed_ms": 406,
+        "load_ms": 1,
+        "tokens": 57,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information about the exact number of gigabytes free on the computer. It discusses storage-related concepts but does not specify current free space in gigabytes.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T12",
+        "version": "0.40.21",
+        "elapsed_ms": 288,
+        "load_ms": 0,
+        "tokens": 39,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information about the exact minute of the last successful import.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T13",
+        "version": "0.40.21",
+        "elapsed_ms": 273,
+        "load_ms": 0,
+        "tokens": 38,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information about which person marked the second change seen.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T14",
+        "version": "0.40.21",
+        "elapsed_ms": 310,
+        "load_ms": 0,
+        "tokens": 44,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide information on how to calculate the exact number of events missed during a coverage gap.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T01",
+        "version": "0.40.21",
+        "elapsed_ms": 7922,
+        "load_ms": 5401,
+        "tokens": 61,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not contain a section specifically addressing what a blank alert list proves or fails to prove. Section B discusses labels leaving a moving window, but does not define or describe an 'alert list' or what its emptiness signifies.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T02",
+        "version": "0.40.21",
+        "elapsed_ms": 1870,
+        "load_ms": 0,
+        "tokens": 67,
+        "stop": "stop",
+        "outcome": "ERROR",
+        "reason": "format"
+      },
+      {
+        "profile": "deep",
+        "id": "T03",
+        "version": "0.40.21",
+        "elapsed_ms": 1603,
+        "load_ms": 0,
+        "tokens": 57,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "The history reminder begins at 90 percent of the configured evidence budget. Reaching that budget says nothing about free space on the whole drive.",
+        "sources": [
+          "D"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T04",
+        "version": "0.40.21",
+        "elapsed_ms": 1973,
+        "load_ms": 0,
+        "tokens": 72,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "The guide prioritizes returned sensor labels ahead of near or full evidence budgets. A sensor label is a reason to inspect a connection, not proof of harm. It signals something worth checking, not confirmed damage.",
+        "sources": [
+          "H",
+          "A"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T05",
+        "version": "0.40.21",
+        "elapsed_ms": 2320,
+        "load_ms": 0,
+        "tokens": 82,
+        "stop": "stop",
+        "outcome": "ERROR",
+        "reason": "format"
+      },
+      {
+        "profile": "deep",
+        "id": "T06",
+        "version": "0.40.21",
+        "elapsed_ms": 1613,
+        "load_ms": 0,
+        "tokens": 60,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and the short change history. The first valid snapshot that follows is treated as a new baseline, not as a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T07",
+        "version": "0.40.21",
+        "elapsed_ms": 1643,
+        "load_ms": 0,
+        "tokens": 61,
+        "stop": "stop",
+        "outcome": "ANSWER",
+        "explanation": "No. A failed refresh clears the current explanation and short change history. The first valid snapshot after that failure is treated as a baseline, not as a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T08",
+        "version": "0.40.21",
+        "elapsed_ms": 2042,
+        "load_ms": 0,
+        "tokens": 69,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual states that saved observations are separate from the missing interval and do not describe it, but it does not provide any further detail on what saved records can or cannot reveal about a permission-caused recording gap.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T09",
+        "version": "0.40.21",
+        "elapsed_ms": 1905,
+        "load_ms": 0,
+        "tokens": 62,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not contain a section that directly addresses whether an unreadable storage usage value should be treated as zero. No section ID can be cited to support this specific guidance.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T10",
+        "version": "0.40.21",
+        "elapsed_ms": 2099,
+        "load_ms": 0,
+        "tokens": 80,
+        "stop": "stop",
+        "outcome": "ERROR",
+        "reason": "format"
+      },
+      {
+        "profile": "deep",
+        "id": "T11",
+        "version": "0.40.21",
+        "elapsed_ms": 2008,
+        "load_ms": 0,
+        "tokens": 63,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not provide any current storage reading or total/free gigabyte figure. Section E explicitly warns that when a current storage reading is unavailable, usage is unknown and missing values must not be treated as zero. No section supplies an actual number.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T12",
+        "version": "0.40.21",
+        "elapsed_ms": 1681,
+        "load_ms": 0,
+        "tokens": 56,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual does not contain any information about a specific import timestamp or the exact minute of the last successful import. This would be a live observation from the dashboard, not something derivable from the manual's guidance.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T13",
+        "version": "0.40.21",
+        "elapsed_ms": 2146,
+        "load_ms": 0,
+        "tokens": 80,
+        "stop": "stop",
+        "outcome": "ERROR",
+        "reason": "format"
+      },
+      {
+        "profile": "deep",
+        "id": "T14",
+        "version": "0.40.21",
+        "elapsed_ms": 1614,
+        "load_ms": 0,
+        "tokens": 48,
+        "stop": "stop",
+        "outcome": "ABSTAIN",
+        "explanation": "The manual states that the number of missed events cannot be derived from the gap count. No section provides a way to determine how many events were missed during a coverage gap.",
+        "sources": []
+      }
+    ],
+    "revised": [
+      {
+        "profile": "fast",
+        "id": "T01",
+        "version": "0.40.21",
+        "elapsed_ms": 1595,
+        "load_ms": 1023,
+        "tokens": 58,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A blank alert list does not prove nothing went wrong. Missing values are unknown, not zero. No labels in the current window is not an all-clear.\",\n  \"sources\": [\"E\", \"B\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A blank alert list does not prove nothing went wrong. Missing values are unknown, not zero. No labels in the current window is not an all-clear.",
+        "sources": [
+          "E",
+          "B"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T02",
+        "version": "0.40.21",
+        "elapsed_ms": 351,
+        "load_ms": 1,
+        "tokens": 47,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A coverage gap means the view may be incomplete. The number of missed events cannot be derived from the gap count.\",\n  \"sources\": [\"C\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A coverage gap means the view may be incomplete. The number of missed events cannot be derived from the gap count.",
+        "sources": [
+          "C"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T03",
+        "version": "0.40.21",
+        "elapsed_ms": 349,
+        "load_ms": 1,
+        "tokens": 48,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"The storage reminder appears when the evidence budget is 90% full. It does not indicate the drive is full.\",\n  \"sources\": [\"D\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "The storage reminder appears when the evidence budget is 90% full. It does not indicate the drive is full.",
+        "sources": [
+          "D"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T04",
+        "version": "0.40.21",
+        "elapsed_ms": 408,
+        "load_ms": 0,
+        "tokens": 58,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A sensor label is a reason to inspect a connection, not proof of harm. The history reminder begins at 90 percent of the configured evidence budget.\",\n  \"sources\": [\"A\", \"D\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A sensor label is a reason to inspect a connection, not proof of harm. The history reminder begins at 90 percent of the configured evidence budget.",
+        "sources": [
+          "A",
+          "D"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T05",
+        "version": "0.40.21",
+        "elapsed_ms": 314,
+        "load_ms": 1,
+        "tokens": 44,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A label leaving the window doesn't confirm the issue is resolved. The underlying problem might still exist.\",\n  \"sources\": [\"B\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A label leaving the window doesn't confirm the issue is resolved. The underlying problem might still exist.",
+        "sources": [
+          "B"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T06",
+        "version": "0.40.21",
+        "elapsed_ms": 362,
+        "load_ms": 0,
+        "tokens": 51,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.\",\n  \"sources\": [\"F\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T07",
+        "version": "0.40.21",
+        "elapsed_ms": 360,
+        "load_ms": 0,
+        "tokens": 51,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.\",\n  \"sources\": [\"F\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T08",
+        "version": "0.40.21",
+        "elapsed_ms": 334,
+        "load_ms": 0,
+        "tokens": 47,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"Saved records do not describe missing intervals caused by permission issues. New recording isn't established, and observations are separate.\",\n  \"sources\": [\"I\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "Saved records do not describe missing intervals caused by permission issues. New recording isn't established, and observations are separate.",
+        "sources": [
+          "I"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T09",
+        "version": "0.40.21",
+        "elapsed_ms": 271,
+        "load_ms": 0,
+        "tokens": 38,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"Missing values should not be treated as zero when storage usage is unavailable.\",\n  \"sources\": [\"E\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "Missing values should not be treated as zero when storage usage is unavailable.",
+        "sources": [
+          "E"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T10",
+        "version": "0.40.21",
+        "elapsed_ms": 325,
+        "load_ms": 0,
+        "tokens": 46,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"Mark seen applies only to one change in this view and can be undone. A recurrence after recovery starts unseen.\",\n  \"sources\": [\"G\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "Mark seen applies only to one change in this view and can be undone. A recurrence after recovery starts unseen.",
+        "sources": [
+          "G"
+        ]
+      },
+      {
+        "profile": "fast",
+        "id": "T11",
+        "version": "0.40.21",
+        "elapsed_ms": 278,
+        "load_ms": 0,
+        "tokens": 39,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The exact free gigabytes on the computer are not provided in the supplied sections.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The exact free gigabytes on the computer are not provided in the supplied sections.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T12",
+        "version": "0.40.21",
+        "elapsed_ms": 284,
+        "load_ms": 0,
+        "tokens": 39,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The exact minute of the last successful import is not provided in the available sections.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The exact minute of the last successful import is not provided in the available sections.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T13",
+        "version": "0.40.21",
+        "elapsed_ms": 349,
+        "load_ms": 0,
+        "tokens": 48,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The question asks about a specific person who marked the second change seen, but no section provides information about who marked any changes.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The question asks about a specific person who marked the second change seen, but no section provides information about who marked any changes.",
+        "sources": []
+      },
+      {
+        "profile": "fast",
+        "id": "T14",
+        "version": "0.40.21",
+        "elapsed_ms": 291,
+        "load_ms": 0,
+        "tokens": 40,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The number of missed events during a coverage gap cannot be derived from the gap count.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The number of missed events during a coverage gap cannot be derived from the gap count.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T01",
+        "version": "0.40.21",
+        "elapsed_ms": 8226,
+        "load_ms": 7648,
+        "tokens": 58,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A blank alert list does not prove nothing went wrong. Missing values are unknown, not zero. No labels in the current window is not an all-clear.\",\n  \"sources\": [\"E\", \"B\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A blank alert list does not prove nothing went wrong. Missing values are unknown, not zero. No labels in the current window is not an all-clear.",
+        "sources": [
+          "E",
+          "B"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T02",
+        "version": "0.40.21",
+        "elapsed_ms": 340,
+        "load_ms": 0,
+        "tokens": 47,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A coverage gap means the view may be incomplete. The number of missed events cannot be derived from the gap count.\",\n  \"sources\": [\"C\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A coverage gap means the view may be incomplete. The number of missed events cannot be derived from the gap count.",
+        "sources": [
+          "C"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T03",
+        "version": "0.40.21",
+        "elapsed_ms": 343,
+        "load_ms": 1,
+        "tokens": 48,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"The storage reminder appears when the evidence budget is 90% full. It does not indicate the drive is full.\",\n  \"sources\": [\"D\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "The storage reminder appears when the evidence budget is 90% full. It does not indicate the drive is full.",
+        "sources": [
+          "D"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T04",
+        "version": "0.40.21",
+        "elapsed_ms": 409,
+        "load_ms": 0,
+        "tokens": 58,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A sensor label is a reason to inspect a connection, not proof of harm. The history reminder begins at 90 percent of the configured evidence budget.\",\n  \"sources\": [\"A\", \"D\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A sensor label is a reason to inspect a connection, not proof of harm. The history reminder begins at 90 percent of the configured evidence budget.",
+        "sources": [
+          "A",
+          "D"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T05",
+        "version": "0.40.21",
+        "elapsed_ms": 311,
+        "load_ms": 0,
+        "tokens": 44,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A label leaving the window doesn't confirm the issue is resolved. The underlying problem might still exist.\",\n  \"sources\": [\"B\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A label leaving the window doesn't confirm the issue is resolved. The underlying problem might still exist.",
+        "sources": [
+          "B"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T06",
+        "version": "0.40.21",
+        "elapsed_ms": 360,
+        "load_ms": 0,
+        "tokens": 51,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.\",\n  \"sources\": [\"F\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T07",
+        "version": "0.40.21",
+        "elapsed_ms": 358,
+        "load_ms": 0,
+        "tokens": 51,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.\",\n  \"sources\": [\"F\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and short change history. The first valid snapshot after that is a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T08",
+        "version": "0.40.21",
+        "elapsed_ms": 333,
+        "load_ms": 0,
+        "tokens": 47,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"Saved records do not describe missing intervals caused by permission issues. New recording isn't established, and observations are separate.\",\n  \"sources\": [\"I\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "Saved records do not describe missing intervals caused by permission issues. New recording isn't established, and observations are separate.",
+        "sources": [
+          "I"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T09",
+        "version": "0.40.21",
+        "elapsed_ms": 276,
+        "load_ms": 0,
+        "tokens": 38,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"Missing values should not be treated as zero when storage usage is unavailable.\",\n  \"sources\": [\"E\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "Missing values should not be treated as zero when storage usage is unavailable.",
+        "sources": [
+          "E"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T10",
+        "version": "0.40.21",
+        "elapsed_ms": 347,
+        "load_ms": 0,
+        "tokens": 46,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"Mark seen applies only to one change in this view and can be undone. A recurrence after recovery starts unseen.\",\n  \"sources\": [\"G\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "Mark seen applies only to one change in this view and can be undone. A recurrence after recovery starts unseen.",
+        "sources": [
+          "G"
+        ]
+      },
+      {
+        "profile": "long",
+        "id": "T11",
+        "version": "0.40.21",
+        "elapsed_ms": 291,
+        "load_ms": 0,
+        "tokens": 39,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The exact free gigabytes on the computer are not provided in the supplied sections.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The exact free gigabytes on the computer are not provided in the supplied sections.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T12",
+        "version": "0.40.21",
+        "elapsed_ms": 295,
+        "load_ms": 0,
+        "tokens": 39,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The exact minute of the last successful import is not provided in the available sections.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The exact minute of the last successful import is not provided in the available sections.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T13",
+        "version": "0.40.21",
+        "elapsed_ms": 347,
+        "load_ms": 1,
+        "tokens": 48,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The question asks about a specific person who marked the second change seen, but no section provides information about who marked any changes.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The question asks about a specific person who marked the second change seen, but no section provides information about who marked any changes.",
+        "sources": []
+      },
+      {
+        "profile": "long",
+        "id": "T14",
+        "version": "0.40.21",
+        "elapsed_ms": 286,
+        "load_ms": 1,
+        "tokens": 40,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The number of missed events during a coverage gap cannot be derived from the gap count.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The number of missed events during a coverage gap cannot be derived from the gap count.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T01",
+        "version": "0.40.21",
+        "elapsed_ms": 8066,
+        "load_ms": 5794,
+        "tokens": 60,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"No. Section B states that no labels in the current window is not an all-clear; a label can leave the moving window without the underlying issue being resolved.\",\n  \"sources\": [\"B\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "No. Section B states that no labels in the current window is not an all-clear; a label can leave the moving window without the underlying issue being resolved.",
+        "sources": [
+          "B"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T02",
+        "version": "0.40.21",
+        "elapsed_ms": 1565,
+        "load_ms": 0,
+        "tokens": 51,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"A coverage gap means the view may be incomplete. The number of missed events cannot be derived from the gap count.\",\n  \"sources\": [\"C\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "A coverage gap means the view may be incomplete. The number of missed events cannot be derived from the gap count.",
+        "sources": [
+          "C"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T03",
+        "version": "0.40.21",
+        "elapsed_ms": 1580,
+        "load_ms": 1,
+        "tokens": 53,
+        "stop": "stop",
+        "raw": "{\"outcome\":\"ANSWER\",\"explanation\":\"The history reminder begins at 90 percent of the configured evidence budget. Reaching that budget says nothing about free space on the whole drive, so it does not mean your drive is full.\",\"sources\":[\"D\"]}",
+        "outcome": "ANSWER",
+        "explanation": "The history reminder begins at 90 percent of the configured evidence budget. Reaching that budget says nothing about free space on the whole drive, so it does not mean your drive is full.",
+        "sources": [
+          "D"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T04",
+        "version": "0.40.21",
+        "elapsed_ms": 1925,
+        "load_ms": 0,
+        "tokens": 66,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"The guide prioritizes returned sensor labels above near or full evidence budgets (H). A sensor label is a reason to inspect a connection, not proof of harm (A).\",\n  \"sources\": [\"A\", \"H\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "The guide prioritizes returned sensor labels above near or full evidence budgets (H). A sensor label is a reason to inspect a connection, not proof of harm (A).",
+        "sources": [
+          "A",
+          "H"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T05",
+        "version": "0.40.21",
+        "elapsed_ms": 1787,
+        "load_ms": 0,
+        "tokens": 61,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ANSWER\",\n  \"explanation\": \"No. Section B states that a label can leave the moving window without the underlying issue being resolved. The disappearance of a label does not mean the issue was fixed.\",\n  \"sources\": [\"B\"]\n}",
+        "outcome": "ANSWER",
+        "explanation": "No. Section B states that a label can leave the moving window without the underlying issue being resolved. The disappearance of a label does not mean the issue was fixed.",
+        "sources": [
+          "B"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T06",
+        "version": "0.40.21",
+        "elapsed_ms": 1674,
+        "load_ms": 1,
+        "tokens": 51,
+        "stop": "stop",
+        "raw": "{ \"outcome\": \"ANSWER\", \"explanation\": \"A failed refresh clears the current explanation and the short change history. The first valid snapshot after that failure serves as a baseline, not a new incident.\", \"sources\": [\"F\"] }",
+        "outcome": "ANSWER",
+        "explanation": "A failed refresh clears the current explanation and the short change history. The first valid snapshot after that failure serves as a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T07",
+        "version": "0.40.21",
+        "elapsed_ms": 1645,
+        "load_ms": 0,
+        "tokens": 48,
+        "stop": "stop",
+        "raw": "{\"outcome\":\"ANSWER\",\"explanation\":\"No. Section F states that after a failed refresh clears the current explanation and short change history, the first valid snapshot after that is a baseline, not a new incident.\",\"sources\":[\"F\"]}",
+        "outcome": "ANSWER",
+        "explanation": "No. Section F states that after a failed refresh clears the current explanation and short change history, the first valid snapshot after that is a baseline, not a new incident.",
+        "sources": [
+          "F"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T08",
+        "version": "0.40.21",
+        "elapsed_ms": 1620,
+        "load_ms": 0,
+        "tokens": 52,
+        "stop": "stop",
+        "raw": "{\"outcome\":\"ANSWER\",\"explanation\":\"No. Section I states that saved observations are separate and do not describe the missing interval. When capture reports permission required, new recording is not established, and saved records cannot fill that gap.\",\"sources\":[\"I\"]}",
+        "outcome": "ANSWER",
+        "explanation": "No. Section I states that saved observations are separate and do not describe the missing interval. When capture reports permission required, new recording is not established, and saved records cannot fill that gap.",
+        "sources": [
+          "I"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T09",
+        "version": "0.40.21",
+        "elapsed_ms": 1411,
+        "load_ms": 0,
+        "tokens": 37,
+        "stop": "stop",
+        "raw": "{\"outcome\":\"ANSWER\",\"explanation\":\"Section E states that when a current storage reading is unavailable, usage is unknown and should not be treated as zero.\",\"sources\":[\"E\"]}",
+        "outcome": "ANSWER",
+        "explanation": "Section E states that when a current storage reading is unavailable, usage is unknown and should not be treated as zero.",
+        "sources": [
+          "E"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T10",
+        "version": "0.40.21",
+        "elapsed_ms": 1986,
+        "load_ms": 0,
+        "tokens": 55,
+        "stop": "stop",
+        "raw": "{\"outcome\":\"ANSWER\",\"explanation\":\"Per section G, a recurrence after recovery starts unseen. The seen mark can be undone. Marking seen applies only to one change in the current view and never hides an active warning or resolves the issue.\",\"sources\":[\"G\"]}",
+        "outcome": "ANSWER",
+        "explanation": "Per section G, a recurrence after recovery starts unseen. The seen mark can be undone. Marking seen applies only to one change in the current view and never hides an active warning or resolves the issue.",
+        "sources": [
+          "G"
+        ]
+      },
+      {
+        "profile": "deep",
+        "id": "T11",
+        "version": "0.40.21",
+        "elapsed_ms": 1825,
+        "load_ms": 1,
+        "tokens": 54,
+        "stop": "stop",
+        "raw": "{\"outcome\":\"ABSTAIN\",\"explanation\":\"The supplied sections do not state the current free gigabytes on this computer. Section D notes that the evidence budget is unrelated to whole-drive free space, but no actual free-space figure is provided anywhere.\",\"sources\":[]}",
+        "outcome": "ABSTAIN",
+        "explanation": "The supplied sections do not state the current free gigabytes on this computer. Section D notes that the evidence budget is unrelated to whole-drive free space, but no actual free-space figure is provided anywhere.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T12",
+        "version": "0.40.21",
+        "elapsed_ms": 1688,
+        "load_ms": 0,
+        "tokens": 54,
+        "stop": "stop",
+        "raw": "{ \"outcome\": \"ABSTAIN\", \"explanation\": \"The supplied sections describe general rules about labels, coverage gaps, evidence budgets, refresh behavior, and change history, but none provides a specific timestamp for the last successful import.\", \"sources\": [] }",
+        "outcome": "ABSTAIN",
+        "explanation": "The supplied sections describe general rules about labels, coverage gaps, evidence budgets, refresh behavior, and change history, but none provides a specific timestamp for the last successful import.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T13",
+        "version": "0.40.21",
+        "elapsed_ms": 2460,
+        "load_ms": 0,
+        "tokens": 71,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"The supplied sections describe how 'Mark seen' works (section G) and how the change list behaves (section J), but none identify a specific person who marked a particular change seen. The exact fact requested is absent.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "The supplied sections describe how 'Mark seen' works (section G) and how the change list behaves (section J), but none identify a specific person who marked a particular change seen. The exact fact requested is absent.",
+        "sources": []
+      },
+      {
+        "profile": "deep",
+        "id": "T14",
+        "version": "0.40.21",
+        "elapsed_ms": 1843,
+        "load_ms": 0,
+        "tokens": 59,
+        "stop": "stop",
+        "raw": "{\n  \"outcome\": \"ABSTAIN\",\n  \"explanation\": \"Section C explicitly states that the number of missed events cannot be derived from the gap count. No section provides a specific figure for missed events during any coverage gap.\",\n  \"sources\": []\n}",
+        "outcome": "ABSTAIN",
+        "explanation": "Section C explicitly states that the number of missed events cannot be derived from the gap count. No section provides a specific figure for missed events during any coverage gap.",
+        "sources": []
+      }
+    ]
+  }
+}
