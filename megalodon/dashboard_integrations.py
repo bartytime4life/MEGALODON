@@ -466,7 +466,7 @@ byId('integrations-clear').addEventListener('click', () => {
 
 APPS_SETUP_HTML = r'''
 <section class="panel apps-setup" id="apps-connections" aria-labelledby="apps-connections-title">
-  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <strong>Check</strong> refreshes observations. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
+  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <strong>Check presence</strong> refreshes app and process observations. Review results separately to confirm a workflow ran. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
   <details class="app-changes" id="app-changes">
     <summary>Recent app changes <span id="app-change-count">Checking…</span></summary>
     <p>Latest change per app since launch, newest first. Times show when the HUD noticed each change. Presence alone cannot confirm service health or AI readiness.</p>
@@ -484,14 +484,14 @@ const resetAppFilters = (() => {
  const search = byId('apps-setup-query');
  const filters = byId('apps-setup-filters');
  const names={core:'Python and SQLite',tshark:'Wireshark / TShark',zeek:'Zeek',suricata:'Suricata',scapy:'Scapy',nftables:'nftables',clamav:'ClamAV',osquery:'osquery',qwen:'Local AI / Ollama',nmap:'Nmap',lynis:'Lynis',aide:'AIDE'};
- const settings={tshark:'support-capture-title',scapy:'support-capture-title',zeek:'support-config-zeek',suricata:'support-config-suricata-setup',clamav:'support-config-clamav-save',osquery:'support-config-osquery',qwen:'support-model-title',nmap:'support-config-nmap-save',lynis:'support-host-security',aide:'support-host-security'};
+ const settings={tshark:'support-capture-title',zeek:'support-config-zeek',suricata:'support-config-suricata-setup',clamav:'support-config-clamav-save',osquery:'support-config-osquery',qwen:'support-model-title',nmap:'support-config-nmap-save',lynis:'support-host-security',aide:'support-host-security'};
  // Describe the Linux recipe. Only installControl decides if an action is available.
  const routes={
   core:['Required runtime','Runs the HUD and stores local evidence. Check versions under Overview.'],
   tshark:['Ubuntu package','Read packet metadata. The package supplies TShark only. Wireshark desktop and capture access are separate.'],
   zeek:['Setup guide','Review connection logs. Check the installation prefix before following the build guide.'],
   suricata:['Ubuntu package','Review sensor alerts. Installing the package may start a service. Check the input separately.'],
-  scapy:['Python package','Add packet handling to the Python environment running this HUD. Capture permission is separate.'],
+  scapy:['Python package','Optional Python packet handling for the Scapy source. The HUD uses dumpcap and TShark for capture.'],
   nftables:['Ubuntu package','Review Linux firewall plans. Installing the tool does not apply a plan.'],
   clamav:['Ubuntu package','Check downloaded files. A signature update service may start. Check signature freshness separately.'],
   osquery:['Setup guide','Review host inventory. Use the signed vendor package and check the data source separately.'],
@@ -500,6 +500,23 @@ const resetAppFilters = (() => {
   lynis:['Ubuntu package','Review system audit results. The package includes a timer and may start an audit.'],
   aide:['Ubuntu package','Compare file integrity against a baseline. Creating a baseline is a separate decision.']
  };
+ // A running process and a saved preference are independent observations.
+ const results = {clamav:'clamav-title', osquery:'osquery-title', nmap:'inventory-title'};
+ const presence = new Map([['yes','Found'], ['no','Not found']]);
+ const processState = new Map([['running','Observed'], ['stopped','Not observed'],
+   ['standalone','Not tracked'], ['none','Not applicable']]);
+ const captureState = new Map([['idle','Idle'], ['stopped','Stopped'], ['starting','Starting'],
+   ['running','Capturing'], ['failed','Failed']]);
+ const choice = new Map([['none','Not saved'], ['invalid','Needs review'], ['saved','Saved'],
+   ['restored','Saved'], ['configured','Configured']]);
+
+ function fact(list, label) {
+   const pair = textNode('div');
+   const value = textNode('dd', 'Not checked');
+   pair.append(textNode('dt', label), value);
+   list.append(pair);
+   return value;
+ }
  const cards=[];
  for(const id of MegalodonControls.ids){
   const card=textNode('details','','apps-setup-card');card.id='setup-app-'+id;
@@ -508,14 +525,50 @@ const resetAppFilters = (() => {
   const label=textNode('span',names[id],'app-route-name');
   label.append(textNode('span',route,'app-route-label'));
   summary.append(heartbeatLight(id),label,status);card.append(summary);
-  const content=textNode('div','','apps-setup-content');content.append(textNode('p',purpose,'app-route-purpose'), heartbeatDetail(id));
+  const content = textNode('div', '', 'apps-setup-content');
+  const facts = textNode('dl', '', 'app-observations');
+  const installed = fact(facts, 'Presence');
+  const process = fact(facts, 'Process');
+  const extra = results[id] ? 'Collector settings' : id === 'qwen' ? 'Model choice' : id === 'tshark' ? 'HUD capture' : null;
+  const setup = extra && fact(facts, extra);
+  content.append(textNode('p',purpose,'app-route-purpose'), facts, heartbeatDetail(id));
+  if (results[id]) {
+    const link = textNode('a', 'Review results →', 'app-results-link');
+    link.href = '#' + results[id];
+    link.setAttribute('aria-label', 'Review results for ' + names[id]);
+    content.append(link);
+  }
   const actions=textNode('div','','apps-setup-actions');actions.append(installControl(id,names[id]));
   if(settings[id]){const configure=textNode('a','Configure','companion-button');configure.href='#'+settings[id];actions.append(configure);}
-  const check=textNode('button','Check','companion-button');check.type='button';check.setAttribute('aria-label','Check '+names[id]);check.addEventListener('click',async()=>{check.disabled=true;try{await pollHeartbeat(true);}finally{check.disabled=false;}});actions.append(check);content.append(actions);
+  const check = textNode('button', 'Check presence', 'companion-button');
+  check.type = 'button';
+  check.setAttribute('aria-label', 'Check presence of ' + names[id]);
+  check.addEventListener('click', async () => {
+    check.disabled = true;
+    try { await pollHeartbeat(true); } finally { check.disabled = false; }
+  });
+  actions.append(check);
+  content.append(actions);
   const advanced=textNode('details','','settings-app-advanced');advanced.append(textNode('summary','Publisher, terminal and maintenance options'));
   const options=Object.assign({local:true,compact:true},typeof appConsole==='undefined'?{}:appConsole);MegalodonControls.mount(advanced,id,names[id],options);
-  content.append(advanced);card.append(content);root.append(card);cards.push({id,card,status,name:[names[id],id,route,purpose,id==='tshark'?'packets pcap':''].join(' ').toLowerCase()});
+  content.append(advanced);
+  card.append(content);
+  root.append(card);
+  const name = [names[id], id, route, purpose, id === 'tshark' ? 'packets pcap' : ''].join(' ').toLowerCase();
+  cards.push({id, card, status, installed, process, setup, name});
  }
+ window.addEventListener('megalodon-support-state', ({detail}) => {
+   for (const {id, setup} of cards) {
+     if (!setup) continue;
+     if (!detail || detail.status === 'unavailable') setup.textContent = 'Unavailable';
+     else if (id === 'qwen') setup.textContent = choice.get(detail.model?.selection_state) || 'Unknown';
+     else if (id === 'tshark') setup.textContent = captureState.get(detail.capture?.state) || 'Unknown';
+     else {
+       const saved = detail.configured_collectors;
+       setup.textContent = !Array.isArray(saved) ? 'Unknown' : saved.includes(id) ? 'Saved' : 'Not saved';
+     }
+   }
+ });
  let status = 'all';
  const statusGroups = {running: ['running', 'ready'], attention: ['stopped', 'attention'], missing: ['missing']};
  const stateLabels = {running: 'Running', ready: 'Installed', stopped: 'Stopped', attention: 'Needs attention', missing: 'Not found', unknown: 'Not checked'};
@@ -526,8 +579,11 @@ const resetAppFilters = (() => {
    const stale = typeof heartbeatStale === 'function' && heartbeatStale();
    let shown = 0;
    for (const item of cards) {
-     const value = typeof heartbeatState === 'undefined' || typeof appRailState !== 'function'
-       ? 'unknown' : appRailState(heartbeatState.byId.get(item.id), stale);
+     const tool = heartbeatState.byId.get(item.id);
+     const value = typeof appRailState === 'function' ? appRailState(tool, stale) : 'unknown';
+     const pending = stale ? 'Unavailable' : !tool ? 'Checking…' : null;
+     item.installed.textContent = pending || presence.get(tool.installed) || 'Unknown';
+     item.process.textContent = pending || processState.get(tool.service) || 'Unknown';
      item.status.textContent = stateLabels[value] || 'Not checked';
      const matchesStatus = !group || group.includes(value);
      item.card.hidden = !matchesStatus || !item.name.includes(query);
@@ -600,5 +656,14 @@ const resetAppFilters = (() => {
 })();
 '''
 INTEGRATIONS_CSS += r'''
+#workspace-setup .app-observations {
+  display:flex; flex-wrap:wrap;
+  gap:1px; border:1px solid #294751; border-radius:8px; overflow:hidden;
+  background:#294751; margin:0 0 10px;
+}
+#workspace-setup .app-observations div { flex:1 1 9rem; padding:10px 12px; background:#081b25; }
+#workspace-setup .app-observations dt { font-size:.75rem; color:#acc9d9; }
+#workspace-setup .app-observations dd { margin:4px 0 0; font-weight:650; color:#e1f6f4; }
+#workspace-setup .app-results-link { display:inline-block; padding:12px 0; color:#91e8d6; }
 .apps-setup{margin:0 0 1.5rem}.apps-setup-search{display:flex;align-items:end;gap:1.3rem;padding:0 22px 1rem}.apps-setup-search label{display:grid;gap:.5rem;flex:1;max-width:520px;color:#bdd0d9;font-size:.9rem}.apps-setup-search input{min-height:44px;font:inherit;background:#09212c;color:#edf7f7;border:1px solid #406776;padding:.7rem}.apps-setup-search a,.apps-setup .panel-head a{font-size:.9rem;color:#a7ece5}.apps-setup-cards{padding:0 22px}.apps-setup-card{border-top:1px solid #355561}.apps-setup-card>summary{padding:1rem 0;cursor:pointer;font-size:1rem;font-weight:700;min-height:48px}.apps-setup-content{padding:0 .5rem 1rem}.apps-setup-status{padding:0 22px 1rem;font-size:.875rem;color:#bdd0d9}.apps-setup [hidden]{display:none!important}.apps-setup :focus-visible{outline:3px solid #a6f4df;outline-offset:3px}@media(max-width:600px){.apps-setup-search{display:grid}.apps-setup .panel-head{display:block}.apps-setup .panel-head a{display:inline-block;margin-top:.7rem}}
 '''
