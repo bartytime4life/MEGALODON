@@ -46,6 +46,37 @@ For example, if reported usage is 92 MiB against a 100 MiB budget, **What suppor
 
 Open **What changed** and choose **Mark seen** beside a particular update. **Seen · undo** reverses the reminder. Each update groups the changes from one snapshot, so the unseen count is a count of updates, not alerts or unresolved incidents. A later recurrence after recovery starts unseen. Marking a change seen does not silence announcements, clear a warning, mark a finding resolved, or write a receipt. Acknowledgements expire with their history entries and are never saved across sessions.
 
+## Session briefing
+
+**Session briefing** appears after a tracked change, or when a warning has appeared on every reading for at least 30 seconds. The visible paragraph describes one pattern, what the readings cannot prove and, when appropriate, one other current concern. Its link opens the evidence for the paragraph. Expand **Review changes by area** for the other patterns. A past return is not necessarily an active warning.
+
+The summary prioritizes a current recording failure, visible labels, a high evidence budget, then coverage warnings. Without an active warning it can explain a missing reading or the latest category change. When a warning has eased, its historical review link can differ from the dashboard’s current recommendation. Neither link performs an action.
+
+Suppose the evidence budget was reached, dropped below 90%, then rose to 94%. The briefing says the 90% warning returned once and usage is now below the limit. It does not claim that files were deleted, infer free disk space or declare a fix. The comparison uses fixed wording, normalized categories and the current view’s timestamps, not generated text or a model. If two readings at the same timestamp disagree about categories or mode, the narrative clears until a fresh reading. Only the conflicting categories restart their comparisons; changing recording mode resets all four.
+
+For example, consider the share of the configured evidence budget used:
+
+| Readings | What the briefing can say |
+| --- | --- |
+| 92% → 96% → 100% | The budget was reached. This is still one warning, not three. |
+| 100% → 93% | Back under budget, but still above the 90% reminder threshold. |
+| 93% → 70% → 94% | The warning returned once. This says nothing about why usage changed or how much disk space remains. |
+| 94% → unavailable → 70% → 94% | The new value is known, but the gap breaks comparison. No return is added across it. |
+
+A return needs a warning, an observed non-warning state, then another warning. For recording that means failed → running → failed. For labels it means present → absent → present, **not** the same event or actor returning. A recent import after a gap is not proof of continuous coverage. A warning already present at the baseline counts as the start of a run. Repeated snapshots with the same time do not advance it.
+
+The summary keeps four small records in page memory, not an event list. Earlier confirmed returns survive the five-entry history limit and **Mark seen**. Counts stop at 100 and display as **100+**. Unknown data breaks the affected comparison without erasing earlier counts. Pausing, leaving the view, failed or expired snapshots, a backward timestamp, a gap over ten seconds or a switch between packet and summary modes starts a new session briefing. This summary adds no timers, live announcements, requests, model calls, persistent history or automatic actions.
+
+### Follow-ups: what still needs a look?
+
+Open **Follow-ups** to see which areas you have not reviewed in this continuous view. An observed recording failure, visible sensor labels, a budget warning or a reported coverage gap opens one row per area, even on the first reading. The time is when the view first saw the warning or last reopened the row, not when an incident began. The sentence beside it describes the latest reading. Links open the existing review panels, not a saved copy of the earlier reading.
+
+For example, if usage reaches 92%, choose **Mark reviewed**. At 96% the row stays reviewed. At 100% it reopens because the budget has been reached. At 70% that follow-up stays on the list even if you have not looked yet. At 94% it says **Warning returned**. No amount of unchanged polling adds more rows. A higher label count by itself is not another follow-up; the list tracks categories, not individual findings.
+
+- **Mark seen** applies to one history update. **Mark reviewed** applies to one follow-up and can be undone. Neither hides a warning, changes its priority, silences an announcement or certifies a fix.
+- If a warning becomes unreadable, its row reopens to flag that uncertainty. A warning directly after an unknown reading opens for review without claiming a return. Unknown readings by themselves do not create follow-ups.
+- The list survives eviction from the five-update history but shares the session briefing’s reset rules. A conflicting timestamp drops the affected comparison. There is no saved review record, background watcher, model request or new notification channel.
+
 ## Model roles — proposed, not accepted
 
 Ollama's installed tags and profile aliases are inventory, not model acceptance. A smaller model may suffice for routine documentation help; a longer context profile can be useful for large approved documentation passages; a larger model is optional, and needs evidence of incremental value before adoption. Use independently pinned artifacts and actual provider measurements, not model marketing names or file sizes. The following are example owner-created profiles, not required downloads or default model selections:

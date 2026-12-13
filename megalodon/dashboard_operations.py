@@ -78,6 +78,41 @@ OPERATIONS_HTML = r'''
           <strong id="brief-storage-value"></strong><meter min="0" max="100" id="brief-meter" aria-label="Share of evidence budget used, capped at 100 percent" hidden></meter>
           <span id="ops-assistant-storage"></span></li>
       </ul>
+      <section id="brief-session" aria-labelledby="session-title" hidden>
+        <div class="brief-heading"><h5 id="session-title">Session briefing</h5><p id="brief-since"></p></div>
+        <p id="brief-pattern"></p>
+        <a id="session-review" href="#ops-lens-title"></a>
+        <details id="session-breakdown">
+          <summary>Review changes by area</summary>
+          <p>A return means the warning disappeared from a reading and then came back. It does not count individual incidents.</p>
+          <dl>
+            <div id="session-capture" hidden><dt>Recording</dt><dd id="session-capture-text"></dd></div>
+            <div id="session-findings" hidden><dt>Sensor labels</dt><dd id="session-findings-text"></dd></div>
+            <div id="session-storage" hidden><dt>Evidence budget</dt><dd id="session-storage-text"></dd></div>
+            <div id="session-coverage" hidden><dt>Coverage</dt><dd id="session-coverage-text"></dd></div>
+          </dl>
+        </details>
+      </section>
+      <details id="brief-checks" hidden>
+        <summary>Follow-ups <span id="check-count"></span></summary>
+        <p>For this view only. Reviewed means you looked, not that the issue is fixed. Links show current information.</p>
+        <div id="check-capture" hidden>
+          <div><a href="#support-capture-title">Recording</a><p id="check-capture-note"></p></div>
+          <button type="button" id="check-capture-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-findings" hidden>
+          <div><a href="#ops-lens-title">Sensor labels</a><p id="check-findings-note"></p></div>
+          <button type="button" id="check-findings-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-storage" hidden>
+          <div><a href="#storage-history-title">Evidence budget</a><p id="check-storage-note"></p></div>
+          <button type="button" id="check-storage-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+        <div id="check-coverage" hidden>
+          <div><a href="#ops-sensor-coverage">Coverage</a><p id="check-coverage-note"></p></div>
+          <button type="button" id="check-coverage-toggle" aria-pressed="false">Mark reviewed</button>
+        </div>
+      </details>
       <div class="brief-follow" id="brief-follow" hidden>
         <div class="brief-prompts" role="group" aria-label="Ask about this snapshot">
           <button type="button" id="brief-why" aria-controls="brief-response" aria-pressed="false">Why this first?</button>
@@ -264,6 +299,25 @@ OPERATIONS_CSS = r'''
 .ops-assistant-brief ol strong{font-size:.825rem;color:var(--text);margin:0}
 .ops-assistant-brief .brief-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:740px){.ops-assistant-brief ul{grid-template-columns:1fr}.ops-assistant-brief ol li{grid-template-columns:1fr;gap:.1rem}.ops-assistant-brief summary span{display:block;margin:.25rem 0 0}}
+#brief-checks>div:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;border-left:3px solid var(--ops-amber);background:#102b37;padding:.6rem .8rem;margin-top:.45rem}
+#brief-checks>div[data-reviewed="true"]{border-color:var(--ops-muted);background:transparent}
+#brief-checks>div>div{flex:1 1 18rem;min-width:0;overflow-wrap:anywhere}
+#brief-checks a{display:inline-block;color:#b4eddf;text-underline-offset:4px;font-size:.9rem;padding:.15rem 0}
+#brief-checks button{min-height:44px;min-width:9rem}
+#brief-checks summary span[data-pending="true"]{color:var(--ops-amber)}
+#brief-session{border-block:1px solid var(--ops-line);padding:.8rem 0 .3rem;margin-top:.75rem}
+#brief-session .brief-heading{margin-bottom:.3rem}
+#session-title{margin:0;color:var(--ops-teal);font-size:.95rem}
+#brief-session #brief-pattern{max-width:82ch;font-size:.94rem;line-height:1.55;color:var(--text);overflow-wrap:anywhere}
+#session-review{display:inline-block;color:#b4eddf;padding:.55rem 0;text-underline-offset:4px;font-size:.875rem}
+#brief-session details{margin-top:0}
+#brief-session summary{font-weight:500;font-size:.85rem}
+#brief-session dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.65rem;margin:.6rem 0}
+#brief-session dl>div{border-inline-start:3px solid var(--ops-teal);padding:.35rem .7rem;overflow-wrap:anywhere}
+#brief-session [data-trend="review"]{border-color:var(--ops-amber)}
+#brief-session [data-trend="unknown"]{border-color:var(--ops-muted)}
+#brief-session dt{font-weight:650;color:var(--text);font-size:.875rem}
+#brief-session dd{font-size:.825rem;line-height:1.5;color:var(--ops-muted);margin:.2rem 0 0}
 .ops-assistant-brief .brief-prompts{display:flex;flex-wrap:wrap;gap:.45rem;margin:.8rem 0 .45rem}
 .ops-assistant-brief button{background:#0c202b;color:#d6eaf1;font:inherit;font-size:.84rem;line-height:1.4;padding:.5rem .7rem;border:1px solid #466673;border-radius:6px;cursor:pointer;min-height:42px}
 .ops-assistant-brief button:hover{border-color:var(--ops-teal)}
@@ -385,6 +439,253 @@ OPERATIONS_JS = r'''
     put('status',status);
     return status;
   }
+  // One summary per category, independent of the five-entry change list.
+  // Store only normalized statuses, fixed copy and bounded return counts.
+  const sessionTopics={
+    capture:{name:'Recording failures',target:'#support-capture-title',review:'Review capture settings →',levels:{running:0,failed:1}},
+    findings:{name:'Sensor labels',target:'#ops-lens-title',review:'Inspect connection context →',levels:{none:0,present:1}},
+    storage:{name:'Budget warnings',target:'#storage-history-title',review:'Review storage history →',levels:{below:0,near:1,limit:2}},
+    coverage:{name:'Coverage warnings',target:'#ops-sensor-coverage',review:'Check sensor coverage →',levels:{recent:0,gaps:1}}
+  };
+  const sessionAreas=Object.keys(sessionTopics);
+  let session=null;
+  // A follow-up represents an area, never an individual event. Keep its
+  // last trigger even if the warning leaves the window before review.
+  const checkPrompts={
+    capture:{failed:'Recording reports a failure. Some activity may be missing.',running:'Recording is running now. Earlier gaps may remain.',unknown:'Recording is not confirmed.'},
+    findings:{present:'Labels are visible. Check the connections behind them.',none:'Labels left the window. That does not prove a fix.'},
+    storage:{near:'Usage is at least 90% but below budget.',limit:'Usage is at or over budget. This is not a disk reading.',
+      below:'Usage is now below 90%. The readings do not explain why.',unknown:'Budget usage is unknown, not zero.'},
+    coverage:{gaps:'There may be gaps in coverage.',recent:'A recent import does not rule out earlier gaps.',unknown:'A recent import cannot be verified.'}
+  };
+  function paintChecks(){
+    const pending=[];
+    let total=0;
+    for(const area of sessionAreas){
+      const item=session?.areas[area],check=item?.check;
+      const id='check-'+area,row=el(id),button=el(id+'-toggle');
+      row.hidden=!check;
+      const reviewed=!!check?.reviewed;
+      row.dataset.reviewed=String(reviewed);
+      button.setAttribute('aria-pressed',String(reviewed));
+      briefSet(id+'-toggle',reviewed?'Reviewed · undo':'Mark reviewed');
+      const name=sessionTopics[area].name;
+      button.setAttribute('aria-label',button.textContent+' · '+name);
+      if(!check){briefSet(id+'-note','');continue;}
+      total++;
+      if(!reviewed)pending.push(name);
+      briefSet(id+'-note',check.reason+' at '+check.clock+' UTC. '+checkPrompts[area][item.key]);
+    }
+    const panel=el('brief-checks');
+    panel.hidden=!total;
+    if(!total)panel.open=false;
+    el('check-count').dataset.pending=String(!!pending.length);
+    briefSet('check-count',!total?'':pending.length?pending.length+' to review · '+pending.join(', '):'All reviewed · '+total);
+  }
+  function nextCheck(item,level,at){
+    const prior=item?.level;
+    const higher=level>0&&level>(prior??0);
+    const lost=level===null&&prior>0;
+    if(!higher&&!lost)return item?.check;
+    let reason='Warning observed';
+    if(lost)reason='Reading lost after a warning';
+    else if(prior>0)reason='Budget reached';
+    else if(prior===0&&item.raised)reason='Warning returned';
+    else if(prior===null)reason='Warning after an unknown reading';
+    return {reason,clock:new Date(at).toISOString().slice(11,19),reviewed:false};
+  }
+  for(const area of sessionAreas)el('check-'+area+'-toggle')?.addEventListener('click',()=>{
+    if(!visible()||view.paused||brief.waiting||!current()){guidance();return;}
+    const check=session?.areas[area]?.check;
+    if(!check)return;
+    check.reviewed=!check.reviewed;
+    paintChecks();
+  });
+  function hideSessionStory(){
+    el('brief-session').hidden=true;
+    briefSet('brief-pattern','');
+    briefSet('session-review','');
+    el('session-review').setAttribute('href','#ops-lens-title');
+  }
+  function clearSessionArea(area){
+    el('session-'+area).hidden=true;
+    briefSet('session-'+area+'-text','');
+  }
+  function clearSession(){
+    session=null;
+    if(!el('brief-session'))return;
+    hideSessionStory();
+    briefSet('brief-since','');
+    paintChecks();
+    sessionAreas.forEach(clearSessionArea);
+  }
+  function sessionChange(area,key,previous){
+    if(area==='capture'){
+      if(key==='unknown')return 'Capture is not reporting a running session.';
+      if(key==='failed')return 'Recording reported a failure. Some activity may be missing.';
+      return previous==='failed'?'Recording reports running again. Earlier gaps may remain.':'Recording now reports running.';
+    }
+    if(area==='findings')return key==='present'?'Labels are visible. They are not proof of harm.':
+      'Labels left the window. That does not show the issue was resolved.';
+    if(area==='coverage'){
+      if(key==='unknown')return 'Recent intake cannot be verified.';
+      if(key==='gaps')return 'Coverage needs review. Some activity may be missing.';
+      return 'A recent import is visible. It does not prove continuous coverage.';
+    }
+    if(key==='unknown')return 'Budget usage is unknown. No comparison is possible.';
+    if(previous==='unknown')return key==='limit'?'The new reading is at or over budget.':
+      key==='near'?'The new reading is at least 90% but below budget.':'The new reading is below 90% of budget.';
+    if(key==='limit')return 'Usage reached the evidence budget. This is not a disk reading.';
+    if(key==='near')return previous==='limit'?'Usage is back under budget, but still at least 90%.':
+      'Usage reached the 90% reminder threshold.';
+    return 'Usage fell below 90% of the evidence budget.';
+  }
+  function sessionStory(area,item){
+    const {key,previous,returns,sustained}=item;
+    const times=returns===1?'once':returns===2?'twice':returns>=100?'at least 100 times':number(returns)+' times';
+    const sentences=[];
+    if(area==='storage'){
+      if(key==='unknown')return 'The latest reading cannot tell us how much of the evidence budget is in use. An unreadable value is not zero.';
+      if(previous==='unknown'){
+        sentences.push('The budget reading is available again, but we cannot compare it across the gap.');
+      }else if(item.hitLimit&&key!=='limit'){
+        sentences.push('Usage reached the evidence budget earlier in this view.');
+      }
+      if(returns&&previous!=='unknown')sentences.push('The 90% warning returned '+times+'.');
+      if(sustained)sentences.push('Every reading for at least 30 seconds showed usage of 90% or more.');
+      if(key==='limit')sentences.push('Usage is now at or over the evidence budget. That does not mean the drive is full.');
+      else if(key==='near'){
+        sentences.push(sustained?'Usage is currently below the budget limit.':
+          'Usage is at least 90% but below the budget limit.');
+        sentences.push('Free disk space is a separate measurement.');
+      }else sentences.push(previous==='unknown'?'Usage is now below 90%.':'Usage fell below 90%. The readings do not explain why.');
+    }else if(area==='capture'){
+      if(key==='unknown')return 'Recording is not confirmed. Saved records cannot fill in an unobserved interval.';
+      if(returns&&previous!=='unknown')sentences.push('Recording failures returned '+times+'.');
+      if(key==='running')sentences.push('Recording is running now. Earlier gaps may remain.');
+      else{
+        sentences.push(sustained?'Every reading for at least 30 seconds reported a recording failure.':
+          previous==='running'?'Recording was running before the latest failure.':'Recording reports a failure.');
+        sentences.push('We cannot tell what activity went unrecorded.');
+      }
+    }else if(area==='findings'){
+      if(returns)sentences.push('Sensor labels returned '+times+'.');
+      if(key==='none')sentences.push('No labels are visible now. That does not establish that the issue was resolved.');
+      else{
+        if(sustained)sentences.push('Labels appeared in every reading for at least 30 seconds.');
+        else if(!returns)sentences.push(previous==='none'?'Labels appeared after a period with none.':
+          'This window shows labeled connections.');
+        sentences.push('Labels alone cannot establish harm or identify who was responsible.');
+      }
+    }else{
+      if(key==='unknown')return 'A recent import cannot be verified. A quiet window may simply reflect missing observations.';
+      if(returns&&previous!=='unknown')sentences.push('Coverage warnings returned '+times+'.');
+      if(key==='recent')sentences.push('A recent import is now visible. It does not prove continuous coverage.');
+      else{
+        sentences.push(sustained?'Every reading for at least 30 seconds raised a coverage concern.':
+          previous==='recent'?'A recent import was visible before the coverage warning.':'The latest reading flags possible gaps in coverage.');
+        sentences.push('We cannot tell how much activity was missed, if any.');
+      }
+    }
+    return sentences.join(' ');
+  }
+  function showSessionStory(){
+    // A changed area may already have recovered. Prefer a current concern
+    // (including one present at baseline), then the latest actual transition.
+    const areas=session.areas;
+    const changed=sessionAreas.filter(area=>areas[area].text);
+    const latest=changed.reduce((a,b)=>areas[b].changedAt>areas[a].changedAt?b:a);
+    const active=sessionAreas.filter(name=>areas[name].level>0);
+    const area=active[0]||changed.find(name=>areas[name].level===null)||latest;
+    const {target,review}=sessionTopics[area];
+    const link=el('session-review');
+    let story=sessionStory(area,areas[area]);
+    // One secondary concern at most, never an inference about cause.
+    if(active[1]==='findings')story+=' Sensor labels also need review.';
+    else if(active[1]==='storage')story+=areas.storage.key==='limit'?
+      ' The evidence budget is also at its limit or higher.':' Evidence usage is also near its limit.';
+    else if(active[1]==='coverage')story+=' Coverage also needs review.';
+    briefSet('brief-pattern',story);
+    briefSet('session-review',review);
+    link.setAttribute('href',target);
+  }
+  function summarizeSession(at,states){
+    const panel=el('brief-session');
+    if(!panel)return;
+    const p=view.payload,mode=p.recording_mode==='connection_summaries'?'summaries':'packets';
+    const capture=mode==='packets'&&['failed','running'].includes(p.capture.state)?p.capture.state:'unknown';
+    const keyFor=area=>area==='capture'?capture:states[area].key;
+    if(brief.last?.at===at){
+      // A redraw can age coverage before the next observation. Do not infer
+      // order from a shared timestamp or discard unrelated return counts.
+      if(!session||session.mode!==mode){clearSession();return;}
+      let conflict=false;
+      for(const area of sessionAreas){
+        const item=session.areas[area];
+        if(!item||item.key===keyFor(area))continue;
+        delete session.areas[area];
+        conflict=true;
+        clearSessionArea(area);
+      }
+      if(conflict){paintChecks();hideSessionStory();}
+      return;
+    }
+    if(!session||session.mode!==mode){
+      clearSession();
+      session={mode,areas:{}};
+      briefSet('brief-since','Since '+date(new Date(at).toISOString()));
+    }
+    let changed=false,repaint=false;
+    for(const area of sessionAreas){
+      const key=keyFor(area);
+      const topic=sessionTopics[area],item=session.areas[area];
+      const level=Object.hasOwn(topic.levels,key)?topic.levels[key]:null;
+      if(!item){
+        repaint=true;
+        session.areas[area]={check:nextCheck(null,level,at),key,level,raised:level>0,returns:0,copy:'',
+          since:level>0?at:null,sustained:false,previous:null,changedAt:at,hitLimit:key==='limit'};
+        continue;
+      }
+      // Record one persistence milestone, not a running timer. Changing
+      // a count or moving between near and full does not restart the span.
+      item.since=level>0?(item.since??at):null;
+      const sustained=item.since!==null&&at-item.since>=30000;
+      if(item.key===key&&item.sustained===sustained)continue;
+      if(item.key!==key){
+        item.check=nextCheck(item,level,at);
+        repaint=true;
+      }
+      // Only a known warning -> lower state -> warning is a return.
+      // An unreadable measurement breaks the chain, never clears a warning.
+      if(level===null)item.raised=false;
+      if(level>0){
+        if(item.level===0&&item.raised)item.returns=Math.min(100,item.returns+1);
+        item.raised=true;
+      }
+      if(item.key!==key){
+        item.copy=sessionChange(area,key,item.key);
+        item.previous=item.key;item.changedAt=at;
+        if(level===null)item.hitLimit=false;
+        if(key==='limit')item.hitLimit=true;
+      }
+      item.key=key;item.level=level;item.sustained=sustained;
+      const times=item.returns===1?'once':item.returns===100?'100+ times':number(item.returns)+' times';
+      const lines=[];
+      if(item.returns)lines.push(topic.name+' returned '+times+'.');
+      if(item.copy)lines.push(item.copy);
+      if(sustained)lines.push(topic.name+' appeared in every reading for at least 30 seconds.');
+      item.text=lines.join(' ');
+      const row=el('session-'+area);
+      row.hidden=false;
+      row.dataset.trend=level===null?'unknown':level>0?'review':'lower';
+      briefSet('session-'+area+'-text',item.text);
+      changed=true;
+    }
+    if(repaint)paintChecks();
+    if(!changed&&(!panel.hidden||!sessionAreas.some(area=>session.areas[area].text)))return;
+    showSessionStory();
+    panel.hidden=false;
+  }
   // Only categories and fixed copy survive between refreshes. Never keep an
   // endpoint, alert signature, or model output in the view's change history.
   const brief={last:null,entries:[],pending:new Set(),announcedAt:-Infinity,waiting:false,question:null,answers:null};
@@ -490,14 +791,16 @@ OPERATIONS_JS = r'''
     brief.answers=null;brief.question=null;showBriefAnswer();
     brief.last=null;brief.entries=[];brief.pending.clear();brief.announcedAt=-Infinity;
     el('brief-history').hidden=true;el('brief-entries').replaceChildren();
+    clearSession();
     briefSet('brief-latest','');briefSet('brief-announce','');
   }
   function recordBrief(at,states){
     // Compare only successive observations in the same view. Re-rendering
     // controls or getting the same cached snapshot is not a new observation.
     const previous=brief.last;
-    if(previous&&previous.at===at)return;
     if(previous&&(at<previous.at||at-previous.at>10000))resetBrief();
+    summarizeSession(at,states);
+    if(previous&&previous.at===at)return;
     const changes=[];
     if(brief.last){
       for(const [area,entry] of Object.entries(states)){
