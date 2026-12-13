@@ -397,7 +397,8 @@ def progress_path(manifest):
     then changes only at ``baseline`` and ``accept``. The tamper check watches the baseline; this file changes on
     every scheduled check by design, so it is not trusted alone (see _floor)."""
     path = Path(manifest).expanduser()
-    return path.with_name(f'{path.stem}-progress{path.suffix}')
+    # A folder with no name (. or /) has no file beside it; reading it says what is wrong with it.
+    return path.with_name(f'{path.stem}-progress{path.suffix}') if path.name else path
 
 
 def _current(manifest):
