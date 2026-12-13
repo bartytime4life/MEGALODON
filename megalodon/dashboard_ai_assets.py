@@ -20,6 +20,16 @@ AI_PANEL = """
         <li><strong>Review and accept.</strong> Independent review, owner acceptance and a reviewed runtime admission implementation are still needed.</li>
       </ol>
       <p>First proposed AI assignment: explain product help in plain language using supplied, non-sensitive documentation. No live evidence or tool access is authorized by this pilot.</p>
+      <details class="ai-model-roles" id="ai-model-roles"><summary>Proposed model roles — not active</summary>
+        <ul class="ai-readiness-list">
+          <li><strong>Fast / 16K:</strong> explain approved product documentation in plain language.</li>
+          <li><strong>Long / 32K:</strong> summarize larger approved documentation sets, within a proven context budget.</li>
+          <li><strong>Deep / 16K:</strong> optional second reading of difficult documentation, with independent source checks.</li>
+          <li><strong>Embeddings:</strong> optional local retrieval of approved reference documents; not a chat model or security verdict.</li>
+        </ul>
+        <p>Every candidate needs its own reviewed identity and role-specific evaluation. These are role proposals, not a router, inferred readiness, model selection or permission to run a model. The rules-based assistant remains available independently.</p>
+        <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/proactive-assistant.md" target="_blank" rel="noopener noreferrer">Proactive assistant and model qualification plan ↗</a>
+      </details>
       <div class="ai-readiness-links">
         <a href="#support-model-title">Open model setup →</a>
         <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-model-acceptance-workbench.md" target="_blank" rel="noopener noreferrer">Acceptance workbench ↗</a>

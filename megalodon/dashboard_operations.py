@@ -48,14 +48,46 @@ OPERATIONS_HTML = r'''
 <section class="ops-desk" aria-labelledby="operations-title">
   <header class="ops-heading"><h2 id="operations-title" tabindex="-1">Live network</h2><span id="ops-status" class="ops-status" role="status">Connecting to local telemetry</span></header>
   <section class="ops-guide" id="ops-guide" data-state="unavailable" aria-labelledby="ops-guide-title">
-    <div class="ops-guide-copy"><p class="eyebrow">YOUR NEXT STEP</p><h3 id="ops-guide-title">Refresh current observations</h3><p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p><div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
+    <div class="ops-guide-copy"><p class="eyebrow">MEGALODON ASSISTANT · RULES-BASED</p><h3 id="ops-guide-title">Refresh current observations</h3><p id="ops-guide-message">Read this computer’s current activity, then choose what to inspect.</p><div class="ops-guide-actions"><button id="ops-guide-refresh" type="button">Refresh observations</button><a id="ops-guide-next" href="#room-findings-title">Review saved findings <span aria-hidden="true">→</span></a></div></div>
     <nav class="ops-guide-routes" aria-label="Inspect local evidence">
       <a href="#room-findings-title"><strong>Review findings <span aria-hidden="true">→</span></strong><span>Read the recorded facts.</span></a>
       <a href="#ops-lens-title"><strong>Explore connections <span aria-hidden="true">→</span></strong><span>Inspect retained address activity.</span></a>
       <a href="#room-packet-title"><strong>Inspect packets <span aria-hidden="true">→</span></strong><span>Search saved packet metadata.</span></a>
       <a href="#room-reports-title"><strong>Open reports <span aria-hidden="true">→</span></strong><span>Read, save or print a local summary.</span></a>
     </nav>
-    <p class="ops-guide-note">AI is optional. You can inspect facts and coverage without a model. These links open views; they do not start tools.</p>
+    <section class="ops-assistant-brief" aria-labelledby="ops-assistant-title">
+      <div class="brief-heading">
+        <h4 id="ops-assistant-title">What needs attention</h4>
+        <p id="ops-assistant-status">Waiting for current local observations.</p>
+      </div>
+      <ul id="ops-assistant-notices" hidden>
+        <li id="brief-findings"><a href="#ops-lens-title">Sensor observations <span aria-hidden="true">↗</span></a>
+          <strong id="brief-findings-value"></strong><span id="ops-assistant-findings"></span></li>
+        <li id="brief-coverage"><a href="#ops-sensor-coverage">Sensor coverage <span aria-hidden="true">↗</span></a>
+          <strong id="brief-coverage-value"></strong><span id="ops-assistant-coverage"></span></li>
+        <li id="brief-storage"><a href="#storage-history-title">Evidence budget <span aria-hidden="true">↗</span></a>
+          <strong id="brief-storage-value"></strong><meter min="0" max="100" id="brief-meter" aria-label="Share of evidence budget used, capped at 100 percent" hidden></meter>
+          <span id="ops-assistant-storage"></span></li>
+      </ul>
+      <div class="brief-follow" id="brief-follow" hidden>
+        <div class="brief-prompts" role="group" aria-label="Ask about this snapshot">
+          <button type="button" id="brief-why" aria-controls="brief-response" aria-pressed="false">Why this first?</button>
+          <button type="button" id="brief-proof" aria-controls="brief-response" aria-pressed="false">What supports it?</button>
+          <button type="button" id="brief-unknown" aria-controls="brief-response" aria-pressed="false">What’s still unknown?</button>
+        </div>
+        <div id="brief-response" hidden>
+          <p id="brief-answer"></p>
+          <a id="brief-source" href="#ops-lens-title">Review connections</a>
+        </div>
+      </div>
+      <details id="brief-history" hidden>
+        <summary id="brief-history-summary">What changed <span id="brief-latest"></span></summary>
+        <ol id="brief-entries"></ol>
+        <p>Only the last five changes in this view are kept. Seen is a reminder for you, not a resolution. It never hides a warning or changes evidence.</p>
+      </details>
+      <span class="brief-announce" id="brief-announce" aria-live="polite" aria-atomic="true"></span>
+    </section>
+    <p class="ops-guide-note">AI is optional. This read-only briefing uses the current view, not a model. Review links open evidence, not response actions.</p>
   </section>
   <details class="ops-sensor-coverage" id="ops-sensor-coverage">
     <summary>Sensor coverage <span id="ops-sensor-status">Waiting for a snapshot</span></summary>
@@ -193,6 +225,43 @@ OPERATIONS_CSS = r'''
 .ops-sensor-coverage p,.ops-sensor-coverage dt { font-size:.85rem; color:#bed0db; line-height:1.5; }
 .ops-sensor-coverage dd { margin:.3rem 0 0; font-size:.91rem; font-variant-numeric:tabular-nums; }
 .ops-guide{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(16rem,1fr);gap:1rem 2rem;margin:.5rem 0 .9rem;padding:1.1rem 1.2rem;border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);border-radius:5px;background:#0a202a}.ops-guide .eyebrow{margin:0 0 .4rem}.ops-guide h3{margin:0;color:var(--text);font-size:1.25rem;line-height:1.3;letter-spacing:-.025em}.ops-guide-copy>p:not(.eyebrow){max-width:72ch;margin:.5rem 0 .75rem;color:var(--ops-muted);font-size:.875rem;line-height:1.55}.ops-guide-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}.ops-guide-actions a,.ops-guide-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;box-sizing:border-box;font-size:.875rem;line-height:1.4}.ops-guide-actions a{padding:.55rem .8rem;border:1px solid #57968d;border-radius:5px;background:#163c41;color:#c6f8ec;text-decoration:none;font-weight:650}.ops-guide-actions button{padding:.55rem .8rem;border:1px solid #4c6b77;background:transparent;color:#d1e4ec}.ops-guide[data-state="unavailable"] .ops-guide-actions button{border-color:#57968d;background:#163c41;color:#c6f8ec;font-weight:650}.ops-guide[data-state="unavailable"] .ops-guide-actions a{border-color:transparent;background:transparent;font-weight:500;text-decoration:underline;text-underline-offset:3px}.ops-guide-actions a:hover,.ops-guide-routes a:hover{background:#16333f;color:#e9fbf5}.ops-guide-routes{display:grid;align-content:center;min-width:0;border-left:1px solid var(--ops-line);padding-left:1.2rem}.ops-guide-routes a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.6rem;align-items:center;min-height:44px;padding:.4rem .3rem;border-bottom:1px solid var(--ops-line);color:#cfe4eb;text-decoration:none;font-size:.825rem;line-height:1.45}.ops-guide-routes a:last-child{border-bottom:0}.ops-guide-routes strong{font-weight:650;color:#b4eddf}.ops-guide-routes a>span{color:var(--ops-muted)}.ops-guide .ops-guide-note{grid-column:1/-1;margin:0;padding-top:.65rem;border-top:1px solid var(--ops-line);font-size:.8rem;line-height:1.5;color:var(--ops-muted)}.ops-guide :is(a,button):focus-visible{outline:3px solid var(--ops-teal);outline-offset:3px}.ops-guide button[aria-disabled="true"]{opacity:.65;cursor:wait}@media(max-width:900px){.ops-guide{grid-template-columns:1fr;gap:.85rem;padding:1rem}.ops-guide-routes{border-left:0;border-top:1px solid var(--ops-line);padding:.4rem 0 0}.ops-guide-routes a{font-size:.875rem;gap:.75rem}.ops-guide .ops-guide-note{font-size:.825rem}}@media(max-width:480px){.ops-guide{padding:.9rem .8rem}.ops-guide-actions{gap:.5rem}.ops-guide-actions :is(a,button){flex:1 1 12rem;text-align:center}.ops-guide-routes a{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}@media(forced-colors:active){.ops-guide,.ops-guide-actions a,.ops-guide-actions button{border-color:CanvasText}}
+.ops-assistant-brief{grid-column:1/-1;min-width:0;border-top:1px solid var(--ops-line);padding-top:.8rem;line-height:1.45}
+.ops-assistant-brief .brief-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.25rem 1rem;flex-wrap:wrap;margin-bottom:.6rem}
+.ops-assistant-brief h4,.ops-assistant-brief p{margin:0;color:var(--text);font-size:.95rem}
+.ops-assistant-brief p,.ops-assistant-brief li{font-size:.825rem;color:var(--ops-muted)}
+.ops-assistant-brief ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:0;padding:0}
+.ops-assistant-brief [hidden]{display:none}
+.ops-assistant-brief ul li{--cue:var(--ops-teal);min-width:0;padding:.7rem .85rem;border:1px solid var(--ops-line);border-top:3px solid var(--cue);border-radius:6px;background:#0d2834;overflow-wrap:anywhere}
+.ops-assistant-brief li[data-attention="true"]{--cue:#f4c77c;background:#222a2f}
+.ops-assistant-brief li[data-tone="limit"]{--cue:#ffae97;background:#30282b}
+.ops-assistant-brief ul a{display:flex;justify-content:space-between;align-items:center;color:var(--text);text-underline-offset:4px;min-height:28px}
+.ops-assistant-brief li strong{display:block;color:var(--cue);font-size:1.1rem;font-variant-numeric:tabular-nums;margin:.2rem 0}
+.ops-assistant-brief meter{width:100%;height:.65rem;margin:.1rem 0 .4rem;display:block;background:#354953;border:none;border-radius:4px}
+.ops-assistant-brief meter::-webkit-meter-bar{background:#354953;border:none}
+.ops-assistant-brief meter::-webkit-meter-optimum-value{background:var(--cue)}
+.ops-assistant-brief meter::-moz-meter-bar{background:var(--cue)}
+.ops-assistant-brief details{margin-top:.55rem}
+.ops-assistant-brief summary{cursor:pointer;padding:.5rem 0;color:var(--text);font-size:.9rem;font-weight:650}
+.ops-assistant-brief summary span{color:#b4eddf;margin-left:.6rem;font-weight:400;overflow-wrap:anywhere}
+.ops-assistant-brief ol{margin:.1rem 0 .5rem;padding:0;list-style:none;border-left:2px solid var(--ops-line)}
+.ops-assistant-brief ol li{display:grid;grid-template-columns:7rem 1fr;gap:.5rem;padding:.35rem .7rem}
+.ops-assistant-brief ol strong{font-size:.825rem;color:var(--text);margin:0}
+.ops-assistant-brief .brief-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:740px){.ops-assistant-brief ul{grid-template-columns:1fr}.ops-assistant-brief ol li{grid-template-columns:1fr;gap:.1rem}.ops-assistant-brief summary span{display:block;margin:.25rem 0 0}}
+.ops-assistant-brief .brief-prompts{display:flex;flex-wrap:wrap;gap:.45rem;margin:.8rem 0 .45rem}
+.ops-assistant-brief button{background:#0c202b;color:#d6eaf1;font:inherit;font-size:.84rem;line-height:1.4;padding:.5rem .7rem;border:1px solid #466673;border-radius:6px;cursor:pointer;min-height:42px}
+.ops-assistant-brief button:hover{border-color:var(--ops-teal)}
+.ops-assistant-brief button[aria-pressed="true"]{background:#173d40;color:#bcf6e9;border-color:var(--ops-teal)}
+.ops-assistant-brief #brief-response{border-left:3px solid var(--ops-teal);padding:.75rem 1rem;background:#0e2d37}
+.ops-assistant-brief #brief-answer{font-size:.93rem;line-height:1.55;max-width:78ch;color:var(--text)}
+.ops-assistant-brief #brief-source{display:inline-block;padding:.45rem 0;color:#b4eddf;text-underline-offset:4px;font-size:.86rem}
+.ops-assistant-brief ol li{grid-template-columns:7rem minmax(0,1fr) auto;align-items:center}
+.ops-assistant-brief .brief-seen{min-width:7rem}
+@media(max-width:740px){.ops-assistant-brief ol li{grid-template-columns:minmax(0,1fr) auto;gap:.2rem .6rem}.ops-assistant-brief ol li span{grid-column:1/-1;grid-row:2}.ops-assistant-brief .brief-prompts button{flex:1 1 9rem}}
+@media(forced-colors:active){.ops-assistant-brief button[aria-pressed="true"]{outline:2px solid Highlight}}
+@media(forced-colors:active){.ops-assistant-brief ul li{border-color:CanvasText}}
+
+
 .ops-setup-shortcuts{margin:0 0 1.5rem;padding:1rem;border:1px solid #426270;background:#0b202b;border-radius:4px}.ops-setup-shortcuts h3{margin:0 0 .5rem;font-size:1.15rem}.ops-setup-shortcuts p{max-width:80ch;line-height:1.6;color:#b7ccd8;font-size:.9rem}.ops-setup-shortcuts nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}.ops-setup-shortcuts a{display:grid;gap:.45rem;align-content:start;min-height:44px;padding:.9rem;border:1px solid #3e6877;border-radius:4px;background:#102b38;color:#e3f2f5;text-decoration:none;overflow-wrap:anywhere}.ops-setup-shortcuts a strong{display:flex;justify-content:space-between;gap:.5rem;color:#a6eee2}.ops-setup-shortcuts a>span{font-size:.875rem;line-height:1.5;color:#c6d8e2}.ops-setup-shortcuts a:hover{background:#183e4c;border-color:#87e8dc}.ops-setup-shortcuts a:focus-visible{outline:3px solid #edc883;outline-offset:3px}@media(max-width:900px){.ops-setup-shortcuts nav{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ops-setup-shortcuts nav{grid-template-columns:1fr}}
 .ops-reference-coverage{border:1px solid var(--ops-line);border-left:3px solid var(--ops-amber);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-reference-coverage .ops-reference-status{font-weight:700}.ops-reference-coverage p,.ops-reference-coverage li{line-height:1.6}
 .ops-name-review{border:1px solid var(--ops-line);border-left:3px solid var(--ops-teal);padding:.75rem;margin:.8rem 0;overflow-wrap:anywhere}.ops-name-signal[data-level=review]{border-left:3px solid var(--ops-amber);padding-left:.6rem}.ops-name-signal-title{font-weight:700}.ops-name-review p,.ops-name-review li{line-height:1.6}
@@ -294,18 +363,176 @@ OPERATIONS_JS = r'''
     const gaps=Boolean(s&&(!known||counters.some(n=>n>0)||check!=='checked'||invalid||
       (flow&&(primaryTime===null||Date.now()-primaryTime>120000||s.state!=='connected'||s.source_detail==='sample'))));
     panel.dataset.gaps=String(gaps);
-    put('status',view.paused||!visible()?'Paused':view.failed?'Refresh failed':!p?'Waiting for a snapshot':
+    const status=view.paused||!visible()?'Paused':view.failed?'Refresh failed':!p?'Waiting for a snapshot':
       !active?'Stale snapshot':!s?'No intake report':gaps?'Review gaps':latest===null?'No imports this session':
-      Date.now()-latest>120000?'Last import over 2 min ago':'Recent import recorded');
+      Date.now()-latest>120000?'Last import over 2 min ago':'Recent import recorded';
+    put('status',status);
+    return status;
+  }
+  // Only categories and fixed copy survive between refreshes. Never keep an
+  // endpoint, alert signature, or model output in the view's change history.
+  const brief={last:null,entries:[],announcedAt:-Infinity,waiting:false,question:null,answers:null};
+  const briefSet=(id,value)=>{const field=el(id);if(field&&field.textContent!==value)field.textContent=value;};
+  const briefQuestions=['why','proof','unknown'];
+  function showBriefAnswer(){
+    if(!el('brief-follow'))return;
+    const q=brief.question,answers=brief.answers;
+    el('brief-follow').hidden=!answers;
+    for(const key of briefQuestions)el('brief-'+key).setAttribute('aria-pressed',String(q===key));
+    el('brief-response').hidden=!answers||!q;
+    briefSet('brief-answer',answers&&q?answers[q]:'');
+    briefSet('brief-source',answers&&q?answers.label:'');
+    el('brief-source').setAttribute('href',answers&&q?answers.target:'#ops-lens-title');
+  }
+  for(const key of briefQuestions)el('brief-'+key)?.addEventListener('click',()=>{
+    if(!visible()||view.paused||brief.waiting||!current()){guidance();return;}
+    if(!brief.answers)return;
+    brief.question=brief.question===key?null:key;
+    showBriefAnswer();
+  });
+  // Derive every answer from the same bounded snapshot as the lead. A topic
+  // switch changes the visible answer, not the user's selected question.
+  function explainBrief(checks,state,target,label,n){
+    if(!checks)return;
+    const p=view.payload,s=p.storage;
+    let why,proof,unknown;
+    if(state==='capture'){
+      why='Check recording first. Without a running capture, an empty view could mean no new records are arriving.';
+      proof=p.capture.failure_reason==='permission_required'?'The capture report says permission is required.':'The latest capture report does not show a running session.';
+      unknown='The report cannot tell you what happened while recording was unavailable. Saved records describe earlier activity.';
+    }else if(state==='sensor'){
+      why='Start with the connections the sensor flagged. The labels give you something specific to check, not a verdict.';
+      proof=number(n)+(n===1?' distinct label appears':' distinct labels appear')+' in this window. Matching source, label and time count once, even when both ends of a connection show it.';
+      unknown='A label alone cannot tell you whether the activity was harmful, who was responsible, or whether it is still happening.';
+    }else if(target==='#storage-history-title'){
+      const left=Math.max(0,s.limit_bytes-s.used_bytes);
+      why='The history budget is close to its limit or already there. Check how much past activity you can still review.';
+      proof=bytes(s.used_bytes)+' is reported against a '+bytes(s.limit_bytes)+' budget. '+(left?bytes(left)+' remains in that budget.':'No room remains within that budget.')+' The reminder starts at 90%.';
+      unknown='This budget is not a disk-space reading. It does not tell you whether records were removed or how many days of history remain.';
+    }else if(target==='#ops-sensor-coverage'||target==='#integrations-title'){
+      why='Check the source before interpreting a quiet window. Missing records can look just like a quiet network.';
+      proof=checks.coverage.key==='gaps'?'The intake check flagged a gap or uncertainty. Inspect the last import times and session counters to see which checks need review.':
+        checks.coverage.key==='recent'?'An import was recorded recently, but the current window has no observed activity.':'The report does not establish a recent import from the selected source.';
+      unknown='You cannot tell from this view alone how much activity was missed, if any. A recent import would not prove continuous coverage.';
+    }else if(state==='waiting'){
+      why='Start by checking that new records are arriving before interpreting an empty view.';
+      proof='Capture reports running, but this window returned no observed activity.';
+      unknown='The current view cannot distinguish a quiet period from missing observations.';
+    }else{
+      why='No alert labels were returned. Reviewing the connections shows what was actually observed, without assuming the network is safe.';
+      proof='The latest snapshot lists '+number(p.endpoints.length)+(p.endpoints.length===1?' endpoint':' endpoints')+' and no sensor alert labels in the returned window.';
+      unknown='This snapshot cannot establish that every connection was observed or that earlier activity was harmless.';
+    }
+    brief.answers={why,proof,unknown,target,label};showBriefAnswer();
+  }
+  function briefHistoryLabel(){
+    const latest=brief.entries[0],unseen=brief.entries.filter(e=>!e.seen).length;
+    briefSet('brief-latest',(unseen?unseen+' unseen':'All seen')+' · '+latest.clock+' · '+latest.message);
+  }
+  function resetBrief(){
+    brief.answers=null;brief.question=null;showBriefAnswer();
+    brief.last=null;brief.entries=[];brief.announcedAt=-Infinity;
+    el('brief-history').hidden=true;el('brief-entries').replaceChildren();
+    briefSet('brief-latest','');briefSet('brief-announce','');
+  }
+  function recordBrief(at,states){
+    // Compare only successive observations in the same view. Re-rendering
+    // controls or getting the same cached snapshot is not a new observation.
+    const previous=brief.last;
+    if(previous&&previous.at===at)return;
+    if(previous&&(at<previous.at||at-previous.at>10000))resetBrief();
+    const changes=[];
+    if(brief.last){
+      for(const [area,entry] of Object.entries(states)){
+        if(brief.last.keys[area]!==entry.key)changes.push(entry);
+      }
+    }
+    brief.last={at,keys:Object.fromEntries(Object.entries(states).map(([k,v])=>[k,v.key]))};
+    if(!changes.length)return;
+    const message=changes.map(item=>item.change).join(' ');
+    const clock=new Date(at).toISOString().slice(11,19)+' UTC';
+    // Acknowledgement belongs to a single transition, not a sensor, a
+    // category or the current assessment. Keep existing controls in place.
+    const row=node('li'),toggle=node('button','Mark seen','brief-seen');
+    const entry={clock,message,row,seen:false};
+    toggle.type='button';
+    function paint(){
+      toggle.setAttribute('aria-pressed',String(entry.seen));
+      toggle.textContent=entry.seen?'Seen · undo':'Mark seen';
+      toggle.setAttribute('aria-label',toggle.textContent+' · '+clock+' · '+message);
+    }
+    toggle.addEventListener('click',()=>{
+      if(!visible()||view.paused||brief.waiting||!current()){guidance();return;}
+      if(!brief.entries.includes(entry))return;
+      entry.seen=!entry.seen;paint();briefHistoryLabel();
+    });
+    paint();row.append(node('strong',clock),node('span',message),toggle);
+    brief.entries.unshift(entry);
+    const expired=brief.entries.length>5?brief.entries.pop():null;
+    const list=el('brief-entries');
+    if(list.prepend){
+      if(expired?.row.contains(document.activeElement))el('brief-history-summary').focus();
+      expired?.row.remove();list.prepend(row);
+    }else list.replaceChildren(...brief.entries.map(item=>item.row));
+    briefHistoryLabel();
+    el('brief-history').hidden=false;
+    // Normal polls, counts changing within one category and quiet transitions
+    // never speak. Current tiles still change during the announcement cooldown.
+    if(changes.some(item=>item.attention)&&Date.now()-brief.announcedAt>=30000){
+      briefSet('brief-announce',clock+' · '+message);brief.announcedAt=Date.now();
+    }
+  }
+  function assistantBrief(coverageStatus,observations){
+    const list=el('ops-assistant-notices');if(!list||!el('ops-assistant-status'))return null;
+    const p=view.payload,fields=['coverage','findings','storage'],meter=el('brief-meter');
+    const at=Date.parse(p?.observed_at);
+    const validTime=Number.isFinite(at)&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(p.observed_at)
+      &&new Date(at).toISOString().slice(0,19)===p.observed_at.slice(0,19);
+    if(view.paused||!visible()||!current()||!validTime||brief.waiting){
+      list.hidden=true;meter.hidden=true;meter.value=0;
+      for(const key of fields){briefSet('ops-assistant-'+key,'');briefSet('brief-'+key+'-value','');}
+      resetBrief();
+      briefSet('ops-assistant-status',view.paused||!visible()?'Current briefing paused. Saved observations remain separate.':
+        view.failed?'Current observations unavailable. No current assessment can be made.':
+        !p||brief.waiting?'Waiting for current local observations.':'Current observations expired or have an invalid time. Refresh before relying on them.');
+      return null;
+    }
+    const storage=p.storage,states={};
+    const put=(area,key,value,copy,change,attention)=>{
+      states[area]={key,attention,change};
+      const tile=el('brief-'+area);
+      tile.dataset.attention=String(attention);tile.dataset.tone=key;
+      briefSet('brief-'+area+'-value',value);briefSet('ops-assistant-'+area,copy);
+    };
+    put('findings',observations?'present':'none',observations?number(observations)+(observations===1?' label':' labels'):'No labels',
+      observations?'Review the connections behind these labels. They are not confirmed attacks.':'None returned in this window. This is not an all-clear.',
+      observations?'Sensor labels appeared in this window.':'The window no longer shows sensor labels.',observations>0);
+    if(coverageStatus==='Review gaps')put('coverage','gaps','Check coverage','The latest report shows gaps or uncertain coverage. Some activity may be missing.','Sensor coverage needs review.',true);
+    else if(coverageStatus==='Recent import recorded')put('coverage','recent','Recent import','A recent import was recorded. It does not prove continuous coverage.','A recent sensor import is visible.',false);
+    else put('coverage','unknown','Not verified','Recent sensor intake is not established. Check when records last arrived.','Recent sensor intake is no longer verified.',true);
+    const known=storage.status==='ready'&&count(storage.used_bytes)&&count(storage.limit_bytes)&&storage.limit_bytes>0;
+    const ratio=known?storage.used_bytes/storage.limit_bytes:0;
+    meter.hidden=!known;meter.value=Math.min(100,ratio*100);
+    const usage=bytes(storage.used_bytes)+' of '+bytes(storage.limit_bytes);
+    if(!known)put('storage','unknown','Not measured','Usage is unavailable. Check storage history before estimating capacity.','Evidence budget usage is unavailable.',true);
+    else if(storage.used_bytes>=storage.limit_bytes)put('storage','limit','Budget reached',usage+'. Usage is at or over the budget. This does not establish a full disk.','Evidence usage reached the configured budget.',true);
+    else if(ratio>=0.9)put('storage','near','Near the limit',usage+'. At least 90% of the evidence budget is in use.','Evidence usage is near the limit (90% or more).',true);
+    else put('storage','below',usage,'Usage is below 90% of the evidence budget. This measures stored records, not free disk space.','Evidence usage is below 90% of the budget.',false);
+    const issues=Object.values(states).filter(item=>item.attention).length;
+    briefSet('ops-assistant-status',(issues?number(issues)+(issues===1?' area merits':' areas merit')+' review':'No additional review flags')+' · '+date(p.observed_at));
+    list.hidden=false;recordBrief(at,states);
+    return states;
   }
   function guidance(){
-    sensorCoverage();
+    const coverageStatus=sensorCoverage();
     const panel=el('ops-guide');if(!panel)return;
     const p=view.payload,sensor=p?.recording_mode==='connection_summaries',observations=p?sensorObservationCount(p):0;
+    const checks=assistantBrief(coverageStatus,observations);
     let state='unavailable',title='Refresh current observations',message='Read this computer’s current activity, then choose what to inspect.',label='Review saved findings →',target='#room-findings-title';
     if(view.paused){title='Resume current observations';message='The view is paused. Retained evidence remains available; capture has its own controls.';label='Explore retained connections →';target='#ops-lens-title';}
-    else if(!current()){
+    else if(!current()||brief.waiting||!visible()||(!checks&&el('ops-assistant-notices'))){
       if(view.failed)message='Current activity could not be checked. Refresh observations; retained data may be older.';
+      else if(brief.waiting||!visible())message='Waiting for a fresh observation before resuming the briefing.';
       else if(p)message='This snapshot is no longer current. Refresh observations before reviewing live activity.';
       else if(view.pending){title='Reading local observations';message='Checking the current local snapshot. Saved evidence remains available separately.';}
     }else if(!sensor&&p.capture.state!=='running'){
@@ -316,6 +543,19 @@ OPERATIONS_JS = r'''
     else if(p.summary.packets>0||p.summary.bytes>0||p.endpoints.some(e=>e.packets>0||e.connections>0)){
       state='observed';title=sensor?'Explore sensor summaries':'Explore observed connections';message=sensor?'Sensor-reported connection updates are available in this window. No sensor alert labels were returned; coverage remains bounded.':'No sensor alert labels returned in this live window. Inspect retained connection metadata; coverage remains bounded.';label='Explore connections →';target='#ops-lens-title';
     }else{state='waiting';title=sensor?'Waiting for sensor observations':'Waiting for observations';message=sensor?'This sensor-summary window has no observed metadata yet. Review sensor status or inspect saved evidence.':'Capture reports running, but this live window has no observed metadata yet. Review capture settings or inspect saved evidence.';label=sensor?'Review sensor status →':'Review capture settings →';target=sensor?'#integrations-title':'#support-capture-title';}
+    // One lead recommendation; simultaneous issues stay visible below.
+    if(checks&&state!=='capture'&&state!=='sensor'){
+      if(checks.storage.key==='limit'||checks.storage.key==='near'){
+        title=checks.storage.key==='limit'?'Your evidence budget has been reached':'Your evidence budget is nearly full';
+        message='Review how much history fits in the configured budget. This is not a warning about the whole drive.';
+        label='Review storage history →';target='#storage-history-title';
+      }else if(checks.coverage.key==='gaps'||(sensor&&checks.coverage.key==='unknown'&&state!=='waiting')){
+        title='Your network view may be incomplete';
+        message='Check when the sensor last supplied records. A quiet window alone cannot tell you whether activity was missed.';
+        label='Check sensor coverage →';target='#ops-sensor-coverage';
+      }
+    }
+    explainBrief(checks,state,target,label,observations);
     panel.dataset.state=state;
     // Keep the same controls and announce nothing on routine polling.
     for(const [id,value]of [['ops-guide-title',title],['ops-guide-message',message],['ops-guide-next',label],['ops-guide-refresh',view.paused?'Resume view':'Refresh observations']])if(el(id).textContent!==value)el(id).textContent=value;
@@ -483,7 +723,7 @@ OPERATIONS_JS = r'''
       const audit=d.recent.filter(r=>object(r));el('ops-defense-audit').replaceChildren(...(audit.length?audit.slice(-12).reverse().map(r=>node('li',[r.action,r.ip,r.state||r.status,r.message,r.timestamp||r.observed_at||r.at||r.finished_at].filter(v=>text(v,2048)).join(' · '))):[node('li','No local response actions recorded.')]));el('ops-active-blocks').replaceChildren(...d.active.filter(r=>r.ip!==e?.ip).map(r=>{const row=node('div'),button=node('button',`Release ${r.ip}`);button.type='button';button.dataset.defenseAction='release_containment';button.dataset.ip=r.ip;button.disabled=view.defensePending||d.job.state==='running'||!d.audit_ready;button.addEventListener('click',()=>{if(!button.disabled)action('release_containment',{ip:r.ip});});row.append(node('p',`${r.ip} · ${r.state==='needs_review'?'outcome needs review; use Release to verify absence':r.state==='expiry_elapsed'?'expiry elapsed; current absence not verified':'containment verified earlier; expiry '+date(r.expires_at)}`),button);return row;}));const blocked=d.active.find(r=>r.ip===e?.ip);if(blocked){el('ops-release').hidden=false;el('ops-release').textContent=blocked.state==='needs_review'?'Release / verify absence':blocked.state==='expiry_elapsed'?'Verify release / clear expired entry':'Release this IP';const note=node('p',blocked.state==='needs_review'?'Outcome needs review. Containment could not be confirmed; use Release to remove the managed entry and verify absence.':blocked.state==='expiry_elapsed'?'The five-minute expiry has elapsed. Kernel expiry is expected; current absence has not been reverified.':`Containment was verified ${date(blocked.verified_at)}. Automatic expiry is due ${date(blocked.expires_at)}.`);el('ops-block-status').textContent=note.textContent;}
     }controls();if(focused&&visible()){const candidates=[...el('ops-analysis').children,...el('ops-active-blocks').children.flatMap(n=>n.children)];const next=candidates.find(n=>n.dataset?.defenseAction===focused&&n.dataset?.ip===focusedIp);if(next&&!next.disabled)next.focus({preventScroll:true});}}
   function schedule(){clearTimeout(view.timer);if(visible()&&!view.paused)view.timer=setTimeout(refresh,2000);}
-  async function refresh(){if(view.pending||!visible()||view.paused)return;const generation=view.refreshGeneration;clearTimeout(view.timer);view.pending=true;controls();try{const payload=checked(await request('/api/operations'));if(generation===view.refreshGeneration&&visible()){view.payload=payload;view.failed=false;}}catch(_){if(generation===view.refreshGeneration&&visible())view.failed=true;}finally{view.pending=false;if(generation===view.refreshGeneration)render();else controls();schedule();}}
+  async function refresh(){if(view.pending||!visible()||view.paused)return;const generation=view.refreshGeneration;clearTimeout(view.timer);view.pending=true;controls();try{const payload=checked(await request('/api/operations'));if(generation===view.refreshGeneration&&visible()){view.payload=payload;view.failed=false;brief.waiting=false;}}catch(_){if(generation===view.refreshGeneration&&visible())view.failed=true;}finally{view.pending=false;if(generation===view.refreshGeneration)render();else controls();schedule();}}
   function scheduleDefense(){clearTimeout(view.defenseTimer);if(visible())view.defenseTimer=setTimeout(readDefense,view.defense?.job.state==='running'?1500:5000);}
   async function readDefense(){if(view.defensePending||!visible())return;view.defensePending=true;controls();try{view.defense=checkedDefense(await request('/api/defense'));renderDefense();}catch(_){view.defense=null;view.plan=null;el('ops-analysis').hidden=true;el('ops-defense-status').textContent='Local response controls unavailable. Retrying the local service.';}finally{view.defensePending=false;controls();scheduleDefense();}}
   async function action(name,extra={}){if(view.defensePending||!view.defense||view.defense.job.state==='running'||!visible())return;const generation=view.selectionGeneration;if(name==='analyze')view.analysisRequest=null;view.defensePending=true;clearTimeout(view.defenseTimer);el('ops-defense-status').textContent='Submitting the selected local workflow…';controls();try{const response=await request('/api/defense',{action:name,...extra});if(response.schema==='megalodon-defense-v1')view.defense=checkedDefense({...response,token:response.token||view.defense.token});if(name==='analyze'&&text(response.job?.request_id,32)&&response.job.request_id.length===32)view.analysisRequest={id:response.job.request_id,generation};view.plan=name==='apply_containment'?null:view.plan;}catch(_){el('ops-defense-status').textContent='The action could not be confirmed. Checking its current state; no success is assumed.';}finally{view.defensePending=false;controls();readDefense();}}
@@ -491,7 +731,7 @@ OPERATIONS_JS = r'''
   for(const key of ['all','observed','review','unknown'])el('ops-filter-'+key).addEventListener('click',()=>setFilter(key));
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(view.payload&&visible())lens();}).observe(el('ops-lens'));
   for(const id of ['ops-back-to-connections','ops-roster-search'])el(id).addEventListener('click',()=>el('ops-search').focus());
-  function togglePause(){view.paused=!view.paused;view.refreshGeneration++;el('ops-pause').setAttribute('aria-pressed',String(view.paused));el('ops-pause').textContent=view.paused?'Resume view':'Pause view';lens();controls();if(view.paused)clearTimeout(view.timer);else refresh();}
+  function togglePause(){view.paused=!view.paused;brief.waiting=true;view.refreshGeneration++;el('ops-pause').setAttribute('aria-pressed',String(view.paused));el('ops-pause').textContent=view.paused?'Resume view':'Pause view';lens();controls();if(view.paused)clearTimeout(view.timer);else refresh();}
   el('ops-pause').addEventListener('click',togglePause);
   el('ops-guide-refresh').addEventListener('click',()=>{if(!view.pending&&visible()){if(view.paused)togglePause();else refresh();}});
   el('ops-refresh').addEventListener('click',refresh);el('ops-search').addEventListener('input',()=>{view.query=el('ops-search').value.toLowerCase().trim();roster();lens();});el('ops-analyze').addEventListener('click',()=>{if(!el('ops-analyze').disabled)action('analyze',{ip:view.selected});});el('ops-plan').addEventListener('click',()=>{if(!el('ops-plan').disabled){view.plan=null;action('plan_containment',{ip:view.selected});}});el('ops-apply').addEventListener('click',async()=>{if(el('ops-apply').disabled||!view.plan||!window.MegalodonCaution)return;const plan=view.plan,generation=view.selectionGeneration,ip=view.selected;const valid=()=>visible()&&current()&&!view.defensePending&&view.defense?.audit_ready&&view.defense.job.state!=='running'&&view.selectionGeneration===generation&&view.selected===ip&&view.plan?.id===plan.id&&view.plan.ip===ip&&Date.parse(plan.expires_at)>Date.now()&&view.payload?.capture.state==='running'&&selected()?.active_connections>0&&selected()?.local===false&&selected()?.scope==='Public';const confirmed=await window.MegalodonCaution.open({owner:'operations',ip,planId:plan.id,expiresAt:plan.expires_at,effect:plan.effect,services:(selected()?.ports||[]).map(p=>`${p.protocol} port ${p.port}${p.hint?' · '+p.hint:''}`),unknowns:['Complete application dependencies and the person behind this address are unknown. VPNs and proxies may hide the original source.'],validate:valid});if(confirmed&&valid())action('apply_containment',{plan_id:plan.id});});el('ops-release').addEventListener('click',()=>{if(!el('ops-release').disabled)action('release_containment',{ip:view.selected});});el('ops-inventory').addEventListener('click',()=>{if(!el('ops-inventory').disabled)action('refresh_inventory');});el('ops-scan').addEventListener('click',()=>{if(!el('ops-scan').disabled)action('scan_files');});
@@ -503,7 +743,7 @@ OPERATIONS_JS = r'''
       view.discovery={ip,scope:text(metadata.scope,40)?metadata.scope:'Local network',version:ip.includes(':')?6:4,local:metadata.local===true,location_role:metadata.local===true?'local_exit_anchor':'observed_network_endpoint',discovery_only:!metadata.observed,services:Array.isArray(metadata.services)?metadata.services.slice(0,8):[],source:text(metadata.source,128)?metadata.source:'Unavailable',interface:text(metadata.interface,128)?metadata.interface:null,mac:text(metadata.mac,64)?metadata.mac:null,connections:count(metadata.active_connections)?metadata.active_connections:null,active_connections:0,packets:count(metadata.packets)?metadata.packets:null,bytes:null,sent_bytes:count(metadata.sent_bytes)?metadata.sent_bytes:null,received_bytes:count(metadata.received_bytes)?metadata.received_bytes:null,first_seen:stamp(metadata.first_seen)?metadata.first_seen:null,last_seen:stamp(metadata.last_seen)?metadata.last_seen:null,ports:Array.isArray(metadata.ports)?metadata.ports.filter(p=>object(p)&&text(p.protocol,40)&&count(p.port)&&p.port<=65535).slice(0,64):[],names,flags:[],findings:[],location:null};}
     roster();lens();inspector();el('ops-inspector-title').focus({preventScroll:true});if(el('ops-inspector-title').scrollIntoView)el('ops-inspector-title').scrollIntoView({block:'nearest',behavior:'auto'});
   }});
-  function sync(){clearTimeout(view.timer);clearTimeout(view.defenseTimer);if(visible()){refresh();readDefense();}else{clearFacts('Read retained facts again after returning to this view.');renderFacts();controls();}}
+  function sync(){clearTimeout(view.timer);clearTimeout(view.defenseTimer);if(visible()){refresh();readDefense();}else{brief.waiting=true;view.refreshGeneration++;clearFacts('Read retained facts again after returning to this view.');renderFacts();controls();}}
   document.addEventListener('visibilitychange',sync);if(typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(workspace,{attributes:true,attributeFilter:['hidden']});sync();
 })();
 '''
