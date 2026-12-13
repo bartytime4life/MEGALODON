@@ -5,6 +5,7 @@ from datetime import datetime
 import hashlib
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -116,6 +117,47 @@ def test_a_yum_stamp_takes_the_year_the_log_was_written_in(tmp_path):
     os.utime(log, (written, written))
     assert [t.replace(tzinfo=None) for t in bi.package_activity(str(tmp_path))] == [
         datetime(2024, 2, 29, 8, 0), datetime(2024, 12, 31, 23, 50), datetime(2025, 1, 2, 9, 30)]
+
+def test_a_log_line_with_a_date_python_cannot_take_is_one_unread_line(tmp_path):
+    """A day no month has, a month 13, year 0, the calendar's last second or an offset past a day stopped the
+    whole check with a traceback; each is one line not read, and the lines around it still explain changes."""
+    logs = tmp_path / "var/log"
+    logs.mkdir(parents=True)
+    (logs / "dpkg.log").write_text("2026-02-30 10:00:00 install a\n"
+                                   "2026-13-01 10:00:00 install b\n"
+                                   "0000-01-01 00:00:00 install c\n"
+                                   "9999-12-31 23:59:59 install d\n"
+                                   "2026-01-02 10:00:00 status installed e\n")
+    (logs / "dnf.rpm.log").write_text("2026-02-30T10:00:00+0000 SUBDEBUG Upgrade: f\n"
+                                      "2026-01-03T10:00:00+9999 SUBDEBUG Upgrade: g\n"
+                                      "9999-12-31T23:59:59 SUBDEBUG Upgrade: h\n"
+                                      "2026-01-04T10:00:00Z SUBDEBUG Upgrade: i\n")
+    found = bi.package_activity(str(tmp_path))
+    assert [t.replace(tzinfo=None) for t in found] == [datetime(2026, 1, 2, 10, 0), datetime(2026, 1, 4, 10, 0)]
+
+
+@pytest.mark.parametrize("written", [253402300800 * 4, -62135596800 * 4, 253402300800 - 3600])
+def test_a_log_written_at_a_time_python_cannot_take_still_gives_its_dated_lines(tmp_path, monkeypatch, written):
+    """A package log whose modification time is past year 9999 (or before year 1) stopped the check: the yum
+    lines, which take their year from that time, are left unplaced; dated lines in other logs still count."""
+    logs = tmp_path / "var/log"
+    logs.mkdir(parents=True)
+    (logs / "dpkg.log").write_text("2026-01-02 10:00:00 status installed e\n")
+    (logs / "yum.log").write_text("Dec 31 22:00:00 Updated: kernel-a\n")
+    # ext4 holds times only to 2446; btrfs and tmpfs hold these, so hand the reader the time the file would have.
+    monkeypatch.setattr(bi.os, "fstat", lambda fd: SimpleNamespace(st_mtime=written))
+    found = bi.package_activity(str(tmp_path))
+    assert datetime(2026, 1, 2, 10, 0) in [t.replace(tzinfo=None) for t in found]
+
+
+def test_a_check_with_an_unreadable_log_date_still_reports(root, tmp_path):
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    with open(root / "var/log/dpkg.log", "a") as log:
+        log.write("2026-02-30 10:00:00 install grub-efi\n")
+    (root / "boot/efi/EFI/debian/grubx64.efi").write_bytes(b"another bootloader")
+    assert rules(bi.check(manifest)) == [("BOOT_FILE_CHANGED", "/boot/efi/EFI/debian/grubx64.efi")]
+
 
 def test_dnf_starting_is_not_package_activity(root, tmp_path):
     """dnf writes its start to dnf.rpm.log on every run, the hourly `dnf makecache` too; only what it installs
