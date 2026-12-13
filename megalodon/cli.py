@@ -4333,7 +4333,21 @@ def main(argv: list[str] | None = None, *, confine: bool = False) -> None:
             pass  # The fixed refusal below also covers a poisoned/late mode.
         print(execution_boundary.DENIAL, file=sys.stderr)
         raise SystemExit(2)
+    _require_known_homes(args)
     raise SystemExit(_run_and_keep(args))
+
+
+def _require_known_homes(args: argparse.Namespace) -> None:
+    """A path given as ~account/... for an account that does not exist has no home to expand to. Every command
+    expands its paths, and Python's own error for this is not one any of them expects."""
+    for _, value in sorted(vars(args).items()):
+        for path in value if isinstance(value, (list, tuple)) else (value,):
+            if isinstance(path, Path):
+                try:
+                    path.expanduser()
+                except RuntimeError:
+                    print(f"megalodon: {path}: no home folder is known for that account", file=sys.stderr)
+                    raise SystemExit(2) from None
 
 
 # Host watches built on Linux kernel interfaces (/proc, netlink, eBPF, fanotify,
