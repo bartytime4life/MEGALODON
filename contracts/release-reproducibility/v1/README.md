@@ -61,6 +61,8 @@ digest, `match` or `mismatch`) and a `result`. The record's `status` is:
 record would be over the 1 MiB that `verify` reads. The record adds
 candidate digests and a comparison per rebuild, so an input under that
 limit can still be refused.
+A write that fails part way, for example on a full disk, is refused with
+`OUTPUT_INVALID` and removes the partial file.
 
 `verify` checks the record against the packet in four steps:
 
