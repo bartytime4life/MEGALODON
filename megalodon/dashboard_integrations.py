@@ -467,6 +467,11 @@ byId('integrations-clear').addEventListener('click', () => {
 APPS_SETUP_HTML = r'''
 <section class="panel apps-setup" id="apps-connections" aria-labelledby="apps-connections-title">
   <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <strong>Check</strong> refreshes observations. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
+  <details class="app-changes" id="app-changes">
+    <summary>Recent app changes <span id="app-change-count">Checking…</span></summary>
+    <p>Latest change per app since launch, newest first. Times show when the HUD noticed each change. Presence alone cannot confirm service health or AI readiness.</p>
+    <ol id="app-change-list"></ol>
+  </details>
   <div class="apps-setup-search"><label for="apps-setup-query">Find an app<input id="apps-setup-query" type="search" maxlength="80" placeholder="Try packet, baseline or Ubuntu package" autocomplete="off"></label><a href="#setup-title">Check this computer →</a></div>
   <div id="apps-setup-filters" class="polish-chips apps-setup-filters" role="group" aria-label="Show apps by status"><button type="button" class="polish-chip" data-apps-filter="all" aria-pressed="true">All apps</button><button type="button" class="polish-chip" data-apps-filter="running" aria-pressed="false">Running or installed</button><button type="button" class="polish-chip" data-apps-filter="attention" aria-pressed="false">Stopped or needs attention</button><button type="button" class="polish-chip" data-apps-filter="missing" aria-pressed="false">Not found</button></div>
   <div id="apps-setup-cards" class="apps-setup-cards"></div><p id="apps-setup-status" role="status" class="apps-setup-status"></p>
@@ -546,7 +551,44 @@ const resetAppFilters = (() => {
    if (button) selectStatus(button.getAttribute('data-apps-filter'));
  });
  search.addEventListener('input', filter);
- window.megalodonAppsRefilter = filter;
+ const changesPanel = byId('app-changes');
+ const changeList = byId('app-change-list');
+ let previousView;
+ function showChanges() {
+   const rows = recentAppChanges(MegalodonControls.ids);
+   const label = !heartbeatState.report && !heartbeatState.failed ? 'Checking…'
+     : !rows ? 'History unavailable' : !rows.length ? 'No changes recorded'
+     : rows.length === 1 ? '1 app' : rows.length + ' apps';
+   const key = JSON.stringify([label, rows]);
+   if (previousView === key) return;
+   const active = changeList.contains(document.activeElement) ? document.activeElement.hash : null;
+   byId('app-change-count').textContent = label;
+   const items = (rows || []).map(({id, at, from, to}) => {
+     const item = textNode('li');
+     const link = textNode('a', '', 'change-' + to);
+     link.href = '#setup-app-' + id;
+     const name = id === 'tshark' ? 'TShark' : id === 'qwen' ? 'Ollama' : names[id];
+     const time = textNode('time', new Date(at).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}));
+     time.dateTime = at;
+     const transition = textNode('span', '', 'app-transition');
+     transition.append(textNode('span', heartbeatLabels[from]), textNode('span', ' → '),
+       textNode('strong', heartbeatLabels[to]));
+     link.append(textNode('strong', name), transition, time);
+     item.append(link);
+     return item;
+   });
+   changeList.replaceChildren(...items);
+   if (active) {
+     const same = items.find(item => item.firstChild.hash === active);
+     (same?.firstChild || changesPanel.querySelector('summary')).focus({preventScroll:true});
+   }
+   previousView = key;
+ }
+ changesPanel.addEventListener('toggle', showChanges);
+ window.megalodonAppsRefilter = () => {
+   filter();
+   showChanges();
+ };
  filter();
 
  // The workspace router handles direct links, repeated clicks and history.

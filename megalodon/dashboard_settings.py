@@ -245,6 +245,29 @@ SETTINGS_CSS = ROUTER_COMPATIBILITY_CSS + r'''
 #workspace-setup #support-model-metrics { font-size:.76rem; }
 #workspace-setup .apps-setup .panel-head { padding:0; margin:0 0 17px; background:none; border:0; }
 #workspace-setup .apps-setup .panel-head :is(.eyebrow,h3,a) { display:none; }
+#workspace-setup .app-changes { margin:0 0 16px; border:1px solid #31505e; border-radius:8px; background:linear-gradient(105deg,#102831,#0c1b25); }
+#workspace-setup .app-changes>summary { padding:13px 15px; font-weight:650; color:#edf7fa; }
+#app-change-count { display:inline-block; margin-left:8px; padding:3px 9px; border-radius:16px; background:#1b413f; color:#adf2e2; font-size:.76rem; font-weight:600; }
+#workspace-setup .app-changes p { margin:0 15px 12px; color:#b9cfd7; font-size:.82rem; line-height:1.5; }
+#app-change-list { list-style:none; padding:0; margin:0; }
+#app-change-list a { --accent:#d2dce6; position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; gap:5px 14px; align-items:center; padding:13px 15px 13px 38px; border-top:1px solid #30505f; color:#edf7fa; font-size:.84rem; text-decoration:none; overflow-wrap:anywhere; }
+#app-change-list a:is(:hover,:focus-visible) { background:#173643; }
+#app-change-list a::before { content:""; position:absolute; top:1.17rem; left:16px; width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px #193140; }
+#app-change-list a>strong { text-decoration:underline; text-underline-offset:3px; }
+#app-change-list time { font-size:.77rem; font-variant-numeric:tabular-nums; color:#b9cfd7; }
+.app-transition { color:#c1d3dc; }
+.app-transition strong { color:var(--accent); }
+#app-change-list .change-green { --accent:#8ce5c0; }
+#app-change-list .change-amber { --accent:#ffda95; }
+#app-change-list .change-red { --accent:#ffaca8; }
+@media (max-width:1050px) {
+  #app-change-list a { grid-template-columns:1fr auto; }
+  #app-change-list .app-transition { grid-column:1 / -1; grid-row:2; }
+}
+@media (max-width:480px) {
+  #app-change-list a { grid-template-columns:1fr; }
+  #app-change-count { display:table; margin:5px 0 0; }
+}
 #workspace-setup .apps-setup-search { padding:0; margin:0 0 12px; }
 #workspace-setup .apps-setup-search>a { display:none; }
 #workspace-setup .apps-setup-search label { max-width:440px; }

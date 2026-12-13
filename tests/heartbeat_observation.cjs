@@ -115,6 +115,38 @@ process.stdin.on('end', async () => {
     await pending;
     assert.equal(run('heartbeatState.polling'), false);
     assert.equal(timers.size, 1);
+    // First observation, malformed history and stale reports are not changes.
+    const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const entry = (light, ago) => ({light, at: stamp(ago)});
+    const recent = [entry('red', 40), entry('amber', 30), entry('green', 5)];
+    const older = [entry('green', 50), entry('grey', 20)];
+    context.history = {since: stamp(70), tools: {qwen: {changes: recent}, suricata: {changes: older}}};
+    const beforeHistory = calls;
+    run("heartbeatState.report.history = history; heartbeatState.byId.set('suricata', suricata)");
+    const changes = () => JSON.parse(run("JSON.stringify(recentAppChanges(['suricata', 'qwen']))"));
+    assert.deepEqual(changes().map(x => [x.id, x.from, x.to]),
+      [['qwen','amber','green'], ['suricata','green','grey']]);
+    assert.equal(changes()[0].at, recent[2].at);
+    context.history.tools.suricata.changes = [older[1]];
+    assert.equal(changes().length, 1);
+    for (const invalid of [
+      [], [null, recent[2]], [entry('green', 20), recent[2]], [entry('grey', 80), recent[2]],
+      [entry('red', 3), recent[2]], [entry('amber', 8), entry('green', -600)],
+      [entry('red', 10), entry('grey', 2)], [{light:'amber', at:'invalid'}, recent[2]],
+      [entry('toString', 9), recent[2]], Array(7).fill(recent[2])
+    ]) {
+      context.history.tools.qwen.changes = invalid;
+      assert.equal(changes(), null, 'unusable history is not a clean bill of health');
+      assert.doesNotThrow(() => run("heartbeatText(heartbeatState.byId.get('qwen'))"));
+    }
+    context.history.tools.qwen.changes = [recent[2]];
+    assert.deepEqual(changes(), []);
+    context.history.tools.qwen.changes = recent;
+    run('heartbeatState.failed = true');
+    assert.equal(changes(), null);
+    run('heartbeatState.failed = false');
+    assert.equal(changes().length, 1);
+    assert.equal(calls, beforeHistory, 'reviewing changes makes no requests');
     process.stdout.write('heartbeat observation checks passed\n');
   } catch (error) {process.stderr.write(error.stack + '\n'); process.exitCode = 1;}
 });
