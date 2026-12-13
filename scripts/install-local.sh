@@ -33,8 +33,10 @@ Set MEGALODON_PYTHON to one absolute Python 3.11+ interpreter path if needed.
 For an already installed desktop, check the installed manager from any folder:
   "$HOME/.local/bin/megalodon-manage" --help
   "$HOME/.local/bin/megalodon-manage" status
-If its help includes maintenance, use its interactive maintenance update or
-maintenance uninstall command. This checkout wrapper does not run those prompts.
+If its help includes maintenance, choose one installed desktop prompt:
+  "$HOME/.local/bin/megalodon-manage" maintenance update
+  "$HOME/.local/bin/megalodon-manage" maintenance uninstall
+This checkout wrapper does not run those prompts.
 Older manager without maintenance? See docs/updating.md for the reviewed-source
 bootstrap workflow. Installing this checkout does not fetch a GitHub update.
 HELP

@@ -15,9 +15,9 @@ const lifecycleCommands = (() => {
   return {
     core: {
       verify: "~/.local/bin/megalodon-manage status",
-      uninstall: "~/.local/bin/megalodon-manage uninstall",
-      reinstall: "./scripts/install-local.sh",
-      note: "The user installer manages a private release and preserves settings and data on uninstall. Run reinstall from the reviewed checkout. These commands do not install or remove optional companions."
+      uninstall: "~/.local/bin/megalodon-manage maintenance uninstall",
+      reinstall: "./scripts/install-local.sh install",
+      note: "The user installer manages a private release and preserves settings and data on uninstall. Removal asks for confirmation. For older managers without maintenance, see UNINSTALL.md. Run reinstall from the reviewed checkout root. These commands do not install or remove optional companions."
     },
     tshark: apt("tshark", "test -x /usr/bin/tshark && /usr/bin/tshark --version", "Use the repository's guarded setup; do not grant capture permissions."),
     zeek: {

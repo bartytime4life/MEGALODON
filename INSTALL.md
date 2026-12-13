@@ -36,7 +36,9 @@ only planned public binary distribution location; no native asset is promised.
 
 ## Linux reference desktop
 
-From the root of your reviewed checkout, as your ordinary desktop user:
+For a first install, run the **whole line** from the directory containing
+`pyproject.toml` as your ordinary desktop user. Typing `install` alone runs a
+Linux file utility. For an existing desktop, [check the installed manager](docs/updating.md#first-identify-your-linux-installation-no-changes) first.
 
 ```bash
 ./scripts/install-local.sh install
@@ -149,8 +151,9 @@ Do not install another package manager or create a second copy merely to update.
 Stop on any error. Check the chosen Python version and available disk space;
 do not run a failed installer as Administrator/root or modify the system
 Python to make it work. A prior private environment or installation should
-be reviewed before retrying. Linux desktop repair is
-`./scripts/install-local.sh repair`. For updates, use the
+be reviewed before retrying. For missing desktop launchers, run
+`~/.local/bin/megalodon-manage repair` from any directory. If the manager
+itself is missing, run `./scripts/install-local.sh repair` from the reviewed checkout root. For updates, use the
 [method matching the existing installation](docs/updating.md), rather than
 creating duplicate copies. Full removal instructions are [here](UNINSTALL.md).
 

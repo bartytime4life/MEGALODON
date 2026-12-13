@@ -162,7 +162,7 @@ def terminal_command(tool_id: str, action: str = "install") -> str | None:
         return shlex.join([sys.executable, '-I', '-m', 'megalodon.file_inspection_runtime']) if action == 'install' else None
     if action == "uninstall":
         if tool_id == "core":
-            return "~/.local/bin/megalodon-manage uninstall"
+            return "~/.local/bin/megalodon-manage maintenance uninstall"
         if recipe.kind == "apt":
             if tool_id == "nftables":
                 return None  # A firewall package requires a separate host-protection decision.

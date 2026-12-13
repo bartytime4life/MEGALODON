@@ -8,7 +8,7 @@ the returned-page filter and saved-capture path.
 
 > [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
-> [See the interface first](visual-tour.md) · [Current scope and open gates](roadmap-and-limits.md). Commands below are run from the root of a reviewed checkout as your ordinary user.
+> [See the interface first](visual-tour.md) · [Current scope and open gates](roadmap-and-limits.md). Run as your ordinary user. Commands starting with `./` need the root of a reviewed checkout. Installed manager commands work from any directory.
 
 The supported application is a local Linux HUD. Use an ordinary user and owner-private storage. Synthetic core evaluation does not require a cloud account, model, GPU, capture tool or firewall privilege.
 
@@ -47,8 +47,12 @@ new maintenance commands are installed.
 
 ## Open a checkout
 
+Skip this step if you opened the installed desktop above. This launches a
+separate source HUD with potentially different settings and storage. Stop
+any other HUD first and continue only if the source preflight succeeds.
+
 ```bash
-./scripts/start-local.sh
+./scripts/start-local.sh --check && ./scripts/start-local.sh
 ```
 
 Use the printed localhost address on the same PC. Follow the launch output for the service/foreground mode and stop instructions. Do not expose the HUD through a tunnel or remote listener.
