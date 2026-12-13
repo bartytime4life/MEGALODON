@@ -36,9 +36,26 @@ The detail line also shows how the tool has behaved since you opened the HUD:
   field name `healthy_percent` with this observation-only meaning.
 * `amber → green at 14:32`: the most recent light change.
 
-The HUD keeps the last six changes per tool in memory only. Nothing is written
-to disk, and history starts over when you restart the HUD. The
-`/api/heartbeat` receipt includes it under `history`.
+### Recent app changes
+
+In the Linux HUD, open **Setup → Apps → Recent app changes**. The list shows
+the latest change for each app, newest first, even when you have filtered the
+cards below. Select a row to clear the filters and open that app's card.
+
+For example, **TShark · Not found → Presence observed** means a later check
+found TShark. The local time marks the observation. It cannot tell you when
+installation finished or whether capture works.
+
+- **No changes recorded** means the HUD has a baseline for every app and
+  has seen no light transitions. A first observation alone is a baseline.
+- **History unavailable** means the check failed, expired, or lacks a
+  consistent history for every app. Previous rows disappear until a usable
+  check arrives. The current lights have their own observation checks.
+
+The HUD retains up to six light records per tool in memory, including the
+first observation until it rolls off. The list uses the last two distinct
+records from the existing `/api/heartbeat` history. It makes no additional
+requests. Restarting the HUD clears this history.
 
 ## When checks run
 

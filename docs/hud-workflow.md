@@ -99,6 +99,10 @@ In the Linux HUD, open **Setup → Apps**. Try `packets`. The Wireshark / TShark
 card shows how to get TShark even if this session cannot install it.
 Read the task description and current observation separately.
 
+To see which apps changed since launch, open
+[Recent app changes](tool-heartbeat.md#recent-app-changes). Select a row
+to jump straight to that card, even if your search hid it.
+
 | Control | Effect | Where to look next |
 | --- | --- | --- |
 | **Check** | Requests a fresh heartbeat view. A short server cache can apply. | Read the latest observation and its age. |

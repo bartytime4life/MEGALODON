@@ -59,8 +59,11 @@ function heartbeatText(tool) {
   if (tool.installed === 'yes' && tool.installed_since) parts.push(`file metadata changed ${new Date(tool.installed_since).toLocaleDateString()}`);
   const history = heartbeatHistory(tool.id);
   if (history) {
-    if (history.healthy_percent !== null && history.observed_seconds >= 60 && tool.installed === 'yes') parts.push(`green in ${history.healthy_percent}% of recorded observation time`);
-    const changes = history.changes || [];
+    const {healthy_percent: percent, observed_seconds: duration, changes} = history;
+    if (tool.installed === 'yes' && Number.isInteger(duration) && duration >= 60
+        && Number.isFinite(percent) && percent >= 0 && percent <= 100) {
+      parts.push(`green in ${percent}% of recorded observation time`);
+    }
     if (changes.length > 1) {
       const last = changes[changes.length - 1], before = changes[changes.length - 2];
       parts.push(`${before.light} → ${last.light} at ${new Date(last.at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`);
@@ -68,10 +71,42 @@ function heartbeatText(tool) {
   }
   return parts.join(' · ');
 }
+function heartbeatStamp(value) {
+  if (typeof value !== 'string' || value.length !== 20) return NaN;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return NaN;
+  return new Date(time).toISOString().replace('.000Z', 'Z') === value ? time : NaN;
+}
 function heartbeatHistory(toolId) {
-  const history = heartbeatState.report && heartbeatState.report.history;
-  const entry = history && history.tools && Object.prototype.hasOwnProperty.call(history.tools, toolId) ? history.tools[toolId] : null;
-  return entry && Array.isArray(entry.changes) ? entry : null;
+  const history = heartbeatState.report?.history;
+  const entry = history?.tools && Object.hasOwn(history.tools, toolId) ? history.tools[toolId] : null;
+  const changes = entry?.changes;
+  // Match the bounded history retained by HeartbeatHistory on the server.
+  if (!Array.isArray(changes) || !changes.length || changes.length > 6) return null;
+  let previous = heartbeatStamp(history.since);
+  const latest = Math.min(Date.now(), Date.parse(heartbeatState.report.checked_at)) + 5000;
+  for (const [index, point] of changes.entries()) {
+    const at = heartbeatStamp(point?.at);
+    if (!(previous <= at && at <= latest) || typeof point.light !== 'string'
+        || !Object.hasOwn(heartbeatLabels, point.light) || point.light === changes[index - 1]?.light) return null;
+    previous = at;
+  }
+  return changes.at(-1).light === heartbeatState.byId.get(toolId)?.light ? entry : null;
+}
+// A first observation establishes a baseline. Null means we cannot compare
+// the complete set, whereas an empty array means no transitions were recorded.
+function recentAppChanges(ids) {
+  if (!heartbeatState.report || heartbeatStale()) return null;
+  const rows = [];
+  for (const id of ids) {
+    const history = heartbeatHistory(id);
+    if (!history) return null;
+    const changes = history.changes;
+    if (changes.length < 2) continue;
+    const {at, light} = changes.at(-1);
+    rows.push({id, at, from: changes.at(-2).light, to: light});
+  }
+  return rows.sort((a, b) => b.at.localeCompare(a.at));
 }
 function heartbeatLight(id) {
   const toolId = heartbeatToolId(id);
