@@ -1,6 +1,6 @@
 # Operator Guide
 
-**Which button do I need?** Use **Check** for a new observation and **Configure** to open settings. **Copy** prepares text. A confirmed **Install**, **Download** or **Start** can change the computer. [Button guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls).
+**Which button do I need?** Use **Check presence** for a new observation and **Configure** to open settings. **Copy** prepares text. A confirmed **Install**, **Download** or **Start** can change the computer. [Button guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls).
 
 For saved metadata, use **Live network → Inspect packets**. In **Findings**,
 choose **Inspect linked packet** and **Show conversation** when a compatible

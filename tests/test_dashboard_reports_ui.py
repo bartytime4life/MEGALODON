@@ -109,10 +109,13 @@ const byId = id => {
   return nodes.get(id);
 };
 const document = new Element('document');
+const listeners = {};
 const window = {location: {hash: ''}, addEventListener(name, fn) {
   if (name === 'hashchange') changes.push(fn);
+  listeners[name] = fn;
 }};
-const heartbeatState = {report: {}, failed: false};
+const heartbeatState = {report: {}, failed: false, byId: new Map()};
+function heartbeatStale() { return heartbeatState.failed; }
 const workspaceIds = [];
 const workspaceFromHash = hash => hash.startsWith('#setup-app-') ? 'setup' : null;
 const activateWorkspace = name => assert.equal(name, 'setup');
@@ -197,6 +200,45 @@ assert.equal(document.activeElement, summary);
 rows = [];
 window.megalodonAppsRefilter();
 assert.equal(count.textContent, 'No changes recorded');
+// Observations update in place. Neither source can certify the other.
+const content = id => byId('setup-app-' + id).querySelector('div');
+const facts = id => content(id).querySelector('dl').children.map(pair => pair.querySelector('dd').textContent);
+const setup = detail => listeners['megalodon-support-state']({detail});
+const tools = heartbeatState.byId;
+tools.set('clamav', {installed:'yes', service:'stopped'});
+tools.set('scapy', {installed:'yes', service:'standalone'});
+tools.set('qwen', {installed:'yes', service:'running'});
+tools.set('osquery', {installed:'no', service:'none'});
+tools.set('tshark', {installed:'unknown', service:'unknown'});
+window.megalodonAppsRefilter();
+setup({configured_collectors:['osquery'], model:{selection_state:'none'}, capture:{state:'idle'}});
+assert.deepEqual(facts('clamav'), ['Found', 'Not observed', 'Not saved']);
+assert.deepEqual(facts('osquery'), ['Not found', 'Not applicable', 'Saved']);
+assert.deepEqual(facts('scapy'), ['Found', 'Not tracked']);
+assert.deepEqual(facts('qwen'), ['Found', 'Observed', 'Not saved']);
+assert.deepEqual(facts('tshark'), ['Unknown', 'Unknown', 'Idle']);
+assert.equal(content('scapy').querySelector('div').querySelector('a'), undefined);
+for (const [id, target] of [['nmap','inventory'],['clamav','clamav'],['osquery','osquery']]) {
+  assert.equal(content(id).querySelector('a').href, '#' + target + '-title');
+}
+const originalPanel = content('clamav').querySelector('dl');
+setup({configured_collectors:['clamav'], model:{selection_state:'restored'}, capture:{state:'failed'}});
+heartbeatState.failed = true;
+window.megalodonAppsRefilter();
+assert.deepEqual(facts('clamav'), ['Unavailable', 'Unavailable', 'Saved']);
+assert.deepEqual(facts('qwen'), ['Unavailable', 'Unavailable', 'Saved']);
+assert.deepEqual(facts('tshark'), ['Unavailable', 'Unavailable', 'Failed']);
+setup({status:'unavailable'});
+assert.deepEqual(facts('clamav'), ['Unavailable', 'Unavailable', 'Unavailable']);
+heartbeatState.failed = false;
+tools.set('clamav', {installed:'yes', service:'running'});
+window.megalodonAppsRefilter();
+assert.deepEqual(facts('clamav'), ['Found', 'Observed', 'Unavailable']);
+setup({});
+assert.deepEqual(facts('clamav'), ['Found', 'Observed', 'Unknown']);
+assert.equal(content('clamav').querySelector('dl'), originalPanel);
+assert.deepEqual(mounts, MegalodonControls.ids);
+
 """
     result = subprocess.run([node, "-"], input=script, text=True, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr
