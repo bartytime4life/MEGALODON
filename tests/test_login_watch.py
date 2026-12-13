@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 import struct
+import tracemalloc
 
 import pytest
 
@@ -232,6 +233,28 @@ def test_a_wtmp_login_dated_more_than_a_day_ahead_is_left_out(tmp_path):
                      + record("dave", int(datetime(2036, 11, 28, tzinfo=timezone.utc).timestamp())))
     assert [e["user"] for e in lw.events_from_wtmp(wtmp, reference=reference)] == ["alice", "bob"]
     assert "dave" not in [e["user"] for e in lw.read_events([str(wtmp)])], "read against this clock, too"
+
+
+def test_only_the_end_of_a_large_wtmp_is_read_into_memory(tmp_path):
+    """The last 200,000 records are read, but the whole file was read into memory first: a wtmp of a few gigabytes
+    that is never rotated took that much memory on every check."""
+    size = struct.calcsize(lw.UTMP_FORMAT)
+    stamp = int(datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc).timestamp())
+    last = struct.pack(lw.UTMP_FORMAT, 7, 100, b"pts/0", b"", b"alice", b"93.184.216.10", 0, 0, 0, stamp, 0,
+                       b"\0" * 16)
+    wtmp = tmp_path / "wtmp"
+    with open(wtmp, "wb") as stream:
+        stream.truncate(size * 200000 + 128 * 1024 * 1024)      # empty records ahead, written as a hole
+        stream.seek(0, os.SEEK_END)
+        stream.write(last)
+    tracemalloc.start()
+    try:
+        events = lw.events_from_wtmp(wtmp, reference=datetime(2026, 11, 21, tzinfo=timezone.utc))
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert [(e["user"], e["source"]) for e in events] == [("alice", "93.184.216.10")]
+    assert peak < size * 200000 + 32 * 1024 * 1024, f"{peak // 2 ** 20} MB held to read the last records"
 
 
 def test_findings_become_shadow_decisions(paths, tmp_path):
