@@ -36,6 +36,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | Audit configuration or file changes | [Host security](host-security.md) | [Background tools](background-tools.md) |
 | Understand local AI | [Integrations and local AI](wiki/integrations-and-qwen.md) | [Model selection](local-model-selection.md) |
 | Evaluate documentation-help usefulness (proposal only) | [First-value evaluation](local-ai-first-value.md#independent-documentation-help-evaluation-proposed-contract-v1) | [UNBOUND release fence](qwen-runtime-unbound.md) |
+| Compare local models by task | [M4 Qwen results](qwen-m4-research.md) | [Proposed roles and fallback behavior](local-ai-task-roles.md) |
 | Prepare Local AI acceptance evidence offline | [Acceptance workbench](local-model-acceptance-workbench.md) | [UNBOUND release fence](qwen-runtime-unbound.md), [evidence consistency](local-model-readiness.md) |
 | Check why monitoring services are missing, restarting or out of date | [Read-only service-health diagnostic](scheduling.md#read-only-workstation-diagnostic) | [Current evidence and limits](current-state.md#december-8-status-and-evidence) |
 | Read the host security report and review a finding | [Host report and guided review](security-report.md) | [Watches and collection gaps](scheduling.md) |
