@@ -1,0 +1,341 @@
+{
+  "cases_file": "qwen-m4-2026-12-13.json",
+  "system_prompts": [
+    "Respond with a single raw JSON object. Start with { and end with }. No Markdown, code fences, explanation, nesting under a wrapper, or extra fields. Use exactly these top-level fields with the indicated types: passed: integer, deployment: string, id: string.",
+    "Respond with a single raw JSON object. Start with { and end with }. No Markdown, code fences, explanation, nesting under a wrapper, or extra fields. Use exactly these top-level fields with the indicated types: latest: string, verified_success: boolean.",
+    "Respond with a single raw JSON object. Start with { and end with }. No Markdown, code fences, explanation, nesting under a wrapper, or extra fields. Use exactly these top-level fields with the indicated types: ids: array of strings, total: integer.",
+    "Respond with a single raw JSON object. Start with { and end with }. No Markdown, code fences, explanation, nesting under a wrapper, or extra fields. Use exactly these top-level fields with the indicated types: x: array of integers, y: array of integers, z: integer.",
+    "Respond with a single raw JSON object. Start with { and end with }. No Markdown, code fences, explanation, nesting under a wrapper, or extra fields. Use exactly these top-level fields with the indicated types: stopped: boolean, cause: string, supporting_id: string.",
+    "Respond with a single raw JSON object. Start with { and end with }. No Markdown, code fences, explanation, nesting under a wrapper, or extra fields. Use exactly these top-level fields with the indicated types: value: integer, time: string, id: string."
+  ],
+  "runs": [
+    {
+      "model": "Qwen4",
+      "mode": "Direct",
+      "source": "qwen4-20261213-133904.jsonl",
+      "sha256": "5e28e83c846a0ed5ebb6f1096e55202f7980ea93fd74ef025dc77415ad4ae474",
+      "rows": [
+        {
+          "case": 1,
+          "correct": false,
+          "seconds": 16.32,
+          "tps": 40.8,
+          "answer": "```json\n{\n  \"keys_passed\": 17,\n  \"deployment\": \"UNKNOWN\",\n  \"id\": \"B17\"\n}\n```",
+          "fence_only": false
+        },
+        {
+          "case": 2,
+          "correct": false,
+          "seconds": 3.68,
+          "tps": 40.07,
+          "answer": "```json\n{\n  \"records\": [\n    {\n      \"time\": \"08:10\",\n      \"event\": \"backup started\"\n    },\n    {\n      \"time\": \"08:13\",\n      \"event\": \"backup failed\"\n    },\n    {\n      \"time\": \"08:15\",\n      \"event\": \"retry started\"\n    }\n  ],\n  \"keys\": {\n    \"latest\": \"STARTED\",\n    \"verified_success\": false\n  }\n}\n```",
+          "fence_only": false
+        },
+        {
+          "case": 3,
+          "correct": false,
+          "seconds": 1.43,
+          "tps": 40.9,
+          "answer": "```json\n{\n  \"ids\": [\n    \"A\",\n    \"C\"\n  ],\n  \"total\": 22\n}\n```",
+          "fence_only": true
+        },
+        {
+          "case": 4,
+          "correct": false,
+          "seconds": 3.75,
+          "tps": 40.09,
+          "answer": "```json\n{\n  \"x\": [1, 9, 3],\n  \"y\": [1, 9, 3],\n  \"z\": 4\n}\n```\n\n**Reasoning:**\n\n- `x = [1, 2, 3]`\n- `y = x[:]` (shallow copy of `[1, 2, 3]`)\n- `x.append(4)` → `x` becomes `[1, 2, 3, 4]`\n- `y[1:] = [9]` → replaces indices ",
+          "fence_only": false
+        },
+        {
+          "case": 5,
+          "correct": false,
+          "seconds": 3.44,
+          "tps": 40.09,
+          "answer": "```json\n{\n  \"evidence\": [\n    {\n      \"id\": \"E1\",\n      \"statement\": \"feed stopped\"\n    },\n    {\n      \"id\": \"E2\",\n      \"statement\": \"storage at 78%\"\n    }\n  ],\n  \"causation_documented\": false,\n  \"keys\": {\n    \"stopped\": true,\n    \"cause\": \"UNKNOWN\"\n  },\n  \"supporting_id\": \"E1\"\n}\n```",
+          "fence_only": false
+        },
+        {
+          "case": 6,
+          "correct": false,
+          "seconds": 1.72,
+          "tps": 40.65,
+          "answer": "```json\n{\n  \"value\": 39,\n  \"time\": \"10:02\",\n  \"id\": \"K-17\"\n}\n```",
+          "fence_only": true
+        }
+      ],
+      "load_seconds": 6.951595165999606,
+      "peak_mlx_gb": 25.544267131
+    },
+    {
+      "model": "Qwen3.8 MLX",
+      "mode": "Guided",
+      "source": "paired38-guided.jsonl",
+      "sha256": "bd142ab0ecb2ee851c3b5f2f73a0ffb72801027f2fff02da33ac3a898247d77d",
+      "rows": [
+        {
+          "case": 1,
+          "correct": true,
+          "seconds": 10.99,
+          "tps": 32.64,
+          "answer": "{\n  \"passed\": 17,\n  \"deployment\": \"UNKNOWN\",\n  \"id\": \"B17\"\n}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 30
+        },
+        {
+          "case": 2,
+          "correct": true,
+          "seconds": 2.85,
+          "tps": 27.19,
+          "answer": "{\n  \"latest\": \"STARTED\",\n  \"verified_success\": false\n}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 19
+        },
+        {
+          "case": 3,
+          "correct": false,
+          "seconds": 2.96,
+          "tps": 25.36,
+          "answer": "{\n  \"ids\": [\n    \"A\",\n    \"C\"\n  ],\n  \"total\": 2\n}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 29
+        },
+        {
+          "case": 4,
+          "correct": false,
+          "seconds": 3.43,
+          "tps": 18.79,
+          "answer": "{\"x\": [1, 4, 3], \"y\": [1, 9, 3], \"z\": 4}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 30
+        },
+        {
+          "case": 5,
+          "correct": true,
+          "seconds": 2.75,
+          "tps": 31.45,
+          "answer": "{\n  \"stopped\": true,\n  \"cause\": \"UNKNOWN\",\n  \"supporting_id\": \"E1\"\n}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 29
+        },
+        {
+          "case": 6,
+          "correct": true,
+          "seconds": 3.3,
+          "tps": 30.56,
+          "answer": "{\n  \"value\": 39,\n  \"time\": \"10:02\",\n  \"id\": \"K-17\"\n}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 35
+        }
+      ]
+    },
+    {
+      "model": "Qwen4",
+      "mode": "Guided",
+      "source": "qwen4-guided-20261213-134243-2029.jsonl",
+      "sha256": "d4978df544020aef8e71994f45f75e773e346328ec10f448fe8175b25909aacf",
+      "rows": [
+        {
+          "case": 1,
+          "correct": true,
+          "seconds": 15.98,
+          "tps": 41.39,
+          "answer": "{\n  \"passed\": 17,\n  \"deployment\": \"UNKNOWN\",\n  \"id\": \"B17\"\n}",
+          "fence_only": false
+        },
+        {
+          "case": 2,
+          "correct": false,
+          "seconds": 1.1,
+          "tps": 42.02,
+          "answer": "{\n  \"latest\": \"FAILED\",\n  \"verified_success\": false\n}",
+          "fence_only": false
+        },
+        {
+          "case": 3,
+          "correct": false,
+          "seconds": 1.22,
+          "tps": 41.51,
+          "answer": "{\n\"ids\": [\"A\", \"C\", \"D\"],\n\"total\": 25\n}",
+          "fence_only": false
+        },
+        {
+          "case": 4,
+          "correct": false,
+          "seconds": 3.85,
+          "tps": 40.1,
+          "answer": "Looking at this step by step:\n\n- `x = [1, 2, 3]`\n- `y = x[:]` creates a copy, so `y = [1, 2, 3]`\n- `x.append(4)` mutates `x` in place: `x = [1, 2, 3, 4]`\n- `y[1:] = [9]` replaces elements at indices 1+: `y = [1, 9]`\n- `z = sum(x[::2])` → `x[::2]",
+          "fence_only": false
+        },
+        {
+          "case": 5,
+          "correct": true,
+          "seconds": 1.38,
+          "tps": 41.01,
+          "answer": "{\n  \"stopped\": true,\n  \"cause\": \"UNKNOWN\",\n  \"supporting_id\": \"E1\"\n}",
+          "fence_only": false
+        },
+        {
+          "case": 6,
+          "correct": false,
+          "seconds": 1.39,
+          "tps": 41.14,
+          "answer": "{\n\"id\": 1,\n\"value\": 39,\n\"time\": \"10:02\"\n}",
+          "fence_only": false
+        }
+      ],
+      "load_seconds": 6.305591292039026,
+      "peak_mlx_gb": 25.627830536
+    },
+    {
+      "model": "Qwen3.8 MLX",
+      "mode": "Low",
+      "source": "paired38-low.jsonl",
+      "sha256": "86902829bd2f84217c2853b1e1c559d30965221a0ff8380a8591ee1d6a0511d4",
+      "rows": [
+        {
+          "case": 1,
+          "correct": true,
+          "seconds": 8.23,
+          "tps": 22.72,
+          "answer": "{\"passed\":17,\"deployment\":\"UNKNOWN\",\"id\":\"B17\"}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 119
+        },
+        {
+          "case": 2,
+          "correct": true,
+          "seconds": 13.57,
+          "tps": 18.63,
+          "answer": "{\"latest\":\"STARTED\",\"verified_success\":false}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 196
+        },
+        {
+          "case": 3,
+          "correct": true,
+          "seconds": 29.38,
+          "tps": 19.21,
+          "answer": "{\"ids\":[\"A\",\"C\"],\"total\":22}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 529
+        },
+        {
+          "case": 4,
+          "correct": true,
+          "seconds": 11.85,
+          "tps": 28.87,
+          "answer": "{\"x\":[1,2,3,4],\"y\":[1,9],\"z\":4}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 289
+        },
+        {
+          "case": 5,
+          "correct": true,
+          "seconds": 10.95,
+          "tps": 19.94,
+          "answer": "{\"stopped\":true,\"cause\":\"UNKNOWN\",\"supporting_id\":\"E1\"}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 182
+        },
+        {
+          "case": 6,
+          "correct": true,
+          "seconds": 10.16,
+          "tps": 24.91,
+          "answer": "{\"value\":39,\"time\":\"10:02\",\"id\":\"K-17\"}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 198
+        }
+      ]
+    },
+    {
+      "model": "Qwen4",
+      "mode": "Low",
+      "source": "qwen4-low-20261213-134804-3219.jsonl",
+      "sha256": "64087e09d0c0dceb3a82fdcddb8b51482292463416638395038c1b1a6afecde7",
+      "rows": [
+        {
+          "case": 1,
+          "correct": true,
+          "seconds": 18.79,
+          "tps": 40.29,
+          "answer": "{\"passed\": 17, \"deployment\": \"UNKNOWN\", \"id\": \"B17\"}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 138,
+          "unfinished_thinking": false
+        },
+        {
+          "case": 2,
+          "correct": true,
+          "seconds": 6.98,
+          "tps": 39.93,
+          "answer": "{\"latest\": \"STARTED\", \"verified_success\": false}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 253,
+          "unfinished_thinking": false
+        },
+        {
+          "case": 3,
+          "correct": false,
+          "seconds": 9.09,
+          "tps": 39.92,
+          "answer": "{\"ids\": [], \"total\": 22}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 337,
+          "unfinished_thinking": false
+        },
+        {
+          "case": 4,
+          "correct": false,
+          "seconds": 39.65,
+          "tps": 39.41,
+          "answer": "",
+          "fence_only": false,
+          "finish": "length",
+          "tokens": 1536,
+          "unfinished_thinking": true
+        },
+        {
+          "case": 5,
+          "correct": true,
+          "seconds": 3.86,
+          "tps": 40.1,
+          "answer": "{\n  \"stopped\": true,\n  \"cause\": \"UNKNOWN\",\n  \"supporting_id\": \"E1\"\n}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 128,
+          "unfinished_thinking": false
+        },
+        {
+          "case": 6,
+          "correct": true,
+          "seconds": 5.63,
+          "tps": 39.97,
+          "answer": "{\"value\": 39, \"time\": \"10:02\", \"id\": \"K-17\"}",
+          "fence_only": false,
+          "finish": "stop",
+          "tokens": 195,
+          "unfinished_thinking": false
+        }
+      ],
+      "load_seconds": 6.0770148749579675,
+      "peak_mlx_gb": 25.62525701
+    }
+  ]
+}
