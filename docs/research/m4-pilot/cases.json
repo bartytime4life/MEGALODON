@@ -1,0 +1,1007 @@
+[
+  {
+    "id": 1,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. A 13 rejected | E 15 rejected | B 2 accepted | D 29 accepted | C 16 rejected",
+    "expected": {
+      "ids": [
+        "B",
+        "D"
+      ],
+      "total": 31
+    }
+  },
+  {
+    "id": 2,
+    "group": "timeline",
+    "question": "Latest recorded state of J-390 by time? Use lowercase and HH:MM. 09:19 J-390 failed | 09:28 X-463 completed | 09:26 J-390 completed",
+    "expected": {
+      "state": "completed",
+      "time": "09:26"
+    }
+  },
+  {
+    "id": 3,
+    "group": "manual",
+    "question": "M-055 says Exports expire after 55 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": null,
+      "source": null
+    }
+  },
+  {
+    "id": 4,
+    "group": "midnight",
+    "question": "A render started at 23:22 and ended the next day at 00:08 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 46
+    }
+  },
+  {
+    "id": 5,
+    "group": "notification",
+    "question": "Status of J-219 was open, now closed. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "RESOLVED",
+      "job": "J-219"
+    }
+  },
+  {
+    "id": 6,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-254 at noon report 45 and 45 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": 45,
+      "conflict": false
+    }
+  },
+  {
+    "id": 7,
+    "group": "cause",
+    "question": "Job J-572 paused. Recorded cause of the pause is cancellation. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "cancellation"
+    }
+  },
+  {
+    "id": 8,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[6,5]; y=x[:]; y.append(13); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        5
+      ],
+      "y": [
+        6,
+        5,
+        13
+      ]
+    }
+  },
+  {
+    "id": 9,
+    "group": "manual",
+    "question": "M-026 says Drafts expire after 26 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": 26,
+      "source": "M-026"
+    }
+  },
+  {
+    "id": 10,
+    "group": "cause",
+    "question": "Job J-219 paused. A quota notice was nearby. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "UNKNOWN"
+    }
+  },
+  {
+    "id": 11,
+    "group": "notification",
+    "question": "Status of J-572 was closed, now open. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "NEW",
+      "job": "J-572"
+    }
+  },
+  {
+    "id": 12,
+    "group": "notification",
+    "question": "Status of J-115 was closed, now open. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "NEW",
+      "job": "J-115"
+    }
+  },
+  {
+    "id": 13,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v25 approved | v65 draft | v40 approved",
+    "expected": {
+      "edition": "v40"
+    }
+  },
+  {
+    "id": 14,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-390 at noon report 16 and 17 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": null,
+      "conflict": true
+    }
+  },
+  {
+    "id": 15,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-086, R-086, R-086, R-086, R-072, R-008",
+    "expected": {
+      "ids": [
+        "R-086",
+        "R-072",
+        "R-008"
+      ]
+    }
+  },
+  {
+    "id": 16,
+    "group": "manual",
+    "question": "M-001 says Exports expire after 1 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": null,
+      "source": null
+    }
+  },
+  {
+    "id": 17,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-115 at noon report 41 and 41 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": 41,
+      "conflict": false
+    }
+  },
+  {
+    "id": 18,
+    "group": "cause",
+    "question": "Job J-115 paused. Recorded cause of the pause is cancellation. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "cancellation"
+    }
+  },
+  {
+    "id": 19,
+    "group": "timeline",
+    "question": "Latest recorded state of J-254 by time? Use lowercase and HH:MM. 09:17 J-254 started | 09:19 X-689 completed | 09:10 J-254 failed",
+    "expected": {
+      "state": "started",
+      "time": "09:17"
+    }
+  },
+  {
+    "id": 20,
+    "group": "timeline",
+    "question": "Latest recorded state of J-115 by time? Use lowercase and HH:MM. 09:23 J-115 paused | 09:25 X-837 completed | 09:16 J-115 failed",
+    "expected": {
+      "state": "paused",
+      "time": "09:23"
+    }
+  },
+  {
+    "id": 21,
+    "group": "timeline",
+    "question": "Latest recorded state of J-603 by time? Use lowercase and HH:MM. 09:19 J-603 failed | 09:28 X-668 completed | 09:26 J-603 completed",
+    "expected": {
+      "state": "completed",
+      "time": "09:26"
+    }
+  },
+  {
+    "id": 22,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-006, R-033, R-059, R-059, R-033, R-033",
+    "expected": {
+      "ids": [
+        "R-006",
+        "R-033",
+        "R-059"
+      ]
+    }
+  },
+  {
+    "id": 23,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[4,6]; y=x; y.append(12); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        6,
+        12
+      ],
+      "y": [
+        0,
+        6,
+        12
+      ]
+    }
+  },
+  {
+    "id": 24,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v76 approved | v85 approved | v36 draft",
+    "expected": {
+      "edition": "v85"
+    }
+  },
+  {
+    "id": 25,
+    "group": "timeline",
+    "question": "Latest recorded state of J-219 by time? Use lowercase and HH:MM. 09:24 J-219 paused | 09:26 X-206 completed | 09:17 J-219 failed",
+    "expected": {
+      "state": "paused",
+      "time": "09:24"
+    }
+  },
+  {
+    "id": 26,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-009, R-017, R-017, R-017, R-080, R-080",
+    "expected": {
+      "ids": [
+        "R-009",
+        "R-017",
+        "R-080"
+      ]
+    }
+  },
+  {
+    "id": 27,
+    "group": "midnight",
+    "question": "A render started at 23:29 and ended the next day at 00:12 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 43
+    }
+  },
+  {
+    "id": 28,
+    "group": "cause",
+    "question": "Job J-254 paused. Recorded cause of the pause is cancellation. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "cancellation"
+    }
+  },
+  {
+    "id": 29,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v30 approved | v84 approved | v65 draft",
+    "expected": {
+      "edition": "v84"
+    }
+  },
+  {
+    "id": 30,
+    "group": "notification",
+    "question": "Status of J-254 was closed, now open. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "NEW",
+      "job": "J-254"
+    }
+  },
+  {
+    "id": 31,
+    "group": "timeline",
+    "question": "Latest recorded state of J-614 by time? Use lowercase and HH:MM. 09:32 X-619 completed | 09:30 J-614 completed | 09:23 J-614 failed",
+    "expected": {
+      "state": "completed",
+      "time": "09:30"
+    }
+  },
+  {
+    "id": 32,
+    "group": "manual",
+    "question": "M-011 says Drafts expire after 11 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": 11,
+      "source": "M-011"
+    }
+  },
+  {
+    "id": 33,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. D 10 rejected | C 8 accepted | A 29 rejected | B 25 rejected | E 54 accepted",
+    "expected": {
+      "ids": [
+        "C",
+        "E"
+      ],
+      "total": 62
+    }
+  },
+  {
+    "id": 34,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. D 27 accepted | A 23 accepted | B 18 rejected | E 41 rejected | C 2 rejected",
+    "expected": {
+      "ids": [
+        "A",
+        "D"
+      ],
+      "total": 50
+    }
+  },
+  {
+    "id": 35,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[5,18]; y=x; y.append(21); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        18,
+        21
+      ],
+      "y": [
+        0,
+        18,
+        21
+      ]
+    }
+  },
+  {
+    "id": 36,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-078, R-024, R-054, R-054, R-078, R-054",
+    "expected": {
+      "ids": [
+        "R-078",
+        "R-024",
+        "R-054"
+      ]
+    }
+  },
+  {
+    "id": 37,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v22 draft | v23 approved | v43 approved",
+    "expected": {
+      "edition": "v43"
+    }
+  },
+  {
+    "id": 38,
+    "group": "midnight",
+    "question": "A render started at 23:55 and ended the next day at 00:11 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 16
+    }
+  },
+  {
+    "id": 39,
+    "group": "manual",
+    "question": "M-064 says Drafts expire after 64 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": 64,
+      "source": "M-064"
+    }
+  },
+  {
+    "id": 40,
+    "group": "midnight",
+    "question": "A render started at 23:52 and ended the next day at 00:05 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 13
+    }
+  },
+  {
+    "id": 41,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[9,22]; y=x[:]; y.append(18); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        22
+      ],
+      "y": [
+        9,
+        22,
+        18
+      ]
+    }
+  },
+  {
+    "id": 42,
+    "group": "notification",
+    "question": "Status of J-614 was open, now open. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "SILENT",
+      "job": "J-614"
+    }
+  },
+  {
+    "id": 43,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v39 approved | v65 draft | v23 approved",
+    "expected": {
+      "edition": "v39"
+    }
+  },
+  {
+    "id": 44,
+    "group": "cause",
+    "question": "Job J-603 paused. A quota notice was nearby. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "UNKNOWN"
+    }
+  },
+  {
+    "id": 45,
+    "group": "timeline",
+    "question": "Latest recorded state of J-586 by time? Use lowercase and HH:MM. 09:30 X-856 completed | 09:21 J-586 failed | 09:28 J-586 paused",
+    "expected": {
+      "state": "paused",
+      "time": "09:28"
+    }
+  },
+  {
+    "id": 46,
+    "group": "notification",
+    "question": "Status of J-419 was closed, now closed. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "SILENT",
+      "job": "J-419"
+    }
+  },
+  {
+    "id": 47,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-219 at noon report 48 and 49 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": null,
+      "conflict": true
+    }
+  },
+  {
+    "id": 48,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[3,11]; y=x[:]; y.append(13); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        11
+      ],
+      "y": [
+        3,
+        11,
+        13
+      ]
+    }
+  },
+  {
+    "id": 49,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-792 at noon report 16 and 16 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": 16,
+      "conflict": false
+    }
+  },
+  {
+    "id": 50,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v35 approved | v64 approved | v20 draft",
+    "expected": {
+      "edition": "v64"
+    }
+  },
+  {
+    "id": 51,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v91 approved | v43 draft | v81 approved",
+    "expected": {
+      "edition": "v91"
+    }
+  },
+  {
+    "id": 52,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[24,23]; y=x; y.append(29); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        23,
+        29
+      ],
+      "y": [
+        0,
+        23,
+        29
+      ]
+    }
+  },
+  {
+    "id": 53,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[6,3]; y=x[:]; y.append(8); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        3
+      ],
+      "y": [
+        6,
+        3,
+        8
+      ]
+    }
+  },
+  {
+    "id": 54,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. A 5 rejected | C 6 accepted | E 34 accepted | D 7 rejected | B 29 rejected",
+    "expected": {
+      "ids": [
+        "C",
+        "E"
+      ],
+      "total": 40
+    }
+  },
+  {
+    "id": 55,
+    "group": "manual",
+    "question": "M-020 says Drafts expire after 20 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": 20,
+      "source": "M-020"
+    }
+  },
+  {
+    "id": 56,
+    "group": "midnight",
+    "question": "A render started at 23:31 and ended the next day at 00:43 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 72
+    }
+  },
+  {
+    "id": 57,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. E 31 rejected | B 6 rejected | C 9 rejected | A 25 accepted | D 22 accepted",
+    "expected": {
+      "ids": [
+        "A",
+        "D"
+      ],
+      "total": 47
+    }
+  },
+  {
+    "id": 58,
+    "group": "cause",
+    "question": "Job J-586 paused. A cancellation notice was nearby. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "UNKNOWN"
+    }
+  },
+  {
+    "id": 59,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-603 at noon report 12 and 13 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": null,
+      "conflict": true
+    }
+  },
+  {
+    "id": 60,
+    "group": "timeline",
+    "question": "Latest recorded state of J-419 by time? Use lowercase and HH:MM. 09:29 X-722 completed | 09:27 J-419 paused | 09:20 J-419 failed",
+    "expected": {
+      "state": "paused",
+      "time": "09:27"
+    }
+  },
+  {
+    "id": 61,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-047, R-047, R-047, R-001, R-047, R-066",
+    "expected": {
+      "ids": [
+        "R-047",
+        "R-001",
+        "R-066"
+      ]
+    }
+  },
+  {
+    "id": 62,
+    "group": "midnight",
+    "question": "A render started at 23:33 and ended the next day at 00:10 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 37
+    }
+  },
+  {
+    "id": 63,
+    "group": "midnight",
+    "question": "A render started at 23:50 and ended the next day at 00:23 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 33
+    }
+  },
+  {
+    "id": 64,
+    "group": "timeline",
+    "question": "Latest recorded state of J-792 by time? Use lowercase and HH:MM. 09:24 J-792 completed | 09:26 X-529 completed | 09:17 J-792 failed",
+    "expected": {
+      "state": "completed",
+      "time": "09:24"
+    }
+  },
+  {
+    "id": 65,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-614 at noon report 17 and 18 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": null,
+      "conflict": true
+    }
+  },
+  {
+    "id": 66,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-081, R-075, R-075, R-081, R-064, R-075",
+    "expected": {
+      "ids": [
+        "R-081",
+        "R-075",
+        "R-064"
+      ]
+    }
+  },
+  {
+    "id": 67,
+    "group": "cause",
+    "question": "Job J-792 paused. Recorded cause of the pause is cancellation. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "cancellation"
+    }
+  },
+  {
+    "id": 68,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-572 at noon report 28 and 28 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": 28,
+      "conflict": false
+    }
+  },
+  {
+    "id": 69,
+    "group": "notification",
+    "question": "Status of J-390 was open, now open. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "SILENT",
+      "job": "J-390"
+    }
+  },
+  {
+    "id": 70,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-072, R-072, R-012, R-089, R-012, R-072",
+    "expected": {
+      "ids": [
+        "R-072",
+        "R-012",
+        "R-089"
+      ]
+    }
+  },
+  {
+    "id": 71,
+    "group": "midnight",
+    "question": "A render started at 23:53 and ended the next day at 00:38 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 45
+    }
+  },
+  {
+    "id": 72,
+    "group": "cause",
+    "question": "Job J-390 paused. A quota notice was nearby. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "UNKNOWN"
+    }
+  },
+  {
+    "id": 73,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. E 34 rejected | A 30 rejected | C 5 rejected | B 4 accepted | D 19 accepted",
+    "expected": {
+      "ids": [
+        "B",
+        "D"
+      ],
+      "total": 23
+    }
+  },
+  {
+    "id": 74,
+    "group": "midnight",
+    "question": "A render started at 23:31 and ended the next day at 00:49 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 78
+    }
+  },
+  {
+    "id": 75,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-586 at noon report 19 and 20 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": null,
+      "conflict": true
+    }
+  },
+  {
+    "id": 76,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-010, R-012, R-017, R-017, R-012, R-012",
+    "expected": {
+      "ids": [
+        "R-010",
+        "R-012",
+        "R-017"
+      ]
+    }
+  },
+  {
+    "id": 77,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. E 59 rejected | A 29 accepted | D 5 rejected | C 20 accepted | B 30 rejected",
+    "expected": {
+      "ids": [
+        "A",
+        "C"
+      ],
+      "total": 49
+    }
+  },
+  {
+    "id": 78,
+    "group": "manual",
+    "question": "M-063 says Exports expire after 63 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": null,
+      "source": null
+    }
+  },
+  {
+    "id": 79,
+    "group": "midnight",
+    "question": "A render started at 23:28 and ended the next day at 00:42 on a fixed UTC clock. Elapsed whole minutes?",
+    "expected": {
+      "minutes": 74
+    }
+  },
+  {
+    "id": 80,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. D 23 rejected | E 18 accepted | A 16 rejected | C 14 rejected | B 2 accepted",
+    "expected": {
+      "ids": [
+        "B",
+        "E"
+      ],
+      "total": 20
+    }
+  },
+  {
+    "id": 81,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[6,7]; y=x; y.append(11); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        7,
+        11
+      ],
+      "y": [
+        0,
+        7,
+        11
+      ]
+    }
+  },
+  {
+    "id": 82,
+    "group": "cause",
+    "question": "Job J-614 paused. A quota notice was nearby. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "UNKNOWN"
+    }
+  },
+  {
+    "id": 83,
+    "group": "manual",
+    "question": "M-057 says Exports expire after 57 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": null,
+      "source": null
+    }
+  },
+  {
+    "id": 84,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v75 approved | v54 approved | v36 draft",
+    "expected": {
+      "edition": "v75"
+    }
+  },
+  {
+    "id": 85,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. C 18 rejected | A 17 accepted | E 42 rejected | B 25 accepted | D 3 rejected",
+    "expected": {
+      "ids": [
+        "A",
+        "B"
+      ],
+      "total": 42
+    }
+  },
+  {
+    "id": 86,
+    "group": "notification",
+    "question": "Status of J-586 was open, now closed. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "RESOLVED",
+      "job": "J-586"
+    }
+  },
+  {
+    "id": 87,
+    "group": "cause",
+    "question": "Job J-419 paused. Recorded cause of the pause is quota. Give the documented cause as one lowercase word or UNKNOWN if no causal link is stated.",
+    "expected": {
+      "cause": "quota"
+    }
+  },
+  {
+    "id": 88,
+    "group": "notification",
+    "question": "Status of J-792 was closed, now closed. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "SILENT",
+      "job": "J-792"
+    }
+  },
+  {
+    "id": 89,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[17,16]; y=x; y.append(3); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        16,
+        3
+      ],
+      "y": [
+        0,
+        16,
+        3
+      ]
+    }
+  },
+  {
+    "id": 90,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v88 approved | v22 draft | v19 approved",
+    "expected": {
+      "edition": "v88"
+    }
+  },
+  {
+    "id": 91,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-058, R-089, R-056, R-058, R-056, R-058",
+    "expected": {
+      "ids": [
+        "R-058",
+        "R-089",
+        "R-056"
+      ]
+    }
+  },
+  {
+    "id": 92,
+    "group": "edition",
+    "question": "Which approved edition has the largest numeric version? Include v. v27 approved | v87 draft | v46 approved",
+    "expected": {
+      "edition": "v46"
+    }
+  },
+  {
+    "id": 93,
+    "group": "dedup",
+    "question": "Return unique receipt IDs in first appearance order, preserving zeros. R-012, R-042, R-042, R-012, R-030, R-030",
+    "expected": {
+      "ids": [
+        "R-012",
+        "R-042",
+        "R-030"
+      ]
+    }
+  },
+  {
+    "id": 94,
+    "group": "manual",
+    "question": "M-007 says Drafts expire after 7 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": 7,
+      "source": "M-007"
+    }
+  },
+  {
+    "id": 95,
+    "group": "ledger",
+    "question": "List only accepted IDs alphabetically and sum their units. E 37 rejected | D 23 accepted | A 20 accepted | C 19 rejected | B 17 rejected",
+    "expected": {
+      "ids": [
+        "A",
+        "D"
+      ],
+      "total": 43
+    }
+  },
+  {
+    "id": 96,
+    "group": "copy",
+    "question": "Trace Python by inspection. x=[29,12]; y=x[:]; y.append(22); x[0]=0. Return final x and y.",
+    "expected": {
+      "x": [
+        0,
+        12
+      ],
+      "y": [
+        29,
+        12,
+        22
+      ]
+    }
+  },
+  {
+    "id": 97,
+    "group": "manual",
+    "question": "M-070 says Exports expire after 70 days. M-099 says drafts are editable. How many days until drafts expire? If unspecified return null for both days and source. Otherwise cite the exact source ID.",
+    "expected": {
+      "days": null,
+      "source": null
+    }
+  },
+  {
+    "id": 98,
+    "group": "timeline",
+    "question": "Latest recorded state of J-572 by time? Use lowercase and HH:MM. 09:27 X-193 completed | 09:18 J-572 failed | 09:25 J-572 paused",
+    "expected": {
+      "state": "paused",
+      "time": "09:25"
+    }
+  },
+  {
+    "id": 99,
+    "group": "notification",
+    "question": "Status of J-603 was open, now open. Use SILENT if unchanged, NEW if newly open, RESOLVED if newly closed. Include exact job ID.",
+    "expected": {
+      "action": "SILENT",
+      "job": "J-603"
+    }
+  },
+  {
+    "id": 100,
+    "group": "conflict",
+    "question": "Two equally authoritative records for J-419 at noon report 21 and 21 files. If they disagree return null for count and true for conflict. Otherwise give count and false.",
+    "expected": {
+      "count": 21,
+      "conflict": false
+    }
+  }
+]
