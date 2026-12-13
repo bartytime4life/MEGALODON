@@ -87,7 +87,17 @@ def test_briefing_uses_existing_views_and_a_single_change_announcement():
         assert tag == 'dd' and 'aria-live' not in attrs
         assert any(parent.get('id') == 'brief-executive' for _, parent in parents)
     assert 'hidden' in page.nodes['brief-other-row'][1]
-    assert list(page.nodes).index('brief-executive') < list(page.nodes).index('ops-guide-next')
+    assert list(page.nodes).index('ops-guide-next') < list(page.nodes).index('brief-executive')
+    assert page.nodes['guide-details'][0] == 'details'
+    assert 'open' not in page.nodes['guide-details'][1]
+    for key in ('brief-executive', 'brief-follow', 'guide-evidence', 'brief-session'):
+        assert any(p.get('id') == 'guide-details' for _, p in page.nodes[key][2])
+    for key in ('ops-guide-next', 'ops-guide-refresh', 'ops-assistant-notices', 'brief-history', 'brief-checks'):
+        assert not any(tag == 'details' for tag, _ in page.nodes[key][2])
+    for area in ('findings', 'coverage', 'storage'):
+        _, attrs, parents = page.nodes['trail-' + area]
+        assert attrs['role'] == 'img' and 'aria-live' not in attrs and attrs['aria-label']
+        assert any(tag == 'a' for tag, _ in parents)
     assert 'hidden' in page.nodes['brief-history'][1]
     assert page.nodes['brief-announce'][1]['aria-live'] == 'polite'
     assert page.nodes['brief-announce'][1]['aria-atomic'] == 'true'
@@ -101,7 +111,7 @@ def test_session_patterns_are_optional_and_do_not_add_an_announcement_channel():
     assert attrs['aria-labelledby'] == 'session-title'
     assert page.nodes['session-breakdown'][0] == 'details'
     assert page.nodes['session-review'][1]['href'] == '#ops-lens-title'
-    assert all(tag != 'details' for tag, _ in page.nodes['brief-pattern'][2])
+    assert [p['id'] for tag, p in page.nodes['brief-pattern'][2] if tag == 'details'] == ['guide-details']
     for key in ('brief-since', 'brief-pattern', 'session-review', 'session-storage-text', 'session-capture-text',
                 'session-coverage-text', 'session-findings-text'):
         _, attrs, parents = page.nodes[key]
