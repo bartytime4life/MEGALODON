@@ -52,7 +52,8 @@ def summarize_report(raw: bytes, exit_code: int, *, exported_at: datetime | None
         raise ValueError("Unsupported clamscan engine version")
     stamps = []
     for key in ("Start Date", "End Date"):
-        if not re.fullmatch(r"\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}", fields[key]):
+        # ASCII digits only, as clamscan writes them and the HUD reads them.
+        if not re.fullmatch(r"[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}", fields[key]):
             raise ValueError("Unsupported scan date")
         try:
             stamp = datetime.strptime(fields[key], "%Y:%m:%d %H:%M:%S")
