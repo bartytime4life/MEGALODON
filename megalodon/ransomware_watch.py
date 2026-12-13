@@ -604,7 +604,8 @@ def load_folders(path=DEFAULT_FOLDERS_FILE):
     """The saved folders. Only you may be able to change the file: whoever can edit it decides what is watched."""
     target = Path(path).expanduser()
     try:
-        fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        # O_NONBLOCK: a named pipe would wait for a writer here, before the check below could refuse it.
+        fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except FileNotFoundError:
         raise WatchError(f'no folders saved at {target}: run `megalodon ransomware init --dir FOLDER`') \
             from None
