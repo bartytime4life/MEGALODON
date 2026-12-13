@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import threading
 
 import pytest
 
@@ -218,3 +219,24 @@ def test_a_snapd_drop_in_folder_others_can_write_to(root, tmp_path):
     os.chmod(root / "run/systemd/system/snapd.service.d", 0o777)
     report = ps.baseline(tmp_path / "packages.json", root=str(root))
     assert ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/run/systemd/system/snapd.service.d") in found(report)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes")
+@pytest.mark.parametrize("path", ["/home/dev/.npmrc", "/home/dev/.config/pip/pip.conf", "/etc/pip.conf"])
+def test_a_named_pipe_in_place_of_a_settings_file_is_a_gap_not_a_wait(root, tmp_path, path):
+    """Any account can put a named pipe where its own .npmrc or pip.conf goes. Opening one waits until something
+    writes to it, so the check, run as root, stopped there for good."""
+    place(root, "/usr/bin/npm", "#!/bin/sh\n", 0o755)
+    pipe = root / path.lstrip("/")
+    pipe.parent.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(pipe)
+    result = {}
+    worker = threading.Thread(target=lambda: result.update(state=ps.snapshot(root=str(root))), daemon=True)
+    worker.start()
+    worker.join(30)
+    stuck = worker.is_alive()
+    if stuck:                                   # let the waiting open go
+        os.close(os.open(pipe, os.O_WRONLY | os.O_NONBLOCK))
+        worker.join(30)
+    assert not stuck, "the check waited on the pipe"
+    assert f"{path} could not be read: it is a named pipe" in result["state"]["gaps"]
