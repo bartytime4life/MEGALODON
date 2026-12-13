@@ -156,6 +156,46 @@ def test_main_refuses_off_macos(monkeypatch, capsys):
     assert "run on macOS" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("kind", ["file", "dangling-link"])
+def test_main_refuses_an_existing_output_before_running_anything(tmp_path, monkeypatch, capsys, kind):
+    # A receipt run installs and runs every interpreter; an output it cannot create must stop it first.
+    output = tmp_path / "receipt.json"
+    if kind == "file":
+        output.write_text("earlier receipt\n")
+    else:
+        output.symlink_to(tmp_path / "missing")
+    monkeypatch.setattr(receipt.sys, "platform", "darwin")
+    monkeypatch.setattr(receipt.os, "geteuid", lambda: 501)
+    monkeypatch.setattr(receipt, "_git", lambda *args: "")
+    monkeypatch.setattr(receipt, "select", lambda *args, **kw: pytest.fail("must refuse before searching"))
+    monkeypatch.setattr(receipt, "export_commit", lambda *args: pytest.fail("must refuse before exporting"))
+    assert receipt.main(["--python", "/usr/bin/python3", "--output", str(output)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "already exists" in captured.err
+    assert output.is_symlink() if kind == "dangling-link" else output.read_text() == "earlier receipt\n"
+
+
+def test_main_reports_an_output_it_cannot_create_without_a_traceback(tmp_path, monkeypatch, capsys):
+    output = tmp_path / "receipt.json"
+    monkeypatch.setattr(receipt.sys, "platform", "darwin")
+    monkeypatch.setattr(receipt.os, "geteuid", lambda: 501)
+    monkeypatch.setattr(receipt, "_git", lambda *args: "")
+    monkeypatch.setattr(receipt, "select", lambda *args, **kw: {(3, 12): ("/usr/bin/python3", found((3, 12)))})
+
+    def build(*args, **kw):
+        output.write_text("written while the receipt ran\n")  # appears after the first check
+        return {"rows": [{"status": "passed"}]}
+
+    monkeypatch.setattr(receipt, "build_receipt", build)
+    monkeypatch.setattr(receipt, "export_commit", lambda directory: directory)
+    assert receipt.main(["--python", "/usr/bin/python3", "--output", str(output)]) == 2
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {"rows": [{"status": "passed"}]}
+    assert "already exists" in captured.err
+    assert output.read_text() == "written while the receipt ran\n"
+
+
 def test_run_row_stops_at_the_first_failed_step(tmp_path, monkeypatch):
     commands = []
 

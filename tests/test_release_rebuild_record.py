@@ -180,6 +180,20 @@ def test_verifier_accepts_the_record_and_refuses_a_different_packet():
         record.verify(raw, packet(wheel=OTHER))
 
 
+@pytest.mark.parametrize("other", [
+    # A packet for another candidate that has no artifact the claim names.
+    lambda value: value.update(artifacts=[row for row in value["artifacts"] if row["id"] == "sdist"]),
+    lambda value: value.update(artifacts=[]),
+    lambda value: value["source"].update(commit="3" * 40),
+])
+def test_verifier_names_a_different_packet_before_reading_the_claim_against_it(other):
+    raw = record.canonical(build([rebuild()]))
+    value = json.loads(packet())
+    other(value)
+    with pytest.raises(record.RecordError, match="PACKET_MISMATCH"):
+        record.verify(raw, record.canonical(value))
+
+
 @pytest.mark.parametrize("change", [
     lambda r: r.update(status="reproduced"),
     lambda r: r["counts"].update(mismatching=0, matching=1),
@@ -219,6 +233,29 @@ def test_cli_writes_a_new_private_record_verifies_it_and_never_overwrites(tmp_pa
     assert output.read_bytes() == first
     assert record.main(["verify", str(output), "--packet", str(tmp_path / "packet.json")]) == 0
     assert json.loads(capsys.readouterr().out)["operation"] == "verified"
+
+
+@pytest.mark.parametrize("error", [28, 5])  # ENOSPC, EIO
+def test_cli_write_failure_is_refused_and_leaves_no_partial_file(tmp_path, capsys, monkeypatch, error):
+    (tmp_path / "packet.json").write_bytes(packet())
+    (tmp_path / "input.json").write_bytes(inputs([rebuild()]))
+    output = tmp_path / "reproducibility.json"
+    args = ["generate", "--packet", str(tmp_path / "packet.json"), "--input", str(tmp_path / "input.json"),
+            "--generated-at", GENERATED_AT, "--output", str(output)]
+    real_write = record.os.write
+
+    def failing_write(descriptor, data):
+        if descriptor > 2 and len(data) > 64:
+            real_write(descriptor, bytes(data[:64]))  # part of it reaches the disk first
+            raise OSError(error, "write failed")
+        return real_write(descriptor, data)
+
+    monkeypatch.setattr(record.os, "write", failing_write)
+    assert record.main(args) == 2
+    assert json.loads(capsys.readouterr().err) == {"reason": "OUTPUT_INVALID", "status": "refused"}
+    assert not output.exists() and not output.is_symlink()
+    monkeypatch.setattr(record.os, "write", real_write)
+    assert record.main(args) == 0
 
 
 def test_cli_refusal_does_not_echo_private_paths(tmp_path, capsys):
