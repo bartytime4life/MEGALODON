@@ -88,7 +88,8 @@ def machines(data=DEFAULT_DATA):
     if not path.exists():
         return {}
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        # O_NONBLOCK: a named pipe would wait for a writer here, before the check below could refuse it.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except OSError as exc:
         raise FleetError(f'{path} cannot be opened: {exc.strerror}') from None
     try:

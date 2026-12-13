@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import threading
 
 import pytest
 
@@ -36,6 +37,7 @@ from megalodon import response_engine as re_
 from megalodon import results as rs
 from megalodon import tamper as tm
 from megalodon import timeline as tl
+from megalodon import tool_locations as tloc
 from megalodon import webroot_watch as ww
 
 LOG = dict(kind="file", device=65024, inode=8763, size=62224, uid=0, mode="0o644", head="5b61", head_bytes=4096,
@@ -327,3 +329,37 @@ def test_another_file_nested_past_pythons_limit_is_refused_as_one(name, tmp_path
     os.chmod(path, 0o600)
     with pytest.raises(error):
         load(path)
+
+
+# Every file above, and the tool directory profile, with the loader that reads it and the error it refuses one with.
+PIPES = {**{name: case[:2] for name, case in CASES.items()}, **OTHER_FILES,
+         "tool directory profile": (lambda path: tloc.load_directories(path.parents[2]), ValueError)}
+
+
+@pytest.mark.parametrize("name", sorted(PIPES))
+def test_a_named_pipe_in_place_of_the_file_is_refused_not_waited_on(name, tmp_path):
+    """Opening a named pipe to read waits until something opens it to write. Each loader refuses a file that is
+    not a regular one, but only once it has opened it: a check that comes after an open that waits is never reached,
+    and the command waits for ever."""
+    load, error = PIPES[name]
+    path = fl._registry(tmp_path) if name == "fleet registry" else \
+        tloc.profile_path(tmp_path / "home") if name == "tool directory profile" else tmp_path / "pipe.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(path, 0o600)
+    refused = []
+
+    def read():
+        try:
+            load(path)
+        except error as exc:
+            refused.append(exc)
+
+    worker = threading.Thread(target=read, daemon=True)
+    worker.start()
+    worker.join(10)
+    waiting = worker.is_alive()
+    if waiting:                                      # let the open that waits return, so the thread ends
+        os.close(os.open(path, os.O_WRONLY | os.O_NONBLOCK))
+        worker.join(10)
+    assert not waiting, f"the {name} loader waited on a named pipe"
+    assert refused

@@ -51,7 +51,8 @@ def load_directories(home: Path) -> dict[str, str]:
     """Read only one private owner profile; missing means automatic discovery."""
     path = profile_path(home)
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        # O_NONBLOCK: a named pipe would wait for a writer here, before the check below could refuse it.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except FileNotFoundError:
         return {}
     except OSError as exc:
