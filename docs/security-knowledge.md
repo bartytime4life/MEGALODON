@@ -17,6 +17,9 @@ references, alternative explanations and missing information are under Details.
 
 Reference results belong to the submitted search. Editing the query clears its
 old results, and an older response or error cannot replace a newer search.
+When a status refresh reports a different reference library after an update,
+rollback or fallback, the HUD clears the previous result and ignores late
+replies. It keeps your query so you can choose **Search references** again.
 Saved device reviews likewise follow the current selection, including returning
 to a previously selected address.
 
