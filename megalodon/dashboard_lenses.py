@@ -43,8 +43,9 @@ const deskLenses=(()=>{
     const root=el('desk-'+id);if(!root)return;
     const key=JSON.stringify(items);
     if(keys.get(root)===key)return;
-    const before=root.contains(document.activeElement)?document.activeElement.dataset.ml:null;
     if(!items){root.hidden=true;root.replaceChildren();keys.delete(root);return;}
+    const active=document.activeElement;
+    const before=active&&root.contains(active)?active.dataset?.ml:null;
     const group=make('div','ml-'+id);draw(group);
     root.replaceChildren(group);root.hidden=false;keys.set(root,key);
     if(before)Array.from(root.querySelectorAll('[data-ml]')).find(b=>b.dataset.ml===before)?.focus({preventScroll:true});

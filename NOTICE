@@ -30,6 +30,12 @@ This NOTICE file is provided under Apache License, Version 2.0, Section
     megalodon/assets/address-map/LICENSE.txt
   - Natural Earth 1:110m land, country and state/province boundary geometry
     (public domain): megalodon/assets/address-map/manifest.json
+  - NASA Earth Observatory, Black Marble 2016, unmodified global color image:
+    megalodon/assets/black-marble-2016.jpg (0.1 degree, 3600 x 1800)
+    https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+    NASA Images and Media Usage Guidelines:
+    https://www.nasa.gov/nasa-brand-center/images-and-media/
+    No affiliation with or endorsement by NASA is implied.
   - Public Suffix List (MPL-2.0), unmodified:
     megalodon/reference/psl-v1/LICENSE-MPL-2.0.txt and
     megalodon/reference/psl-v1/NOTICE.txt

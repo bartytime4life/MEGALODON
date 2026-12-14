@@ -45,6 +45,9 @@ ORIGIN_SCHEMA = "megalodon-release-evidence-packet-v2"
 # v3 is v2 plus the third-party library and data files bundled in the wheel listed in the SBOM.
 BUNDLED_SCHEMA = "megalodon-release-evidence-packet-v3"
 ORIGIN_SCHEMAS = (ORIGIN_SCHEMA, BUNDLED_SCHEMA)
+BLACK_MARBLE_PATH = "megalodon/assets/black-marble-2016.jpg"
+BLACK_MARBLE_SIZE = 779_638
+BLACK_MARBLE_SHA256 = "d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1"
 WHEEL_DATA_ROOTS = ("megalodon/assets/", "megalodon/reference/")
 # MEGALODON-authored files under those roots. Every other packaged file there must
 # belong to a bundled component, so new third-party data cannot ship unlisted.
@@ -453,6 +456,24 @@ def _natural_earth(members: dict[str, bytes], claimed: set[str]) -> dict:
     }
 
 
+def _black_marble(members: dict[str, bytes], claimed: set[str]) -> dict:
+    image = _bundled_file(members, BLACK_MARBLE_PATH, claimed, BLACK_MARBLE_SHA256, BLACK_MARBLE_SIZE)
+    return {
+        "type": "data",
+        "bom-ref": "bundled:nasa-black-marble",
+        "name": "NASA Earth Observatory Black Marble (global color, 0.1 degree)",
+        "version": "2016",
+        "licenses": _licenses("NASA Images and Media Usage Guidelines"),
+        "externalReferences": [
+            {"type": "distribution", "url": "https://assets.science.nasa.gov/content/dam/science/esd/"
+             "eo/images/imagerecords/144000/144898/BlackMarble_2016_01deg.jpg"},
+            {"type": "license", "url": "https://www.nasa.gov/nasa-brand-center/images-and-media/"},
+        ],
+        "properties": _bundled_properties("megalodon/assets/"),
+        "components": [image],
+    }
+
+
 def _public_suffix_list(members: dict[str, bytes], claimed: set[str]) -> dict:
     folder = "megalodon/reference/psl-v1/"
     metadata = _member_json(members, folder + "metadata.json")
@@ -551,6 +572,9 @@ def _bundled_components(wheel_raw: bytes) -> list[dict]:
             raise
         except (KeyError, TypeError, AttributeError, ValueError):
             _fail("BUNDLED_INVALID")
+    # Earlier v3 packets did not contain the raster; keep their SBOM byte-stable.
+    if BLACK_MARBLE_PATH in members:
+        components.append(_black_marble(members, claimed))
     if any(name not in claimed and not _first_party_data(name) for name in members):
         _fail("BUNDLED_UNCLASSIFIED")
     return components

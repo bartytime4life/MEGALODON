@@ -463,3 +463,38 @@ def test_workflow_preserves_install_isolation_and_exact_artifact_roundtrip():
     assert "digest-mismatch: error" in workflow
     assert "EXPECTED_PACKET_SHA256: ${{ needs.installed-recovery-evidence.outputs.packet-sha256 }}" in workflow
     assert "--expected-commit \"$EXPECTED_COMMIT\" --expected-tree \"$EXPECTED_TREE\"" in workflow
+
+
+@pytest.mark.parametrize("case,reason", [
+    ("exact", None),
+    ("other_bytes_over", "WHEEL_LIMIT"),
+    ("wrong_location", "WHEEL_LIMIT"),
+    ("wrong_size", "WHEEL_LIMIT"),
+    ("same_size_changed", "WHEEL_MAP_MISMATCH"),
+    ("duplicate", "WHEEL_LIMIT"),
+])
+def test_map_allowance_is_not_transferable(case, reason):
+    name = tool.BLACK_MARBLE_PATH
+    image = (ROOT / name).read_bytes()
+    assert len(image) == 779_638
+    if case == "wrong_location":
+        name = "megalodon/assets/alternate.jpg"
+    elif case == "wrong_size":
+        image = image[:-1]
+    elif case == "same_size_changed":
+        image = bytes([image[0] ^ 1]) + image[1:]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("megalodon/a.py", b"a" * (6 * 1024**2))
+        archive.writestr("megalodon/b.py", b"b" * (6 * 1024**2 + int(case == "other_bytes_over")))
+        archive.writestr(name, image)
+        if case == "duplicate":
+            with pytest.warns(UserWarning, match="Duplicate name"):
+                archive.writestr(name, image)
+    with zipfile.ZipFile(buffer) as archive:
+        if reason is None:
+            members = tool.wheel_package_members(archive)
+            assert [item.filename for item in members] == ["megalodon/a.py", "megalodon/b.py", name]
+        else:
+            with pytest.raises(tool.EvidenceError, match=reason):
+                tool.wheel_package_members(archive)

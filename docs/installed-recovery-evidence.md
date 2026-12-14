@@ -49,9 +49,11 @@ The [collector/verifier](../tools/installed_recovery_evidence.py) uses a closed
 allowlist and emits success only after every check passes. Commands have a
 30-second deadline and a combined 16 KiB stdout/stderr limit enforced while
 draining pipes. Individual files, wheel input and synthetic databases are limited
-to 8 MiB. Aggregate installed package contents are limited to 12 MiB to accommodate
-the bundled local map and visual HUD modules and the code around them; each member
-retains the 8 MiB limit.
+to 8 MiB. The base package budget is 12 MiB. Only one unmodified
+[Black Marble background](horizon.md#offline-map-background) at its exact package
+path has a separate 779,638-byte allowance, verified by length and SHA-256.
+No other file can use this allowance. The maximum combined size is 13,362,550
+bytes, and the installed image must still match the wheel byte for byte.
 This collector budget does not change any product request, response or data limit.
 Manifests and receipts are limited to 16 KiB;
 table reads to 1,024 rows per table with a five-second SQLite query deadline.
