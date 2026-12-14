@@ -54,7 +54,8 @@ ENFORCE_WRITABLE = ('/etc', '-/usr/local/lib/systemd/system', '-/usr/local/lib/s
                     '-/usr/local/lib/systemd/user-generators', '-/usr/local/lib/systemd/system-environment-generators',
                     '-/usr/local/lib/systemd/user-environment-generators', '-/usr/local/lib/systemd/system.conf.d',
                     '-/usr/local/lib/systemd/user.conf.d', '-/usr/local/lib/environment.d',
-                    '-/usr/local/lib/modules-load.d', '-/usr/local/lib/modprobe.d')
+                    '-/usr/local/lib/modules-load.d', '-/usr/local/lib/modprobe.d',
+                    '-/usr/local/lib/udev/rules.d')
 
 JOBS = (
     Job('respond', 'MEGALODON response engine, shadow pass', ('respond', 'run'), '*:0/5',
