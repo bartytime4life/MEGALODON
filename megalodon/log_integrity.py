@@ -1,7 +1,7 @@
 """Notice when system logs are wiped, cut short, swapped out or rewritten.
 
 Logs are the record of what happened, so an intruder's last step is often to
-erase them (ATT&CK T1070.002, Clear Linux or Mac System Logs). ``megalodon
+erase them (ATT&CK T1685.006, Clear Linux or Mac System Logs). ``megalodon
 logwatch baseline`` records each log file's identity: inode, size, owner,
 mode, a digest of its first 4 KiB and digests of its whole recorded content in
 up to 128 pieces, all of which stay fixed while a log only grows.
@@ -49,7 +49,7 @@ MAX_PIECES = 128
 DEFAULT_MANIFEST = '~/.config/megalodon/log-integrity.json'
 MAX_LOGS = 2000
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
-TECHNIQUE = 'T1070.002'
+TECHNIQUE = 'T1685.006'
 # The compressors logrotate can be told to use (compresscmd, compressext) that Python reads: gzip is its default.
 DECOMPRESS = {'.gz': gzip.open, '.xz': lzma.open, '.bz2': bz2.open}
 # What a damaged or cut-short compressed file raises (lzma's error is not an OSError).

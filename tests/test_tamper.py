@@ -79,7 +79,7 @@ def test_changes_to_code_schedule_and_configuration_are_reported(world, tmp_path
         ("BASELINE_CHANGED", "config:listeners.json"), ("SCHEDULE_CHANGED", "unit:megalodon-rootkit.service"),
         ("SCHEDULE_REMOVED", "unit:megalodon-rootkit.timer"), ("SENSOR_CODE_CHANGED", "code:cli.py"),
         ("SENSOR_CODE_REMOVED", "code:sub/rules.py")]
-    assert report["findings"][0]["severity"] == "CRITICAL" and report["findings"][0]["techniques"] == ["T1562.001"]
+    assert report["findings"][0]["severity"] == "CRITICAL" and report["findings"][0]["techniques"] == ["T1685"]
     tp.accept(manifest, **world)
     assert tp.check(manifest, runner=healthy, uptime=100.0, **world)["findings"] == []
     os.chmod(manifest, 0o644)

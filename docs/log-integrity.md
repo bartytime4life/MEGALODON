@@ -1,7 +1,7 @@
 # Log integrity
 
 Logs are the record of what happened. Wiping them is a common way to cover
-tracks (ATT&CK T1070.002). `megalodon logwatch` notices when a system log is
+tracks (ATT&CK T1685.006). `megalodon logwatch` notices when a system log is
 deleted, cut short, swapped for another file or rewritten, and when systemd
 journal files are deleted, cut back or edited.
 

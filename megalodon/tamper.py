@@ -1,6 +1,6 @@
 """Tamper detection: notice when MEGALODON itself is switched off, changed or blinded.
 
-An intruder's first move is often to silence the defenses (ATT&CK T1562.001):
+An intruder's first move is often to silence the defenses (ATT&CK T1685):
 stop the timers, edit a baseline so a backdoor looks normal, point the alerts
 somewhere else, or replace the sensor's own code. This module has two halves:
 
@@ -393,7 +393,7 @@ def baseline(manifest=DEFAULT_MANIFEST, *, replace=False, **options):
 
 def _finding(rule, subject, detail):
     severity, summary = RULES[rule]
-    return dict(rule_id=rule, severity=severity, techniques=['T1562.001'], subject=subject, detail=detail,
+    return dict(rule_id=rule, severity=severity, techniques=['T1685'], subject=subject, detail=detail,
                 summary=summary)
 
 

@@ -37,7 +37,7 @@ MIN_HEADER = 208  # Through tail_entry_monotonic, in every file since the format
 STATE_ONLINE, STATE_OFFLINE, STATE_ARCHIVED = 1, 0, 2
 COMPATIBLE_SEALED = 1
 MAX_FILES = 4096
-TECHNIQUE = 'T1070.002'
+TECHNIQUE = 'T1685.006'
 # A recorded digest is reused only while these are unchanged: writing a file changes its ctime, which cannot be
 # set back.
 CACHE_KEYS = ('inode', 'device', 'size', 'mtime_ns', 'ctime_ns')
