@@ -45,16 +45,19 @@ SYSTEM_PREFIXES = ('/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/opt/', '/sn
 
 _BROWSERS = ('google-chrome', 'google-chrome-beta', 'chromium', 'BraveSoftware/Brave-Browser', 'microsoft-edge',
              'vivaldi', 'opera')
+_FIREFOX_STORES = ('logins.json', 'key4.db', 'cookies.sqlite', 'formhistory.sqlite')
+_CHROMIUM_STORES = ('*/Login Data', '*/Cookies', '*/Network/Cookies', '*/Web Data', 'Local State')
 CATEGORIES = {
     'ssh': dict(
         home=['.ssh/id_*', '.ssh/*_rsa', '.ssh/*_ecdsa', '.ssh/*_ed25519', '.ssh/*.pem'],
         readers={'ssh', 'ssh-add', 'ssh-agent', 'ssh-keygen', 'scp', 'sftp', 'ssh-copy-id', 'sshd', 'sshd-session',
                  'gpg-agent', 'gnome-keyring-daemon', 'seahorse'}),
     'browser': dict(
-        home=['.mozilla/firefox/*/logins.json', '.mozilla/firefox/*/key4.db', '.mozilla/firefox/*/cookies.sqlite',
-              '.mozilla/firefox/*/formhistory.sqlite']
-        + [f'.config/{b}/{p}' for b in _BROWSERS for p in ('*/Login Data', '*/Cookies', '*/Network/Cookies',
-                                                           '*/Web Data', 'Local State')],
+        # Ubuntu's Firefox and Chromium are snaps, which keep their profiles under ~/snap/NAME/common.
+        home=[f'{folder}/*/{p}' for folder in ('.mozilla/firefox', 'snap/firefox/common/.mozilla/firefox')
+              for p in _FIREFOX_STORES]
+        + [f'.config/{b}/{p}' for b in _BROWSERS for p in _CHROMIUM_STORES]
+        + [f'snap/chromium/common/chromium/{p}' for p in _CHROMIUM_STORES],
         readers={'firefox', 'firefox-bin', 'firefox-esr', 'chrome', 'google-chrome', 'chromium', 'chromium-browser',
                  'brave', 'msedge', 'vivaldi-bin', 'opera', 'plugin-container'}),
     'cloud': dict(
