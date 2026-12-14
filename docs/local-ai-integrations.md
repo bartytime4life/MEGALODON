@@ -1,16 +1,15 @@
 # More local AI: runtimes, models and uses
 
-**Proposal for owner review · PREPARATION_ONLY / UNBOUND / HOLD.** Nothing on
-this page is implemented. It adds no provider call, setting, route or model. It
-describes how wider local AI support could be built and in what order, so the
-owner can decide what to change. The [release fence](qwen-runtime-unbound.md)
-stays as it is until a separate, reviewed change says otherwise.
+**Staged plan · PREPARATION_ONLY / UNBOUND / HOLD.** Stage 1 below is built.
+Stages 2 to 4 are proposals and are not implemented. The
+[release fence](qwen-runtime-unbound.md) is unchanged: no runtime or model on
+this page can give a real answer until a separate, reviewed change says so.
 
 ## Where things stand
 
 | Area | Today |
 | --- | --- |
-| Runtime | Ollama only, at the literal address `http://127.0.0.1:11434`. `megalodon/config.py` refuses any other provider or endpoint. |
+| Runtime | Ollama at the literal address `http://127.0.0.1:11434`, or `llama-cpp` / `openai-local` at `http://127.0.0.1:PORT` (stage 1). `megalodon/config.py` refuses anything else. |
 | Model families | Setup can save any valid installed Ollama model name. The advisory code accepts only model IDs of the form `local:qwen-…`. |
 | Download catalog | One entry: Qwen2.5-0.5B-Instruct Q4_K_M, pinned by SHA-256, from Hugging Face. |
 | What a model may do | The [fixed READY check](ollama-response-test.md), pressed by the operator. Every other model call returns `OWNER_MODEL_BINDING_NOT_RECORDED`. |
@@ -37,42 +36,66 @@ These rules come from the existing design and do not change at any stage:
   on a bigger model or another runtime.
 - One generation at a time, with the existing size limits and deadlines.
 
-## Stage 1: more runtimes, behind the fence
+## Stage 1: more runtimes, behind the fence (built)
 
-Add a closed set of runtime adapters. The operator picks one in Setup. Code
-never chooses a runtime from a prompt, a model name or what happens to be
-listening.
+The settings file accepts a closed set of three runtimes. Code never chooses
+a runtime from a prompt, a model name or what happens to be listening.
 
-| Adapter | Serves | Proposed address | Model identity available |
+| `provider` | Serves | `endpoint` | Model identity available |
 | --- | --- | --- | --- |
-| `ollama` (exists) | Ollama's own API | `127.0.0.1:11434` | Manifest digest, checked against files by the [artifact verifier](qwen-runtime-unbound.md#verify-an-installed-models-files-before-binding) |
-| `llama-cpp` | llama.cpp's `llama-server` | One literal loopback port, set in Setup | SHA-256 of the GGUF file it was started with, compared with the [model library](model-library.md) |
-| `openai-local` | Local servers that speak the OpenAI chat API, such as LM Studio, vLLM or MLX-LM | One literal loopback port, set in Setup | Only the model name the server reports. No byte identity. |
+| `ollama` (default) | Ollama's own API | `http://127.0.0.1:11434`, fixed | Manifest digest, checked against files by the [artifact verifier](qwen-runtime-unbound.md#verify-an-installed-models-files-before-binding) |
+| `llama-cpp` | llama.cpp's `llama-server` | `http://127.0.0.1:PORT` | A fingerprint of what the server reports. No byte identity yet. |
+| `openai-local` | Local servers that speak the OpenAI chat API, such as LM Studio, vLLM or MLX-LM | `http://127.0.0.1:PORT` | A fingerprint of what the server reports. No byte identity. |
 
-Port numbers are left to Setup because each project's default can change and
-two of them collide. The port is a number from a fixed range, never a URL.
+To use one, set it in the `[ai]` table of the settings file and restart:
 
-What each adapter may do at this stage is exactly what Ollama may do today:
+```toml
+[ai]
+provider = "llama-cpp"
+endpoint = "http://127.0.0.1:8080"
+```
 
-1. **List models** on explicit operator request: one bounded, bodyless GET.
-2. **Run the fixed READY check** on explicit operator request: the same
-   fixed prompt, no caller text, no telemetry, and no effect on the binding.
+`PORT` is one number from 1024 to 65535, and not 11434, which stays Ollama's.
+The address must be exactly `http://127.0.0.1:PORT`: a host name, another
+address, `https`, a path or a trailing slash is refused when settings load.
 
-Everything else keeps returning the fixed binding failure. The identity
-column matters later: an adapter with no byte identity can pass the READY
-check but could never be bound for real answers under the current rules.
-That limit should be shown in Setup in plain words.
+In **Setup → Local AI** the two new runtimes can do what Ollama can do while
+the fence holds, and nothing more:
 
-Changes this stage needs:
+1. **Refresh installed models** sends one bodyless `GET /v1/models`.
+2. **Save model** re-reads that list and saves the chosen name with its
+   fingerprint. No model is loaded and no prompt is sent.
+3. **Test response** runs the [fixed READY check](ollama-response-test.md):
+   one `POST /v1/chat/completions` carrying the fixed prompt, with the list
+   re-read before and after. It accepts no caller text and sends no telemetry.
 
-- `megalodon/config.py`: accept `provider` from the closed set and a
-  loopback port in place of the single fixed endpoint.
-- `megalodon/ai_provider.py`: split the Ollama-specific requests behind a
-  small adapter interface; add the two new adapters with the same bounds.
-- `megalodon/provider_containment.py`: check the listener on the chosen port.
-- Setup → Local AI: a runtime choice, and a note on what identity each offers.
-- Tests: each adapter refuses non-loopback, redirects, oversized replies and
-  slow replies; the runtime-gate and zero-effect suites pass unchanged.
+The request code refuses every other path, method or body before a connection
+is opened. The listener must be bound to loopback only, as for Ollama. The
+same single-request lock, size limits and deadlines apply. Every other model
+call still returns `OWNER_MODEL_BINDING_NOT_RECORDED`.
+
+Limits to know about:
+
+- **The fingerprint is not a file digest.** It is a SHA-256 over the runtime
+  name, the model name and the size facts the server reports. It lets a saved
+  choice notice a swapped model. It cannot show which bytes are loaded, so
+  neither new runtime could be bound for real answers under the current rules.
+- **The model name must fit the existing model-name grammar.** A
+  `llama-server` started without `--alias` reports a file path as its model
+  name, and that entry is left out of the list.
+- **No API key is sent.** A server that requires one will fail the check.
+- **The CPU or automatic compute choice does not apply.** These servers decide
+  that when they start.
+- **The runtime is chosen in the settings file, not in Setup.** A Setup
+  control would need a new saved-profile format and is left for later.
+- **Not tested against a real server.** The tests use a stand-in HTTP server
+  on a loopback port. The request and reply shapes follow those projects'
+  published OpenAI-style API and should be confirmed on a host.
+
+Code: `megalodon/local_runtime_adapter.py` (allowed requests, connection,
+fingerprint), `megalodon/ai_provider.py` (one request function for all
+runtimes), `megalodon/config.py` (`runtime_port`). Tests:
+`tests/test_local_runtime_adapter.py`.
 
 ## Stage 2: more models, behind the fence
 
@@ -149,9 +172,11 @@ its own security review, and is not part of stages 1 to 3.
 
 ## Decisions for the owner
 
-1. Which runtimes are wanted first: `llama-cpp`, `openai-local`, or both?
-2. Should adapters with no byte identity be offered at all, given they can
-   never be bound under the current rules?
+1. Stage 1 built both `llama-cpp` and `openai-local`. Should a runtime with
+   no byte identity stay on offer, given it can never be bound under the
+   current rules?
+2. How should `llama-cpp` get byte identity: by hashing the file the operator
+   names in Setup and comparing it with the [model library](model-library.md)?
 3. Which model families join the closed list, and on which machines will
    they be measured?
 4. Is per-role selection wanted now, or after a first model is bound?
@@ -160,7 +185,7 @@ its own security review, and is not part of stages 1 to 3.
 
 ## What this page does not claim
 
-No runtime other than Ollama has been tested with this software. No model has
-passed a product-help evaluation. The adapter names, role names and binding
-shape are proposals and may change in review. Today's result for every model
+No runtime other than Ollama has been run against this software on a real
+host. No model has passed a product-help evaluation. The role names and
+binding shape are proposals and may change in review. Today's result for every model
 call other than the READY check is still no invocation.
