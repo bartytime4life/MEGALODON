@@ -5,6 +5,20 @@ the browser, even when telemetry and reference APIs are unavailable. They use
 hypothetical counts; they never read traffic, save inputs, invoke a model,
 change a detector, download references or apply a firewall policy.
 
+## Look up a rule in the Defense Matrix
+
+Open **Help → Explore the Defense Matrix** and search for a rule such as
+`HOST_SWEEP` or a technique such as `T1046`. Expand a row to see the measurement,
+other possible explanations and a synthetic test location in the repository.
+Choose **Missing one or more IDs** to include partial matches.
+
+The total counts distinct mapped ATT&CK IDs in the bundled starter. A rule
+with two IDs needs both for **All IDs present**. A session without a loaded
+starter shows **Unknown**. The active search index can differ from the starter.
+Neither a reference nor a test location confirms a passing test on this PC.
+The tool panel reuses existing TShark and Scapy status checks. To assess a
+finding, check **Sensors** for the source and **Findings** for recorded evidence.
+
 ## Try the comparison
 
 1. Choose **Rare condition**. Of 100,000 hypothetical cases, 100 contain the

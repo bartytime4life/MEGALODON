@@ -9,6 +9,7 @@ and validation rule stays the single source of truth.
 """
 
 from .status_glossary import STATUS_GLOSSARY_HTML
+from .dashboard_defense_matrix import MATRIX_HTML
 from .dashboard_security_lab import SECURITY_LAB_HTML
 
 # Fixed order and short names match ``workflowToolIds`` and the heartbeat probes.
@@ -71,6 +72,7 @@ HELP_HTML = r'''
         <li><a href="#support-model-title"><span><strong>Check local AI</strong><small>Choose an installed model and verify a reply on this PC.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#network-setup-title"><span><strong>Find devices on my network</strong><small>Review private networks you manage before enabling discovery.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#room-findings-title"><span><strong>Review a finding</strong><small>Read the recorded evidence. A finding is a reason to investigate.</small></span><span aria-hidden="true">→</span></a></li>
+        <li><a href="#defense-matrix-title"><span><strong>Explore the Defense Matrix</strong><small>Find a rule, its ATT&amp;CK references and its synthetic test.</small></span><span aria-hidden="true">→</span></a></li>
         <li><a href="#security-lab-title"><span><strong>Explore security science</strong><small>Try alert mathematics and learn which evidence each attack pattern needs.</small></span><span aria-hidden="true">→</span></a></li>
       </ul></nav>
       <div class="help-more-links" aria-label="More setup help"><a href="#support-config-clamav-title">File scans &amp; signatures</a><a href="#storage-history-title">Storage &amp; history</a><a href="#support-host-security">Host security checks</a></div>
@@ -95,6 +97,7 @@ HELP_HTML = r'''
       </details>
       <details><summary>What stays on this computer?</summary><p>Traffic metadata, findings, local AI requests and saved reports are processed locally by these workflows. Download links open external publisher websites; explicit reference updates fetch public data. Discovery sends checks to the networks you select. Exported files are yours to manage. Local AI provides advice; its reply alone never proves an attack or runs a generated command.</p></details>
     </section>
+    __DEFENSE_MATRIX__
     __SECURITY_LAB__
     <details class="help-advanced"><summary id="help-terminal">Advanced: imports, desktop apps and launch options</summary><div class="help-advanced-body">
       <p>Routine capture, local AI and collector settings are available in <a href="#support-config-title">Setup</a>. The steps below cover work that still needs a desktop app or terminal.</p>
@@ -106,7 +109,7 @@ HELP_HTML = r'''
     </div></details>
   </div>
 </section>
-'''.replace('__HELP_STATUS_GLOSSARY__', STATUS_GLOSSARY_HTML).replace('__SECURITY_LAB__', SECURITY_LAB_HTML)
+'''.replace('__HELP_STATUS_GLOSSARY__', STATUS_GLOSSARY_HTML).replace('__SECURITY_LAB__', SECURITY_LAB_HTML).replace('__DEFENSE_MATRIX__', MATRIX_HTML)
 
 
 def _compose_help(html: str) -> str:
@@ -475,6 +478,17 @@ function renderAppStatusRail() {
     }
   });
   if (typeof window !== 'undefined' && typeof window.megalodonAppsRefilter === 'function') window.megalodonAppsRefilter();
+  const tools = document.getElementById('matrix-tools');
+  if (tools) {
+    const report = heartbeatState.report;
+    const age = Date.now() - Date.parse(report?.checked_at);
+    tools.textContent = !report ? 'Status unknown' : stale ? 'Status stale' :
+      !Number.isFinite(age) || age < 0 ? 'Clock uncertain' :
+      ['tshark', 'scapy'].map(id => {
+        const tool = heartbeatState.byId.get(id);
+        return (id === 'tshark' ? 'TShark' : 'Scapy') + ' · ' + appRailLabels[appRailState(tool, false)];
+      }).join(' / ');
+  }
   const rail = document.getElementById('app-rail');
   if (rail && rail.dataset) rail.dataset.stale = stale ? 'true' : 'false';
   const summary = document.getElementById('app-rail-summary');

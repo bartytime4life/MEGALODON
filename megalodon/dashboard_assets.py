@@ -761,7 +761,7 @@ const workspaceTargets = {
   ...Object.fromEntries(['core','tshark','zeek','suricata','scapy','nftables','clamav','osquery','qwen','nmap','lynis','aide'].map(id=>['setup-app-'+id,'setup'])),
   'support-host-security':'setup', 'support-config-clamav-title':'setup',
   ...Object.fromEntries(['zeek','suricata-setup','clamav-save','osquery','qwen-setup','nmap-save'].map(id=>['support-config-'+id,'setup'])),
-  'help-language': 'help', 'status-glossary': 'help', 'packet-evidence-glossary': 'help', 'security-lab-title': 'help', 'host-protection-title': 'live'
+  'help-language': 'help', 'status-glossary': 'help', 'packet-evidence-glossary': 'help', 'security-lab-title': 'help', 'defense-matrix-title': 'help', 'host-protection-title': 'live'
 };
 const state = {
   events: [],
@@ -2242,6 +2242,7 @@ from .dashboard_ai_assets import AI_PANEL, AI_CSS, AI_JS
 from .dashboard_heartbeat import HEARTBEAT_CSS
 from .dashboard_intelligence import compose_intelligence, KNOWLEDGE_CSS, KNOWLEDGE_JS
 from .dashboard_polish import compose_polish, POLISH_CSS, POLISH_JS
+from .dashboard_defense_matrix import MATRIX_CSS, MATRIX_JS
 from .dashboard_security_lab import SECURITY_LAB_CSS, SECURITY_LAB_JS
 
 DASHBOARD_CSS += HOST_TELEMETRY_CSS + INVENTORY_CSS + CLAMAV_CSS + OSQUERY_CSS + REFERENCE_CONTRACT_CSS + ROOM_CSS + GLOBE_CSS + APP_VIEWER_CSS + AI_CSS + HEARTBEAT_CSS + ACTION_CSS + SUPPORT_APPS_CSS + SUPPORT_CONFIG_CSS + LIVE_GLOBE_CSS + WORKFLOWS_CSS + OPERATIONS_CSS + NETWORK_CSS + STORAGE_CSS + REPORTS_CSS
@@ -2269,8 +2270,8 @@ INDEX_HTML = INDEX_HTML.replace(
     '<nav class="app-rail"',
     '<button type="button" class="hz-apps" id="hz-apps-toggle" aria-expanded="false" '
     'aria-controls="app-rail">Apps</button><nav class="app-rail"', 1)
-DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + POLISH_CSS + FINDINGS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS
-DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + "\nbootstrap();\n"
+DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + MATRIX_CSS + SECURITY_LAB_CSS + POLISH_CSS + FINDINGS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS
+DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + MATRIX_JS + SECURITY_LAB_JS + "\nbootstrap();\n"
 
 DASHBOARD_JS = local_support_script(local_workflow_script(DASHBOARD_JS))
 INDEX_HTML = INDEX_HTML.replace('<details class="ops-history" id="operations-history">', HOST_PROTECTION_HTML + '<details class="ops-history" id="operations-history">', 1)

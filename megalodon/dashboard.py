@@ -2367,7 +2367,9 @@ def serve(
             handler.network_topology=NetworkTopology(handler.support_config,handler.operations,evidence=handler.evidence)
             from .knowledge import KnowledgeLibrary
             from .intelligence import IntelligenceService
+            from .dashboard_defense_matrix import bind_starter
             handler.knowledge=KnowledgeLibrary()
+            handler.javascript = bind_starter(handler.javascript, handler.knowledge.seed)
             handler.intelligence=IntelligenceService(handler.evidence,handler.knowledge,handler.support_config)
             handler.support_config.knowledge=handler.knowledge
             handler.support_config.intelligence=handler.intelligence
