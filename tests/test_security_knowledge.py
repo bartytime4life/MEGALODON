@@ -30,6 +30,37 @@ def test_starter_search_and_source_identity(library):
         assert 'subset' in source['coverage']
 
 
+def test_technique_search_uses_exact_starter_identity_even_in_fallback(library):
+    from megalodon.rule_catalog import RULES
+
+    mapped = {code for rule in RULES for code in rule.attack}
+    present = {row['identifier']: row['id'] for row in library.seed['entries']
+               if row['source'] == 'attack' and row['identifier'] in mapped}
+    assert {'T1046', 'T1071', 'T1071.004'} <= present.keys()
+    for fallback in (False, True):
+        if fallback:
+            damage_active(library)
+        for code, identity in present.items():
+            hits = library.search('  ' + code.lower() + '  ', limit=1)
+            assert [hit['id'] for hit in hits] == [identity], code
+            assert hits[0]['context_only'] is True
+        assert library.fallback is fallback
+
+
+def test_technique_lookup_does_not_mix_sources_or_generations(library):
+    # A cross-reference and an unrelated publisher must not supply a missing ID.
+    row = next(r for r in library.seed['entries'] if r['identifier'] == 'T1046')
+    other = dict(row, source='atlas', id='atlas@sample:T1046', edition='sample', text='See T1046')
+    mention = dict(row, identifier='T9999', id='attack@sample:T9999', edition='sample',
+                   text='See T1046 for additional context')
+    library._activate(library._build([other, mention], library.seed['sources'], {}))
+    before = library.path.read_bytes()
+    assert library.search('T1046') == []
+    assert [r['id'] for r in library.search('T9999')] == ['attack@sample:T9999']
+    assert library.search('additional context')[0]['id'] == 'attack@sample:T9999'
+    assert not library.fallback and library.path.read_bytes() == before
+
+
 def test_query_is_data_not_sql_or_fts_program(library):
     library.search('" OR * DROP TABLE documents; --')
     assert library.snapshot()['entries'] >= 150

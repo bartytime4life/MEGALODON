@@ -253,12 +253,23 @@ class KnowledgeLibrary:
         words = re.findall(r'[\w.-]+', query, re.UNICODE)[:12]
         if not words: return []
         with self.lock:
-            expression = ' OR '.join('"'+w.replace('"','""')+'"' for w in words)
-            rows=self._read_active(lambda db:[dict(r) for r in db.execute(
-                'SELECT d.* FROM search JOIN documents d ON d.id=search.id WHERE search MATCH ? ORDER BY rank LIMIT ?',
-                (expression,limit))])
-            if rows is None:
-                rows = [r for r in self.seed['entries'] if any(w.casefold() in (r['title']+' '+r['text']).casefold() for w in words)][:limit]
+            # The full-text index covers titles and excerpts, not identifiers.
+            # A bare technique ID must resolve within the serving generation.
+            code = query.strip().upper()
+            if re.fullmatch(r'T[0-9]{4}(?:\.[0-9]{3})?', code):
+                rows = self._read_active(lambda db: [dict(r) for r in db.execute(
+                    "SELECT * FROM documents WHERE source='attack' AND identifier=? LIMIT ?",
+                    (code, limit))])
+                if rows is None:
+                    rows = [r for r in self.seed['entries']
+                            if r['source'] == 'attack' and r['identifier'] == code][:limit]
+            else:
+                expression = ' OR '.join('"'+w.replace('"','""')+'"' for w in words)
+                rows=self._read_active(lambda db:[dict(r) for r in db.execute(
+                    'SELECT d.* FROM search JOIN documents d ON d.id=search.id WHERE search MATCH ? ORDER BY rank LIMIT ?',
+                    (expression,limit))])
+                if rows is None:
+                    rows = [r for r in self.seed['entries'] if any(w.casefold() in (r['title']+' '+r['text']).casefold() for w in words)][:limit]
             return [{k:r[k] for k in ('id','source','edition','identifier','title','url')} |
                     {'excerpt':r['text'][:1000], 'context_only':True} for r in rows]
 

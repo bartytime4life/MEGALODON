@@ -15,6 +15,12 @@ The HUD's **Review activity** link opens Findings. Each review answers **What
 happened**, **Why it matters**, and **What you can do**. Measurements, source
 references, alternative explanations and missing information are under Details.
 
+In **Search the local security library**, enter an ATT&CK technique ID such
+as `T1046` or `T1071.004` by itself for an exact lookup. Case and surrounding
+spaces do not matter. A missing ID returns no results, even if other entries
+mention it. The search uses the active index while it is available. An older
+index can differ from the bundled starter. Use words to search titles and excerpts.
+
 Reference results belong to the submitted search. Editing the query clears its
 old results, and an older response or error cannot replace a newer search.
 Saved device reviews likewise follow the current selection, including returning
