@@ -1,5 +1,6 @@
 """Explicit, bounded local AI controls for the Investigate workspace."""
 
+from .dashboard_activity_story import story_panel
 from .local_model_runtime import binding_failure
 from .status_glossary import GLOSSARY_ANCHOR_ID
 
@@ -8,33 +9,45 @@ GENERAL_AI_HELD = binding_failure() is not None
 AI_PANEL = """
   <details class="panel ai-control" id="ai-control" aria-labelledby="ai-control-title" data-ai-phase="idle" data-binding-held="__BINDING_HELD__">
     <summary>
-      <span class="ai-summary-title"><span class="ai-orb" aria-hidden="true"></span><span><strong id="ai-control-title" tabindex="-1">Local AI control</strong><small>Review bounded local evidence with a verified model.</small></span></span>
+      <span class="ai-summary-title"><span class="ai-orb" aria-hidden="true"></span><span><strong id="ai-control-title" tabindex="-1">AI command center</strong><small>Network briefing and local AI controls.</small></span></span>
       <span class="ai-summary-meta"><span class="ai-badge" id="ai-badge" data-tone="__INITIAL_TONE__">__INITIAL_STATE__</span><span class="summary-action" id="ai-control-action">Open AI controls</span></span>
     </summary>
+    <div class="ai-brief">
+      <nav aria-label="Network briefing">
+        <a href="#operations-title"><strong>Live network →</strong><span>Check what’s happening now</span></a>
+        <a href="#ops-lens-title"><strong>Connections →</strong><span id="ai-recent-count">See which devices had sensor labels</span></a>
+        <a href="#room-reports-title"><strong id="ai-report-label">Daily briefing →</strong><span id="ai-report-reading">Compare traffic and PC load in Reports</span></a>
+      </nav>
+      """ + story_panel('ai') + """
+    </div>
     <div class="ai-binding-notice">
       <strong>General AI analysis is paused</strong>
-      <p><strong>Release hold:</strong> no model has been accepted for general analysis (<code>OWNER_MODEL_BINDING_NOT_RECORDED</code>). Selecting a model or passing its READY test cannot remove this hold.</p>
-      <ol class="ai-readiness-list">
-        <li><strong>Connect and test.</strong> Setup can save your installed model and run the fixed READY diagnostic. This checks a reply, not acceptance.</li>
-        <li><strong>Prepare evidence.</strong> Verify the selected artifact and provider, review provenance and containment, and complete the required evaluation.</li>
-        <li><strong>Review and accept.</strong> Independent review, owner acceptance and a reviewed runtime admission implementation are still needed.</li>
-      </ol>
-      <p>First proposed AI assignment: explain product help in plain language using supplied, non-sensitive documentation. No live evidence or tool access is authorized by this pilot.</p>
-      <details class="ai-model-roles" id="ai-model-roles"><summary>Proposed model roles — not active</summary>
-        <ul class="ai-readiness-list">
-          <li><strong>Fast / 16K:</strong> explain approved product documentation in plain language.</li>
-          <li><strong>Long / 32K:</strong> summarize larger approved documentation sets, within a proven context budget.</li>
-          <li><strong>Deep / 16K:</strong> optional second reading of difficult documentation, with independent source checks.</li>
-          <li><strong>Embeddings:</strong> optional local retrieval of approved reference documents; not a chat model or security verdict.</li>
-        </ul>
-        <p>Every candidate needs its own reviewed identity and role-specific evaluation. These are role proposals, not a router, inferred readiness, model selection or permission to run a model. The rules-based assistant remains available independently.</p>
-        <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/proactive-assistant.md" target="_blank" rel="noopener noreferrer">Proactive assistant and model qualification plan ↗</a>
+      <p>You can explore the charts above without a model. These charts use local readings, not model output.</p>
+      <details class="ai-review-path">
+        <summary>Why is analysis paused?</summary>
+        <p><strong>Release hold:</strong> no model has been accepted for general analysis (<code>OWNER_MODEL_BINDING_NOT_RECORDED</code>). Selecting a model or passing its READY test cannot remove this hold.</p>
+        <ol class="ai-readiness-list">
+          <li><strong>Connect and test.</strong> Setup can save your installed model and run the fixed READY diagnostic. This checks a reply, not acceptance.</li>
+          <li><strong>Prepare evidence.</strong> Verify the selected artifact and provider, review provenance and containment, and complete the required evaluation.</li>
+          <li><strong>Review and accept.</strong> Independent review, owner acceptance and a reviewed runtime admission implementation are still needed.</li>
+        </ol>
+        <p>First proposed AI assignment: explain product help in plain language using supplied, non-sensitive documentation. No live evidence or tool access is authorized by this pilot.</p>
+        <details class="ai-model-roles" id="ai-model-roles"><summary>Proposed model roles — not active</summary>
+          <ul class="ai-readiness-list">
+            <li><strong>Fast / 16K:</strong> explain approved product documentation in plain language.</li>
+            <li><strong>Long / 32K:</strong> summarize larger approved documentation sets, within a proven context budget.</li>
+            <li><strong>Deep / 16K:</strong> optional second reading of difficult documentation, with independent source checks.</li>
+            <li><strong>Embeddings:</strong> optional local retrieval of approved reference documents; not a chat model or security verdict.</li>
+          </ul>
+          <p>Every candidate needs its own reviewed identity and role-specific evaluation. These are role proposals, not a router, inferred readiness, model selection or permission to run a model. The rules-based assistant remains available independently.</p>
+          <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/proactive-assistant.md" target="_blank" rel="noopener noreferrer">Proactive assistant and model qualification plan ↗</a>
+        </details>
+        <div class="ai-readiness-links">
+          <a href="#support-model-title">Open model setup →</a>
+          <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-model-acceptance-workbench.md" target="_blank" rel="noopener noreferrer">Acceptance workbench ↗</a>
+          <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md" target="_blank" rel="noopener noreferrer">First AI assignment and evaluation ↗</a>
+        </div>
       </details>
-      <div class="ai-readiness-links">
-        <a href="#support-model-title">Open model setup →</a>
-        <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-model-acceptance-workbench.md" target="_blank" rel="noopener noreferrer">Acceptance workbench ↗</a>
-        <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md" target="_blank" rel="noopener noreferrer">First AI assignment and evaluation ↗</a>
-      </div>
     </div>
     <p class="ai-intro">Model output is advice. Tool selection passes through MEGALODON policy and every attempt gets an audit receipt. This HUD offers bounded reads and report snapshots; firewall application remains unavailable. (This panel's own states are explained in full below; other pages' statuses are in the <a href="#__GLOSSARY_ANCHOR__">status glossary</a>.)</p>
     <ol class="ai-steps">
@@ -101,6 +114,16 @@ AI_PANEL = (AI_PANEL.replace("__GLOSSARY_ANCHOR__", GLOSSARY_ANCHOR_ID)
             .replace("__INITIAL_STATE__", "Analysis paused" if GENERAL_AI_HELD else "Not checked"))
 
 AI_CSS = """
+.ai-brief{padding:1rem 1rem 0}
+.ai-brief nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
+.ai-brief nav a{--cue:#7ee9da;display:grid;align-content:start;gap:.45rem;text-decoration:none;color:#bed2e1;
+  border:1px solid #34515d;border-radius:10px;padding:1.1rem;font-size:.86rem;line-height:1.4;background:#0e2733}
+.ai-brief nav a:nth-child(2){--cue:#9fd8ff}
+.ai-brief nav a:nth-child(3){--cue:#d1b4ff}
+.ai-brief nav a strong{color:var(--cue);font-size:1.05rem}
+.ai-brief nav a:hover,.ai-brief nav a:focus-visible{border-color:var(--cue);background:#153543}
+.ai-review-path>summary{color:#ffdc9f;padding:.8rem 0;cursor:pointer}
+@media(max-width:760px){.ai-brief nav{grid-template-columns:1fr}.ai-brief nav a{padding:.75rem;gap:.1rem}}
 .ai-control { --ai-tone: var(--muted); margin: 0 0 18px; }
 .ai-control > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 14px 20px; cursor: pointer; list-style: none; }
 .ai-control > summary::-webkit-details-marker { display: none; }

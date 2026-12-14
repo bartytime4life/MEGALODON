@@ -33,9 +33,25 @@ REPORTS_JS = r'''
   async function request(path,body=null,format='json',cap=1024*1024){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000),headers={'X-Megalodon-Check':'1'};if(body!==null){headers['Content-Type']='application/json';headers['X-Megalodon-Reports-Token']=v.payload?.operator_token||'';}try{const response=await fetch(path,{method:body===null?'GET':'POST',credentials:'same-origin',cache:'no-store',headers,signal:controller.signal,...(body===null?{}:{body:JSON.stringify(body)})});if(!response.ok)throw Error('Unavailable');if(Number(response.headers.get('content-length'))>cap)throw Error('Too large');let text;if(response.body?.getReader){const reader=response.body.getReader(),parts=[];let size=0;try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>cap)throw Error('Too large');parts.push(part.value);}const bytes=new Uint8Array(size);let at=0;for(const part of parts){bytes.set(part,at);at+=part.length;}text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(error){await reader.cancel();throw error;}}else{text=await response.text();if(new TextEncoder().encode(text).length>cap)throw Error('Too large');}return format==='text'?text:JSON.parse(text);}finally{clearTimeout(timer);}}
   // The selected report owns its document, details, pagination and pending reads.
   // Invalidate them together for manual selection, automatic completion or expiry.
+  // Share only the displayed report's dated totals. Never read a report on behalf of AI.
+  function reportBrief(){
+    const title=el('ai-report-label'),text=el('ai-report-reading'),r=report();
+    if(!title||!text)return;
+    const usable=!v.failed&&v.payload?.available&&r&&r.state!=='expired'&&v.renderedId===r.id&&
+      v.htmlId===r.id&&num(r.summary.packet_records)&&num(r.summary.finding_count);
+    title.textContent='Daily briefing →';
+    text.textContent='Compare traffic and PC load in Reports';
+    if(!usable)return;
+    const {packet_records:packets,finding_count:findings}=r.summary;
+    title.textContent='Last report →';
+    text.textContent=when(r.start)+' – '+when(r.end)+' · '+packets.toLocaleString()+
+      (packets===1?' packet record':' packet records')+' · '+findings.toLocaleString()+
+      (findings===1?' finding':' findings')+(r.state==='incomplete'||r.coverage.partial?' · Partial coverage':'');
+  }
   function resetView(){
     v.revision++;v.html=null;v.htmlId=null;v.renderedId=null;v.documentRequest=null;
     v.findingsRequest=null;v.findingsBusy=false;v.findingOffset=0;v.findingTotal=0;
+    reportBrief();
     el('reports-document').hidden=true;el('reports-document').removeAttribute('srcdoc');
     el('reports-findings-rows').replaceChildren();el('reports-findings-status').textContent='';
   }
@@ -46,7 +62,7 @@ REPORTS_JS = r'''
     el('reports-progress-panel').hidden=!active();const progress=Number(p.job.progress);el('reports-progress').value=Number.isFinite(progress)?Math.max(0,Math.min(100,progress)):0;el('reports-progress-label').textContent=(num(p.job.processed_records)?p.job.processed_records.toLocaleString()+' records reviewed':'Reading retained evidence')+'. Recording continues.';
     if(!v.scheduleDirty){el('reports-schedule-enabled').checked=p.schedule.enabled;el('reports-time').value=p.schedule.time;el('reports-frequency').value=p.schedule.frequency;el('reports-weekday').value=String(p.schedule.weekday??0);}el('reports-weekday-label').hidden=el('reports-frequency').value!=='weekly';el('reports-schedule-label').textContent=p.schedule.enabled?(p.schedule.frequency==='weekly'?'Weekly':'Daily')+' at '+p.schedule.time:'Off';el('reports-next').textContent=(p.schedule.timezone?'Time zone: '+p.schedule.timezone+'. ':'')+(p.schedule.enabled?(stamp(p.schedule.next_at)?'Next report: '+when(p.schedule.next_at):'Next report time will be calculated by the local service.'):'Automatic reports are off.');
     if(!p.available)el('reports-status').textContent='Reports are unavailable until managed evidence is ready. Open Setup → Storage & history.';else if(p.job.state==='failed')el('reports-status').textContent='The latest report could not finish. Your saved reports are preserved. Try Make report now again.';else if(p.job.state==='cancelled')el('reports-status').textContent='Report preparation cancelled. Your saved reports are preserved.';else if(active())el('reports-status').textContent='Making your report. You can keep using the HUD.';else el('reports-status').textContent=r&&r.state!=='expired'?'Your saved report is ready. It will not change when this page refreshes.':'Choose Make report now to create a visual report.';
-    if(r&&r.state!=='expired'&&v.htmlId!==r.id)loadDocument();else if(!r||r.state==='expired'){el('reports-document').hidden=true;el('reports-document').removeAttribute('srcdoc');v.htmlId=null;}controls();}
+    if(r&&r.state!=='expired'&&v.htmlId!==r.id)loadDocument();else if(!r||r.state==='expired'){el('reports-document').hidden=true;el('reports-document').removeAttribute('srcdoc');v.htmlId=null;}reportBrief();controls();}
   async function loadDocument(){
     if(!report()||report().state==='expired'||v.documentRequest)return;
     const read={selected:v.selected,revision:v.revision};v.documentRequest=read;v.renderedId=null;
@@ -84,8 +100,8 @@ REPORTS_JS = r'''
     }finally{if(v.findingsRequest===read){v.findingsRequest=null;v.findingsBusy=false;controls();}}
   }
   function schedule(){clearTimeout(v.timer);if(visible())v.timer=setTimeout(refresh,active()?2000:30000);}
-  async function refresh(){if(v.busy||!visible())return;v.busy=true;controls();try{v.payload=checked(await request('/api/reports'));v.failed=false;render();}catch(_){v.failed=true;if(!v.payload)el('reports-schedule-label').textContent='Schedule unavailable';el('reports-status').textContent='Reports could not refresh. Any report already open remains available to save or print.';}finally{v.busy=false;controls();schedule();}}
-  el('reports-document').addEventListener('load',()=>{v.renderedId=v.htmlId;controls();});
+  async function refresh(){if(v.busy||!visible())return;v.busy=true;controls();try{v.payload=checked(await request('/api/reports'));v.failed=false;render();}catch(_){v.failed=true;reportBrief();if(!v.payload)el('reports-schedule-label').textContent='Schedule unavailable';el('reports-status').textContent='Reports could not refresh. Any report already open remains available to save or print.';}finally{v.busy=false;controls();schedule();}}
+  el('reports-document').addEventListener('load',()=>{v.renderedId=v.htmlId;reportBrief();controls();});
   el('reports-create').addEventListener('click',()=>{try{mutate('create',interval());}catch(error){el('reports-status').textContent=error.message;}});el('reports-cancel').addEventListener('click',()=>mutate('cancel',{}));el('reports-save').addEventListener('click',()=>download('html'));el('reports-json').addEventListener('click',()=>download('json'));el('reports-csv').addEventListener('click',()=>download('csv'));el('reports-print').addEventListener('click',()=>{if(v.htmlId!==v.selected||v.renderedId!==v.selected)return;try{el('reports-document').contentWindow.focus();el('reports-document').contentWindow.print();el('reports-status').textContent='Print requested. If no print window opens, save the report, open the saved HTML in your browser, and choose Print.';}catch(_){el('reports-status').textContent='Print is unavailable here. Save report, open the saved HTML, and choose Print.';}});
   el('reports-range').addEventListener('change',()=>{el('reports-custom').hidden=el('reports-range').value!=='custom';});el('reports-saved').addEventListener('change',()=>{v.selected=el('reports-saved').value;v.viewId='';render();});el('reports-findings-panel').addEventListener('toggle',()=>{if(el('reports-findings-panel').open)loadFindings();});el('reports-findings-previous').addEventListener('click',()=>{loadFindings(Math.max(0,v.findingOffset-50));});el('reports-findings-next').addEventListener('click',()=>{loadFindings(v.findingOffset+50);});for(const field of ['enabled','frequency','weekday','time']){const control=el(field==='frequency'?'reports-frequency':field==='weekday'?'reports-weekday':field==='time'?'reports-time':'reports-schedule-enabled');control.addEventListener('change',()=>{v.scheduleDirty=true;el('reports-weekday-label').hidden=el('reports-frequency').value!=='weekly';});}el('reports-schedule-form').addEventListener('submit',event=>{event.preventDefault();mutate('schedule',{enabled:el('reports-schedule-enabled').checked,time:el('reports-time').value,frequency:el('reports-frequency').value,weekday:Number(el('reports-weekday').value)});});
   function sync(){clearTimeout(v.timer);if(visible())refresh();}document.addEventListener('visibilitychange',sync);if(typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['hidden']});sync();

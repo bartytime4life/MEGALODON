@@ -14,6 +14,28 @@ Read the headline and follow the highlighted link. For a different concern, sele
 
 The briefing clears current values on pause, hidden workspace, failed refresh or expired snapshot. The existing guidance links remain the next step. The display sends **no new requests**, adds no timers, does not interrogate a model, and never executes a tool. It is not a background notification service and does not monitor while the HUD is closed. It is available while general Local AI is held. Historical records can still be examined separately through their existing authorized views.
 
+## Reading the traffic chart
+
+On **Live network**, the twelve columns are five-second bucket starts ending
+with the snapshot's bucket. The last one can still be filling. The default is
+the latest largest total in this strip, not a risk rating. Switch between
+**Bytes** (received, sent and unknown direction) and **Packets** (one count).
+When the source is connection summaries these are update deltas, not arrival
+times or interface rates. A striped gap means no usable reading; a measured
+zero shows **0**. The comparison never jumps across a gap.
+
+Select a column to hold this chart. Use Left/Right or Home/End to move,
+and **Follow peak** or Escape to return to the latest available window.
+This holds only the display, not collection. A recording-mode change clears
+the selection. The original two-direction plot is under **Traffic pulse**.
+
+Under **Investigate → AI command center**, the dated network view is the last
+snapshot from Live network, not a background refresh. **Daily briefing**
+opens Reports; after displaying a report, the shortcut shows its dates and
+totals, even for a non-daily selection. These views are calculated locally.
+The dashboard does not generate a report, call Qwen, grant model access or
+start new collection when opening this panel.
+
 ## Executive briefing
 
 Under **Why this recommendation?**, the executive briefing separates the last change from current conditions. A recommendation never triggers a response action.

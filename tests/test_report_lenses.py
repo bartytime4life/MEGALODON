@@ -116,3 +116,45 @@ def test_first_populated_view_is_ready_without_a_click(sample):
     sample['coverage']['aggregation_complete'] = False
     sample['finding_severities'] = {'Other / grouping limit': 1}
     assert 'Check coverage.' in render_html(sample)
+
+
+def test_comparison_uses_same_interval_and_an_independent_cpu_scale(sample):
+    sample['timeline'] = [0]*48
+    sample['timeline'][22] = 48
+    sample['resources'] = [
+        dict(bin=20, system_cpu_percent=0, suite_cpu_percent=0, suite_memory_percent=None, interfaces={}),
+        dict(bin=21, system_cpu_percent=97, suite_cpu_percent=5, suite_memory_percent=8, interfaces={}),
+    ]
+    sample['summary']['resource_samples'] = 2
+    document = render_html(sample)
+    assert 'id="lens-1" checked' in document and 'id="window-3" checked' in document
+    assert '48 packet records · No PC CPU reading in that interval.' in document
+    assert 'CPU readings: 2 of 48 intervals.' in document
+    assert document.count('class="paired"') == 8
+    assert '0 packet records · 0.0% average PC CPU' in document
+    assert '0 packet records · 97.0% average PC CPU' in document
+    assert '48 packet records · No CPU reading' in document
+    assert 'No packet records in this window.' in document
+    sample['resources'][0]['bin'] = 22
+    assert '48 packet records · 0.0% average PC CPU in that interval.' in render_html(sample)
+
+
+def test_short_intervals_and_tied_peaks_remain_identifiable(sample):
+    sample['end'] = '2026-12-12T00:02:00Z'
+    document = render_html(sample)
+    assert 'First tied peak' in document
+    assert '00:00 UTC · 1/48' in document
+    assert '00:00 UTC · 2/48' in document
+    assert '00:01 UTC · 48/48' in document
+    assert '00:02 UTC · end' in document
+
+
+def test_long_windows_show_dates_and_only_compare_measured_windows(sample):
+    sample['end'] = '2026-12-20T00:00:00Z'
+    sample['timeline'] = [0]*6 + [1]*6 + [7]*6 + [0]*30
+    document = render_html(sample)
+    assert '<b>Dec 13<br>00:00</b>' in document
+    assert '<small>Dec 14<br>04:00</small>' in document
+    assert '36 more than in the previous window.' in document
+    assert 'No previous window with records to compare.' in document
+    assert '<p>6 more than in the previous window.' not in document
