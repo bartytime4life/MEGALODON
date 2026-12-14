@@ -73,10 +73,10 @@ OBSERVED = (('secure_boot', 'Secure Boot'), ('lockdown', 'kernel lockdown'),
 RULES = {
     'BOOT_PACKAGE_MISMATCH': ('CRITICAL', ['T1542'], 'A packaged boot file, such as a kernel, no longer matches '
                                                      'the package database: it was modified after installation.'),
-    'SECURE_BOOT_DISABLED': ('HIGH', ['T1542', 'T1553.006'], 'Secure Boot was on and is now off.'),
+    'SECURE_BOOT_DISABLED': ('HIGH', ['T1542', 'T1553'], 'Secure Boot was on and is now off.'),
     'LOCKDOWN_WEAKENED': ('HIGH', ['T1014'], 'Kernel lockdown is weaker than before.'),
     'MODULE_SIGNATURES_OFF': ('HIGH', ['T1547.006'], 'The kernel enforced module signatures and no longer does.'),
-    'CMDLINE_WEAKENED': ('HIGH', ['T1542', 'T1562.001'], 'The kernel now boots with a parameter that switches a '
+    'CMDLINE_WEAKENED': ('HIGH', ['T1542', 'T1685'], 'The kernel now boots with a parameter that switches a '
                                                          'protection off or replaces the first program it runs.'),
     'BOOT_FILE_CHANGED': ('HIGH', ['T1542'], 'A boot file changed with no package update near that time.'),
     'BOOT_FILE_ADDED': ('HIGH', ['T1542'], 'A new boot file appeared with no package update near that time.'),

@@ -6,7 +6,7 @@ protections once. Attackers who get in lower them so they can stay. They:
 - allow root over SSH;
 - leave a way back to root that no account, service or setuid program shows.
 
-These are ATT&CK T1562, T1548 and T1574. `megalodon hardening` records the
+These are ATT&CK T1685, T1548 and T1574. `megalodon hardening` records the
 protections and reports what gets weaker.
 
 ```bash

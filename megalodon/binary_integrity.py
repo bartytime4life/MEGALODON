@@ -26,7 +26,7 @@ Findings:
 * ``PROGRAM_ADDED`` (T1036.005): an unpackaged program appeared in a system
   program folder (HIGH) or under ``/usr/local`` (MEDIUM).
 * ``PROGRAM_CHANGED`` (T1554): an unpackaged program's content changed.
-* ``PROGRAM_WRITABLE`` (T1574.010): a program is writable by everyone, or is
+* ``PROGRAM_WRITABLE`` (T1574): a program is writable by everyone, or is
   not owned by root.
 * ``PACKAGE_FILE_MISSING`` (LOW): a packaged program was removed.
 
@@ -83,7 +83,7 @@ LOOKING_TOOLS = frozenset({'ps', 'ls', 'netstat', 'ss', 'lsof', 'top', 'htop', '
                            'lastlog', 'pstree', 'pgrep', 'du', 'df', 'stat', 'ip', 'ifconfig', 'strings',
                            'md5sum', 'sha256sum', 'tcpdump', 'journalctl'})
 TECHNIQUE = dict(PACKAGE_MISMATCH='T1554', PACKAGE_RECORD_CHANGED='T1554', PROGRAM_ADDED='T1036.005',
-                 PROGRAM_CHANGED='T1554', PROGRAM_WRITABLE='T1574.010', PACKAGE_FILE_MISSING='T1554')
+                 PROGRAM_CHANGED='T1554', PROGRAM_WRITABLE='T1574', PACKAGE_FILE_MISSING='T1554')
 
 
 class BinaryIntegrityError(ValueError):

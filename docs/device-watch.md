@@ -9,7 +9,7 @@ Physical access attacks plug something in:
 - a Thunderbolt device that can read memory directly.
 
 `megalodon devices` records what is attached to this machine and reports
-what is new (ATT&CK T1200, T1091, T1052, T1557).
+what is new (ATT&CK T1200, T1052, T1557).
 
 ```bash
 megalodon devices baseline
