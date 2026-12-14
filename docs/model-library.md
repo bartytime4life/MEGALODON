@@ -232,13 +232,13 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`757da6512c6d9ad6af9ddb8b5fe17d7c7d2f9bf7` declared by
+`7bd82e71bfc3e8b91a7110670864977600cf0dce` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
-`local_model_runtime.py`. Setup now shows startup and local AI status at a
-glance in `dashboard_support_config.py`. Only that file changed among the six
-sources since `0f476b166a54cfef19e98cbe51e5a5bb2f8a02ce`. An installation
+`local_model_runtime.py`. The command center now shares the fixed reply test
+with Setup. Only `dashboard_support_config.py` changed among the six files
+since `757da6512c6d9ad6af9ddb8b5fe17d7c7d2f9bf7`. An installation
 with the earlier dashboard file will report a mismatch.
 
 This checkpoint includes the model transport admission

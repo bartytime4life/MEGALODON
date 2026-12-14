@@ -68,6 +68,36 @@ process.stdin.on('end',async()=>{
  payload.model.drift='digest_changed';await poll(10000);
  assert.match(get('support-model-next').textContent,/version changed/);
  assert.equal(posts().length,0,'guidance never starts discovery, saves, or tests');
+ // Opening the command center is read-only. It may run only the same
+ // fixed reply test and cancel action as Setup, never general analysis.
+ nodes.clear();timers.clear();requests.length=0;
+ payload={...fixture,model:{...unbound_model,connection_state:'reachable',response_test:{...model_test,state:'idle'}}};
+ get('workspace-live').hidden=true;
+ get('ai-control').dataset.bindingHeld='true';
+ vm.runInNewContext(code,context);
+ get('ai-control').open=true;get('ai-control').events.toggle();await settle();
+ assert.equal(posts().length,0);
+ assert.equal(get('ai-local-name').textContent,unbound_model.model);
+ assert.equal(get('ai-local-ollama').textContent,'Reached');
+ assert.equal(get('ai-local-run').disabled,false);
+ assert.equal(get('support-model-load').disabled,true);
+ payload.model.response_test.state='running';
+ await click('ai-local-run');await settle();
+ assert.deepEqual(JSON.parse(posts()[0].opts.body),{action:'model_test'});
+ assert.equal(get('ai-local-stop').disabled,false);
+ payload.model.response_test.state='cancelled';
+ await click('ai-local-stop');await settle();
+ assert.deepEqual(JSON.parse(posts()[1].opts.body),{action:'model_test_cancel'});
+ payload.model.response_test.state='passed';
+ await poll(10000);
+ assert.equal(get('ai-local-test').textContent,'Passed');
+ assert.equal(get('model-signal-analysis').textContent,'Paused');
+ payload.model.drift='digest_changed';await poll(10000);
+ assert.equal(get('ai-local-run').disabled,true);
+ assert.notEqual(get('ai-local-test').textContent,'Passed');
+ get('ai-control').open=false;get('ai-control').events.toggle();
+ await click('ai-local-run');assert.equal(posts().length,2);
+ assert.equal(timers.size,0);
  console.log('fixed Ollama model test UI behavior passed');
 }).on('error',error=>{console.error(error);process.exitCode=1;});
 process.on('unhandledRejection',error=>{console.error(error);process.exitCode=1;});

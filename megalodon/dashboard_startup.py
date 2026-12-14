@@ -102,7 +102,10 @@ STARTUP_JS = r'''
       !m.drift&&test.model===m.model&&test.compute_mode===m.compute_mode;
   }
   function modelSignals(m,draft){
-    const show=(id,label,tone)=>setupSignal('model-signal-'+id,label,tone);
+    const show=(id,label,tone)=>{
+      setupSignal('model-signal-'+id,label,tone);
+      if(id!=='analysis')setupSignal('ai-local-'+id,label,tone);
+    };
     const t=m?.response_test;
     el('support-model-test-cancel').hidden=t?.state!=='running';
     el('support-model-test').hidden=t?.state==='running';
