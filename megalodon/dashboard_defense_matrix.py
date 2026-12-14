@@ -1,9 +1,12 @@
-"""Read-only guide to the closed rule catalog. No probes or test execution."""
+"""Read-only Help view of catalog mappings and the packaged starter only."""
 
+from hashlib import sha256
 from html import escape
+from importlib.resources import files
 import json
 
 from .rule_catalog import RULES
+
 
 # Repository locations only. These do not carry results or grant runtime authority.
 CASES = {
@@ -27,132 +30,129 @@ CASES = {
     "SLOW_SCAN": "slow_scan.py::test_finding_says_how_many_ports_over_how_long",
 }
 
-TECHNIQUES = frozenset(t for rule in RULES for t in rule.attack)
-_MARKER = b"const matrixStarter = null;"
+
+def _references(root):
+    try:
+        with root.joinpath("starter.json").open("rb") as stream:
+            raw = stream.read(1024 * 1024 + 1)
+        with root.joinpath("starter.sha256").open("rb") as stream:
+            expected = stream.read(66)
+        if len(raw) > 1024 * 1024 or expected.strip() != sha256(raw).hexdigest().encode():
+            return None
+        pack = json.loads(raw)
+        if pack["schema"] != "megalodon-security-starter-v1":
+            return None
+        source = pack["sources"]["attack"]
+        titles = {}
+        for row in pack["entries"]:
+            if row["source"] != "attack":
+                continue
+            code, title = row["identifier"], row["title"]
+            if (not isinstance(code, str) or code in titles or not isinstance(title, str)
+                    or not 1 <= len(title.strip()) <= 200 or row["edition"] != source["edition"]
+                    or row["id"] != f"attack@{source['edition']}:{code}"):
+                return None
+            titles[code] = title
+        return titles if titles and len(titles) == source["entries"] else None
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return None
 
 
-def bind_starter(javascript: bytes, seed: dict) -> bytes:
-    """Use only catalog IDs from the already digest-checked starter, never active search data."""
-    if not isinstance(seed, dict):
-        return javascript
-    entries = seed.get("entries")
-    if (seed.get("schema") != "megalodon-security-starter-v1" or not isinstance(entries, list)
-            or not all(isinstance(item, dict) and isinstance(item.get("identifier"), str)
-                       and isinstance(item.get("source"), str) for item in entries)):
-        return javascript
-    available = TECHNIQUES.intersection(item["identifier"] for item in entries if item["source"] == "attack")
-    ids = json.dumps(sorted(available)).encode("ascii")
-    before, marker, after = javascript.rpartition(_MARKER)
-    if not marker:
-        return javascript
-    return before + b"const matrixStarter = " + ids + b";" + after
-
-
-def _row(rule):
-    refs = "".join(f'<span data-technique="{escape(t)}">{escape(t)}</span>' for t in rule.attack)
-    case = CASES.get(rule.rule_id)
-    location = "tests/test_" + case if case else "No case linked"
+def matrix_html():
+    titles = _references(files("megalodon.reference").joinpath("security-v1"))
+    mapped = {code for rule in RULES for code in rule.attack}
+    total = "Unknown" if titles is None else f"{len(mapped.intersection(titles))} / {len(mapped)}"
+    cards = []
+    for rule in RULES:
+        if titles is None or not rule.attack:
+            state, label = "unknown", "Unverified"
+        elif all(code in titles for code in rule.attack):
+            state, label = "complete", "Included"
+        else:
+            state, label = "gap", "Missing reference"
+        refs = "".join(
+            f"<li><b>{escape(code)}</b> · "
+            f"{escape(titles.get(code, 'Absent from starter')) if titles is not None else 'Unverified'}</li>"
+            for code in rule.attack
+        )
+        case = CASES.get(rule.rule_id)
+        location = "tests/test_" + case if case else "No case linked"
+        cards.append(f"""
+        <details data-reference="{state}">
+          <summary><strong>{escape(rule.rule_id)}</strong>
+            <span>{escape(' · '.join(rule.attack))}</span><em>{label}</em></summary>
+          <p>{escape(rule.summary)}</p><ul>{refs}</ul>
+          <p><b>Measurement</b> · {escape(rule.unit)}</p>
+          <p><b>Other explanations</b> · {escape(rule.lookalikes)}</p>
+          <p><b>Synthetic test</b><br><samp>{escape(location)}</samp></p>
+        </details>""")
     return f"""
-    <details class="matrix-rule" data-rule="{escape(rule.rule_id)}">
-      <summary><strong>{escape(rule.rule_id)}</strong><span class="matrix-refs">{refs}</span>
-        <span class="matrix-count">Unknown</span></summary>
-      <div class="matrix-detail">
-        <p><b>Measurement</b> · {escape(rule.unit)} · {escape(rule.layer)}</p>
-        <p>{escape(rule.summary)} {escape(rule.lookalikes)}</p>
-        <p><b>Synthetic test</b> · <samp>{escape(location)}</samp></p>
+    <section class="dm" aria-labelledby="defense-matrix">
+      <p class="eyebrow">MITRE ATT&amp;CK · OFFLINE STARTER</p>
+      <h3 id="defense-matrix" tabindex="-1">Defense Matrix</h3>
+      <p>Explore {len(RULES)} rules. Each mapping suggests a possible explanation for a finding.
+      Counts cover distinct technique IDs in the packaged starter. Your updated library may differ.</p>
+      <dl><div><dt>References included</dt><dd>{total}</dd></div>
+      <div><dt>Recording status</dt><dd id="dm-recording">Unknown</dd></div>
+      <div><dt>Detection validation</dt><dd>Unassessed</dd></div>
+      <div><dt>Sensor intake</dt><dd id="dm-intake">Unknown</dd></div></dl>
+      <p id="dm-observation" role="status">No HUD observation yet.</p>
+      <p>Help pauses HUD updates. Return to the <a href="#ops-lens-title">HUD</a> for a new reading.
+      A running capture or recent import cannot establish continuous coverage or validate a rule.</p>
+      <p>Open a rule for its measurement, other possible explanations and a synthetic test location.
+      Test locations point to repository examples. This view does not run tests or report results.
+      Check <a href="#integrations-title">Sensors</a> for collector status.</p>
+      <div class="dm-tools" hidden>
+        <label>Rule or technique <input id="dm-query" type="search" maxlength="80" placeholder="DNS or T1046"></label>
+        <label>Starter references <select id="dm-filter"><option value="">All rules</option>
+          <option value="complete">Included</option><option value="gap">Missing reference</option>
+          <option value="unknown">Unverified</option></select></label>
+        <output id="dm-count" aria-live="polite"></output>
       </div>
-    </details>"""
+      <div class="dm-grid">{''.join(cards)}</div>
+    </section>"""
 
-
-MATRIX_HTML = f"""
-<section class="defense-matrix" aria-labelledby="defense-matrix-title">
-  <p class="eyebrow">MITRE ATT&amp;CK · RULE CATALOG</p>
-  <h3 id="defense-matrix-title" tabindex="-1" data-matrix="v1">Defense Matrix</h3>
-  <p>Open a rule to see what it measures, what else could explain a finding and where to find its test.</p>
-  <div class="matrix-facts">
-    <div>Starter references<strong id="matrix-total">Unknown</strong>Distinct mapped IDs in the bundled pack. Your active index may differ.</div>
-    <div>Telemetry<strong>Readiness unknown</strong>Check the required fields against your <a href="#integrations-title">sensor data</a>.</div>
-    <div>Synthetic tests<strong>{sum(r.rule_id in CASES for r in RULES)} of {len(RULES)} rules linked</strong>Test results are unavailable here.</div>
-    <div>Local tools<strong id="matrix-tools">Status unknown</strong>Tool presence cannot confirm a running rule. <a href="#room-findings-title">Review findings</a>.</div>
-  </div>
-  <div class="matrix-controls">
-    <label>Find a rule or technique<input id="matrix-query" type="search" maxlength="64" autocomplete="off" placeholder="Try DNS or T1046"></label>
-    <label>Starter references<select id="matrix-filter">
-      <option value="all">All rules</option><option value="complete">All IDs present</option>
-      <option value="gap">Missing one or more IDs</option><option value="unknown">Unknown</option>
-    </select></label>
-  </div>
-  <p id="matrix-results" role="status"></p>
-  <div class="matrix-list">{''.join(_row(rule) for rule in RULES)}</div>
-</section>
-"""
 
 MATRIX_CSS = """
-.help-guide>.defense-matrix{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;border-top:2px solid #56c5ba;padding-top:20px}
-.defense-matrix h3{font-size:1.45rem;margin-bottom:6px}
-.matrix-facts,.matrix-controls{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));margin-top:18px}
-.matrix-facts>div{background:#0c2532;padding:14px;border-radius:8px;color:#c0d6df;font-size:.9rem;line-height:1.55}
-.matrix-facts strong{display:block;color:#8ce9da;font-size:1.07rem;margin:4px 0}
-.matrix-controls :is(input,select){display:block;width:100%;min-height:44px;margin-top:6px;box-sizing:border-box}
-.matrix-list{max-height:32rem;max-height:min(65vh,32rem);overflow:auto;scroll-padding:5px}
-.matrix-list>.matrix-rule{border:0;border-bottom:1px solid #375565;margin:0;padding:0}
-.matrix-rule summary{display:grid;grid-template-columns:1em minmax(0,1.25fr) 1fr 9em;align-items:center;gap:10px;padding:14px 10px;cursor:pointer}
-.matrix-rule summary::before{content:"+";color:#8ce9da}
-.matrix-rule[open] summary::before{content:"−"}
-.matrix-rule[open],.matrix-rule summary:hover{background:#102b38}
-.matrix-rule summary:focus-visible{outline:3px solid #a6f4df;outline-offset:-3px}
-.matrix-refs{display:flex;gap:6px;flex-wrap:wrap}
-.matrix-refs span{font: .9rem monospace;color:#d2e3ef;border:1px solid #496171;border-radius:5px;padding:4px 6px}
-.matrix-refs [data-present="yes"]{color:#8ce9da;border-color:#387e79}
-.matrix-refs [data-present="no"],.matrix-rule[data-state="gap"] .matrix-count{color:#ffd191}
-.matrix-count{text-align:right}
-.matrix-detail{padding:0 18px 12px;line-height:1.55}
-.matrix-detail samp{white-space:normal;overflow-wrap:anywhere}
-@media(max-width:760px){
- .matrix-rule summary{grid-template-columns:1em minmax(0,1fr);gap:7px}
- .matrix-refs,.matrix-count{grid-column:2;text-align:left}
-}
+.help-guide>.dm{grid-column:1/-1;min-width:0;border-top:2px solid #59c4b3;padding-top:22px}
+.dm p,.dm li{line-height:1.55;overflow-wrap:anywhere}
+.dm dl,.dm-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
+.dm dl>div,.dm-grid details{background:#0c2230;border:1px solid #375866;border-radius:8px;padding:14px;min-width:0;margin:0}
+.dm samp{white-space:normal;overflow-wrap:anywhere;font-size:.86rem;color:#bed2db}
+.dm dt,.dm summary span,.dm output{color:#bed2db;font-size:.88rem}
+.dm dd{margin:6px 0 0;font-weight:600}.dm dl>div:first-child dd{color:#78e6d2}
+.dm-grid{align-items:start;padding:4px}
+.dm-grid summary{cursor:pointer;overflow-wrap:anywhere}
+.dm summary span,.dm summary em{display:block;margin-top:7px}
+.dm summary em{font-size:.86rem;font-style:normal;color:#c8d8e3}
+.dm [data-reference=gap] em{color:#ffcf89}.dm [data-reference=complete] em{color:#78e6d2}
+.dm-tools:not([hidden]){display:flex;gap:16px;align-items:end;flex-wrap:wrap;margin:16px 4px}
+.dm-tools label{display:grid;gap:6px;min-width:0;flex:1 1 185px}
+.dm-tools :is(input,select){width:100%;min-width:0;min-height:44px}
+.dm-tools output{padding-block:12px}.dm [hidden]{display:none!important}
+.dm :focus-visible{outline:2px solid #8debdc;outline-offset:2px}
 """
 
-MATRIX_JS = r"""
-(() => {
-  if (document.getElementById('defense-matrix-title')?.getAttribute?.('data-matrix') !== 'v1') return;
-  const matrixStarter = null;
-  const query = document.getElementById('matrix-query'), filter = document.getElementById('matrix-filter');
-  const rows = [...document.querySelectorAll('.defense-matrix .matrix-rule')];
-  const mapped = new Set();
-  for (const row of rows) {
-    const refs = [...row.querySelectorAll('[data-technique]')];
-    let count = 0;
-    for (const ref of refs) {
-      const id = ref.dataset.technique;
-      mapped.add(id);
-      if (matrixStarter === null) continue;
-      const present = matrixStarter.includes(id);
-      ref.dataset.present = present ? 'yes' : 'no';
-      if (present) count++;
-      else ref.textContent = id + ' · missing';
+MATRIX_JS = """
+;(()=>{
+  const query=document.getElementById('dm-query');
+  if(!query?.closest?.('.dm'))return;
+  const root=query.closest('.dm'), filter=root.querySelector('#dm-filter');
+  const cards=[...root.querySelectorAll('details[data-reference]')];
+  function update(){
+    const term=query.value.trim().toLowerCase();
+    let count=0;
+    for(const card of cards){
+      const match=card.querySelector('summary').textContent.toLowerCase().includes(term)
+        || card.querySelector('ul').textContent.toLowerCase().includes(term);
+      card.hidden=!match || (filter.value!=='' && card.dataset.reference!==filter.value);
+      if(!card.hidden)count++;
     }
-    row.dataset.state = matrixStarter === null ? 'unknown' : count === refs.length ? 'complete' : 'gap';
-    if (matrixStarter !== null) row.querySelector('.matrix-count').textContent = count + ' of ' + refs.length + ' present';
+    root.querySelector('output').textContent=count+' of '+cards.length+' rules';
   }
-  if (matrixStarter !== null) document.getElementById('matrix-total').textContent = matrixStarter.length + ' of ' + mapped.size + ' IDs';
-  function applyFilter() {
-    const term = query.value.trim().toUpperCase().replace(/\s+/g, '_');
-    let visible = 0;
-    for (const row of rows) {
-      const matches = row.dataset.rule.includes(term) ||
-        [...row.querySelectorAll('[data-technique]')].some(ref => ref.dataset.technique.includes(term));
-      row.hidden = !matches || (filter.value !== 'all' && filter.value !== row.dataset.state);
-      if (!row.hidden) visible++;
-    }
-    document.getElementById('matrix-results').textContent = visible ?
-      visible + ' of ' + rows.length + ' rules · Counts show reference availability only.' :
-      'No matching rules. Clear the search or choose All rules.';
-    document.querySelector('.matrix-list').scrollTop = 0;
-  }
-  query.addEventListener('input', applyFilter);
-  filter.addEventListener('change', applyFilter);
-  applyFilter();
+  query.addEventListener('input',update);
+  filter.addEventListener('change',update);
+  root.querySelector('.dm-tools').hidden=false;
+  update();
 })();
 """

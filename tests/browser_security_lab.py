@@ -8,7 +8,6 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from megalodon.dashboard_defense_matrix import bind_starter
 from megalodon.dashboard_assets import DASHBOARD_CSS, DASHBOARD_JS, INDEX_HTML
 
 
@@ -20,7 +19,6 @@ async def main(destination):
     async with async_playwright() as p:
         browser = await p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, chromium_sandbox=True)
         context = await browser.new_context(viewport={'width':1440,'height':1000}, locale='en-US', reduced_motion='reduce', service_workers='block')
-        script = DASHBOARD_JS
         async def route(request):
             url = request.request.url
             assert url.startswith(origin+'/'), 'unexpected external request'
@@ -29,7 +27,7 @@ async def main(destination):
                 actions.append(url)
                 await request.fulfill(status=503, json={'error':'Synthetic unavailable API'})
             elif url.endswith('/assets/dashboard.js'):
-                await request.fulfill(content_type='application/javascript; charset=utf-8', body=script)
+                await request.fulfill(content_type='application/javascript; charset=utf-8', body=DASHBOARD_JS)
             elif url.endswith('/assets/dashboard.css'):
                 await request.fulfill(content_type='text/css; charset=utf-8', body=DASHBOARD_CSS)
             else:
@@ -37,63 +35,32 @@ async def main(destination):
         await context.route('**/*', route)
         page = await context.new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
-        await page.goto(origin+'/#defense-matrix-title')
-        await expect(page.locator('#workspace-tab-help')).to_have_attribute('aria-selected','true')
-        await expect(page.locator('#matrix-total')).to_have_text('Unknown')
-        await expect(page.locator('#matrix-tools')).to_have_text('Status unknown')
-        states = await page.evaluate('''() => {
-            const original = {report:heartbeatState.report, byId:heartbeatState.byId, failed:heartbeatState.failed};
-            const show = () => {renderAppStatusRail(); return document.getElementById('matrix-tools').textContent;};
-            try {
-                heartbeatState.failed = false;
-                heartbeatState.byId = new Map([['tshark', {id:'tshark',light:'green',service:'standalone'}]]);
-                heartbeatState.report = {tools:[], checked_at:new Date().toISOString()};
-                const fresh = show();
-                heartbeatState.report = {tools:[], checked_at:new Date(Date.now()-120000).toISOString()};
-                const stale = show();
-                heartbeatState.report = {tools:[], checked_at:new Date(Date.now()+120000).toISOString()};
-                return [fresh, stale, show()];
-            } finally { Object.assign(heartbeatState, original); renderAppStatusRail(); }
-        }''')
-        assert states == ['TShark · Installed / Scapy · Status unknown', 'Status stale', 'Clock uncertain']
-        checks.append('tool presence stays separate from readiness and expires on stale or uncertain clocks')
-        await page.locator('#matrix-filter').select_option('unknown')
-        await expect(page.locator('.matrix-rule:visible')).to_have_count(18)
-        checks.append('unknown pack is distinct from missing references and tool presence')
-
-        # Supply a partial starter on a new document load, without calling an API.
-        script = bind_starter(DASHBOARD_JS.encode(), {
-            'schema': 'megalodon-security-starter-v1',
-            'entries': [{'source': 'attack', 'identifier': 'T1046'}],
-        }).decode()
-        await page.goto(origin+'/?matrix=partial#defense-matrix-title')
-        await expect(page.locator('#matrix-total')).to_have_text('1 of 16 IDs')
-        await page.locator('#matrix-query').fill('T1046')
-        await page.locator('#matrix-filter').select_option('gap')
-        await expect(page.locator('.matrix-rule:visible')).to_have_count(2)
-        row = page.locator('[data-rule="HOST_SWEEP"]')
-        await expect(row.locator('summary')).to_contain_text('T1018 · missing')
-        await row.locator('summary').focus()
+        await page.goto(origin+'/#defense-matrix')
+        await expect(page.locator('#defense-matrix')).to_be_visible()
+        await page.locator('#dm-query').fill('port_scan')
+        card = page.locator('.dm-grid details:visible')
+        await expect(card).to_have_count(1)
+        await card.locator('summary').focus()
         await page.keyboard.press('Enter')
-        await expect(row.locator('samp')).to_contain_text('test_host_sweep_counts_distinct_internal_hosts')
-        await expect(row.locator('samp')).to_be_visible()
-        await page.locator('.defense-matrix').screenshot(path=str(destination/'matrix-desktop.png'))
-        checks.append('partial multi-ID rows retain the missing ID and open with the keyboard')
-        for width in (390,320):
-            await page.set_viewport_size({'width':width,'height':900})
-            assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
-            assert await page.locator('.matrix-list').evaluate('n=>n.scrollWidth<=n.clientWidth+1')
-            assert await row.evaluate('n=>n.scrollWidth<=n.clientWidth+1')
-        await page.locator('.defense-matrix').screenshot(path=str(destination/'matrix-phone.png'))
-        await page.locator('#matrix-filter').select_option('complete')
-        await expect(page.locator('.matrix-rule:visible')).to_have_count(2)
-        await page.locator('#matrix-query').fill('no match')
-        await expect(page.locator('#matrix-results')).to_contain_text('No matching rules')
-        await page.locator('#matrix-query').fill('port scan')
-        await expect(page.locator('.matrix-rule:visible')).to_have_count(1)
-        checks.append('matrix search recovers from no match and reflows down to 320 px')
-        await page.goto(origin+'/#security-lab-title')
+        await expect(card.locator('ul')).to_contain_text('T1046')
+        await expect(card.locator('samp')).to_have_text(
+            'tests/test_detector.py::DetectorTests::test_port_scan_counts_distinct_ports')
+        await expect(card.locator('samp')).to_be_visible()
+        await expect(page.locator('.dm dl')).to_contain_text('Unassessed')
+        for width in (390, 320):
+            await page.set_viewport_size({'width':width,'height':844})
+            assert await card.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        checks.append('the synthetic case is readable on mobile and validation stays unassessed')
+        await page.locator('#dm-filter').select_option('gap')
+        await expect(card).to_have_count(0)
+        await page.locator('#dm-filter').select_option('')
+        await page.locator('#dm-query').fill('T1046')
+        await expect(card.first).to_be_visible()
+        await page.set_viewport_size({'width':390,'height':844})
+        assert await page.locator('.dm').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
         await page.set_viewport_size({'width':1440,'height':1000})
+        checks.append('Defense Matrix opens offline, filters by rule and ID, and reflows on mobile')
+        await page.goto(origin+'/#security-lab-title')
         await expect(page.locator('#workspace-tab-help')).to_have_attribute('aria-selected','true')
         await expect(page.locator('#security-lab-precision')).to_have_text('8.26%')
         checks.append('cold fragment opens Help; mathematics works independently of unavailable APIs')

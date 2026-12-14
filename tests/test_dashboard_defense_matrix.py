@@ -1,59 +1,68 @@
-"""The matrix links to evidence. It cannot promote a reference to a test result."""
+"""Reference completeness must never become a claim about observed activity."""
+
 import ast
 from hashlib import sha256
 import json
 from pathlib import Path
 
+from megalodon import dashboard_defense_matrix as matrix
 from megalodon.dashboard_assets import DASHBOARD_JS, INDEX_HTML
-from megalodon.dashboard_defense_matrix import CASES, MATRIX_HTML, MATRIX_JS, bind_starter
 from megalodon.rule_catalog import RULES
 
 
-def test_catalog_and_repository_cases_stay_aligned():
-    assert set(CASES) == {r.rule_id for r in RULES}
-    assert INDEX_HTML.count('id="defense-matrix-title"') == 1
-    assert "'defense-matrix-title': 'help'" in DASHBOARD_JS
+def test_matrix_matches_packaged_catalog():
+    assert "'defense-matrix': 'help'" in DASHBOARD_JS
+    assert INDEX_HTML.count('id="defense-matrix"') == 1
+    assert INDEX_HTML.count('<details data-reference=') == len(RULES)
+    assert "__DEFENSE_MATRIX__" not in INDEX_HTML
+    root = matrix.files("megalodon.reference").joinpath("security-v1")
+    pack = json.loads(root.joinpath("starter.json").read_bytes())
+    ids = {row["identifier"] for row in pack["entries"] if row["source"] == "attack"}
+    mapped = {code for rule in RULES for code in rule.attack}
+    html = matrix.matrix_html()
+    assert f"<dd>{len(ids & mapped)} / {len(mapped)}</dd>" in html
+    assert "<dt>Detection validation</dt><dd>Unassessed</dd>" in html
+    for field in ("recording", "intake"):
+        assert f'<dd id="dm-{field}">Unknown</dd>' in html
     for rule in RULES:
-        assert MATRIX_HTML.count(f'data-rule="{rule.rule_id}"') == 1
-        assert rule.unit in MATRIX_HTML
-        for technique in rule.attack:
-            assert f'data-technique="{technique}"' in MATRIX_HTML
-        filename, *nodes = ("test_" + CASES[rule.rule_id]).split("::")
+        state = "complete" if set(rule.attack) <= ids else "gap"
+        assert f'data-reference="{state}">\n          <summary><strong>{rule.rule_id}</strong>' in html
+
+
+def test_unreadable_or_ambiguous_pack_is_unknown(tmp_path, monkeypatch):
+    monkeypatch.setattr(matrix, "files", lambda _: tmp_path)
+    root = tmp_path / "security-v1"
+    root.mkdir()
+    assert matrix.matrix_html().count('data-reference="unknown"') == len(RULES)
+    row = dict(source="attack", identifier="T1046", edition="date",
+               id="attack@date:T1046", title="<img src=x>")
+    pack = dict(schema="megalodon-security-starter-v1", entries=[row],
+                sources={"attack": dict(edition="date", entries=1)})
+    for count in (1, 2):
+        pack["entries"] = [row] * count
+        pack["sources"]["attack"]["entries"] = count
+        raw = json.dumps(pack).encode()
+        (root / "starter.json").write_bytes(raw)
+        assert matrix._references(root) is None
+        (root / "starter.sha256").write_text(sha256(raw).hexdigest())
+        if count == 1:
+            html = matrix.matrix_html()
+            assert "&lt;img src=x&gt;" in html and "<img src=x>" not in html
+            assert 'data-reference="gap"' in html
+        else:
+            assert matrix._references(root) is None
+
+
+def test_each_catalog_rule_points_to_an_existing_synthetic_case():
+    assert set(matrix.CASES) == {r.rule_id for r in RULES}
+    assert len(set(matrix.CASES.values())) == len(RULES)
+    for rule in RULES:
+        location = "test_" + matrix.CASES[rule.rule_id]
+        card = INDEX_HTML.split(f"<summary><strong>{rule.rule_id}</strong>", 1)[1].split("</details>", 1)[0]
+        assert f"<samp>tests/{location}</samp>" in card
+        filename, *nodes = location.split("::")
         tree = ast.parse(Path(__file__).with_name(filename).read_text(encoding="utf-8"))
         for name in nodes:
             tree, = [n for n in tree.body if getattr(n, "name", None) == name]
         assert isinstance(tree, ast.FunctionDef)
         assert rule.rule_id in {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)}
-
-
-def test_only_distinct_catalog_ids_from_the_checked_pack_enter_the_asset():
-    path = Path(__file__).parents[1] / "megalodon/reference/security-v1/starter.json"
-    raw = path.read_bytes()
-    assert sha256(raw).hexdigest() == path.with_suffix(".sha256").read_text().strip()
-    seed = json.loads(raw)
-    catalog = {t for r in RULES for t in r.attack}
-    included = {e["identifier"] for e in seed["entries"] if e["source"] == "attack"}
-    code = DASHBOARD_JS.encode()
-    marker = b"const matrixStarter = null;"
-    assert code.count(marker) == 1
-    expected = json.dumps(sorted(catalog & included)).encode()
-    assert bind_starter(code, seed) == code.replace(marker, b"const matrixStarter = " + expected + b";")
-    seed["entries"] = [
-        {"source": "attack", "identifier": "T1046", "title": "untrusted"},
-        {"source": "attack", "identifier": "T1046"},
-        {"source": "attack", "identifier": "untrusted"},
-        {"source": "other", "identifier": "T1110"},
-    ]
-    assert bind_starter(marker, seed) == b'const matrixStarter = ["T1046"];'
-    seed["entries"].append(None)
-    assert bind_starter(code, seed) == code
-    assert bind_starter(code, {}) == code
-
-
-def test_matrix_does_not_start_work_or_persist_searches():
-    for token in ("fetch(", "XMLHttpRequest", "localStorage", "sessionStorage", "innerHTML",
-                  "setInterval", "setTimeout", "/api/", "window.open", "eval("):
-        assert token not in MATRIX_JS
-    assert 'id="matrix-total">Unknown' in MATRIX_HTML
-    assert 'Readiness unknown' in MATRIX_HTML
-    assert 'Test results are unavailable here' in MATRIX_HTML
