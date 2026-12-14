@@ -25,7 +25,7 @@ HORIZON_HTML = r'''
           <button type="button" data-hz="links" aria-pressed="false"><i data-hi="links"></i>Links</button>
         </div>
         <div class="hz-controls">
-          <button type="button" data-hz="motion" aria-label="Pause motion"><i data-hi="pause"></i></button>
+          <button type="button" data-hz="motion" aria-label="Pause motion" aria-describedby="live-motion-status"><i data-hi="pause"></i></button>
           <button type="button" data-hz="center" aria-label="Recenter view"><i data-hi="center"></i></button>
           <button type="button" data-hz="wide" aria-label="Expand map" aria-pressed="false"><i data-hi="wide"></i></button>
         </div>
@@ -45,6 +45,7 @@ HORIZON_HTML = r'''
         <summary>Camera</summary>
         <label>View<select id="live-globe-camera"><option value="follow">Follow activity</option><option value="world">World rotation</option><option value="manual">Manual view</option></select></label>
         <label>Scale<input id="live-globe-zoom" type="range" min="72" max="190" value="100" aria-label="Globe scale"></label>
+        <p id="live-motion-status"></p>
         <p>Drag or use arrow keys to turn. Home resets the view.</p>
       </details>
       <div class="hz-zoom"><button type="button" data-hz="plus" aria-label="Zoom in">+</button><button type="button" data-hz="minus" aria-label="Zoom out">−</button></div>
@@ -721,6 +722,8 @@ function createHorizon(root,texture,land){
   }
   function toggle(){
     control('motion').setAttribute('aria-label',moving?'Pause motion':'Play motion');
+    $('#live-motion-status').textContent=moving?'Map motion on':
+      reduced.matches?'Reduced motion · static map':'Map motion paused';
     icon(control('motion').firstElementChild,moving?'pause':'play');
     if(moving)play();else stopMotion();
     renderMap();

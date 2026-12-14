@@ -90,6 +90,7 @@ process.stdin.on('end',async()=>{
  assert.equal(count(),'—');assert.equal(curves.length,0);assert.match(get('live-globe-status').textContent,/Stale/);
  now=Date.parse(fixture.generated_at);button('motion').events.click();await poll();
  media.matches=true;mediaChanged();flush();assert.equal(frames.size,0);assert.equal(particles().length,0);
+ assert.match(get('#live-motion-status').textContent,/Reduced motion/);
  media.matches=false;mediaChanged();flush();
  const drag=(x,y,pointerType='mouse',button=0)=>{
    earth.events.pointerdown({pointerId:1,clientX:100,clientY:100,pointerType,button});
