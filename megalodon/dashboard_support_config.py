@@ -258,7 +258,9 @@ renderHostTripwires = stableReview(renderHostTripwires);
   const liveVisible=()=>!document.hidden&&!(workspace&&workspace.hidden);
   const setupVisible=()=>!!setupWorkspace&&!document.hidden&&!setupWorkspace.hidden;
   const workspaceVisible=()=>liveVisible()||setupVisible();
-  const viewVisible=()=>workspaceVisible()&&(setupVisible()||typeof IntersectionObserver==='undefined'||state.globeVisible||(state.open&&state.configVisible));
+  const aiWorkspace=el('workspace-analysis'),desk=el('ai-control');
+  const deskVisible=()=>!!desk?.open&&!!aiWorkspace&&!document.hidden&&!aiWorkspace.hidden&&desk.dataset?.bindingHeld==='true';
+  const viewVisible=()=>deskVisible()||workspaceVisible()&&(setupVisible()||typeof IntersectionObserver==='undefined'||state.globeVisible||(state.open&&state.configVisible));
   function feedback(message,kind='ready'){if(state.liveAction && el('live-action-status'))el('live-action-status').textContent=message;el('support-config-status').textContent=message;el('support-config').dataset.state=kind;}
   function modelTestStatus(){
     if(!state.valid)return;
@@ -300,6 +302,33 @@ renderHostTripwires = stableReview(renderHostTripwires);
       button.dataset.next=String(action===name&&!button.disabled);
     }
   }
+  // Mirror the existing response diagnostic, not a second model client. No
+  // Setup action other than the fixed reply check/cancel is available here.
+  function deskControls(draft,changing){
+    const run=el('ai-local-run'),stop=el('ai-local-stop');
+    if(!run||!stop)return;
+    const m=state.valid?state.payload?.model:null,t=m?.response_test;
+    const running=t?.state==='running',saved=t?.selection_saved===true;
+    const matches=!!m&&testMatchesProfile(m);
+    const invalid=m?.drift||m?.selection_state==='invalid';
+    const locked=changing||!deskVisible()||!state.valid||!state.token;
+    run.hidden=running;stop.hidden=!running;
+    run.disabled=locked||!!working()||!matches||draft||running;
+    stop.disabled=locked||!running;
+    setupSignal('ai-local-name',saved&&!invalid?m.model:'Local model');
+    let line='Select and save a model in Model settings first.';
+    if(!state.hydrated&&state.pending)line='Reading local settings…';
+    else if(!m)line='Model status unavailable. Open Model settings to retry.';
+    else if(running)line='Waiting for a reply from '+t.model+'…';
+    else if(draft)line='Save or discard the changes in Model settings before testing.';
+    else if(invalid)line='Check the saved model and its version in Model settings.';
+    else if(!t)line='This service has no response check.';
+    else if(saved&&!matches)line='No matching check for this profile. Review Model settings.';
+    else if(matches&&t.state==='passed')line='Ollama returned the expected reply.'+(t.finished_at?' Last check: '+time(t.finished_at):'');
+    else if(matches&&['failed','cancelled'].includes(t.state))line=t.message;
+    else if(matches)line='The model is saved. Check whether it can reply on this PC.';
+    setupSignal('ai-local-result',line);
+  }
   function controls(){
     const changing=state.pending && (!state.readDone || !state.hydrated);
     const blocked=changing || !state.valid || !workspaceVisible();
@@ -338,6 +367,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
       el('support-model-draft').textContent=draft?'Unsaved changes · save to use these settings after restart.':'';
     }
     modelSignals(state.valid?state.payload?.model:null,draft);
+    deskControls(draft,changing);
     modelTestStatus();
     modelGuidance();
     startupControls(blocked);
@@ -447,7 +477,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     if(!viewVisible())feedback('Status updates paused while this view is hidden. Local actions and capture continue.','stale');
   }
   function cancel(){if(state.timer!==null)clearTimeout(state.timer);state.timer=null;}
-  function schedule(){cancel();if(!viewVisible())return;if(!state.valid){state.timer=setTimeout(()=>read(true),5000);return;}const active=working()||capturing()||state.payload?.background?.enabled||persistencePending(state.payload?.persistence)||processPending(state.payload?.process_network)||hostTripwiresPending(state.payload?.host_tripwires);if(active||state.open||setupVisible())state.timer=setTimeout(read,active?2000:10000);}
+  function schedule(){cancel();if(!viewVisible())return;if(!state.valid){state.timer=setTimeout(()=>read(true),5000);return;}const active=working()||capturing()||state.payload?.background?.enabled||persistencePending(state.payload?.persistence)||processPending(state.payload?.process_network)||hostTripwiresPending(state.payload?.host_tripwires);if(active||state.open||setupVisible()||deskVisible())state.timer=setTimeout(read,active?2000:10000);}
   async function body(response){
     if(Number(response.headers.get('content-length'))>65536)throw Error('Response too large');
     if(response.body&&response.body.getReader){const reader=response.body.getReader(),parts=[];let size=0;try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>65536)throw Error('Response too large');parts.push(part.value);}}catch(error){await reader.cancel();throw error;}
@@ -483,7 +513,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     if(el('support-notifications-status'))el('support-notifications-status').textContent='Desktop notification preference unavailable.';
     if(el('support-rules-status'))el('support-rules-status').textContent='Rules status unavailable. Recheck before using an earlier result.';
     modelUnavailable();renderRecoveryReadiness(el('recovery-readiness'),null);renderHostFindings(el('host-findings'),null);renderHardening(el('hardening-review'),null);renderPersistence(el('persistence-review'),null);renderGateway(el('gateway-review'),null);renderProcessNetwork(el('process-network-review'),null);renderHostTripwires(el('host-tripwires-review'),null);el('host-security-status').textContent='Host security status unavailable.';el('host-security-results').replaceChildren();state.valid=false;state.token=null;if(!state.payload){if(el('live-interface-name'))el('live-interface-name').textContent='Saved interface unavailable';if(el('live-geography-opt-in'))el('live-geography-opt-in').textContent='Location-update setting unavailable';}el('support-capture-state').textContent='Status unavailable';el('support-capture-state').dataset.state='failed';el('support-capture-drop-count').hidden=true;el('support-wireshark-status').textContent='Wireshark Desktop status unavailable.';el('support-wireshark-result').hidden=true;const prefix=error.status===400?'The settings were rejected. Check the target, folder and interface.':error.status===403?'The action could not pass its local permission or session check.':'Unable to confirm configuration status.';feedback(document.hidden?'Status updates paused while this tab is hidden. The last request failed; check again when you return.':prefix+' Check again before retrying.',document.hidden?'stale':'failed');el('support-config-retry').hidden=false;if(state.liveAction&&el('live-action-retry'))el('live-action-retry').hidden=false;if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('megalodon-support-state',{detail:{status:'unavailable'}}));}
-  async function read(force=false){if(state.pending||!workspaceVisible()||(!force&&!viewVisible()))return;cancel();let finished;state.readDone=new Promise(resolve=>{finished=resolve;});state.pending=true;if(!state.hydrated)feedback('Checking available tools and capture settings…','checking');controls();try{accept(await request());}catch(error){fail(error);}finally{state.pending=false;state.readDone=null;controls();schedule();finished();}}
+  async function read(force=false){if(state.pending||(!workspaceVisible()&&!deskVisible())||(!force&&!viewVisible()))return;cancel();let finished;state.readDone=new Promise(resolve=>{finished=resolve;});state.pending=true;if(!state.hydrated)feedback('Checking available tools and capture settings…','checking');controls();try{accept(await request());}catch(error){fail(error);}finally{state.pending=false;state.readDone=null;controls();schedule();finished();}}
   function payloadFor(action){
     const value={action};
     if(action==='desktop_notifications')value.enabled=!state.payload.desktop_notifications.enabled;
@@ -513,16 +543,26 @@ renderHostTripwires = stableReview(renderHostTripwires);
     }
     return value;
   }
-  async function act(action){
+  async function act(action,fromDesk=false){
+    const profile=fromDesk?state.payload?.model:null;
     const reviewedGeneration=action==='suricata_rules_activate'?state.payload?.suricata_rules?.generation:null;
     if(state.readDone)await state.readDone;
     if(action==='suricata_rules_activate'&&reviewedGeneration!==state.payload?.suricata_rules?.generation){feedback('The staged rules changed. Review the displayed generation before activating.','stale');return;}
-    const button=Object.entries(actions).find(([,value])=>value===action);
-    if(!button||!el(button[0])||el(button[0]).disabled||state.pending||!state.valid||!state.token||!workspaceVisible()||(modelRunActions.has(action)&&modelUnbound()))return;
+    if(state.pending||!state.valid||!state.token||(modelRunActions.has(action)&&modelUnbound()))return;
+    if(fromDesk){
+      const model=state.payload?.model;
+      if(!profile||!model||profile.model!==model.model||profile.selected_digest!==model.selected_digest||
+          profile.compute_mode!==model.compute_mode||profile.timeout_seconds!==model.timeout_seconds)return;
+      const id=action==='model_test'?'ai-local-run':action==='model_test_cancel'?'ai-local-stop':null;
+      if(!id||!deskVisible()||!el(id)||el(id).disabled||el(id).hidden)return;
+    }else{
+      const button=Object.entries(actions).find(([,value])=>value===action);
+      if(!button||!el(button[0])||el(button[0]).disabled||!workspaceVisible())return;
+    }
     let payload;try{payload=payloadFor(action);}catch(error){feedback(error.message,'failed');return;}
     const focusedControl=document.activeElement?.id;
     cancel();state.pending=true;state.liveAction=['background_start','background_stop','geography_refresh','geography_disable'].includes(action);feedback(`${actionNames[action]|| (action==='model_cancel'?'Cancelling AI request':'Saving local AI settings')}…${(['capture_permissions','signature_update','qwen_configure','suricata_configure','startup_services'].includes(action)||action.startsWith('suricata_rules_'))?' A system authorization prompt may appear.':''}`,'working');controls();
-    try{let value;try{value=await request(payload);}catch(error){if(error.status!==403)throw error;if(action.startsWith('suricata_rules_')||action==='desktop_notifications')throw error;const refreshed=await request();accept(refreshed);if(action==='model_stage_download'){el('model-library-online').checked=false;feedback('Setup permission changed. Review the model source and confirm the download again.','stale');return;}value=await request(payload);}if(value){state.submitted=payload;accept(value);}else{accept(await request());feedback('Another support action is already running. Wait for it to finish, then try again.','working');}}
+    try{let value;try{value=await request(payload);}catch(error){if(error.status!==403||fromDesk)throw error;if(action.startsWith('suricata_rules_')||action==='desktop_notifications')throw error;const refreshed=await request();accept(refreshed);if(action==='model_stage_download'){el('model-library-online').checked=false;feedback('Setup permission changed. Review the model source and confirm the download again.','stale');return;}value=await request(payload);}if(value){state.submitted=payload;accept(value);}else{accept(await request());feedback('Another support action is already running. Wait for it to finish, then try again.','working');}}
     catch(error){fail(error);}finally{state.pending=false;controls();schedule();if(focusedControl&&document.activeElement===document.body&&!el(focusedControl)?.disabled)el(focusedControl)?.focus({preventScroll:true});}
   }
   function open(value){state.open=value;el('support-config').hidden=setupWorkspace?false:!value;el('support-apps-configure').setAttribute('aria-expanded',value?'true':'false');
@@ -544,8 +584,11 @@ renderHostTripwires = stableReview(renderHostTripwires);
   for(const event of ['input','change'])el('support-config-tool-directory').addEventListener(event,()=>state.dirty.add('tool_directory'));
   if(typeof window!=='undefined')window.megalodonSupportConfiguration={refresh:read,open:()=>{open(true);el('support-config-interface').focus();}};
   function syncView(){cancel();if(!viewVisible()){if(state.hydrated)feedback('Status updates paused while this view is hidden. Local actions and capture continue.','stale');controls();}else read();}
+  el('ai-local-run')?.addEventListener('click',()=>act('model_test',true));
+  el('ai-local-stop')?.addEventListener('click',()=>act('model_test_cancel',true));
+  desk?.addEventListener('toggle',syncView);
   document.addEventListener('visibilitychange',syncView);
-  if(typeof MutationObserver!=='undefined')for(const panel of [workspace,setupWorkspace])if(panel)new MutationObserver(syncView).observe(panel,{attributes:true,attributeFilter:['hidden']});
+  if(typeof MutationObserver!=='undefined')for(const panel of [workspace,setupWorkspace,aiWorkspace])if(panel)new MutationObserver(syncView).observe(panel,{attributes:true,attributeFilter:['hidden']});
   if(typeof IntersectionObserver!=='undefined'){
     const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.target===el('support-config'))state.configVisible=entry.isIntersecting;if(entry.target===el('live-globe'))state.globeVisible=entry.isIntersecting;}syncView();},{root:el('workspace-content'),rootMargin:'80px'});
     observer.observe(el('support-config'));if(el('live-globe'))observer.observe(el('live-globe'));
