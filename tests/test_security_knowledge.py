@@ -405,3 +405,36 @@ def test_attack_platform_context_survives_sql_search(library):
         technique['x_mitre_platforms'] = invalid
         with pytest.raises(ValueError):
             parse('attack', json.dumps(dict(type='bundle', objects=[technique])).encode())
+
+
+def test_starter_covers_catalog_and_workflow_attack_references(library):
+    from megalodon.rule_catalog import RULES
+    from megalodon.security_patterns import REFERENCE_LINKS
+    from tools.build_security_starter import ATTACK_RELEASE, ATTACK_SHA256, ATTACK_URL
+
+    status = library.snapshot()
+    source = status['sources']['attack']
+    assert source['release'] == ATTACK_RELEASE
+    assert source['sha256'] == ATTACK_SHA256
+    assert source['url'] == ATTACK_URL
+    assert status['entries'] == 202
+    rows = [r for r in library.seed['entries'] if r['source'] == 'attack']
+    ids = {r['identifier'] for r in rows}
+    assert len(ids) == len(rows) == source['entries'] == 48
+    for rule in RULES:
+        assert set(rule.attack) <= ids, rule.rule_id
+    for pattern, links in REFERENCE_LINKS.items():
+        expected = {identifier for key, identifier in links if key == 'attack'}
+        if expected:
+            actual = {r['identifier'] for r in library.for_pattern(pattern)
+                      if r['source'] == 'attack' and r['edition'] == source['edition']}
+            assert expected <= actual, pattern
+
+
+def test_attack_starter_refuses_missing_reference(library):
+    from tools.build_security_starter import select_rows
+
+    rows = [r for r in library.seed['entries'] if r['source'] == 'attack']
+    assert len(select_rows('attack', rows)) == 48
+    with pytest.raises(ValueError, match='T1110'):
+        select_rows('attack', [r for r in rows if r['identifier'] != 'T1110'])

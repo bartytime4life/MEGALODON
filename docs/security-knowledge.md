@@ -37,6 +37,17 @@ contains source edition, canonical URL, retrieval time, upstream SHA-256,
 attribution and license text. `starter.sha256` verifies the packaged content.
 Documents are selected/truncated excerpts, identified as such.
 
+The starter reserves space within its 48 ATT&CK entries for every technique
+in the rule catalog and every explicit ATT&CK workflow link. The builder
+rejects missing mappings. These references provide context only. They do
+not establish detection effectiveness or confirm malicious activity.
+
+For a rebuild, use [Enterprise ATT&CK v20.1](https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-20.1.json)
+as `attack.json`. The builder checks its SHA-256 before parsing. Review the
+release, digest, license and selected excerpts together when advancing the pin.
+The starter records the release separately from the date used in document IDs.
+Existing active indexes and the optional update process are unchanged.
+
 | Publisher | Admitted format | License / scope |
 |---|---|---|
 | MITRE ATT&CK | Enterprise STIX, active techniques and mitigations | MITRE license; retired objects excluded |
