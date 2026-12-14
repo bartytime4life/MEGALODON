@@ -36,6 +36,14 @@ REPORTS_JS = r'''
   // Share only the displayed report's dated totals. Never read a report on behalf of AI.
   function reportBrief(){
     const title=el('ai-report-label'),text=el('ai-report-reading'),r=report();
+    if(typeof deskLenses!=='undefined'){
+      deskLenses.reports(!v.failed&&v.payload?.available?v.payload.reports:[],v.selected,id=>{
+        if(v.failed||!v.payload?.available||!v.payload.reports.some(item=>item.id===id&&item.state!=='expired'))return;
+        const menu=el('reports-saved');
+        if(menu.value===id){(el('reports-document').hidden?el('reports-status'):el('reports-document')).scrollIntoView({block:'nearest'});return;}
+        menu.value=id;menu.dispatchEvent(new Event('change'));
+      });
+    }
     if(!title||!text)return;
     const usable=!v.failed&&v.payload?.available&&r&&r.state!=='expired'&&v.renderedId===r.id&&
       v.htmlId===r.id&&num(r.summary.packet_records)&&num(r.summary.finding_count);

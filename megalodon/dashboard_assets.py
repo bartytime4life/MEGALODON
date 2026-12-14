@@ -13,6 +13,8 @@ from .dashboard_reports import REPORTS_CSS, REPORTS_JS
 from .dashboard_integrations import APPS_SETUP_HTML, APPS_SETUP_JS
 from .dashboard_operations import OPERATIONS_CSS, OPERATIONS_JS, compose_operations
 from .dashboard_workflows import WORKFLOWS_CSS, WORKFLOWS_JS, compose_workflows, local_workflow_script
+from .dashboard_lenses import LENSES_CSS, LENSES_JS, compose_lenses
+from .dashboard_horizon import HORIZON_CSS, HORIZON_HTML, HORIZON_JS
 from .dashboard_live_globe import LIVE_GLOBE_CSS, LIVE_GLOBE_JS, compose_live_globe
 from .dashboard_support_config import SUPPORT_CONFIG_HTML, SUPPORT_CONFIG_CSS, SUPPORT_CONFIG_JS, local_support_help, local_support_script
 from .dashboard_support_apps import SUPPORT_APPS_HTML, SUPPORT_APPS_CSS, SUPPORT_APPS_JS
@@ -2256,13 +2258,19 @@ INDEX_HTML = INDEX_HTML.replace('<section class="storage-panel" id="storage-setu
 INDEX_HTML = INDEX_HTML.replace('  <section class="analysis-window"', AI_PANEL + '  <section class="analysis-window"', 1)
 INDEX_HTML = compose_polish(compose_intelligence(INDEX_HTML))
 INDEX_HTML = compose_findings(compose_settings(INDEX_HTML))
+INDEX_HTML = compose_lenses(INDEX_HTML)
 # Keep explicit single-file inspection beside the separate saved folder summary.
 INDEX_HTML = INDEX_HTML.replace(CLAMAV_HTML, CLAMAV_HTML + FILE_INSPECTION_HTML, 1)
 INDEX_HTML = INDEX_HTML.replace('<span id="ops-status"', '<a class="companion-local-link" href="#file-inspection-title">Inspect a file →</a><span id="ops-status"', 1)
 INDEX_HTML = INDEX_HTML.replace('<div class="help-more-links" aria-label="More setup help">', '<div class="help-more-links" aria-label="More setup help"><a href="#file-inspection-title">Inspect a downloaded program</a>', 1)
 INDEX_HTML = INDEX_HTML.replace('<details><summary>What stays on this computer?</summary>', '<details><summary>How do I inspect a downloaded program?</summary><p>Open <a href="#file-inspection-title">Inspect a file</a> beside the saved ClamAV folder summary. Choose a program, then select Inspect. Choosing alone sends nothing. LIEF reads executable structure; Detect It Easy identifies compiler and packing clues. Each tool reports its own completion. Packing is also used by legitimate software. Read the coverage and unknowns before deciding what to do; these clues give no safety verdict.</p><p>File inspection requires local HUD sign-in. If this HUD has sign-in disabled, open <a href="#setup-account-title">Local sign-in in Setup</a>, prepare a protected launch, then open and sign in to that HUD. Preparing the command does not launch or restart anything.</p><p>The program is never run or unpacked. Its bytes go to this authenticated localhost HUD only after Inspect. Only the latest normalized metadata report remains in the HUD session. Export JSON saves that report without the selected filename, file contents, hashes, or paths. Optional inspector installation uses the authorized installer in Setup.</p></details><details><summary>What stays on this computer?</summary>', 1)
-DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + POLISH_CSS + FINDINGS_CSS + VISUAL_CONTROLS_CSS
-DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + "\nbootstrap();\n"
+INDEX_HTML = INDEX_HTML.replace('<section class="defense-overview"', HORIZON_HTML + '<section class="defense-overview"', 1)
+INDEX_HTML = INDEX_HTML.replace(
+    '<nav class="app-rail"',
+    '<button type="button" class="hz-apps" id="hz-apps-toggle" aria-expanded="false" '
+    'aria-controls="app-rail">Apps</button><nav class="app-rail"', 1)
+DASHBOARD_CSS += FILE_INSPECTION_CSS + SETTINGS_CSS + MAP_CSS + KNOWLEDGE_CSS + HOST_PROTECTION_CSS + SECURITY_LAB_CSS + POLISH_CSS + FINDINGS_CSS + HORIZON_CSS + LENSES_CSS + VISUAL_CONTROLS_CSS
+DASHBOARD_JS += REFERENCE_CONTRACT_JS + LIFECYCLE_JS + READINESS_JS + CONTROLS_JS + SETUP_JS + INTEGRATIONS_JS + ROOM_JS + GLOBE_JS + APP_VIEWER_JS + AI_JS + ACTION_JS + TELEMETRY_CONNECTIONS_JS + INVENTORY_JS + CLAMAV_JS + OSQUERY_JS + COMPANION_JS + HOST_TELEMETRY_JS + SUPPORT_APPS_JS + SUPPORT_CONFIG_JS + LENSES_JS + HORIZON_JS + LIVE_GLOBE_JS + WORKFLOWS_JS + OPERATIONS_JS + NETWORK_JS + STORAGE_JS + APPS_SETUP_JS + REPORTS_JS + KNOWLEDGE_JS + INVESTIGATION_JS + MAP_JS + POLISH_JS + SETTINGS_JS + VISUAL_CONTROLS_JS + CAUTION_JS + FINDINGS_JS + FILE_INSPECTION_JS + HOST_PROTECTION_JS + SECURITY_LAB_JS + "\nbootstrap();\n"
 
 DASHBOARD_JS = local_support_script(local_workflow_script(DASHBOARD_JS))
 INDEX_HTML = INDEX_HTML.replace('<details class="ops-history" id="operations-history">', HOST_PROTECTION_HTML + '<details class="ops-history" id="operations-history">', 1)

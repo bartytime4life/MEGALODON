@@ -113,6 +113,9 @@ def compose_settings(html: str) -> str:
       <a href="#support-capture-title"><span>Traffic</span><strong id="settings-traffic-summary">Checking…</strong><small>Review capture settings</small><b aria-hidden="true">↗</b></a>
       <a href="#support-model-title"><span>Local AI</span><strong id="settings-model-summary">Checking…</strong><small id="settings-model-name">Review saved model</small><b aria-hidden="true">↗</b></a>
       <a href="#setup-category-apps"><span>Optional apps</span><strong id="settings-apps-summary">Checking…</strong><small id="settings-apps-detail">Review optional tools</small><b aria-hidden="true">↗</b></a>
+      <a href="#startup-settings"><span>At sign-in</span><strong>Startup</strong><small>Review background services</small><b aria-hidden="true">↗</b></a>
+      <a href="#reports-automation"><span>Daily briefing</span><strong>Report schedule</strong><small>Choose how often to prepare reports</small><b aria-hidden="true">↗</b></a>
+      <a href="#setup-category-storage"><span>Evidence</span><strong>Storage limits</strong><small>Review space and retention</small><b aria-hidden="true">↗</b></a>
     </div>'''
     traffic = ROUTER_COMPATIBILITY_HTML + capture + network_defense + _disclosure('Background sensors · Zeek and Suricata',
         _inside(services).split('<div class="support-tool-settings">', 1)[1].rsplit('</div>', 1)[0])

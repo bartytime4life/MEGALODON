@@ -538,6 +538,10 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
                 && el.getBoundingClientRect().right <= innerWidth + 1""")
             passed(f"Linux app route and controls fit at {width}px", fits)
         # Repeating the same fragment does not emit another hashchange.
+        apps_toggle = page.locator("#hz-apps-toggle")
+        if await apps_toggle.is_visible() and not await page.locator("#app-rail").is_visible():
+            await apps_toggle.click()
+            await expect(apps_toggle).to_have_attribute("aria-expanded", "true")
         app_link = page.locator('[data-app-rail="tshark"]')
         await app_link.click()
         await expect(page).to_have_url(re.compile(r"#setup-app-tshark$"))
@@ -719,6 +723,10 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
                            await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
                 # Focusing the final app must reveal it within the scroll rail;
                 # keyboard users must not lose it behind clipping or a mask.
+                apps_toggle = page.locator("#hz-apps-toggle")
+                if await apps_toggle.is_visible() and not await page.locator("#app-rail").is_visible():
+                    await apps_toggle.press("Enter")
+                    await expect(page.locator("#app-rail")).to_be_visible()
                 app = page.locator(".app-rail-items .app-dot-chip").last
                 await app.focus()
                 passed(f"last app remains visible with keyboard focus at {width}px", await app.evaluate("""el => {

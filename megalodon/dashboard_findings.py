@@ -497,6 +497,9 @@ FINDINGS_JS = r'''
  }
  function pageBrief(items){
    const rows=canBrief()?items.filter(queueMatches):[];
+   if(typeof deskLenses!=='undefined')deskLenses.findings(rows,S.selected,S.pending,id=>{
+     if(canBrief()&&!S.pending&&S.feed.items.some(r=>r.id===id&&queueMatches(r)))select(id,true);
+   });
    const lead=priorityRow(rows),counts=Object.keys(severityLabels).map(level=>[level,rows.filter(r=>r.severity===level).length]);
    const marked=rows.filter(r=>r.review_state==='investigate').length;
    const missing=rows.filter(r=>r.review_state==='unreviewed').length;

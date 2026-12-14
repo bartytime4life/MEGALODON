@@ -1139,6 +1139,10 @@ OPERATIONS_JS = r'''
     panel.dataset.state=state;
     // Keep the same controls and announce nothing on routine polling.
     for(const [id,value]of [['ops-guide-title',title],['ops-guide-message',message],['ops-guide-next',label],['ops-guide-refresh',view.paused?'Resume view':'Refresh observations']])if(el(id).textContent!==value)el(id).textContent=value;
+    if(typeof horizonDesk!=='undefined'&&horizonDesk){
+      horizonDesk.guide({title,message,action:label,target,why:checks?brief.answers?.why:null},
+        p?storyFrame(p):null,status);
+    }
     const networkCard=el('defense-entry-network');
     const captureLabels={running:'Packet capture running',stopped:'Packet capture stopped',idle:'Packet capture idle',
       failed:'Packet capture unavailable',unconfigured:'Capture setup needed'};

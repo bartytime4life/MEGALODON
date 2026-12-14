@@ -191,6 +191,16 @@ WORKFLOWS_JS = r'''
     overview(filter);
     showCheck();
     const rows=payload?payload.tools.filter(row=>matches(row,filter)&&(!query||[names[row.id],roles[row.id],row.name,row.message,displayLabel(row),...row.metrics.map(metric=>metric.label)].some(value=>value.toLowerCase().includes(query)))):[];
+    if(typeof deskLenses!=='undefined'){
+      const points=fresh()?rows.map(row=>({id:row.id,name:names[row.id],state:displayState(row),
+        label:displayLabel(row),attention:matches(row,'attention')})):[];
+      deskLenses.sensors(points,id=>{
+        const i=points.findIndex(p=>p.id===id);
+        const item=byId('integrations-cards').children[i];
+        if(i<0||!fresh()||!item?.matches('details'))return;
+        item.open=true;item.querySelector('summary')?.focus();item.scrollIntoView({block:'nearest'});
+      });
+    }
     const children=rows.map(card);if(!children.length)children.push(textNode('p',payload?(payload.tools.length?'No tools match these filters.':'No tool observations were returned.'):(view.failed?'Local workflow status is unavailable. Refresh to try again.':'Checking local workflow status…'),'integration-empty'));
     byId('integrations-cards').replaceChildren(...children);byId('integrations-cards').setAttribute('aria-busy',view.pending?'true':'false');
     byId('integrations-profile').textContent=payload?'Local background view':'Local status · not checked';

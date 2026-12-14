@@ -297,7 +297,7 @@ include = ["megalodon*"]
 version = {attr = "megalodon.__version__"}
 
 [tool.setuptools.package-data]
-"megalodon.assets" = ["*.svg", "file-inspection-runtime.json", "yara-runtime.json", "address-map/*.mjs", "address-map/*.css", "address-map/*.gz", "address-map/*.json", "address-map/*.txt"]
+"megalodon.assets" = ["*.svg", "black-marble-2016.jpg", "file-inspection-runtime.json", "yara-runtime.json", "address-map/*.mjs", "address-map/*.css", "address-map/*.gz", "address-map/*.json", "address-map/*.txt"]
 "megalodon.reference" = [
   "psl-v1/*.dat",
   "psl-v1/*.json",
