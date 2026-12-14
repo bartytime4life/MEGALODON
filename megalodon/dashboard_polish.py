@@ -280,7 +280,7 @@ body::after { content:""; position:fixed; inset:-20%; pointer-events:none; z-ind
 .shell .polish-presets .polish-chip { min-height:30px; padding:.2rem .6rem; font-size:.74rem; }
 
 /* Compact contexts keep chips on one line. */
-.ops-unit-label .polish-chips, .live-motion-controls .polish-chips { flex-wrap:nowrap; margin:0; gap:.25rem; }
+.ops-unit-label .polish-chips { flex-wrap:nowrap; margin:0; gap:.25rem; }
 .shell .ops-unit-label .polish-chip { min-height:28px; padding:.15rem .55rem; font-size:.7rem; }
 
 /* ---- Small screens: names stay visible; the rail scrolls sideways with a fading edge ---- */
@@ -558,7 +558,7 @@ function renderAppStatusRail() {
     new MutationObserver(sync).observe(select, {attributes: true, attributeFilter: ['disabled','readonly']});
     build();
   }
-  ['room-range', 'ops-speed-unit', 'live-globe-camera', 'network-view', 'network-page-size', 'filter-severity', 'ingestion-source',
+  ['room-range', 'ops-speed-unit', 'network-view', 'network-page-size', 'filter-severity', 'ingestion-source',
    'reports-range', 'reports-frequency', 'storage-profile', 'support-config-scan-folder',
    'action-schedule-preset', 'integrations-platform', 'integrations-presence-filter', 'support-model-compute', 'setup-software-workflow']
     .forEach(id => { try { chipSelect(document.getElementById(id), id === 'support-model-compute' || id === 'setup-software-workflow' ? 34 : 26); } catch (_) { /* leave the native control */ } });

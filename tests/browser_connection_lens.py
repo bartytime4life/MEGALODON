@@ -167,6 +167,10 @@ async def exercise_connection_lens(browser, port, password, passed):
         await nodes.first.locator('text').click()
         for width,height in ((1440,1200),(390,844),(320,740)):
             await page.set_viewport_size(dict(width=width,height=height))
+            await expect(page.locator('#horizon .hz-earth')).to_be_visible()
+            await expect(page.locator('#live-globe canvas')).to_have_count(0)
+            assert await page.locator('#horizon .hz-stage').evaluate(
+                'n=>n.clientHeight>0 && n.clientHeight<650 && n.clientWidth<=innerWidth')
             await summary.press('Enter')
             await expect(coverage.locator('dl')).to_be_visible()
             await expect(coverage.locator('#ops-sensor-zeek_samples')).to_contain_text('UTC')
