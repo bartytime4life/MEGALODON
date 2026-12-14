@@ -15,7 +15,8 @@ removed, each mapped to its ATT&CK technique:
   (T1098.004)
 * **dynamic-linker preload** files (T1574.006)
 * **sudoers** (T1548.003) and **PAM** (T1556.003)
-* **init scripts**: rc.local, init.d, udev rules, the login message scripts and the network hook scripts
+* **init scripts**: rc.local, init.d, udev rules, the login message scripts, the network hook scripts and
+  log rotation settings
   (T1037.004, T1546)
 * **kernel modules**: loaded, and configured to load (T1547.006)
 * **setuid/setgid programs** in system program folders (T1548.001)
@@ -102,7 +103,10 @@ LOCATIONS = (
         '~/.zshenv', '~/.zlogin', '~/.zlogout', '~/.config/fish/config.fish', '~/.config/fish/conf.d/*',
         '~/.config/fish/functions/*', '/etc/profile', '/etc/profile.d/*', '/etc/bash.bashrc', '/etc/bashrc',
         '/etc/zsh/*', '/etc/zshenv', '/etc/zprofile', '/etc/zshrc', '/etc/zlogin', '/etc/zlogout',
-        '/etc/fish/config.fish', '/etc/fish/conf.d/*', '/etc/fish/functions/*', '/etc/environment')),
+        '/etc/fish/config.fish', '/etc/fish/conf.d/*', '/etc/fish/functions/*', '/etc/environment',
+        # A display manager's session script sources these at every desktop login, and bash-completion sources its
+        # folder in every interactive bash.
+        '~/.xprofile', '~/.xsessionrc', '/etc/X11/Xsession.d/*', '/etc/bash_completion.d/*')),
     ('ssh', 'T1098.004', 'HIGH', (
         '~/.ssh/authorized_keys', '~/.ssh/authorized_keys2', '~/.ssh/rc', '/etc/ssh/sshd_config',
         '/etc/ssh/sshd_config.d/*', '/etc/ssh/sshrc', '/root/.ssh/authorized_keys')),
@@ -122,6 +126,10 @@ LOCATIONS = (
         '/etc/NetworkManager/dispatcher.d/*', '/etc/NetworkManager/dispatcher.d/*/*',
         '/etc/network/if-pre-up.d/*', '/etc/network/if-up.d/*', '/etc/network/if-down.d/*',
         '/etc/network/if-post-down.d/*',
+        # logrotate runs the prerotate and postrotate scripts in its settings as root every day, and dhclient sources
+        # its hook folders as root at every lease.
+        '/etc/logrotate.conf', '/etc/logrotate.d/*', '/etc/dhcp/dhclient-enter-hooks.d/*',
+        '/etc/dhcp/dhclient-exit-hooks.d/*',
         '/etc/systemd/system-generators/*',
         '/usr/local/lib/systemd/system-generators/*', '/etc/systemd/user-generators/*',
         '/usr/local/lib/systemd/user-generators/*', '/etc/systemd/system-environment-generators/*',
