@@ -16,6 +16,8 @@ Each expanded rule lists a **Synthetic test** by its pytest location in the
 repository. For example, expand `PORT_SCAN` to find the case that checks
 distinct destination ports. The HUD only shows where to find the test.
 It cannot tell you whether that case passed on your installation.
+Developers can [run the linked examples and compare synthetic ledgers](detector-acceptance.md#defense-matrix-synthetic-ledger)
+from a reviewed source checkout.
 
 The count uses distinct mapped IDs, so several rules can share one reference.
 An unreadable starter or failed checksum makes availability unknown. This

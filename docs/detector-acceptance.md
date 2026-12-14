@@ -8,6 +8,33 @@ false-positive rates, independent approval, or production acceptance. No
 detector, threshold, configuration, response policy, or runtime reporting
 feature was introduced by this receipt.
 
+## Defense Matrix synthetic ledger
+
+From a clean, reviewed source checkout with the test dependencies installed,
+run the following in the repository root. Keep output outside the checkout.
+The second command runs the examples again and compares the new ledger with
+the first one. Both commands run code from the checkout.
+
+```bash
+evidence_dir=$(mktemp -d) &&
+python -IB tools/matrix_ledger.py > "$evidence_dir/first.json" &&
+python -IB tools/matrix_ledger.py --compare < "$evidence_dir/first.json" > "$evidence_dir/replay.json"
+```
+
+Each row identifies a rule, its linked pytest example and the observed outcome.
+Only a single passing setup, call and teardown count as a pass. Missing reports,
+skips, expected failures, duplicate phases and errors cannot qualify. Exit 0
+requires every example to pass, a successful pytest run and a match when
+comparing. Exit 1 means the run did not qualify. Exit 2 means the checkout,
+input or comparison needs attention. A different commit reports `STALE`.
+A same-commit byte difference reports `DIFFERENT`. Compare the original bytes
+without reformatting them.
+
+The ledger checks Git status before and after running. It is unsigned and
+does not attest to the environment or prove independent review. Each result
+covers one example only. The HUD never loads these files. Its detection
+validation remains unassessed.
+
 ## Exact-time correction
 
 Source basis: `main@201fe4939cbfb160dccb80782455d106cdebaed4`. The current
