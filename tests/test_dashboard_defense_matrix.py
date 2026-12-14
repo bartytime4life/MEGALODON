@@ -66,3 +66,27 @@ def test_each_catalog_rule_points_to_an_existing_synthetic_case():
             tree, = [n for n in tree.body if getattr(n, "name", None) == name]
         assert isinstance(tree, ast.FunctionDef)
         assert rule.rule_id in {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)}
+
+
+def test_archived_results_are_historical_and_fail_closed(monkeypatch):
+    from megalodon import matrix_archive
+
+    raw = matrix_archive.LEDGER
+    assert matrix._archive_available()
+    assert INDEX_HTML.count("Archived example passed at") == len(RULES)
+    assert matrix.ARCHIVE_REVISION in INDEX_HTML
+    assert matrix.ARCHIVE_SHA256 in INDEX_HTML
+    assert "Historical evidence only" in INDEX_HTML
+    for bad in (raw + b' ', raw.replace(b'"unassessed"', b'"approved"'),
+                raw.replace(b'"passed"', b'"failed"', 1), raw.replace(b'"rows"', b'"extra"')):
+        with monkeypatch.context() as patch:
+            patch.setattr(matrix_archive, "LEDGER", bad)
+            assert not matrix._archive_available()
+            patch.setattr(matrix, "ARCHIVE_SHA256", sha256(bad).hexdigest())
+            assert not matrix._archive_available()
+    monkeypatch.setitem(matrix.CASES, "PORT_SCAN", "changed.py::test_changed")
+    html = matrix.matrix_html()
+    assert "Archived synthetic results unavailable" in html
+    assert "Archived example passed" not in html
+    assert matrix.ARCHIVE_SHA256 not in html
+    assert "<dd>Unassessed</dd>" in html

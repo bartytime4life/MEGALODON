@@ -31,6 +31,37 @@ on a failed refresh, explicit pause or hidden browser tab. A summary view
 can report an import while packet capture is stopped. Neither reading
 establishes overall sensor health. Detection validation stays unassessed.
 
+## Read the archived run
+
+The Defense Matrix automatically shows a historical result when the bundled
+ledger matches its pinned digest, tested commit and every linked rule and case.
+Expand **Archived run** to inspect the commit and SHA-256. Each rule also
+shows the short revision beside its historical outcome. If a case changes
+or the receipt fails validation, the archived results become unavailable.
+
+These results describe the named source revision only. The archive is unsigned.
+It cannot establish which build is installed or whether a reviewer approved it.
+The optional comparison below has separate labels and never replaces the archive.
+
+## Compare a synthetic ledger
+
+In **Help → Explore the Defense Matrix**, expand **Compare a synthetic test ledger**.
+Enter the expected 40-character commit and 64-character SHA-256 in lowercase.
+Paste the original one-line JSON from the [offline test run](detector-acceptance.md#defense-matrix-synthetic-ledger).
+The browser restores a missing final newline. Reformatting the JSON changes
+the comparison. The input limit is 64 KiB.
+
+The browser checks the exact rule and test locations, outcomes, expected
+revision and digest. A stale revision, malformed document, unavailable digest
+check or mismatch hides all results. For matching inputs, rule cards show
+the recorded synthetic outcomes. **Run unqualified** means that the run as
+a whole did not qualify, even if an individual case passed.
+
+The comparison uses the commit you provide. It cannot establish the installed
+revision, authenticate the author or grant independent approval. The HUD
+does not run tests, upload the ledger or save it. Close the comparison panel
+to clear the inputs and rule badges.
+
 ## Try the comparison
 
 1. Choose **Rare condition**. Of 100,000 hypothetical cases, 100 contain the
