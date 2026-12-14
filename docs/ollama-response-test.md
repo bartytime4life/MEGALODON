@@ -7,6 +7,13 @@ testing. The test runs off the HTTP request thread; collection continues.
 **Cancel model test** stays available while it runs. Viewing, polling, startup
 and keep-ready never start this test.
 
+In **AI command center**, the local model panel mirrors the saved profile,
+last Ollama connection check and reply result from Setup. **Test saved model**
+and **Cancel test** use that same diagnostic. Opening the panel does not
+load a model. A saved choice is not proof of reachability. A passed reply
+does not authorize general analysis. Missing, edited or changed profiles
+require review in **Model settings** rather than a new test from this panel.
+
 This is one explicit fixed diagnostic, including while the release is
 `UNBOUND`. It sends only:
 
