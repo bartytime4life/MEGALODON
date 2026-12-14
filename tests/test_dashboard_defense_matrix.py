@@ -19,7 +19,9 @@ def test_matrix_matches_packaged_catalog():
     mapped = {code for rule in RULES for code in rule.attack}
     html = matrix.matrix_html()
     assert f"<dd>{len(ids & mapped)} / {len(mapped)}</dd>" in html
-    assert html.count("<dd>Unassessed</dd>") == 3
+    assert "<dt>Detection validation</dt><dd>Unassessed</dd>" in html
+    for field in ("recording", "intake"):
+        assert f'<dd id="dm-{field}">Unknown</dd>' in html
     for rule in RULES:
         state = "complete" if set(rule.attack) <= ids else "gap"
         assert f'data-reference="{state}">\n          <summary><strong>{rule.rule_id}</strong>' in html

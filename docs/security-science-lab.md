@@ -15,8 +15,14 @@ at least one mapped technique absent from the packaged starter.
 The count uses distinct mapped IDs, so several rules can share one reference.
 An unreadable starter or failed checksum makes availability unknown. This
 view reads the bundled copy when the HUD loads. It does not query the
-updated local index or assess telemetry readiness, detection validation or
-sensor health. Use **Sensors** for collector status.
+updated local index.
+
+Recording status and sensor intake come from the last HUD observation.
+Open the HUD and then return to Help to see the timestamped reading. Help
+does not poll. Both values expire ten seconds after observation and clear
+on a failed refresh, explicit pause or hidden browser tab. A summary view
+can report an import while packet capture is stopped. Neither reading
+establishes overall sensor health. Detection validation stays unassessed.
 
 ## Try the comparison
 

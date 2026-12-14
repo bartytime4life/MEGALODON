@@ -67,9 +67,12 @@ def matrix_html():
       <p>Explore {len(RULES)} rules. Each mapping suggests a possible explanation for a finding.
       Counts cover distinct technique IDs in the packaged starter. Your updated library may differ.</p>
       <dl><div><dt>References included</dt><dd>{total}</dd></div>
-      <div><dt>Telemetry readiness</dt><dd>Unassessed</dd></div>
+      <div><dt>Recording status</dt><dd id="dm-recording">Unknown</dd></div>
       <div><dt>Detection validation</dt><dd>Unassessed</dd></div>
-      <div><dt>Sensor health</dt><dd>Unassessed</dd></div></dl>
+      <div><dt>Sensor intake</dt><dd id="dm-intake">Unknown</dd></div></dl>
+      <p id="dm-observation" role="status">No HUD observation yet.</p>
+      <p>Help pauses HUD updates. Return to the <a href="#ops-lens-title">HUD</a> for a new reading.
+      A running capture or recent import cannot establish continuous coverage or validate a rule.</p>
       <p>Open a rule for its measurement and other possible explanations.
       Check <a href="#integrations-title">Sensors</a> for collector status.</p>
       <div class="dm-tools" hidden>

@@ -1083,6 +1083,30 @@ OPERATIONS_JS = r'''
     recordBrief(at,{capture,findings,storage:budget,coverage});
     return states;
   }
+  // Share only fixed display labels from the validated HUD briefing. Help
+  // pauses polling, so expire the observation even without another render.
+  let matrixExpiry;
+  function matrixObservation(checks,networkStatus,coverageStatus){
+    const note=el('dm-observation');
+    if(!note)return;
+    if(workspace.hidden&&!document.hidden)return;
+    clearTimeout(matrixExpiry);
+    const show=(message,recording='Unknown',intake='Unknown')=>{
+      briefSet('dm-recording',recording);
+      briefSet('dm-intake',intake);
+      briefSet('dm-observation',message);
+    };
+    if(document.hidden||view.paused)return show('HUD observations paused.');
+    if(view.failed)return show('HUD refresh failed.');
+    if(!view.payload||brief.waiting)return show('Waiting for a HUD observation.');
+    const stamp=view.payload.observed_at;
+    const age=Date.now()-Date.parse(stamp);
+    if(!checks||!Number.isFinite(age)||age<0||age>=10000){
+      return show('HUD observation stale or unavailable.');
+    }
+    show('Last HUD observation · '+date(stamp),networkStatus,coverageStatus||'Unknown');
+    matrixExpiry=setTimeout(()=>show('HUD observation expired.'),10000-age);
+  }
   function guidance(){
     const reading=view.payload;
     const status=view.paused?'Paused':!current()||!visible()||brief.waiting||reading?.capture.state!=='running'?'Retained':'Recent';
@@ -1143,6 +1167,7 @@ OPERATIONS_JS = r'''
     const networkStatus=view.paused?'View paused':!current()?(view.pending&&!p&&!view.failed?'Checking local telemetry':'Current status unavailable'):
       sensor?'Sensor summary view':p.capture.failure_reason==='permission_required'?'Capture needs permission':
         Object.hasOwn(captureLabels,p.capture.state)?captureLabels[p.capture.state]:'Capture state unknown';
+    matrixObservation(checks,networkStatus,coverageStatus);
     if(networkCard&&networkCard.textContent!==networkStatus)networkCard.textContent=networkStatus;
     el('ops-guide-next').setAttribute('href',target);el('ops-guide-refresh').setAttribute('aria-disabled',String(view.pending));
   }
