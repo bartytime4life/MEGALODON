@@ -44,6 +44,11 @@ SERVICES = {
     'file sharing': {'vsftpd', 'proftpd', 'pure-ftpd', 'smbd'},
 }
 _PHP_FPM = re.compile(r'php-fpm[0-9.]*')
+# The kernel keeps 15 characters of a program's name, so a longer service name arrives shortened. That name is all
+# there is when the program's path cannot be read, or names one binary that many links share (clickhouse).
+COMM_LENGTH = 15
+_SHORTENED = {name[:COMM_LENGTH]: category for category, names in SERVICES.items() for name in names
+              if len(name) > COMM_LENGTH}
 # Application servers are often an interpreter or the JVM running the application itself (gunicorn, uvicorn,
 # node server.js, java -jar). Such a process counts as a service while it holds a listening TCP socket.
 RUNTIMES = frozenset({'java'})
@@ -96,6 +101,8 @@ def service_category(path, comm):
         for category, names in SERVICES.items():
             if name in names:
                 return category
+    if comm in _SHORTENED:
+        return _SHORTENED[comm]
     if path.startswith('/usr/lib/postfix/') or path.startswith('/usr/libexec/postfix/'):
         return 'mail'
     return None

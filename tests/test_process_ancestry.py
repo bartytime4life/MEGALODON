@@ -277,3 +277,12 @@ def test_without_fork_events_a_reused_service_pid_is_not_blamed(root):
     proc(root, 21, 20, "/usr/bin/bash", ["-bash"], start=100000)
     watcher.handle("exec", 21, 0)
     assert found == []
+
+
+def test_a_service_known_only_by_its_shortened_kernel_name_is_still_a_service():
+    # The kernel keeps 15 characters of a program's name. ClickHouse's server is a link to one `clickhouse`
+    # binary, and a program's path cannot be read without root, so the shortened name is all there is.
+    assert anc.service_category("/usr/bin/clickhouse", "clickhouse-serv") == "database"
+    assert anc.service_category("", "clickhouse-serv") == "database"
+    assert anc.service_category("", "clickhouse-serve") is None
+    assert anc.service_category("/usr/bin/clickhouse-serv", "x") is None

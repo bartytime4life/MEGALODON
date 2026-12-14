@@ -43,6 +43,38 @@ def test_what_counts_as_a_credential(home):
     assert str(home / ".ssh") in folders, "folders are watched for keys created later"
 
 
+SNAP_STORES = ("snap/firefox/common/.mozilla/firefox/k2x9.default/logins.json",
+               "snap/firefox/common/.mozilla/firefox/k2x9.default/key4.db",
+               "snap/firefox/common/.mozilla/firefox/k2x9.default/cookies.sqlite",
+               "snap/chromium/common/chromium/Default/Login Data", "snap/chromium/common/chromium/Default/Cookies",
+               "snap/chromium/common/chromium/Profile 1/Network/Cookies", "snap/chromium/common/chromium/Local State")
+
+
+def test_a_snap_browser_s_password_and_cookie_stores_are_credentials(home):
+    """Ubuntu installs Firefox and Chromium as snaps, which keep their profiles under ~/snap: none of those stores
+    was watched, so a stealer reading the default browser's saved passwords there went unseen."""
+    for path in SNAP_STORES:
+        (home / path).parent.mkdir(parents=True, exist_ok=True)
+        (home / path).write_text("{}")
+    (home / "snap/firefox/common/.mozilla/firefox/k2x9.default/prefs.js").write_text("// settings\n")
+    watched = cw.patterns([str(home)])
+    for path in SNAP_STORES:
+        assert cw.classify(str(home / path), watched) == "browser", path
+    assert cw.classify(str(home / "snap/firefox/common/.mozilla/firefox/k2x9.default/prefs.js"), watched) is None
+    files, folders = cw.targets(watched)
+    assert {str(home / path) for path in SNAP_STORES} <= set(files)
+    assert str(home / "snap/firefox/common/.mozilla/firefox/k2x9.default") in folders
+    judge = cw.Judge(own_pid=1)
+    logins, chromium = str(home / SNAP_STORES[0]), str(home / SNAP_STORES[3])
+    # The snaps' own browsers are expected readers, as the packaged ones are.
+    assert judge.judge(20, info("/snap/firefox/5647/usr/lib/firefox/firefox"), logins, "browser", 0) == []
+    assert judge.judge(21, info("/snap/chromium/3051/usr/lib/chromium-browser/chrome"), chromium, "browser", 0) == []
+    stolen = judge.judge(22, info("/dev/shm/collector"), logins, "browser", 1)
+    assert [f["rule_id"] for f in stolen] == ["CREDENTIAL_READ_BY_DROPPED_TOOL"]
+    copied = judge.judge(23, info("/usr/bin/python3.12", ["python3", "/home/u/grab.py"]), chromium, "browser", 2)
+    assert [f["rule_id"] for f in copied] == ["CREDENTIAL_READ"]
+
+
 def test_expected_readers_impostors_dropped_tools_and_sweeps(home):
     judge = cw.Judge(own_pid=1)
     key, aws, wallet = str(home / ".ssh/id_ed25519"), str(home / ".aws/credentials"), str(home / ".bitcoin/wallet.dat")

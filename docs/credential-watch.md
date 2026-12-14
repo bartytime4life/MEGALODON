@@ -135,7 +135,7 @@ small reader started at once from a hidden temporary folder were all
 | Kind | Files | Expected readers |
 | --- | --- | --- |
 | ssh | `~/.ssh/id_*` and other private keys (not `.pub`) | `ssh`, `ssh-add`, `ssh-agent`, `ssh-keygen`, `scp`, `sftp`, `sshd`, key agents |
-| browser | Firefox `logins.json`, `key4.db`, `cookies.sqlite`; Chrome, Chromium, Brave, Edge, Vivaldi and Opera `Login Data`, `Cookies`, `Web Data`, `Local State` | the browsers themselves |
+| browser | Firefox `logins.json`, `key4.db`, `cookies.sqlite`; Chrome, Chromium, Brave, Edge, Vivaldi and Opera `Login Data`, `Cookies`, `Web Data`, `Local State`; the same stores of the Firefox and Chromium snaps under `~/snap` | the browsers themselves |
 | cloud | `~/.aws`, gcloud and Azure tokens, `~/.kube/config`, `~/.docker/config.json`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `gh` and Terraform tokens | `aws`, `gcloud`, `az`, `kubectl`, `helm`, `docker`, `terraform`, `gh`, `git`, `npm`, `pip`, `twine`, `curl` and similar |
 | keyring | GNOME keyrings, GnuPG private keys, KWallet | the keyring daemons, `gpg`, `pass`, KeePassXC |
 | wallet | Bitcoin, Electrum, Ethereum keystores, Exodus, Atomic | the wallets themselves |
@@ -195,3 +195,6 @@ program, its process ID with start time, its command line and the file.
   started, or read through a backup, are not covered.
 * **MEGALODON's own evidence collection and your backup tools** appear as
   readers. Allow them after review.
+* **Flatpak browsers.** A browser installed as a Flatpak keeps its profile
+  under `~/.var/app`, and those stores are not watched. The stores of the
+  Firefox and Chromium snaps under `~/snap` are.

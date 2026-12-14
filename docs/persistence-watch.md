@@ -62,7 +62,7 @@ as a gap.
 | preload | `/etc/ld.so.preload`, `/etc/ld.so.conf`, `/etc/ld.so.conf.d` | T1574.006 | CRITICAL |
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
-| init | `/etc/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, `/etc/update-motd.d`, systemd generators (below) | T1037.004 | MEDIUM |
+| init | `/etc/rc.local`, `/etc/rc.d/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, `/usr/local/lib/udev/rules.d`, `/etc/update-motd.d`, the network hook folders and systemd generators (below) | T1037.004 | MEDIUM |
 | kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `modules-load.d` and `modprobe.d` (below) | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
 | setuid | setuid/setgid programs in `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/usr/local/*bin`, `/usr/lib`, `/usr/libexec`, `/opt` | T1548.001 | HIGH |
 | accounts | `/etc/passwd`: new accounts; a new UID 0; a login shell given to a service account | T1136.001 | MEDIUM; HIGH; CRITICAL for UID 0 |
@@ -151,6 +151,21 @@ So is each script in `/etc/update-motd.d`. On Debian and Ubuntu, `pam_motd`
 in the `sshd` and `login` PAM stacks runs them all as root at every login,
 to write the login message. A baseline taken before they were watched lists
 the distribution's own scripts under `newly_watched_entries`.
+
+Three more places run a script as root without a unit or a job naming it:
+
+- `/etc/rc.d/rc.local`. systemd as Fedora and RHEL build it runs this file
+  at boot when it is executable. `/etc/rc.local` there, when present, is a
+  link to it, and a link is recorded by its target, not its content.
+- NetworkManager's `/etc/NetworkManager/dispatcher.d`, with its `pre-up.d`,
+  `pre-down.d` and `no-wait.d` folders. Each script runs when an interface
+  comes up or goes down.
+- ifupdown's `/etc/network/if-pre-up.d`, `if-up.d`, `if-down.d` and
+  `if-post-down.d` on Debian and Ubuntu, run the same way.
+
+udev rules in `/usr/local/lib/udev/rules.d` are read as those in
+`/etc/udev/rules.d` are. A baseline taken before these were watched lists
+what is already there under `newly_watched_entries`.
 
 The module settings are read where the programs that use them read them:
 `modules-load.d`, the modules systemd-modules-load loads at boot, and
