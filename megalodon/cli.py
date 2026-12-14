@@ -2839,7 +2839,7 @@ def _tamper_alert(args, findings, summary):
     if dispatcher is not None:
         listed = "; ".join(f["detail"] for f in findings[:5])
         dispatcher.submit([HostNotice(findings[0]["rule_id"], findings[0]["severity"], datetime.now(timezone.utc),
-                                      f"{_count(len(findings), 'finding')}: {listed}", ("T1562.001",), summary)],
+                                      f"{_count(len(findings), 'finding')}: {listed}", ("T1685",), summary)],
                           any_severity=True)
     return True
 

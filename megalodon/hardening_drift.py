@@ -2,7 +2,7 @@
 
 The hardening review reads the machine's protections once. Attackers who get in
 lower them so they can stay: they turn ptrace back on, allow root over SSH, or
-leave a back door that no account or service shows (ATT&CK T1562, T1548, T1574).
+leave a back door that no account or service shows (ATT&CK T1685, T1548, T1574).
 `megalodon hardening` records the protections and reports what gets weaker:
 
 * every hardening review check (kernel parameters, the SSH daemon, automatic
@@ -64,14 +64,14 @@ RULES = {
     'FILE_CAPABILITY_BACKDOOR': ('CRITICAL', ['T1548'],
                                  'A shell, script interpreter or program in a temporary or home folder holds a file '
                                  'capability that leads to root: anyone who runs it becomes root.'),
-    'PROGRAM_WRITABLE': ('HIGH', ['T1574.009'], 'A program on root\'s command search path can be changed by an '
+    'PROGRAM_WRITABLE': ('HIGH', ['T1574'], 'A program on root\'s command search path can be changed by an '
                                                 'ordinary account.'),
     'PATH_FOLDER_WRITABLE': ('HIGH', ['T1574.007'], 'A folder on root\'s command search path, or one above it, can be '
                                                     'written by an ordinary account: what it plants there, root runs.'),
     'PATH_HAS_RELATIVE_ENTRY': ('HIGH', ['T1574.007'], 'Root\'s command search path has an empty or relative entry, '
                                                        'so root runs programs from whatever folder it is in.'),
     'FILE_CAPABILITY_ADDED': ('HIGH', ['T1548'], 'A program gained a file capability that leads to root.'),
-    'HARDENING_WEAKENED': ('HIGH', ['T1562.001'], 'A protection the hardening review checks got weaker.'),
+    'HARDENING_WEAKENED': ('HIGH', ['T1685'], 'A protection the hardening review checks got weaker.'),
     'HARDENING_EVIDENCE_GAP': ('MEDIUM', [], 'A protection observation is incomplete or not comparable.'),
     'FILE_CAPABILITY_CHANGED': ('MEDIUM', ['T1548'], 'A program gained or changed a file capability.'),
 }

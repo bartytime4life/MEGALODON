@@ -56,7 +56,7 @@ Adjust the program path to where MEGALODON is installed for root.
 | `PACKAGE_RECORD_CHANGED` | HIGH | A program and its package's checksum record both changed, but the package was not upgraded | T1554 |
 | `PROGRAM_ADDED` | HIGH, or MEDIUM under `/usr/local` | An unpackaged program appeared in a program folder | T1036.005 |
 | `PROGRAM_CHANGED` | MEDIUM | An unpackaged program's content changed | T1554 |
-| `PROGRAM_WRITABLE` | HIGH | A program is writable by everyone, or is not owned by root | T1574.010 |
+| `PROGRAM_WRITABLE` | HIGH | A program is writable by everyone, or is not owned by root | T1574 |
 | `PACKAGE_FILE_MISSING` | LOW | A packaged program or critical library was removed | T1554 |
 
 `PACKAGE_MISMATCH` is CRITICAL for programs that control logins, privileges

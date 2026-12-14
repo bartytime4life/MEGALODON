@@ -3,7 +3,7 @@
 A keystroke-injection stick (BadUSB, Rubber Ducky) presents itself as a
 keyboard. A rogue network implant presents a USB network adapter. A dropped
 stick is mass storage. `megalodon devices` records the devices attached to
-this machine and reports new ones (ATT&CK T1200, T1091, T1052, T1557).
+this machine and reports new ones (ATT&CK T1200, T1052, T1557).
 
 Read-only; reads only /sys. Identifiers are vendor and product numbers,
 names and serial numbers, which say what a device claims to be: a hostile
@@ -45,9 +45,9 @@ RULES = {
                                                         'into USB can reroute or watch this machine\'s traffic.'),
     'NEW_THUNDERBOLT_DEVICE': ('HIGH', ['T1200'], 'A new Thunderbolt device. Thunderbolt devices can read memory '
                                                   'directly unless the kernel\'s DMA protection blocks it.'),
-    'NEW_USB_STORAGE': ('MEDIUM', ['T1091', 'T1052'], 'A new USB storage device: a way for files to come in or go '
+    'NEW_USB_STORAGE': ('MEDIUM', ['T1200', 'T1052'], 'A new USB storage device: a way for files to come in or go '
                                                       'out.'),
-    'NEW_REMOVABLE_DISK': ('MEDIUM', ['T1091', 'T1052'], 'A new removable disk.'),
+    'NEW_REMOVABLE_DISK': ('MEDIUM', ['T1200', 'T1052'], 'A new removable disk.'),
     'DEVICE_GAINED_FUNCTIONS': ('HIGH', ['T1200'], 'A known USB device now offers interfaces it did not have, such '
                                                    'as a "storage stick" that can also type.'),
     'NEW_USB_DEVICE': ('LOW', ['T1200'], 'A new USB device of another kind.'),
