@@ -58,10 +58,43 @@ def _references(root):
         return None
 
 
+ARCHIVE_REVISION = "2e34cd50b10028fde5289fbca015e186636dd895"
+ARCHIVE_SHA256 = "73b38fdf49e91c7276b2b536ddcd6f05b0cd9b0cbfd4417a729aef557c66396c"
+
+
+def _archive_available():
+    """Only show the exact historical receipt for the same set of examples."""
+    try:
+        from .matrix_archive import LEDGER
+    except ImportError:
+        return False
+    if (type(LEDGER) is not bytes or len(LEDGER) > 65536
+            or sha256(LEDGER).hexdigest() != ARCHIVE_SHA256
+            or set(CASES) != {rule.rule_id for rule in RULES}
+            or len(set(CASES.values())) != len(RULES)):
+        return False
+    # Byte equality rejects additional claims, duplicate keys and changed cases.
+    expected = dict(
+        schema="megalodon-matrix-synthetic-v1", revision=ARCHIVE_REVISION,
+        scope="synthetic examples only", independent_review="unassessed",
+        all_examples_passed=True,
+        rows=[dict(rule=key, case="tests/test_" + case, result="passed")
+              for key, case in sorted(CASES.items())],
+    )
+    return LEDGER == (json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+
+
 def matrix_html():
     titles = _references(files("megalodon.reference").joinpath("security-v1"))
     mapped = {code for rule in RULES for code in rule.attack}
     total = "Unknown" if titles is None else f"{len(mapped.intersection(titles))} / {len(mapped)}"
+    archived = _archive_available()
+    history = (f"Archived run · {len(CASES)} of {len(CASES)} synthetic examples passed"
+               if archived else "Archived synthetic results unavailable")
+    source = (f"<p>Tested commit <samp>{ARCHIVE_REVISION}</samp><br>"
+              f"Ledger SHA-256 <samp>{ARCHIVE_SHA256}</samp></p>" if archived else "")
+    example = (f"<p>Archived example passed at <b>{ARCHIVE_REVISION[:12]}</b></p>"
+               if archived else "")
     cards = []
     for rule in RULES:
         if titles is None or not rule.attack:
@@ -80,11 +113,13 @@ def matrix_html():
         cards.append(f"""
         <details data-reference="{state}">
           <summary><strong>{escape(rule.rule_id)}</strong>
-            <span>{escape(' · '.join(rule.attack))}</span><em>{label}</em></summary>
+            <span>{escape(' · '.join(rule.attack))}</span><em>{label}</em>
+            <span class="dm-result" hidden></span></summary>
           <p>{escape(rule.summary)}</p><ul>{refs}</ul>
           <p><b>Measurement</b> · {escape(rule.unit)}</p>
           <p><b>Other explanations</b> · {escape(rule.lookalikes)}</p>
           <p><b>Synthetic test</b><br><samp>{escape(location)}</samp></p>
+          {example}
         </details>""")
     return f"""
     <section class="dm" aria-labelledby="defense-matrix">
@@ -100,8 +135,25 @@ def matrix_html():
       <p>Help pauses HUD updates. Return to the <a href="#ops-lens-title">HUD</a> for a new reading.
       A running capture or recent import cannot establish continuous coverage or validate a rule.</p>
       <p>Open a rule for its measurement, other possible explanations and a synthetic test location.
-      Test locations point to repository examples. This view does not run tests or report results.
+      This view never runs tests.
       Check <a href="#integrations-title">Sensors</a> for collector status.</p>
+      <details class="dm-history">
+        <summary>{history}</summary>
+        <p>Historical evidence only. This unsigned record cannot verify this installation,
+        real-world accuracy or independent review.</p>
+        {source}
+      </details>
+      <details class="dm-ledger" hidden>
+        <summary>Compare a synthetic test ledger</summary>
+        <p>Use the full commit and SHA-256 from a trusted review. Paste only the original
+        one-line JSON from matrix_ledger.py. Closing this panel clears the comparison.</p>
+        <p>Matching your inputs does not verify this installation, independent review or detection accuracy.</p>
+        <label>Expected commit<input id="dm-revision" autocomplete="off" spellcheck="false" maxlength="41"></label>
+        <label>Expected ledger SHA-256<input id="dm-digest" autocomplete="off" spellcheck="false" maxlength="65"></label>
+        <label>Synthetic ledger JSON<textarea id="dm-ledger" autocomplete="off" spellcheck="false"
+          rows="3" maxlength="65537"></textarea></label>
+        <p id="dm-verdict" role="status">No evidence supplied.</p>
+      </details>
       <div class="dm-tools" hidden>
         <label>Rule or technique <input id="dm-query" type="search" maxlength="80" placeholder="DNS or T1046"></label>
         <label>Starter references <select id="dm-filter"><option value="">All rules</option>
@@ -130,15 +182,93 @@ MATRIX_CSS = """
 .dm-tools label{display:grid;gap:6px;min-width:0;flex:1 1 185px}
 .dm-tools :is(input,select){width:100%;min-width:0;min-height:44px}
 .dm-tools output{padding-block:12px}.dm [hidden]{display:none!important}
+.dm-history,.dm-ledger{border:1px solid #375866;border-radius:8px;padding:14px;margin:16px 0}
+.dm-history summary,.dm-ledger summary{cursor:pointer;font-weight:600}
+.dm-ledger label{display:grid;gap:6px;margin-top:12px;min-width:0}
+.dm-ledger :is(input,textarea){box-sizing:border-box;width:100%;min-width:0;font:inherit;color:inherit;background:#091b25;border:1px solid #557581;padding:10px}
+.dm summary .dm-result{font-weight:600;color:#ffcf89}
+.dm summary .dm-result[data-outcome=passed]{color:#78e6d2}
+.dm summary .dm-result[data-outcome=failed]{color:#ff99ab}
 .dm :focus-visible{outline:2px solid #8debdc;outline-offset:2px}
 """
 
-MATRIX_JS = """
+MATRIX_JS = r"""
 ;(()=>{
   const query=document.getElementById('dm-query');
   if(!query?.closest?.('.dm'))return;
   const root=query.closest('.dm'), filter=root.querySelector('#dm-filter');
   const cards=[...root.querySelectorAll('details[data-reference]')];
+  const panel=root.querySelector('.dm-ledger');
+  const revision=root.querySelector('#dm-revision'), digest=root.querySelector('#dm-digest');
+  const ledger=root.querySelector('#dm-ledger'), verdict=root.querySelector('#dm-verdict');
+  const fields=[revision,digest,ledger];
+  const labels={passed:'Passed',failed:'Failed',missing:'Missing',incomplete:'Incomplete',
+    'skipped-or-xmarked':'Skipped or marked xfail'};
+  const cases=cards.map(card=>({
+    rule:card.querySelector('strong').textContent,
+    path:card.querySelector('samp').textContent,
+    badge:card.querySelector('.dm-result')
+  })).sort((a,b)=>a.rule<b.rule?-1:a.rule>b.rule?1:0);
+  let generation=0;
+  function reset(message){
+    generation++;
+    verdict.textContent=message;
+    for(const {badge} of cases){
+      badge.hidden=true;
+      badge.textContent='';
+      delete badge.dataset.outcome;
+    }
+  }
+  function clearLedger(){
+    for(const field of fields)field.value='';
+    reset('No evidence supplied.');
+  }
+  async function compare(){
+    reset('Enter a full commit, digest and ledger.');
+    const ticket=generation, expected=revision.value, hash=digest.value, input=ledger.value;
+    if(!panel.open||!input||!/^[a-f0-9]{40}$/.test(expected)||!/^[a-f0-9]{64}$/.test(hash))return;
+    const raw=input.endsWith('\n')?input:input+'\n';
+    if(raw.length>65536){verdict.textContent='Ledger exceeds 64 KiB.';return;}
+    try{
+      const value=JSON.parse(raw);
+      if(typeof value.all_examples_passed!=='boolean'||typeof value.revision!=='string'||
+         !/^[a-f0-9]{40}$/.test(value.revision)||!Array.isArray(value.rows)||
+         value.rows.length!==cases.length)throw Error();
+      const rows=cases.map(({rule,path},i)=>{
+        const result=value.rows[i].result;
+        if(typeof result!=='string'||!Object.hasOwn(labels,result))throw Error();
+        return {case:path,result,rule};
+      });
+      const passed=rows.filter(row=>row.result==='passed').length;
+      // Rebuild the producer's canonical ASCII format to reject extra keys,
+      // duplicate fields, wrong case links and claims of independent review.
+      const canonical=JSON.stringify({all_examples_passed:value.all_examples_passed,
+        independent_review:'unassessed',revision:value.revision,rows,
+        schema:'megalodon-matrix-synthetic-v1',scope:'synthetic examples only'})+'\n';
+      if(raw!==canonical||(value.all_examples_passed&&passed!==rows.length))throw Error();
+      if(value.revision!==expected){verdict.textContent='Stale for the expected commit.';return;}
+      if(!globalThis.crypto?.subtle){verdict.textContent='Digest check unavailable.';return;}
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+      if(ticket!==generation||!panel.open||revision.value!==expected||digest.value!==hash||ledger.value!==input)return;
+      const actual=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+      if(actual!==hash){verdict.textContent='Digest mismatch. Results hidden.';return;}
+      verdict.textContent='Inputs match · '+passed+' of '+rows.length+' examples reported passing. '+
+        (value.all_examples_passed?'Unsigned synthetic results.':'Run did not qualify.');
+      rows.forEach(({result},i)=>{
+        const badge=cases[i].badge;
+        badge.dataset.outcome=result;
+        badge.textContent='Synthetic · '+labels[result]+(value.all_examples_passed?'':' · Run unqualified');
+        badge.hidden=false;
+      });
+    }catch{
+      if(ticket===generation)reset('Cannot verify this ledger. Use the original JSON for these rules.');
+    }
+  }
+  for(const field of fields)field.addEventListener('input',compare);
+  panel.addEventListener('toggle',()=>{if(!panel.open)clearLedger();});
+  window.addEventListener('pagehide',clearLedger);
+  clearLedger();
+  panel.hidden=false;
   function update(){
     const term=query.value.trim().toLowerCase();
     let count=0;

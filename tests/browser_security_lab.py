@@ -37,6 +37,61 @@ async def main(destination):
         page.on('pageerror', lambda error: errors.append(str(error)))
         await page.goto(origin+'/#defense-matrix')
         await expect(page.locator('#defense-matrix')).to_be_visible()
+        from hashlib import sha256
+        from megalodon.dashboard_defense_matrix import CASES
+        from tools.matrix_ledger import encode, SCHEMA
+
+        result = dict(schema=SCHEMA, revision='a'*40, scope='synthetic examples only',
+                      independent_review='unassessed', all_examples_passed=True,
+                      rows=[dict(rule=k, case='tests/test_'+v, result='passed')
+                            for k,v in sorted(CASES.items())])
+        history = page.locator('.dm-history')
+        await expect(history.locator('summary')).to_contain_text('synthetic examples passed')
+        await history.locator('summary').click()
+        await expect(history).to_contain_text('Historical evidence only')
+        await expect(history.locator('samp')).to_have_count(2)
+        panel = page.locator('.dm-ledger')
+        await panel.locator('summary').click()
+        revision, digest, ledger = [page.locator('#dm-'+k) for k in ('revision','digest','ledger')]
+        verdict = page.locator('#dm-verdict')
+        badges = page.locator('.dm-result:not([hidden])')
+        await revision.fill(result['revision'])
+
+        async def present(raw):
+            await digest.fill(sha256(raw).hexdigest())
+            await ledger.fill(raw.decode('ascii').rstrip('\n'))
+
+        await present(encode(result))
+        await expect(badges).to_have_count(len(CASES))
+        await page.set_viewport_size({'width':320,'height':844})
+        assert await panel.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        await page.set_viewport_size({'width':1440,'height':1000})
+        await expect(verdict).to_contain_text('Unsigned synthetic')
+        await revision.fill('b'*40)
+        await expect(verdict).to_contain_text('Stale')
+        await expect(badges).to_have_count(0)
+        await revision.fill(result['revision'])
+        await digest.fill('0'*64)
+        await expect(verdict).to_contain_text('Digest mismatch')
+        await expect(badges).to_have_count(0)
+        for raw in (encode(dict(result, independent_review='approved')),
+                    encode(result).replace(b'"result":"passed"',b'"result":"failed"',1),
+                    encode(result).replace(b'"rule":', b'"rule":"extra","rule":',1)):
+            await present(raw)
+            await expect(verdict).to_contain_text('Cannot verify')
+            await expect(badges).to_have_count(0)
+        result['all_examples_passed']=False
+        for row,status in zip(result['rows'][:3],('failed','missing','incomplete'),strict=True):
+            row['result']=status
+        await present(encode(result))
+        await expect(verdict).to_contain_text('Run did not qualify')
+        for status in ('failed','missing','incomplete'):
+            await expect(page.locator('.dm-result[data-outcome="'+status+'"]')).to_have_count(1)
+        await expect(page.locator('.dm dl')).to_contain_text('Unassessed')
+        await panel.locator('summary').click()
+        await expect(badges).to_have_count(0)
+        await expect(ledger).to_have_value('')
+        checks.append('ledger comparison checks revision, digest, case outcomes and unsigned scope')
         await page.locator('#dm-query').fill('port_scan')
         card = page.locator('.dm-grid details:visible')
         await expect(card).to_have_count(1)
