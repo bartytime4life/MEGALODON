@@ -32,8 +32,47 @@ without reformatting them.
 
 The ledger checks Git status before and after running. It is unsigned and
 does not attest to the environment or prove independent review. Each result
-covers one example only. The HUD never loads these files. Its detection
-validation remains unassessed.
+covers one example only. To compare the report in [Help](security-science-lab.md#compare-a-synthetic-ledger),
+provide the exact commit and the SHA-256 of the original output, including
+its final newline. From the same shell you can inspect both values with the
+following commands.
+
+```bash
+git rev-parse HEAD
+python -IB -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' < "$evidence_dir/first.json"
+```
+
+For another person's report, obtain the expected values separately from a
+trusted source. Computing them from an untrusted report cannot authenticate it.
+
+## Prepare a historical snapshot for review
+
+The initial archive records two matching runs on
+[`2e34cd50b10028fde5289fbca015e186636dd895`](https://github.com/bartytime4life/MEGALODON/commit/2e34cd50b10028fde5289fbca015e186636dd895).
+That revision predates the formatter. The original ledger bytes were preserved
+in `megalodon/matrix_archive.py`. Their SHA-256 is
+`73b38fdf49e91c7276b2b536ddcd6f05b0cd9b0cbfd4417a729aef557c66396c`.
+
+For later snapshots, run the following from the same clean checkout and shell
+as the first run above. Keep the candidate outside the source tree.
+
+```bash
+python -IB tools/matrix_ledger.py --compare --archive \
+  < "$evidence_dir/first.json" > "$evidence_dir/matrix_archive.py"
+```
+
+Only use output after exit 0. The formatter emits the fresh run after a
+byte-identical replay and successful tests. It never imports a candidate,
+edits the source tree or publishes an artifact. The generated module is
+source code and requires review before inclusion. Never install a module
+provided by an unknown party.
+
+In a separate PR, submit the generated module with the tested revision and
+ledger SHA-256 constants in `megalodon/dashboard_defense_matrix.py`. Have an
+independent reviewer rerun the examples at that tested revision, verify the
+bytes and review the source diff. The hash checks consistency inside the
+package. It cannot authenticate the package or confer release approval.
+Keep the tested commit distinct from the later commit carrying the archive.
 
 ## Exact-time correction
 

@@ -69,3 +69,14 @@ def test_run_refuses_incomplete_evidence(monkeypatch, fault):
             ledger.run()
     else:
         assert ledger.run()["all_examples_passed"] is False
+
+
+def test_archive_reproduces_exact_bytes_and_rejects_unqualified_results():
+    import json
+    from pathlib import Path
+    from megalodon import matrix_archive
+
+    result = json.loads(matrix_archive.LEDGER)
+    assert ledger.archive_source(result) == Path(matrix_archive.__file__).read_text(encoding="ascii").encode("ascii")
+    with pytest.raises(ValueError, match="Unqualified"):
+        ledger.archive_source(dict(result, all_examples_passed=False))
