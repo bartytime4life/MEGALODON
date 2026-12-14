@@ -47,8 +47,58 @@ process.stdin.on('end', async () => {
     assert.ok(entry); timers.delete(entry[0]); await entry[1].fn(); };
   const edit = value => { get('ki-search').value = value; get('ki-search').events.input?.(); };
   const submit = () => get('ki-search-form').events.submit({preventDefault() {}});
+  if (scenario === 'before-status') {
+    edit('T1046');
+    const early = submit();
+    await settle();
+    await poll();
+    reads[0].resolve(response(result('unconfirmed result')));
+    await early;
+    assert.match(get('ki-search-results').textContent, /Search again/);
+    assert.equal(get('ki-search-results').attributes['aria-busy'], 'false');
+    assert.equal(reads.length, 1);
+    assert.equal(writes.length, 0);
+    return;
+  }
   await poll();
-  if (scenario === 'status-overlap') {
+  if (scenario.startsWith('library-')) {
+    const output = get('ki-search-results');
+    edit('T1046');
+    const oldSearch = submit();
+    await settle();
+    const late = scenario === 'library-late' || scenario === 'library-error';
+    if (!late) {
+      reads[0].resolve(response(scenario === 'library-empty' ? {results: []} : result('previous edition')));
+      await oldSearch;
+      assert.match(output.textContent, scenario === 'library-empty' ? /No matching/ : /previous edition/);
+    }
+    const unchanged = output.textContent;
+    await poll();
+    assert.equal(output.textContent, unchanged, 'a routine poll preserves the search');
+    knowledge.generation = 'replacement';
+    await poll();
+    assert.equal(get('ki-search').value, 'T1046');
+    assert.equal(output.attributes['aria-busy'], 'false');
+    assert.match(output.textContent, /library changed/i);
+    assert.doesNotMatch(output.textContent, /previous edition|No matching/);
+    knowledge.generation = 'synthetic'; // Rollback to the first name must not revive the first request.
+    await poll();
+    assert.equal(reads.length, 1, 'changing libraries does not run a new search');
+    const retry = submit();
+    await settle();
+    if (late) {
+      reads[0].resolve(scenario === 'library-error' ? response({error: 'obsolete error'}, false)
+        : response(result('obsolete result')));
+      await oldSearch;
+      assert.match(output.textContent, /Searching/);
+      assert.equal(output.attributes['aria-busy'], 'true');
+    }
+    reads[1].resolve(response(result('current edition')));
+    await retry;
+    assert.match(output.textContent, /current edition/);
+    assert.equal(output.attributes['aria-busy'], 'false');
+    assert.equal(writes.length, 0);
+  } else if (scenario === 'status-overlap') {
     holdStatus=true;const before=statusReads;const loading=poll();await settle();
     assert.equal(get('ki-save').disabled,true,'refresh admission is visibly disabled');
     listeners.get('visibilitychange')();listeners.get('visibilitychange')();await settle();

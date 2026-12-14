@@ -15,8 +15,17 @@ The HUD's **Review activity** link opens Findings. Each review answers **What
 happened**, **Why it matters**, and **What you can do**. Measurements, source
 references, alternative explanations and missing information are under Details.
 
+In **Search the local security library**, enter an ATT&CK technique ID such
+as `T1046` or `T1071.004` by itself for an exact lookup. Case and surrounding
+spaces do not matter. A missing ID returns no results, even if other entries
+mention it. The search uses the active index while it is available. An older
+index can differ from the bundled starter. Use words to search titles and excerpts.
+
 Reference results belong to the submitted search. Editing the query clears its
 old results, and an older response or error cannot replace a newer search.
+When a status refresh reports a different reference library after an update,
+rollback or fallback, the HUD clears the previous result and ignores late
+replies. It keeps your query so you can choose **Search references** again.
 Saved device reviews likewise follow the current selection, including returning
 to a previously selected address.
 
@@ -36,6 +45,17 @@ The packaged starter is a deliberately small **202-document subset**. Its JSON
 contains source edition, canonical URL, retrieval time, upstream SHA-256,
 attribution and license text. `starter.sha256` verifies the packaged content.
 Documents are selected/truncated excerpts, identified as such.
+
+The starter reserves space within its 48 ATT&CK entries for every technique
+in the rule catalog and every explicit ATT&CK workflow link. The builder
+rejects missing mappings. These references provide context only. They do
+not establish detection effectiveness or confirm malicious activity.
+
+For a rebuild, use [Enterprise ATT&CK v20.1](https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-20.1.json)
+as `attack.json`. The builder checks its SHA-256 before parsing. Review the
+release, digest, license and selected excerpts together when advancing the pin.
+The starter records the release separately from the date used in document IDs.
+Existing active indexes and the optional update process are unchanged.
 
 | Publisher | Admitted format | License / scope |
 |---|---|---|
