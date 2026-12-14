@@ -1,7 +1,6 @@
 # Horizon: visual workspace guide
 
-The HUD opens on the connection overview. **All controls** leads to the existing
-workspace. The **Apps** toggle reveals the app strip. The overview does not
+The HUD opens on the connection overview. **Monitoring** leads to capture controls, session details and the connection table. The **Apps** toggle reveals the app strip. The overview does not
 start capture, bind an AI model, run a tool or change any saved setting.
 
 | Workspace | Gesture | What is shown |
@@ -17,16 +16,21 @@ start capture, bind an AI model, run a tool or change any saved setting.
 
 ## Interpretation and lifecycle
 
-- The existing validated live connection read loop drives the two globe presentations.
+- One validated connection reader serves the live map and the monitoring details.
+  There is no second live map or animation loop in Monitoring. The stored history
+  disclosure remains separate. Camera offers Follow activity, World rotation and
+  manual zoom. Motion and view changes do not affect capture.
   The overview shows only a local-to-peer pair with both an anchor and a peer
   location. Unplaced records count toward the total. No extra lookup is performed.
   Up to 30 locations can be drawn on the globe and 12 in Links; labels avoid
-  overlap. Page through the list to reach the rest.
+  overlap. A compact globe prioritizes up to four labels (two on narrow screens).
+  Expand the map for more labels or page through the list to reach the rest.
 - Paths and animation illustrate recent directions, not measured physical routes,
   packet transit times or precise device locations. Summary updates are not packet
   timestamps. Map and traffic windows have different inputs: selecting a city does
   not attribute the entire traffic chart to that city.
-- The assistant reflects the existing guidance decision and the selected
+- **Why? → Evidence / What’s missing?** uses the existing local briefing answers.
+  The assistant reflects the guidance decision and the selected
   aggregate. It does not claim local model output. The detailed command center
   keeps its original owner controls. The status strip remains independent.
 - A failed or expired live read clears the overview. Hidden views stop animation.
@@ -41,7 +45,7 @@ The night lights are **not live activity**. The bundled, unmodified
 [Black Marble 2016 0.1° JPEG](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_01deg.jpg)
 is from [NASA Earth Observatory, Earth at Night](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/).
 Credit: NASA Earth Observatory. No affiliation or endorsement is implied.
-The raster is 3600 × 1800; SHA-256:
+The source raster is 3600 × 1800 (sampled at 1800 × 900 in memory); SHA-256:
 `d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1`.
 Its bytes are bundled in the dashboard script to avoid tile requests or a
 change to the dashboard's content policy. When JPEG decoding is unavailable,
@@ -49,7 +53,7 @@ the existing Natural Earth land mask provides a fallback.
 
 ## Regression checks
 
-Run `python -m pytest tests/test_dashboard_horizon.py` with Node available.
+Run `python -m pytest tests/test_dashboard_horizon.py tests/test_dashboard_live_globe.py` with Node available.
 The synthetic tests exercise grouping, reversed local ends, missing values,
 identity-preserving selection, expiry and removal of unavailable chart data.
 For browser review, use synthetic inputs only. Check a narrow viewport and

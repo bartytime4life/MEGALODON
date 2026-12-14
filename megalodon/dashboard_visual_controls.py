@@ -139,6 +139,6 @@ VISUAL_CONTROLS_JS = r'''
  presetEditor('storage-cap',{name:'Storage budget',unit:'GiB',customLabel:'Custom budget',options:[[1,'1 GiB'],[5,'5 GiB'],[20,'20 GiB · workstation'],[100,'100 GiB · small office'],[500,'500 GiB · busy server'],[1024,'1,024 GiB'],[4096,'4,096 GiB'] ]});
  presetEditor('reports-time',{name:'Report time',customLabel:'Custom time',options:[['07:00','7:00 AM'],['09:00','9:00 AM'],['12:00','Noon'],['18:00','6:00 PM']]});
  ['support-model-ready','network-enabled','reports-schedule-enabled','ki-enabled','ki-automatic','ki-updates'].forEach(switchEditor);
- for(const id of ['live-globe-pause','pc-pause']){const motion=document.getElementById(id);if(motion)motion.classList.add('vc-toggle-button');}
+ document.getElementById('pc-pause')?.classList.add('vc-toggle-button');
 })();
 '''
