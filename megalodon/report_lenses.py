@@ -44,12 +44,12 @@ def _addresses(pairs, findings, truncated):
     if not pairs:
         return '<p class="notice">No address counts were retained. Missing records do not establish inactivity.</p>'
     parts = ['<div class="address-map" role="group" aria-label="Address appearances">', _orbit(len(pairs))]
-    for i, (name, count) in enumerate(pairs):
+    for i, (raw_name, count) in enumerate(pairs):
         # One mention per retained finding, even when both ends have the same label.
-        matches = sum(name in (r.get('src_ip'), r.get('dst_ip')) for r in findings)
+        matches = sum(raw_name in (r.get('src_ip'), r.get('dst_ip')) for r in findings)
         mention = '1 saved finding mentions' if matches == 1 else f'{matches:,} saved findings mention'
         note = 'Some finding details are missing.' if truncated else 'A match does not establish device identity.'
-        name = html.escape(name)
+        name = html.escape(raw_name)
         parts.append(_choice('place', i, f'<bdi>{name}</bdi><small>{count:,}</small>', selected=i == 0))
         parts.append(
             f'<div class="address-value"><bdi>{name}</bdi><strong>{count:,}</strong>'
