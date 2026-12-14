@@ -30,6 +30,37 @@ def test_starter_search_and_source_identity(library):
         assert 'subset' in source['coverage']
 
 
+def test_technique_search_uses_exact_starter_identity_even_in_fallback(library):
+    from megalodon.rule_catalog import RULES
+
+    mapped = {code for rule in RULES for code in rule.attack}
+    present = {row['identifier']: row['id'] for row in library.seed['entries']
+               if row['source'] == 'attack' and row['identifier'] in mapped}
+    assert {'T1046', 'T1071', 'T1071.004'} <= present.keys()
+    for fallback in (False, True):
+        if fallback:
+            damage_active(library)
+        for code, identity in present.items():
+            hits = library.search('  ' + code.lower() + '  ', limit=1)
+            assert [hit['id'] for hit in hits] == [identity], code
+            assert hits[0]['context_only'] is True
+        assert library.fallback is fallback
+
+
+def test_technique_lookup_does_not_mix_sources_or_generations(library):
+    # A cross-reference and an unrelated publisher must not supply a missing ID.
+    row = next(r for r in library.seed['entries'] if r['identifier'] == 'T1046')
+    other = dict(row, source='atlas', id='atlas@sample:T1046', edition='sample', text='See T1046')
+    mention = dict(row, identifier='T9999', id='attack@sample:T9999', edition='sample',
+                   text='See T1046 for additional context')
+    library._activate(library._build([other, mention], library.seed['sources'], {}))
+    before = library.path.read_bytes()
+    assert library.search('T1046') == []
+    assert [r['id'] for r in library.search('T9999')] == ['attack@sample:T9999']
+    assert library.search('additional context')[0]['id'] == 'attack@sample:T9999'
+    assert not library.fallback and library.path.read_bytes() == before
+
+
 def test_query_is_data_not_sql_or_fts_program(library):
     library.search('" OR * DROP TABLE documents; --')
     assert library.snapshot()['entries'] >= 150
@@ -405,3 +436,36 @@ def test_attack_platform_context_survives_sql_search(library):
         technique['x_mitre_platforms'] = invalid
         with pytest.raises(ValueError):
             parse('attack', json.dumps(dict(type='bundle', objects=[technique])).encode())
+
+
+def test_starter_covers_catalog_and_workflow_attack_references(library):
+    from megalodon.rule_catalog import RULES
+    from megalodon.security_patterns import REFERENCE_LINKS
+    from tools.build_security_starter import ATTACK_RELEASE, ATTACK_SHA256, ATTACK_URL
+
+    status = library.snapshot()
+    source = status['sources']['attack']
+    assert source['release'] == ATTACK_RELEASE
+    assert source['sha256'] == ATTACK_SHA256
+    assert source['url'] == ATTACK_URL
+    assert status['entries'] == 202
+    rows = [r for r in library.seed['entries'] if r['source'] == 'attack']
+    ids = {r['identifier'] for r in rows}
+    assert len(ids) == len(rows) == source['entries'] == 48
+    for rule in RULES:
+        assert set(rule.attack) <= ids, rule.rule_id
+    for pattern, links in REFERENCE_LINKS.items():
+        expected = {identifier for key, identifier in links if key == 'attack'}
+        if expected:
+            actual = {r['identifier'] for r in library.for_pattern(pattern)
+                      if r['source'] == 'attack' and r['edition'] == source['edition']}
+            assert expected <= actual, pattern
+
+
+def test_attack_starter_refuses_missing_reference(library):
+    from tools.build_security_starter import select_rows
+
+    rows = [r for r in library.seed['entries'] if r['source'] == 'attack']
+    assert len(select_rows('attack', rows)) == 48
+    with pytest.raises(ValueError, match='T1110'):
+        select_rows('attack', [r for r in rows if r['identifier'] != 'T1110'])

@@ -69,27 +69,52 @@ KNOWLEDGE_JS = r'''
  function render(){el('ki-cancel').disabled=pending||refreshing||!knowledge||!patterns;if(knowledge){el('ki-library-state').textContent=knowledge.state==='updating'?'Updating references…':`${knowledge.entries.toLocaleString()} local references`;el('ki-update').disabled=pending||refreshing||knowledge.state==='updating';el('ki-rollback').disabled=pending||refreshing||!knowledge.rollback_available;el('ki-storage').textContent=`Public reference storage: ${(knowledge.used_bytes/1048576).toFixed(1)} MiB of 512 MiB. Separate from your evidence budget. Last check: ${stamp(knowledge.last_check)}.`;if(lastLibrary!==knowledge.generation){lastLibrary=knowledge.generation;el('ki-sources').replaceChildren(...Object.entries(knowledge.sources).map(([key,source])=>{const box=node('div',undefined,'ki-source');box.append(node('strong',source.name),node('p',`${source.edition} · ${source.coverage} · Retrieved ${stamp(source.retrieved_at)}`),node('p',`${source.attribution} · ${source.license}`));const d=node('details');d.append(node('summary','License & content identity'),node('p',source.license_text),node('p','SHA-256: '+source.sha256));box.append(d);return box;}));}if(knowledge.error)el('ki-setup-status').textContent=knowledge.error;else if(el('ki-setup-status').textContent==='Reading current settings…')el('ki-setup-status').textContent='Ready. These preferences are saved on this PC.';}
  if(patterns){const b=patterns.baseline;const learning=`${b.ready_groups} source/device groups ready for comparison. ${patterns.enabled?'Learning':'Saved baseline'}: ${b.largest_group_hours} of 24 required eligible hours in the furthest-along group. Finding-associated and incomplete hours are excluded.${patterns.enabled?'':' Local learning is paused; no new observations are being learned.'}`;el('ki-learning').textContent=learning;const activity=patterns.job.state==='running'?'explaining saved activity':patterns.unresolved?patterns.unresolved+' saved reviews to consider':patterns.enabled?(b.ready_groups?'watching for changes':'learning usual activity'):'';el('ki-hud-status').textContent=(patterns.enabled?'Local analysis':'Local learning paused')+(activity?' · '+activity:'');el('ki-review-state').textContent=patterns.error||patterns.job.message;el('ki-cancel').hidden=patterns.job.state!=='running';el('ki-coverage').textContent=learning+' '+patterns.gaps.join(' ')+(patterns.truncated?' Showing the first 64 retained reviews.':'');const key=JSON.stringify([patterns.reviews,patterns.job.state,patterns.enabled]);if(key!==lastKey&&!el('ki-reviews').contains(document.activeElement)){lastKey=key;if(el('findings-workbench')?.getAttribute?.('data-findings-owned')!=='true')el('ki-reviews').replaceChildren(...(patterns.reviews.length?patterns.reviews.map(r=>card(r)):[node('p',patterns.enabled?'No pattern reviews yet. MEGALODON is reading saved observations and learning this network. Missing data is not a clean bill of health.':'No saved pattern reviews. Local learning is paused. Existing observations remain available.','ki-empty')]));renderDevice();}}
  if(knowledge&&patterns){el('ki-save').disabled=pending||refreshing;if(!dirty){el('ki-enabled').checked=patterns.enabled;el('ki-automatic').checked=patterns.automatic;el('ki-updates').checked=knowledge.enabled;}}}
+ // A submission includes pending requests and completed empty results.
+ let searchSubmitted=false;
+ function clearSearch(message){
+   searchSubmitted=false;
+   searchRevision++;
+   const results=el('ki-search-results');
+   results.setAttribute('aria-busy','false');
+   results.textContent=message;
+ }
  function unavailable(error){
-   knowledge=null;patterns=null;lastLibrary='';lastKey='';searchRevision++;selectionRevision++;deviceReviews=null;
+   knowledge=null;patterns=null;lastLibrary='';lastKey='';selectionRevision++;deviceReviews=null;
    for(const id of ['ki-save','ki-update','ki-rollback','ki-cancel'])el(id).disabled=true;
    el('ki-cancel').hidden=true;el('ki-hud-status').textContent='Local analysis unavailable';
    el('ki-library-state').textContent='Library unavailable';el('ki-setup-status').textContent=['TypeError','SyntaxError'].includes(error.name)?'Local status could not be validated. Actions are paused until a successful refresh.':error.message;
    el('ki-learning').textContent='Current learning status is unavailable.';
    el('ki-storage').textContent='Current reference storage and freshness are unavailable.';
-   el('ki-sources').replaceChildren();el('ki-search-results').textContent='Reference status unavailable. Retry after the next successful refresh.';
-   el('ki-search-results').setAttribute('aria-busy','false');
+   el('ki-sources').replaceChildren();
+   clearSearch('Reference status unavailable. Retry after the next successful refresh.');
    el('ki-review-state').textContent='Local analysis unavailable. Previously displayed reviews may be stale.';
    el('ki-coverage').textContent='Current comparison coverage is unavailable.';
    el('ki-device-review').textContent='Saved reviews could not be verified. Retry after status recovers.';
  }
- async function refresh(){if(pending||refreshing||document.hidden)return;refreshing=true;render();try{const recovering=!knowledge||!patterns;const values=await Promise.all([request('/api/knowledge'),request('/api/intelligence')]);statusPair(...values);knowledge=values[0];patterns=values[1];if(recovering)el('ki-setup-status').textContent=dirty?'Status recovered. Your unsaved choices are still in the form.':'Status available. Preferences are saved on this PC.';render();}catch(e){unavailable(e);}finally{refreshing=false;render();}}
+ async function refresh(){
+   if(pending||refreshing||document.hidden)return;
+   refreshing=true;
+   render();
+   try{
+     const recovering=!knowledge||!patterns;
+     const values=await Promise.all([request('/api/knowledge'),request('/api/intelligence')]);
+     statusPair(...values);
+     if(searchSubmitted&&knowledge?.generation!==values[0].generation){
+       clearSearch(knowledge?'The reference library changed. Search again to see current results.':
+         'The reference library is now available. Search again to confirm the results.');
+     }
+     [knowledge,patterns]=values;
+     if(recovering)el('ki-setup-status').textContent=dirty?'Status recovered. Your unsaved choices are still in the form.':'Status available. Preferences are saved on this PC.';
+     render();
+   }catch(e){unavailable(e);}finally{refreshing=false;render();}
+ }
  async function act(path,body){if(pending||refreshing||!patterns||!knowledge)return false;pending=true;render();try{await request(path,body,path==='/api/knowledge'?knowledge.token:patterns.token);el('ki-setup-status').textContent='Saved locally.';lastKey='';return true;}catch(e){el('ki-setup-status').textContent=e.message;el('ki-review-state').textContent=e.message;return false;}finally{pending=false;await refresh();}}
  for(const id of ['ki-enabled','ki-automatic','ki-updates'])el(id).addEventListener('change',()=>{dirty=true;});
  el('ki-save').addEventListener('click',async()=>{if(pending||!knowledge||!patterns)return;const choices={enabled:el('ki-enabled').checked,automatic:el('ki-automatic').checked};const updates=el('ki-updates').checked;if(!await act('/api/intelligence',{action:'configure',...choices}))return;if(!await act('/api/knowledge',{action:'configure',enabled:updates})){el('ki-setup-status').textContent='Pattern preferences saved; reference update preference could not be saved. Please retry.';return;}dirty=false;render();});
  el('ki-update').addEventListener('click',()=>act('/api/knowledge',{action:'update'}));el('ki-rollback').addEventListener('click',()=>act('/api/knowledge',{action:'rollback'}));el('ki-cancel').addEventListener('click',()=>act('/api/intelligence',{action:'cancel'}));
- el('ki-search').addEventListener('input',()=>{searchRevision++;el('ki-search-results').setAttribute('aria-busy','false');el('ki-search-results').textContent='Search changed. Submit to read matching local references.';});
+ el('ki-search').addEventListener('input',()=>clearSearch('Search changed. Submit to read matching local references.'));
  el('ki-search-form').addEventListener('submit',async e=>{
-   e.preventDefault();const revision=++searchRevision,query=el('ki-search').value;
+   e.preventDefault();searchSubmitted=true;const revision=++searchRevision,query=el('ki-search').value;
    const current=()=>revision===searchRevision&&query===el('ki-search').value;
    el('ki-search-results').setAttribute('aria-busy','true');el('ki-search-results').textContent='Searching local references…';
    try{const value=await request('/api/knowledge/search?q='+encodeURIComponent(query));if(!current())return;
