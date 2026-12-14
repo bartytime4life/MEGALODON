@@ -20,9 +20,10 @@ import threading
 import time
 from typing import Any
 
-from .config import AISettings, valid_model_name
+from .config import AISettings, runtime_port, valid_model_name
 from .provider_containment import qwen_provider_posture
 from . import local_model_runtime
+from . import local_runtime_adapter
 from . import qwen_advisory as transport
 
 
@@ -223,11 +224,17 @@ def _test_request_allowed(test, path, method, body, timeout):
 
 def _request(path: str, method: str, body: bytes | None, timeout: float,
              *, deadline: float | None = None, catalog_read: bool = False,
-             model_test: _ModelTest | None = None) -> bytes:
+             model_test: _ModelTest | None = None,
+             runtime: local_runtime_adapter.RuntimeCall | None = None) -> bytes:
     """Exactly one request on the compiled literal-loopback transport."""
     from .execution_boundary import require_effects_allowed
     require_effects_allowed()
-    if model_test is not None:
+    if runtime is not None:
+        # A non-Ollama runtime may send only its model list and the fixed READY chat. Neither is admission.
+        if (type(runtime) is not local_runtime_adapter.RuntimeCall or catalog_read is not False
+                or model_test is not None or not runtime.allowed(path, method, body, timeout)):
+            raise AIProviderError('POLICY_REJECTION')
+    elif model_test is not None:
         if catalog_read is not False or not _test_request_allowed(model_test,path,method,body,timeout):
             raise AIProviderError('POLICY_REJECTION')
     elif catalog_read is not False:
@@ -239,7 +246,8 @@ def _request(path: str, method: str, body: bytes | None, timeout: float,
             raise AIProviderError('POLICY_REJECTION')
     else:
         _require_binding()
-    if (path,method) not in {("/api/tags","GET"),("/api/ps","GET"),("/api/show","POST"),("/api/generate","POST")}:
+    if runtime is None and (path,method) not in {("/api/tags","GET"),("/api/ps","GET"),("/api/show","POST"),
+                                                 ("/api/generate","POST")}:
         raise AIProviderError("POLICY_REJECTION")
     if body is not None and len(body) > transport.MAX_PROVIDER_REQUEST_BYTES:
         raise AIProviderError("REQUEST_TOO_LARGE")
@@ -266,10 +274,10 @@ def _request(path: str, method: str, body: bytes | None, timeout: float,
         remaining = request_deadline - time.monotonic()
         if remaining <= 0:
             raise AIProviderError("REQUEST_TIMEOUT")
-        connection = transport._LiteralLoopbackHTTPConnection(
-            transport.LOOPBACK_HOST, transport.LOOPBACK_PORT, timeout=remaining,
-        )
-        if path != '/api/generate':
+        connection = (runtime.connection(remaining) if runtime is not None else
+                      transport._LiteralLoopbackHTTPConnection(
+                          transport.LOOPBACK_HOST, transport.LOOPBACK_PORT, timeout=remaining))
+        if (runtime.metadata(path) if runtime is not None else path != '/api/generate'):
             connection.response_class = _ModelMetadataResponse
         guard = transport._InvocationGuard(connection, getattr(_request_context,"cancel",None), request_deadline)
         guard.start()
@@ -325,10 +333,11 @@ def _json(data: bytes) -> object:
         raise AIProviderError("INVALID_RESPONSE") from None
 
 
-def _listener_admitted(deadline: float | None = None) -> None:
+def _listener_admitted(deadline: float | None = None, port: int | None = None) -> None:
     """One listener-posture verdict shared by admission and model metadata reads."""
     try:
-        posture = qwen_provider_posture(deadline=deadline)
+        posture = (qwen_provider_posture(deadline=deadline) if port is None
+                   else qwen_provider_posture(port=port, deadline=deadline))
     except (OSError, ValueError):
         raise AIProviderError("POLICY_REJECTION") from None
     # A scan cut short by the caller's deadline is a timeout, not a posture finding.
@@ -404,7 +413,11 @@ def test_selected_model(settings: AISettings, *, cancel_event: threading.Event |
     """
     if settings.enabled is not True:
         raise AIProviderError('DISABLED')
-    _validate_settings(settings)
+    adapter = local_runtime_adapter.is_adapter(settings)
+    if adapter:
+        port = _adapter_port(settings)
+    else:
+        _validate_settings(settings)
     if cancel_event is not None and type(cancel_event) is not threading.Event:
         raise AIProviderError('POLICY_REJECTION')
     if cancel_event is not None and cancel_event.is_set():
@@ -430,6 +443,9 @@ def test_selected_model(settings: AISettings, *, cancel_event: threading.Event |
         return _request(path,method,body,timeout,deadline=deadline,model_test=test)
     try:
         if cancellation.is_set():raise AIProviderError('REQUEST_CANCELLED')
+        if adapter:
+            _adapter_ready_check(settings, port, deadline, cancellation)
+            return
         _listener_admitted(deadline)
         _match_tag(_json(call('/api/tags','GET')),test.model,test.digest)
         _local_completion(_json(call('/api/show','POST',_encoded(dict(model=test.model)))))
@@ -452,6 +468,61 @@ def test_selected_model(settings: AISettings, *, cancel_event: threading.Event |
         _generation_lock.release()
 
 
+def _adapter_port(settings) -> int:
+    try:
+        return local_runtime_adapter.validate(settings)
+    except local_runtime_adapter.AdapterError as exc:
+        raise AIProviderError(exc.code) from None
+
+
+def _adapter_rows(call: local_runtime_adapter.RuntimeCall, deadline: float) -> list[dict]:
+    remaining = min(3, deadline - time.monotonic())
+    if remaining <= 0:
+        raise AIProviderError('REQUEST_TIMEOUT')
+    data = _request(local_runtime_adapter.MODELS_PATH, 'GET', None, remaining, deadline=deadline, runtime=call)
+    try:
+        return local_runtime_adapter.catalog_rows(call.provider, _json(data))
+    except local_runtime_adapter.AdapterError as exc:
+        raise AIProviderError(exc.code) from None
+
+
+def _adapter_ready_check(settings, port, deadline, cancellation) -> None:
+    """The fixed READY probe for a llama-cpp or openai-local runtime. Same order of checks as Ollama's."""
+    call = local_runtime_adapter.RuntimeCall(settings.provider, port, settings.model, MODEL_TEST_PROMPT,
+                                             MODEL_TEST_MAX_SECONDS)
+
+    def confirm():
+        if cancellation.is_set():
+            raise AIProviderError('REQUEST_CANCELLED')
+        try:
+            local_runtime_adapter.match(_adapter_rows(call, deadline), settings.model, settings.model_digest)
+        except local_runtime_adapter.AdapterError as exc:
+            raise AIProviderError(exc.code) from None
+
+    _listener_admitted(deadline, port)
+    confirm()
+    # Close the list-read race before submitting even the fixed prompt.
+    _listener_admitted(deadline, port)
+    if cancellation.is_set():
+        raise AIProviderError('REQUEST_CANCELLED')
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise AIProviderError('REQUEST_TIMEOUT')
+    data = _request(local_runtime_adapter.CHAT_PATH, 'POST', call.chat_body(), remaining, deadline=deadline,
+                    runtime=call)
+    try:
+        reply = local_runtime_adapter.ready_reply(_json(data))
+    except local_runtime_adapter.AdapterError as exc:
+        raise AIProviderError(exc.code) from None
+    if reply.strip() != 'READY':
+        raise AIProviderError('INVALID_RESPONSE')
+    confirm()
+    if cancellation.is_set():
+        raise AIProviderError('REQUEST_CANCELLED')
+    if time.monotonic() >= deadline:
+        raise AIProviderError('REQUEST_TIMEOUT')
+
+
 def model_catalog() -> list[dict]:
     """Read installed artifacts only after release binding admission."""
     _require_binding()
@@ -459,11 +530,22 @@ def model_catalog() -> list[dict]:
     return _catalog_rows(_json(_request('/api/tags','GET',None,3)))
 
 
-def model_choices() -> list[dict]:
-    """One explicit, loopback-only tag read; this grants no inference authority."""
+def model_choices(settings: AISettings | None = None) -> list[dict]:
+    """One explicit, loopback-only list read; this grants no inference authority.
+
+    Without settings, or with Ollama settings, this reads Ollama's tags. For another runtime it reads that
+    runtime's model list on its own loopback port.
+    """
     from .execution_boundary import require_effects_allowed
     require_effects_allowed()
     deadline=time.monotonic()+3
+    if settings is not None and local_runtime_adapter.is_adapter(settings):
+        try:
+            port = runtime_port(settings.provider, settings.endpoint)
+        except ValueError:
+            raise AIProviderError('POLICY_REJECTION') from None
+        _listener_admitted(deadline, port)
+        return _adapter_rows(local_runtime_adapter.RuntimeCall(settings.provider, port), deadline)
     _listener_admitted(deadline)
     return _catalog_rows(_json(_request('/api/tags','GET',None,3,deadline=deadline,catalog_read=True)))
 

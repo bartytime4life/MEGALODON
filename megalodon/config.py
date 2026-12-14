@@ -52,6 +52,31 @@ def valid_model_name(value):
             and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*(?::[A-Za-z0-9][A-Za-z0-9._-]*)?", value) is not None)
 
 
+# Closed set of local model runtimes. Every one of them is reached only at a literal loopback address.
+AI_RUNTIMES = {"ollama": "Ollama", "llama-cpp": "llama.cpp server", "openai-local": "OpenAI-compatible local server"}
+OLLAMA_ENDPOINT = "http://127.0.0.1:11434"
+
+
+def runtime_port(provider, endpoint) -> int:
+    """The one loopback port a supported runtime may use, or ValueError.
+
+    Ollama keeps its fixed address. The other runtimes take ``http://127.0.0.1:PORT`` with an unprivileged port
+    that is not Ollama's, so a setting can never point one adapter at another runtime's listener by accident.
+    """
+    import re
+    if type(provider) is not str or provider not in AI_RUNTIMES or type(endpoint) is not str:
+        raise ValueError("unsupported local runtime")
+    if provider == "ollama":
+        if endpoint != OLLAMA_ENDPOINT:
+            raise ValueError("Ollama must use its fixed loopback address")
+        return 11434
+    match = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{3,4})", endpoint)
+    port = int(match.group(1)) if match else 0
+    if not 1024 <= port <= 65535 or port == 11434:
+        raise ValueError("local runtime endpoint must be http://127.0.0.1:PORT")
+    return port
+
+
 @dataclass(frozen=True)
 class AISettings:
     enabled: bool = False
@@ -206,8 +231,12 @@ def _settings_from_mapping(raw: dict[str, object]) -> Settings:
     ai = _table(raw.get("ai", {}), "ai")
     if set(ai) - {"enabled", "provider", "endpoint", "model", "model_digest", "timeout_seconds", "max_context", "compute_mode", "keep_warm"}:
         raise ValidationError("ai contains unsupported settings")
-    if ai.get("provider", "ollama") != "ollama" or ai.get("endpoint", "http://127.0.0.1:11434") != "http://127.0.0.1:11434":
-        raise ValidationError("ai provider must be Ollama at literal loopback")
+    provider, endpoint = ai.get("provider", "ollama"), ai.get("endpoint", OLLAMA_ENDPOINT)
+    try:
+        runtime_port(provider, endpoint)
+    except ValueError:
+        raise ValidationError("ai provider must be Ollama at literal loopback, or llama-cpp or openai-local at "
+                              "http://127.0.0.1:PORT") from None
     import re
     model = _text(ai.get("model", AISettings.model), "ai.model", 96)
     digest = _text(ai.get("model_digest", AISettings.model_digest), "ai.model_digest", 64)
@@ -352,6 +381,7 @@ def _settings_from_mapping(raw: dict[str, object]) -> Settings:
         ),
         ai=AISettings(
             enabled=_boolean(ai.get("enabled", False), "ai.enabled"),
+            provider=provider, endpoint=endpoint,
             model=model, model_digest=digest, compute_mode=ai.get("compute_mode", "cpu"),
             timeout_seconds=_bounded_integer(ai.get("timeout_seconds", 300), "ai.timeout_seconds", 1, 1800),
             max_context=_bounded_integer(ai.get("max_context", 2048), "ai.max_context", 256, 4096),

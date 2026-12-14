@@ -134,6 +134,8 @@ event_limit = 50
 [ai]
 # Enable only after `megalodon ai doctor` confirms a loopback-only Ollama listener.
 enabled = false
+# Runtime: "ollama" (fixed address below), or "llama-cpp" / "openai-local" at "http://127.0.0.1:PORT".
+# The other runtimes can only list models and run the fixed READY check in Setup.
 provider = "ollama"
 endpoint = "http://127.0.0.1:11434"
 model = "qwen2.5:7b-instruct-fp16"

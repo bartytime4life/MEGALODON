@@ -4,6 +4,7 @@ from threading import Event, Lock
 from time import monotonic
 
 from . import ai_provider
+from .config import AI_RUNTIMES, runtime_port
 
 
 MESSAGES = {
@@ -22,8 +23,22 @@ MESSAGES = {
 }
 
 
+def _message(code, settings):
+    """The fixed wording, naming the configured runtime and its port when that is not Ollama."""
+    text = MESSAGES[code]
+    if settings.provider == 'ollama':
+        return text
+    try:
+        address = '127.0.0.1:%d' % runtime_port(settings.provider, settings.endpoint)
+    except ValueError:
+        address = 'its configured loopback address'
+    label = AI_RUNTIMES.get(settings.provider, 'The local runtime')
+    return text.replace('127.0.0.1:11434', address).replace('Ollama', label)
+
+
 def _key(settings):
-    return (settings.model, settings.model_digest, settings.compute_mode, settings.enabled,
+    return (settings.provider, settings.endpoint, settings.model, settings.model_digest, settings.compute_mode,
+            settings.enabled,
             min(settings.timeout_seconds, ai_provider.MODEL_TEST_MAX_SECONDS))
 
 
@@ -76,7 +91,9 @@ class ModelTest:
         except Exception:
             code='PROVIDER_ERROR'
         if event.is_set():code='REQUEST_CANCELLED'
-        message=MESSAGES[code] if code else 'Local response test passed. Ollama returned READY. Live-analysis AI remains paused pending acceptance.'
+        message=_message(code,settings) if code else (
+            'Local response test passed. '+AI_RUNTIMES.get(settings.provider,'Ollama')
+            +' returned READY. Live-analysis AI remains paused pending acceptance.')
         with self._lock:
             self._value.update(state='cancelled' if code=='REQUEST_CANCELLED' else 'failed' if code else 'passed',
                 message=message,finished_at=_stamp(),duration_ms=max(0,round((monotonic()-start)*1000)),error_code=code)
