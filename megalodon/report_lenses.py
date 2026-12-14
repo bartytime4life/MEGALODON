@@ -61,12 +61,84 @@ def _addresses(pairs, findings, truncated):
     return ''.join(parts)
 
 
-def _activity(timeline, interval):
+def _levels(rows, field):
+    """Indexes shared by the comparison and resource plots. Zero is a reading."""
+    levels = {}
+    for row in rows:
+        i, n = row.get('bin'), row.get(field)
+        if (type(i) is int and 0 <= i < 48 and type(n) in (int, float)
+                and 0 <= n <= 100 and math.isfinite(n)):
+            levels[i] = n
+    return levels
+
+
+def _peak(timeline, levels, interval):
+    """A shared time interval is not evidence that one measurement caused another."""
+    peak = max(timeline)
+    i = timeline.index(peak)
+    when = html.escape(interval(i))
+    label = 'First tied peak' if timeline.count(peak) > 1 else 'Peak'
+    cpu = f'{levels[i]:.1f}% average PC CPU' if i in levels else 'No PC CPU reading'
+    return (f'{label} · {when} · {peak:,} packet record{"s" if peak != 1 else ""}'
+            f' · {cpu} in that interval.')
+
+
+def _time_label(mark, include_day):
+    # Keep the full date and time zone in the accessible label.
+    if ' · ' in mark:
+        return html.escape(mark.rsplit(' · ', 1)[1])
+    day, _, rest = mark.partition(', ')
+    clock = html.escape(rest.split(' ', 1)[0])
+    if not rest:
+        return html.escape(day)
+    return f'{html.escape(day)}<br>{clock}' if include_day else clock
+
+
+def _window_change(groups, i, levels):
+    covered = sum(j in levels for j in range(i*6, i*6+6))
+    if not groups[i]:
+        comparison = 'No packet records in this window.'
+    elif not i or not groups[i-1]:
+        comparison = 'No previous window with records to compare.'
+    else:
+        delta = groups[i] - groups[i-1]
+        direction = 'more' if delta > 0 else 'fewer'
+        comparison = (f'{abs(delta):,} {direction} than in the previous window.' if delta
+                      else 'Same count as the previous window.')
+    return f'{comparison} CPU readings: {covered} of 6.'
+
+
+def _paired(timeline, levels, interval, start, include_day):
+    """Six columns, one time axis, two explicitly different scales."""
+    maximum = max(timeline)
+    parts = ['<div class="paired" role="group" aria-label="Six intervals in time order">']
+    for i in range(start, start+6):
+        records, cpu = timeline[i], levels.get(i)
+        time = html.escape(interval(i), quote=True)
+        load = 'No CPU reading' if cpu is None else f'{cpu:.1f}% average PC CPU'
+        cpu_bar = ('<path d="M3 90L39 54M20 90L39 71M3 73L22 54" stroke="currentColor" stroke-width="2"/>'
+                   if cpu is None else
+                   f'<rect class="paired-cpu" x="3" y="{90-.36*cpu:.3f}" width="36" height="{.36*cpu:.3f}" rx="2"/>')
+        value = '—' if cpu is None else f'{cpu:.1f}%'
+        height = records / maximum * 42
+        title = f'{time}: {records:,} packet records · {load}'
+        parts.append(
+            f'<div role="img" aria-label="{title}" title="{title}">'
+            f'<small>{_time_label(interval(i), include_day)}</small>'
+            f'<b>{records:,}</b><svg viewBox="0 0 42 92" preserveAspectRatio="none" aria-hidden="true">'
+            '<path d="M2 44H40M2 91H40" stroke="currentColor" opacity=".5"/>'
+            f'<rect x="3" y="{44-height:.3f}" width="36" height="{height:.3f}" rx="2"/>'
+            f'{cpu_bar}</svg><b>{value}</b></div>')
+    return ''.join(parts) + '</div>'
+
+
+def _activity(timeline, levels, interval):
     # The same 48 fixed bins as the full timeline, grouped into eight touch targets.
     if len(timeline) != 48 or not any(timeline):
         return '<p class="notice">No packet activity measurements to plot. Missing records do not mean no activity.</p>'
     groups = [sum(timeline[i:i + 6]) for i in range(0, 48, 6)]
     peak = max(groups)
+    include_day = interval(0).split(',')[0] != interval(47).split(',')[0]
     parts = ['<div class="intervals" role="group" aria-label="Packet records in eight equal time windows">']
     for i, count in enumerate(groups):
         size = 140 * count / peak
@@ -74,12 +146,15 @@ def _activity(timeline, interval):
         bar = (
             f'<svg viewBox="0 0 32 150" preserveAspectRatio="none" aria-hidden="true">'
             f'<rect x="3" width="26" y="{145-size:.3f}" height="{size:.3f}" rx="3"/></svg>'
-            f'<b>{i+1}</b><span class="paper-count" aria-hidden="true">{count:,}</span><span class="sr">{start} to {end}, {count:,} packet records</span>'
+            f'<b>{_time_label(interval(i*6), include_day)}</b><span class="paper-count" aria-hidden="true">{count:,}</span><span class="sr">{start} to {end}, {count:,} packet records</span>'
         )
         parts.append(_choice('window', i, bar, selected=i == groups.index(peak)))
         parts.append(f'<div class="interval-value" role="status"><strong>{count:,} packet records</strong>'
-                     f'<span>{start} → {end}</span></div>')
-    parts.append('</div><p class="caption">Choose a time window. An empty bar means no records returned, not proof of inactivity.</p>')
+                     f'<span>{start} → {end}</span>'
+                     '<div class="pair-key"><b>Packet records</b> / <b>PC CPU · 0–100%</b> / — No reading</div>'
+                     + _paired(timeline, levels, interval, i*6, include_day)
+                     + '<p>' + _window_change(groups, i, levels) + '</p></div>')
+    parts.append('</div><p class="caption">Choose a time window. Empty bars mean no records returned, not proof of inactivity.</p>')
     return ''.join(parts)
 
 
@@ -88,18 +163,12 @@ def _resources(rows):
     for field, title in (('system_cpu_percent', 'Whole PC · CPU'),
                          ('suite_cpu_percent', 'MEGALODON · CPU'),
                          ('suite_memory_percent', 'MEGALODON · RAM')):
-        bars, levels = [], []
-        for row in rows:
-            if type(row.get('bin')) is not int or not 0 <= row['bin'] < 48:
-                continue
-            n = row.get(field)
-            if type(n) not in (int, float) or not math.isfinite(n) or not 0 <= n <= 100:
-                continue
-            levels.append(n)
-            x = row['bin'] * 10
+        bars, levels = [], _levels(rows, field)
+        for i, n in sorted(levels.items()):
+            x = i * 10
             bars.append(f'<rect x="{x}" y="{100-n:.3f}" width="8" height="{n:.3f}"/>'
                         f'<path d="M{x} 103h8" stroke="currentColor" stroke-width="3"/>')
-        peak = f'Peak {max(levels):.1f}%' if levels else 'Unavailable'
+        peak = f'Peak {max(levels.values()):.1f}%' if levels else 'Unavailable'
         parts.append(f'<div class="load-row"><strong>{title}</strong><span>{peak}</span>'
                      f'<svg viewBox="0 0 480 106" preserveAspectRatio="none" role="img" '
                      f'aria-label="{title}, {len(levels)} of 48 intervals, {peak}">'
@@ -174,19 +243,35 @@ def overview(value, interval, when, size_label):
                ('Resource samples', f"{summary['resource_samples']:,}")]
     head = ''.join(f'<div class="stat"><strong>{n}</strong>{k}</div>' for k, n in metrics)
     pairs = _address_pairs(value['endpoints'])
-    # Prefer a populated lens, without assuming a missing series means zero.
-    initial = 0 if pairs else 1 if any(value['timeline']) else 2 if value['resources'] else 0
+    timeline, levels = value['timeline'], _levels(value['resources'], 'system_cpu_percent')
+    # Short reports may have several buckets in the same displayed minute.
+    marks = [interval(i) for i in range(49)]
+    if len(set(marks)) < len(marks):
+        marks = [f'{t} · {i+1}/48' if i < 48 else f'{t} · end' for i, t in enumerate(marks)]
+    interval = marks.__getitem__
+    # Start with the comparison when both series exist. Never infer a zero from a gap.
+    has_packets = len(timeline) == 48 and any(timeline)
+    if has_packets and (levels or not pairs):
+        initial = 1
+    elif pairs:
+        initial = 0
+    else:
+        initial = 2 if value['resources'] else 0
+    highlight = ''
+    if has_packets:
+        highlight = ('<p class="day-peak">' + _peak(timeline, levels, interval)
+                     + f' CPU readings: {len(levels)} of 48 intervals.</p>')
     choices = ''.join(_choice('lens', i, name, selected=i == initial)
                       for i, name in enumerate(('Addresses', 'Activity', 'PC load')))
     return (
         '<header class="hero"><div class="eyebrow">MEGALODON / LOCAL REPORT</div>'
         '<div class="report-title"><h1>Network activity</h1><p>'
         + html.escape(when(value['start'])) + ' → ' + html.escape(when(value['end']))
-        + '</p></div><div class="stats">' + head + '</div></header>'
+        + '</p></div><div class="stats">' + head + '</div>' + highlight + '</header>'
         '<div class="overview"><section class="lenses" aria-label="Visual report views">'
         + choices
         + '<div class="lens addresses">' + _addresses(pairs, value['findings'], value['coverage'].get('finding_details_truncated')) + '</div>'
-        + '<div class="lens activity">' + _activity(value['timeline'], interval) + '</div>'
+        + '<div class="lens activity">' + _activity(timeline, levels, interval) + '</div>'
         + '<div class="lens loads">' + _resources(value['resources']) + '</div></section>'
         + _review(value, urgent, when) + '</div>'
         '<input type="checkbox" id="brief-print"><label for="brief-print">Print visual summary only</label>'
@@ -237,9 +322,22 @@ LENS_CSS = """
 .choice:checked+label+.address-value+.mentions{display:block}
 .address-value strong{font-size:clamp(18px,2.2vw,27px);color:var(--cyan)}
 .address-value bdi{color:var(--ink);font-weight:650}
-.intervals{position:relative;min-height:314px;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:1fr 206px;gap:2px}
+.day-peak{font-size:.91rem;color:var(--ink);line-height:1.55;margin:10px 0 0;padding:9px 14px;
+  border-left:3px solid var(--cyan);background:#11313a;max-width:none}
+.intervals{position:relative;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:auto 106px;gap:4px}
+.pair-key{font-size:13px;color:var(--muted);margin:14px 0 6px}
+.paired{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;font-size:clamp(10px,1.2vw,14px);font-variant-numeric:tabular-nums}
+.paired div{border-radius:6px;background:#081c27;padding:6px 0;display:grid;gap:3px}
+.paired small{color:var(--muted);font-size:.93em}
+.intervals label b{font-size:clamp(10px,1.1vw,13px)}
+.paired svg{width:100%;height:94px;fill:var(--cyan);color:#768c98}
+.paired .paired-cpu{fill:#cab1ff}
+.paired b:first-of-type,.pair-key b:first-child{color:var(--cyan)}
+.paired b:last-child,.pair-key b:last-child{color:#d5c0ff}
+.interval-value p{font-size:.88rem;margin:10px 0 15px;line-height:1.4}
+@media(max-width:480px){.paired{gap:2px}.paired div{padding:4px 0}.paired svg{height:72px}}
 .intervals .choice+label{flex-direction:column;justify-content:space-evenly;grid-row:2;background:#0a1b24;min-width:0}
-.intervals label svg{height:155px;width:100%;fill:#438f95}
+.intervals label svg{height:63px;width:100%;fill:#438f95}
 .intervals .choice:checked+label svg{fill:var(--cyan)}
 .interval-value{display:none;grid-area:1/1/2/-1;text-align:center;align-content:center}
 .interval-value strong{font-size:1.35rem;color:var(--cyan)}
@@ -271,18 +369,18 @@ LENS_CSS = """
  .review{grid-row:1}.review-lead{padding:9px 0;grid-template-columns:64px minmax(0,1fr)}
  .review summary{padding:12px 0}.review h2{font-size:17px}
  .address-value{grid-area:1/1/2/3;min-height:88px;padding:4px 6px;width:min(70%,174px)}
- .intervals{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:94px 116px 116px;gap:5px}
- .intervals .choice+label{grid-row:auto}.intervals label svg{height:80px}
+ .intervals{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto 90px 90px;gap:5px}
+ .intervals .choice+label{grid-row:auto}.intervals label svg{height:56px}
  .interval-value span{font-size:12px}.load-row{font-size:12px}
 }
 @media print{
  #brief-print,[for="brief-print"]{display:none}
  #brief-print:checked~section,#brief-print:checked~.chart-grid,#brief-print:checked~details{display:none!important}
- #brief-print:checked~.summary-only{display:block;font-weight:650}
+ #brief-print:checked~.summary-only{display:block;font-size:10px;line-height:1.2;margin:4px 0;font-weight:650}
  #brief-print:checked~footer{margin-top:8px;padding:4px 0;font-size:10px}
  #brief-print:checked~footer p{margin:2px 0}
- .overview{display:block;margin:10px 0}.lenses,.review,.review article,.address-map .choice+label,.address-map .choice:checked+label,.address-value{background:white;box-shadow:none;color:var(--ink)}
- .lenses,.review{break-inside:avoid;padding:12px;margin-bottom:10px}
+ .overview{display:block;margin:5px 0}.lenses,.review,.review article,.address-map .choice+label,.address-map .choice:checked+label,.address-value{background:white;box-shadow:none;color:var(--ink)}
+ .lenses,.review{break-inside:avoid;padding:9px;margin-bottom:6px}
  .mentions,.lenses>label,.caption,.orbit,.address-value,.address-map .choice:checked+label+.address-value,.address-map .choice+label:after{display:none!important}
  .lenses .addresses{display:block!important;margin:0}
  .addresses:before{content:'Leading addresses · appearances in packet records';font-weight:700}
@@ -306,9 +404,10 @@ LENS_CSS = """
  .intervals{min-height:0;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:106px;gap:2px}
  .intervals .choice+label,.intervals .choice:checked+label{grid-row:1;border:0;border-radius:0;box-shadow:none;background:white;
    color:var(--ink);font-size:8px;min-height:0;border-bottom:1px solid var(--line)}
- .intervals label svg,.intervals .choice:checked+label svg{fill:#13736e;height:83px}
+ .intervals label svg,.intervals .choice:checked+label svg{fill:#13736e;height:70px}
  .intervals .choice:checked+label+.interval-value{display:none}
- .intervals label b,.intervals .sr{display:none}.paper-count{display:inline}
+ .day-peak{font-size:10px;padding:2px 0;margin:0;background:white;border:none}
+ .intervals label b{font-size:8px;line-height:1.05}.intervals .sr{display:none}.paper-count{display:inline}
  .loads .caption{display:block!important;font-size:8px;text-align:left;margin:4px 0}
  .load-row{margin:2px 0;font-size:9px;gap:0}.load-row svg{height:19px;background:transparent;color:#526c76;fill:#18726d}
  .load-row:nth-child(2) svg{fill:#345d96}.load-row:nth-child(3) svg{fill:#967115}

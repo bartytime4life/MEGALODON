@@ -71,7 +71,13 @@ is needed to change views.
   counts once even if both ends match. This is not a device identification
   or a connection diagram. The separate retained map uses recorded topology.
 - **Activity** groups the 48 packet intervals into eight equal windows.
-  Select a bar for its time range and count. An empty bar is not an all-clear.
+  When both packet records and PC CPU readings exist, this view opens first.
+  Select a window to align its six packet counts with average whole-PC CPU for
+  the same intervals. Teal bars use the report's peak packet count; purple
+  bars use 0–100%. Stripes mean no CPU reading, not zero. The header identifies
+  the busiest individual interval, which may lie outside the busiest window.
+  The change compares adjacent windows with records, not rates. Empty bars
+  do not imply inactivity and coincident peaks do not establish cause.
 - **PC load** compares whole-PC CPU with MEGALODON CPU and memory. Marks
   under the bars distinguish a measured zero from a missing interval.
 - **What needs attention** uses the existing report labels (MEGALODON High
