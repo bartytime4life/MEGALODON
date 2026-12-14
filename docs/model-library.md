@@ -262,15 +262,18 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`403f7eeb0af1289a64159e49eed16b19959cdbb0` declared by
+`2212cf988e3f05b6d892a9409a4390ea056d95c4` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
-`local_model_runtime.py`. Setup now names the configured local runtime and can
-list models from a `llama-cpp` or `openai-local` runtime. Only
-`support_config.py` and `dashboard_support_config.py` changed among the six
-files since `7bd82e71bfc3e8b91a7110670864977600cf0dce`. An installation with
-either earlier file will report a mismatch.
+`local_model_runtime.py`. Setup now names the configured local runtime, can
+list models from a `llama-cpp` or `openai-local` runtime, offers six pinned
+catalog entries and saves one model per help role. Four of the six files
+changed since `7bd82e71bfc3e8b91a7110670864977600cf0dce`: `model_library.py`,
+`dashboard_model_library.py`, `support_config.py` and
+`dashboard_support_config.py`. `model_artifact.py` and
+`local_model_runtime.py` are unchanged. An installation with any earlier
+copy of the four will report a mismatch.
 
 This checkpoint includes the model transport admission
 checks before DNS and between connection/request callbacks, plus the existing
