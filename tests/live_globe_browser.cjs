@@ -1,97 +1,132 @@
+// Execute the real overview and polling loop together, with a synthetic clock
+// and a recording canvas. No page, model, network or native capture is started.
 const assert=require('node:assert/strict'),vm=require('node:vm');
-let input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end',async()=>{
- const {code,fixture}=JSON.parse(input),nodes=new Map(),listeners={},timers=new Map(),frames=new Map(),requests=[],draws=[],strokes=[];let seq=0,payload=structuredClone(fixture),failure=false,oversized=false,now=Date.parse(fixture.generated_at),workspaceChanged=null,mediaChanged=null,resized=null,transforms=[];
- const ctx=()=>({globalAlpha:1,fillStyle:'',strokeStyle:'',setTransform(...values){transforms.push(values);},clearRect(){},createRadialGradient(){return {addColorStop(){}};},beginPath(){this.points=[];},rect(){},arc(x,y,r){draws.push({x,y,r,alpha:this.globalAlpha,color:this.fillStyle});},moveTo(x,y){this.points.push([x,y]);},lineTo(x,y){this.points.push([x,y]);},fill(){},stroke(){strokes.push({color:this.strokeStyle,alpha:this.globalAlpha,points:this.points});}});
- function element(tag=''){return {tag,hidden:false,open:false,disabled:false,width:640,height:560,textContent:'',children:[],dataset:{},attributes:{},events:{},value:'',setAttribute(k,v){this.attributes[k]=v;},append(...v){this.children.push(...v);},replaceChildren(...v){this.children=v;},addEventListener(k,v){this.events[k]=v;},getContext:()=>ctx(),focus(){},setPointerCapture(){}};}
- const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};const document={hidden:false,getElementById:get,createElement:element,addEventListener:(k,v)=>listeners[k]=v};
- const media={matches:false,addEventListener:(_k,v)=>mediaChanged=v};const window={devicePixelRatio:3,matchMedia:()=>media,setTimeout(fn,ms){const id=++seq;timers.set(id,{fn,ms});return id;},clearTimeout(id){timers.delete(id);},requestAnimationFrame(fn){const id=++seq;frames.set(id,fn);return id;},cancelAnimationFrame(id){frames.delete(id);},megalodonSupportConfiguration:{refresh:()=>{},open:()=>{get('configured').textContent='open';}}};
- class Clock extends Date{static now(){return now;}}
- const context={localHudLaunch:{},document,window,Date:Clock,TextEncoder,TextDecoder,Uint8Array,AbortController,ResizeObserver:class{constructor(fn){resized=fn;}observe(){}},MutationObserver:class{constructor(fn){workspaceChanged=fn;}observe(){}},fetch:async(path,options)=>{requests.push({path,options});if(failure)throw Error('offline');return {ok:true,headers:{get:()=>oversized?'262145':null},text:async()=>JSON.stringify(payload)};}};
- const settle=()=>new Promise(resolve=>setImmediate(resolve));const click=id=>get(id).events.click();const particles=()=>draws.filter(d=>d.r===2.3);const paths=()=>strokes.filter(d=>['#72e7e2','#c7b0fc','#a8bed3'].includes(d.color));const poll=async()=>{const entry=[...timers].find(([,v])=>v.ms===2000);assert.ok(entry,'2s poll scheduled');timers.delete(entry[0]);await entry[1].fn();await settle();};const frame=time=>{const entry=[...frames][0];assert.ok(entry,'animation scheduled');frames.delete(entry[0]);draws.length=0;strokes.length=0;entry[1](time);};
- failure=true;get('operations-history').open=true;vm.runInNewContext(code,context);await settle();assert.match(get('live-coverage').textContent,/could not be loaded/);assert.match(get('live-background-status').textContent,/Monitoring status unavailable/);assert.match(get('live-geography-status').textContent,/unavailable/);failure=false;await click('live-globe-retry');await settle();const math=vm.runInNewContext('LiveGlobeMath',context);
- assert.equal(requests.length,2);assert.equal(requests[0].path,'/api/live-connections');assert.equal(requests[0].options.method,'GET');assert.equal(requests[0].options.headers['X-Megalodon-Check'],'1');assert.ok(requests.every(r=>r.options.method==='GET'));
- assert.match(get('live-coverage').textContent,/observed in this capture session/);assert.doesNotMatch(get('live-coverage').textContent,/bytes in retained flows/);assert.match(get('live-coverage').textContent,/Cache evictions: 0/);assert.equal(get('live-land').width,960,'DPR capped at 1.5');assert.equal(get('live-mapped-count').textContent,'1');assert.match(get('live-precision').textContent,/accuracy radius unknown/);assert.match(get('live-anchor').textContent,/Kansas/);assert.match(get('live-connection-rows').children[0].children[0].children[0].textContent,/Internet exit anchor/);assert.match(get('live-connection-rows').children[0].children[0].children[0].textContent,/not this address/);assert.match(get('live-connection-rows').children[0].children[0].children[1].textContent,/approximate/);
- // One-way observations animate only one direction; a poll must not restart particle phase.
- frame(0);assert.equal(particles().length,1);assert.equal(paths().length,1,'only the recently observed direction has a path');assert.ok(draws.some(d=>d.r===236),'land and traffic render in the same animation frame');frame(16);assert.ok(draws.some(d=>d.r===236),'land is not throttled to a separate 15fps clock');frame(800);assert.equal(particles().length,1);const before={...particles()[0]};draws.length=0;await poll();const after=particles()[0];assert.ok(Math.abs(before.x-after.x)<1e-8&&Math.abs(before.y-after.y)<1e-8,'phase and orientation survive refresh');
- payload=structuredClone(fixture);payload.connections[0].b_to_a={packets:2,bytes:100,last_seen:fixture.generated_at};await poll();frame(832);assert.equal(particles().length,2,'only observed reverse traffic adds a second particle');assert.equal(paths().length,2,'reverse path appears only with recent reverse packet evidence');assert.deepEqual(new Set(particles().map(p=>p.color)),new Set(['#72e7e2','#c7b0fc']));
- // Fresh polls must not brighten old evidence. Each direction ages independently.
- const halos=()=>draws.filter(d=>d.r>=4&&d.r<=10&&['#72e7e2','#c7b0fc'].includes(d.color));
- assert.deepEqual(halos().map(d=>d.r),[10,10]);
- const freshAlpha=halos()[0].alpha;
- now+=7500;
- payload.generated_at=new Date(now).toISOString();
- payload.connections[0].b_to_a.last_seen=payload.generated_at;
- payload.connections[0].last_seen=payload.generated_at;
- await poll();frame(840);
- assert.deepEqual(halos().map(d=>d.r),[7,10]);
- assert.ok(halos()[0].alpha<freshAlpha);
- assert.equal(halos()[1].alpha,freshAlpha);
- now+=7500;payload.generated_at=new Date(now).toISOString();
- await poll();frame(848);
- assert.deepEqual(halos().map(d=>d.r),[4,7]);
- now+=1;await poll();frame(856);
- assert.deepEqual(halos().map(d=>d.color),['#c7b0fc']);
- now=Date.parse(fixture.generated_at);payload=structuredClone(fixture);
- // Color derives from the local endpoint, never lexicographic A/B ordering.
- assert.equal(math.color({a:{local:false},b:{local:true}},'a_to_b'),'#c7b0fc');assert.equal(math.color({a:{local:false},b:{local:true}},'b_to_a'),'#72e7e2');assert.equal(math.color({a:{local:false},b:{local:false}},'a_to_b'),'#a8bed3');
- // Closed, inactive, stopped and old connections leave reference geometry but no traffic paths.
- payload.capture.state='stopped';await poll();frame(864);assert.equal(particles().length,0);assert.equal(paths().length,0);payload=structuredClone(fixture);payload.connections[0].state='closed';await poll();frame(896);assert.equal(particles().length,0);assert.equal(paths().length,0);
- payload=structuredClone(fixture);payload.connections[0].active=false;await poll();frame(912);assert.equal(paths().length,0,'inactive retained rows do not leave lines');
- payload=structuredClone(fixture);now+=9000;await poll();frame(928);assert.equal(particles().length,0);assert.equal(paths().length,0,'stale snapshots do not leave lines');assert.match(get('live-globe-status').textContent,/Stale/);for(const id of ['live-active-count','live-mapped-count','live-unmapped-count'])assert.equal(get(id).textContent,'—',id+' must not present a stale count');assert.match(get('live-coverage').textContent,/Current connection coverage unavailable/);assert.match(get('live-background-status').textContent,/unverified/);assert.match(get('live-connection-count').textContent,/retained/);assert.match(get('live-flows').attributes['aria-label'],/Current traffic unavailable/);now=Date.parse(fixture.generated_at);
- payload=structuredClone(fixture);payload.connections[0].a_to_b.last_seen='2026-09-30T20:09:40Z';await poll();frame(960);assert.equal(particles().length,0,'old per-direction packet evidence cannot animate');assert.equal(paths().length,0,'old per-direction packet evidence cannot draw a path');
- payload=structuredClone(fixture);await poll();media.matches=true;mediaChanged();assert.equal(frames.size,0);draws.length=0;await poll();assert.equal(particles().length,0);assert.match(get('live-motion-status').textContent,/Reduced motion/);media.matches=false;mediaChanged();assert.equal(frames.size,1);
- click('live-globe-pause');assert.equal(frames.size,0);assert.equal(get('live-globe-pause').attributes['aria-pressed'],'true');click('live-globe-pause');assert.equal(frames.size,1);
- document.hidden=true;listeners.visibilitychange();assert.equal(frames.size,0);assert.equal([...timers.values()].filter(v=>v.ms===2000).length,0);document.hidden=false;listeners.visibilitychange();await settle();assert.equal(frames.size,1);
- get('workspace-live').hidden=true;workspaceChanged();assert.equal(frames.size,0);assert.equal([...timers.values()].filter(v=>v.ms===2000).length,0);get('workspace-live').hidden=false;workspaceChanged();await settle();
- payload=structuredClone(fixture);payload.geography.anchor=null;payload.geography.status='missing';payload.connections[0].b.location=null;payload.totals.unmapped=1;await poll();frame(992);assert.equal(particles().length,0);assert.equal(get('live-mapped-count').textContent,'0');assert.equal(get('live-unmapped-count').textContent,'1');assert.match(get('live-anchor').textContent,/unavailable/);
- payload=structuredClone(fixture);payload.connections=[];payload.totals={active:0,returned:0,unmapped:0,truncated:false,packets:0,bytes:0};payload.capture.accepted=0;await poll();assert.match(get('live-globe-status').textContent,/awaiting packets/);payload.capture.accepted=5;payload.totals.packets=5;payload.totals.bytes=500;await poll();assert.match(get('live-globe-status').textContent,/no recent connections/);frame(1024);assert.equal(particles().length,0);assert.match(get('live-connection-rows').children[0].children[0].textContent,/No recent connections/);
- failure=true;await poll();frame(1056);assert.equal(particles().length,0);assert.match(get('live-globe-status').textContent,/unavailable/);for(const id of ['live-active-count','live-mapped-count','live-unmapped-count'])assert.equal(get(id).textContent,'—',id+' must not survive a failed feed');failure=false;oversized=true;await poll();assert.match(get('live-globe-status').textContent,/unavailable/);oversized=false;
- payload=structuredClone(fixture);payload.totals.evicted=12;payload.totals.truncated=true;await poll();assert.equal(get('live-active-count').textContent,'1');assert.equal(get('live-mapped-count').textContent,'1');assert.equal(get('live-unmapped-count').textContent,'0');assert.doesNotMatch(get('live-connection-count').textContent,/retained/);assert.match(get('live-flows').attributes['aria-label'],/1 mapped connections/);assert.match(get('live-coverage').textContent,/Cache evictions: 12/);assert.match(get('live-coverage').textContent,/Partial coverage/);
- payload.totals.evicted=-1;await poll();assert.match(get('live-globe-status').textContent,/unavailable/);
- payload=structuredClone(fixture);payload.connections[0].a.location.latitude=100;await poll();assert.match(get('live-globe-status').textContent,/unavailable/);
- payload=structuredClone(fixture);delete payload.connections[0].a.location_role;await poll();assert.match(get('live-globe-status').textContent,/unavailable/);
- payload=structuredClone(fixture);payload.connections[0].b.location_role='local_exit_anchor';await poll();assert.match(get('live-globe-status').textContent,/unavailable/);
- payload=structuredClone(fixture);payload.connections=Array.from({length:129},()=>fixture.connections[0]);await poll();assert.match(get('live-globe-status').textContent,/unavailable/);
- // Correct shortest spherical path across the anti-meridian, stable antipodes and coincidence.
- const route=math.route({latitude:0,longitude:179},{latitude:0,longitude:-179},1);assert.ok(route[24][0]<-1,'midpoint crosses Pacific dateline, not Greenwich');assert.ok(route.every(v=>v.every(Number.isFinite)));
- const anti=math.route({latitude:0,longitude:0},{latitude:0,longitude:180},1);assert.ok(anti.every(v=>v.every(Number.isFinite)));assert.ok(Math.abs(anti[48][0]+1)<1e-8);assert.equal(math.route({latitude:30,longitude:40},{latitude:30,longitude:40},1).length,1);
- const front=math.basis(0,0);assert.ok(math.project(math.vector(0,180),front).depth<0);assert.ok(math.project(math.vector(0,0),front).depth>0);const lane2=math.route({latitude:0,longitude:179},{latitude:0,longitude:-179},-1);assert.ok(Math.abs(route[24][2]-lane2[24][2])>.01,'bidirectional lanes stay separated');
- // Whole arcs on the back hemisphere are clipped, including moving dots.
- payload=structuredClone(fixture);payload.geography.anchor={...fixture.geography.anchor,latitude:0,longitude:0};payload.connections[0].a.location={...payload.geography.anchor,longitude:170};payload.connections[0].b.location={...payload.geography.anchor,longitude:175};await poll();click('live-globe-center');frame(1088);assert.equal(particles().length,0);
- payload=structuredClone(fixture);payload.recording_mode='connection_summaries';await poll();assert.match(get('live-coverage').textContent,/sensor-reported packets/);assert.match(get('live-coverage').textContent,/connection-summary updates/);assert.match(get('live-globe-status').textContent,/Sensor-reported exchange/);get('live-globe-stage').getBoundingClientRect=()=>({width:960,height:700});resized();assert.equal(get('live-land').width,1440,'backing pixels follow the visible surface');assert.equal(get('live-flows').height,1050);const transform=transforms.at(-1);assert.equal(transform[0],transform[3],'equal axis scale keeps the globe spherical');assert.ok(transform[4]>0,'wide surfaces are letterboxed instead of stretched');click('live-interface-change');assert.equal(get('configured').textContent,'open');
- // Incoming origin rings use measured reverse traffic, not outbound requests or threats.
- const origins=()=>draws.filter(d=>d.r===3.4),rings=()=>strokes.filter(d=>d.color==='#ff6376');
- payload=structuredClone(fixture);await poll();click('live-globe-center');frame(1120);assert.equal(origins().length,0);
- payload.connections[0].b_to_a={packets:2,bytes:100,last_seen:fixture.generated_at};await poll();frame(1152);
- assert.equal(origins().length,1);assert.equal(rings().length,1);assert.equal(origins()[0].color,'#ff6376');
- assert.match(get('live-origin-status').textContent,/1 approximate incoming origin/);
- assert.match(get('live-origin-status').textContent,/not a threat verdict/);
- const ringBefore=rings()[0];frame(1184);assert.notDeepEqual(rings()[0].points,ringBefore.points,'rings expand with the shared clock');
- const ringAfter=rings()[0];strokes.length=0;await poll();assert.deepEqual(rings()[0].points,ringAfter.points,'polls preserve phase and orientation');
- payload.connections.push({...structuredClone(payload.connections[0]),id:'123abc'});await poll();frame(1216);assert.equal(origins().length,1,'same mapped location shares one pulse');
- const first=payload.connections[0];[first.a,first.b]=[first.b,first.a];[first.a_to_b,first.b_to_a]=[first.b_to_a,first.a_to_b];payload.connections=[first];await poll();frame(1248);assert.equal(origins().length,1,'source follows local direction, not endpoint ordering');
- assert.equal(math.incoming(first,payload,now).ip,fixture.connections[0].b.ip);
- const rear=structuredClone(payload);rear.connections[0].a.location={...first.a.location,latitude:-38.5,longitude:82.5};payload=rear;await poll();click('live-globe-center');frame(1280);assert.equal(origins().length,0,'back hemisphere origins are clipped');
- payload=structuredClone(fixture);payload.connections[0].b_to_a={packets:2,bytes:100,last_seen:fixture.generated_at};await poll();
- click('live-globe-pause');draws.length=0;strokes.length=0;await poll();const pausedRing=rings()[0];assert.equal(origins().length,1,'paused view retains static origin marker');strokes.length=0;await poll();assert.deepEqual(rings()[0].points,pausedRing.points);assert.equal(frames.size,0);click('live-globe-pause');
- media.matches=true;mediaChanged();draws.length=0;strokes.length=0;await poll();assert.equal(origins().length,1);assert.equal(frames.size,0);assert.equal(rings()[0].alpha,.55);media.matches=false;mediaChanged();
- for(const mutate of [p=>p.capture.state='stopped',p=>p.connections[0].state='closed',p=>p.connections[0].active=false,p=>p.connections[0].b.location=null,p=>p.connections[0].b_to_a.last_seen='2026-09-30T20:09:40Z',p=>p.connections[0].b.local=true]){payload=structuredClone(fixture);payload.connections[0].b_to_a={packets:2,bytes:100,last_seen:fixture.generated_at};mutate(payload);await poll();frame(1312);assert.equal(origins().length,0);}
- payload=structuredClone(fixture);payload.connections[0].b_to_a={packets:2,bytes:100,last_seen:fixture.generated_at};await poll();now+=9000;frame(1344);assert.equal(origins().length,0,'stale snapshots do not retain red pings');assert.equal(paths().length,0);now=Date.parse(fixture.generated_at);failure=true;await poll();frame(1376);assert.equal(origins().length,0,'failed feed suppresses pings');assert.equal(paths().length,0,'failed feed suppresses traffic paths');
- // Activity framing uses spherical geography, and never tours stale or closed flows.
- const dateLine=structuredClone(fixture);dateLine.connections[0].a.location={...fixture.geography.anchor,latitude:0,longitude:179};dateLine.connections[0].b.location={...fixture.geography.anchor,latitude:0,longitude:-179};
- let scenes=math.scenes(dateLine,now);assert.equal(scenes.length,1);assert.ok(Math.abs(scenes[0].longitude)>178,'camera frames the Pacific date line');assert.ok(Math.abs(math.angleDelta(179,-179)-2)<1e-8);assert.ok(Math.abs(math.angleDelta(-179,179)+2)<1e-8);
- dateLine.connections[0].a.location.longitude=0;dateLine.connections[0].b.location.longitude=180;scenes=math.scenes(dateLine,now);assert.equal(scenes.length,2,'opposite endpoints use two truthful hemisphere views');assert.ok(scenes.every(s=>[s.latitude,s.longitude,s.zoom].every(Number.isFinite)));assert.equal(math.scenes(dateLine,now+9000).length,0);dateLine.connections[0].state='closed';assert.equal(math.scenes(dateLine,now).length,0);
- // Ordinary page scrolling and taps do not seize the camera.
- failure=false;payload=structuredClone(fixture);await poll();get('live-globe-camera').value='follow';get('live-globe-camera').events.change();let prevented=0;const wheel={deltaY:500,preventDefault(){prevented++;}};get('live-flows').events.wheel?.(wheel);get('live-globe-stage').events.wheel?.(wheel);assert.equal(prevented,0);assert.equal(get('live-globe-camera').value,'follow','ordinary wheel input leaves follow active');
- get('live-flows').events.pointerdown({clientX:100,clientY:100,pointerId:1,button:0,pointerType:'mouse'});get('live-flows').events.pointermove({clientX:102,clientY:101,buttons:1});get('live-flows').events.pointerup();assert.equal(get('live-globe-camera').value,'follow','a click with small pointer jitter is not a drag');
- get('live-flows').events.pointerdown({clientX:100,clientY:100,pointerId:2,button:0,pointerType:'touch'});get('live-flows').events.pointermove({clientX:102,clientY:150,buttons:1});get('live-flows').events.pointercancel();assert.equal(get('live-globe-camera').value,'follow','vertical touch page scrolling leaves follow active');
- get('live-flows').events.pointerdown({clientX:100,clientY:100,pointerId:3,button:1,pointerType:'mouse'});get('live-flows').events.pointermove({clientX:180,clientY:170,buttons:4});get('live-flows').events.pointerup();assert.equal(get('live-globe-camera').value,'follow','middle-button autoscroll is not a camera drag');
- // Manual input owns the camera until Follow activity or World rotation is chosen.
- failure=false;payload=structuredClone(fixture);await poll();get('live-flows').events.pointerdown({clientX:100,clientY:100,pointerId:1});get('live-flows').events.pointermove({clientX:150,clientY:130});get('live-flows').events.pointerup();assert.equal(get('live-globe-camera').value,'manual');frame(1400);const anchorBefore=draws.find(d=>d.r===7);frame(1440);assert.deepEqual(draws.find(d=>d.r===7),anchorBefore,'manual orientation is not overridden on animation frames');
- get('live-globe-zoom').value='85';get('live-globe-zoom').events.input();assert.equal(get('live-globe-zoom').value,'85');assert.equal(get('live-globe-camera').value,'manual');assert.match(get('live-camera-status').textContent,/Manual view/);
- get('live-globe-camera').value='follow';get('live-globe-camera').events.change();assert.match(get('live-camera-status').textContent,/Follow activity/);frame(1480);const followBefore=draws.find(d=>d.r===7);frame(1520);assert.notDeepEqual(draws.find(d=>d.r===7),followBefore,'follow eases toward active geographic bounds');
- get('live-globe-camera').value='world';get('live-globe-camera').events.change();frame(1560);const worldBefore=draws.find(d=>d.r===7);frame(1600);assert.notDeepEqual(draws.find(d=>d.r===7),worldBefore,'world mode exposes successive longitudes');
- media.matches=true;mediaChanged();assert.equal(frames.size,0);const still=transforms.at(-1);await poll();assert.deepEqual(transforms.at(-1),still,'reduced motion preserves camera during polling');media.matches=false;mediaChanged();
- get('live-globe-stage').getBoundingClientRect=()=>({width:2100,height:700});resized();assert.equal(get('live-land').width/get('live-land').height,3,'backing-size cap preserves the visible aspect ratio');assert.equal(get('live-land').width,get('live-flows').width);assert.equal(get('live-land').height,get('live-flows').height);
- console.log('live globe geometry, direction, freshness and visibility checks passed');
-}).on('error',error=>{console.error(error);process.exitCode=1;});process.on('unhandledRejection',error=>{console.error(error);process.exitCode=1;});
+let input='';
+process.stdin.on('data',chunk=>input+=chunk);
+process.stdin.on('end',async()=>{
+ const {code,fixture,overview}=JSON.parse(input);
+ const nodes=new Map(),timers=new Map(),frames=new Map(),requests=[],dots=[],curves=[];
+ let seq=0,payload=structuredClone(fixture),failure=true,oversized=false,mediaChanged;
+ let now=Date.parse(fixture.generated_at);
+ const ctx=()=>new Proxy({
+   createLinearGradient(){return {addColorStop(){}}},createRadialGradient(){return {addColorStop(){}}},
+   createImageData(n){return {data:new Uint8ClampedArray(4*n*n)}},
+   arc(x,y,r){if(r===2.45||r===1.55||r>=8&&r<=21)dots.push({x,y,r,alpha:this.globalAlpha})},
+   quadraticCurveTo(...points){curves.push(points)}
+ },{get:(o,k)=>o[k]??(()=>{})});
+ function element(){return {
+   children:[],dataset:{},attributes:{},events:{},style:{setProperty(){}},textContent:'',hidden:false,
+   firstElementChild:{replaceChildren(){}},firstChild:{},value:'',clientWidth:0,clientHeight:0,
+   setAttribute(k,v){this.attributes[k]=v},addEventListener(k,v){this.events[k]=v},
+   append(...v){this.children.push(...v)},replaceChildren(...v){this.children=v},
+   focus(){},setPointerCapture(){},getContext:ctx,querySelector:get,querySelectorAll:s=>s==='[data-hz]'?buttons:[]
+ }}
+ function get(k){if(!nodes.has(k))nodes.set(k,element());return nodes.get(k);}
+ const button=k=>get('[data-hz="'+k+'"]');
+ const buttons=['links','world','wide','motion','plus','minus','center','why','back','proof','unknownLimit'].map(k=>{
+   const b=button(k);b.dataset.hz=k;return b;
+ });
+ const stage=get('.hz-stage'),camera=get('#live-globe-camera'),earth=get('.hz-earth');
+ stage.clientWidth=930;stage.clientHeight=420;camera.value='follow';
+ const media={matches:false,addEventListener:(_,fn)=>mediaChanged=fn};
+ const window={devicePixelRatio:3,matchMedia:()=>media,
+   setTimeout(fn,ms){const id=++seq;timers.set(id,{fn,ms});return id},clearTimeout:id=>timers.delete(id),
+   requestAnimationFrame(fn){const id=++seq;frames.set(id,fn);return id},cancelAnimationFrame:id=>frames.delete(id),
+   megalodonSupportConfiguration:{refresh(){},open(){get('configured').textContent='open'}}};
+ class Clock extends Date{static now(){return now}}
+ const context={...window,window,localHudLaunch:{},Date:Clock,performance:{now:()=>now},
+   TextEncoder,TextDecoder,Uint8Array,AbortController,
+   document:{hidden:false,getElementById:get,createElement:element,createElementNS:element,
+     addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]},
+   fetch:async(path,options)=>{requests.push({path,options});return {ok:!failure,
+     headers:{get:()=>oversized?'262145':null},text:async()=>JSON.stringify(payload)}}};
+ const settle=()=>new Promise(resolve=>setImmediate(resolve)),click=id=>get(id).events.click();
+ const flush=()=>{dots.length=0;curves.length=0;const queue=[...frames.values()];frames.clear();for(const fn of queue)fn(now)};
+ const poll=async()=>{const list=[...timers].filter(([,v])=>v.ms===2000);
+   assert.equal(list.length,1,'one live poll');const [id,v]=list[0];timers.delete(id);await v.fn();await settle();flush()};
+ const count=()=>get('[data-hv="count"]').textContent;
+ const particles=()=>dots.filter(d=>d.r===2.45);
+ vm.runInNewContext(overview+'\nconst horizonDesk=createHorizon(document.getElementById("horizon"),null,null);\n'+code,context);
+ await settle();flush();assert.match(get('live-coverage').textContent,/could not be loaded/);
+ assert.match(get('live-background-status').textContent,/Monitoring status unavailable/);
+ assert.match(get('live-geography-status').textContent,/unavailable/);
+ failure=false;await click('live-globe-retry');await settle();flush();
+ const math=vm.runInNewContext('LiveGlobeMath',context);
+ const hz=vm.runInNewContext('horizonDesk',context);
+ const advice={title:'Check coverage',target:'#coverage',answers:{why:'Reason',proof:'Local values',unknown:'Missing values'}};
+ hz.guide(advice,null,'Recent');
+ for(const [key,answer] of [['why','Reason'],['proof','Local values'],['unknownLimit','Missing values']]){
+   button(key).events.click();assert.equal(get('[data-hv="description"]').textContent,answer);
+ }
+ hz.guide({...advice,answers:null},null,'Paused');assert.equal(get('.hz-answers').hidden,true);
+ assert.equal(requests.length,2);assert.equal(requests[0].path,'/api/live-connections');
+ assert.equal(requests[0].options.headers['X-Megalodon-Check'],'1');
+ assert.match(get('live-coverage').textContent,/observed in this capture session/);
+ assert.match(get('live-coverage').textContent,/Cache evictions: 0/);
+ assert.match(get('live-precision').textContent,/accuracy radius unknown/);
+ assert.match(get('live-anchor').textContent,/Kansas/);
+ const ends=get('live-connection-rows').children[0].children[0].children;
+ assert.match(ends[0].textContent,/Internet exit anchor/);assert.match(ends[0].textContent,/not this address/);
+ assert.match(ends[1].textContent,/approximate/);
+ assert.equal(earth.width,1860,'pixel ratio capped at two');assert.equal(count(),'1');
+ assert.equal(curves.length,1);assert.equal(particles().length,1);
+ payload.connections[0].b_to_a={packets:2,bytes:100,last_seen:fixture.generated_at};
+ await poll();assert.equal(particles().length,2,'bidirectional flows keep both directions');
+ const row=payload.connections[0];
+ [row.a,row.b]=[row.b,row.a];[row.a_to_b,row.b_to_a]=[row.b_to_a,row.a_to_b];
+ now+=7500;payload.generated_at=new Date(now).toISOString();row.a_to_b.last_seen=payload.generated_at;
+ await poll();assert.equal(particles().length,2);
+ now+=7501;payload.generated_at=new Date(now).toISOString();await poll();
+ assert.equal(particles().length,1,'only the recent direction remains');
+ now=Date.parse(fixture.generated_at);
+ for(const change of [p=>p.capture.state='stopped',p=>p.connections[0].state='closed',p=>p.connections[0].active=false,
+   p=>p.connections[0].b.location=null,p=>p.connections[0].a_to_b.last_seen='2026-09-30T20:09:30Z']){
+   payload=structuredClone(fixture);change(payload);await poll();assert.equal(curves.length,0);assert.equal(particles().length,0)
+ }
+ payload=structuredClone(fixture);await poll();
+ button('motion').events.click();flush();assert.equal(frames.size,0);assert.equal(particles().length,0);
+ const expiry=[...timers].find(([,v])=>v.ms===8001);assert.ok(expiry);
+ now+=8001;timers.delete(expiry[0]);expiry[1].fn();flush();
+ assert.equal(count(),'—');assert.equal(curves.length,0);assert.match(get('live-globe-status').textContent,/Stale/);
+ now=Date.parse(fixture.generated_at);button('motion').events.click();await poll();
+ media.matches=true;mediaChanged();flush();assert.equal(frames.size,0);assert.equal(particles().length,0);
+ media.matches=false;mediaChanged();flush();
+ const drag=(x,y,pointerType='mouse',button=0)=>{
+   earth.events.pointerdown({pointerId:1,clientX:100,clientY:100,pointerType,button});
+   earth.events.pointermove({pointerId:1,clientX:x,clientY:y,pointerType,buttons:1});
+   earth.events.pointerup();flush();
+ };
+ drag(102,101);drag(101,165,'touch');drag(147,100,'mouse',1);assert.equal(camera.value,'follow');
+ assert.equal(earth.events.wheel,undefined);drag(170,100);assert.equal(camera.value,'manual');
+ camera.value='world';camera.events.change();flush();assert.equal(camera.value,'world');
+ button('plus').events.click();flush();assert.equal(camera.value,'manual');
+ button('links').events.click();flush();assert.equal(earth.tabIndex,-1);
+ button('world').events.click();button('center').events.click();flush();assert.equal(camera.value,'follow');
+ get('.hz-rows').children[0].onclick();assert.equal(get('[data-hv="title"]').textContent,'London');
+ stage.clientWidth=350;stage.clientHeight=380;button('wide').events.click();flush();assert.equal(earth.width,700);
+ failure=true;await poll();assert.equal(count(),'—');assert.equal(get('live-active-count').textContent,'—');
+ failure=false;oversized=true;await poll();assert.match(get('live-globe-status').textContent,/unavailable/);oversized=false;
+ payload=structuredClone(fixture);payload.totals.evicted=12;payload.totals.truncated=true;
+ await poll();assert.equal(get('live-active-count').textContent,'1');
+ assert.match(get('live-coverage').textContent,/Cache evictions: 12/);assert.match(get('live-coverage').textContent,/Partial coverage/);
+ for(const mutate of [p=>p.totals.evicted=-1,p=>p.connections[0].a.location.latitude=100,
+   p=>delete p.connections[0].a.location_role,p=>p.connections[0].b.location_role='local_exit_anchor',
+   p=>p.connections=Array(129).fill(p.connections[0])]){
+   payload=structuredClone(fixture);mutate(payload);await poll();assert.match(get('live-globe-status').textContent,/unavailable/);
+ }
+ payload=structuredClone(fixture);payload.recording_mode='connection_summaries';await poll();
+ assert.match(get('live-coverage').textContent,/sensor-reported packets/);
+ assert.match(get('live-coverage').textContent,/connection-summary updates/);
+ assert.match(get('live-globe-status').textContent,/Sensor-reported exchange/);
+ click('live-interface-change');assert.equal(get('configured').textContent,'open');
+ const dateLine=structuredClone(fixture);
+ dateLine.connections[0].a.location.latitude=dateLine.connections[0].b.location.latitude=0;
+ dateLine.connections[0].a.location.longitude=179;dateLine.connections[0].b.location.longitude=-179;
+ assert.ok(Math.abs(math.scenes(dateLine,now)[0].longitude)>178);
+ dateLine.connections[0].a.location.longitude=0;dateLine.connections[0].b.location.longitude=180;
+ const scenes=math.scenes(dateLine,now);assert.equal(scenes.length,2);
+ assert.ok(scenes.every(s=>[s.latitude,s.longitude,s.zoom].every(Number.isFinite)));
+ assert.equal(math.scenes(dateLine,now+9000).length,0);
+ dateLine.connections[0].state='closed';assert.equal(math.scenes(dateLine,now).length,0);
+ assert.ok(requests.every(r=>r.options.method==='GET'&&r.path==='/api/live-connections'));
+}).on('error',e=>{console.error(e);process.exitCode=1});
