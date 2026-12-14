@@ -255,7 +255,8 @@ def test_a_baseline_from_before_the_event_scripts_were_watched_lists_them_as_new
     manifest.write_text(json.dumps(saved))
     report = pw.check(manifest, **options)
     assert report["findings"] == []
-    assert report["newly_watched_entries"] == ["init:/etc/NetworkManager/dispatcher.d/20-chrony"]
+    assert report["newly_watched_entries"] == [
+        dict(category="init", location="/etc/NetworkManager/dispatcher.d/20-chrony", technique="T1037.004")]
 
 
 ZSH_AND_FISH = ("~/.zlogout", "~/.config/fish/conf.d/*", "~/.config/fish/functions/*", "/etc/zshenv", "/etc/zprofile",
