@@ -57,12 +57,12 @@ as a gap.
 | cron | `/etc/crontab`, `/etc/cron.d`, `/etc/cron.{hourly,daily,weekly,monthly}`, `/var/spool/cron`, `/etc/anacrontab` | T1053.003 | MEDIUM |
 | at | `/var/spool/cron/atjobs`, `/var/spool/at` | T1053.002 | MEDIUM |
 | autostart | `/etc/xdg/autostart`, `~/.config/autostart` | T1547.013 | MEDIUM |
-| shell startup | `~/.bashrc`, `~/.profile`, `~/.zshrc` and similar; `/etc/profile`, `/etc/profile.d`, `/etc/bash.bashrc`, `/etc/zsh`, `/etc/environment` | T1546.004 | MEDIUM |
+| shell startup | `~/.bashrc`, `~/.profile`, `~/.zshrc` and similar; `/etc/profile`, `/etc/profile.d`, `/etc/bash.bashrc`, `/etc/zsh`, `/etc/environment`; the desktop session and completion scripts (below) | T1546.004 | MEDIUM |
 | ssh | `authorized_keys` (yours and root's; as root, every account's), the [key files `sshd_config` names](#the-key-files-sshd_config-names), `~/.ssh/rc`, `/etc/ssh/sshd_config` and `sshd_config.d` | T1098.004 | HIGH; CRITICAL for a new key |
 | preload | `/etc/ld.so.preload`, `/etc/ld.so.conf`, `/etc/ld.so.conf.d` | T1574.006 | CRITICAL |
 | sudoers | `/etc/sudoers`, `/etc/sudoers.d` | T1548.003 | HIGH |
 | pam | `/etc/pam.d`, `/etc/security/pam_env.conf` | T1556.003 | HIGH |
-| init | `/etc/rc.local`, `/etc/rc.d/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, `/usr/local/lib/udev/rules.d`, `/etc/update-motd.d`, the network hook folders and systemd generators (below) | T1037.004 | MEDIUM |
+| init | `/etc/rc.local`, `/etc/rc.d/rc.local`, `/etc/init.d`, `/etc/udev/rules.d`, `/usr/local/lib/udev/rules.d`, `/etc/update-motd.d`, the network hook folders, log rotation settings and systemd generators (below) | T1037.004 | MEDIUM |
 | kernel modules | loaded modules (`/proc/modules`), `/etc/modules`, `modules-load.d` and `modprobe.d` (below) | T1547.006 | HIGH for a new module; LOW where the kernel vouches for it (below) |
 | setuid | setuid/setgid programs in `/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`, `/usr/local/*bin`, `/usr/lib`, `/usr/libexec`, `/opt` | T1548.001 | HIGH |
 | accounts | `/etc/passwd`: new accounts; a new UID 0; a login shell given to a service account | T1136.001 | MEDIUM; HIGH; CRITICAL for UID 0 |
@@ -162,6 +162,20 @@ Three more places run a script as root without a unit or a job naming it:
   comes up or goes down.
 - ifupdown's `/etc/network/if-pre-up.d`, `if-up.d`, `if-down.d` and
   `if-post-down.d` on Debian and Ubuntu, run the same way.
+
+Two more are read as init scripts:
+
+- `/etc/logrotate.conf` and `/etc/logrotate.d`. logrotate runs as root every
+  day, and runs the `prerotate`, `postrotate`, `firstaction` and `lastaction`
+  scripts written in these files.
+- `/etc/dhcp/dhclient-enter-hooks.d` and `dhclient-exit-hooks.d`. dhclient
+  sources each file as root whenever it gets or renews a lease.
+
+Three are read as shell startup files: `~/.xprofile` and `~/.xsessionrc`,
+which display managers and Debian's X session script source at every desktop
+login, `/etc/X11/Xsession.d`, which the same script sources for every
+account, and `/etc/bash_completion.d`, which bash-completion sources in
+every interactive bash.
 
 udev rules in `/usr/local/lib/udev/rules.d` are read as those in
 `/etc/udev/rules.d` are. A baseline taken before these were watched lists
