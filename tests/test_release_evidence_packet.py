@@ -523,7 +523,8 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
         "type": "application", "name": "MEGALODON release-evidence packet generator", "version": "2",
     }]
     bundled = _bundled(sbom)
-    assert sorted(bundled) == ["bundled:iana-v1", "bundled:maplibre-gl", "bundled:natural-earth",
+    assert sorted(bundled) == ["bundled:iana-v1", "bundled:maplibre-gl", "bundled:nasa-black-marble",
+                               "bundled:natural-earth",
                                "bundled:psl-v1", "bundled:security-v1"]
 
     address = json.loads((ROOT / "megalodon/assets/address-map/manifest.json").read_text())
@@ -546,6 +547,13 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
     expected.update({"megalodon/assets/address-map/" + row["storage"]: row["compressed_sha256"]
                      for row in address["boundaries"].values()})
     assert _files(earth) == expected
+
+    marble = bundled["bundled:nasa-black-marble"]
+    assert (marble["type"], marble["version"]) == ("data", "2016")
+    assert _license(marble) == [{"license": {"name": "NASA Images and Media Usage Guidelines"}}]
+    assert _files(marble) == {"megalodon/assets/black-marble-2016.jpg":
+                              "d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1"}
+    assert marble["externalReferences"][0]["url"].endswith("/BlackMarble_2016_01deg.jpg")
 
     psl = json.loads((ROOT / "megalodon/reference/psl-v1/metadata.json").read_text())
     suffixes = bundled["bundled:psl-v1"]
@@ -575,6 +583,15 @@ def test_sbom_lists_each_bundled_component_with_version_license_and_recorded_has
     assert _files(security)["megalodon/reference/security-v1/starter.json"] == digest
 
 
+def test_prior_v3_wheel_without_horizon_image_has_no_phantom_component(tmp_path):
+    output, _candidate, wheel, sdist, wrapper, _receipt = generate(tmp_path, wheel_bytes(omit=(tool.BLACK_MARBLE_PATH,)))
+    sbom = json.loads((output / "megalodon.cdx.json").read_text())
+    assert "bundled:nasa-black-marble" not in _bundled(sbom)
+    source = wrapper["manifest"]["source"]
+    result = verify_packet_directory(output, wheel, sdist, source["observed_commit"], source["observed_tree"])
+    assert result["operation"] == "verified"
+
+
 def test_every_packaged_data_file_belongs_to_an_sbom_component_or_is_first_party(tmp_path):
     output, *_ = generate(tmp_path)
     sbom = json.loads((output / "megalodon.cdx.json").read_text())
@@ -602,6 +619,7 @@ def test_packaged_data_file_that_belongs_to_no_component_is_refused(tmp_path, ex
 
 
 @pytest.mark.parametrize("member", [
+    "megalodon/assets/black-marble-2016.jpg",
     "megalodon/assets/address-map/maplibre-gl.mjs.gz",
     "megalodon/assets/address-map/land.geojson.gz",
     "megalodon/reference/psl-v1/public_suffix_list.dat",
@@ -661,6 +679,7 @@ def test_bundled_packet_relabelled_as_an_older_schema_is_refused(tmp_path):
 
 def test_notice_names_each_bundled_component_and_its_license_file():
     notice = (ROOT / "NOTICE").read_text()
+    assert "NASA Earth Observatory" in notice and tool.BLACK_MARBLE_PATH in notice
     assert "No third-party source, model weights, font, or media file is currently" not in notice
     for name, path in (
         ("MapLibre GL JS", "megalodon/assets/address-map/LICENSE.txt"),

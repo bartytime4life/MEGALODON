@@ -26,6 +26,10 @@ MAX_FILE = 8 * 1024 * 1024
 # Aggregate installed source includes the bundled local map and HUD modules.
 # Individual files, wheel input and synthetic databases retain the 8 MiB cap.
 MAX_PACKAGE_BYTES = 12 * 1024 * 1024
+# A separate, non-transferable allowance for one exact offline background.
+BLACK_MARBLE_PATH = "megalodon/assets/black-marble-2016.jpg"
+BLACK_MARBLE_SIZE = 779_638
+BLACK_MARBLE_SHA256 = "d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1"
 COMMAND_SECONDS = 30
 TABLES = ("events", "detections", "actions", "ingestion_runs",
           "ingestion_run_events", "detection_actions", "sqlite_sequence")
@@ -144,8 +148,18 @@ def source_identity(checkout, commit, tree):
 def wheel_package_members(archive):
     members = [item for item in archive.infolist()
                if item.filename.startswith("megalodon/") and not item.is_dir()]
-    require(members and all(item.file_size <= MAX_FILE for item in members)
-            and sum(item.file_size for item in members) <= MAX_PACKAGE_BYTES, "WHEEL_LIMIT")
+    require(members and all(item.file_size <= MAX_FILE for item in members), "WHEEL_LIMIT")
+    maps = [item for item in members if item.filename == BLACK_MARBLE_PATH]
+    require(len(maps) <= 1, "WHEEL_LIMIT")
+    total = sum(item.file_size for item in members)
+    # Check all size bounds before decompressing anything. Never credit another
+    # member for unused image space. Older wheels still have the original cap.
+    require(total <= MAX_PACKAGE_BYTES + (BLACK_MARBLE_SIZE if maps else 0), "WHEEL_LIMIT")
+    if maps:
+        require(maps[0].file_size == BLACK_MARBLE_SIZE, "WHEEL_LIMIT")
+        require(hashlib.sha256(archive.read(maps[0])).hexdigest() == BLACK_MARBLE_SHA256,
+                "WHEEL_MAP_MISMATCH")
+    # Keep the image in the installed-byte comparison.
     return members
 
 

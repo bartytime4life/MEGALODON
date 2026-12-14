@@ -228,7 +228,7 @@ The closed output set is:
 - `megalodon.cdx.json`: CycloneDX 1.7 JSON for the core package, its declared
   empty runtime dependency set, the exact wheel/sdist subjects, and each
   third-party library and data component bundled in the wheel (MapLibre GL JS,
-  Natural Earth, the Public Suffix List, IANA registry data, and the MITRE,
+  Natural Earth, NASA Black Marble when present, the Public Suffix List, IANA registry data, and the MITRE,
   OWASP and CISA starter excerpts) with the version, license and hashes its
   manifest records;
 - `provenance.intoto.json`: an in-toto Statement v1 with the SLSA provenance v1

@@ -1,0 +1,58 @@
+# Horizon: visual workspace guide
+
+The HUD opens on the connection overview. **All controls** leads to the existing
+workspace. The **Apps** toggle reveals the app strip. The overview does not
+start capture, bind an AI model, run a tool or change any saved setting.
+
+| Workspace | Gesture | What is shown |
+| --- | --- | --- |
+| HUD | Drag or use the arrow keys. Choose a label or a ranked location. | Counts and bytes for a group of mapped connection records, relative to their local end. The percentage uses mapped records only. |
+| HUD → Links | Switch the projection. | The same groups arranged radially. This is not physical network topology. |
+| HUD → Traffic | Select a five-second interval. Use arrow keys, Home or End. Escape or Follow peak releases it. | Twelve slots, anchored to the operations snapshot. Missing slots break the line; they are not zero. The newest may be partial. Holding the chart does not stop collection. |
+| Findings | Choose a marker. | Time-ordered selection within the current filtered page, using the existing finding ID. Height is the source severity label, not a probability. Equal spacing does not imply equal time. |
+| Sensors | Select a count, then select a tool. | Filtered status and the associated existing detail. A tool may both be collecting and need review. A saved result is not necessarily fresh. |
+| Reports | Choose a saved report. | Up to eight non-expired summaries by creation date, including the selection. Packet and finding bars use separate maxima across the displayed reports. Totals are not rates. Check each period and coverage before comparing. |
+| Evidence | Choose a category, then View records. | Usage vs. configured budget. Category bars compare to the largest category. Time bounds do not imply continuous coverage. |
+| Setup | Change the display for this tab, or follow a shortcut. | View-only choices last until reload. Startup, schedule, storage, traffic, apps and AI settings remain on their original pages with their original gates. Platform-specific setup remains in effect. |
+
+## Interpretation and lifecycle
+
+- The existing validated live connection read loop drives the two globe presentations.
+  The overview shows only a local-to-peer pair with both an anchor and a peer
+  location. Unplaced records count toward the total. No extra lookup is performed.
+  Up to 30 locations can be drawn on the globe and 12 in Links; labels avoid
+  overlap. Page through the list to reach the rest.
+- Paths and animation illustrate recent directions, not measured physical routes,
+  packet transit times or precise device locations. Summary updates are not packet
+  timestamps. Map and traffic windows have different inputs: selecting a city does
+  not attribute the entire traffic chart to that city.
+- The assistant reflects the existing guidance decision and the selected
+  aggregate. It does not claim local model output. The detailed command center
+  keeps its original owner controls. The status strip remains independent.
+- A failed or expired live read clears the overview. Hidden views stop animation.
+  The chart follows the operations reader's retained or paused state.
+  Pausing motion is not a request to pause monitoring.
+- Extra charts consume the existing workspace data. Selecting an item delegates
+  to its normal reader; display preferences do not persist on disk.
+
+## Offline map background
+
+The night lights are **not live activity**. The bundled, unmodified
+[Black Marble 2016 0.1° JPEG](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_01deg.jpg)
+is from [NASA Earth Observatory, Earth at Night](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/).
+Credit: NASA Earth Observatory. No affiliation or endorsement is implied.
+The raster is 3600 × 1800; SHA-256:
+`d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1`.
+Its bytes are bundled in the dashboard script to avoid tile requests or a
+change to the dashboard's content policy. When JPEG decoding is unavailable,
+the existing Natural Earth land mask provides a fallback.
+
+## Regression checks
+
+Run `python -m pytest tests/test_dashboard_horizon.py` with Node available.
+The synthetic tests exercise grouping, reversed local ends, missing values,
+identity-preserving selection, expiry and removal of unavailable chart data.
+For browser review, use synthetic inputs only. Check a narrow viewport and
+desktop, reduced motion, keyboard focus, report changes, hidden-tab polling,
+stale data, and preference reset on reload. These presentation checks do not
+qualify a model, a capture installation or a production release.
