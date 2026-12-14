@@ -147,7 +147,7 @@ SUPPORT_ACTIONS = tuple(sorted((
     'background_start', 'background_stop', 'capture_permissions', 'capture_start', 'capture_stop',
     'clamav_configure', 'clamav_self_check', 'desktop_notifications', 'geography_disable', 'geography_refresh',
     'model_cancel', 'model_library_check', 'model_library_reuse', 'model_load', 'model_policy', 'model_refresh',
-    'model_select', 'model_stage_cancel', 'model_stage_download', 'model_test', 'model_test_cancel',
+    'model_role_clear', 'model_role_set', 'model_select', 'model_stage_cancel', 'model_stage_download', 'model_test', 'model_test_cancel',
     'nmap_configure', 'osquery_configure', 'persistence_baseline', 'qwen_check', 'qwen_configure',
     'security_audit', 'security_baseline', 'security_check', 'security_refresh', 'signature_update',
     'startup_check', 'startup_disable', 'startup_enable', 'startup_services', 'suricata_check',

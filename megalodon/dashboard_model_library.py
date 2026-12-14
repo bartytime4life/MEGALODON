@@ -24,7 +24,7 @@ MODEL_LIBRARY_HTML = r'''
         <p id="model-library-status" role="status" aria-live="polite" class="support-config-note">No staging action has run.</p>
         <ul id="model-library-models" aria-label="Staged model files"></ul>
         <ul id="model-library-history" aria-label="Recent staging jobs"></ul>
-        <p class="support-config-note">One transfer at a time. No automatic downloads, resume, or activation. Cancellation removes partial staging bytes after the current bounded read returns. The first catalog entry is a small Qwen model; adding other downloads requires reviewed source and file pins.</p>
+        <p class="support-config-note">One transfer at a time. No automatic downloads, resume, or activation. Cancellation removes partial staging bytes after the current bounded read returns. Every catalog entry is one pinned publisher file; adding other downloads requires reviewed source and file pins.</p>
       </div>
       </details>
 '''

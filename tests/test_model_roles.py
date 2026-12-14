@@ -308,13 +308,14 @@ def test_role_actions_are_in_the_closed_action_lists():
 
 # --- Setup page --------------------------------------------------------------
 
-def test_setup_page_has_one_control_per_role_and_states_the_hold():
-    for name, label in model_roles.ROLES:
-        assert 'id="model-role-' + name.replace('_', '-') + '"' in SUPPORT_CONFIG_HTML
+def test_setup_page_has_role_controls_and_states_the_hold():
+    for control in ('model-role-name', 'model-role-model', 'model-role-save', 'model-role-list'):
+        assert 'id="' + control + '"' in SUPPORT_CONFIG_HTML
+    for _name, label in model_roles.ROLES:
         assert label in SUPPORT_CONFIG_HTML
-    assert 'id="model-role-save"' in SUPPORT_CONFIG_HTML
     assert 'Roles stay off' in SUPPORT_CONFIG_HTML
     assert "'model-role-save':'model_role_set'" in SUPPORT_CONFIG_JS
-    assert 'megalodon-model-roles' not in SUPPORT_CONFIG_JS      # the page never names the file
+    assert json.dumps([name for name, _ in model_roles.ROLES]).replace('"', "'").replace(', ', ',') in SUPPORT_CONFIG_JS
+    assert 'model-roles.json' not in SUPPORT_CONFIG_JS      # the page never names the file
     assert 'innerHTML' not in SUPPORT_CONFIG_JS[SUPPORT_CONFIG_JS.index('function rolesChecked'):
                                                SUPPORT_CONFIG_JS.index('function rolesControls')]

@@ -11,7 +11,7 @@ from megalodon.dashboard_support_config import SUPPORT_CONFIG_CSS, SUPPORT_CONFI
 from megalodon.dashboard_settings import SETTINGS_JS
 
 
-@pytest.mark.parametrize("script", ["support_config_browser.cjs", "support_config_visibility.cjs", "support_setup_visibility.cjs", "support_refresh_browser.cjs", "model_library_browser.cjs", "ollama_model_test_browser.cjs", "local_ai_usability_browser.cjs", "startup_preferences_browser.cjs", "support_status_browser.cjs", "network_defense_browser.cjs"])
+@pytest.mark.parametrize("script", ["support_config_browser.cjs", "support_config_visibility.cjs", "support_setup_visibility.cjs", "support_refresh_browser.cjs", "model_library_browser.cjs", "model_roles_browser.cjs", "ollama_model_test_browser.cjs", "local_ai_usability_browser.cjs", "startup_preferences_browser.cjs", "support_status_browser.cjs", "network_defense_browser.cjs"])
 def test_support_config_behavior(script):
     node = shutil.which("node")
     if node is None:

@@ -1,7 +1,7 @@
 # More local AI: runtimes, models and uses
 
-**Staged plan · PREPARATION_ONLY / UNBOUND / HOLD.** Stage 1 below is built.
-Stages 2 to 4 are proposals and are not implemented. The
+**Staged plan · PREPARATION_ONLY / UNBOUND / HOLD.** Stages 1 and 2 below are built.
+Stages 3 and 4 are proposals and are not implemented. The
 [release fence](qwen-runtime-unbound.md) is unchanged: no runtime or model on
 this page can give a real answer until a separate, reviewed change says so.
 
@@ -10,14 +10,16 @@ this page can give a real answer until a separate, reviewed change says so.
 | Area | Today |
 | --- | --- |
 | Runtime | Ollama at the literal address `http://127.0.0.1:11434`, or `llama-cpp` / `openai-local` at `http://127.0.0.1:PORT` (stage 1). `megalodon/config.py` refuses anything else. |
-| Model families | Setup can save any valid installed Ollama model name. The advisory code accepts only model IDs of the form `local:qwen-…`. |
-| Download catalog | One entry: Qwen2.5-0.5B-Instruct Q4_K_M, pinned by SHA-256, from Hugging Face. |
+| Model families | Setup can save any valid installed model name. The advisory code accepts model IDs of the form `local:qwen-…` or `local:phi-…` (stage 2); the owner binding record still accepts only `local:qwen-…`. |
+| Download catalog | Six entries, each pinned by commit, size and SHA-256, from Hugging Face: five Qwen files and Phi-3 Mini (stage 2). |
+| Model per role | Setup saves one installed model each for Explain, Long read and Search (stage 2). Nothing uses a role yet. |
 | What a model may do | The [fixed READY check](ollama-response-test.md), pressed by the operator. Every other model call returns `OWNER_MODEL_BINDING_NOT_RECORDED`. |
 | What is written but held | Fixed questions, finding and address explanations, the anomaly advisory and keep-ready. |
-| Proposed, not built | [Model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
+| Proposed, not built | Any use of a role: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
 
-So there are three separate limits: one runtime, one model family in the
-advisory path, and a fence that stops real answers. This page takes them in
+So there are three separate limits: a closed set of runtimes, a closed
+list of model families in the advisory path, and a fence that stops real
+answers. This page takes them in
 that order, because the first two can be widened without touching the third.
 
 ## What this proposal keeps
@@ -97,22 +99,42 @@ fingerprint), `megalodon/ai_provider.py` (one request function for all
 runtimes), `megalodon/config.py` (`runtime_port`). Tests:
 `tests/test_local_runtime_adapter.py`.
 
-## Stage 2: more models, behind the fence
+## Stage 2: more models, behind the fence (built)
 
-**More Qwen.** Add catalog entries for larger Qwen chat models and one Qwen
-embedding model. Each entry carries a file SHA-256, size, licence and source
-URL, as the single existing entry does. Which exact files to add is an owner
-decision, made from measured results on the target machine rather than from
-model names. The [M4 results](qwen-m4-research.md) are the starting evidence.
+Nothing in this stage loads a model or sends a prompt. The fence in
+`megalodon/local_model_runtime.py` is unchanged.
 
-**Other families.** Replace the `local:qwen-…` pattern in
-`megalodon/advisory.py` with `local:<family>-…`, where `<family>` comes from a
-short closed list in code. Candidates to consider are Llama, Gemma, Mistral,
-Phi and DeepSeek. A family joins the list only together with a pinned catalog
-entry and its own evaluation. An unknown family is refused, as today.
+**More Qwen.** The [download catalog](model-library.md#pinned-catalog) grew
+from one entry to six: Qwen2.5 0.5B and 1.5B, Qwen3 0.6B, 1.7B and 4B, and
+Phi-3 Mini. Each entry carries a publisher repository, commit, file name,
+size, SHA-256 and licence, read from the Hub on 2026-12-14. Which of them to
+use is still an owner decision, made from measured results on the target
+machine rather than from model names. The
+[M4 results](qwen-m4-research.md) are the starting evidence. None of the new
+files was downloaded or run for this change.
 
-**Per-role choice.** Let Setup save one model per role in place of the single
-saved model:
+Not added: a Qwen embedding model. The official
+`Qwen/Qwen3-Embedding-0.6B-GGUF` repository has no `LICENSE` file at its
+current commit, so the Setup page's licence link would lead nowhere. An
+embedding model already installed in the local runtime can be saved for the
+Search role below.
+
+**Other families.** `megalodon/model_families.py` holds one closed list,
+`qwen` and `phi`. The advisory code and the HUD's receipt check accept
+`local:<family>-…` only for a listed family; `local:llama-…` and every other
+unlisted family are refused, as before. A family is listed only together
+with a pinned catalog entry, and a test fails if either is missing.
+
+Two things the list does not do:
+
+- It does not open the fence. Every model call other than the READY check
+  still returns no invocation.
+- It does not widen the owner binding record or the generation request,
+  which still accept only `local:qwen-…`. Phi has had no evaluation here.
+  Accepting it for binding is a Stage 4 decision.
+
+**Per-role choice.** Setup → Local AI → **Advanced: a model for each kind of
+help** saves one installed model per role:
 
 | Role | Used for | Fallback when held or missing |
 | --- | --- | --- |
@@ -120,13 +142,42 @@ saved model:
 | Long read | Help across a larger approved document set | Table of contents and scoped excerpts |
 | Search | Embeddings for finding approved reference passages | Existing word search |
 
-Roles follow the [task-role proposal](local-ai-task-roles.md). Application
-code maps a help request to a role. A role with no saved model stays off.
+Example: choose **Explain**, pick `qwen3:4b` from the installed list and
+press **Save for this role**. Setup answers "Saved qwen3:4b for Explain. No
+model was loaded and no prompt was sent. Roles stay off until local AI is
+accepted for this build."
 
-Changes this stage needs: catalog entries in `megalodon/model_library.py`,
-the family list, a per-role selection file, and Setup controls. Up to four of
-the six files pinned by `tools/check_model_library_install.py` change here,
-so their recorded hashes are re-recorded in the same change.
+How it works:
+
+- Choices are kept in the owner-private file
+  `~/.config/megalodon/model-roles.json` (mode 0600, schema
+  `megalodon-model-roles-v1`). Each role stores a model name and the version
+  identity the runtime reported when it was saved.
+- Saving re-reads the runtime's installed list first. A model that is
+  missing, or whose version changed, is not saved.
+- Choosing **Off** removes the role's model. A role with no saved model
+  stays off.
+- The model saved under **Model settings** is separate and unchanged.
+- `model_roles.resolve()` is the one place later code asks for a role's
+  model. While the fence holds it returns no model and the fence's own
+  reason for every role.
+
+Limits of this stage:
+
+- No part of the product uses a role yet. Stage 3 holds those uses.
+- Any installed model can be saved for any role. Setup does not check that
+  a Search model is an embedding model.
+- Roles follow the [task-role proposal](local-ai-task-roles.md); no model
+  has passed a product-help evaluation for any role.
+- The Setup page change was tested with the scripted page tests, not in a
+  real browser session against a running HUD.
+
+Files changed: `megalodon/model_library.py` (catalog),
+`megalodon/model_families.py`, `megalodon/model_roles.py`,
+`megalodon/dashboard_model_roles.py`, and the Setup actions
+`model_role_set` and `model_role_clear`. Four of the six files pinned by
+`tools/check_model_library_install.py` changed, so their recorded hashes
+were re-recorded in the same change.
 
 ## Stage 3: more uses, written but held
 
@@ -177,15 +228,17 @@ its own security review, and is not part of stages 1 to 3.
    current rules?
 2. How should `llama-cpp` get byte identity: by hashing the file the operator
    names in Setup and comparing it with the [model library](model-library.md)?
-3. Which model families join the closed list, and on which machines will
-   they be measured?
-4. Is per-role selection wanted now, or after a first model is bound?
+3. Stage 2 listed `qwen` and `phi`. Should Phi stay listed before it has
+   been measured, and which other families should join, on which machines?
+4. Stage 2 built per-role selection. Which roles should a first bound model
+   serve?
 5. Is stage 4 in scope for this release line, or do stages 1 to 3 ship
    behind the fence first?
 
 ## What this page does not claim
 
 No runtime other than Ollama has been run against this software on a real
-host. No model has passed a product-help evaluation. The role names and
-binding shape are proposals and may change in review. Today's result for every model
+host. None of the catalog files added in stage 2 was downloaded or run. No
+model has passed a product-help evaluation. The role names and binding shape
+may change in review. Today's result for every model
 call other than the READY check is still no invocation.

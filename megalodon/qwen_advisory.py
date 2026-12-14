@@ -21,6 +21,7 @@ except ImportError:  # pragma: no cover - exercised by non-Linux packaging check
     fcntl = None
 
 from . import local_model_runtime
+from .model_families import valid_model_id
 from .advisory import (
     AirlockDecision,
     FIXED_LIMITS,
@@ -408,7 +409,7 @@ def validated_qwen_result(
                 or type(result.provider_class) is not str or result.provider_class != PROVIDER_CLASS
                 or type(result.policy_version) is not str or result.policy_version != policy_version
                 or type(result.model_id) is not str
-                or re.fullmatch(r"local:qwen-[A-Za-z0-9._-]{1,96}", result.model_id) is None
+                or not valid_model_id(result.model_id)
                 or type(result.model_artifact_sha256) is not str
                 or re.fullmatch(r"[a-f0-9]{64}", result.model_artifact_sha256) is None
                 or type(result.reason_code) is not str

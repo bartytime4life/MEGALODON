@@ -9,6 +9,7 @@ from .dashboard_recovery_readiness import RECOVERY_READINESS_HTML, RECOVERY_READ
 from .dashboard_refresh import REFRESH_JS
 from .dashboard_startup import STARTUP_HTML, STARTUP_CSS, STARTUP_JS
 from .dashboard_model_library import MODEL_LIBRARY_HTML, MODEL_LIBRARY_CSS, MODEL_LIBRARY_JS
+from .dashboard_model_roles import MODEL_ROLES_HTML, MODEL_ROLES_CSS, MODEL_ROLES_JS
 
 SUPPORT_CONFIG_HTML = r'''
 <section class="support-config" id="support-config" aria-labelledby="support-config-title" hidden>
@@ -95,6 +96,7 @@ SUPPORT_CONFIG_HTML = r'''
       <p id="support-model-status" role="status" class="support-config-note">Checking the selected model…</p>
       </div>
       </details>
+      <!-- MODEL_ROLES -->
       <!-- MODEL_LIBRARY -->
       <details class="settings-disclosure"><summary>Response checks and connection options</summary>
         <label for="support-model-timeout">AI response limit (seconds)</label><input id="support-model-timeout" type="number" min="1" max="1800" step="1" value="300" disabled><p class="support-config-note">Default: 5 minutes. Up to 30 minutes for large models. Collection continues while AI works.</p>
@@ -130,9 +132,9 @@ SUPPORT_CONFIG_HTML = r'''
   </details>
   <details class="support-config-results"><summary>Latest tool results</summary><p class="support-config-note">Each result keeps its own check time. Setup and availability do not prove a tool is feeding the HUD.</p><ul id="support-config-tools"><li>No tool checks returned yet.</li></ul></details>
 </section>
-'''.replace('  <!-- STARTUP -->', STARTUP_HTML).replace('      <!-- MODEL_LIBRARY -->', MODEL_LIBRARY_HTML).replace('    <!-- HOST_FINDINGS -->', HOST_FINDINGS_HTML).replace('    <!-- RECOVERY_READINESS -->', RECOVERY_READINESS_HTML).replace('    <!-- HARDENING -->', HARDENING_HTML).replace('    <!-- PERSISTENCE -->', PERSISTENCE_HTML).replace('    <!-- GATEWAY -->', GATEWAY_HTML).replace('    <!-- PROCESS_NETWORK -->', PROCESS_NETWORK_HTML).replace('    <!-- HOST_TRIPWIRES -->', HOST_TRIPWIRES_HTML)
+'''.replace('  <!-- STARTUP -->', STARTUP_HTML).replace('      <!-- MODEL_ROLES -->', MODEL_ROLES_HTML).replace('      <!-- MODEL_LIBRARY -->', MODEL_LIBRARY_HTML).replace('    <!-- HOST_FINDINGS -->', HOST_FINDINGS_HTML).replace('    <!-- RECOVERY_READINESS -->', RECOVERY_READINESS_HTML).replace('    <!-- HARDENING -->', HARDENING_HTML).replace('    <!-- PERSISTENCE -->', PERSISTENCE_HTML).replace('    <!-- GATEWAY -->', GATEWAY_HTML).replace('    <!-- PROCESS_NETWORK -->', PROCESS_NETWORK_HTML).replace('    <!-- HOST_TRIPWIRES -->', HOST_TRIPWIRES_HTML)
 
-SUPPORT_CONFIG_CSS = STARTUP_CSS + MODEL_LIBRARY_CSS + HOST_FINDINGS_CSS + RECOVERY_READINESS_CSS + HARDENING_CSS + PERSISTENCE_CSS + GATEWAY_CSS + PROCESS_NETWORK_CSS + HOST_TRIPWIRES_CSS + r'''
+SUPPORT_CONFIG_CSS = STARTUP_CSS + MODEL_LIBRARY_CSS + MODEL_ROLES_CSS + HOST_FINDINGS_CSS + RECOVERY_READINESS_CSS + HARDENING_CSS + PERSISTENCE_CSS + GATEWAY_CSS + PROCESS_NETWORK_CSS + HOST_TRIPWIRES_CSS + r'''
 .support-apps #support-apps-configure { border-color:#75e6e1; box-shadow:inset 0 0 0 1px #75e6e1; }
 .support-apps #support-apps-configure[aria-expanded="true"] { background:#244955; }
 .support-config { border-top:1px solid #4b6b79; margin-top:1rem; padding-top:1.25rem; }
@@ -195,7 +197,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     'support-model-cancel':'model_cancel','support-model-save':'model_select','support-model-refresh':'model_refresh','support-model-load':'model_load','support-model-ready':'model_policy',
     'support-model-test':'model_test','support-model-test-cancel':'model_test_cancel',
     'model-library-download':'model_stage_download','model-library-check':'model_library_check','model-library-cancel':'model_stage_cancel',
-    'model-library-reuse':'model_library_reuse',
+    'model-library-reuse':'model_library_reuse','model-role-save':'model_role_set',
     'support-config-permissions':'capture_permissions','support-config-capture-start':'capture_start','support-config-capture-stop':'capture_stop',
     'support-config-wireshark-inspect':'wireshark_inspect','support-config-wireshark-open':'wireshark_open','support-config-wireshark-stop':'wireshark_stop','support-config-nmap-save':'nmap_configure',
     'support-config-clamav-save':'clamav_configure','support-config-signatures':'signature_update','support-config-osquery':'osquery_configure',
@@ -205,6 +207,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
   // Sensors owns the scanner self-check; its job can still appear in this shared status.
   Object.assign(actionNames,{model_stage_download:'Downloading and staging model',model_library_check:'Checking staged files',model_stage_cancel:'Cancelling model staging',model_library_reuse:'Checking existing local model files'});
   Object.assign(actionNames,{model_test:'Testing the saved local model',model_test_cancel:'Cancelling the local model test'});
+  Object.assign(actionNames,{model_role_set:'Saving the role choice',model_role_clear:'Saving the role choice'});
   Object.assign(actionNames,{startup_check:'Checking startup settings',startup_enable:'Enabling HUD at sign-in',startup_disable:'Turning off HUD sign-in startup',startup_services:'Enabling installed services at boot'});
   Object.assign(actionNames,{desktop_notifications:'Saving desktop notification preference'});
   Object.assign(actionNames,{suricata_rules_stage:'Downloading and validating detection rules',suricata_rules_activate:'Activating reviewed rules',suricata_rules_check:'Rechecking installed rules',suricata_rules_rollback:'Restoring previous rules configuration'});
@@ -220,6 +223,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
   const count=v=>Number.isSafeInteger(v) && v>=0;
   // STARTUP
   // MODEL_LIBRARY
+  // MODEL_ROLES
   const time=v=>v ? new Date(v).toISOString().replace('T',' ').replace('.000Z',' UTC') : 'Time unavailable';
   function checked(v,needToken) {
     if(!object(v) || v.schema!=='megalodon-support-config-v1' || !Array.isArray(v.interfaces) || v.interfaces.length>32
@@ -248,6 +252,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     startupChecked(v.startup);
     if(v.configured_collectors!==undefined&&(!Array.isArray(v.configured_collectors)||v.configured_collectors.length>3||!v.configured_collectors.every(x=>['nmap','clamav','osquery'].includes(x))))throw Error('Invalid saved collectors');
     if(v.model?.selection_state!==undefined&&!['none','configured','restored','saved','invalid'].includes(v.model.selection_state))throw Error('Invalid model preference state');
+    rolesChecked(v.model?.roles);
     libraryChecked(v.model_library);
     if(v.desktop_notifications!==undefined){const n=v.desktop_notifications;if(!object(n)||n.schema!=='megalodon-desktop-notifications-v1'||typeof n.enabled!=='boolean'||!['closed','unavailable','disabled','ready','starting'].includes(n.state)||!count(n.pending_count)||n.pending_count>1000||n.interval_seconds!==60||!['not_attempted','attempted','submitted','unavailable'].includes(n.last_result)||!(n.last_attempt_at===null||(typeof n.last_attempt_at==='number'&&Number.isFinite(n.last_attempt_at)&&n.last_attempt_at>=0&&n.last_attempt_at<=253402300799))||n.delivery_verified!==false||n.action_authority!=='none')throw Error('Invalid desktop notification status');}
     if(v.suricata_rules!==undefined){const r=v.suricata_rules;if(!object(r)||r.schema!=='megalodon-suricata-rules-v1'||!['unconfigured','staged','active','rolled_back','failed','needs_review'].includes(r.state)||!stamp(r.checked_at)||!(r.generation===null||/^[a-f0-9]{32}$/.test(r.generation))||!(r.interface===null||text(r.interface,15))||!(r.home_net===null||text(r.home_net,64))||!count(r.rule_count)||typeof r.native_test_passed!=='boolean'||!['active_at_check','inactive_at_check','not_checked','unknown'].includes(r.runtime_state)||!['available','restored','failed','none'].includes(r.rollback)||!text(r.message))throw Error('Invalid rules status');}
@@ -373,6 +378,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     modelGuidance();
     startupControls(blocked);
     libraryControls(blocked);
+    rolesControls(blocked);
   }
   function render(v){
     const notice=v.desktop_notifications;
@@ -382,6 +388,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     if(el('support-rules-status'))el('support-rules-status').textContent=rules ? `${rules.message} Checked: ${time(rules.checked_at)}. Rules: ${rules.rule_count}. Service: ${rules.runtime_state.replace(/_/g,' ')}.${rules.generation?' Generation '+rules.generation+'.':''}${rules.interface?' Interface '+rules.interface+'.':''}${rules.home_net?' Protected network '+rules.home_net+'.':''}` : 'Rules status unavailable.';
     startupRender(v);
     libraryRender(v.model_library);
+    rolesRender(v.model);
     const h=v.host_security;
     renderHostFindings(el('host-findings'),h);
     renderRecoveryReadiness(el('recovery-readiness'),v.recovery_readiness,v.backup_evidence);
@@ -529,6 +536,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
       value.nmap_target=target;
     }
     if(action==='model_policy')value.keep_ready=el('support-model-ready').checked;
+    if(action==='model_role_set'){const choice=rolesChoice();if(!choice)throw Error('Choose a role and a different installed model, or Off.');return choice;}
     if(action==='model_library_reuse'){
       const m=state.payload.model;Object.assign(value,{store_id:el('model-library-store').value,model:m.model,model_digest:m.selected_digest,verification_profile:el('model-library-profile').value});
     }
@@ -596,7 +604,7 @@ renderHostTripwires = stableReview(renderHostTripwires);
     observer.observe(el('support-config'));if(el('live-globe'))observer.observe(el('live-globe'));
   }
 })();
-'''.replace('  // STARTUP', STARTUP_JS).replace('  // MODEL_LIBRARY', MODEL_LIBRARY_JS)
+'''.replace('  // STARTUP', STARTUP_JS).replace('  // MODEL_LIBRARY', MODEL_LIBRARY_JS).replace('  // MODEL_ROLES', MODEL_ROLES_JS)
 
 
 def local_support_help(html: str) -> str:

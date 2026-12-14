@@ -73,6 +73,7 @@ ACTION_FIELDS = {
     'model_select': {'model','model_digest','compute_mode'}, 'model_refresh':set(), 'model_cancel':set(),
     'model_policy': {'keep_ready'}, 'model_load': set(),
     'model_test': set(), 'model_test_cancel': set(),
+    'model_role_set': {'role','model','model_digest'}, 'model_role_clear': {'role'},
     'model_library_check': set(), 'model_stage_download': {'catalog_id'}, 'model_stage_cancel': set(),
     'model_library_reuse': {'store_id', 'model', 'model_digest', 'verification_profile'},
     'qwen_configure': set(), 'suricata_configure': {'interface'},
@@ -217,6 +218,14 @@ def validate_action(value):
         if (not valid_model_name(value['model']) or type(value['model_digest']) is not str
                 or not re.fullmatch(r'[a-f0-9]{64}',value['model_digest']) or value['compute_mode'] not in ('cpu','auto')):
             raise ValueError('Choose one installed model and a supported compute mode.')
+    if action in ('model_role_set','model_role_clear'):
+        from .config import valid_model_name
+        from .model_roles import valid_role
+        if not valid_role(value['role']):
+            raise ValueError('Choose Explain, Long read or Search.')
+        if action=='model_role_set' and (not valid_model_name(value['model']) or type(value['model_digest']) is not str
+                or not re.fullmatch(r'[a-f0-9]{64}',value['model_digest'])):
+            raise ValueError('Choose one installed model for this role.')
     if action=='model_stage_download':
         from .model_library import artifact
         artifact(value['catalog_id'])
@@ -290,6 +299,7 @@ class SupportConfiguration:
         self.settings = replace(self.settings,ai=replace(self.settings.ai,keep_warm=self._model_keep_ready))
         self._model_selection_state = 'configured' if self.settings.ai.enabled else 'none'
         self._load_qwen()
+        self._load_roles()
         if self.companions:
             self.companions.ai=self.settings.ai
         from .model_telemetry import ModelTelemetry
@@ -336,6 +346,19 @@ class SupportConfiguration:
             if self.companions:
                 self.companions.ai = self.settings.ai
             self.qwen_status.update(state='needs_setup',message='Saved model profile could not be validated; select a local model in Setup again.')
+
+    def _load_roles(self):
+        # One saved model per help role. A preference only: nothing is loaded or asked.
+        from . import model_roles
+        self._model_roles, self._model_roles_state = {}, 'none'
+        path = self.home/'.config/megalodon'/model_roles.FILENAME
+        if not os.path.lexists(path):
+            return
+        try:
+            self._model_roles = model_roles.decode(_regular_owned_file(path,maximum=model_roles.MAX_BYTES))
+            self._model_roles_state = 'restored'
+        except (OSError,ValueError,TypeError,RecursionError):
+            self._model_roles_state = 'invalid'
 
     def _paths(self):
         _owned_directory(self.root, private=True)
@@ -513,6 +536,8 @@ class SupportConfiguration:
             value['model']['lifecycle'] = self.model_lifecycle.snapshot()
             value['model']['response_test'] = self.model_test.snapshot()
             value['model']['selection_state'] = self._model_selection_state
+            from . import model_roles
+            value['model']['roles'] = model_roles.snapshot(self._model_roles, self._model_roles_state)
             if include_token:
                 value['token'] = self.token
             return value
@@ -872,6 +897,36 @@ class SupportConfiguration:
                     result=status(self.settings.ai,probe=True)
                     message='Selected '+candidate.model+'. '+('Response verified; HUD analysis and collector advice now use this model.' if result['inference_verified'] else
                         'Selection saved; response verification failed ('+result['state']+'). Retry Verify selected model.')
+            elif action in {'model_role_set','model_role_clear'}:
+                from . import model_roles
+                from .ai_provider import model_choices, AIProviderError
+                from .local_model_runtime import binding_failure
+                roles=dict(self._model_roles);name=model_roles.label(request['role'])
+                if action=='model_role_set':
+                    # Fresh list identity before saving; no show, ps, load or generation.
+                    ai=self.settings.ai
+                    options=model_choices() if ai.provider=='ollama' else model_choices(ai)
+                    match=next((row for row in options if row['name']==request['model']),None)
+                    if match is None:
+                        raise AIProviderError('MODEL_MISSING')
+                    if match['digest']!=request['model_digest']:
+                        raise AIProviderError('MODEL_MISMATCH')
+                    roles[request['role']]=dict(model=request['model'],model_digest=request['model_digest'])
+                else:
+                    roles.pop(request['role'],None)
+                self._paths();path=self.home/'.config/megalodon'/model_roles.FILENAME
+                if os.path.lexists(path):_regular_owned_file(path,maximum=model_roles.MAX_BYTES)
+                _atomic_write(path,model_roles.encode(roles),0o600)
+                self._load_roles()
+                if (self._model_roles_state!='restored'
+                        or self._model_roles!=model_roles.decode(model_roles.encode(roles))):
+                    raise ValueError('The written role choice could not be restored. '
+                                     'Review the private saved role file.')
+                self._model_roles_state='saved'
+                held=(' Roles stay off until local AI is accepted for this build.'
+                      if binding_failure() is not None else '')
+                message=('Saved '+request['model']+' for '+name+'. No model was loaded and no prompt was sent.'+held
+                         if action=='model_role_set' else name+' is off. No model is saved for this role.')
             elif action == 'model_test':
                 message=self.model_test.run()
             elif action == 'startup_check':
@@ -1001,6 +1056,7 @@ def main(argv=None):
     parser.add_argument('--nmap-target')
     parser.add_argument('--scan-folder', choices=['Downloads','Documents'])
     parser.add_argument('--model')
+    parser.add_argument('--role', choices=['explain','long_read','search'])
     parser.add_argument('--model-digest')
     from .model_library import CATALOG
     parser.add_argument('--catalog-id', choices=[entry.id for entry in CATALOG])
