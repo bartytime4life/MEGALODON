@@ -5,6 +5,30 @@ the browser, even when telemetry and reference APIs are unavailable. They use
 hypothetical counts; they never read traffic, save inputs, invoke a model,
 change a detector, download references or apply a firewall policy.
 
+## Look up a rule
+
+Open **Help → Explore the Defense Matrix**. Search for a rule or technique ID
+such as `T1046`. Expand a rule to see what it measures and which other
+explanations to consider. Select **Missing reference** to find rules with
+at least one mapped technique absent from the packaged starter.
+
+Each expanded rule lists a **Synthetic test** by its pytest location in the
+repository. For example, expand `PORT_SCAN` to find the case that checks
+distinct destination ports. The HUD only shows where to find the test.
+It cannot tell you whether that case passed on your installation.
+
+The count uses distinct mapped IDs, so several rules can share one reference.
+An unreadable starter or failed checksum makes availability unknown. This
+view reads the bundled copy when the HUD loads. It does not query the
+updated local index.
+
+Recording status and sensor intake come from the last HUD observation.
+Open the HUD and then return to Help to see the timestamped reading. Help
+does not poll. Both values expire ten seconds after observation and clear
+on a failed refresh, explicit pause or hidden browser tab. A summary view
+can report an import while packet capture is stopped. Neither reading
+establishes overall sensor health. Detection validation stays unassessed.
+
 ## Try the comparison
 
 1. Choose **Rare condition**. Of 100,000 hypothetical cases, 100 contain the

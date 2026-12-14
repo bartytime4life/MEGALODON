@@ -90,6 +90,11 @@ process.stdin.on('data', value => input += value).on('end', async () => {
 
   const coverage = id => get('ops-sensor-'+id).textContent;
   assert.match(coverage('status'), /No intake report/);
+  const matrix=(recording,intake)=>{
+    assert.equal(get('dm-recording').textContent,recording);
+    assert.equal(get('dm-intake').textContent,intake);
+  };
+  matrix('Packet capture running','No intake report');
   assert.equal(coverage('suricata_flows'), 'Unknown');
   const times = {suricata_flows:fixture.observed_at, suricata_alerts:null,
     zeek_flows:'2026-09-30T22:57:00.000000Z', zeek_samples:null};
@@ -104,12 +109,22 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.match(coverage('suricata_alerts'), /No import this session/);
   assert.match(coverage('alerts'), /checked/i);
   assert.match(coverage('status'), /Recent import/);
+  matrix('Sensor summary view','Recent import recorded');
+  assert.match(get('dm-observation').textContent,/2026-09-30 23:00:00 UTC/);
+  const expiry=[...timers].find(([,timer])=>timer.ms===10000);
+  assert.ok(expiry);
+  const beforeExpiry=requests.length;
+  timers.delete(expiry[0]);expiry[1].callback();
+  matrix('Unknown','Unknown');
+  assert.match(get('dm-observation').textContent,/expired/);
+  assert.equal(requests.length,beforeExpiry);
   assert.match(get('ops-assistant-coverage').textContent, /recent import was recorded/i);
   assert.match(get('ops-assistant-status').textContent, /No additional review flags/);
   assert.equal(get('brief-other-row').hidden,true);
   assert.equal(line('other'),'');
   payload.sensor_ingestion={...intake,source:'zeek'};
   await poll();
+  matrix('Sensor summary view','Review gaps');
   assert.match(coverage('status'), /Review gaps/,'recent secondary activity cannot refresh the primary');
   assert.match(get('ops-assistant-coverage').textContent, /gaps or uncertain coverage/);
   payload.sensor_ingestion={...intake,source:'zeek',source_detail:'sample',gaps:2,sampling_gaps:3,rejected:4,
@@ -184,6 +199,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.match(coverage('mode'), /Packet metadata/);
   await click('ops-pause'); expect('unavailable', 'Resume current observations', '#ops-lens-title');
   assert.match(coverage('status'), /Paused/);
+  matrix('Unknown','Unknown');
   assert.equal(coverage('suricata_flows'),'Unknown');
   assert.equal(get('ops-assistant-notices').hidden,true);
   assert.equal(get('ops-assistant-findings').textContent,'');
@@ -200,6 +216,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   expect('observed', 'Explore observed connections', '#ops-lens-title');
   now += 11000; await poll(); expect('unavailable', 'Waiting for current observations', '#room-findings-title');
   assert.match(coverage('status'), /Stale/);
+  matrix('Unknown','Unknown');
   assert.equal(coverage('suricata_flows'),'Unknown');
   assert.match(get('ops-guide-message').textContent, /no longer current/);
   assert.equal(get('ops-assistant-notices').hidden,true);
@@ -208,6 +225,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   noExecutive();
   failure = true; await poll(); expect('unavailable', 'Waiting for current observations', '#room-findings-title');
   assert.match(coverage('status'), /Refresh failed/);
+  matrix('Unknown','Unknown');
   assert.equal(updateMode(),'retry');
   assert.equal(get('guide-evidence').hidden,true);
   assert.equal(coverage('suricata_flows'),'Unknown');
@@ -479,6 +497,7 @@ process.stdin.on('data', value => input += value).on('end', async () => {
   assert.equal(get('brief-latest').textContent,freshSummary,'evicted change cannot affect current history');
   assert.ok(entries().every(row=>seenButton(row).attributes['aria-pressed']==='false'),'recurrence is unseen');
   document.hidden=true;document.visibilitychange();await settle();
+  matrix('Unknown','Unknown');
   assert.equal(updateMode(),'paused');
   assert.deepEqual(trail(),[]);
   assert.equal(get('ops-assistant-notices').hidden,true);
