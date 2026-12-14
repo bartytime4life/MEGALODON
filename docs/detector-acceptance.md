@@ -32,8 +32,18 @@ without reformatting them.
 
 The ledger checks Git status before and after running. It is unsigned and
 does not attest to the environment or prove independent review. Each result
-covers one example only. The HUD never loads these files. Its detection
-validation remains unassessed.
+covers one example only. To compare the report in [Help](security-science-lab.md#compare-a-synthetic-ledger),
+provide the exact commit and the SHA-256 of the original output, including
+its final newline. From the same shell you can inspect both values with the
+following commands.
+
+```bash
+git rev-parse HEAD
+python -IB -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' < "$evidence_dir/first.json"
+```
+
+For another person's report, obtain the expected values separately from a
+trusted source. Computing them from an untrusted report cannot authenticate it.
 
 ## Exact-time correction
 
