@@ -9,9 +9,25 @@ GENERAL_AI_HELD = binding_failure() is not None
 AI_PANEL = """
   <details class="panel ai-control" id="ai-control" aria-labelledby="ai-control-title" data-ai-phase="idle" data-binding-held="__BINDING_HELD__">
     <summary>
-      <span class="ai-summary-title"><span class="ai-orb" aria-hidden="true"></span><span><strong id="ai-control-title" tabindex="-1">AI command center</strong><small>Network briefing and local AI controls.</small></span></span>
+      <span class="ai-summary-title"><span class="ai-orb" aria-hidden="true"></span><span><strong id="ai-control-title" tabindex="-1">AI command center</strong><small>Network briefing and Ollama response check.</small></span></span>
       <span class="ai-summary-meta"><span class="ai-badge" id="ai-badge" data-tone="__INITIAL_TONE__">__INITIAL_STATE__</span><span class="summary-action" id="ai-control-action">Open AI controls</span></span>
     </summary>
+    <div class="ai-local-panel">
+      <div class="ai-local-head"><strong id="ai-local-name">Local model</strong><a href="#support-model-title">Model settings →</a></div>
+      <div class="ai-local-path" role="group" aria-label="Last model checks">
+        <span>Saved choice<b id="ai-local-profile">Not checked</b></span>
+        <span>Ollama<b id="ai-local-ollama">Not checked</b></span>
+        <span>Test reply<b id="ai-local-test">Not checked</b></span>
+        <span>Analysis<b data-tone="review">Paused</b></span>
+      </div>
+      <p id="ai-local-result" role="status">Open this panel to check the saved model.</p>
+      <div class="ai-local-actions">
+        <button type="button" id="ai-local-run" aria-describedby="ai-local-scope" disabled>Test saved model</button>
+        <button type="button" id="ai-local-stop" hidden disabled>Cancel test</button>
+        <small id="ai-local-scope">Asks Ollama for “READY” only. May load the model for 60 seconds. No network records are sent.</small>
+      </div>
+      <p><strong>General AI analysis is paused.</strong> This release can test a reply, but it can’t let Qwen analyze your activity. The briefing uses local readings, not model output.</p>
+    </div>
     <div class="ai-brief">
       <nav aria-label="Network briefing">
         <a href="#operations-title"><strong>Live network →</strong><span>Check what’s happening now</span></a>
@@ -21,17 +37,10 @@ AI_PANEL = """
       """ + story_panel('ai') + """
     </div>
     <div class="ai-binding-notice">
-      <strong>General AI analysis is paused</strong>
-      <p>You can explore the charts above without a model. These charts use local readings, not model output.</p>
       <details class="ai-review-path">
         <summary>Why is analysis paused?</summary>
         <p><strong>Release hold:</strong> no model has been accepted for general analysis (<code>OWNER_MODEL_BINDING_NOT_RECORDED</code>). Selecting a model or passing its READY test cannot remove this hold.</p>
-        <ol class="ai-readiness-list">
-          <li><strong>Connect and test.</strong> Setup can save your installed model and run the fixed READY diagnostic. This checks a reply, not acceptance.</li>
-          <li><strong>Prepare evidence.</strong> Verify the selected artifact and provider, review provenance and containment, and complete the required evaluation.</li>
-          <li><strong>Review and accept.</strong> Independent review, owner acceptance and a reviewed runtime admission implementation are still needed.</li>
-        </ol>
-        <p>First proposed AI assignment: explain product help in plain language using supplied, non-sensitive documentation. No live evidence or tool access is authorized by this pilot.</p>
+        <p>No live evidence or tool access is authorized. Model approval and a reviewed release are required. Reinstalling Ollama won’t change this.</p>
         <details class="ai-model-roles" id="ai-model-roles"><summary>Proposed model roles — not active</summary>
           <ul class="ai-readiness-list">
             <li><strong>Fast / 16K:</strong> explain approved product documentation in plain language.</li>
@@ -43,7 +52,6 @@ AI_PANEL = """
           <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/proactive-assistant.md" target="_blank" rel="noopener noreferrer">Proactive assistant and model qualification plan ↗</a>
         </details>
         <div class="ai-readiness-links">
-          <a href="#support-model-title">Open model setup →</a>
           <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-model-acceptance-workbench.md" target="_blank" rel="noopener noreferrer">Acceptance workbench ↗</a>
           <a href="https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md" target="_blank" rel="noopener noreferrer">First AI assignment and evaluation ↗</a>
         </div>
@@ -150,14 +158,24 @@ AI_CSS = """
 @keyframes ai-blink { 50% { opacity: .25; } }
 .ai-intro { margin: 14px 20px 4px; color: var(--muted); font-size: .8rem; line-height: 1.5; }
 .ai-control[data-binding-held="true"] > :is(.ai-intro,.ai-steps,.ai-status,.ai-result),
-.ai-control[data-binding-held="false"] > .ai-binding-notice { display:none; }
-.ai-binding-notice { margin:1rem; padding:1rem; border:1px solid #896e47; border-radius:8px; background:#23251f; }
-.ai-binding-notice p { margin:.4rem 0; color:#d8d7cb; line-height:1.5; }
+.ai-control[data-binding-held="false"] > :is(.ai-local-panel,.ai-binding-notice) { display:none; }
+.ai-binding-notice {margin:0 1rem .5rem}
+.ai-local-panel { margin:1rem 1rem 0; padding:1rem; border:1px solid #344d65; border-radius:12px; background:#0c1a29; }
+.ai-local-head,.ai-local-actions{display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap}
+.ai-local-head{justify-content:space-between}.ai-local-head strong{overflow-wrap:anywhere;font-size:1.1rem}
+.ai-local-path{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:.5rem;margin:.5rem 0 1rem}
+.ai-local-path span{padding:.7rem;background:#132a40;color:#b3c9db;font-size:.82rem;border-radius:8px}
+.ai-local-path b{display:block;margin-top:.25rem;color:#eef6ff;font-size:1rem}
+.ai-local-path [data-tone=ok]{color:#72e8d2}.ai-local-path [data-tone=review]{color:#ffd08c}
+.ai-local-actions{margin:.8rem 0 1rem}.ai-local-actions small{flex:1 1 240px;color:#aec5d9;line-height:1.5}
+.ai-local-actions button{min-height:44px;border:none;border-radius:8px;background:#7fead6;color:#072023;padding:0 1rem;font-weight:600;cursor:pointer}
+.ai-local-actions button:disabled{opacity:.55;cursor:default}.ai-local-actions [hidden]{display:none}
+.ai-local-panel p,.ai-binding-notice p { margin:.4rem 0; color:#d8d7cb; line-height:1.5; }
 .ai-readiness-list { margin:.7rem 0; padding-inline-start:1.5rem; color:#d8d7cb; line-height:1.5; }
 .ai-readiness-list li + li { margin-top:.4rem; }
 .ai-readiness-links { display:flex; flex-wrap:wrap; column-gap:1.25rem; }
 .ai-binding-notice code { overflow-wrap:anywhere; }
-.ai-binding-notice a { display:inline-flex; align-items:center; min-height:44px; color:#a9ece5; text-underline-offset:3px; }
+.ai-local-panel a,.ai-binding-notice a { display:inline-flex; align-items:center; min-height:44px; color:#a9ece5; text-underline-offset:3px; }
 .ai-steps { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(320px, 1.4fr); grid-template-areas: "token ask" "check ask"; align-items: start; gap: 12px; margin: 0; padding: 12px 20px 14px; list-style: none; }
 #ai-step-token { grid-area: token; }
 #ai-step-check { grid-area: check; }
