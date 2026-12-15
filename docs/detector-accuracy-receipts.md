@@ -32,9 +32,21 @@ For each of the three fixed rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`):
 * **True positives, false positives, false negatives and true negatives**, counted over
   cases. A case is one file of event metadata replayed through a fresh detector. A rule
   fired on a case when it returned at least one unsuppressed finding there.
-* **Precision, recall and false-positive rate**, each as numerator, denominator and value.
-  A zero denominator gives `undefined`, never 0 or 1.
+* **Precision, recall and false-positive rate**, each as numerator, denominator, value and
+  a 95% Wilson score interval (`wilson95`). A zero denominator gives `undefined` and no
+  interval, never 0 or 1. With a handful of cases per rule the intervals span tens of
+  points, so two rules cannot be ranked on their point values.
+* **False-positive rate on relevant traffic** (`false_positive_rate_examined`): the same false
+  alarms over only the negative cases that hold at least one row the rule examines (TCP SYN
+  without ACK for `SYN_FLOOD`, TCP to a port without ACK or RST for `PORT_SCAN`, a DNS query
+  length for `DNS_TUNNELING`). `negatives_not_examined` counts the rest, which could never
+  have fired. In the bundled corpus 12 of the 15 `DNS_TUNNELING` negatives hold no DNS, so the
+  overall rate of 1/15 becomes 1/3 on relevant traffic.
 * **Indeterminate and unlabelled cases**, counted beside the matrix and never inside it.
+* **Degraded cases**: a case none of whose rows was replayed is counted as `degraded`
+  beside the matrix for every rule, and listed in `cases_degraded`. A detector that saw
+  nothing has neither missed nor stayed quiet. A case with some refused rows is still
+  scored on the rows that were replayed.
 * **Which cases were misclassified**, by ID, so a reader can open the case and judge.
 
 Beside the counts, never folded into them:
@@ -90,7 +102,8 @@ event in the [JSONL admission](jsonl-admission.md) format. The manifest
   `indeterminate` per rule; a rule left out is unlabelled).
 
 Freeze the directory before running: any changed byte is refused with
-`CASE_DIGEST_MISMATCH`. Label before replaying, and keep private captures out of the
+`CASE_DIGEST_MISMATCH`. Two cases with identical bytes are refused with
+`DUPLICATE_CASE_CONTENT`, because one observation would be counted twice. Label before replaying, and keep private captures out of the
 repository. `tools/build_labelled_corpus.py` shows a complete example and rebuilds the bundled
 corpus deterministically (`--check` verifies it).
 
