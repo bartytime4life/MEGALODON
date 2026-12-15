@@ -126,6 +126,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Replay documented ARTEX scan and fuzz pacing through the default rules; synthetic, offline.",
     )
 
+    artex = groups.add_parser(
+        "artex-triage", allow_abbrev=False,
+        help="Map an ARTEX findings export (JSON or CSV) to cited defensive actions; offline, UNBOUND.",
+    )
+    artex.add_argument("export")
+    artex.add_argument("--view", choices=("report", "model-context", "prompt"),
+                       action=_Once)
+    artex_answer = groups.add_parser(
+        "artex-check-answer", allow_abbrev=False,
+        help="Keep only the parts of a local model's answer whose citations exist for this export.",
+    )
+    artex_answer.add_argument("export")
+    artex_answer.add_argument("answer")
+
     groups.add_parser("cadence-scope", allow_abbrev=False,
                       help="Compare synthetic execution and job evidence for five connection starts.")
     layered = groups.add_parser(
@@ -172,6 +186,24 @@ def main(argv: list[str] | None = None) -> int:
             result = evaluate_layered(source_commit=args.source_commit, source_tree=args.source_tree,
                                       repeats=args.repeats if args.repeats is not None else 3,
                                       benchmark=args.benchmark)
+        elif args.group in {"artex-triage", "artex-check-answer"}:
+            from . import artex_findings as artex
+            try:
+                report = artex.triage(artex.read_export(args.export))
+                if args.group == "artex-check-answer":
+                    answer = artex.read_export(args.answer)
+                    if len(answer) > artex.MAX_ANSWER_BYTES:
+                        raise artex.ArtexInputError("ANSWER_TOO_LARGE")
+                    result = artex.check_answer(answer.decode("utf-8", "replace"),
+                                                artex.model_context(report))
+                elif args.view == "prompt":
+                    print(artex.model_prompt(artex.model_context(report)))
+                    return 0
+                else:
+                    result = artex.model_context(report) if args.view == "model-context" else report
+            except artex.ArtexInputError as exc:
+                print(json.dumps(_failure(exc.code), sort_keys=True))
+                return 2
         elif args.group == "adversary-replay":
             from .adversary_replay import replay_all
             result = replay_all()

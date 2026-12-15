@@ -1,0 +1,382 @@
+{
+  "schema": "megalodon-artex-playbook-v1",
+  "edition": "2026-12-15",
+  "license": "Apache-2.0",
+  "basis": "Written for MEGALODON from the ARTEX findings export fields (vulnclass, name, severity, status, verification_status, poe_level) read at BaaRai/ARTEX f90fb23. No ARTEX code, wordlist or text is included. CWE and ATT&CK identifiers are references only.",
+  "common_actions": [
+    {"id": "common.keep_export", "kind": "record", "text": "Keep the original ARTEX export file and its SHA-256 with the case notes; this triage cites finding numbers from that file."},
+    {"id": "common.confirm_scope", "kind": "verify", "text": "Confirm the tested asset is yours and was in the authorized scope before acting on it."},
+    {"id": "common.retest", "kind": "retest", "text": "After the fix, rerun the same ARTEX check against the same asset and record the new status."}
+  ],
+  "classes": [
+    {
+      "id": "sql_injection", "title": "SQL injection",
+      "aliases": ["sqli", "sql_injection", "sql", "blind_sqli", "time_based_sqli", "error_based_sqli", "union_sqli"],
+      "name_terms": ["sql injection", "sqli"],
+      "cwe": [89], "attack": ["T1190"],
+      "corroborate": ["web_review:WEB_PATH_SCAN", "suricata:alert", "webroot_watch:WEB_SHELL_PATTERN"],
+      "actions": [
+        {"id": "sql_injection.verify_logs", "kind": "verify", "text": "Search the application and database logs for the reported parameter to see whether anyone other than the test used it."},
+        {"id": "sql_injection.fix_parameterize", "kind": "fix", "text": "Replace string-built queries on the affected endpoint with parameterized queries or the framework's query builder."},
+        {"id": "sql_injection.least_privilege_db", "kind": "harden", "text": "Give the application's database account only the tables and statements it needs; no schema or file privileges."},
+        {"id": "sql_injection.rotate_if_read", "kind": "contain", "text": "If the proof shows data was read, rotate credentials and secrets stored in that database."}
+      ],
+      "cautions": ["A WAF rule alone does not remove the injection; fix the query."]
+    },
+    {
+      "id": "cross_site_scripting", "title": "Cross-site scripting",
+      "aliases": ["xss", "reflected_xss", "stored_xss", "dom_xss", "cross_site_scripting", "blind_xss"],
+      "name_terms": ["cross-site scripting", "cross site scripting", "xss"],
+      "cwe": [79], "attack": ["T1189", "T1539"],
+      "corroborate": ["web_review:WEB_PATH_SCAN", "suricata:alert"],
+      "actions": [
+        {"id": "cross_site_scripting.fix_encode", "kind": "fix", "text": "Encode output for its context (HTML, attribute, script, URL) where the reported value is rendered; prefer the template engine's auto-escaping."},
+        {"id": "cross_site_scripting.harden_csp", "kind": "harden", "text": "Add a Content-Security-Policy without unsafe-inline, and set HttpOnly on session cookies."},
+        {"id": "cross_site_scripting.purge_stored", "kind": "contain", "text": "For stored XSS, find and clean the stored payloads, then review sessions of users who viewed them."}
+      ],
+      "cautions": ["Input filtering alone is easy to bypass; encode on output."]
+    },
+    {
+      "id": "command_injection", "title": "OS command or code injection",
+      "aliases": ["rce", "command_injection", "cmd_injection", "os_command_injection", "cmdi", "code_injection", "remote_code_execution", "code_execution"],
+      "name_terms": ["remote code execution", "command injection", "code execution", "code injection", "rce"],
+      "cwe": [77, 78, 94], "attack": ["T1190", "T1059"],
+      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "webroot_watch:WEB_SCRIPT_ADDED", "listener_watch:NEW_LISTENER", "credential_watch:CREDENTIAL_READ", "rule:BEACONING"],
+      "actions": [
+        {"id": "command_injection.contain_isolate", "kind": "contain", "text": "Treat the host as possibly compromised: restrict its network exposure until the review below is done."},
+        {"id": "command_injection.verify_host", "kind": "verify", "text": "Review new processes, listeners, scheduled jobs, web-root changes and outbound connections on that host since the service went live."},
+        {"id": "command_injection.fix_no_shell", "kind": "fix", "text": "Stop passing request data to a shell or eval; call programs with an argument list and an allow-list of values."},
+        {"id": "command_injection.harden_service_user", "kind": "harden", "text": "Run the service as an unprivileged user with no write access to its own code or web root."}
+      ],
+      "cautions": ["A clean MEGALODON view does not prove the host was not used; it only covers what was collected."]
+    },
+    {
+      "id": "template_injection", "title": "Server-side template injection",
+      "aliases": ["ssti", "template_injection", "server_side_template_injection"],
+      "name_terms": ["template injection", "ssti"],
+      "cwe": [1336, 94], "attack": ["T1190", "T1059"],
+      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "listener_watch:NEW_LISTENER"],
+      "actions": [
+        {"id": "template_injection.fix_no_user_templates", "kind": "fix", "text": "Never build templates from request data; pass values as template variables, or use a sandboxed template mode."},
+        {"id": "template_injection.verify_host", "kind": "verify", "text": "If the proof reached code execution, review the host as for command injection."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "path_traversal", "title": "Path traversal or file inclusion",
+      "aliases": ["lfi", "rfi", "path_traversal", "directory_traversal", "file_inclusion", "local_file_inclusion", "remote_file_inclusion", "arbitrary_file_read"],
+      "name_terms": ["path traversal", "directory traversal", "file inclusion", "file read", "lfi"],
+      "cwe": [22, 98], "attack": ["T1190", "T1083"],
+      "corroborate": ["exposed_secrets:SECRET_IN_EXPOSED_FILE", "credential_watch:CREDENTIAL_READ"],
+      "actions": [
+        {"id": "path_traversal.fix_resolve", "kind": "fix", "text": "Map requested names to an allow-list, or resolve the full path and refuse anything outside the intended directory."},
+        {"id": "path_traversal.rotate_readable_secrets", "kind": "contain", "text": "Rotate any key, password or token stored in files the service account could read."},
+        {"id": "path_traversal.harden_fs", "kind": "harden", "text": "Keep configuration and secrets out of directories the web service can read."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "server_side_request_forgery", "title": "Server-side request forgery",
+      "aliases": ["ssrf", "server_side_request_forgery", "blind_ssrf"],
+      "name_terms": ["server-side request forgery", "server side request forgery", "ssrf"],
+      "cwe": [918], "attack": ["T1190", "T1552.005"],
+      "corroborate": ["rule:IOC_MATCH", "suricata:alert"],
+      "actions": [
+        {"id": "server_side_request_forgery.fix_allow_list", "kind": "fix", "text": "Fetch only allow-listed destinations; resolve the name and refuse private, loopback and link-local addresses, including after redirects."},
+        {"id": "server_side_request_forgery.harden_egress", "kind": "harden", "text": "Limit the server's own outbound traffic to the hosts it needs; block cloud metadata addresses."},
+        {"id": "server_side_request_forgery.rotate_cloud_keys", "kind": "contain", "text": "If metadata or internal services were reachable, rotate the credentials they hand out."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "xml_external_entity", "title": "XML external entity",
+      "aliases": ["xxe", "xml_external_entity", "xml_injection"],
+      "name_terms": ["xml external entity", "xxe"],
+      "cwe": [611], "attack": ["T1190"],
+      "corroborate": [],
+      "actions": [
+        {"id": "xml_external_entity.fix_parser", "kind": "fix", "text": "Turn off DTD and external entity processing in the XML parser used by the endpoint."},
+        {"id": "xml_external_entity.rotate_readable_secrets", "kind": "contain", "text": "Rotate secrets in files the service could read if the proof shows file disclosure."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "insecure_object_reference", "title": "Insecure direct object reference",
+      "aliases": ["idor", "bola", "insecure_direct_object_reference", "broken_object_level_authorization"],
+      "name_terms": ["insecure direct object", "idor", "object level authorization", "bola"],
+      "cwe": [639], "attack": ["T1190"],
+      "corroborate": [],
+      "actions": [
+        {"id": "insecure_object_reference.fix_owner_check", "kind": "fix", "text": "Check on the server, for every request, that the signed-in user may access the requested record."},
+        {"id": "insecure_object_reference.verify_access_logs", "kind": "verify", "text": "Search access logs for one account requesting many record identifiers on that endpoint."}
+      ],
+      "cautions": ["Random-looking identifiers reduce guessing but are not an access check."]
+    },
+    {
+      "id": "broken_access_control", "title": "Broken access control or privilege escalation",
+      "aliases": ["authz", "access_control", "broken_access_control", "privilege_escalation", "privesc", "missing_authorization", "forced_browsing", "bfla"],
+      "name_terms": ["access control", "authorization", "privilege escalation", "unauthorized access"],
+      "cwe": [284, 285, 862, 863, 269], "attack": ["T1190", "T1068"],
+      "corroborate": ["auth_review:PRIVILEGE_GRANT", "auth_review:ACCOUNT_CREATED"],
+      "actions": [
+        {"id": "broken_access_control.fix_server_check", "kind": "fix", "text": "Enforce the role check on the server for the reported function, deny by default."},
+        {"id": "broken_access_control.verify_changes", "kind": "verify", "text": "Review accounts, roles and settings changed through that function."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "authentication_bypass", "title": "Authentication bypass",
+      "aliases": ["auth_bypass", "authbypass", "authentication_bypass", "broken_authentication", "missing_authentication", "unauthenticated_access"],
+      "name_terms": ["authentication bypass", "auth bypass", "without authentication", "unauthenticated"],
+      "cwe": [287, 288, 306], "attack": ["T1190", "T1078"],
+      "corroborate": ["auth_review:AUTH_SUCCESS_AFTER_FAILURES", "login_watch:LOGIN_NEW_SOURCE"],
+      "actions": [
+        {"id": "authentication_bypass.contain_restrict", "kind": "contain", "text": "Restrict the affected endpoint to trusted networks or take it offline until fixed."},
+        {"id": "authentication_bypass.fix_require_auth", "kind": "fix", "text": "Require authentication on every route of that service, including alternate paths and methods."},
+        {"id": "authentication_bypass.verify_sessions", "kind": "verify", "text": "Review sign-ins and actions taken without a valid login since the flaw existed."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "weak_credentials", "title": "Default, weak or guessable credentials",
+      "aliases": ["weak_password", "default_credentials", "default_password", "weak_credentials", "credential_stuffing", "brute_force", "password_spray"],
+      "name_terms": ["default credential", "default password", "weak password", "brute force", "guessable"],
+      "cwe": [521, 1392, 307], "attack": ["T1078", "T1110"],
+      "corroborate": ["rule:BRUTE_FORCE", "auth_review:PASSWORD_SPRAY", "auth_review:AUTH_FAILURE_BURST", "login_watch:LOGIN_NEW_SOURCE"],
+      "actions": [
+        {"id": "weak_credentials.contain_change", "kind": "contain", "text": "Change the password now and end existing sessions for that account."},
+        {"id": "weak_credentials.harden_mfa", "kind": "harden", "text": "Turn on multi-factor sign-in and a lockout or delay after failed attempts."},
+        {"id": "weak_credentials.verify_logins", "kind": "verify", "text": "Review successful logins for that account from unfamiliar sources."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "exposed_secret", "title": "Exposed or hardcoded secret",
+      "aliases": ["hardcoded_secret", "hardcoded_credentials", "secret_exposure", "exposed_secret", "leaked_credentials", "api_key_exposure", "exposed_credentials", "credential_leak", "git_exposure", "env_exposure"],
+      "name_terms": ["hardcoded", "api key", "secret", "credential", "token exposed", ".env", ".git"],
+      "cwe": [798, 312, 538], "attack": ["T1552.001"],
+      "corroborate": ["exposed_secrets:SECRET_IN_WEB_ROOT", "exposed_secrets:SECRET_FILE_IN_WEB_ROOT", "exposed_secrets:VERSION_CONTROL_IN_WEB_ROOT", "exposed_secrets:PRIVATE_KEY_EXPOSED"],
+      "actions": [
+        {"id": "exposed_secret.contain_revoke", "kind": "contain", "text": "Revoke and reissue the exposed secret at its issuer; deleting the file does not make it secret again."},
+        {"id": "exposed_secret.verify_use", "kind": "verify", "text": "Check the issuer's audit log for use of the old secret."},
+        {"id": "exposed_secret.fix_store", "kind": "fix", "text": "Move secrets out of code and served files into the platform's secret store or private environment."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "exposed_service", "title": "Exposed service or management interface",
+      "aliases": ["open_port", "exposed_service", "exposed_admin", "admin_panel", "exposed_management", "management_interface", "tcp", "udp", "exposed_database", "exposed_panel"],
+      "name_terms": ["open port", "exposed", "admin panel", "management interface", "dashboard exposed", "listening"],
+      "cwe": [1327], "attack": ["T1133", "T1190"],
+      "corroborate": ["listener_watch:LISTENER_EXPOSED", "listener_watch:NEW_LISTENER", "rule:PORT_SCAN", "rule:SLOW_SCAN", "rule:DECOY_TOUCH"],
+      "actions": [
+        {"id": "exposed_service.verify_needed", "kind": "verify", "text": "Decide whether the service must be reachable from where ARTEX reached it."},
+        {"id": "exposed_service.contain_bind", "kind": "contain", "text": "If not needed, bind it to localhost or a management network, or close it at the router or firewall."},
+        {"id": "exposed_service.harden_auth", "kind": "harden", "text": "If it must stay reachable, require strong authentication and keep it patched."},
+        {"id": "exposed_service.monitor_decoy", "kind": "monitor", "text": "List unused, commonly scanned ports in threat_detection.decoy_ports so later probes raise DECOY_TOUCH."}
+      ],
+      "cautions": ["An open port alone is not a vulnerability; what answers on it matters."]
+    },
+    {
+      "id": "vulnerable_component", "title": "Known-vulnerable or outdated component",
+      "aliases": ["cve", "known_vulnerability", "outdated_software", "outdated_component", "vulnerable_component", "vulnerable_dependency", "n_day", "eol_software"],
+      "name_terms": ["cve-", "outdated", "end of life", "vulnerable version", "known vulnerability"],
+      "cwe": [1395, 1104], "attack": ["T1190"],
+      "corroborate": ["suricata:alert"],
+      "actions": [
+        {"id": "vulnerable_component.fix_patch", "kind": "fix", "text": "Update the component to a fixed release from its vendor."},
+        {"id": "vulnerable_component.verify_kev", "kind": "verify", "text": "Check the CVE against CISA KEV in MEGALODON's knowledge library; listed ones go first."},
+        {"id": "vulnerable_component.contain_mitigate", "kind": "contain", "text": "Until patched, apply the vendor's mitigation or restrict who can reach the component."}
+      ],
+      "cautions": ["ARTEX only reports a version match as confirmed when it triggered the flaw; check verification_status."]
+    },
+    {
+      "id": "file_upload", "title": "Unrestricted file upload",
+      "aliases": ["file_upload", "unrestricted_upload", "arbitrary_file_upload", "upload", "webshell"],
+      "name_terms": ["file upload", "upload", "web shell", "webshell"],
+      "cwe": [434], "attack": ["T1190", "T1505.003"],
+      "corroborate": ["webroot_watch:SCRIPT_IN_UPLOAD_FOLDER", "webroot_watch:WEB_SHELL_PATTERN", "webroot_watch:CODE_IN_NON_SCRIPT_FILE"],
+      "actions": [
+        {"id": "file_upload.contain_sweep", "kind": "contain", "text": "Remove executable files from the upload folder after keeping a copy for review."},
+        {"id": "file_upload.fix_store_outside", "kind": "fix", "text": "Store uploads outside the web root with generated names, check the type by content, and never execute them."},
+        {"id": "file_upload.monitor_webroot", "kind": "monitor", "text": "Turn on MEGALODON's web-root watch for that site."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "insecure_deserialization", "title": "Insecure deserialization",
+      "aliases": ["deserialization", "insecure_deserialization", "unsafe_deserialization", "object_injection"],
+      "name_terms": ["deserialization", "deserialisation", "object injection"],
+      "cwe": [502], "attack": ["T1190", "T1059"],
+      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "listener_watch:NEW_LISTENER"],
+      "actions": [
+        {"id": "insecure_deserialization.fix_data_format", "kind": "fix", "text": "Accept only plain data formats such as JSON from clients; never native object serialization."},
+        {"id": "insecure_deserialization.verify_host", "kind": "verify", "text": "If the proof reached code execution, review the host as for command injection."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "information_disclosure", "title": "Information disclosure",
+      "aliases": ["info_disclosure", "information_disclosure", "info_leak", "information_leak", "directory_listing", "debug_enabled", "stack_trace", "sensitive_data_exposure", "excessive_data_exposure", "verbose_error"],
+      "name_terms": ["information disclosure", "directory listing", "stack trace", "debug mode", "verbose error", "sensitive data"],
+      "cwe": [200, 209, 548], "attack": ["T1592"],
+      "corroborate": ["exposed_secrets:VERSION_CONTROL_IN_WEB_ROOT", "web_review:WEB_PATH_SCAN"],
+      "actions": [
+        {"id": "information_disclosure.fix_turn_off", "kind": "fix", "text": "Turn off debug output, directory listing and detailed errors in production."},
+        {"id": "information_disclosure.verify_contents", "kind": "verify", "text": "Check whether the disclosed data includes secrets or personal data; if so, follow the exposed-secret steps."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "cross_site_request_forgery", "title": "Cross-site request forgery",
+      "aliases": ["csrf", "xsrf", "cross_site_request_forgery"],
+      "name_terms": ["cross-site request forgery", "csrf"],
+      "cwe": [352], "attack": [],
+      "corroborate": [],
+      "actions": [
+        {"id": "cross_site_request_forgery.fix_tokens", "kind": "fix", "text": "Require an anti-CSRF token on state-changing requests and set SameSite on session cookies."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "open_redirect", "title": "Open redirect",
+      "aliases": ["open_redirect", "unvalidated_redirect", "url_redirection"],
+      "name_terms": ["open redirect", "unvalidated redirect"],
+      "cwe": [601], "attack": ["T1566.002"],
+      "corroborate": [],
+      "actions": [
+        {"id": "open_redirect.fix_allow_list", "kind": "fix", "text": "Redirect only to relative paths or an allow-list of your own hosts."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "cors_misconfiguration", "title": "Permissive cross-origin policy",
+      "aliases": ["cors", "cors_misconfiguration", "permissive_cors"],
+      "name_terms": ["cors", "cross-origin"],
+      "cwe": [942], "attack": [],
+      "corroborate": [],
+      "actions": [
+        {"id": "cors_misconfiguration.fix_origins", "kind": "fix", "text": "Allow only named origins; never reflect the request Origin together with credentials."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "security_misconfiguration", "title": "Security misconfiguration",
+      "aliases": ["misconfiguration", "security_misconfiguration", "missing_security_headers", "security_headers", "clickjacking", "http_methods", "insecure_configuration"],
+      "name_terms": ["misconfiguration", "security header", "clickjacking", "x-frame-options", "hsts"],
+      "cwe": [693, 1021], "attack": [],
+      "corroborate": [],
+      "actions": [
+        {"id": "security_misconfiguration.fix_setting", "kind": "fix", "text": "Correct the reported setting in the server or framework configuration and keep it in version control."},
+        {"id": "security_misconfiguration.harden_baseline", "kind": "harden", "text": "Compare the service against a hardening baseline for its software and record the differences."}
+      ],
+      "cautions": ["Many header findings are low risk on their own; fix them after the active ones."]
+    },
+    {
+      "id": "transport_security", "title": "Weak or missing transport encryption",
+      "aliases": ["tls", "ssl", "weak_tls", "weak_cipher", "cleartext", "cleartext_transmission", "certificate", "invalid_certificate", "http_only"],
+      "name_terms": ["tls", "ssl", "cipher", "cleartext", "plaintext", "certificate"],
+      "cwe": [319, 326, 327, 295], "attack": ["T1557", "T1040"],
+      "corroborate": ["rule:TLS_WITHOUT_SNI"],
+      "actions": [
+        {"id": "transport_security.fix_tls", "kind": "fix", "text": "Serve the endpoint over TLS 1.2 or later with current ciphers and a valid certificate; redirect plain HTTP."},
+        {"id": "transport_security.rotate_sent_secrets", "kind": "contain", "text": "If credentials crossed the network in cleartext, change them."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "session_management", "title": "Session or token weakness",
+      "aliases": ["session", "session_fixation", "session_management", "jwt", "jwt_none", "weak_jwt", "insecure_cookie", "cookie_flags", "token_leak"],
+      "name_terms": ["session", "jwt", "cookie", "token"],
+      "cwe": [384, 613, 614, 1004, 347], "attack": ["T1539", "T1550"],
+      "corroborate": ["login_watch:LOGIN_NEW_SOURCE"],
+      "actions": [
+        {"id": "session_management.fix_tokens", "kind": "fix", "text": "Issue a new session on login, expire sessions, verify token signatures with a fixed algorithm, and set Secure, HttpOnly and SameSite."},
+        {"id": "session_management.contain_invalidate", "kind": "contain", "text": "If signing keys or tokens were exposed, rotate the key and invalidate existing sessions."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "injection_other", "title": "Other injection (NoSQL, LDAP, header, CRLF)",
+      "aliases": ["nosqli", "nosql_injection", "ldap_injection", "xpath_injection", "crlf_injection", "header_injection", "host_header_injection", "email_injection"],
+      "name_terms": ["nosql", "ldap injection", "xpath", "crlf", "header injection"],
+      "cwe": [943, 90, 643, 93, 113], "attack": ["T1190"],
+      "corroborate": ["suricata:alert"],
+      "actions": [
+        {"id": "injection_other.fix_typed_input", "kind": "fix", "text": "Pass request data to the query or header API as typed values, never as concatenated syntax; reject control characters."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "request_smuggling", "title": "HTTP request smuggling or cache poisoning",
+      "aliases": ["request_smuggling", "http_request_smuggling", "desync", "cache_poisoning", "web_cache_poisoning"],
+      "name_terms": ["request smuggling", "desync", "cache poisoning"],
+      "cwe": [444], "attack": ["T1190"],
+      "corroborate": [],
+      "actions": [
+        {"id": "request_smuggling.fix_proxy_chain", "kind": "fix", "text": "Update the proxy and server, make them agree on message length, and reject ambiguous requests."},
+        {"id": "request_smuggling.contain_purge_cache", "kind": "contain", "text": "Purge shared caches in front of the affected service."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "business_logic", "title": "Business logic or race condition",
+      "aliases": ["business_logic", "logic_flaw", "race_condition", "toctou", "mass_assignment", "parameter_tampering", "price_manipulation"],
+      "name_terms": ["business logic", "race condition", "mass assignment", "tampering"],
+      "cwe": [840, 362, 915], "attack": [],
+      "corroborate": [],
+      "actions": [
+        {"id": "business_logic.fix_server_rules", "kind": "fix", "text": "Enforce the rule on the server inside one transaction; accept only the fields a user may set."},
+        {"id": "business_logic.verify_records", "kind": "verify", "text": "Look for records changed in the way the proof shows."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "missing_rate_limit", "title": "Missing rate limiting or resource exhaustion",
+      "aliases": ["rate_limit", "missing_rate_limit", "no_rate_limit", "rate_limiting", "dos", "denial_of_service", "resource_exhaustion"],
+      "name_terms": ["rate limit", "denial of service", "resource exhaustion"],
+      "cwe": [770, 799], "attack": ["T1499"],
+      "corroborate": ["rule:BRUTE_FORCE", "rule:SYN_FLOOD"],
+      "actions": [
+        {"id": "missing_rate_limit.fix_limits", "kind": "fix", "text": "Add per-client and per-account limits on the reported endpoint, with bounded request sizes and timeouts."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "subdomain_takeover", "title": "Subdomain or dangling record takeover",
+      "aliases": ["subdomain_takeover", "dangling_dns", "dangling_cname", "domain_takeover"],
+      "name_terms": ["subdomain takeover", "dangling"],
+      "cwe": [], "attack": ["T1584.001"],
+      "corroborate": [],
+      "actions": [
+        {"id": "subdomain_takeover.contain_remove_record", "kind": "contain", "text": "Delete the DNS record that points at the unclaimed service, or reclaim the service."},
+        {"id": "subdomain_takeover.harden_inventory", "kind": "harden", "text": "Remove DNS records in the same change that retires a hosted service."}
+      ],
+      "cautions": []
+    },
+    {
+      "id": "mobile_component_exposure", "title": "Exposed Android component or intent redirection",
+      "aliases": ["exported_component", "intent_redirection", "exported_activity", "exported_provider", "exported_service", "exported_receiver", "pending_intent", "deeplink", "insecure_storage", "webview"],
+      "name_terms": ["exported", "intent redirection", "content provider", "deep link", "webview"],
+      "cwe": [926, 927, 940], "attack": [],
+      "corroborate": [],
+      "actions": [
+        {"id": "mobile_component_exposure.fix_export", "kind": "fix", "text": "Set exported=false on components other apps do not need; require a signature permission on the rest; validate forwarded intents."},
+        {"id": "mobile_component_exposure.retest_build", "kind": "retest", "text": "Ship the fix in a new build and retest the installed app, not only the source."}
+      ],
+      "cautions": ["MEGALODON watches networks and Linux hosts; it does not see inside phones."]
+    },
+    {
+      "id": "llm_prompt_injection", "title": "Prompt injection or unsafe AI tool use",
+      "aliases": ["prompt_injection", "llm_injection", "indirect_prompt_injection", "llm", "ai_tool_abuse", "jailbreak"],
+      "name_terms": ["prompt injection", "llm", "jailbreak"],
+      "cwe": [1427], "attack": [],
+      "corroborate": ["auth_review:LURE_FOLLOWED", "auth_review:LURE_USED"],
+      "actions": [
+        {"id": "llm_prompt_injection.fix_no_authority", "kind": "fix", "text": "Give model output no authority: tools it can call must be read-only or need a person's confirmation."},
+        {"id": "llm_prompt_injection.harden_closed_context", "kind": "harden", "text": "Pass untrusted content to the model as closed fields where possible, not free text."}
+      ],
+      "cautions": ["Delimiters around untrusted text are advice to the model, not a control."]
+    }
+  ]
+}
