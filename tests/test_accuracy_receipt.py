@@ -181,3 +181,21 @@ def test_cli_refuses_an_undeclared_source_identity(capsys):
     code = evaluation.main(["accuracy-receipt", "--source-commit", "HEAD", "--source-tree", TREE])
     assert code == 2
     assert json.loads(capsys.readouterr().out)["error"] == "INVALID_SOURCE_IDENTITY"
+
+
+def test_a_row_missing_an_address_is_refused_not_fatal(tmp_path):
+    corpus = _copy(tmp_path)
+    row = b'{"observed_at":"2020-01-01T00:00:00Z","dst_ip":"192.0.2.1"}\n'
+    path = corpus / "dns-single-long.jsonl"
+    data = row + path.read_bytes()
+    path.write_bytes(data)
+
+    def change(manifest):
+        case = next(item for item in manifest["cases"] if item["id"] == "dns-single-long")
+        case["sha256"] = hashlib.sha256(data).hexdigest()
+        case["records"] += 1
+    _rewrite(corpus, change)
+    receipt = _receipt(corpus=corpus)
+    assert receipt["results"]["loss"]["rows_refused_by_admission"] == 4
+    case = next(item for item in receipt["results"]["cases"] if item["id"] == "dns-single-long")
+    assert case["first_refusals"] == [{"line": 1, "stage": "admission"}]

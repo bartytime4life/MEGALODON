@@ -243,7 +243,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
             event = _jsonl_event(line.decode("utf-8"))
             stage = "detector"
             results = detector.analyze(event)
-        except (ValidationError, UnicodeDecodeError, ValueError):
+        except (KeyError, TypeError, OverflowError, ValidationError, UnicodeDecodeError, ValueError):
             refusal_counts[stage] += 1
             if len(refused) < MAX_LISTED_REFUSALS:
                 refused.append({"line": number, "stage": stage})
