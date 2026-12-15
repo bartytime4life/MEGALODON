@@ -40,6 +40,26 @@ only planned public binary distribution location; no native asset is promised.
 
 ## Linux reference desktop
 
+Before a first install, check the Python you intend to use from the reviewed checkout.
+This optional check imports standard library modules only. It works before the
+desktop exists and makes no changes to permissions or installed packages.
+
+```bash
+python3 -IB tools/megalodon_tester.py --preflight
+```
+
+If `ensurepip` or `venv` is unavailable, Debian and Ubuntu provide `python3-venv`
+for the system Python. For a different packaged interpreter, match its version
+(for example, `python3.14-venv`). Repeat the check with the same interpreter.
+To use a specific Python, run the check with its absolute path and set
+`MEGALODON_PYTHON` to that path for the install.
+
+The installer checks directory ownership and permissions separately. If it
+reports a writable `~/.local/bin`, inspect it with `ls -ld "$HOME/.local/bin"`.
+Only for a personal, user-owned directory with no intended shared writes,
+remove group and other write access on that directory alone. Do not change
+permissions recursively. Retry the installation from the same checkout.
+
 For a first install, run the **whole line** from the directory containing
 `pyproject.toml` as your ordinary desktop user. Typing `install` alone runs a
 Linux file utility. For an existing desktop, [check the installed manager](docs/updating.md#first-identify-your-linux-installation-no-changes) first.

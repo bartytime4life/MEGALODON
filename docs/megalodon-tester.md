@@ -1,10 +1,20 @@
 # MEGALODON tester for Linux
 
-Run the [tester](../tools/megalodon_tester.py) from a reviewed checkout with the Python interpreter of the installation you want to check. It works without installing another dependency. Start with the HUD open under your ordinary desktop account. Never run it with sudo.
+Run the [tester](../tools/megalodon_tester.py) from a reviewed checkout under your ordinary Linux desktop account. Never run it with sudo.
+
+## Before installation
+
+```bash
+python3 -IB tools/megalodon_tester.py --preflight
+```
+
+Use the Python you plan to install with. This standalone check verifies Python 3.11+ and imports `sqlite3`, `tomllib`, `venv` and `ensurepip`. A blocked check exits 1. See [Linux setup](../INSTALL.md#linux-reference-desktop) for package guidance. You can add `--format json` or `--format html`.
+
+Passing verifies the interpreter only. It does not create a virtual environment, install pip, check directory permissions, start the HUD or contact a model. Run the installed checks separately.
 
 ## First run
 
-From the repository root in Bash, set the active interpreter and run the checks you want. The first command after the assignment stays offline. The second also reads local installation evidence and checks the managed HUD.
+From the repository root in Bash, set the active interpreter and run the checks you want. The first command after the assignment stays offline. Open the HUD for the second command, which also reads local installation evidence and checks the managed HUD.
 
 ```bash
 app_python="${XDG_DATA_HOME:-$HOME/.local/share}/megalodon/current/venv/bin/python"

@@ -1,4 +1,4 @@
-"""Test a trusted installed MEGALODON wheel. Run with its Python -IB, without sudo."""
+"""Check Linux installation prerequisites or test an installed MEGALODON wheel. Use Python -IB without sudo."""
 from __future__ import annotations
 
 import argparse
@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from hashlib import sha256
 from html import escape
-from importlib import metadata, util
+from importlib import import_module, metadata, util
 import json
 import os
 from pathlib import Path
@@ -224,7 +224,27 @@ def ready(paths, selected, digest, version):
     return f"Saved Ollama model returned READY in {count(state['duration_ms']):,} ms. Quality and general analysis unverified."
 
 
-def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None):
+def preflight_checks(add):
+    supported = sys.version_info >= (3, 11)
+    add("Python version", "PASS" if supported else "BLOCKED", "The Linux installer requires Python 3.11 or newer.")
+    for name in ("sqlite3", "tomllib", "venv", "ensurepip"):
+        try:
+            import_module(name)
+        except Exception:
+            detail = f"Cannot import {name}. "
+            if name in ("venv", "ensurepip"):
+                detail += ("On Debian or Ubuntu, install python3-venv for the system Python or "
+                           f"python{sys.version_info.major}.{sys.version_info.minor}-venv for a matching packaged Python.")
+            else:
+                detail += "Select a Python 3.11+ installation with this standard library module."
+            add(name, "BLOCKED", detail)
+        else:
+            add(name, "PASS", "Module imported.")
+
+
+def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None, preflight=False):
+    if preflight and (fixtures or desktop or test_ollama or expect_package is not None):
+        raise ValueError("Run installed checks separately from --preflight.")
     checks = []
     report = dict(schema="megalodon-tester-v1", started_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                   python=sys.version.split()[0], checks=checks, acceptance_authority=False)
@@ -250,8 +270,13 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
         return value
 
     start = monotonic()
+    if preflight:
+        report["scope"] = "python-prerequisites"
+        preflight_checks(add)
+        return finish(report, start)
+
     identity = attempt("Installed wheel", installed_package,
-                       "Use the installed virtual environment. Check for missing or changed package files.",
+                       "Use the installed virtual environment. Before installing, run with --preflight instead.",
                        "Package files match the local wheel record.")
     intact = False
     if identity:
@@ -295,22 +320,31 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
     if not any(c["check"] == "Ollama response" for c in checks):
         add("Ollama response", "BLOCKED" if test_ollama else "SKIP",
             "Resolve prerequisites first." if test_ollama else "No model contacted. Use --desktop --test-ollama to request READY.")
+    return finish(report, start)
+
+
+def finish(report, start):
     report["elapsed_ms"] = round((monotonic() - start) * 1000)
-    report["result"] = "REVIEW" if any(c["state"] in ("FAIL", "BLOCKED") for c in checks) else "CHECKS_PASSED"
+    report["result"] = "REVIEW" if any(c["state"] in ("FAIL", "BLOCKED") for c in report["checks"]) else "CHECKS_PASSED"
     return report
 
 
 LIMIT = ("Checks cover this run only. Replay uses synthetic data. Audit counts do not prove active capture. "
          "No claim of model quality, live protection or release approval.")
+PREFLIGHT_LIMIT = "Python prerequisites only. Directory permissions, package installation and model access were not tested."
 
 
 def text_report(report):
-    lines = [f"MEGALODON  /  {report['result']}  /  {report['started_utc']}",
-             f"Python {report['python']}   Package {report.get('version', 'unverified')}   {report['elapsed_ms']} ms",
-             f"Package SHA-256  {report.get('package_sha256', 'unavailable')}"]
+    preflight = report.get("scope") == "python-prerequisites"
+    lines = [f"MEGALODON  /  {report['result']}  /  {report['started_utc']}"]
+    if preflight:
+        lines.append(f"Python {report['python']}   Installer prerequisites   {report['elapsed_ms']} ms")
+    else:
+        lines.extend([f"Python {report['python']}   Package {report.get('version', 'unverified')}   {report['elapsed_ms']} ms",
+                      f"Package SHA-256  {report.get('package_sha256', 'unavailable')}"])
     for row in report["checks"]:
         lines.append(f"{row['state']:7} {row['check']}  {row['detail']}")
-    return "\n".join([*lines, LIMIT])
+    return "\n".join([*lines, PREFLIGHT_LIMIT if preflight else LIMIT])
 
 
 def html_report(report):
@@ -319,6 +353,10 @@ def html_report(report):
         f'<div><h2>{escape(row["check"])}</h2><p>{escape(row["detail"])}</p></div></article>'
         for row in report["checks"])
     title = "Review needed" if report["result"] == "REVIEW" else "Requested checks passed"
+    preflight = report.get("scope") == "python-prerequisites"
+    identity = ("Installer prerequisites" if preflight else
+                f"Package {escape(report.get('version','unverified'))} · SHA-256<br>\n"
+                f"<code>{escape(report.get('package_sha256','unavailable'))}</code>")
     return """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>MEGALODON · Test report</title>
@@ -334,13 +372,14 @@ strong,b{letter-spacing:.04em;font-size:.86rem;color:#6fe5cf}
 article{break-inside:avoid}}</style>""" + f"""
 <header><b>MEGALODON &nbsp; / &nbsp; LOCAL TEST REPORT</b><h1>{title}</h1>
 {escape(report['started_utc'])} · Python {escape(report['python'])} · {report['elapsed_ms']} ms
-<p>Package {escape(report.get('version','unverified'))} · SHA-256<br>
-<code>{escape(report.get('package_sha256','unavailable'))}</code></p></header>
-<main>{rows}</main><footer>{LIMIT}</footer></html>"""
+<p>{identity}</p></header>
+<main>{rows}</main><footer>{PREFLIGHT_LIMIT if preflight else LIMIT}</footer></html>"""
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--preflight", action="store_true",
+                        help="Only check this Python's installer prerequisites. No MEGALODON installation needed.")
     parser.add_argument("--expect-package", metavar="SHA256", help="Compare against a reviewed package digest.")
     parser.add_argument("--fixtures", action="store_true", help="Use temporary synthetic drill files.")
     parser.add_argument("--desktop", action="store_true",
@@ -350,14 +389,16 @@ def main(argv=None):
     parser.add_argument("--format", choices=("text", "json", "html"), default="text")
     args = parser.parse_args(argv)
     if not sys.flags.isolated or not sys.dont_write_bytecode:
-        parser.error("Run this script with the installed virtual environment's python -IB.")
+        parser.error("Run with python -IB. Use the target Python for --preflight or the installed environment for tests.")
     if sys.platform != "linux" or os.geteuid() == 0:
         parser.error("Use a regular Linux account without sudo.")
+    if args.preflight and (args.fixtures or args.desktop or args.test_ollama or args.expect_package is not None):
+        parser.error("--preflight checks Python only. Run installed checks separately.")
     if args.test_ollama and not args.desktop:
         parser.error("--test-ollama needs --desktop and a saved local Ollama selection.")
     if args.expect_package is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expect_package):
         parser.error("Expected 64 lowercase SHA-256 digits.")
-    report = run(fixtures=args.fixtures, desktop=args.desktop, test_ollama=args.test_ollama,
+    report = run(preflight=args.preflight, fixtures=args.fixtures, desktop=args.desktop, test_ollama=args.test_ollama,
                  expect_package=args.expect_package)
     if args.format == "json":
         print(json.dumps(report, sort_keys=True, indent=2))

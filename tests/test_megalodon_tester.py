@@ -37,6 +37,35 @@ def states(report):
     return {item["check"]: item["state"] for item in report["checks"]}
 
 
+@pytest.mark.parametrize("missing", [None, "ensurepip", "venv", "sqlite3", "tomllib"])
+def test_preflight_needs_no_install_or_provider(isolated, monkeypatch, missing):
+    monkeypatch.setattr(tester, "installed_package", unexpected)
+    for name in ("ensurepip", "venv", "sqlite3", "tomllib"):
+        monkeypatch.setitem(tester.sys.modules, name, None if name == missing else SimpleNamespace())
+    report = tester.run(preflight=True)
+    assert report["acceptance_authority"] is False and "package_sha256" not in report
+    assert report["scope"] == "python-prerequisites"
+    assert all("Python prerequisites only" in view and "SHA-256" not in view
+               for view in (tester.text_report(report), tester.html_report(report)))
+    assert report["result"] == ("REVIEW" if missing else "CHECKS_PASSED")
+    assert states(report)["ensurepip"] == ("BLOCKED" if missing == "ensurepip" else "PASS")
+    if missing:
+        assert states(report)[missing] == "BLOCKED"
+    if missing == "ensurepip":
+        assert "python3-venv" in tester.text_report(report)
+        assert "python3-venv" in tester.html_report(report)
+
+
+@pytest.mark.parametrize("option", [["--desktop"], ["--fixtures"], ["--test-ollama"], ["--expect-package", DIGEST]])
+def test_preflight_cannot_hide_installed_checks(isolated, monkeypatch, option, capsys):
+    monkeypatch.setattr(tester, "sys", SimpleNamespace(
+        flags=SimpleNamespace(isolated=True), dont_write_bytecode=True, platform="linux"))
+    monkeypatch.setattr(tester, "os", SimpleNamespace(geteuid=lambda: 1000))
+    with pytest.raises(SystemExit) as error:
+        tester.main(["--preflight", *option])
+    assert error.value.code == 2 and "Run installed checks separately" in capsys.readouterr().err
+
+
 def test_no_model_or_desktop_by_default(isolated):
     report = tester.run(expect_package=DIGEST)
     assert report["result"] == "CHECKS_PASSED"
