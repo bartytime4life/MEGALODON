@@ -1,5 +1,7 @@
 # Connect and test an installed Ollama model
 
+This walkthrough covers Ollama. The [other local runtime adapters](local-ai-integrations.md#where-things-stand) also support listing models and requesting the fixed READY reply. Their endpoints and model identities differ. A reply verifies that one diagnostic exchange. It leaves the operational binding UNBOUND.
+
 Setup → Local AI distinguishes Ollama connection from acceptance of AI
 analysis. **Refresh installed models**, choose a local model and compute mode,
 **Save model**, then **Test selected model**. Changes must be saved before

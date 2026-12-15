@@ -1,11 +1,14 @@
 # Live connection atlas
 
-The local HUD's **Live connection atlas** plots recent accepted packet metadata.
-Choose the interface and capture access under **Setup → Traffic → Network
-capture**, then use **Start background tools** in the HUD for background
-monitoring. This saves the choice and resumes collection when the local HUD
-starts again. **Stop monitoring** beside the atlas, or **Stop HUD capture** in
-**Setup → Traffic**, clears automatic resumption and retains accepted metadata.
+The [HUD overview](horizon.md) shows the live map. **Monitoring & coverage**
+uses the same connection reader for session status, location details and
+the connection table. Open it to inspect unmapped records. The stored
+activity globe and time sweep remain in **Stored evidence, history and
+computer observations** and use a separate rolling hour.
+
+The **Choose interface** and **Enable background monitoring** controls
+are separate from viewing the map. **Stop monitoring** is in Monitoring.
+Changing the projection, camera or selected interval never starts capture.
 
 The HUD's **Your next step** links only navigate or refresh observations; they
 do not start collection. **Explore connections** opens the connection lens and
@@ -85,28 +88,18 @@ Sensor flow-summary baselines are also bounded at 512; the least recently
 updated baseline is dropped first, so a long-lived flow that keeps reporting
 retains its baseline and its later deltas still reach the timeline.
 
-The atlas uses stable animation phases, separate land/traffic canvases, bounded
-rendering, great-circle interpolation and hidden-hemisphere clipping. Pausing,
-reduced motion, hidden workspaces, stale data and stopped capture suppress moving
-traffic. Unmapped traffic remains visible in the connection details and counts.
-The older stored globe/time sweep is inside the HUD's **Stored evidence, history
-and computer observations** disclosure.
-
 ## Camera and workspace
 
-The atlas occupies the full HUD width; the local-network directory has its own
-section underneath it. **Follow activity** gently frames recent mapped
-exchanges and visits different regions when activity spans the world.
-**World rotation** provides a geographic overview. Dragging, arrow keys or
-manual zoom gives the user control of the camera; choose Follow activity to
-resume automatic framing. **Pause motion** stops camera and traffic animation.
-Reduced-motion preferences keep the view static, and offscreen animation stops.
+Choose **Globe** for approximate locations or **Links** for the same groups
+arranged around a circle. The percentage uses mapped records only. Addresses
+without a mapped pair still count toward the total. Read the connection
+table before interpreting an empty map.
 
-Camera position and scale are presentation choices, not measurements. The back
-of a globe cannot be visible at the same time as the front. Connection details
-retain the returned endpoints, including unmapped locations and paths currently
-behind the globe. Automatic framing uses recent measured traffic; it does not
-invent activity when the capture is stopped, unavailable or stale.
+Open **Camera** to choose **Follow activity**, **World rotation** or
+**Manual view**. Drag or use arrow keys to turn the globe. Home resets the
+view. Scale controls magnification. **Traffic** spans twelve five-second
+intervals. A missing interval breaks the line. The newest interval may be
+partial. Escape or **Follow peak** releases a selected interval.
 
 ## API and terminal
 
@@ -135,12 +128,10 @@ not enable location lookups.
 
 ## Incoming-origin rings
 
-Red animated rings mark mapped remote sources of recently observed incoming
-traffic. Connections at the same approximate coordinate share a ring. Rings use
-the globe's projection and animation clock, disappear with stale or stopped feeds,
-and become static when motion is paused or reduced. They are traffic markers,
-not attack verdicts or active network pings. Unmapped sources do not acquire a
-made-up location. DB-IP locations remain approximate internet locations.
+The former Monitoring renderer drew red rings. In the current
+[overview](horizon.md), consult the received and sent totals for a location
+group. A location can represent multiple connections. Direction alone cannot
+establish intent. Unmapped records remain available in the connection table.
 
 ## Investigating an observed address
 

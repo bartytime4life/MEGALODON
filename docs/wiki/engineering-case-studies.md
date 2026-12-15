@@ -1,8 +1,10 @@
 # Engineering Case Studies
 
+**A new review exercise** · [Three rules flagged the same authorized example](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md). Count one scenario per rule. Review the shared source before treating three flags as independent evidence.
+
 **Follow a concrete example** · [Mac evaluation kit](https://github.com/bartytime4life/MEGALODON/blob/main/docs/native-installer-kits.md) → [What one build proved](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) → [What remains to qualify](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-core-acceptance.md)
 
-> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > **Historical case studies:** The first four studies retain their October 11 source revision and recorded measurement scope. The November update below describes later source repairs separately. [Current documentation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation) and [the visual tour](visual-tour.md) provide the current orientation without rewriting historical results.
 

@@ -1,5 +1,7 @@
 # Visual assets and provenance
 
+**December 14 source comparison** · The [current HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) explains the compact map, Links and the separate history view. The [source log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) lists later changes. Existing captures and their checksums keep their original dates.
+
 **Looking for the current Setup workflow?** The [app decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) is maintained as Mermaid in the guide. The dated captures below retain their original scope.
 
 ## December 12 rendering, with dated evidence

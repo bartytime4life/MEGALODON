@@ -1,11 +1,13 @@
 # Ubuntu 24.04 release-evidence boundary
 
+**Current candidate tracker** · [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) continues the earlier #260 plan. Retain the nine checks and two artifacts for one candidate, together with the installed recovery drill and independent and owner decisions. Check the bundled data inventory and notices, [VEX record](../contracts/release-vex/v1/README.md), [independent rebuild evidence](../contracts/release-reproducibility/v1/README.md) and accessibility results against that same candidate. [Source CI](https://github.com/bartytime4life/MEGALODON/actions/runs/49451658219) alone cannot qualify it.
+
 The [December 4 exact-source readback](documentation-refresh-2026-12-04.md#exact-source-evidence)
 records hosted runs and an empty GitHub Releases response. A successful CI
 run and an accepted signed release packet are separate evidence.
 
 Issue [#260](https://github.com/bartytime4life/MEGALODON/issues/260)
-requires an exact-platform evidence packet before MEGALODON can be evaluated as
+specified an exact-platform evidence packet before MEGALODON can be evaluated as
 a Linux release candidate. The v1 contract is deliberately narrower than a
 release workflow: it makes missing evidence machine-readable and refuses every
 publication or host-authority claim.

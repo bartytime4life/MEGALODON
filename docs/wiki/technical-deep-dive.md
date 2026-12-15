@@ -1,12 +1,14 @@
 # Technical Deep Dive
 
+**Read the denominators** · [Synthetic receipts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) count scenarios. [Layered evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/layered-evaluation.md) counts review workload. The [Findings pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#offline-guide-pilot-for-issue-1419) evaluates human decisions. These units cannot be pooled into an accuracy score.
+
 **Trace a setup decision** · [Executable readiness](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-readiness.md) → [Heartbeat and stale observations](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-heartbeat.md) → [Available controls](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls)
 
 The packet inspector binds a saved selection to its recording and row. Returning from a related finding rechecks that identity before displaying the packet. [Findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) explains the
 segment, run, interface and endpoint constraints for a linked packet's bounded
 conversation.
 
-> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 **Historical November 11 source reading:** [`418fa54474f3f77d0758e94aab5735a516d8c43b`](https://github.com/bartytime4life/MEGALODON/commit/418fa54474f3f77d0758e94aab5735a516d8c43b), November 11, 2026 (America/Chicago).
 These are implemented source boundaries. Regression tests and hosted results

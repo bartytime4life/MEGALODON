@@ -13,6 +13,8 @@ acceptance. Neither a source archive nor a CI artifact is an approved release.
 
 Already installed on Linux? [See the update and removal flow](docs/updating.md#linux-desktop-maintenance-at-a-glance).
 
+**Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `2f0529ef`. [Later setup additions](docs/documentation-refresh-2026-12-14.md) include optional Mac script downloads and Windows publisher links. The core evaluation can run without those optional tools. Check the selected revision before troubleshooting an absent button.
+
 ## Before you start
 
 - Use the official repository, choose an independently reviewed commit/tag,
