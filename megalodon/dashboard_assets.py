@@ -1052,7 +1052,7 @@ function validatedAdvisoryEnvelope(value) {
       || model.provider_class !== 'local_loopback'
       || model.policy_version !== 'local-model-advisory-v1'
       || typeof model.model_id !== 'string'
-      || !/^local:qwen-[A-Za-z0-9._-]{1,96}(?![\s\S])/u.test(model.model_id)
+      || !/^local:(?:qwen|phi)-[A-Za-z0-9._-]{1,96}(?![\s\S])/u.test(model.model_id)
       || typeof model.model_artifact_sha256 !== 'string'
       || !/^[a-f0-9]{64}(?![\s\S])/u.test(model.model_artifact_sha256)) {
     throw new Error('invalid advisory receipt');

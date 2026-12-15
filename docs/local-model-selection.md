@@ -123,6 +123,14 @@ POST actions include `model_refresh`, `model_cancel`, and `model_select`; select
 URL, path, prompt, shell command or arbitrary compute options. The legacy broker
 continues to require its separate launch authorization token.
 
+Two further closed actions save a model per help role. `model_role_set`
+takes `role` (`explain`, `long_read` or `search`), `model` and
+`model_digest`; `model_role_clear` takes `role`. They write the
+owner-private `~/.config/megalodon/model-roles.json` and nothing else. The
+`model` observation gains `roles`, which lists the three roles, each saved
+model and whether roles are held. See
+[more models behind the fence](local-ai-integrations.md#stage-2-more-models-behind-the-fence-built).
+
 Original fingerprint-pinned Qwen run-count and anomaly contracts remain separate;
 this selector does not silently broaden their model admission rules.
 

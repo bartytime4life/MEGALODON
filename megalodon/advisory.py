@@ -44,7 +44,9 @@ QUESTION_PURPOSES = MappingProxyType(
     }
 )
 
-_MODEL_ID = re.compile(r"local:qwen-[A-Za-z0-9._-]{1,96}\Z")
+# The closed family list lives in megalodon/model_families.py. This module imports only the standard library, so
+# the pattern is spelled out here; tests/test_model_roles.py keeps the two equal. An unlisted family is refused.
+_MODEL_ID = re.compile(r"local:(?:qwen|phi)-[A-Za-z0-9._-]{1,96}\Z")
 _SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 _PROJECTION_KEYS = frozenset(
     {

@@ -1669,6 +1669,7 @@ def test_support_snapshot_preserves_projection_and_refuses_queued_reviews(monkey
     manager._configured, manager._tools = {"nmap"}, {}
     manager._geography_enabled = manager._model_keep_ready = False
     manager._model_selection_state, manager.token = "unbound", "synthetic-token"
+    manager._model_roles, manager._model_roles_state = {}, "none"
     manager._scanner_check = {"state": "unavailable"}
     thread = Mock()
     factory = Mock(return_value=thread)

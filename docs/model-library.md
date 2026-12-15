@@ -80,29 +80,59 @@ checkbox, and clicks **Download & stage**. Only a closed catalog ID reaches the
 server; URLs, filenames, paths, commands, credentials and provider endpoints
 cannot be supplied by the browser or model output.
 
-## Initial pinned catalog
+## Pinned catalog
 
-The first bounded catalog contains one small file; arbitrary model downloads
-are deliberately not a runtime configuration surface. Other **installed**
-Ollama models remain selectable. Adding downloadable models requires a reviewed
-catalog change with exact upstream revision, size, SHA-256 and licensing.
+The catalog is a short closed list in `megalodon/model_library.py`; arbitrary
+model downloads are deliberately not a runtime configuration surface. Other
+**installed** models remain selectable. Adding a downloadable model requires
+a reviewed catalog change with exact upstream revision, size, SHA-256 and
+licensing.
 
-| Field | Pin |
-| --- | --- |
-| Publisher repository | `Qwen/Qwen2.5-0.5B-Instruct-GGUF` on Hugging Face |
-| Revision | `9217f5db79a29953eb74d5343926648285ec7e67` |
-| File | `qwen2.5-0.5b-instruct-q4_k_m.gguf` |
-| Exact bytes | `491400032` (468.6 MiB) |
-| SHA-256 | `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db` |
-| Upstream license metadata | Apache-2.0 |
+Example: choosing **Qwen3 4B · Q4_K_M** downloads one 2.3 GiB file from the
+publisher's repository at one fixed commit, and the download is kept only if
+its SHA-256 matches the row below.
 
-Source readback on 2026-11-03:
-[official model blobs API](https://huggingface.co/api/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF?blobs=true),
-[pinned file page](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf),
-and [pinned license](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/LICENSE).
-The runtime fetches the file at that commit, never `main` or `latest`.
+| Catalog ID | Publisher repository | Revision | File | Exact bytes | SHA-256 | Upstream license metadata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `qwen25-05b-q4km` | `Qwen/Qwen2.5-0.5B-Instruct-GGUF` | `9217f5db79a29953eb74d5343926648285ec7e67` | `qwen2.5-0.5b-instruct-q4_k_m.gguf` | `491400032` | `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db` | Apache-2.0 |
+| `qwen25-15b-q4km` | `Qwen/Qwen2.5-1.5B-Instruct-GGUF` | `91cad51170dc346986eccefdc2dd33a9da36ead9` | `qwen2.5-1.5b-instruct-q4_k_m.gguf` | `1117320736` | `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` | Apache-2.0 |
+| `qwen3-06b-q8` | `Qwen/Qwen3-0.6B-GGUF` | `23749fefcc72300e3a2ad315e1317431b06b590a` | `Qwen3-0.6B-Q8_0.gguf` | `639446688` | `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | Apache-2.0 |
+| `qwen3-17b-q8` | `Qwen/Qwen3-1.7B-GGUF` | `90862c4b9d2787eaed51d12237eafdfe7c5f6077` | `Qwen3-1.7B-Q8_0.gguf` | `1834426016` | `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a` | Apache-2.0 |
+| `qwen3-4b-q4km` | `Qwen/Qwen3-4B-GGUF` | `bc640142c66e1fdd12af0bd68f40445458f3869b` | `Qwen3-4B-Q4_K_M.gguf` | `2497280256` | `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5` | Apache-2.0 |
+| `phi3-mini-4k-q4` | `microsoft/Phi-3-mini-4k-instruct-gguf` | `a64113399c2f6b8ad3e11c394733a2ddadaa7f33` | `Phi-3-mini-4k-instruct-q4.gguf` | `2393231072` | `8a83c7fb9049a9b2e92266fa7ad04933bb53aa1e85136b7b30f1b8000ff2edef` | MIT |
+
+Rules every entry meets:
+
+- It is a single `.gguf` file of at most 4 GiB. Larger models that the
+  publisher splits across several files are not in the catalog.
+- Its licence metadata is Apache-2.0 or MIT, and a `LICENSE` file exists at
+  the pinned commit, so **Read license online** opens a real page.
+- Its ID starts with a family from the closed list in
+  `megalodon/model_families.py` (`qwen`, `phi`).
+
+Left out on purpose: `Qwen/Qwen2.5-3B-Instruct-GGUF` (its licence metadata is
+the Qwen research licence, not Apache-2.0), the Qwen2.5 7B and Qwen3 8B
+Q4_K_M files (split across files or over 4 GiB), and
+`Qwen/Qwen3-Embedding-0.6B-GGUF` (no `LICENSE` file at its current commit;
+its licence is stated only in the model card). An embedding model already
+installed in the local runtime can still be saved for the Search role.
+
+Source readback: the first entry on 2026-11-03, the others on 2026-12-14.
+
+- `qwen25-05b-q4km`: [blobs API](https://huggingface.co/api/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF?blobs=true), [pinned file page](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf), [pinned license](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/LICENSE)
+- `qwen25-15b-q4km`: [blobs API](https://huggingface.co/api/models/Qwen/Qwen2.5-1.5B-Instruct-GGUF?blobs=true), [pinned file page](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf), [pinned license](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE)
+- `qwen3-06b-q8`: [blobs API](https://huggingface.co/api/models/Qwen/Qwen3-0.6B-GGUF?blobs=true), [pinned file page](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf), [pinned license](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/LICENSE)
+- `qwen3-17b-q8`: [blobs API](https://huggingface.co/api/models/Qwen/Qwen3-1.7B-GGUF?blobs=true), [pinned file page](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/blob/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf), [pinned license](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/blob/90862c4b9d2787eaed51d12237eafdfe7c5f6077/LICENSE)
+- `qwen3-4b-q4km`: [blobs API](https://huggingface.co/api/models/Qwen/Qwen3-4B-GGUF?blobs=true), [pinned file page](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf), [pinned license](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/bc640142c66e1fdd12af0bd68f40445458f3869b/LICENSE)
+- `phi3-mini-4k-q4`: [blobs API](https://huggingface.co/api/models/microsoft/Phi-3-mini-4k-instruct-gguf?blobs=true), [pinned file page](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-gguf/blob/a64113399c2f6b8ad3e11c394733a2ddadaa7f33/Phi-3-mini-4k-instruct-q4.gguf), [pinned license](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-gguf/blob/a64113399c2f6b8ad3e11c394733a2ddadaa7f33/LICENSE)
+
+The runtime fetches each file at its pinned commit, never `main` or `latest`.
 A matching checksum proves identity against this catalog, not model safety,
-publisher signing, loaded identity, quality or operational acceptance.
+publisher signing, loaded identity, quality or operational acceptance. None
+of the entries added on 2026-12-14 was downloaded or run for this change;
+their sizes and hashes are the publisher's recorded values. The 30-minute
+staging limit below means the largest entry needs a steady connection of
+about 1.4 MB/s or better.
 
 ## Download and privacy boundary
 
@@ -232,15 +262,18 @@ or an adversary able to conceal and restore changes between observations.
 
 It reads at most 1 MiB per file for six named source files, refuses links and
 nonregular files, and compares SHA-256 with the fixed source checkpoint
-`403f7eeb0af1289a64159e49eed16b19959cdbb0` declared by
+`2212cf988e3f05b6d892a9409a4390ea056d95c4` declared by
 [`tools/check_model_library_install.py`](../tools/check_model_library_install.py).
 The six files are `model_library.py`, `dashboard_model_library.py`,
 `support_config.py`, `dashboard_support_config.py`, `model_artifact.py` and
-`local_model_runtime.py`. Setup now names the configured local runtime and can
-list models from a `llama-cpp` or `openai-local` runtime. Only
-`support_config.py` and `dashboard_support_config.py` changed among the six
-files since `7bd82e71bfc3e8b91a7110670864977600cf0dce`. An installation with
-either earlier file will report a mismatch.
+`local_model_runtime.py`. Setup now names the configured local runtime, can
+list models from a `llama-cpp` or `openai-local` runtime, offers six pinned
+catalog entries and saves one model per help role. Four of the six files
+changed since `7bd82e71bfc3e8b91a7110670864977600cf0dce`: `model_library.py`,
+`dashboard_model_library.py`, `support_config.py` and
+`dashboard_support_config.py`. `model_artifact.py` and
+`local_model_runtime.py` are unchanged. An installation with any earlier
+copy of the four will report a mismatch.
 
 This checkpoint includes the model transport admission
 checks before DNS and between connection/request callbacks, plus the existing

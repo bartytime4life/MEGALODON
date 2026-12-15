@@ -98,13 +98,43 @@ class Artifact:
                     sha256=self.digest, license=self.license)
 
 
-# Official Qwen repository, read back 2026-11-03 via the Hub blobs API.
+# Publisher repositories on Hugging Face. The first entry was read back
+# 2026-11-03 and the others 2026-12-14, all through the Hub blobs API.
 # See docs/model-library.md for the exact upstream evidence and limits.
-CATALOG = (Artifact(
-    "qwen25-05b-q4km", "Qwen2.5 0.5B Instruct · Q4_K_M", "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
-    "9217f5db79a29953eb74d5343926648285ec7e67", "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-    491400032, "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db", "Apache-2.0",
-),)
+# Every entry is one file of at most 4 GiB with a LICENSE file at its pinned
+# commit. Each id starts with a family listed in megalodon/model_families.py.
+CATALOG = (
+    Artifact(
+        "qwen25-05b-q4km", "Qwen2.5 0.5B Instruct · Q4_K_M", "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+        "9217f5db79a29953eb74d5343926648285ec7e67", "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        491400032, "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db", "Apache-2.0",
+    ),
+    Artifact(
+        "qwen25-15b-q4km", "Qwen2.5 1.5B Instruct · Q4_K_M", "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+        "91cad51170dc346986eccefdc2dd33a9da36ead9", "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        1117320736, "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e", "Apache-2.0",
+    ),
+    Artifact(
+        "qwen3-06b-q8", "Qwen3 0.6B · Q8_0", "Qwen/Qwen3-0.6B-GGUF",
+        "23749fefcc72300e3a2ad315e1317431b06b590a", "Qwen3-0.6B-Q8_0.gguf",
+        639446688, "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031", "Apache-2.0",
+    ),
+    Artifact(
+        "qwen3-17b-q8", "Qwen3 1.7B · Q8_0", "Qwen/Qwen3-1.7B-GGUF",
+        "90862c4b9d2787eaed51d12237eafdfe7c5f6077", "Qwen3-1.7B-Q8_0.gguf",
+        1834426016, "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a", "Apache-2.0",
+    ),
+    Artifact(
+        "qwen3-4b-q4km", "Qwen3 4B · Q4_K_M", "Qwen/Qwen3-4B-GGUF",
+        "bc640142c66e1fdd12af0bd68f40445458f3869b", "Qwen3-4B-Q4_K_M.gguf",
+        2497280256, "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5", "Apache-2.0",
+    ),
+    Artifact(
+        "phi3-mini-4k-q4", "Phi-3 Mini 4K Instruct · Q4", "microsoft/Phi-3-mini-4k-instruct-gguf",
+        "a64113399c2f6b8ad3e11c394733a2ddadaa7f33", "Phi-3-mini-4k-instruct-q4.gguf",
+        2393231072, "8a83c7fb9049a9b2e92266fa7ad04933bb53aa1e85136b7b30f1b8000ff2edef", "MIT",
+    ),
+)
 
 
 def artifact(identifier):
