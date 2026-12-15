@@ -24,6 +24,12 @@ and record omissions. Do not regenerate historical audit or browser receipts
 as if a prose edit had rerun those experiments. Wiki publication on main is a
 separate workflow; a draft PR is not a published Wiki or an installed upgrade.
 
+Before reassessing the [coverage ledger](docs/cybersecurity-coverage.md), run
+`python tools/claim_check.py`. It confirms that every cited local file exists, names
+the kind of evidence behind each status, and lists the rows whose cited files changed
+since the assessed commit, so a reassessment starts from what moved. It changes no
+classification.
+
 ## Establish the exact baseline
 
 Record the current main commit, the working branch head, relevant open issues,

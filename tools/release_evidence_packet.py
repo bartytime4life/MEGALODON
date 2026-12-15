@@ -60,7 +60,9 @@ FIRST_PARTY_DATA = frozenset({
     "megalodon/assets/address-map/viewer.css",
     "megalodon/assets/address-map/viewer.mjs",
 })
-FIRST_PARTY_DATA_FOLDERS = ("megalodon/reference/corpus-v1/", "megalodon/reference/layered-v1/")
+FIRST_PARTY_DATA_FOLDERS = (
+    "megalodon/reference/corpus-v1/", "megalodon/reference/layered-v1/", "megalodon/reference/labelled-v1/",
+)
 SPDX_LICENSES = frozenset({"Apache-2.0", "BSD-3-Clause", "CC-BY-SA-4.0", "CC0-1.0", "MPL-2.0"})
 BUNDLED_LIMITATION = (
     "The SBOM covers the core package, its declared empty runtime dependency set, the two built subjects, "

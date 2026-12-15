@@ -1,0 +1,402 @@
+"""Labelled offline accuracy receipts for the three fixed core rules (issue #1418).
+
+A receipt counts, for each rule, how its findings line up with labels written
+before the run: true and false positives, false and true negatives, with every
+ratio given as an explicit numerator and denominator. Cases labelled
+indeterminate and cases left unlabelled are counted beside the matrix, never
+inside it. Rows that admission or the detector refused, and any capture loss
+the corpus declares, are reported next to the counts and never folded into them.
+
+The unit of evaluation is a *case*: one file of event metadata replayed through
+a fresh detector. A rule "fired" on a case when it returned at least one
+finding there. Labels describe the behaviour a case contains, not whether it
+was authorized or malicious; an authorized inventory scan is still a scan.
+
+Nothing here opens a socket, starts capture, writes a database or takes a host
+action. A receipt is written only when the caller names an output directory,
+under a new name that cannot replace an earlier receipt. No figure extends past
+the corpus's own stated population.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import asdict, fields
+from datetime import datetime, timezone
+import hashlib
+from importlib import resources
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+
+from .capture import _jsonl_event
+from .config import DetectionSettings
+from .detector import EMITTING_RULES, Detector
+from .detector_registry import registry_sha256
+from .validation import ValidationError, parse_timestamp
+
+SCHEMA = "detector-accuracy-receipt-v1"
+CORPUS_SCHEMA = "megalodon-labelled-corpus-v1"
+BUNDLED_CORPUS = "labelled-v1"
+ORIGINS = ("synthetic", "owner_authorized_real")
+LABELS = ("positive", "negative", "indeterminate")
+RULES = tuple(EMITTING_RULES)
+
+MAX_MANIFEST_BYTES = 262_144
+MAX_CASES = 1_000
+MAX_CASE_BYTES = 8 * 1024 * 1024
+MAX_CASE_ROWS = 100_000
+MAX_LINE_BYTES = 2_048
+MAX_TEXT = 2_000
+MAX_RULE_LINES = 64
+MAX_LISTED_REFUSALS = 20
+
+_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
+_FILE = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}\.jsonl")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+
+
+class AccuracyReceiptError(ValueError):
+    """A fixed error code; the corpus or request was refused before counting."""
+
+
+def _fail(code: str):
+    raise AccuracyReceiptError(code)
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _no_duplicates(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            _fail("DUPLICATE_FIELD")
+        result[key] = value
+    return result
+
+
+def _reject_constant(_value):
+    _fail("INVALID_NUMBER")
+
+
+def _text(value, code: str, maximum: int = MAX_TEXT) -> str:
+    if type(value) is not str or not value.strip() or len(value) > maximum or not value.isprintable():
+        _fail(code)
+    return value
+
+
+def _count(value, code: str, maximum: int) -> int:
+    if type(value) is not int or not 0 <= value <= maximum:
+        _fail(code)
+    return value
+
+
+def _exact_keys(value, required: set[str], optional: set[str], code: str) -> dict:
+    if type(value) is not dict or not required <= value.keys() or not value.keys() <= required | optional:
+        _fail(code)
+    return value
+
+
+def _profile(value) -> DetectionSettings:
+    names = {item.name for item in fields(DetectionSettings)}
+    _exact_keys(value, names, set(), "INVALID_DETECTOR_PROFILE")
+    for name in names:
+        _count(value[name], "INVALID_DETECTOR_PROFILE", 10_000_000)
+    return DetectionSettings(**value)
+
+
+def _capture_loss(value) -> dict[str, object]:
+    if type(value) is not dict or value.get("status") not in ("not_recorded", "declared"):
+        _fail("INVALID_CAPTURE_LOSS")
+    if value["status"] == "not_recorded":
+        _exact_keys(value, {"status"}, set(), "INVALID_CAPTURE_LOSS")
+        return {"status": "not_recorded"}
+    _exact_keys(value, {"status", "dropped_packets", "basis"}, set(), "INVALID_CAPTURE_LOSS")
+    return {
+        "status": "declared",
+        "dropped_packets": _count(value["dropped_packets"], "INVALID_CAPTURE_LOSS", 10**15),
+        "basis": _text(value["basis"], "INVALID_CAPTURE_LOSS"),
+    }
+
+
+def _case(value, seen_ids: set[str], seen_files: set[str]) -> dict[str, object]:
+    _exact_keys(value, {"id", "file", "sha256", "records", "labels"}, {"note"}, "INVALID_CASE")
+    case_id, name = value["id"], value["file"]
+    if type(case_id) is not str or not _ID.fullmatch(case_id) or case_id in seen_ids:
+        _fail("INVALID_CASE_ID")
+    if type(name) is not str or not _FILE.fullmatch(name) or name in seen_files:
+        _fail("INVALID_CASE_FILE")
+    if type(value["sha256"]) is not str or not _HEX64.fullmatch(value["sha256"]):
+        _fail("INVALID_CASE_DIGEST")
+    labels = value["labels"]
+    if type(labels) is not dict or not labels.keys() <= set(RULES):
+        _fail("INVALID_LABELS")
+    if any(label not in LABELS for label in labels.values()):
+        _fail("INVALID_LABELS")
+    seen_ids.add(case_id)
+    seen_files.add(name)
+    case = {
+        "id": case_id,
+        "file": name,
+        "sha256": value["sha256"],
+        "records": _count(value["records"], "INVALID_CASE", MAX_CASE_ROWS),
+        "labels": dict(labels),
+    }
+    if "note" in value:
+        case["note"] = _text(value["note"], "INVALID_CASE")
+    return case
+
+
+def parse_manifest(data: bytes) -> dict[str, object]:
+    """Validate a corpus manifest before any case file is read."""
+    if len(data) > MAX_MANIFEST_BYTES:
+        _fail("MANIFEST_TOO_LARGE")
+    try:
+        raw = json.loads(
+            data.decode("utf-8"), object_pairs_hook=_no_duplicates,
+            parse_float=lambda _v: _fail("INVALID_NUMBER"), parse_constant=_reject_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        _fail("INVALID_MANIFEST")
+    _exact_keys(raw, {
+        "schema", "corpus_id", "origin", "population", "labelling_rules", "labeller",
+        "detector_profile", "detector_clock", "capture_loss", "cases",
+    }, {"limitations"}, "INVALID_MANIFEST")
+    if raw["schema"] != CORPUS_SCHEMA:
+        _fail("UNSUPPORTED_CORPUS_SCHEMA")
+    if type(raw["corpus_id"]) is not str or not _ID.fullmatch(raw["corpus_id"]):
+        _fail("INVALID_CORPUS_ID")
+    if raw["origin"] not in ORIGINS:
+        _fail("INVALID_ORIGIN")
+    rules = raw["labelling_rules"]
+    if type(rules) is not list or not 1 <= len(rules) <= MAX_RULE_LINES:
+        _fail("INVALID_LABELLING_RULES")
+    limitations = raw.get("limitations", [])
+    if type(limitations) is not list or len(limitations) > MAX_RULE_LINES:
+        _fail("INVALID_MANIFEST")
+    try:
+        clock = parse_timestamp(raw["detector_clock"])
+    except ValidationError:
+        _fail("INVALID_DETECTOR_CLOCK")
+    cases = raw["cases"]
+    if type(cases) is not list or not 1 <= len(cases) <= MAX_CASES:
+        _fail("INVALID_CASES")
+    seen_ids: set[str] = set()
+    seen_files: set[str] = set()
+    return {
+        "corpus_id": raw["corpus_id"],
+        "origin": raw["origin"],
+        "population": _text(raw["population"], "INVALID_POPULATION"),
+        "labelling_rules": [_text(item, "INVALID_LABELLING_RULES") for item in rules],
+        "labeller": _text(raw["labeller"], "INVALID_LABELLER", 200),
+        "limitations": [_text(item, "INVALID_MANIFEST") for item in limitations],
+        "detector_profile": _profile(raw["detector_profile"]),
+        "detector_clock": clock,
+        "capture_loss": _capture_loss(raw["capture_loss"]),
+        "cases": [_case(item, seen_ids, seen_files) for item in cases],
+    }
+
+
+def _read_limited(path, maximum: int, code: str) -> bytes:
+    try:
+        with path.open("rb") as handle:
+            data = handle.read(maximum + 1)
+    except OSError:
+        _fail(code)
+    if len(data) > maximum:
+        _fail(code)
+    return data
+
+
+def _corpus_root(directory: str | os.PathLike | None):
+    if directory is None:
+        return resources.files("megalodon.reference").joinpath(BUNDLED_CORPUS), "bundled"
+    path = Path(directory)
+    if not path.is_dir():
+        _fail("CORPUS_NOT_FOUND")
+    return path, "operator_supplied"
+
+
+def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, clock: datetime):
+    if _sha256(data) != case["sha256"]:
+        _fail("CASE_DIGEST_MISMATCH")
+    lines = data.split(b"\n")
+    if lines and lines[-1] == b"":
+        lines.pop()
+    if len(lines) != case["records"]:
+        _fail("CASE_RECORD_COUNT_MISMATCH")
+    detector = Detector(profile, clock=lambda: clock)
+    fired: Counter[str] = Counter()
+    refused: list[dict[str, object]] = []
+    refusal_counts: Counter[str] = Counter()
+    admitted = 0
+    for number, line in enumerate(lines, start=1):
+        stage = "admission"
+        try:
+            if len(line) > MAX_LINE_BYTES:
+                raise ValidationError("line too long")
+            event = _jsonl_event(line.decode("utf-8"))
+            stage = "detector"
+            results = detector.analyze(event)
+        except (ValidationError, UnicodeDecodeError, ValueError):
+            refusal_counts[stage] += 1
+            if len(refused) < MAX_LISTED_REFUSALS:
+                refused.append({"line": number, "stage": stage})
+            continue
+        admitted += 1
+        for result in results:
+            if result.rule_id in RULES and result.suppressed_reason is None:
+                fired[result.rule_id] += 1
+    return {
+        "rows_read": len(lines),
+        "rows_replayed": admitted,
+        "rows_refused_by_admission": refusal_counts["admission"],
+        "rows_refused_by_detector": refusal_counts["detector"],
+        "first_refusals": refused,
+        "findings": {rule: fired[rule] for rule in RULES},
+    }
+
+
+def _ratio(numerator: int, denominator: int) -> dict[str, object]:
+    if denominator == 0:
+        return {"numerator": numerator, "denominator": 0, "value": "undefined"}
+    return {"numerator": numerator, "denominator": denominator, "value": round(numerator / denominator, 6)}
+
+
+def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
+    counts = Counter()
+    for case in cases:
+        label = case["labels"].get(rule, "unlabelled")
+        fired = case["findings"][rule] > 0
+        key = {
+            ("positive", True): "true_positive", ("positive", False): "false_negative",
+            ("negative", True): "false_positive", ("negative", False): "true_negative",
+        }.get((label, fired), f"{label}_{'fired' if fired else 'quiet'}")
+        counts[key] += 1
+    tp, fp = counts["true_positive"], counts["false_positive"]
+    fn, tn = counts["false_negative"], counts["true_negative"]
+    return {
+        "matrix": {"true_positive": tp, "false_positive": fp, "false_negative": fn, "true_negative": tn},
+        "outside_matrix": {
+            "indeterminate_fired": counts["indeterminate_fired"],
+            "indeterminate_quiet": counts["indeterminate_quiet"],
+            "unlabelled_fired": counts["unlabelled_fired"],
+            "unlabelled_quiet": counts["unlabelled_quiet"],
+        },
+        "precision": _ratio(tp, tp + fp),
+        "recall": _ratio(tp, tp + fn),
+        "false_positive_rate": _ratio(fp, fp + tn),
+        "cases_misclassified": sorted(
+            case["id"] for case in cases
+            if (case["labels"].get(rule) == "positive") != (case["findings"][rule] > 0)
+            and case["labels"].get(rule) in ("positive", "negative")
+        ),
+    }
+
+
+def _source_identity(source_commit: str, source_tree: str) -> dict[str, object]:
+    for value in (source_commit, source_tree):
+        if type(value) is not str or not _HEX40.fullmatch(value):
+            _fail("INVALID_SOURCE_IDENTITY")
+    return {
+        "commit": source_commit,
+        "tree": source_tree,
+        "status": "caller_declared_unverified",
+        "registry_sha256": registry_sha256(),
+    }
+
+
+def build_receipt(
+    *, source_commit: str, source_tree: str, corpus: str | os.PathLike | None = None,
+    now: datetime | None = None,
+) -> dict[str, object]:
+    """Replay a labelled corpus and return a receipt; nothing is written."""
+    identity = _source_identity(source_commit, source_tree)
+    root, corpus_kind = _corpus_root(corpus)
+    manifest_bytes = _read_limited(root.joinpath("manifest.json"), MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
+    manifest = parse_manifest(manifest_bytes)
+    replayed = []
+    for case in manifest["cases"]:
+        data = _read_limited(root.joinpath(case["file"]), MAX_CASE_BYTES, "CASE_UNREADABLE")
+        outcome = _replay(case, data, manifest["detector_profile"], manifest["detector_clock"])
+        replayed.append({**case, **outcome})
+    rules = {rule: _matrix(rule, replayed) for rule in RULES}
+    loss = {
+        "rows_read": sum(case["rows_read"] for case in replayed),
+        "rows_replayed": sum(case["rows_replayed"] for case in replayed),
+        "rows_refused_by_admission": sum(case["rows_refused_by_admission"] for case in replayed),
+        "rows_refused_by_detector": sum(case["rows_refused_by_detector"] for case in replayed),
+        "cases_with_refused_rows": sorted(
+            case["id"] for case in replayed
+            if case["rows_refused_by_admission"] or case["rows_refused_by_detector"]
+        ),
+        "declared_capture_loss": manifest["capture_loss"],
+        "basis": "Refused rows and declared capture loss are reported beside the counts. "
+                 "Cases are scored on the rows that were replayed; no refused row is "
+                 "counted as a miss or a quiet result.",
+    }
+    results = {"rules": rules, "loss": loss, "cases": [
+        {
+            "id": case["id"], "labels": case["labels"], "findings": case["findings"],
+            "rows_read": case["rows_read"], "rows_replayed": case["rows_replayed"],
+            "first_refusals": case["first_refusals"],
+            **({"note": case["note"]} if "note" in case else {}),
+        }
+        for case in replayed
+    ]}
+    results_sha256 = _sha256(json.dumps(results, sort_keys=True, separators=(",", ":")).encode())
+    created = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    return {
+        "schema": SCHEMA,
+        "created_at": created.isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "source_identity": identity,
+        "corpus": {
+            "corpus_id": manifest["corpus_id"],
+            "kind": corpus_kind,
+            "origin": manifest["origin"],
+            "manifest_sha256": _sha256(manifest_bytes),
+            "population": manifest["population"],
+            "labelling_rules": manifest["labelling_rules"],
+            "labeller": manifest["labeller"],
+            "limitations": manifest["limitations"],
+            "cases": len(replayed),
+        },
+        "unit": "case: one file replayed through a fresh detector; a rule fired when it returned "
+                "at least one unsuppressed finding there",
+        "effective_settings": asdict(manifest["detector_profile"]),
+        "detector_clock": manifest["detector_clock"].isoformat().replace("+00:00", "Z"),
+        "results": results,
+        "results_sha256": results_sha256,
+        "scope": f"Counts describe only this corpus: {manifest['population']} "
+                 "They are not a population error rate, a prevalence, or evidence about other traffic.",
+        "network_access_performed": False,
+        "persistence_status": "not_attempted",
+        "action_status": "not_attempted",
+    }
+
+
+def write_receipt(receipt: dict[str, object], directory: str | os.PathLike) -> Path:
+    """Write under a new, unique name; an existing receipt is never replaced."""
+    folder = Path(directory)
+    if not folder.is_dir():
+        _fail("OUTPUT_DIRECTORY_NOT_FOUND")
+    stamp = receipt["created_at"].replace("-", "").replace(":", "")
+    name = f"accuracy-{receipt['corpus']['corpus_id']}-{stamp}-{secrets.token_hex(4)}.json"
+    target = folder / name
+    data = (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    try:
+        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except FileExistsError:
+        _fail("RECEIPT_EXISTS")
+    except OSError:
+        _fail("OUTPUT_UNWRITABLE")
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    return target

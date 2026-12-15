@@ -79,6 +79,7 @@ does not change the acceptance state or dates of their contents.
 | [Independent file-inspection review — November 4, 2026](file-inspection-independent-review-2026-11-04.md) | `docs/file-inspection-independent-review-2026-11-04.md` |
 | [Layered activity review](layered-activity-review.md) | `docs/layered-activity-review.md` |
 | [Offline layered evaluation](layered-evaluation.md) | `docs/layered-evaluation.md` |
+| [Detector accuracy receipts](detector-accuracy-receipts.md) | `docs/detector-accuracy-receipts.md` |
 | [Explicit Ollama response diagnostic](ollama-response-test.md) | `docs/ollama-response-test.md` |
 | [Pattern evidence provenance](pattern-evidence-provenance.md) | `docs/pattern-evidence-provenance.md` |
 | [Qwen offline corpus](qwen-offline-corpus.md) | `docs/qwen-offline-corpus.md` |
