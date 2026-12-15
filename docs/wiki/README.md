@@ -2,6 +2,8 @@
 
 **December 14 field guide** · [Read the live overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) · [Check a model choice](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) · [Review six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work)
 
+[What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)
+
 The setup command links select `2f0529ef`. Check your source revision before looking for the controls added through `b707c30e`.
 
 ![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/field-guide-cover.png)

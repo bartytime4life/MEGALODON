@@ -18,6 +18,8 @@ a stale hard-coded installer URL. Upstream availability on an OS does not mean
 the corresponding MEGALODON adapter supports it. Use the
 [platform baseline](platform-baseline.md) for installation and acceptance details.
 
+**Before selecting a tool**, check the publisher, supported platform and exact feature you need. [Bundled assets](open-source-review.md#what-the-inventory-covers), optional Python packages and separately installed applications have different evidence. A download link cannot tell you whether a tool is installed or still maintained.
+
 ## Platform differences
 
 | System serving the HUD | What Setup offers | What to verify |

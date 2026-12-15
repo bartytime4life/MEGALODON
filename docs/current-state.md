@@ -6,6 +6,12 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 14 open-source review
+
+[PR #1486](https://github.com/bartytime4life/MEGALODON/pull/1486) merged at [`4ef97ed0`](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499). The [offline comparison](open-source-review.md#a-comparison-you-can-reproduce) found six groups with 89 bundled file paths in the synthetic image fixture and five with 88 in the older variant. The five common component records matched. Neither fixture establishes release or installation acceptance.
+
+The [CISA-informed plan](open-source-review.md#milestone-plan) covers the 14 open issues in M02–M07. The proposed report, review card and discussion exercise are separate from the implemented packet tools. The earlier source and assessment cutoffs below are unchanged.
+
 ## December 14 status and evidence
 
 [Source `b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943) · [75 changes and checks](documentation-refresh-2026-12-14.md) · [Milestones and open work](documentation-refresh-2026-12-14.md#milestones-and-open-work)

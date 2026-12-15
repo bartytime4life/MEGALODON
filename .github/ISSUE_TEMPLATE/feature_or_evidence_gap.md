@@ -18,6 +18,11 @@ Mark each relevant part as implemented, proposed, contract only, synthetic, or
 native receipt required. Name the smallest candidate paths or workflow and any
 new authority it would request.
 
+For an upstream component change, identify the intended use, revision,
+maintenance status, distribution scope and missing evidence. Consult the
+[component review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review).
+Keep private machine details and sensitive reports out of public issues.
+
 ## Acceptance evidence needed
 
 List the exact environment, source/producer version, positive and negative

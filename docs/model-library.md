@@ -80,6 +80,16 @@ checkbox, and clicks **Download & stage**. Only a closed catalog ID reaches the
 server; URLs, filenames, paths, commands, credentials and provider endpoints
 cannot be supplied by the browser or model output.
 
+## Proposed model review fields
+
+Record the weight publisher, revision, digest, license evidence and available
+training-data description separately from the runtime version and the selected
+role. Mark unavailable information unknown. A matched file does not tell us
+which bytes a process loaded or how a model was trained. See the
+[component review](open-source-review.md#component-review) and the
+[existing binding hold](qwen-runtime-unbound.md). This proposal adds no transfer,
+runtime call or acceptance path.
+
 ## Pinned catalog
 
 The catalog is a short closed list in `megalodon/model_library.py`; arbitrary

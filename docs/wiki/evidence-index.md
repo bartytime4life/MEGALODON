@@ -2,6 +2,8 @@
 
 ## December 14 source evidence
 
+**Inventory evidence** · [Six bundled groups and 89 file paths](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) describe one synthetic wheel fixture. The no-image fixture has five groups and 88 paths. Neither counts installed packages on a workstation.
+
 [75 changes and test runs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Synthetic detector results](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) · [Open decisions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work)
 
 The detector exercise scores one scenario per rule. The layered exercise counts review work per synthetic case-hour. The guide pilot needs human responses before it can estimate time saved.

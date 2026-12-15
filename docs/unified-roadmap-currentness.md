@@ -2,6 +2,10 @@
 
 > **Latest orientation · December 14, 2026.** See [status and evidence](current-state.md#december-14-status-and-evidence), the [complete source delta](documentation-refresh-2026-12-14.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.
 
+## Open-source maintenance proposal
+
+[Start with an offline comparison](open-source-review.md#delivery-order-and-acceptance) under M03. Use the same reviewed inputs to test inventory scope before designing the HUD view. Then apply the evidence fields to optional models, supported-platform reviews and a fictional component withdrawal. [All six milestone proposals](open-source-review.md#milestone-plan) preserve existing acceptance decisions.
+
 > Historical snapshot: OSSEC and Zabbix references below describe the prior
 > twelve-tool catalog. The later ten-tool catalog excluded both;
 > use [local PC setup](local-pc-setup.md) and the current capability catalog

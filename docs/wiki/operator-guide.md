@@ -2,6 +2,8 @@
 
 **Reading a quiet interval** · [Traffic](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) covers twelve five-second intervals. A gap indicates missing data and the latest interval can be partial. Check the connection table and collection status before interpreting an empty map.
 
+**Before adding optional software** · Use the [package inventory guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#what-the-inventory-covers) to distinguish what came with the wheel from tools installed separately. Check the specific computer before reporting a version as present.
+
 **Which button do I need?** Use **Check presence** for a new observation and **Configure** to open settings. **Copy** prepares text. A confirmed **Install**, **Download** or **Start** can change the computer. [Button guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls).
 
 For saved metadata, use **Live network → Inspect packets**. In **Findings**,
