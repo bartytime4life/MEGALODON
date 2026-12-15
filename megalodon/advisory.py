@@ -9,8 +9,6 @@ import re
 from types import MappingProxyType
 from typing import Any
 
-from .model_families import MODEL_ID_PATTERN
-
 
 POLICY_VERSION = "local-model-advisory-v1"
 PROVIDER_CLASS = "local_loopback"
@@ -46,8 +44,9 @@ QUESTION_PURPOSES = MappingProxyType(
     }
 )
 
-# One closed family list: megalodon/model_families.py. An unlisted family is refused.
-_MODEL_ID = re.compile(MODEL_ID_PATTERN + r"\Z")
+# The closed family list lives in megalodon/model_families.py. This module imports only the standard library, so
+# the pattern is spelled out here; tests/test_model_roles.py keeps the two equal. An unlisted family is refused.
+_MODEL_ID = re.compile(r"local:(?:qwen|phi)-[A-Za-z0-9._-]{1,96}\Z")
 _SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 _PROJECTION_KEYS = frozenset(
     {
