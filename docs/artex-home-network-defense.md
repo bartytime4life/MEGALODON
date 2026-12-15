@@ -69,6 +69,60 @@ its November 4 update describes restoration with new applications and
 reauthorization. Previously disabled applications should not be re-enabled;
 vendor remediation does not remove unauthorized access created inside a tenant.
 
+## What the ARTEX source shows
+
+Read from [BaaRai/ARTEX at `62841c2`](https://github.com/BaaRai/ARTEX/tree/62841c20955b1461e69fc60daa6ef7c24706d52d)
+on December 15, 2026. ARTEX describes itself as a self-hosted, LLM-driven penetration testing platform: a planner
+splits a goal into intents and workers run real tools. Its code was read as material, not run. It is AGPL-3.0, so
+MEGALODON (Apache-2.0) takes only published numbers and behaviour from it, never code, wordlists or text.
+
+| ARTEX behaviour, with its source file | What a defender sees | MEGALODON evidence |
+| --- | --- | --- |
+| Port discovery is a TCP connect scan through the task's proxy, 1,000 most frequent ports by default, at most 1,024 connections per run, 16 in flight (`cmd/artex-nmap/main.go`). UDP and SCTP are refused there. | One source opening many TCP ports on one host; no UDP sweep from the worker. | `PORT_SCAN`, or `SLOW_SCAN` when paced, as replayed below. |
+| Optional noise profiles: quiet 2, balanced 5, aggressive 20 requests per second per host, with 0.5, 0.2 and 0.1 jitter (`egress/egress.go`). The agent is told to pass the same rate to nmap, ffuf, nuclei, httpx, katana, dalfox and sqlmap (`agent/noise_profile.go`). The default is off. | Pacing chosen to stay under per-second thresholds. | Quiet scans fall below `PORT_SCAN`'s 5-second window and are left to `SLOW_SCAN`. |
+| Content discovery with ffuf and small bundled lists: 391 web paths, 964 API paths, 453 virtual hosts, 949 parameter names (`wordlists/README.md`). | Many "not found" answers to one address in a web log. | `WEB_PATH_SCAN` at 40 distinct missing pages in ten minutes. |
+| Each task's traffic leaves through its own egress proxy container, which the runner starts for each task (`README.md`, `docker-compose.yml`). | One source address per task, unless the operator adds more. | Per-source rules and the [campaign correlator](automated-campaigns.md) apply. |
+| Target text reaches the model inside nonce-marked "data envelopes", which ARTEX itself calls "advisory to the model … it cannot stop a model from following it" (`agent/data_envelope.go`). | A careful agent is built to treat a note's instructions as data. | Expect [agent lures](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work) (`LURE_FOLLOWED`) to be followed less than [plain lures](host-tripwires.md#plain-lures-for-agents-that-take-what-they-read-as-data) (`LURE_USED`), whose page and account are stated as facts an agent records and later uses. Plant both. |
+| An operator can opt a task in to sending `User-Agent: ARTEX-Assessment/1.0` with an engagement reference, only to listed origins (`config/task_user_agents.go`). | A declared, authorized assessment, when present. | Context only. Anyone can send that header, and an unauthorized run has no reason to. Never use it to suppress a finding. |
+
+### Replaying its pacing through MEGALODON's rules
+
+`megalodon-evaluate adversary-replay` turns each profile above into synthetic metadata or access-log lines and
+runs the default core rules, threat rules and web log review over them. It opens no socket and takes no action.
+
+| Profile (assumptions in the command's `basis`) | Duration | First finding, seconds after the first probe |
+| --- | ---: | --- |
+| Connect scan, 1,000 ports, unpaced (modelled at 100/s) | 10 s | `PORT_SCAN` 0.2, `SYN_FLOOD` 1.0 |
+| Connect scan, 1,000 ports, aggressive (20/s) | 53 s | `PORT_SCAN` 1.0, `SYN_FLOOD` 5.2 |
+| Connect scan, 1,000 ports, balanced (5/s) | 220 s | `PORT_SCAN` 4.1 |
+| Connect scan, 1,000 ports, quiet (2/s) | 625 s | `SLOW_SCAN` 23.6 |
+| Connect scan, 30 common ports, quiet | 19 s | nothing |
+| The same, with `decoy_ports = [23]` configured | 18 s | `DECOY_TOUCH` 16.1 |
+| ffuf, 391 paths, aggressive | 21 s | `WEB_PATH_SCAN` 2.0 |
+| ffuf, 391 paths, quiet | 245 s | `WEB_PATH_SCAN` 24.0 |
+
+What this shows, within the model's limits:
+
+* **Every profile that tries many ports or pages is reported within 25 seconds at the default settings.** The
+  quiet profile is reported only because the threat rules are on (`[threat_detection] enabled = true`, the
+  default). Turning them off leaves quiet scans unseen.
+* **A short, slow check of expected services is invisible to rate rules.** Thirty ports at two a second never
+  reach any threshold. A decoy port closes that gap: choose ports that no service on your network uses but that
+  scanners commonly try (telnet on 23 is a frequent choice), and list them in `threat_detection.decoy_ports`.
+* **A fast connect scan also raises `SYN_FLOOD`.** A scan's opening SYNs count towards the flood rule, so read
+  `SYN_FLOOD` beside `PORT_SCAN` from the same source as one scan, not two attacks.
+* **Web content discovery is the most visible thing ARTEX does,** as long as the web server's access log is read.
+
+Timing is modelled from published settings. Real runs add network delay, retries and operator choices, and a
+sensor still has to see the traffic. A rule firing here says the rule can see this pacing, not that a deployment will.
+
+### Lessons for MEGALODON's own local AI
+
+ARTEX frames untrusted text with per-message nonces and says itself that the frame is advice the model may
+ignore. MEGALODON's evidence context (`megalodon/ai_context.py`) passes no free text at all: closed field names,
+enumerated values and bounded integers. That is the stronger design. Keep it when Local AI is bound, rather than
+adopting an envelope for raw log lines.
+
 ## Preserve the Google Wifi mesh
 
 For a wireless mesh, retain this arrangement:
