@@ -147,6 +147,71 @@ def test_tracker_invalidates_result_when_selection_changes_and_sanitizes_errors(
     assert 'private' not in json.dumps(test.snapshot())
 
 
+@pytest.mark.parametrize("failure,code,expected_requests", [
+    ("offline", "OLLAMA_UNAVAILABLE", 0),
+    ("missing", "MODEL_MISSING", 1),
+    ("timeout", "REQUEST_TIMEOUT", 4),
+    ("truncated", "INVALID_RESPONSE", 4),
+    ("wrong_reply", "INVALID_RESPONSE", 4),
+])
+def test_saved_model_failure_replaces_success_until_explicit_retry(
+    wire, monkeypatch, failure, code, expected_requests
+):
+    settings, _, calls = wire
+    tracker = ModelTest(lambda: settings)
+    before = provider.last_observation(settings)
+    tracker.prepare()
+    tracker.run()
+    assert tracker.snapshot()["state"] == "passed"
+    calls.clear()
+    request = provider._request
+
+    def simulate(path, *args, **kwargs):
+        result = request(path, *args, **kwargs)
+        if failure == "missing" and path == "/api/tags":
+            return b'{"models":[]}'
+        if path == "/api/generate":
+            if failure == "timeout":
+                raise provider.AIProviderError("REQUEST_TIMEOUT")
+            if failure == "truncated":
+                return b'{"response":"synthetic-partial'
+            if failure == "wrong_reply":
+                return result.replace(b"READY", b"synthetic-wrong")
+        return result
+
+    with monkeypatch.context() as fault:
+        if failure == "offline":
+            fault.setattr(provider, "qwen_provider_posture",
+                          lambda **_: dict(listening="no", loopback_only=None))
+        fault.setattr(provider, "_request", simulate)
+        tracker.prepare()
+        assert tracker.snapshot()["state"] == "running"
+        with pytest.raises(ValueError) as error:
+            tracker.run()
+
+    failed = tracker.snapshot()
+    assert failed["state"] == "failed" and failed["error_code"] == code
+    assert failed["selection_saved"] and failed["finished_at"]
+    assert str(error.value) == failed["message"]
+    assert "synthetic-" not in json.dumps(failed)
+    assert len(calls) == expected_requests
+    # A healthy provider alone cannot clear a failed diagnostic or start a retry.
+    with pytest.raises(ValueError, match="explicitly"):
+        tracker.run()
+    assert tracker.snapshot() == failed and len(calls) == expected_requests
+    assert provider.status(settings)["state"] == "unbound"
+
+    tracker.prepare()
+    pending = tracker.snapshot()
+    assert pending["error_code"] is None and pending["finished_at"] is None
+    tracker.run()
+    recovered = tracker.snapshot()
+    assert recovered["state"] == "passed" and recovered["error_code"] is None
+    assert len(calls) == expected_requests + 5
+    assert provider.last_observation(settings) == before
+    assert provider.status(settings)["state"] == "unbound"
+
+
 @pytest.mark.parametrize('before,after,expected', [
     (300, 30, 'idle'), (30, 300, 'idle'), (600, 30, 'idle'),
     (600, 900, 'passed'), (300, 900, 'passed'),
