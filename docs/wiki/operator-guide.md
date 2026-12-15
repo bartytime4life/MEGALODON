@@ -1,5 +1,7 @@
 # Operator Guide
 
+**Reading a quiet interval** · [Traffic](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) covers twelve five-second intervals. A gap indicates missing data and the latest interval can be partial. Check the connection table and collection status before interpreting an empty map.
+
 **Which button do I need?** Use **Check presence** for a new observation and **Configure** to open settings. **Copy** prepares text. A confirmed **Install**, **Download** or **Start** can change the computer. [Button guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls).
 
 For saved metadata, use **Live network → Inspect packets**. In **Findings**,
@@ -7,7 +9,7 @@ choose **Inspect linked packet** and **Show conversation** when a compatible
 record is available. Open a saved capture in Wireshark desktop to read packet
 bytes. [HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) · [Findings scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md).
 
-> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 operator navigation basis: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). [Current state and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) distinguishes code, host operation and acceptance. Historical evidence retains its own source pins.
 

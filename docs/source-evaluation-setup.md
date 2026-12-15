@@ -1,5 +1,7 @@
 # Guided source setup: Windows and macOS core evaluation
 
+**Optional tools by platform** · A checkout containing [#1485](https://github.com/bartytime4life/MEGALODON/pull/1485) can offer [Mac setup scripts](macos-install-readiness.md) or [Windows publisher links](windows-core-acceptance.md). The README command snapshot predates these additions. Record platform, architecture, source revision and observed result separately for each evaluation.
+
 **Before the first run** · Keep the old folder until the new core passes its
 checks. Use the folder containing `pyproject.toml` and the launcher. An extracted
 validation kit with only a wheel and build files is a different artifact.

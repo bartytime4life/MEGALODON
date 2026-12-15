@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**257 Markdown files** · 213 under `docs/` including the Wiki · 28 in `contracts/` · 9 at the repository root · 7 elsewhere. Counts describe the [December 12 source tree](https://github.com/bartytime4life/MEGALODON/commit/bb50ad009f3cc7d3ae36aa05669f20b6750170d8). The inventory below lists each path once.
+**267 Markdown files** · 221 under `docs/` including the Wiki · 30 in `contracts/` · 9 at the repository root · 7 elsewhere. This catalog covers [266 files at the December 14 source cutoff](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943) plus the change log for this review. Each repository path appears once.
 
 ## Find your next page
 
@@ -14,6 +14,21 @@
 | Reviewing evidence | [Dated results](current-state.md) | [Versioned contracts](#versioned-contract-documentation) |
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
+
+## December 14 additions
+
+| Document | Repository path |
+| --- | --- |
+| [December 14 change log and milestone review](documentation-refresh-2026-12-14.md) | `docs/documentation-refresh-2026-12-14.md` |
+| [Horizon workspace and connection overview](horizon.md) | `docs/horizon.md` |
+| [Local AI runtimes, models and uses](local-ai-integrations.md) | `docs/local-ai-integrations.md` |
+| [Model choices by task](local-ai-task-roles.md) | `docs/local-ai-task-roles.md` |
+| [Proposed assistant behavior](proactive-assistant.md) | `docs/proactive-assistant.md` |
+| [M4 research notes](qwen-m4-research.md) | `docs/qwen-m4-research.md` |
+| [Qwen Linux help](qwen-linux-help.md) | `docs/qwen-linux-help.md` |
+| [M4 pilot evidence](research/m4-pilot/README.md) | `docs/research/m4-pilot/README.md` |
+| [Release reproducibility contract](../contracts/release-reproducibility/v1/README.md) | `contracts/release-reproducibility/v1/README.md` |
+| [Release VEX contract](../contracts/release-vex/v1/README.md) | `contracts/release-vex/v1/README.md` |
 
 ## Install, maintain and evaluate
 

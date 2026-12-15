@@ -8,6 +8,8 @@
 
 Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
 
+**Source version** · The setup blocks select `2f0529ef`. The [December 14 source review](docs/documentation-refresh-2026-12-14.md) covers 50 later first-parent changes, including the new runtime choices and optional platform controls. Check the revision of your copy before looking for these features.
+
 [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
 ### From a single finding to the evidence behind it
@@ -52,7 +54,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 **Linux setup at a glance** · 1 required runtime card · 11 optional cards · 0 companion installs needed to open the HUD.
 
-[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-12-setup-evidence)
+[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-14-status-and-evidence)
 
 ## Get MEGALODON
 
@@ -214,7 +216,11 @@ The [December 12 visual edition](docs/wiki/visual-assets.md) uses [`2f0529ef`](h
 
 ## What works today
 
-The [December 8 change log](docs/documentation-refresh-2026-12-08.md) covers the rules-based Evidence assistant, guided Mac evaluation, records that survive a full disk and the offline Local AI help pilot through [`7ed6bfb1`](https://github.com/bartytime4life/MEGALODON/commit/7ed6bfb1be996897e5a1474f01176310ec13f34c). It links every commit since the [December 6 log](docs/documentation-refresh-2026-12-06.md) and the checks behind each feature group. For later setup changes see [December 12 evidence](docs/current-state.md#december-12-setup-evidence) and the [app controls](docs/hud-workflow.md#read-the-controls).
+[December 14 change log](docs/documentation-refresh-2026-12-14.md) · [14 open issues across six milestones](docs/documentation-refresh-2026-12-14.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-14-status-and-evidence)
+
+At [`b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943), the [HUD overview](docs/horizon.md) shows a single live map. Switch to **Links** to compare the same groups or open **Monitoring** for connection details. In [Findings](docs/findings-review.md), an earlier judgment disappears from the current view when its source changes. The history remains available.
+
+[Local AI Setup](docs/local-ai-integrations.md) can save role preferences and test a fixed READY response. General AI analysis remains **UNBOUND / HOLD**. For optional desktop tools, check the distinct [Mac downloads](docs/macos-install-readiness.md) and [Windows publisher links](docs/windows-core-acceptance.md).
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/cybersecurity-coverage-mobile.png">
@@ -302,7 +308,7 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
   <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 12 December 2026, 1,126 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
-MEGALODON began on September 6, 2026. Through [the December 12 cutoff](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e), the first-parent history of `main` contains 1,126 commits. The tree includes 257 Markdown files. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+MEGALODON began on September 6, 2026. Through [the December 12 cutoff](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e), the first-parent history of `main` contains 1,126 commits. That tree contained 257 Markdown files. The [December 14 review](docs/documentation-refresh-2026-12-14.md) reaches 1,176 first-parent commits before this documentation change. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 
@@ -1271,7 +1277,7 @@ Zenmap require a separately configured web viewer; MEGALODON cannot embed native
 windows. The app's own controls retain that app's permissions. Viewing its UI does
 not connect its telemetry to the HUD.
 
-**HUD** gathers the globe and all traffic/finding visualizations. Its activity
+**HUD** opens the [live connection overview](docs/horizon.md). **Monitoring** uses the same connection reader. Stored history has a separate time window. Its activity
 detail and **Findings** retain the detailed records. The shared metadata feed refreshes the newest 500 stored event candidates every five seconds
 by default while the tab is visible. A configured capture or metadata writer must
 be operating separately for new records to appear. Last Fetched and the latest

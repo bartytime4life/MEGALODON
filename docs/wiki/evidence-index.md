@@ -1,5 +1,11 @@
 # Evidence Index
 
+## December 14 source evidence
+
+[75 changes and test runs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Synthetic detector results](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) · [Open decisions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work)
+
+The detector exercise scores one scenario per rule. The layered exercise counts review work per synthetic case-hour. The guide pilot needs human responses before it can estimate time saved.
+
 ## December 12 setup evidence
 
 [One arm64 setup build and the Linux recipe inventory](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) · [Native evaluation boundaries](https://github.com/bartytime4life/MEGALODON/blob/main/docs/native-installer-kits.md). The build result covers the self-test. Desktop acceptance remains open.
@@ -19,7 +25,7 @@ links all 59 intervening commits and their scoped acceptance evidence.
 The [browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) covers synthetic packet navigation and Findings.
 The installed-package check is a separate observation.
 
-> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## December 2 source and owner-PC checks
 
