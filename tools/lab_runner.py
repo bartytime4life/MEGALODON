@@ -10,7 +10,8 @@ accuracy receipt, not this tool or any model, decides what was detected.
     python tools/lab_runner.py plan SCENARIO.json LAB.json CASE_ID RUN_DIR
 
     # Sends packets. Only on the owner's own isolated lab, from one lab host.
-    python tools/lab_runner.py execute RUN_DIR LAB.json --source 10.77.0.10 --i-own-this-lab
+    python tools/lab_runner.py execute RUN_DIR LAB.json --source 10.77.0.10 --i-own-this-lab \
+        --labels-sha256 SHA256_PRINTED_BY_PLAN --start-at 2026-12-20T18:00:00Z
 
 ``plan`` opens no socket. ``execute`` refuses unless the lab file records the
 owner's authorization, every address is on a private lab subnet, this host
@@ -42,6 +43,7 @@ CONFIG_SCHEMA = "megalodon-lab-config-v1"
 RUN_SCHEMA = "megalodon-lab-run-v1"
 MAX_PREFIX = 16
 MAX_DURATION_MS = 2 * 60 * 60 * 1000
+MAX_START_DELAY_S = 24 * 60 * 60
 MAX_RATE = 1_000  # actions per second, averaged over any one second of the plan
 
 
@@ -217,17 +219,36 @@ def _send(action: dict, ident: int) -> str:
     return "sent" if result.returncode in (0, 1) else "tool_failed"
 
 
-def execute(run_dir: Path, config_bytes: bytes, source: str, i_own_this_lab: bool, *, route_source=_route_source,
-            send=_send, sleep=time.sleep, monotonic=time.monotonic) -> dict:
+def _start_time(text: str, now: float) -> float:
+    try:
+        start = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        _fail("INVALID_START_AT")
+    if start.tzinfo is None:
+        _fail("INVALID_START_AT")
+    at = start.timestamp()
+    if not now <= at <= now + MAX_START_DELAY_S:
+        _fail("START_AT_NOT_IN_NEXT_DAY")
+    return at
+
+
+def execute(run_dir: Path, config_bytes: bytes, source: str, i_own_this_lab: bool, labels_sha256: str, start_at: str,
+            *, route_source=_route_source, send=_send, sleep=time.sleep, clock=time.time) -> dict:
+    """Send this source's share of the plan, timed from a start instant every lab host is given."""
     if not i_own_this_lab:
         _fail("OWNERSHIP_NOT_CONFIRMED")
+    start = _start_time(start_at, clock())
     load_config(config_bytes, require_authorization=True)
     labels_path, plan_path, log_path = run_dir / "labels.json", run_dir / "plan.jsonl", run_dir / f"sent-{source}.jsonl"
     try:
-        labels = json.loads(labels_path.read_bytes())
+        labels_bytes = labels_path.read_bytes()
+        labels = json.loads(labels_bytes)
         plan_bytes = plan_path.read_bytes()
     except (OSError, json.JSONDecodeError):
         _fail("RUN_DIR_INCOMPLETE")
+    # The digest printed by `plan` and kept outside the run directory: an edited label cannot pass.
+    if _sha256(labels_bytes) != labels_sha256:
+        _fail("LABELS_DIGEST_MISMATCH")
     if labels.get("schema") != RUN_SCHEMA or labels.get("plan_sha256") != _sha256(plan_bytes):
         _fail("PLAN_DIGEST_MISMATCH")
     if labels.get("lab_config_sha256") != _sha256(config_bytes):
@@ -243,11 +264,9 @@ def execute(run_dir: Path, config_bytes: bytes, source: str, i_own_this_lab: boo
     for dst in sorted({a["dst"] for a in mine}):
         if route_source(dst) != source:
             _fail("ROUTE_NOT_FROM_LAB_SOURCE")
-    first = mine[0]["at_ms"]
-    began = monotonic()
     with open(log_path, "x", encoding="utf-8") as log:
         for ident, action in enumerate(mine):
-            wait = (action["at_ms"] - first) / 1000 - (monotonic() - began)
+            wait = start + action["at_ms"] / 1000 - clock()
             if wait > 0:
                 sleep(wait)
             outcome = send(action, ident)
@@ -272,16 +291,21 @@ def main(argv=None) -> int:
     e.add_argument("lab_config")
     e.add_argument("--source", required=True)
     e.add_argument("--i-own-this-lab", action="store_true")
+    e.add_argument("--labels-sha256", required=True, help="The labels_sha256 that plan printed.")
+    e.add_argument("--start-at", required=True, help="Shared UTC start, e.g. 2026-12-20T18:00:00Z, for every lab host.")
     args = parser.parse_args(argv)
     try:
         if args.action == "plan":
             scenario = Path(args.scenario)
             result = plan(scenario.read_bytes(), scenario.name, Path(args.lab_config).read_bytes(), args.case_id,
                           Path(args.run_dir))
+            labels_sha256 = _sha256((Path(args.run_dir) / "labels.json").read_bytes())
             result = {"status": "planned", "case_id": result["case_id"], "actions": result["actions"],
+                      "labels_sha256": labels_sha256,
                       "sources": result["sources"]}
         else:
-            result = execute(Path(args.run_dir), Path(args.lab_config).read_bytes(), args.source, args.i_own_this_lab)
+            result = execute(Path(args.run_dir), Path(args.lab_config).read_bytes(), args.source, args.i_own_this_lab,
+                             args.labels_sha256, args.start_at)
     except (LabRunError, lab_scenarios.ScenarioError) as error:
         print(json.dumps({"status": "refused", "code": str(error)}), file=sys.stderr)
         return 2

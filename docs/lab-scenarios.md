@@ -76,11 +76,15 @@ the internet, never for a production or shared network.
    `owner_authorization` object (`by`, `date`, `statement`). Lab subnets must be
    private IPv4 ranges of /16 or smaller; anything else is refused.
 2. `plan` writes `labels.json` (labels, scenario and config digests, plan
-   digest) and `plan.jsonl`. It opens no socket. Labels exist before any
-   packet.
+   digest) and `plan.jsonl`, and prints `labels_sha256`. It opens no socket.
+   Labels exist before any packet. Keep that digest outside the run
+   directory; `execute` refuses labels that no longer match it.
 3. Start MEGALODON capture on the sensor VM.
 4. On each lab source host, `execute RUN_DIR LAB.json --source ADDR
-   --i-own-this-lab` sends only that host's own actions. It refuses if the
+   --i-own-this-lab --labels-sha256 DIGEST --start-at UTC_TIME` sends only
+   that host's own actions, each at the shared start plus its planned offset,
+   so several hosts keep the scenario's relative timing (to their clock
+   sync). The start must fall within the next 24 hours. It refuses if the
    authorization is missing, the plan or config changed since `plan`, the
    kernel would route a destination from any other address, or that source
    already ran. It never spoofs addresses. SYN-only probes need `hping3`
@@ -91,7 +95,8 @@ the internet, never for a production or shared network.
 
 ```bash
 python tools/lab_runner.py plan contracts/lab-scenarios/v1/edge-sweep.json lab.json scan-30-ports-every-1s runs/scan-1s
-sudo python tools/lab_runner.py execute runs/scan-1s lab.json --source 10.77.0.10 --i-own-this-lab
+sudo python tools/lab_runner.py execute runs/scan-1s lab.json --source 10.77.0.10 --i-own-this-lab \
+  --labels-sha256 DIGEST_PRINTED_BY_PLAN --start-at 2026-12-20T18:00:00Z
 ```
 
 ## Limits and next steps

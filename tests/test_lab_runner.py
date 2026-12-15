@@ -74,12 +74,21 @@ def test_refuses_to_reuse_a_run_directory(tmp_path):
         _plan(tmp_path, config)
 
 
-def _execute(run, config, **kwargs):
-    sent = []
+NOW = 1_800_000_000.0
+START = "2027-01-15T08:00:10Z"  # NOW + 10 s
+
+
+def _digest(run):
+    return lab_runner._sha256((run / "labels.json").read_bytes())
+
+
+def _execute(run, config, labels_sha256=None, start_at=START, **kwargs):
+    sent, slept = [], []
     defaults = dict(route_source=lambda dst: "10.77.0.10", send=lambda a, i: sent.append(a) or "sent",
-                    sleep=lambda s: None, monotonic=lambda: 0.0)
+                    sleep=slept.append, clock=lambda: NOW)
     defaults.update(kwargs)
-    return lab_runner.execute(run, config, "10.77.0.10", True, **defaults), sent
+    result = lab_runner.execute(run, config, "10.77.0.10", True, labels_sha256 or _digest(run), start_at, **defaults)
+    return result, sent, slept
 
 
 @pytest.fixture
@@ -93,15 +102,16 @@ def test_execute_needs_explicit_ownership_and_recorded_authorization(tmp_path):
     config = _config(tmp_path)
     run = _plan(tmp_path, config)
     with pytest.raises(lab_runner.LabRunError, match="OWNERSHIP_NOT_CONFIRMED"):
-        lab_runner.execute(run, config, "10.77.0.10", False)
+        lab_runner.execute(run, config, "10.77.0.10", False, _digest(run), START)
     with pytest.raises(lab_runner.LabRunError, match="OWNER_AUTHORIZATION_NOT_RECORDED"):
         _execute(run, config)
 
 
 def test_execute_sends_the_plan_once_and_logs_it(authorized):
     run, config = authorized
-    result, sent = _execute(run, config)
+    result, sent, slept = _execute(run, config)
     assert result["actions"] == 30 and len(sent) == 30
+    assert slept[0] == 10 and slept[-1] == 10 + 29  # timed from the shared start, not from the first send
     assert len((run / "sent-10.77.0.10.jsonl").read_text().splitlines()) == 30
     with pytest.raises(lab_runner.LabRunError, match="ALREADY_EXECUTED"):
         _execute(run, config)
@@ -132,3 +142,35 @@ def test_dns_query_has_the_planned_name_length(length):
         labels.append(name[i + 1:i + 1 + name[i]].decode())
         i += 1 + name[i]
     assert len(".".join(labels)) == length and labels[-2:] == ["lab", "test"]
+
+
+def test_execute_refuses_edited_labels(authorized):
+    run, config = authorized
+    digest = _digest(run)
+    (run / "labels.json").write_text((run / "labels.json").read_text().replace('"PORT_SCAN":"positive"',
+                                                                               '"PORT_SCAN":"negative"'))
+    with pytest.raises(lab_runner.LabRunError, match="LABELS_DIGEST_MISMATCH"):
+        _execute(run, config, labels_sha256=digest)
+
+
+@pytest.mark.parametrize("start_at", ["2027-01-15T07:59:00Z", "2027-01-17T08:00:00Z", "2027-01-15T08:00:10",
+                                      "soon"])
+def test_execute_refuses_a_start_outside_the_next_day(authorized, start_at):
+    run, config = authorized
+    with pytest.raises(lab_runner.LabRunError, match="START_AT"):
+        _execute(run, config, start_at=start_at)
+
+
+def test_later_sources_keep_their_offset_from_the_shared_start(tmp_path, monkeypatch):
+    monkeypatch.setattr(lab_runner.shutil, "which", lambda name: "/usr/sbin/hping3")
+    raw = json.loads(EXAMPLE.read_text())
+    raw["address_map"].update({f"203.0.113.{60 + s}": f"10.77.0.{60 + s}" for s in range(10)})
+    raw["address_map"]["198.51.100.22"] = "10.77.0.20"
+    raw["owner_authorization"] = AUTH
+    (tmp_path / "lab.json").write_text(json.dumps(raw))
+    config = (tmp_path / "lab.json").read_bytes()
+    run = _plan(tmp_path, config, "scan-distributed-10x3")
+    sent, slept = [], []
+    lab_runner.execute(run, config, "10.77.0.69", True, _digest(run), START, route_source=lambda d: "10.77.0.69",
+                       send=lambda a, i: sent.append(a) or "sent", sleep=slept.append, clock=lambda: NOW)
+    assert len(sent) == 3 and slept[0] == pytest.approx(10 + 0.27)
