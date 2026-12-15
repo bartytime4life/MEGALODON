@@ -35,7 +35,7 @@ It complements the installed check and does not resolve print pagination.
 ## Prepared environment and execution
 
 From an installed repository checkout on non-root Linux, with Chrome stable,
-Xvfb/Openbox, and the test-only Playwright 1.65.3 package already installed,
+Xvfb/Openbox, and the test-only Playwright 1.66.0 package already installed,
 use an X display already managed by Openbox:
 
 ```bash
@@ -74,7 +74,7 @@ branch protection and does not supply an independent approval.
 ## Native-focus driver profile (issue #97)
 
 The test must remove automation's forced-visible behavior before measuring
-native visibility. The reviewed Playwright 1.65.3 driver core bundle sets
+native visibility. The reviewed Playwright 1.66.0 driver core bundle sets
 `Emulation.setFocusEmulationEnabled` to `true` on its own CDP session.
 [Chrome documents](https://developer.chrome.com/docs/devtools/rendering/apply-effects#emulate_a_focused_page)
 that focus emulation keeps visibility at `visible` and suppresses visibility
@@ -108,6 +108,21 @@ The profile still has to observe native hidden and visible states and demonstrat
 suspension/recovery through unchanged application logic. It never synthesizes
 visibility to make an assertion pass.
 
+## Playwright 1.66.0 browser profile — December 15, 2026
+
+The [Linux wheel on PyPI](https://pypi.org/project/playwright/1.66.0/#files)
+has SHA-256 `1c761e39d5b665e38d99abf939781ea41d4d23a18c161683816c353d9726a143`.
+The [initial comparison](https://github.com/bartytime4life/MEGALODON/actions/runs/49592615279)
+rejected the new bundle against the older digest. The
+[follow-up comparison](https://github.com/bartytime4life/MEGALODON/actions/runs/49592918518)
+records the focus call context. Neither comparison qualifies the browser suite.
+Check the Linux browser result for the commit being reviewed.
+
+| Driver bytes | SHA-256 |
+| --- | --- |
+| Stock `coreBundle.js` (3,661,491 bytes) | `5fff298dfc612b706b890b3a560dea8d6eddf01007fe61f5ff4b90d0ca13b145` |
+| Temporary copy with one focus call changed | `4ba72d12aa8663348287300ef55b51984b8ec8ad8d87b37acf3f3cd258e9e93e` |
+
 ## Playwright 1.65.3 dependency repair — December 8, 2026
 
 After #1203, the build-input inventory and native-focus profile rejected the
@@ -115,7 +130,7 @@ new package. The repair keeps 1.65.3 and the single Linux wheel hash
 `e1615b0858acfc20ca2b81bfdb74a0792a5e614889f296300d222446a55a77bf`.
 The downloaded 1.65.2 and 1.65.3 Linux wheel driver modules were independently
 hash-verified and are byte-identical (3,626,940 bytes). The stock and transformed
-module digests below are unchanged; the profile now admits only 1.65.3.
+module digests below are unchanged; that profile admitted only 1.65.3.
 The existing browser assertions and refusal controls remain required. This
 static inspection is not a passing hosted browser or installed-host receipt.
 
