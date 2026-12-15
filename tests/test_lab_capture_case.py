@@ -112,3 +112,37 @@ def test_refuses_mixed_capture_loss_in_one_corpus(run, tmp_path):
     case["id"], case["file"] = "other", "other.jsonl"
     with pytest.raises(lab_capture_case.CaseError, match="CAPTURE_LOSS_MIXED"):
         lab_capture_case.add_to_corpus(tmp_path / "c", case, {"status": "declared", "dropped_packets": 1, "basis": "b"})
+
+
+def test_refuses_an_interrupted_or_failed_run(run):
+    run_dir, config, digest, capture = run
+    log = run_dir / "sent-10.77.0.10.jsonl"
+    lines = log.read_text().splitlines()
+    log.write_text("\n".join(lines[:1]) + "\n")
+    with pytest.raises(lab_capture_case.CaseError, match="RUN_INCOMPLETE"):
+        lab_capture_case.build_case(run_dir, capture, config, digest)
+    log.write_text("\n".join(lines[:-1] + [lines[-1].replace('"sent"', '"tool_failed"')]) + "\n")
+    with pytest.raises(lab_capture_case.CaseError, match="RUN_HAD_FAILED_SENDS"):
+        lab_capture_case.build_case(run_dir, capture, config, digest)
+
+
+def test_backwards_timestamps_are_clamped_so_no_row_is_lost(run, tmp_path):
+    run_dir, config, digest, capture = run
+    records, offset = [], 24
+    while offset < len(capture):
+        size = struct.unpack("<I", capture[offset + 8:offset + 12])[0]
+        records.append(capture[offset:offset + 16 + size])
+        offset += 16 + size
+    reversed_capture = capture[:24] + b"".join(reversed(records))
+    case = lab_capture_case.build_case(run_dir, reversed_capture, config, digest)
+    assert case["clamped"] > 0
+    lab_capture_case.add_to_corpus(tmp_path / "c", case, {"status": "not_recorded"})
+    receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40, corpus=tmp_path / "c")
+    assert receipt["results"]["loss"]["rows_refused_by_detector"] == 0
+
+
+def test_refuses_a_case_too_large_for_the_receipt(run, monkeypatch):
+    run_dir, config, digest, capture = run
+    monkeypatch.setattr(lab_capture_case, "MAX_CASE_BYTES", 1000)
+    with pytest.raises(lab_capture_case.CaseError, match="CASE_TOO_LARGE"):
+        lab_capture_case.build_case(run_dir, capture, config, digest)

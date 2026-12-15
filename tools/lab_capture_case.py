@@ -34,6 +34,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab_runner  # noqa: E402
 import lab_scenarios  # noqa: E402
 
+from megalodon.accuracy_receipt import MAX_CASE_BYTES, MAX_CASE_ROWS  # noqa: E402
+
 LEAD = timedelta(seconds=2)
 TAIL = timedelta(seconds=15)  # longer than every detector window in the profile
 MAX_CAPTURE_BYTES = 512 * 1024 * 1024
@@ -149,17 +151,30 @@ def _event(at: datetime, packet: bytes, wire: int, interface: str) -> dict | Non
     return row
 
 
-def _window(run_dir: Path, sources: list[str]) -> tuple[datetime, datetime]:
+def _window(run_dir: Path, labels: dict) -> tuple[datetime, datetime]:
+    """The send window, only for a run whose every source sent its whole share of the frozen plan."""
+    try:
+        plan_bytes = (run_dir / "plan.jsonl").read_bytes()
+    except OSError:
+        _fail("RUN_DIR_INCOMPLETE")
+    if lab_runner._sha256(plan_bytes) != labels.get("plan_sha256"):
+        _fail("PLAN_DIGEST_MISMATCH")
+    planned: dict[str, int] = {}
+    for line in plan_bytes.splitlines():
+        source = json.loads(line)["src"]
+        planned[source] = planned.get(source, 0) + 1
     times = []
-    for source in sources:
+    for source, count in planned.items():
         path = run_dir / f"sent-{source}.jsonl"
         try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-            times += [datetime.fromisoformat(json.loads(line)["at"]) for line in lines if line.strip()]
+            entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            times += [datetime.fromisoformat(entry["at"]) for entry in entries]
         except (OSError, ValueError, KeyError, TypeError):
             _fail("SENT_LOG_MISSING")  # every source host's log must be copied in before a case is built
-    if not times:
-        _fail("SENT_LOG_MISSING")
+        if len(entries) != count:
+            _fail("RUN_INCOMPLETE")  # an interrupted source did not generate the labelled behaviour
+        if any(entry.get("outcome") not in ("sent", "connected", "no_connection") for entry in entries):
+            _fail("RUN_HAD_FAILED_SENDS")
     return min(times) - LEAD, max(times) + TAIL
 
 
@@ -174,9 +189,10 @@ def build_case(run_dir: Path, capture: bytes, config_bytes: bytes, labels_sha256
     if labels.get("lab_config_sha256") != lab_runner._sha256(config_bytes):
         _fail("LAB_CONFIG_CHANGED")
     config = lab_runner.load_config(config_bytes, require_authorization=True)
-    start, end = _window(run_dir, labels["sources"])
+    start, end = _window(run_dir, labels)
     interface = config["lab_id"][:64]
     rows, skipped = [], {"outside_window": 0, "outside_lab": 0, "not_ipv4": 0}
+    clamped, last = 0, None
     for at, linktype, frame, wire in _packets(capture):
         if not start <= at <= end:
             skipped["outside_window"] += 1
@@ -189,19 +205,28 @@ def build_case(run_dir: Path, capture: bytes, config_bytes: bytes, labels_sha256
         if not all(any(ipaddress.ip_address(row[k]) in net for net in config["nets"]) for k in ("src_ip", "dst_ip")):
             skipped["outside_lab"] += 1
             continue
+        if last is not None and at < last:
+            # As the live adapter does: never let time run backwards, or the detector refuses the row.
+            clamped += 1
+            row["observed_at"] = _ts(last)
+        else:
+            last = at
         rows.append(row)
     if not rows:
         _fail("NO_LAB_PACKETS_IN_WINDOW")
-    if len(rows) > 100_000:
+    if len(rows) > MAX_CASE_ROWS:
         _fail("CASE_TOO_LARGE")
     body = ("\n".join(json.dumps(r, sort_keys=True, separators=(",", ":")) for r in rows) + "\n").encode()
+    if len(body) > MAX_CASE_BYTES:
+        _fail("CASE_TOO_LARGE")  # accuracy-receipt could not read it
     case_id = f"{labels['case_id']}-{labels_sha256[:12]}"[:96]
     note = (f"{labels['note']} Sent by tools/lab_runner.py on {config['lab_id']}; labels sha256 {labels_sha256}; "
             f"capture sha256 {hashlib.sha256(capture).hexdigest()}; window {_ts(start)} to {_ts(end)}; "
             f"skipped {skipped['outside_window']} outside window, {skipped['outside_lab']} outside lab, "
-            f"{skipped['not_ipv4']} not IPv4.")
+            f"{skipped['not_ipv4']} not IPv4; {clamped} timestamps clamped forward.")
     return {"id": case_id, "file": f"{case_id}.jsonl", "body": body, "labels": labels["labels"], "note": note[:2000],
-            "lab_id": config["lab_id"], "window_end": end, "rows": len(rows), "skipped": skipped}
+            "lab_id": config["lab_id"], "window_end": end, "rows": len(rows), "skipped": skipped,
+            "clamped": clamped}
 
 
 def add_to_corpus(corpus_dir: Path, case: dict, capture_loss: dict) -> dict:
