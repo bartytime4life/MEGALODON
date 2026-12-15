@@ -198,6 +198,53 @@ async def set_native_window_state(page, window_state: str) -> dict:
         await cdp.detach()
 
 
+async def review_local_inventory(page) -> None:
+    """Exercise the Reports disclosure without any local release files or installed apps."""
+    from playwright.async_api import expect
+
+    def side(digit, count):
+        return {
+            "source": {"commit": digit * 40, "tree": digit * 40},
+            "packet_manifest_sha256": "sha256:" + digit * 64,
+            "sbom_sha256": "sha256:" + digit * 64,
+            "counts": {"groups": 1, "sources": 1, "files": count},
+            "generated_at": "2026-09-20T23:59:59Z", "runtime_entries": 0,
+        }
+
+    stable = {"added": [], "removed": [], "changed": {}, "unchanged_count": 1}
+    comparison = {
+        "schema_version": "megalodon-bundled-comparison-v1", "scope": "bundled-wheel-components-only",
+        "authentication": "not_performed", "vex": "not_evaluated", "sbom_changed": True,
+        "before": side("a", 2), "after": side("b", 1),
+        "changes": {
+            "groups": {**stable, "changed": {"bundled:example": ["components"]}, "unchanged_count": 0},
+            "files": {**stable, "removed": ["bundled-file:megalodon/assets/example.txt"]},
+            "sources": stable,
+        },
+    }
+    root = page.locator("#release-review")
+    summary = page.locator("#release-review > summary")
+    await summary.press("Enter")
+    picker = root.locator("#release-pick")
+    file = {"name": "synthetic.json", "mimeType": "application/json",
+            "buffer": json.dumps(comparison, sort_keys=True, separators=(",", ":")).encode()}
+    await picker.set_input_files(file)
+    await expect(root.locator("#release-status")).to_contain_text("Local preview")
+    await root.get_by_text("Inspect bundled files", exact=True).press("Enter")
+    await expect(root.get_by_text("bundled-file:megalodon/assets/example.txt", exact=True)).to_be_visible()
+    await root.get_by_text("Inspect source revisions and evidence dates", exact=True).press("Enter")
+    await expect(root.locator("#release-output")).to_contain_text("2026-09-20T23:59:59Z")
+    await page.set_viewport_size({"width": 320, "height": 800})
+    passed("local release comparison fits narrow Reports view",
+           await root.evaluate("e => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= 321"))
+    await page.set_viewport_size({"width": 1440, "height": 1000})
+    await picker.set_input_files({**file, "buffer": b"{}"})
+    await expect(root.locator("#release-status")).to_contain_text("Coverage unknown")
+    await expect(root.locator("#release-output")).to_be_empty()
+    await summary.press("Enter")
+    passed("keyboard release review discards stale preview on invalid selection")
+
+
 async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
     from playwright.async_api import expect
     origin = f"http://127.0.0.1:{port}"
@@ -400,6 +447,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             await expect(page.locator("#room-traffic-grid svg[role=img]")).to_have_count(1)
             await expect(page.locator("#room-traffic-grid .room-visual-state.is-data")).to_have_count(7)
             await page.locator("#workspace-tab-reports").click()
+            await review_local_inventory(page)
             await page.locator("#reports-advanced > summary").click()
             await expect(page.locator("#hud-export-download")).to_have_count(0)
             await expect(page.locator("#reports-json")).to_be_visible()
