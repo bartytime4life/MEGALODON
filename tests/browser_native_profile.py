@@ -21,8 +21,8 @@ PLAYWRIGHT_VERSION = "1.66.0"
 PROFILE = f"playwright-{PLAYWRIGHT_VERSION}-native-focus-v1"
 DRIVER_MODULE = Path("driver/package/lib/coreBundle.js")
 MAX_DRIVER_BYTES = 4 * 1024 * 1024
-STOCK_SHA256 = "874451b4e7acf90cda4330be42db2259c9e5036c22150f18016f04768434234c"
-NATIVE_SHA256 = "a452ef18195782eba06faa6b230f54d9f3c8832cd3f23c6031f007bbf2fd3cbf"
+STOCK_SHA256 = "5fff298dfc612b706b890b3a560dea8d6eddf01007fe61f5ff4b90d0ca13b145"
+NATIVE_SHA256 = "4ba72d12aa8663348287300ef55b51984b8ec8ad8d87b37acf3f3cd258e9e93e"
 FOCUS_CALL = b'promises2.push(this._client.send("Emulation.setFocusEmulationEnabled", { enabled: true }));'
 NATIVE_CALL = FOCUS_CALL.replace(b"true", b"false")
 
@@ -50,15 +50,6 @@ def read_driver(root: Path) -> bytes:
 def prepare_profile(source: Path, destination: Path) -> None:
     """Copy a trusted installed test dependency, with finite preflight budgets."""
     original = read_driver(source)
-    if len(original) <= MAX_DRIVER_BYTES and hashlib.sha256(original).hexdigest() != STOCK_SHA256:
-        print("Driver comparison", len(original), hashlib.sha256(original).hexdigest(),
-              original.count(FOCUS_CALL), original.count(NATIVE_CALL),
-              hashlib.sha256(original.replace(FOCUS_CALL, NATIVE_CALL)).hexdigest(), flush=True)
-        if original.count(FOCUS_CALL) == 1:
-            location = original.index(FOCUS_CALL)
-            context = original[max(0, location - 430):location + 450]
-            print("Focus call context", json.dumps(context.decode("utf-8", "replace")), flush=True)
-            print("Focus method count", original.count(b"Emulation.setFocusEmulationEnabled"), flush=True)
     candidate = native_driver_bytes(original)
     size = entries = 0
     for root, directories, files in os.walk(source, followlinks=False):

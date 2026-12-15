@@ -1,6 +1,6 @@
 # CI dependency and action policy
 
-> **Browser profile · December 14, 2026.** [#1344](https://github.com/bartytime4life/MEGALODON/pull/1344) reconciled the earlier constraint change. The [Linux browser lock](../constraints/browser-linux-cp311.txt) pins Playwright 1.65.3. [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/49451658139) passed at `b707c30e`. The older profile in #779 remains historical. Each candidate needs its own check results.
+> **Browser profile · December 14, 2026.** [#1344](https://github.com/bartytime4life/MEGALODON/pull/1344) reconciled the earlier constraint change. The [Linux browser lock](../constraints/browser-linux-cp311.txt) at that revision pinned Playwright 1.65.3. [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/49451658139) passed at `b707c30e`. The older profile in #779 remains historical. Each candidate needs its own check results.
 
 > **Historical source qualification — October 22, 2026 / `2cb706039724d9ea0bda09cbd3c17698b15ba55c`:** merged #660 supplies Playwright 1.64.0, its native-focus driver profile and composed wheel lock; #657 supplies Pluggy 1.7.0. CI, Linux browser acceptance and CodeQL succeeded at this source pin. [Exact results](current-state.md#exact-source-head-checks-observed) are separate from installed-host or native-platform acceptance. Earlier dependency receipts keep their historical pins.
 
@@ -685,8 +685,8 @@ before accepting an updated pin.
 
 `constraints/browser-linux-cp311.txt` composes the existing thirteen-wheel
 `test-linux-cp311.txt` requirements through one fixed relative `-r` include, plus
-two exact browser wheels: Playwright 1.65.3 and greenlet 3.5.6.
-Playwright 1.65.3 does not require pyee; its unused pin is removed.
+two exact browser wheels: Playwright 1.66.0 and greenlet 3.5.6.
+The reviewed Linux installation requires no pyee pin.
 The Playwright wheel is admitted with an accompanying exact-byte native-focus
 driver-profile review; its hash and filename come from the exact PyPI page
 recorded beside the pin.
@@ -704,7 +704,7 @@ there is no source-build or index fallback. Both composition files are packaged
 and byte-compared in the sdist; CPython 3.12 does not install the browser profile.
 
 This lock verifies the distributed Playwright wheel before the version-pinned
-`playwright-1.65.3-native-focus-v1` helper checks and copies its driver module.
+`playwright-1.66.0-native-focus-v1` helper checks and copies its driver module.
 It does not replace that helper's exact-byte checks or modify its one-setting
 native-focus correction. The real application still must pass all browser
 assertions. `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, the prepared Chrome binary,
