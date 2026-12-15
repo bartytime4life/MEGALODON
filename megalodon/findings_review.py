@@ -504,7 +504,6 @@ class FindingsReview(RetainedEvidenceReader):
             return result
         with self.intelligence.lock:
             values = ([deepcopy(self.intelligence.reviews[identifier])] if identifier in self.intelligence.reviews else []) if identifier is not None else deepcopy(list(self.intelligence.reviews.values())[:1024])
-            feedback = dict(getattr(self.intelligence, 'feedback', {}))
         available = self._available()
         for item in values[:1024]:
             if item.get('endpoint_context') or not self.intelligence._valid(item, available):
@@ -519,7 +518,9 @@ class FindingsReview(RetainedEvidenceReader):
                 source_role='Review-only measured pattern; not a detector finding', title=_text(item.get('rule'), 64).replace('_', ' ').title(),
                 severity='unknown', severity_basis='This pattern has no recorded incident severity.', observed_at=utc(observed),
                 subject=_address(item.get('device')), summary=_text(item.get('what_happened'), 240),
-                review_state={'Expected activity': 'expected', 'Investigate': 'investigate', 'Incorrect match': 'incorrect'}.get(feedback.get(identifier), 'unreviewed'),
+                # Legacy pattern feedback has no selected-context digest. Only _record
+                # can restore an assessment after matching the current evidence.
+                review_state='unreviewed',
                 evidence_refs=[_text(v, 120) for v in item.get('evidence_refs', [])[:8]])
             facts = dict(rule=_text(item.get('rule'), 64), device=summary['subject'],
                 start=_text(item.get('start'), 40), end=summary['observed_at'], measurement=_text(item.get('measurement'), 96),
