@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab_runner  # noqa: E402
 import lab_scenarios  # noqa: E402
 
-from megalodon.accuracy_receipt import MAX_CASE_BYTES, MAX_CASE_ROWS  # noqa: E402
+from megalodon.accuracy_receipt import MAX_CASE_BYTES, MAX_CASE_ROWS, MAX_CASES, MAX_MANIFEST_BYTES  # noqa: E402
 
 LEAD = timedelta(seconds=2)
 TAIL = timedelta(seconds=15)  # longer than every detector window in the profile
@@ -173,7 +173,8 @@ def _window(run_dir: Path, labels: dict) -> tuple[datetime, datetime]:
             _fail("SENT_LOG_MISSING")  # every source host's log must be copied in before a case is built
         if len(entries) != count:
             _fail("RUN_INCOMPLETE")  # an interrupted source did not generate the labelled behaviour
-        if any(entry.get("outcome") not in ("sent", "connected", "no_connection") for entry in entries):
+        # A connection that never completed is not the handshake the scenario's labels describe.
+        if any(entry.get("outcome") not in ("sent", "connected") for entry in entries):
             _fail("RUN_HAD_FAILED_SENDS")
     return min(times) - LEAD, max(times) + TAIL
 
@@ -212,6 +213,8 @@ def build_case(run_dir: Path, capture: bytes, config_bytes: bytes, labels_sha256
         else:
             last = at
         rows.append(row)
+        if len(rows) > MAX_CASE_ROWS:
+            _fail("CASE_TOO_LARGE")  # stop before holding an oversized case in memory
     if not rows:
         _fail("NO_LAB_PACKETS_IN_WINDOW")
     if len(rows) > MAX_CASE_ROWS:
@@ -259,9 +262,12 @@ def add_to_corpus(corpus_dir: Path, case: dict, capture_loss: dict) -> dict:
     manifest["capture_loss"] = capture_loss
     manifest["cases"].append({"id": case["id"], "file": case["file"], "sha256": hashlib.sha256(case["body"]).hexdigest(),
                               "records": case["rows"], "labels": case["labels"], "note": case["note"]})
+    text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
+    if len(manifest["cases"]) > MAX_CASES or len(text.encode()) > MAX_MANIFEST_BYTES:
+        _fail("CORPUS_FULL")  # start a new corpus directory; this one must stay scoreable
     corpus_dir.mkdir(parents=True, exist_ok=True)
     (corpus_dir / case["file"]).write_bytes(case["body"])
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    manifest_path.write_text(text)
     return manifest
 
 

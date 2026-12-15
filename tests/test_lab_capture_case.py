@@ -121,9 +121,10 @@ def test_refuses_an_interrupted_or_failed_run(run):
     log.write_text("\n".join(lines[:1]) + "\n")
     with pytest.raises(lab_capture_case.CaseError, match="RUN_INCOMPLETE"):
         lab_capture_case.build_case(run_dir, capture, config, digest)
-    log.write_text("\n".join(lines[:-1] + [lines[-1].replace('"sent"', '"tool_failed"')]) + "\n")
-    with pytest.raises(lab_capture_case.CaseError, match="RUN_HAD_FAILED_SENDS"):
-        lab_capture_case.build_case(run_dir, capture, config, digest)
+    for failure in ('"tool_failed"', '"no_connection"'):
+        log.write_text("\n".join(lines[:-1] + [lines[-1].replace('"sent"', failure)]) + "\n")
+        with pytest.raises(lab_capture_case.CaseError, match="RUN_HAD_FAILED_SENDS"):
+            lab_capture_case.build_case(run_dir, capture, config, digest)
 
 
 def test_backwards_timestamps_are_clamped_so_no_row_is_lost(run, tmp_path):
@@ -146,3 +147,23 @@ def test_refuses_a_case_too_large_for_the_receipt(run, monkeypatch):
     monkeypatch.setattr(lab_capture_case, "MAX_CASE_BYTES", 1000)
     with pytest.raises(lab_capture_case.CaseError, match="CASE_TOO_LARGE"):
         lab_capture_case.build_case(run_dir, capture, config, digest)
+
+
+def test_row_limit_is_enforced_while_reading(run, monkeypatch):
+    run_dir, config, digest, capture = run
+    monkeypatch.setattr(lab_capture_case, "MAX_CASE_ROWS", 10)
+    with pytest.raises(lab_capture_case.CaseError, match="CASE_TOO_LARGE"):
+        lab_capture_case.build_case(run_dir, capture, config, digest)
+
+
+def test_a_full_corpus_is_left_scoreable(run, tmp_path, monkeypatch):
+    run_dir, config, digest, capture = run
+    case = lab_capture_case.build_case(run_dir, capture, config, digest)
+    corpus = tmp_path / "c"
+    lab_capture_case.add_to_corpus(corpus, case, {"status": "not_recorded"})
+    before = (corpus / "manifest.json").read_bytes()
+    monkeypatch.setattr(lab_capture_case, "MAX_MANIFEST_BYTES", len(before) + 10)
+    case["id"], case["file"] = "second", "second.jsonl"
+    with pytest.raises(lab_capture_case.CaseError, match="CORPUS_FULL"):
+        lab_capture_case.add_to_corpus(corpus, case, {"status": "not_recorded"})
+    assert (corpus / "manifest.json").read_bytes() == before and not (corpus / "second.jsonl").exists()

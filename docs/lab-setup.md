@@ -51,8 +51,8 @@ git clone https://github.com/bartytime4life/MEGALODON.git ~/MEGALODON
 On `lab-attacker` also: `sudo apt install -y hping3` (needed for SYN-only
 cases).
 
-On `lab-target` also: `sudo apt install -y dnsmasq nginx openssh-server`,
-then install MEGALODON as [INSTALL.md](../INSTALL.md) describes.
+On `lab-target` also: `sudo apt install -y dnsmasq nginx socat`, then
+install MEGALODON as [INSTALL.md](../INSTALL.md) describes.
 
 Take a snapshot of each VM named `base-online`.
 
@@ -130,6 +130,18 @@ On `lab-target`, make dnsmasq answer only on the lab and only for itself:
 ```bash
 printf 'listen-address=10.77.0.53\nbind-interfaces\nno-resolv\naddress=/lab.test/10.77.0.20\n' \
   | sudo tee /etc/dnsmasq.d/lab.conf && sudo systemctl restart dnsmasq
+```
+
+Connection cases need something listening on every port they connect to,
+or their sends are recorded as `no_connection` and the run is refused when
+the case is built. nginx already listens on 80. For the other ports the
+scenarios use (25, 143, 443, 587, 993), start plain TCP listeners on
+`lab-target` before a run:
+
+```bash
+for port in 25 143 443 587 993; do
+  sudo socat TCP-LISTEN:$port,bind=10.77.0.20,fork,reuseaddr /dev/null &
+done
 ```
 
 ## 4. Prove the lab is isolated
@@ -217,6 +229,7 @@ misses in the synthetic sweep.
 6. **Score it:**
 
    ```bash
+   mkdir -p ~/megalodon-receipts
    megalodon-evaluate accuracy-receipt --corpus ~/lab-corpus \
      --source-commit "$(git rev-parse HEAD)" --source-tree "$(git rev-parse 'HEAD^{tree}')" \
      --out ~/megalodon-receipts
