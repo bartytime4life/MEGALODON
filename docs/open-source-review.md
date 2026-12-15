@@ -4,7 +4,7 @@
 
 An empty Python dependency list answers a narrow question. It tells you what pip must resolve for the core package. It cannot tell you which code and data are inside the wheel, what a user installed later or which model a runtime loaded.
 
-**Compare two local releases** — Run the [offline comparison](#offline-release-comparison) to see which bundled groups, files and reference sources changed. The HUD review card remains a proposal.
+**Compare two local releases** — Run the [offline comparison](#offline-release-comparison) to see which bundled groups, files and reference sources changed. Open the result under [Reports → Release inventory](#review-in-the-hud).
 
 ## What the inventory covers
 
@@ -77,7 +77,17 @@ Both v3 packets are verified on every run. A verification failure or an older pa
 - Read `changes.groups`, `changes.files` and `changes.sources` separately. Each lists added and removed references, changed field names by reference and an unchanged count. A group tracks membership and its own metadata. Inspect file hashes separately even when group membership is stable. Compare the corresponding rows in each local `megalodon.cdx.json` for values.
 - If `sbom_changed` is true, keep earlier VEX statements with their original SBOM. The command never assesses VEX or authorizes release. Matching bundled rows leave first-party code, installed packages, optional dependencies, external tools and models outside the comparison.
 
-### Proposed review screen
+### Review in the HUD
+
+To save the command’s output for review, append `> release-comparison.json` to the final line above. Use a new filename in a private directory. Open the file only if the command succeeds.
+
+1. In **Reports**, expand **Release inventory** and choose the comparison JSON. Select the compact output of `compare`, up to 256 KiB. Keep the packets and the two original SBOMs for verification.
+2. Check **Component groups**, **Bundled files** and **Reference sources** separately. Expand a changed category to find the affected references and field names. Open **Inspect source revisions and evidence dates** to match each side with its commit, tree, packet and SBOM.
+3. **Clear preview** removes the displayed comparison. A new selection immediately clears the previous result. An unreadable file, inconsistent counts or unsupported format leaves coverage unknown.
+
+The browser checks the shape and consistency of the selected JSON. Only the CLI checks the packet bindings. A modified summary can still look plausible. Repeat the comparison from independently pinned inputs before making a decision. The preview never uploads, saves or forwards the selected data to a model.
+
+New comparisons add each SBOM’s UTC generation time and direct runtime entry count. Older comparison files show **Date unknown** and **Unknown** for those fields. A displayed zero describes only the root dependency list in that SBOM. Optional declarations, build tools, the installed environment and platform acceptance need separate evidence.
 
 **User question** — “I changed one visual asset. Why does the release inventory look different?” Start with the two existing local packets. Reuse [packet verification](ubuntu-release-evidence.md#release-evidence-packet) and the [VEX contract](../contracts/release-vex/v1/README.md). A VEX statement explains how an advisory applies to a particular component and SBOM. It can only travel with the exact evidence it references.
 
@@ -95,16 +105,16 @@ flowchart TD
     I --> J
 ```
 
-#### Example layout
+#### Reading the synthetic example
 
 | Example result for the synthetic comparison | What the reviewer can do |
 | --- | --- |
-| **One component removed** · NASA Black Marble, one file | Open the image notice and inspect the two artifact identities. |
-| **Five groups unchanged** · 88 bundled paths | Expand a group to see its revision, hashes and notices. |
+| **One component removed** · NASA Black Marble, one file | Expand **Inspect bundled files** to identify the image. Review its notice separately. |
+| **Five groups unchanged** · 88 bundled paths | Use the original SBOMs to inspect revisions, hashes and notices for matching groups. |
 | **Scope** · wheel data only | See which extras, build inputs, external tools and model files were outside this comparison. |
 | **Prior evidence** · different SBOM bytes | Keep the old statement attached to its original SBOM. Request a new assessment where needed. |
 
-The layout is a design example. The command writes no database entries and has no HUD button. Use text labels alongside color, expose the source by keyboard and read rows in the same order on small screens.
+The disclosure controls support keyboard navigation. The cards stack on narrow screens in the same order.
 
 ### Delivery order and acceptance
 
@@ -112,7 +122,7 @@ The layout is a design example. The command writes no database entries and has n
 | --- | --- | --- |
 | 1 | Available in the CLI for v3 packets. Compare stable component references, revisions, hashes, file membership and notices. | Identical inputs produce no changes. The image fixture yields one removal. A changed file under an unchanged name is visible. Missing, duplicate or ambiguous references block a claim of equality. |
 | 2 | Show what the inventory excludes. Keep required packages, optional groups, bundled data, build tools and separately installed software distinct. | A missing inventory shows unknown. A declared empty set shows zero only in that scope. The two PyYAML declarations remain traceable without counting two installed copies. |
-| 3 | Add a review card and optional read-only HUD view after the report is stable. Preserve the evidence date and applicable platform. | Changed SBOM bytes invalidate prior applicability even if display names match. A receipt for one platform cannot mark another as verified. Keyboard and narrow-screen review preserve all gaps. |
+| 3 | The read-only HUD shows the evidence dates when supplied. Platform applicability and richer component notices remain separate review tasks. | Changed SBOM bytes invalidate prior applicability even if display names match. A receipt for one platform cannot mark another as verified. Keyboard and narrow-screen review preserve all gaps. |
 | 4 | Extend the same review to the model library and reference catalog as separate subjects. | Artifact identity, runtime identity, license evidence and training-data provenance can disagree. Missing training information stays unknown. A successful READY reply never clears UNBOUND. |
 
 **Boundaries for all four steps.** Use bounded local inputs and synthetic tests first. Opening the report must not fetch a URL, invoke a model, run a package installer, alter configuration or transmit an inventory. Preserve the prior evidence. Show malformed, incomplete and out-of-scope data separately. Keep local paths, usernames, credentials and private telemetry out of shared summaries.

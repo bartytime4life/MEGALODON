@@ -1,5 +1,7 @@
 """Simple local report workspace over cached, managed report jobs."""
 
+from .dashboard_release_review import RELEASE_REVIEW_CSS, RELEASE_REVIEW_HTML, RELEASE_REVIEW_JS
+
 REPORTS_HTML = r'''
 <section class="workspace-view" id="workspace-reports" role="tabpanel" aria-labelledby="workspace-tab-reports" hidden>
   <section class="reports-desk" aria-labelledby="room-reports-title">
@@ -12,6 +14,7 @@ REPORTS_HTML = r'''
     <section class="reports-empty" id="reports-empty" hidden><p class="eyebrow">READY WHEN YOU ARE</p><h3>A clear picture, in one click.</h3><p>Choose <strong>Make report now</strong>. MEGALODON will gather the evidence and build the charts for you.</p><p>Automatic reports appear here when enabled. Nothing is uploaded.</p></section>
     <iframe id="reports-document" class="reports-document" title="Visual network report" sandbox="allow-same-origin allow-modals" referrerpolicy="no-referrer" hidden></iframe>
     <details class="reports-details" id="reports-findings-panel" hidden><summary>Finding details &amp; evidence references</summary><p id="reports-findings-status" role="status"></p><div class="reports-table-scroll" tabindex="0" role="region" aria-label="Finding details"><table><thead><tr><th scope="col">When</th><th scope="col">Finding</th><th scope="col">Source &amp; evidence</th></tr></thead><tbody id="reports-findings-rows"></tbody></table></div><div class="reports-page"><button type="button" id="reports-findings-previous" disabled>Previous</button><button type="button" id="reports-findings-next" disabled>Next</button></div></details>
+''' + RELEASE_REVIEW_HTML + r'''
     <details class="reports-details" id="reports-automation"><summary>Automatic reports <span id="reports-schedule-label">Checking schedule</span></summary><p>MEGALODON prepares reports while its local service is running, even with this page closed. After downtime it catches up with the latest missed report once.</p><form id="reports-schedule-form"><label class="reports-check"><input id="reports-schedule-enabled" type="checkbox" checked> Make reports automatically</label><label for="reports-frequency">How often<select id="reports-frequency"><option value="daily">Every day</option><option value="weekly">Every week</option></select></label><label id="reports-weekday-label" for="reports-weekday" hidden>Day<select id="reports-weekday"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label><label for="reports-time">Time on this PC<input type="time" id="reports-time" value="09:00" required></label><button type="submit" id="reports-schedule-save" disabled>Save schedule</button></form><p id="reports-next" role="status"></p><p>Generated reports share your evidence storage limits. Use Save report to keep a personal copy outside automatic cleanup.</p></details>
     <details class="reports-details" id="reports-advanced"><summary>Advanced exports</summary><p>These files are for further analysis. The visual report above is ready to read, save, or print.</p><div class="reports-page"><button id="reports-json" type="button" disabled>Download report data · JSON</button><button id="reports-csv" type="button" disabled>Download findings · CSV</button></div></details>
   </section>
@@ -115,3 +118,6 @@ REPORTS_JS = r'''
   function sync(){clearTimeout(v.timer);if(visible())refresh();}document.addEventListener('visibilitychange',sync);if(typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['hidden']});sync();
 })();
 '''
+
+REPORTS_CSS += RELEASE_REVIEW_CSS
+REPORTS_JS += RELEASE_REVIEW_JS

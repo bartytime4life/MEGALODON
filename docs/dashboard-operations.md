@@ -261,6 +261,10 @@ unique new incident; a decrease is not proof that a threat was remediated. The
 bounded detection list can omit older rows. Search, severity, rule, and timeline
 filters apply only to the returned view, not the entire history.
 
+## Review a release inventory
+
+In **Reports → Release inventory**, open the [offline comparison JSON](open-source-review.md#review-in-the-hud). The browser reads one selected file in memory. This works independently of saved network reports and the recording service. Use **Clear preview** when finished.
+
 ## Create a bounded report
 
 Open **Reports** and choose a **Time period**, then select **Make report now**.
