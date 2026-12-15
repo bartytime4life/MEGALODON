@@ -37,6 +37,17 @@ async def main(destination):
         page.on('pageerror', lambda error: errors.append(str(error)))
         await page.goto(origin+'/#defense-matrix')
         await expect(page.locator('#defense-matrix')).to_be_visible()
+        scores = page.locator('.dm-scores')
+        await expect(scores.locator('section')).to_have_count(3)
+        await expect(scores.locator('section').filter(has_text='PORT_SCAN')).to_contain_text('3/4 · 75.0%')
+        await expect(scores.locator('section').filter(has_text='SYN_FLOOD')).to_contain_text('1/3 · 33.3%')
+        await expect(scores.locator('section').filter(has_text='DNS_TUNNELING')).to_contain_text('1/15 · 6.7%')
+        await page.locator('.dm-accuracy summary').click()
+        for width in (1440, 390, 320):
+            await page.set_viewport_size({'width':width,'height':844})
+            assert await page.locator('.dm-accuracy').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        await page.set_viewport_size({'width':1440,'height':1000})
+        checks.append('synthetic rates show denominators and provenance fits desktop and mobile')
         from hashlib import sha256
         from megalodon.dashboard_defense_matrix import CASES
         from tools.matrix_ledger import encode, SCHEMA
@@ -85,6 +96,7 @@ async def main(destination):
             row['result']=status
         await present(encode(result))
         await expect(verdict).to_contain_text('Run did not qualify')
+        await expect(scores).to_contain_text('3/4 · 75.0%')
         for status in ('failed','missing','incomplete'):
             await expect(page.locator('.dm-result[data-outcome="'+status+'"]')).to_have_count(1)
         await expect(page.locator('.dm dl')).to_contain_text('Unassessed')

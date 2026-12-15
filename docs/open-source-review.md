@@ -4,7 +4,7 @@
 
 An empty Python dependency list answers a narrow question. It tells you what pip must resolve for the core package. It cannot tell you which code and data are inside the wheel, what a user installed later or which model a runtime loaded.
 
-**First proposed feature** — Compare two reviewed release inventories offline. Show exactly what changed, the source of each claim and the missing evidence. Reuse the existing release packet. Start with a local report before adding a HUD view.
+**Compare two local releases** — Run the [offline comparison](#offline-release-comparison) to see which bundled groups, files and reference sources changed. The HUD review card remains a proposal.
 
 ## What the inventory covers
 
@@ -57,7 +57,27 @@ CISA’s [Open Source Security hub](https://www.cisa.gov/opensource) points to [
 
 **Worked example.** MapLibre GL JS 6.15.0 has a recorded package identity, a license file and four bundled paths in this fixture. Those facts support an inventory entry. Current maintainer coverage and the behavior of an installed desktop remain unverified in this review. The proposed card should show both gaps even when the four files match.
 
-## Proposed release comparison
+## Offline release comparison
+
+Run from the repository root. For each side, set the packet directory and the two artifact paths. Supply the expected Git commit and tree from the reviewed revision and the original producer job’s `sha256:` digest for `subjects.json`. Obtain these independently of the packets. Stop if a pin is unavailable.
+
+```bash
+python3 tools/release_evidence_packet.py compare \
+  --before-packet "${BEFORE_PACKET:?}" --before-wheel "${BEFORE_WHEEL:?}" --before-sdist "${BEFORE_SDIST:?}" \
+  --before-expected-commit "${BEFORE_COMMIT:?}" --before-expected-tree "${BEFORE_TREE:?}" \
+  --before-expected-subjects-sha256 "${BEFORE_SUBJECTS_SHA256:?}" \
+  --after-packet "${AFTER_PACKET:?}" --after-wheel "${AFTER_WHEEL:?}" --after-sdist "${AFTER_SDIST:?}" \
+  --after-expected-commit "${AFTER_COMMIT:?}" --after-expected-tree "${AFTER_TREE:?}" \
+  --after-expected-subjects-sha256 "${AFTER_SUBJECTS_SHA256:?}"
+```
+
+Both v3 packets are verified on every run. A verification failure or an older packet without bundled coverage returns exit code 2 with no comparison on stdout. On success, read the JSON from stdout.
+
+- Check `before` and `after` for source identities, packet and SBOM digests and counts. Authentication remains unperformed.
+- Read `changes.groups`, `changes.files` and `changes.sources` separately. Each lists added and removed references, changed field names by reference and an unchanged count. A group tracks membership and its own metadata. Inspect file hashes separately even when group membership is stable. Compare the corresponding rows in each local `megalodon.cdx.json` for values.
+- If `sbom_changed` is true, keep earlier VEX statements with their original SBOM. The command never assesses VEX or authorizes release. Matching bundled rows leave first-party code, installed packages, optional dependencies, external tools and models outside the comparison.
+
+### Proposed review screen
 
 **User question** — “I changed one visual asset. Why does the release inventory look different?” Start with the two existing local packets. Reuse [packet verification](ubuntu-release-evidence.md#release-evidence-packet) and the [VEX contract](../contracts/release-vex/v1/README.md). A VEX statement explains how an advisory applies to a particular component and SBOM. It can only travel with the exact evidence it references.
 
@@ -70,12 +90,12 @@ flowchart TD
     D -->|Yes| F["Compare components and files"]
     F --> G{"SBOM binding changed?"}
     G -->|Yes| H["Keep prior VEX with old packet"]
-    G -->|No| I["Show applicable statements"]
+    G -->|No| I["Review applicable statements separately"]
     H --> J["Request human review"]
     I --> J
 ```
 
-### First screen
+#### Example layout
 
 | Example result for the synthetic comparison | What the reviewer can do |
 | --- | --- |
@@ -84,18 +104,18 @@ flowchart TD
 | **Scope** · wheel data only | See which extras, build inputs, external tools and model files were outside this comparison. |
 | **Prior evidence** · different SBOM bytes | Keep the old statement attached to its original SBOM. Request a new assessment where needed. |
 
-This is a design example. No new button, report command or storage schema exists. Use text labels alongside color, expose the source by keyboard and read rows in the same order on small screens.
+The layout is a design example. The command writes no database entries and has no HUD button. Use text labels alongside color, expose the source by keyboard and read rows in the same order on small screens.
 
 ### Delivery order and acceptance
 
-| Order | Proposed work | Test that earns the next step |
+| Order | Work | Test that earns the next step |
 | --- | --- | --- |
-| 1 | Offline comparison of previously verified packets. Compare stable component references, revisions, hashes, file membership and notices. | Identical inputs produce no changes. The image fixture yields one removal. A changed file under an unchanged name is visible. Missing, duplicate or ambiguous references block a claim of equality. |
+| 1 | Available in the CLI for v3 packets. Compare stable component references, revisions, hashes, file membership and notices. | Identical inputs produce no changes. The image fixture yields one removal. A changed file under an unchanged name is visible. Missing, duplicate or ambiguous references block a claim of equality. |
 | 2 | Show what the inventory excludes. Keep required packages, optional groups, bundled data, build tools and separately installed software distinct. | A missing inventory shows unknown. A declared empty set shows zero only in that scope. The two PyYAML declarations remain traceable without counting two installed copies. |
 | 3 | Add a review card and optional read-only HUD view after the report is stable. Preserve the evidence date and applicable platform. | Changed SBOM bytes invalidate prior applicability even if display names match. A receipt for one platform cannot mark another as verified. Keyboard and narrow-screen review preserve all gaps. |
 | 4 | Extend the same review to the model library and reference catalog as separate subjects. | Artifact identity, runtime identity, license evidence and training-data provenance can disagree. Missing training information stays unknown. A successful READY reply never clears UNBOUND. |
 
-**Boundaries for all four proposals.** Use bounded local inputs and synthetic tests first. Opening the report must not fetch a URL, invoke a model, run a package installer, alter configuration or transmit an inventory. Preserve the prior evidence. Show malformed, incomplete and out-of-scope data separately. Keep local paths, usernames, credentials and private telemetry out of shared summaries.
+**Boundaries for all four steps.** Use bounded local inputs and synthetic tests first. Opening the report must not fetch a URL, invoke a model, run a package installer, alter configuration or transmit an inventory. Preserve the prior evidence. Show malformed, incomplete and out-of-scope data separately. Keep local paths, usernames, credentials and private telemetry out of shared summaries.
 
 ## Milestone plan
 
