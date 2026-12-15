@@ -39,7 +39,13 @@ Each card scores 17 labelled cases. It shows false alarms, misses and the
 remaining unlabelled or indeterminate case separately. Precision divides
 true positives by alerts, recall divides them by positive cases, and the
 false-positive rate divides false alarms by negative cases. A zero denominator
-is undefined. Percentages describe these deliberately selected cases only.
+is undefined. Each rate shows its 95% interval; the intervals are wide and
+overlap, so the rules cannot be ranked against each other. Percentages describe
+these deliberately selected, author-labelled cases only.
+
+The panel names the thresholds the corpus was measured at: the shipped defaults
+of 100 SYN in 10 seconds, 20 ports in 5 seconds and a 50-character DNS query.
+If you changed those settings, the snapshot does not describe your detector.
 
 Expand **Snapshot source** for the manifest and result digests. The HUD
 checks the bundled manifest before showing the saved snapshot. Tests replay

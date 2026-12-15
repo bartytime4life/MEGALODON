@@ -52,8 +52,10 @@ def test_bundled_receipt_counts_each_rule_with_explicit_denominators():
         "true_positive": 3, "false_positive": 1, "false_negative": 2, "true_negative": 11}
     assert rules["DNS_TUNNELING"]["matrix"] == {
         "true_positive": 1, "false_positive": 1, "false_negative": 1, "true_negative": 14}
-    assert rules["SYN_FLOOD"]["recall"] == {"numerator": 1, "denominator": 3, "value": 0.333333}
-    assert rules["PORT_SCAN"]["precision"] == {"numerator": 3, "denominator": 4, "value": 0.75}
+    assert rules["SYN_FLOOD"]["recall"] == {
+        "numerator": 1, "denominator": 3, "value": 0.333333, "wilson95": [0.061492, 0.79234]}
+    assert rules["PORT_SCAN"]["precision"] == {
+        "numerator": 3, "denominator": 4, "value": 0.75, "wilson95": [0.300642, 0.954413]}
     assert rules["SYN_FLOOD"]["cases_misclassified"] == [
         "service-repeat-one-port", "syn-flood-distributed", "syn-flood-slow"]
 
@@ -165,7 +167,7 @@ def test_a_ratio_with_no_denominator_is_undefined(tmp_path):
             case["labels"]["DNS_TUNNELING"] = "negative"
     _rewrite(corpus, change)
     rule = _receipt(corpus=corpus)["results"]["rules"]["DNS_TUNNELING"]
-    assert rule["recall"] == {"numerator": 0, "denominator": 0, "value": "undefined"}
+    assert rule["recall"] == {"numerator": 0, "denominator": 0, "value": "undefined", "wilson95": None}
 
 
 def test_cli_prints_and_writes_a_receipt(tmp_path, capsys):
@@ -199,3 +201,54 @@ def test_a_row_missing_an_address_is_refused_not_fatal(tmp_path):
     assert receipt["results"]["loss"]["rows_refused_by_admission"] == 4
     case = next(item for item in receipt["results"]["cases"] if item["id"] == "dns-single-long")
     assert case["first_refusals"] == [{"line": 1, "stage": "admission"}]
+
+
+def test_wilson_intervals_match_an_independent_calculation():
+    from megalodon.accuracy_receipt import _wilson95
+
+    # Reference values from the Wilson score formula with z = 1.959964.
+    assert _wilson95(1, 2) == [0.094531, 0.905469]
+    assert _wilson95(1, 14) == [0.012722, 0.314687]
+    assert _wilson95(0, 5) == [0.0, 0.434482]
+    assert _wilson95(5, 5) == [0.565518, 1.0]
+
+
+def _replace_case(corpus, case_id, data):
+    (corpus / f"{case_id}.jsonl").write_bytes(data)
+
+    def change(manifest):
+        case = next(item for item in manifest["cases"] if item["id"] == case_id)
+        case["sha256"] = hashlib.sha256(data).hexdigest()
+        case["records"] = data.count(b"\n")
+    _rewrite(corpus, change)
+
+
+def test_a_case_with_no_replayed_row_is_degraded_not_a_miss(tmp_path):
+    corpus = _copy(tmp_path)
+    rows = (corpus / "scan-fast-tcp.jsonl").read_bytes().splitlines()
+    _replace_case(corpus, "scan-fast-tcp",
+                  b"".join(row.replace(b'"src_ip"', b'"src_xx"') + b"\n" for row in rows))
+    receipt = _receipt(corpus=corpus)
+    rule = receipt["results"]["rules"]["PORT_SCAN"]
+    # The scan's rows never reached the detector: it leaves the matrix instead of
+    # becoming a false negative.
+    assert rule["matrix"] == {
+        "true_positive": 2, "false_positive": 1, "false_negative": 2, "true_negative": 11}
+    assert rule["outside_matrix"]["degraded"] == 1
+    assert "scan-fast-tcp" not in rule["cases_misclassified"]
+    assert receipt["results"]["loss"]["cases_degraded"] == ["scan-fast-tcp"]
+    for data in receipt["results"]["rules"].values():
+        assert sum(data["matrix"].values()) + sum(data["outside_matrix"].values()) == 18
+
+
+def test_a_partly_refused_case_is_still_scored(tmp_path):
+    rules = _receipt()["results"]["rules"]
+    assert all(rule["outside_matrix"]["degraded"] == 0 for rule in rules.values())
+    assert "scan-with-damaged-rows" not in rules["PORT_SCAN"]["cases_misclassified"]
+
+
+def test_two_cases_with_the_same_bytes_are_refused(tmp_path):
+    corpus = _copy(tmp_path)
+    _replace_case(corpus, "scan-slow", (corpus / "scan-distributed.jsonl").read_bytes())
+    with pytest.raises(AccuracyReceiptError, match="DUPLICATE_CASE_CONTENT"):
+        _receipt(corpus=corpus)

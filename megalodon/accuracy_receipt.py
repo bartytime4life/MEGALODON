@@ -6,6 +6,9 @@ ratio given as an explicit numerator and denominator. Cases labelled
 indeterminate and cases left unlabelled are counted beside the matrix, never
 inside it. Rows that admission or the detector refused, and any capture loss
 the corpus declares, are reported next to the counts and never folded into them.
+A case none of whose rows could be replayed is "degraded": it is counted beside
+the matrix for every rule, never as a miss or a quiet result. Every defined
+ratio carries a 95% Wilson score interval, because these corpora are small.
 
 The unit of evaluation is a *case*: one file of event metadata replayed through
 a fresh detector. A rule "fired" on a case when it returned at least one
@@ -24,6 +27,7 @@ from collections import Counter
 from dataclasses import asdict, fields
 from datetime import datetime, timezone
 import hashlib
+import math
 from importlib import resources
 import json
 import os
@@ -124,7 +128,7 @@ def _capture_loss(value) -> dict[str, object]:
     }
 
 
-def _case(value, seen_ids: set[str], seen_files: set[str]) -> dict[str, object]:
+def _case(value, seen_ids: set[str], seen_files: set[str], seen_digests: set[str]) -> dict[str, object]:
     _exact_keys(value, {"id", "file", "sha256", "records", "labels"}, {"note"}, "INVALID_CASE")
     case_id, name = value["id"], value["file"]
     if type(case_id) is not str or not _ID.fullmatch(case_id) or case_id in seen_ids:
@@ -133,6 +137,9 @@ def _case(value, seen_ids: set[str], seen_files: set[str]) -> dict[str, object]:
         _fail("INVALID_CASE_FILE")
     if type(value["sha256"]) is not str or not _HEX64.fullmatch(value["sha256"]):
         _fail("INVALID_CASE_DIGEST")
+    if value["sha256"] in seen_digests:
+        # The same bytes under a second ID would be one observation counted twice.
+        _fail("DUPLICATE_CASE_CONTENT")
     labels = value["labels"]
     if type(labels) is not dict or not labels.keys() <= set(RULES):
         _fail("INVALID_LABELS")
@@ -140,6 +147,7 @@ def _case(value, seen_ids: set[str], seen_files: set[str]) -> dict[str, object]:
         _fail("INVALID_LABELS")
     seen_ids.add(case_id)
     seen_files.add(name)
+    seen_digests.add(value["sha256"])
     case = {
         "id": case_id,
         "file": name,
@@ -188,6 +196,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
         _fail("INVALID_CASES")
     seen_ids: set[str] = set()
     seen_files: set[str] = set()
+    seen_digests: set[str] = set()
     return {
         "corpus_id": raw["corpus_id"],
         "origin": raw["origin"],
@@ -198,7 +207,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
         "detector_profile": _profile(raw["detector_profile"]),
         "detector_clock": clock,
         "capture_loss": _capture_loss(raw["capture_loss"]),
-        "cases": [_case(item, seen_ids, seen_files) for item in cases],
+        "cases": [_case(item, seen_ids, seen_files, seen_digests) for item in cases],
     }
 
 
@@ -262,10 +271,22 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
     }
 
 
+def _wilson95(numerator: int, denominator: int) -> list[float]:
+    """95% Wilson score interval for a binomial proportion, rounded to 6 places."""
+    z = 1.959964
+    p = numerator / denominator
+    scale = 1 + z * z / denominator
+    centre = (p + z * z / (2 * denominator)) / scale
+    half = z * math.sqrt(p * (1 - p) / denominator + z * z / (4 * denominator * denominator)) / scale
+    return [round(max(0.0, centre - half), 6), round(min(1.0, centre + half), 6)]
+
+
 def _ratio(numerator: int, denominator: int) -> dict[str, object]:
     if denominator == 0:
-        return {"numerator": numerator, "denominator": 0, "value": "undefined"}
-    return {"numerator": numerator, "denominator": denominator, "value": round(numerator / denominator, 6)}
+        return {"numerator": numerator, "denominator": 0, "value": "undefined", "wilson95": None}
+    return {"numerator": numerator, "denominator": denominator,
+            "value": round(numerator / denominator, 6),
+            "wilson95": _wilson95(numerator, denominator)}
 
 
 def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
@@ -273,6 +294,10 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
     for case in cases:
         label = case["labels"].get(rule, "unlabelled")
         fired = case["findings"][rule] > 0
+        if case["rows_replayed"] == 0:
+            # Nothing reached the detector, so silence here is not evidence.
+            counts["degraded"] += 1
+            continue
         key = {
             ("positive", True): "true_positive", ("positive", False): "false_negative",
             ("negative", True): "false_positive", ("negative", False): "true_negative",
@@ -287,6 +312,7 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
             "indeterminate_quiet": counts["indeterminate_quiet"],
             "unlabelled_fired": counts["unlabelled_fired"],
             "unlabelled_quiet": counts["unlabelled_quiet"],
+            "degraded": counts["degraded"],
         },
         "precision": _ratio(tp, tp + fp),
         "recall": _ratio(tp, tp + fn),
@@ -295,6 +321,7 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
             case["id"] for case in cases
             if (case["labels"].get(rule) == "positive") != (case["findings"][rule] > 0)
             and case["labels"].get(rule) in ("positive", "negative")
+            and case["rows_replayed"] > 0
         ),
     }
 
@@ -336,9 +363,11 @@ def build_receipt(
             if case["rows_refused_by_admission"] or case["rows_refused_by_detector"]
         ),
         "declared_capture_loss": manifest["capture_loss"],
+        "cases_degraded": sorted(case["id"] for case in replayed if case["rows_replayed"] == 0),
         "basis": "Refused rows and declared capture loss are reported beside the counts. "
                  "Cases are scored on the rows that were replayed; no refused row is "
-                 "counted as a miss or a quiet result.",
+                 "counted as a miss or a quiet result. A case with no replayed row is "
+                 "degraded and counted outside the matrix for every rule.",
     }
     results = {"rules": rules, "loss": loss, "cases": [
         {
