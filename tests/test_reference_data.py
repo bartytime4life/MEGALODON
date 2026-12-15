@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import bz2
 from collections import defaultdict
 import hashlib
 import importlib.util
@@ -249,7 +250,7 @@ def test_generated_data_is_closed_pinned_and_under_80_kib():
         "corpus-v1": {
             "manifest.json",
             *(
-                shard["path"]
+                shard["path"] + ".bz2"
                 for scenario in corpus["scenarios"]
                 for shard in scenario["shards"]
             ),
@@ -259,7 +260,7 @@ def test_generated_data_is_closed_pinned_and_under_80_kib():
         root = REFERENCE_ROOT / directory
         files = {path.name: path for path in root.iterdir() if path.is_file()}
         assert set(files) == expected_names
-        assert all(path.suffix in {".json", ".jsonl"} for path in files.values())
+        assert all(name.endswith((".json", ".jsonl", ".jsonl.bz2")) for name in files)
         assert all(
             0 < path.stat().st_size <= MAX_GENERATED_TEXT_BYTES
             for path in files.values()
@@ -275,7 +276,10 @@ def test_generated_data_is_closed_pinned_and_under_80_kib():
         parts = []
         for index, shard in enumerate(scenario["shards"], start=1):
             assert shard["path"] == f"{scenario['id']}.part-{index:03d}.jsonl"
-            data = (REFERENCE_ROOT / "corpus-v1" / shard["path"]).read_bytes()
+            packed = (REFERENCE_ROOT / "corpus-v1" / (shard["path"] + ".bz2")).read_bytes()
+            assert 0 < len(packed) <= loader.CORPUS_LIMITS["max_shard_bytes"]
+            data = bz2.decompress(packed)
+            assert len(data) <= loader.CORPUS_LIMITS["max_shard_bytes"]
             assert len(data) == shard["bytes"]
             assert hashlib.sha256(data).hexdigest() == shard["sha256"]
             assert len(data.splitlines()) == shard["records"]
@@ -352,7 +356,7 @@ def test_unselected_corpus_shard_digest_failure_blocks_evaluation(monkeypatch):
     target_scenario = next(
         item for item in manifest["scenarios"] if item["id"] == "source-cap-pressure-v1"
     )
-    target = target_scenario["shards"][-1]["path"]
+    target = target_scenario["shards"][-1]["path"] + ".bz2"
     original = loader._read_resource
 
     def tampered(parts, maximum):
@@ -521,7 +525,7 @@ def test_bundle_publish_uses_closed_directory_renames_and_is_symlink_safe(tmp_pa
         root = parent / "corpus-v1"
         root.mkdir(parents=True)
         artifact = "example-v1.part-001.jsonl"
-        (root / artifact).write_bytes(content)
+        (root / (artifact + ".bz2")).write_bytes(bz2.compress(content, compresslevel=1))
         (root / "manifest.json").write_text(
             json.dumps({"scenarios": [{"shards": [{"path": artifact}]}]}),
             encoding="ascii",
@@ -531,7 +535,7 @@ def test_bundle_publish_uses_closed_directory_renames_and_is_symlink_safe(tmp_pa
     target = bundle(tmp_path / "destination", b"old\n")
     staged = bundle(tmp_path / "staging", b"new\n")
     generator._publish_bundle(staged, target)
-    assert (target / "example-v1.part-001.jsonl").read_bytes() == b"new\n"
+    assert bz2.decompress((target / "example-v1.part-001.jsonl.bz2").read_bytes()) == b"new\n"
     assert not (target.parent / ".corpus-v1.previous").exists()
 
     staged_extra = bundle(tmp_path / "staging-extra", b"next\n")
@@ -548,7 +552,7 @@ def test_bundle_publish_uses_closed_directory_renames_and_is_symlink_safe(tmp_pa
     staged_link = bundle(tmp_path / "staging-link", b"blocked\n")
     with pytest.raises(ValueError, match="symlink components"):
         generator._publish_bundle(staged_link, link)
-    assert (outside / "example-v1.part-001.jsonl").read_bytes() == b"outside\n"
+    assert bz2.decompress((outside / "example-v1.part-001.jsonl.bz2").read_bytes()) == b"outside\n"
 
     real_alias_parent = tmp_path / "publish-real-parent"
     nested_alias_parent = real_alias_parent / "nested"
@@ -560,7 +564,7 @@ def test_bundle_publish_uses_closed_directory_renames_and_is_symlink_safe(tmp_pa
         generator._publish_bundle(
             staged_alias, alias_parent / "nested" / aliased_target.name
         )
-    assert (aliased_target / "example-v1.part-001.jsonl").read_bytes() == b"aliased-old\n"
+    assert bz2.decompress((aliased_target / "example-v1.part-001.jsonl.bz2").read_bytes()) == b"aliased-old\n"
 
 
 @pytest.mark.parametrize("interrupt_after_rename", [False, True])
@@ -573,7 +577,7 @@ def test_bundle_publish_restores_previous_target_on_keyboard_interrupt(
         root = parent / "corpus-v1"
         root.mkdir(parents=True)
         artifact = "example-v1.part-001.jsonl"
-        (root / artifact).write_bytes(content)
+        (root / (artifact + ".bz2")).write_bytes(bz2.compress(content, compresslevel=1))
         (root / "manifest.json").write_text(
             json.dumps({"scenarios": [{"shards": [{"path": artifact}]}]}),
             encoding="ascii",
@@ -595,8 +599,8 @@ def test_bundle_publish_restores_previous_target_on_keyboard_interrupt(
     with pytest.raises(KeyboardInterrupt):
         generator._publish_bundle(staged, target)
 
-    assert (target / "example-v1.part-001.jsonl").read_bytes() == b"old\n"
-    assert (staged / "example-v1.part-001.jsonl").read_bytes() == b"new\n"
+    assert bz2.decompress((target / "example-v1.part-001.jsonl.bz2").read_bytes()) == b"old\n"
+    assert bz2.decompress((staged / "example-v1.part-001.jsonl.bz2").read_bytes()) == b"new\n"
     assert not (target.parent / ".corpus-v1.previous").exists()
 
 
@@ -705,3 +709,49 @@ def test_corpus_generator_is_byte_reproducible(tmp_path):
     for name, path in generated_files.items():
         assert path.read_bytes() == expected_files[name].read_bytes(), name
         assert path.stat().st_size <= MAX_GENERATED_TEXT_BYTES
+
+
+@pytest.mark.parametrize("fault", ["truncated", "extra", "joined", "larger_block", "overflow", "short", "corrupt"])
+def test_packed_corpus_requires_one_complete_bounded_stream(fault):
+    raw = b"synthetic\n"
+    packed = bz2.compress(raw, compresslevel=1)
+    assert loader._decode_corpus_shard(packed, len(raw)) == raw
+    bad = {
+        "truncated": packed[:-1],
+        "extra": packed + b"!",
+        "joined": packed + packed,
+        "larger_block": bz2.compress(raw, compresslevel=9),
+        "overflow": bz2.compress(raw * 10000, compresslevel=1),
+        "short": bz2.compress(raw[:-1], compresslevel=1),
+        "corrupt": packed[:4] + b"!" + packed[5:],
+    }[fault]
+    with pytest.raises(ReferenceDataError, match=r"^REFERENCE_DATA:ARTIFACT_INTEGRITY$"):
+        loader._decode_corpus_shard(bad, len(raw))
+
+
+def test_packed_corpus_pin_is_required_even_with_correct_decoded_content(monkeypatch):
+    monkeypatch.setattr(loader, "CORPUS_PACKED_SHA256", "0" * 64)
+    with pytest.raises(ReferenceDataError, match=r"^REFERENCE_DATA:ARTIFACT_INTEGRITY$"):
+        load_corpus()
+
+
+def test_corpus_publication_migrates_complete_plain_bundle_and_refuses_mixed_files(tmp_path):
+    generator = _load_generator()
+    target = tmp_path / "old" / "corpus-v1"
+    staged = tmp_path / "new" / "corpus-v1"
+    target.mkdir(parents=True)
+    staged.parent.mkdir()
+    generator.build_corpus(staged)
+    (target / "manifest.json").write_bytes((staged / "manifest.json").read_bytes())
+    for stored in staged.glob("*.jsonl.bz2"):
+        (target / stored.stem).write_bytes(bz2.decompress(stored.read_bytes()))
+    sample = next(staged.glob("*.jsonl.bz2"))
+    extra = target / sample.name
+    extra.write_bytes(sample.read_bytes())
+    with pytest.raises(ValueError, match="existing bundle contains"):
+        generator._publish_bundle(staged, target)
+    assert extra.is_file() and (target / sample.stem).is_file()
+    extra.unlink()
+    generator._publish_bundle(staged, target)
+    assert not list(target.glob("*.jsonl"))
+    assert len(list(target.glob("*.jsonl.bz2"))) == 30
