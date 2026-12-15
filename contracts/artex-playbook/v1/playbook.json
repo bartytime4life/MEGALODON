@@ -180,7 +180,7 @@
     {
       "id": "vulnerable_component", "title": "Known-vulnerable or outdated component",
       "aliases": ["cve", "known_vulnerability", "outdated_software", "outdated_component", "vulnerable_component", "vulnerable_dependency", "n_day", "eol_software"],
-      "name_terms": ["cve-", "outdated", "end of life", "vulnerable version", "known vulnerability"],
+      "name_terms": ["outdated", "end of life", "vulnerable version", "known vulnerability"],
       "cwe": [1395, 1104], "attack": ["T1190"],
       "corroborate": ["suricata:alert"],
       "actions": [

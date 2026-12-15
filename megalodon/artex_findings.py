@@ -22,7 +22,7 @@ import re
 import stat
 
 PLAYBOOK_SCHEMA = "megalodon-artex-playbook-v1"
-PLAYBOOK_GZ_SHA256 = "f551e049f93cc4c52a9d57b204cb74d9c9aa38e7aea883a442fd9a59b5556728"
+PLAYBOOK_GZ_SHA256 = "23bedda53a6bddd2a686d0cc9903e6ff2d95336a19a4e8284a9bf754b343d931"
 REPORT_SCHEMA = "megalodon-artex-triage-v1"
 CONTEXT_SCHEMA = "megalodon-artex-model-context-v1"
 ANSWER_SCHEMA = "megalodon-artex-answer-check-v1"
@@ -185,7 +185,14 @@ def parse_export(raw: bytes) -> tuple[str, list[dict]]:
     reader = csv.reader(io.StringIO(text, newline=""))
     _require(next(reader, None) == CSV_HEADER, "EXPORT_FORMAT_UNKNOWN")
     out = []
-    for cells in reader:
+    rows_iter = iter(reader)
+    while True:
+        try:
+            cells = next(rows_iter)
+        except StopIteration:
+            break
+        except csv.Error:  # Includes fields over the csv module's limit; JSON has none.
+            raise ArtexInputError("EXPORT_CSV_INVALID") from None
         if not cells:
             continue
         _require(len(cells) == len(CSV_HEADER) and len(out) < MAX_FINDINGS, "EXPORT_SHAPE")
@@ -214,7 +221,7 @@ def classify(record: dict, book: dict) -> tuple[str | None, dict | None]:
     best = None
     for item in book["classes"]:
         for term in item["name_terms"]:
-            if term in lowered and (best is None or len(term) > len(best[1])):
+            if _term_in(term, lowered) and (best is None or len(term) > len(best[1])):
                 best = (item["id"], term)
     if best:
         return best[0], {"field": "name", "value": best[1]}
@@ -224,6 +231,11 @@ def classify(record: dict, book: dict) -> tuple[str | None, dict | None]:
 def _proven(record: dict) -> bool:
     return (record["verification"] == "verified" or (record["poe_level"] or 0) >= 2
             or record["status"] == "confirmed")
+
+
+def _term_in(term: str, text: str) -> bool:
+    """Whole-word match, so "rce" does not match inside "source" or "resource"."""
+    return re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", text) is not None
 
 
 def _bucket(record: dict) -> str:
@@ -314,7 +326,8 @@ def model_context(report: dict) -> dict:
         if f["bucket"] == "none":
             continue
         verified = f["verification"] == "verified"
-        key = (f["bucket"], f["class"], f["severity"], verified)
+        # Actions encode proof (verify-first or not); never merge different orders.
+        key = (f["bucket"], f["class"], f["severity"], verified, tuple(f["actions"]))
         group = groups.setdefault(key, {"bucket": f["bucket"], "class": f["class"],
                                         "severity": f["severity"], "verified": verified,
                                         "count": 0, "findings": [], "actions": f["actions"]})
@@ -366,7 +379,7 @@ def check_answer(answer: str, context: dict) -> dict:
         reason = None
         if type(entry) is not dict or set(entry) != {"group", "do", "why"}:
             reason = "ENTRY_SHAPE"
-        elif entry["group"] not in groups:
+        elif type(entry["group"]) is not str or entry["group"] not in groups:
             reason = "UNKNOWN_GROUP"
         elif (type(entry["do"]) is not list or not 0 < len(entry["do"]) <= 8
               or any(type(a) is not str for a in entry["do"])):

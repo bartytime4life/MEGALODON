@@ -191,3 +191,44 @@ def test_cli(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["error"] == "EXPORT_UNREADABLE"
     assert evaluate(["artex-triage", str(tmp_path)]) == 2
     assert json.loads(capsys.readouterr().out)["error"] in {"EXPORT_UNREADABLE", "EXPORT_NOT_REGULAR_FILE"}
+
+
+@pytest.mark.parametrize("name", ["Source code disclosure", "Excessive resource consumption",
+                                  "Forced browsing to private pages"])
+def test_short_name_terms_match_whole_words_only(name):
+    (item,) = artex.triage(export(finding(vulnclass="", name=name)))["findings"]
+    assert item["class"] != "command_injection"
+
+
+def test_whole_word_name_term_still_matches():
+    (item,) = artex.triage(export(finding(vulnclass="", name="RCE via ping endpoint")))["findings"]
+    assert item["evidence"][0] == {"field": "name", "value": "rce"}
+
+
+def test_groups_keep_proof_dependent_action_order():
+    rows = [finding(id="1", vulnclass="rce", severity="critical", status="confirmed"),
+            finding(id="2", vulnclass="rce", severity="critical", status="pending")]
+    groups = artex.model_context(artex.triage(export(*rows)))["groups"]
+    assert len(groups) == 2
+    assert {g["actions"][0] for g in groups} == {"command_injection.contain_isolate",
+                                                "command_injection.verify_host"}
+
+
+@pytest.mark.parametrize("group", [[], {}, 1, None])
+def test_answer_with_non_string_group_is_rejected_not_raised(group):
+    context = artex.model_context(artex.triage(SAMPLE_JSON.read_bytes()))
+    first = context["groups"][0]
+    answer = json.dumps({"plan": [{"group": group, "do": ["common.retest"], "why": "x"},
+                                  {"group": first["group"], "do": ["common.retest"], "why": "ok"}]})
+    result = artex.check_answer(answer, context)
+    assert result["status"] == "partially_rejected"
+    assert result["rejected"] == [{"index": 0, "reason": "UNKNOWN_GROUP"}]
+
+
+def test_csv_field_over_parser_limit_fails_closed():
+    header = ",".join(artex.CSV_HEADER)
+    row = ",".join(["1", "n", "sqli", "high", "pending", "none", "t", "2026-12-15 10:00:00",
+                    "x" * 200_000, "0", ""])
+    with pytest.raises(artex.ArtexInputError) as error:
+        artex.triage(f"{header}\n{row}\n".encode())
+    assert error.value.code == "EXPORT_CSV_INVALID"
