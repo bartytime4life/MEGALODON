@@ -167,7 +167,9 @@ def test_answer_check_keeps_only_cited_entries():
     assert result["status"] == "partially_rejected" and result["binding"] == "UNBOUND"
     assert result["accepted"] == [{"group": good["group"], "do": good["do"], "why_model_text": good["why"]}]
     assert [r["reason"] for r in result["rejected"]] == ["UNKNOWN_GROUP", "UNCITED_ACTION", "WHY_SHAPE"]
-    fenced = "```json\n" + json.dumps({"plan": [good]}) + "\n```"
+    second = context["groups"][1]
+    both = [good, {"group": second["group"], "do": second["actions"][:1], "why": "Verified injection."}]
+    fenced = "```json\n" + json.dumps({"plan": both}) + "\n```"
     assert artex.check_answer(fenced, context)["status"] == "citations_verified"
     assert artex.check_answer("not json", context)["status"] == "rejected"
     assert artex.check_answer(json.dumps({"plan": [good], "extra": 1}), context)["status"] == "rejected"
@@ -182,9 +184,16 @@ def test_cli(tmp_path, capsys):
     assert capsys.readouterr().out.startswith("You help a defender")
     answer = tmp_path / "answer.json"
     group = context["groups"][0]
-    answer.write_text(json.dumps({"plan": [{"group": group["group"], "do": group["actions"][:1], "why": "ok"}]}))
+    now = [g for g in context["groups"] if g["bucket"] == "now"]
+    answer.write_text(json.dumps({"plan": [{"group": g["group"], "do": g["actions"][:1], "why": "ok"} for g in now]}))
     assert evaluate(["artex-check-answer", str(SAMPLE_JSON), str(answer)]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "citations_verified"
+    answer.write_text(json.dumps({"plan": [{"group": group["group"], "do": group["actions"][:1], "why": "ok"}]}))
+    assert evaluate(["artex-check-answer", str(SAMPLE_JSON), str(answer)]) == 3
+    assert json.loads(capsys.readouterr().out)["status"] == "incomplete"
+    answer.write_text(json.dumps({"plan": [{"group": "G99", "do": ["common.retest"], "why": "x"}]}))
+    assert evaluate(["artex-check-answer", str(SAMPLE_JSON), str(answer)]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "rejected"
     link = tmp_path / "link.json"
     link.symlink_to(SAMPLE_JSON)
     assert evaluate(["artex-triage", str(link)]) == 2
@@ -232,3 +241,43 @@ def test_csv_field_over_parser_limit_fails_closed():
     with pytest.raises(artex.ArtexInputError) as error:
         artex.triage(f"{header}\n{row}\n".encode())
     assert error.value.code == "EXPORT_CSV_INVALID"
+
+
+def _plan(*groups):
+    return json.dumps({"plan": [{"group": g["group"], "do": g["actions"][:1], "why": "ok"} for g in groups]})
+
+
+def test_answer_that_skips_urgent_groups_is_incomplete_not_verified():
+    context = artex.model_context(artex.triage(SAMPLE_JSON.read_bytes()))
+    by_bucket = {}
+    for group in context["groups"]:
+        by_bucket.setdefault(group["bucket"], []).append(group)
+    assert len(by_bucket["now"]) == 2
+    result = artex.check_answer(_plan(by_bucket["plan"][0]), context)
+    assert result["status"] == "incomplete" and result["rejected"] == []
+    assert result["missing_now_groups"] == [g["group"] for g in by_bucket["now"]]
+    result = artex.check_answer(_plan(by_bucket["now"][0], by_bucket["plan"][0]), context)
+    assert result["status"] == "incomplete"
+    assert result["missing_now_groups"] == [by_bucket["now"][1]["group"]]
+
+
+def test_answer_out_of_urgency_order_is_misordered():
+    context = artex.model_context(artex.triage(SAMPLE_JSON.read_bytes()))
+    now = [g for g in context["groups"] if g["bucket"] == "now"]
+    later = next(g for g in context["groups"] if g["bucket"] == "plan")
+    result = artex.check_answer(_plan(now[0], later, now[1]), context)
+    assert result["status"] == "misordered" and result["missing_now_groups"] == []
+    assert result["misordered_at"] == 2
+    assert artex.check_answer(_plan(now[1], now[0], later), context)["status"] == "citations_verified"
+
+
+def test_every_answer_status_has_an_exit_code():
+    assert set(artex.ANSWER_EXIT_CODES) == {"citations_verified", "incomplete", "misordered",
+                                            "partially_rejected", "rejected"}
+    assert [s for s, code in artex.ANSWER_EXIT_CODES.items() if code == 0] == ["citations_verified"]
+
+
+def test_prompt_states_the_rules_the_checker_enforces():
+    prompt = artex.model_prompt(artex.model_context(artex.triage(SAMPLE_JSON.read_bytes())))
+    assert "Include every group whose bucket is now" in prompt
+    assert "now, soon, plan, review, retest" in prompt

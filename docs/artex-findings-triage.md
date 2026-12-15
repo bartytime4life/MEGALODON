@@ -72,6 +72,22 @@ Apache-2.0.
    `WHY_SHAPE`, `ENTRY_SHAPE`. The model's sentence is kept as
    `why_model_text`, labelled as model text.
 
+   Valid citations are not enough. The check also requires every group in the
+   `now` bucket (listed in `missing_now_groups` when skipped) and a plan ordered
+   by bucket, most urgent first (`misordered_at` names the first entry out of
+   order). A small local model follows prompt rules that nothing enforces only
+   loosely, so both rules are checked here rather than trusted.
+
+   | `status` | Meaning | Exit code |
+   | --- | --- | ---: |
+   | `citations_verified` | Every entry cited, every `now` group present, in order | 0 |
+   | `incomplete` | Citations hold, but a `now` group is missing | 3 |
+   | `misordered` | Citations hold and nothing urgent is missing, but a later bucket comes first | 3 |
+   | `partially_rejected` | Some entries were rejected | 1 |
+   | `rejected` | No entry was kept | 1 |
+
+   Exit code 2 means the export or answer could not be read.
+
 ## What it does not do
 
 * It does not confirm a finding. ARTEX's own verification fields are reported as given.

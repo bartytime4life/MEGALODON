@@ -135,7 +135,9 @@ def build_parser() -> argparse.ArgumentParser:
                        action=_Once)
     artex_answer = groups.add_parser(
         "artex-check-answer", allow_abbrev=False,
-        help="Keep only the parts of a local model's answer whose citations exist for this export.",
+        help=("Keep only the parts of a local model's answer whose citations exist for this export, and check "
+              "that it covers every urgent group, most urgent first. Exit 0 verified, 3 incomplete or "
+              "misordered, 1 rejected, 2 unreadable input."),
     )
     artex_answer.add_argument("export")
     artex_answer.add_argument("answer")
@@ -196,6 +198,8 @@ def main(argv: list[str] | None = None) -> int:
                         raise artex.ArtexInputError("ANSWER_TOO_LARGE")
                     result = artex.check_answer(answer.decode("utf-8", "replace"),
                                                 artex.model_context(report))
+                    print(json.dumps(result, sort_keys=True))
+                    return artex.ANSWER_EXIT_CODES[result["status"]]
                 elif args.view == "prompt":
                     print(artex.model_prompt(artex.model_context(report)))
                     return 0
