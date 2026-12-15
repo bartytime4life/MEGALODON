@@ -18,6 +18,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | See what works and what evidence is still needed | [December 14 status and evidence](current-state.md#december-14-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
+| Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Release comparison proposal](open-source-review.md#proposed-release-comparison) |
 | Trace a source change | [75 commits and verification](documentation-refresh-2026-12-14.md) | [December 8 baseline](documentation-refresh-2026-12-08.md) |
 | Review outstanding decisions | [Milestones and open issues](documentation-refresh-2026-12-14.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
 | Interpret the HUD | [Connection overview and Traffic](horizon.md) | [Assess a finding](findings-review.md) |

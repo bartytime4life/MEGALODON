@@ -2,6 +2,8 @@
 
 **Which result did you see?** A saved selection records your choice. A READY reply shows that the fixed diagnostic completed. Neither activates general analysis. [Setup supports three runtime adapters](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) and [six pinned catalog entries](https://github.com/bartytime4life/MEGALODON/blob/main/docs/model-library.md#pinned-catalog). Explain, Long read and Search preferences are saved for future use.
 
+**What remains unknown?** [The component review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review) separates file identity from upstream support, training-data transparency and the runtime actually used. A model catalog entry alone answers none of the runtime acceptance questions.
+
 **Three separate decisions** · Install Ollama, choose the model you want, then check its status. The violet **Download Qwen model** action targets the example tag. General analysis remains on hold. [Setup routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) · [Model limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/qwen-runtime-unbound.md).
 
 The Linux TShark adapter accepts the 4.6.4 version banner at current source.

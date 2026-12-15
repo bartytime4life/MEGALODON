@@ -299,6 +299,19 @@ packet remains `generated_unreviewed` and does not convert the existing SBOM or
 provenance gates to accepted, authenticate the runner or host facts, prove a
 reproducible build, review artifact notices, or grant release authority.
 
+### Read the scope before comparing packets
+
+In `megalodon.cdx.json`, the empty `dependsOn` on the root describes the
+declared Python runtime dependency set. Inspect `components` separately for
+the two artifact files and bundled groups. Do not infer an empty inventory
+on the computer, a complete transitive graph or publisher authentication.
+
+The [two synthetic fixtures](open-source-review.md#a-comparison-you-can-reproduce)
+differ by a single image. The [comparison proposal](open-source-review.md#proposed-release-comparison)
+keeps prior statements with the original SBOM when the bytes change. Verify
+the [rebuild record](../contracts/release-reproducibility/v1/README.md)
+against the packet digest independently.
+
 ### VEX statements for the candidate SBOM
 
 `tools/release_vex.py` writes one CycloneDX 1.7 VEX document about the packet's

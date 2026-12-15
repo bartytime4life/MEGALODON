@@ -20,6 +20,15 @@ exact-candidate disposition) remains open regardless of the issue's tracking
 state; see [`docs/unified-roadmap-currentness.md`](docs/unified-roadmap-currentness.md)
 for the current readback.
 
+## Component and support questions
+
+For non-sensitive maintenance questions, identify the exact package version,
+source of the component and whether it shipped with the application. The
+[inventory guide](docs/open-source-review.md#what-the-inventory-covers)
+explains why a checkout, an installed copy and an optional tool can differ.
+The current [candidate evidence issue](https://github.com/bartytime4life/MEGALODON/issues/1253) tracks release
+readiness. Keep private reports and machine inventories out of public issues.
+
 ## How to report a vulnerability
 
 [MAINTAINER: fill in a disclosure contact — a private security-advisory

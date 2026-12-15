@@ -2,6 +2,8 @@
 
 **Before handing off a change**, check which branch actually contains it. [#1410](https://github.com/bartytime4life/MEGALODON/pull/1410) landed on a secondary branch. [#1485](https://github.com/bartytime4life/MEGALODON/pull/1485) recovered the controls on main. Use the [recorded source checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#verification-at-the-source-cutoff) only for the revision they tested.
 
+**Review an upstream change** · [Identify the component and its scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review). Record the upstream revision, applicable notice, support evidence and the configuration tested. Preserve a prior record if the subject changes.
+
 **Changing Setup?** Compare the [app routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) with the [recipe registry](https://github.com/bartytime4life/MEGALODON/blob/main/megalodon/tool_installer.py). Exercise search, disabled controls and keyboard focus before testing any host operation.
 
 > [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)

@@ -15,6 +15,8 @@ Already installed on Linux? [See the update and removal flow](docs/updating.md#l
 
 **Check the source revision.** The [GitHub commands](README.md#install-directly-from-github) select `2f0529ef`. [Later setup additions](docs/documentation-refresh-2026-12-14.md) include optional Mac script downloads and Windows publisher links. The core evaluation can run without those optional tools. Check the selected revision before troubleshooting an absent button.
 
+**Check what you are installing.** The [inventory guide](docs/open-source-review.md) distinguishes built-in map and reference files from optional packages, external programs and model weights. A publisher link or a package listed in a guide cannot confirm what is on this computer.
+
 ## Before you start
 
 - Use the official repository, choose an independently reviewed commit/tag,

@@ -97,6 +97,14 @@ The **boot-tampering** response playbook covers the HIGH and CRITICAL rules.
 It collects evidence and notifies you: what runs before every defense cannot
 be repaired from inside it.
 
+## Proposed evidence extension
+
+[Issue #1420](https://github.com/bartytime4life/MEGALODON/issues/1420) tracks
+measured boot. A future fixture report should identify the parser revision,
+reference version and observation quality alongside each result. File hashes
+alone cannot establish agreement with a measured-boot log. See the
+[read-only milestone plan](open-source-review.md#milestone-plan).
+
 ## Limits
 
 * **It checks the files, not what the firmware loaded.** A bootloader that
