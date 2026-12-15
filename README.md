@@ -606,8 +606,9 @@ remain available. On Linux, deliberately launch `hud --enable-tool-management`
 as your ordinary user to enable fixed **Install**, **Start service** and
 **Open desktop app** actions. The enabled HUD obtains its per-launch session
 token through a guarded same-origin request; manual token entry is an advanced
-fallback. Each action needs confirmation; system package
-installs and service starts also use the computer's password prompt
+fallback. For Ubuntu packages, read the package notice and click **Install**.
+Enter your password only in the operating system dialog if prompted.
+Service starts and desktop launches retain a separate confirmation
 ([details](docs/tool-heartbeat.md)). **Setup → Overview → This computer** reports the
 running environment and selected data file. Use **Help** to find the next step.
 Keep the
@@ -621,7 +622,9 @@ installed. The same enabled session and confirmation apply there. Other
 app cards retain their setup guidance or explicit web-console navigation;
 opening a console does not start its service or connect its data.
 
-**Apps → Open desktop support apps** offers fixed Wireshark, Zenmap and ClamTk
+**Setup → Apps → Install or open Wireshark and ClamTk** links to the
+optional desktop apps in Advanced. Missing Wireshark and ClamTk viewers
+offer **Install** on supported Linux desktops. This section also offers fixed Wireshark, Zenmap and ClamTk
 launch buttons when those Linux GUI apps and a desktop session are available.
 The same enabled session and confirmation apply. These buttons open
 the GUI only; they do not start a scan, capture, sensor or service, and MEGALODON

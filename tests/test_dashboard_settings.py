@@ -13,6 +13,7 @@ import pytest
 from megalodon.dashboard_assets import INDEX_HTML, DASHBOARD_JS, DASHBOARD_CSS
 from megalodon.dashboard_heartbeat import HEARTBEAT_JS
 from megalodon.dashboard_settings import SETTINGS_CSS
+from megalodon.dashboard_integrations import INTEGRATIONS_JS
 
 
 class Elements(HTMLParser):
@@ -79,8 +80,12 @@ def test_local_install_session_recovers_without_terminal_paste_or_ambiguous_repl
     node = shutil.which('node')
     if node is None:
         pytest.skip('Node unavailable')
+    start = INTEGRATIONS_JS.index('const supportAppNames')
+    end = INTEGRATIONS_JS.index('async function openSupportApp')
+    scripts = {'code': HEARTBEAT_JS, 'support': INTEGRATIONS_JS[start:end]}
+    assert 'href="#support-app-launch-title"' in INDEX_HTML
     result = subprocess.run([node, str(Path(__file__).with_name('heartbeat_session.cjs'))],
-                            input=json.dumps({'code': HEARTBEAT_JS}), capture_output=True,
+                            input=json.dumps(scripts), capture_output=True,
                             text=True, timeout=10, check=False)
     assert result.returncode == 0, result.stderr
 
