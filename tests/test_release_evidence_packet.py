@@ -732,6 +732,9 @@ def test_compare_pinned_inventory_in_both_directions(tmp_path, capsys):
     assert report == run(full, small)
     assert report["sbom_changed"] and report["vex"] == "not_evaluated"
     assert report["authentication"] == "not_performed"
+    for side in ("before", "after"):
+        assert report[side]["generated_at"] == GENERATED_AT
+        assert report[side]["runtime_entries"] == 0
     assert report["before"]["packet_manifest_sha256"] == full[-1]["packet_manifest_sha256"]
     assert report["after"]["sbom_sha256"] == tool._sha256((small[0] / "megalodon.cdx.json").read_bytes())
     for kind, ref, count in (("groups", "bundled:nasa-black-marble", 5),
@@ -808,3 +811,25 @@ def test_compare_refuses_tampered_second_sbom(tmp_path, capsys):
     result = capsys.readouterr()
     assert not result.out and str(tmp_path) not in result.err
     assert json.loads(result.err)["reason"] == "SBOM_MISMATCH"
+
+
+def test_hud_reads_real_comparison_without_packet_access(tmp_path, capsys):
+    import shutil
+    import subprocess
+    from megalodon.dashboard_release_review import RELEASE_REVIEW_JS
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node unavailable")
+    first = generate(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    second = generate(other, wheel_bytes(omit=(tool.BLACK_MARBLE_PATH,)))
+    assert tool.main(["compare", *comparison_args("before", first), *comparison_args("after", second)]) == 0
+    output = capsys.readouterr().out
+    result = subprocess.run(
+        [node, str(Path(__file__).with_name("release_review_browser.cjs"))],
+        input=json.dumps({"code": RELEASE_REVIEW_JS, "output": output}),
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr

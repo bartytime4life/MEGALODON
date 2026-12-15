@@ -2,7 +2,7 @@
 
 **December 14 decisions** · [14 issues across six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work). The Linux release candidate still needs a complete packet for one revision. The AI and lab decisions remain separate. Follow [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) for the packet and [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254) for native desktop evaluation.
 
-**Offline review** · [Compare two local release inventories](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#offline-release-comparison), then test whether operators can tell a missing inventory from a declared zero. The feature has no current HUD control.
+**Offline review** · [Compare two local release inventories](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#offline-release-comparison) and open the JSON under **Reports → Release inventory**. A missing declaration count stays unknown. Installed software requires separate evidence.
 
 **December 12 setup evidence** · [Linux recipe counts and one Mac arm64 build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) · [Platform acceptance limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md)
 
