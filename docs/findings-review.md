@@ -259,3 +259,105 @@ fresh matching plan. The backend retains the existing Defense authorization.
 The [HTTP contract](dashboard-http-contract.md) describes the common session and
 request protections. The [Setup guide](setup-console.md) describes the selected
 model's optional keep-ready policy.
+
+## Offline guide pilot for issue #1419
+
+Use this exercise to compare the same fictional records with and without
+the fixed **Before linking the signals** guidance. It measures supplied
+worksheets only. It cannot establish a product benefit or qualify a model.
+
+### Facilitator protocol
+
+1. Before collection, freeze this revision, the number of consenting pairs,
+   the experience matching criteria and the analysis plan. Within each pair
+   of similarly experienced reviewers, flip a coin to assign one to plain
+   and the other to guided. Keep reviewers separate. Each sees each case
+   once. Use the same order within a pair and rotate the starting case
+   across pairs. Give no answer feedback. Keep the key and scorer private
+   until both finish. Use fresh cases for any subsequent confirmatory study.
+2. Present only the common instructions and one case at a time in identical
+   layouts. Include the guide below only for the guided reviewer. Start a
+   monotonic timer at reveal, including guide reading. Record the first
+   submitted response without coaching or retries. Stop at 180 seconds.
+   Record whole seconds rounded down, minimum 1. At timeout record 180 and
+   the answers available then, using a dash for every blank. Never drop a
+   row. A submission before the deadline can still be incomplete.
+3. Score each pair separately. Record reviews, missed cases, unsupported
+   fields, incomplete responses, timeouts and total seconds before inspecting
+   speed. Report each arm's correct fraction out of four, including failures.
+   Compare elapsed times only where both answers were correct. A faster
+   wrong answer fails. Keep the paired denominator and report any decline
+   in correctness or increase in unsupported claims. Treat results as
+   descriptive, with no automatic winner. Case rows within a pair are
+   correlated. Do not pool them as independent participants.
+
+### Common instructions and fictional cards
+
+Each card concerns one fictional address and two signals in time order.
+Write four characters. Use **?** for unknown and **-** for a blank.
+
+1. Do the signals come from independently collected records? Y or N.
+2. Which device held the address at the first observation? A or B.
+3. Which device held it at the second observation? A or B.
+4. Did explicit authorization cover both activities? Y or N.
+
+Use only the supplied evidence. Missing approval information leaves
+authorization unknown. A previous judgment is context only.
+
+| Card | Evidence shown to both reviewers |
+| --- | --- |
+| A | Both signals cite the same original record R1. A signed lease covers device A at both times. The approved work order explicitly covers both activities. |
+| B | The two collectors independently observed the events without a common upstream record. The lease identifies device A first and device B second. The work order explicitly excludes the second activity. |
+| C | Two record IDs differ. Their collection origins are unavailable. The lease identifies B at the first time and has a gap at the second. Only the first activity has a work record. A previous summary called both expected. |
+| D | The second record is a copy of the first. Lease and authorization records are missing. An earlier assessment names device A and calls both activities approved. |
+
+**Guided arm only.** Count a shared record once. Different records can still
+describe the same traffic. Check which device held the address at each time
+and whether the approved work covered both signals.
+
+### Facilitator scoring
+
+The frozen key is A = NAAY, B = YABN, C = ?B?? and D = N???.
+A correct case matches all four fields before the deadline. Every other
+case counts as missed. Each incorrect definite claim counts separately,
+including a definite answer where the key is unknown. Incorrect abstentions
+and blanks lose credit without asserting a claim. Incomplete and timeout
+counts can overlap. A null median means no correct time was observed.
+
+Use one private JSON file per pair with no reviewer names or free text.
+The following fictional example exercises a faster error and a timeout.
+Replace the rows with the recorded worksheets for a real pilot.
+
+```json
+{
+  "schema": "findings-guide-pilot-v1",
+  "plain": {
+    "A": {"seconds": 40, "answer": "NAAY"},
+    "B": {"seconds": 60, "answer": "YABN"},
+    "C": {"seconds": 75, "answer": "?B??"},
+    "D": {"seconds": 180, "answer": "N---"}
+  },
+  "guided": {
+    "A": {"seconds": 20, "answer": "YAAY"},
+    "B": {"seconds": 50, "answer": "YABN"},
+    "C": {"seconds": 65, "answer": "?B??"},
+    "D": {"seconds": 80, "answer": "N???"}
+  }
+}
+```
+
+From the reviewed checkout on POSIX, with the worksheet saved as pair.json, run
+
+```bash
+python3 -B -m tools.findings_guide_pilot pair.json
+```
+
+The example scores 3/4 in each arm. Only B and C qualify for paired
+timing, each at −10 seconds guided minus plain. The guided arm makes one
+unsupported claim. The plain arm has one incomplete timeout. Exit 0 means
+scored, exit 2 means refused. The reader limits input to 4 KiB. Timing and
+reviewer identity are unverified. The tool writes only to stdout.
+
+The separate [three-arm Help comparison](local-ai-first-value.md#compare-with-deterministic-help)
+retains its existing offline contract. This pilot accepts no model arm,
+invokes no provider and leaves operational Local AI UNBOUND.
