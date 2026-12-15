@@ -115,6 +115,20 @@ network_prefix_v4 = 24    # 8 to 32: the size of an IPv4 network
 network_prefix_v6 = 64    # 16 to 128: the size of an IPv6 network
 ```
 
+**A slow agent needs a longer window.** An LLM-driven agent on a local model thinks between steps: ARTEX's own
+measured runs on a 27B local model took 2 to 6 hours. `megalodon-evaluate adversary-replay` spreads 15 findings of 5
+kinds over such runs and shows which windows raise a campaign:
+
+| Run | Between findings | 600 s (default) | 3,600 s | 21,600 s |
+| --- | ---: | --- | --- | --- |
+| 15 minutes | 1 min | CRITICAL at 7 min | CRITICAL at 7 min | CRITICAL at 7 min |
+| 2 hours | 8 min | nothing | CRITICAL at 56 min | CRITICAL at 56 min |
+| 6 hours | 24 min | nothing | nothing | CRITICAL at 2 h 48 min |
+
+The spacing is an assumption, not a capture. Where the machine is not routinely scanned by strangers (a home network,
+a lab), `window_seconds = 21600` catches a run paced like this; on a server open to the internet, background scanning
+from shared addresses makes a long window raise more campaigns that are not one actor.
+
 An address is raised again within `cooldown_minutes` only if its campaign becomes CRITICAL, or first follows a lure.
 A policy without the
 table uses these values. A policy written before this table existed also needs the `automated-campaign` playbook

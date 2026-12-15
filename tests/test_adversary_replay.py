@@ -59,3 +59,18 @@ def test_probing_pages_that_exist_is_never_a_path_scan():
     for profile in PROFILES:
         if profile.activity in ("param_fuzz", "id_walk"):
             assert "WEB_PATH_SCAN" not in replay(profile)["fired"], profile.name
+
+
+def test_every_result_says_what_it_can_conclude():
+    result = replay_all()
+    assert result["deployment_coverage"] == "not_measured"
+    for item in result["profiles"]:
+        assert item["verdict"] == ("found" if item["fired"] else "missed_in_full_view")
+    assert set(result["deployment_verdicts"]) == {"found", "not_found_with_coverage", "not_observable"}
+
+
+def test_a_run_spread_over_hours_needs_a_longer_campaign_window():
+    runs = {item["run"]: item["raised_by_window_seconds"] for item in replay_all()["campaigns"]}
+    assert all(runs["artex-run-15-minutes"].values())
+    assert runs["artex-run-2-hours"]["600"] is None and runs["artex-run-2-hours"]["3600"]
+    assert runs["artex-run-6-hours"]["3600"] is None and runs["artex-run-6-hours"]["21600"]["severity"] == "CRITICAL"

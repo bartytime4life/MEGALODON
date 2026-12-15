@@ -122,8 +122,20 @@ What this shows, within the model's limits:
 * **Web content discovery is the most visible thing ARTEX does,** as long as the web server's access log is read.
   That now includes guessing parameter names and walking object numbers on pages that exist.
 
+* **A whole run spread over hours is not one campaign at the default window.** The replay's `campaigns` part
+  spreads 15 findings over a 2-hour and a 6-hour run, as ARTEX measured on a local model, and none reaches
+  `AUTOMATED_CAMPAIGN` in the default 600-second window. A 21,600-second window catches both: see
+  [automated campaigns](automated-campaigns.md#settings).
+
 Timing is modelled from published settings. Real runs add network delay, retries and operator choices, and a
 sensor still has to see the traffic. A rule firing here says the rule can see this pacing, not that a deployment will.
+
+Each result carries a `verdict`. `found` means a rule fired; `missed_in_full_view` means every modelled event
+reached the rules and none fired, so the gap is in the rules, not in a sensor. A replay does not measure deployment
+coverage (`deployment_coverage: not_measured`). On a real network, "nothing found" is only a result when the sensor is
+shown to have seen that traffic (`not_found_with_coverage`); otherwise it is `not_observable`, and silence says
+nothing. ARTEX's field notes make the same rule for scanners: an empty sweep is a failure until its output proves
+otherwise.
 
 ### Reading an ARTEX report you ran yourself
 
