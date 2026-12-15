@@ -8,7 +8,9 @@ An empty Python dependency list answers a narrow question. It tells you what pip
 
 ## What the inventory covers
 
-The results below come from the repository’s [synthetic release fixture](../tests/test_release_evidence_packet.py). It builds test inputs from packaged assets and reference files. No release was built or accepted for this comparison.
+The results below are pinned to [the reviewed tree](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499). Adding a first-party corpus can increase the total data paths without adding any third-party files. Recount both sets before comparing a later revision.
+
+The figures come from the repository’s [synthetic release fixture](../tests/test_release_evidence_packet.py). It builds test inputs from packaged assets and reference files. No release was built or accepted for this comparison.
 
 | Question | Verified at the reviewed source | What remains unknown |
 | --- | --- | --- |

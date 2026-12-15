@@ -1,6 +1,8 @@
 # Complete documentation catalog
 
-**268 Markdown files** · 222 under `docs/` including the Wiki · 30 in `contracts/` · 9 at the repository root · 7 elsewhere. This catalog covers [267 files at the December 14 post-merge cutoff](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499) and the open-source review. Each repository path appears once.
+**December 14 inventory snapshot** · [The reviewed tree](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499) had 267 Markdown files. Adding the open-source guide brought that snapshot to 268 files, with 222 under `docs/` including the Wiki, 30 in `contracts/`, 9 at the repository root and 7 elsewhere.
+
+To count the current tracked Markdown files from a checkout root, use `git ls-files -- "*.md" | wc -l`. Each repository path should appear once below. Later additions can change the count without changing the dated snapshot.
 
 ## Find your next page
 
