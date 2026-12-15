@@ -1,0 +1,353 @@
+"""Test a trusted installed MEGALODON wheel. Run with its Python -IB, without sudo."""
+from __future__ import annotations
+
+import argparse
+from base64 import urlsafe_b64encode
+from dataclasses import replace
+from datetime import datetime, timezone
+from hashlib import sha256
+from html import escape
+from importlib import metadata, util
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from time import monotonic
+
+
+class CheckError(ValueError):
+    pass
+
+
+def require(ok):
+    if not ok:
+        raise CheckError
+
+
+def count(value):
+    require(type(value) is int and 0 <= value < 2**63)
+    return value
+
+
+def installed_package():
+    """Verify package members against local wheel RECORD before application imports."""
+    dist = metadata.distribution("megalodon-defense")
+    root = Path(dist.locate_file("megalodon")).resolve(strict=True)
+    spec = util.find_spec("megalodon")
+    require(sys.prefix != sys.base_prefix and root.is_relative_to(Path(sys.prefix).resolve()))
+    require(spec and spec.origin and Path(spec.origin).resolve() == root / "__init__.py")
+    require(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}", dist.version))
+    expected = {}
+    for item in dist.files or ():
+        if item.parts[0] != "megalodon" or "__pycache__" in item.parts:
+            continue
+        require(".." not in item.parts and item.hash and item.hash.mode == "sha256")
+        rel = item.relative_to("megalodon").as_posix()
+        require(rel not in expected)
+        expected[rel] = item.hash.value
+    digest = sha256()
+    total = 0
+    for path in sorted(root.rglob("*")):
+        require(not path.is_symlink())
+        if "__pycache__" in path.parts or path.is_dir():
+            continue
+        name = path.relative_to(root).as_posix()
+        require(path.is_file() and name in expected)
+        size = path.stat().st_size
+        total += size
+        require(size <= 8 * 1024**2 and total <= 32 * 1024**2)
+        with path.open("rb") as stream:
+            raw = stream.read(size + 1)
+        require(len(raw) == size)
+        hashed = sha256(raw).digest()
+        require(urlsafe_b64encode(hashed).decode().rstrip("=") == expected.pop(name))
+        digest.update(name.encode() + b"\0" + hashed)
+    require(not expected and total > 0)
+    return dist.version, digest.hexdigest()
+
+
+def replay():
+    from megalodon.reference import evaluate_corpus
+
+    result = evaluate_corpus()
+    scenarios = result["scenarios"]
+    require(result["schema"] == "synthetic-corpus-evaluation-v1" and result["all_match"] is True)
+    require(result["network_access_performed"] is False and result["action_status"] == "not_attempted"
+            and result["persistence_status"] == "not_attempted")
+    require(0 < len(scenarios) == count(result["evaluated_scenarios"]))
+    total = 0
+    for case in scenarios:
+        require(case["matches_expected"] is True and case["expected"] == case["observed"]
+                and case["action_status"] == "not_attempted" and case["quality_label"] == "synthetic-only")
+        total += count(case["records"])
+    require(total == count(result["validated_total_records"]) and total > 0)
+    return f"{len(scenarios)} scenarios matched across {total:,} synthetic records."
+
+
+def fixture_drill():
+    from megalodon import drill
+
+    result = drill.run(fixtures_only=True)
+    require(result["schema"] == "megalodon-drill-v1" and result["profile"] == "fixtures_only")
+    expected = {"network", "canary", "persistence", "binaries"}
+    excluded = {"ransomware", "listeners", "ancestry", "alerts"}
+    checks = result["checks"]
+    require(len(checks) == len(expected | excluded))
+    require({item["name"] for item in checks} == expected | excluded)
+    for item in checks:
+        if item["name"] in expected:
+            require(item["status"] == "passed" and item["expected"] and not item["missing"]
+                    and set(item["expected"]) <= set(item["observed"]))
+        else:
+            require(item["status"] == "skipped")
+    require(count(result["passed"]) == count(result["skipped"]) == 4 and count(result["failed"]) == 0)
+    return "Network, canary, persistence and program integrity passed. Four live or delivery checks excluded."
+
+
+def binding():
+    from megalodon import ai_provider, local_model_runtime
+    from megalodon.config import AISettings
+
+    reason = "OWNER_MODEL_BINDING_NOT_RECORDED"
+    require(local_model_runtime.binding_failure() == reason)
+    state = ai_provider.status(AISettings(enabled=True), probe=False)
+    require(state["binding_status"] == "UNBOUND" and state["error_code"] == reason
+            and state["inference_verified"] is False)
+    return "UNBOUND. General analysis is on hold. No operational inference was requested."
+
+
+def desktop_identity(digest, version):
+    from megalodon import execution_boundary, local_install as install
+
+    execution_boundary.require_effects_allowed()
+    paths = install.install_paths()
+    rc, info = install.status(paths)
+    require(rc == 0 and info["status"] == "ready" and info["version"] == version)
+    release = install._expected_release(paths, info["selected_release"])
+    require(install._current_target(paths) == release
+            and Path(sys.prefix).resolve() == (release / "venv").resolve(strict=True))
+    install._validate_directory_chain(release)
+    receipt = json.loads(install._regular_owned_file(release / "release.json", maximum=16384),
+                         object_pairs_hook=install._pairs)
+    require(receipt["schema"] == "megalodon-release-v1" and receipt["package_sha256"] == digest)
+    return paths
+
+
+def hud(paths, digest):
+    from megalodon.install_lifecycle import verify_running
+
+    verify_running(paths, digest, timeout=3)
+    return "Managed user service owns the loopback HUD and reports this package digest."
+
+
+def history(paths):
+    from megalodon.config import load_settings
+    from megalodon.storage import DashboardStore
+
+    path = paths.data / "megalodon.db"
+    require(Path(load_settings(paths.settings).db_path) == path)
+    with DashboardStore(path) as reader:
+        summary = reader.summary()
+        latest = reader.ingestion_runs(limit=1, source="scapy")
+    events = count(summary["events"])
+    findings = count(summary["detections"])
+    detail = f"{events:,} events and {findings:,} detections across all sources."
+    if not latest:
+        return detail + " No Scapy run recorded. Live collection unverified."
+    row = latest[0]
+    state = row["status"]
+    require(row["source"] == "scapy" and state in (
+        "completed", "failed", "running", "incomplete", "reconciliation_required"))
+    started = datetime.fromisoformat(row["started_at"])
+    require(started.utcoffset() is not None)
+    stamp = started.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return detail + f" Latest Scapy record ({stamp}) was {state}, {count(row['processed_count']):,} processed. Historical only."
+
+
+def saved_ollama(paths):
+    """Read only the private v2 selection saved by Setup. No fallback to defaults."""
+    from megalodon import ai_provider, local_install as install
+    from megalodon.config import load_settings
+
+    settings = load_settings(paths.settings).ai
+    require(settings.provider == "ollama" and settings.endpoint == "http://127.0.0.1:11434")
+    profile = Path.home() / ".config" / "megalodon" / "qwen-profile.json"
+    install._validate_directory_chain(profile.parent)
+    require(profile.lstat().st_mode & 0o077 == 0)
+    raw = install._regular_owned_file(profile, maximum=1024)
+    data = json.loads(raw, object_pairs_hook=install._pairs)
+    require(type(data) is dict and set(data) == {
+        "schema", "model", "model_digest", "compute_mode", "timeout_seconds"})
+    require(data.pop("schema") == "megalodon-local-model-v2")
+    selected = replace(settings, enabled=True, keep_warm=False, **data)
+    ai_provider._validate_settings(selected)
+    return selected
+
+
+class ReplyFailure(CheckError):
+    """Only the provider's fixed, reviewed failure code may reach a report."""
+
+
+def ready(paths, selected, digest, version):
+    from megalodon import execution_boundary
+    from megalodon.model_test import ModelTest
+
+    execution_boundary.require_effects_allowed()
+    require(desktop_identity(digest, version) == paths and saved_ollama(paths) == selected)
+    probe = ModelTest(lambda: selected)
+    probe.prepare()
+    try:
+        probe.run()
+    except ValueError:
+        from megalodon.model_test import MESSAGES
+        code = probe.snapshot().get("error_code")
+        if code in MESSAGES:
+            raise ReplyFailure(code) from None
+        raise
+    state = probe.snapshot()
+    require(state["state"] == "passed" and state["error_code"] is None)
+    require(desktop_identity(digest, version) == paths and saved_ollama(paths) == selected)
+    return f"Saved Ollama model returned READY in {count(state['duration_ms']):,} ms. Quality and general analysis unverified."
+
+
+def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None):
+    checks = []
+    report = dict(schema="megalodon-tester-v1", started_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                  python=sys.version.split()[0], checks=checks, acceptance_authority=False)
+
+    def add(label, state, detail):
+        checks.append(dict(check=label, state=state, detail=detail))
+
+    def attempt(label, fn, problem, success="Verified"):
+        try:
+            value = fn()
+        except ReplyFailure as exc:
+            add(label, "FAIL", f"{exc}. {problem}")
+            return None
+        except Exception:
+            # Never print file paths, provider replies, exceptions or operator settings.
+            add(label, "FAIL", problem)
+            return None
+        add(label, "PASS", value if type(value) is str else success)
+        return value
+
+    start = monotonic()
+    identity = attempt("Installed wheel", installed_package,
+                       "Use the installed virtual environment. Check for missing or changed package files.",
+                       "Package files match the local wheel record.")
+    intact = False
+    if identity:
+        version, digest = identity
+        report.update(version=version, package_sha256=digest)
+        intact = expect_package is None or expect_package == digest
+        if expect_package is None:
+            add("Build comparison", "SKIP", "No independent package digest supplied. Local wheel records only.")
+        elif intact:
+            add("Build comparison", "PASS", "Package bytes match the supplied SHA-256.")
+        else:
+            add("Build comparison", "FAIL", "Package differs from the supplied SHA-256. Further checks stopped.")
+    if intact:
+        attempt("Detector replay", replay, "Packaged data or detector results did not verify. Review the installed build.")
+        if fixtures:
+            attempt("Temporary fixtures", fixture_drill, "Fixture drill incomplete. Review megalodon drill --fixtures-only.")
+        hold = attempt("AI release policy", binding, "Expected UNBOUND policy could not be confirmed. Stop for review.")
+        if desktop:
+            paths = attempt("Managed installation", lambda: desktop_identity(digest, version),
+                            "Check megalodon-manage status and the selected release. No repair attempted.",
+                            "Selected release, settings, launchers and install digest agree.")
+            if paths:
+                attempt("Running HUD", lambda: hud(paths, digest),
+                        "Managed HUD identity unconfirmed. Check the user service and relaunch the selected build.")
+                attempt("Audit read", lambda: history(paths),
+                        "Default audit database unavailable or unreadable. Check the data location and HUD status.")
+                selected = attempt("Saved Ollama profile", lambda: saved_ollama(paths),
+                                   "No valid private Ollama v2 selection. Save the local model in Setup or check runtime type.",
+                                   "Saved selection validated. Availability requires a response test.")
+                if test_ollama and selected and hold:
+                    attempt("Ollama response", lambda: ready(paths, selected, digest, version),
+                            "READY unconfirmed. Check the service and use Setup → Local AI → Test selected model.")
+    if not intact and fixtures:
+        add("Temporary fixtures", "BLOCKED", "Verify the package before fixture checks.")
+    elif not fixtures:
+        add("Temporary fixtures", "SKIP", "Use --fixtures to exercise four controlled checks on temporary files and data.")
+    if not desktop:
+        add("Desktop checks", "SKIP", "Use --desktop with the active managed release after build verification.")
+    elif not intact:
+        add("Desktop checks", "BLOCKED", "Verify the package before desktop checks.")
+    if not any(c["check"] == "Ollama response" for c in checks):
+        add("Ollama response", "BLOCKED" if test_ollama else "SKIP",
+            "Resolve prerequisites first." if test_ollama else "No model contacted. Use --desktop --test-ollama to request READY.")
+    report["elapsed_ms"] = round((monotonic() - start) * 1000)
+    report["result"] = "REVIEW" if any(c["state"] in ("FAIL", "BLOCKED") for c in checks) else "CHECKS_PASSED"
+    return report
+
+
+LIMIT = ("Checks cover this run only. Replay uses synthetic data. Audit counts do not prove active capture. "
+         "No claim of model quality, live protection or release approval.")
+
+
+def text_report(report):
+    lines = [f"MEGALODON  /  {report['result']}  /  {report['started_utc']}",
+             f"Python {report['python']}   Package {report.get('version', 'unverified')}   {report['elapsed_ms']} ms",
+             f"Package SHA-256  {report.get('package_sha256', 'unavailable')}"]
+    for row in report["checks"]:
+        lines.append(f"{row['state']:7} {row['check']}  {row['detail']}")
+    return "\n".join([*lines, LIMIT])
+
+
+def html_report(report):
+    rows = "".join(
+        f'<article><strong class="{escape(row["state"])}">{escape(row["state"])}</strong>'
+        f'<div><h2>{escape(row["check"])}</h2><p>{escape(row["detail"])}</p></div></article>'
+        for row in report["checks"])
+    title = "Review needed" if report["result"] == "REVIEW" else "Requested checks passed"
+    return """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MEGALODON · Test report</title>
+<style>
+body{font:16px/1.5 system-ui;background:#081722;color:#eff8fc;margin:auto;max-width:780px;padding:4vw}
+header,footer{color:#b9d2e1}header{border-top:4px solid #56ddcd;padding-top:20px}
+h1{line-height:1.1;color:#fff;margin:12px 0}h2{font-size:1rem;margin:0}
+p{margin:4px 0;color:#bdd1de}article{display:grid;grid-template-columns:6em auto;
+border-top:1px solid #335166;padding:14px 0}main{margin:24px 0}
+strong,b{letter-spacing:.04em;font-size:.86rem;color:#6fe5cf}
+.FAIL,.BLOCKED{color:#ffb591}.SKIP{color:#c8ced8}code{overflow-wrap:anywhere}
+@media(max-width:420px){article{display:block}}@media print{*{color:#111!important;background:white!important}
+article{break-inside:avoid}}</style>""" + f"""
+<header><b>MEGALODON &nbsp; / &nbsp; LOCAL TEST REPORT</b><h1>{title}</h1>
+{escape(report['started_utc'])} · Python {escape(report['python'])} · {report['elapsed_ms']} ms
+<p>Package {escape(report.get('version','unverified'))} · SHA-256<br>
+<code>{escape(report.get('package_sha256','unavailable'))}</code></p></header>
+<main>{rows}</main><footer>{LIMIT}</footer></html>"""
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--expect-package", metavar="SHA256", help="Compare against a reviewed package digest.")
+    parser.add_argument("--fixtures", action="store_true", help="Use temporary synthetic drill files.")
+    parser.add_argument("--desktop", action="store_true",
+                        help="Check managed install, local HUD health, audit counts and saved Ollama selection.")
+    parser.add_argument("--test-ollama", action="store_true",
+                        help="Explicitly request one fixed READY test. May load the saved local model.")
+    parser.add_argument("--format", choices=("text", "json", "html"), default="text")
+    args = parser.parse_args(argv)
+    if not sys.flags.isolated or not sys.dont_write_bytecode:
+        parser.error("Run this script with the installed virtual environment's python -IB.")
+    if sys.platform != "linux" or os.geteuid() == 0:
+        parser.error("Use a regular Linux account without sudo.")
+    if args.test_ollama and not args.desktop:
+        parser.error("--test-ollama needs --desktop and a saved local Ollama selection.")
+    if args.expect_package is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expect_package):
+        parser.error("Expected 64 lowercase SHA-256 digits.")
+    report = run(fixtures=args.fixtures, desktop=args.desktop, test_ollama=args.test_ollama,
+                 expect_package=args.expect_package)
+    if args.format == "json":
+        print(json.dumps(report, sort_keys=True, indent=2))
+    else:
+        print(html_report(report) if args.format == "html" else text_report(report))
+    return 0 if report["result"] == "CHECKS_PASSED" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
