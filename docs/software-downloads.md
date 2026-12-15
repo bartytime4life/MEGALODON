@@ -57,12 +57,13 @@ observations determine which buttons are available.
 | Route | Cards | What changes if you proceed |
 | --- | ---: | --- |
 | Required runtime | 1 | Python and SQLite already serve this HUD. Inspect versions under Overview. |
-| Ubuntu package | 7 | A confirmed install requests a system package. Some packages start services or timers. |
+| Ubuntu package | 7 | Click Install and approve the system prompt if asked. Some packages start services or timers. |
 | Python package | 1 | Scapy goes into the Python environment running this HUD. |
 | Setup guide | 2 | Read Zeek or osquery instructions and choose the right installation source. |
 | Model download | 1 | Ollama must be available first. The example model can use several GB. |
 
 These counts cover the [12 standard recipes](../megalodon/tool_installer.py).
+Wireshark desktop and ClamTk have separate Install buttons under **Optional desktop apps**.
 The [on-demand file inspector](file-inspection.md) has a separate installer.
 A route count measures neither availability on your machine nor security coverage.
 
