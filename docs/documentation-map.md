@@ -139,6 +139,8 @@ or source basis.
 
 | Document | Repository path |
 | --- | --- |
+| [Shared testing guide for Codex and Claude Code](../AGENTS.md) | `AGENTS.md` |
+| [Claude Code project instructions](../CLAUDE.md) | `CLAUDE.md` |
 | [Contributing to MEGALODON](../CONTRIBUTING.md) | `CONTRIBUTING.md` |
 | [MEGALODON](../README.md) | `README.md` |
 | [Security policy](../SECURITY.md) | `SECURITY.md` |
