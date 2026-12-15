@@ -31,6 +31,23 @@ on a failed refresh, explicit pause or hidden browser tab. A summary view
 can report an import while packet capture is stopped. Neither reading
 establishes overall sensor health. Detection validation stays unassessed.
 
+## Read synthetic accuracy
+
+In **Help → Explore the Defense Matrix**, the three core rules share one
+[synthetic benchmark](detector-accuracy-receipts.md#the-bundled-synthetic-result).
+Each card scores 17 labelled cases. It shows false alarms, misses and the
+remaining unlabelled or indeterminate case separately. Precision divides
+true positives by alerts, recall divides them by positive cases, and the
+false-positive rate divides false alarms by negative cases. A zero denominator
+is undefined. Percentages describe these deliberately selected cases only.
+
+Expand **Snapshot source** for the manifest and result digests. The HUD
+checks the bundled manifest before showing the saved snapshot. Tests replay
+the corpus to verify the counts. No replay runs when you open Help.
+The snapshot covers all three core rules regardless of the reference filter
+and stays separate from the 18 archived examples and pasted ledger results.
+Detection validation remains unassessed.
+
 ## Read the archived run
 
 The Defense Matrix automatically shows a historical result when the bundled

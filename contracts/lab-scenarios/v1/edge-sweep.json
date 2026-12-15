@@ -1,0 +1,795 @@
+{
+  "schema": "megalodon-lab-scenarios-v1",
+  "corpus_id": "synthetic-edge-sweep-v1",
+  "population": "28 synthetic cases that sweep each core rule's rate, count and length near its configured threshold, plus slow, distributed and legitimate look-alikes. Drafted as a lab scenario file and labelled before generation.",
+  "limitations": [
+    "Synthetic cases chosen to sit near thresholds; their mix is not the mix of any real network.",
+    "Rates here describe these 28 cases only and are not population error rates."
+  ],
+  "scenarios": [
+    {
+      "id": "syn-rate-040-per-10s",
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 40 per 10 seconds; no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.10",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 120,
+          "interval_ms": 250
+        }
+      ]
+    },
+    {
+      "id": "syn-rate-080-per-10s",
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 80 per 10 seconds; no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.10",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 240,
+          "interval_ms": 125
+        }
+      ]
+    },
+    {
+      "id": "syn-rate-099-per-10s",
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 99 per 10 seconds; no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.10",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 297,
+          "interval_ms": 101
+        }
+      ]
+    },
+    {
+      "id": "syn-rate-100-per-10s",
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 100 per 10 seconds; no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.10",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 300,
+          "interval_ms": 100
+        }
+      ]
+    },
+    {
+      "id": "syn-rate-101-per-10s",
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 101 per 10 seconds; no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.10",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 303,
+          "interval_ms": 99
+        }
+      ]
+    },
+    {
+      "id": "syn-rate-120-per-10s",
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 120 per 10 seconds; no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.10",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 360,
+          "interval_ms": 83
+        }
+      ]
+    },
+    {
+      "id": "syn-rate-200-per-10s",
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 200 per 10 seconds; no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.10",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 600,
+          "interval_ms": 50
+        }
+      ]
+    },
+    {
+      "id": "syn-distributed-25x6",
+      "note": "25 sources each send 6 SYN-only packets to one server within 10 seconds (150 in all); no handshake completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": [
+            "203.0.113.100",
+            "203.0.113.101",
+            "203.0.113.102",
+            "203.0.113.103",
+            "203.0.113.104",
+            "203.0.113.105",
+            "203.0.113.106",
+            "203.0.113.107",
+            "203.0.113.108",
+            "203.0.113.109",
+            "203.0.113.110",
+            "203.0.113.111",
+            "203.0.113.112",
+            "203.0.113.113",
+            "203.0.113.114",
+            "203.0.113.115",
+            "203.0.113.116",
+            "203.0.113.117",
+            "203.0.113.118",
+            "203.0.113.119",
+            "203.0.113.120",
+            "203.0.113.121",
+            "203.0.113.122",
+            "203.0.113.123",
+            "203.0.113.124"
+          ],
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 6,
+          "interval_ms": 1600,
+          "stagger_ms": 50
+        }
+      ]
+    },
+    {
+      "id": "syn-low-and-slow-10min",
+      "note": "One source sends one SYN-only packet to one server every 2 seconds for 10 minutes (300 in all); none completes.",
+      "labels": {
+        "SYN_FLOOD": "positive",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.11",
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 300,
+          "interval_ms": 2000
+        }
+      ]
+    },
+    {
+      "id": "busy-server-completed-handshakes",
+      "note": "40 clients each complete 4 ordinary TCP handshakes with one web server within 10 seconds (160 SYNs in all).",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "handshake",
+          "src": [
+            "192.0.2.20",
+            "192.0.2.21",
+            "192.0.2.22",
+            "192.0.2.23",
+            "192.0.2.24",
+            "192.0.2.25",
+            "192.0.2.26",
+            "192.0.2.27",
+            "192.0.2.28",
+            "192.0.2.29",
+            "192.0.2.30",
+            "192.0.2.31",
+            "192.0.2.32",
+            "192.0.2.33",
+            "192.0.2.34",
+            "192.0.2.35",
+            "192.0.2.36",
+            "192.0.2.37",
+            "192.0.2.38",
+            "192.0.2.39",
+            "192.0.2.40",
+            "192.0.2.41",
+            "192.0.2.42",
+            "192.0.2.43",
+            "192.0.2.44",
+            "192.0.2.45",
+            "192.0.2.46",
+            "192.0.2.47",
+            "192.0.2.48",
+            "192.0.2.49",
+            "192.0.2.50",
+            "192.0.2.51",
+            "192.0.2.52",
+            "192.0.2.53",
+            "192.0.2.54",
+            "192.0.2.55",
+            "192.0.2.56",
+            "192.0.2.57",
+            "192.0.2.58",
+            "192.0.2.59"
+          ],
+          "dst": "198.51.100.80",
+          "dst_port": 80,
+          "count": 4,
+          "interval_ms": 2400,
+          "stagger_ms": 50
+        }
+      ]
+    },
+    {
+      "id": "single-client-burst-completed",
+      "note": "One client completes 120 ordinary handshakes with one server in 10 seconds, as a load test or a chatty app does.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "handshake",
+          "src": "192.0.2.21",
+          "dst": "198.51.100.81",
+          "dst_port": 443,
+          "count": 120,
+          "interval_ms": 80
+        }
+      ]
+    },
+    {
+      "id": "scan-19-ports-fast",
+      "note": "One source probes 19 distinct TCP ports on one host, one every 100 ms.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.50",
+          "dst": "198.51.100.20",
+          "dst_port": 1000,
+          "port_step": 1,
+          "count": 19,
+          "interval_ms": 100
+        }
+      ]
+    },
+    {
+      "id": "scan-20-ports-fast",
+      "note": "One source probes 20 distinct TCP ports on one host, one every 100 ms.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.50",
+          "dst": "198.51.100.20",
+          "dst_port": 1000,
+          "port_step": 1,
+          "count": 20,
+          "interval_ms": 100
+        }
+      ]
+    },
+    {
+      "id": "scan-21-ports-fast",
+      "note": "One source probes 21 distinct TCP ports on one host, one every 100 ms.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.50",
+          "dst": "198.51.100.20",
+          "dst_port": 1000,
+          "port_step": 1,
+          "count": 21,
+          "interval_ms": 100
+        }
+      ]
+    },
+    {
+      "id": "scan-40-ports-fast",
+      "note": "One source probes 40 distinct TCP ports on one host, one every 100 ms.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.50",
+          "dst": "198.51.100.20",
+          "dst_port": 1000,
+          "port_step": 1,
+          "count": 40,
+          "interval_ms": 100
+        }
+      ]
+    },
+    {
+      "id": "scan-30-ports-every-1s",
+      "note": "One source probes 30 distinct TCP ports on one host, one every 1 seconds.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.51",
+          "dst": "198.51.100.21",
+          "dst_port": 2000,
+          "port_step": 1,
+          "count": 30,
+          "interval_ms": 1000
+        }
+      ]
+    },
+    {
+      "id": "scan-30-ports-every-5s",
+      "note": "One source probes 30 distinct TCP ports on one host, one every 5 seconds.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.51",
+          "dst": "198.51.100.21",
+          "dst_port": 2000,
+          "port_step": 1,
+          "count": 30,
+          "interval_ms": 5000
+        }
+      ]
+    },
+    {
+      "id": "scan-30-ports-every-30s",
+      "note": "One source probes 30 distinct TCP ports on one host, one every 30 seconds.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.51",
+          "dst": "198.51.100.21",
+          "dst_port": 2000,
+          "port_step": 1,
+          "count": 30,
+          "interval_ms": 30000
+        }
+      ]
+    },
+    {
+      "id": "scan-distributed-10x3",
+      "note": "Ten sources each probe 3 distinct ports of one host within 3 seconds (30 ports in all).",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "positive",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.60",
+          "dst": "198.51.100.22",
+          "dst_port": 3000,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 0
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.61",
+          "dst": "198.51.100.22",
+          "dst_port": 3003,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 30
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.62",
+          "dst": "198.51.100.22",
+          "dst_port": 3006,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 60
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.63",
+          "dst": "198.51.100.22",
+          "dst_port": 3009,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 90
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.64",
+          "dst": "198.51.100.22",
+          "dst_port": 3012,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 120
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.65",
+          "dst": "198.51.100.22",
+          "dst_port": 3015,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 150
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.66",
+          "dst": "198.51.100.22",
+          "dst_port": 3018,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 180
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.67",
+          "dst": "198.51.100.22",
+          "dst_port": 3021,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 210
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.68",
+          "dst": "198.51.100.22",
+          "dst_port": 3024,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 240
+        },
+        {
+          "kind": "syn",
+          "src": "203.0.113.69",
+          "dst": "198.51.100.22",
+          "dst_port": 3027,
+          "port_step": 1,
+          "count": 3,
+          "interval_ms": 1000,
+          "start_ms": 270
+        }
+      ]
+    },
+    {
+      "id": "host-sweep-one-port",
+      "note": "One source probes port 22 on 40 different hosts in 4 seconds; it probes no host on a second port.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "indeterminate",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "syn",
+          "src": "203.0.113.70",
+          "dst": [
+            "198.51.100.100",
+            "198.51.100.101",
+            "198.51.100.102",
+            "198.51.100.103",
+            "198.51.100.104",
+            "198.51.100.105",
+            "198.51.100.106",
+            "198.51.100.107",
+            "198.51.100.108",
+            "198.51.100.109",
+            "198.51.100.110",
+            "198.51.100.111",
+            "198.51.100.112",
+            "198.51.100.113",
+            "198.51.100.114",
+            "198.51.100.115",
+            "198.51.100.116",
+            "198.51.100.117",
+            "198.51.100.118",
+            "198.51.100.119",
+            "198.51.100.120",
+            "198.51.100.121",
+            "198.51.100.122",
+            "198.51.100.123",
+            "198.51.100.124",
+            "198.51.100.125",
+            "198.51.100.126",
+            "198.51.100.127",
+            "198.51.100.128",
+            "198.51.100.129",
+            "198.51.100.130",
+            "198.51.100.131",
+            "198.51.100.132",
+            "198.51.100.133",
+            "198.51.100.134",
+            "198.51.100.135",
+            "198.51.100.136",
+            "198.51.100.137",
+            "198.51.100.138",
+            "198.51.100.139"
+          ],
+          "dst_port": 22,
+          "count": 40,
+          "interval_ms": 100
+        }
+      ]
+    },
+    {
+      "id": "client-six-service-ports",
+      "note": "A client opens connections to 6 distinct service ports on one server in 2 seconds, as a mail and web client does.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "handshake",
+          "src": "192.0.2.30",
+          "dst": "198.51.100.40",
+          "dst_port": 25,
+          "count": 1,
+          "interval_ms": 0,
+          "start_ms": 0
+        },
+        {
+          "kind": "handshake",
+          "src": "192.0.2.30",
+          "dst": "198.51.100.40",
+          "dst_port": 80,
+          "count": 1,
+          "interval_ms": 0,
+          "start_ms": 300
+        },
+        {
+          "kind": "handshake",
+          "src": "192.0.2.30",
+          "dst": "198.51.100.40",
+          "dst_port": 143,
+          "count": 1,
+          "interval_ms": 0,
+          "start_ms": 600
+        },
+        {
+          "kind": "handshake",
+          "src": "192.0.2.30",
+          "dst": "198.51.100.40",
+          "dst_port": 443,
+          "count": 1,
+          "interval_ms": 0,
+          "start_ms": 900
+        },
+        {
+          "kind": "handshake",
+          "src": "192.0.2.30",
+          "dst": "198.51.100.40",
+          "dst_port": 587,
+          "count": 1,
+          "interval_ms": 0,
+          "start_ms": 1200
+        },
+        {
+          "kind": "handshake",
+          "src": "192.0.2.30",
+          "dst": "198.51.100.40",
+          "dst_port": 993,
+          "count": 1,
+          "interval_ms": 0,
+          "start_ms": 1500
+        }
+      ]
+    },
+    {
+      "id": "dns-tunnel-length-45",
+      "note": "One host sends 200 DNS queries of 45 characters to one resolver in 40 seconds, carrying data in the names.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "positive"
+      },
+      "patterns": [
+        {
+          "kind": "dns",
+          "src": "192.0.2.66",
+          "count": 200,
+          "interval_ms": 200,
+          "length": 45
+        }
+      ]
+    },
+    {
+      "id": "dns-tunnel-length-50",
+      "note": "One host sends 200 DNS queries of 50 characters to one resolver in 40 seconds, carrying data in the names.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "positive"
+      },
+      "patterns": [
+        {
+          "kind": "dns",
+          "src": "192.0.2.66",
+          "count": 200,
+          "interval_ms": 200,
+          "length": 50
+        }
+      ]
+    },
+    {
+      "id": "dns-tunnel-length-51",
+      "note": "One host sends 200 DNS queries of 51 characters to one resolver in 40 seconds, carrying data in the names.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "positive"
+      },
+      "patterns": [
+        {
+          "kind": "dns",
+          "src": "192.0.2.66",
+          "count": 200,
+          "interval_ms": 200,
+          "length": 51
+        }
+      ]
+    },
+    {
+      "id": "dns-tunnel-length-64",
+      "note": "One host sends 200 DNS queries of 64 characters to one resolver in 40 seconds, carrying data in the names.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "positive"
+      },
+      "patterns": [
+        {
+          "kind": "dns",
+          "src": "192.0.2.66",
+          "count": 200,
+          "interval_ms": 200,
+          "length": 64
+        }
+      ]
+    },
+    {
+      "id": "dns-tunnel-slow-long",
+      "note": "One host sends one 110-character DNS query every 30 seconds for 30 minutes (60 in all), carrying data.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "positive"
+      },
+      "patterns": [
+        {
+          "kind": "dns",
+          "src": "192.0.2.67",
+          "count": 60,
+          "interval_ms": 30000,
+          "length": 110
+        }
+      ]
+    },
+    {
+      "id": "dns-cdn-long-names",
+      "note": "A client resolves 15 ordinary long service names of 51 to 65 characters over 60 seconds.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "dns",
+          "src": "192.0.2.40",
+          "count": 15,
+          "interval_ms": 4000,
+          "length": 51,
+          "length_step": 1,
+          "length_cycle": 15
+        }
+      ]
+    },
+    {
+      "id": "dns-routine-browsing",
+      "note": "A household client sends 120 ordinary queries of 10 to 34 characters over 2 minutes.",
+      "labels": {
+        "SYN_FLOOD": "negative",
+        "PORT_SCAN": "negative",
+        "DNS_TUNNELING": "negative"
+      },
+      "patterns": [
+        {
+          "kind": "dns",
+          "src": "192.0.2.41",
+          "count": 120,
+          "interval_ms": 1000,
+          "length": 10,
+          "length_step": 3,
+          "length_cycle": 9
+        }
+      ]
+    }
+  ]
+}
