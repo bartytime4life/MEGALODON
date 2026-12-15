@@ -67,6 +67,8 @@ population error rates and do not change DE-06.
 
 ## Running a case on an isolated lab
 
+To build the lab itself, follow [building the isolated lab](lab-setup.md).
+
 `tools/lab_runner.py` sends one scenario case on the owner's own isolated lab
 network. It is for a separate VM segment with no route to the home network or
 the internet, never for a production or shared network.
