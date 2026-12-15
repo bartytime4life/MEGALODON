@@ -848,7 +848,7 @@ class SupportConfiguration:
                 unbound=binding_failure() is not None
                 if unbound:
                     # Fresh tag identity before saving preferences; no show, ps or generation.
-                    options=model_choices()
+                    options=model_choices() if candidate.provider=='ollama' else model_choices(candidate)
                     match=next((row for row in options if row['name']==candidate.model),None)
                     if match is None:
                         raise AIProviderError('MODEL_MISSING')
@@ -884,7 +884,9 @@ class SupportConfiguration:
             elif action == 'model_refresh':
                 from .local_model_runtime import binding_failure
                 self.model_telemetry.refresh_installed_models()
-                message=('Installed Ollama list refreshed. No model was downloaded or loaded and no prompt was sent.'
+                from .config import AI_RUNTIMES
+                runtime=AI_RUNTIMES.get(self.settings.ai.provider,'Ollama')
+                message=('Installed '+runtime+' list refreshed. No model was downloaded or loaded and no prompt was sent.'
                          if binding_failure() is not None else 'Refreshing installed Ollama models and current availability. No model was downloaded or loaded.'
                          if self.settings.ai.enabled else 'Installed local models refreshed by your request. No model was downloaded or loaded.')
             elif action == 'qwen_check':
