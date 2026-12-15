@@ -211,6 +211,17 @@ relevance and binding, not factual correctness or proof of malicious intent.
 with the finding. They do not disable a detector, approve a restriction or declare
 a fix. AI output cannot apply or approve an action.
 
+**Prior context** marks a saved operator assessment or model summary.
+Neither provides an independent observation. Findings shows a saved
+assessment only when its context digest matches the current record.
+Older pattern feedback keyed only by ID stays in its original history
+and no longer fills the assessment field in Findings.
+
+When the selected facts or retained references change the context digest,
+the next successful read drops the old assessment, model text and citations
+from the view. Review the current records before making another judgment.
+The historical entries are preserved.
+
 ## A temporary local response
 
 For an eligible recorded public peer, **Preview containment** requests a fresh

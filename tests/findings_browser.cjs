@@ -291,7 +291,23 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   const good={state:'available',reference:{id:'d3fend@synthetic:reference',source:'d3fend',edition:'synthetic',identifier:'reference',title:'Synthetic defensive reference',url:'https://example.invalid/reference',context_only:true}};
   feed.selected.reference_context=good;await poll();
   assert.equal(panel.hidden,false);assert.match(text(reference),/Synthetic defensive reference/);assert.match(status.textContent,/Relevance to this event is unverified/);
-  feed.items[0].review_state='expected';await poll();assert.match(assessment.textContent,/Expected activity.*does not authorize/);
+  feed.items[0].review_state='expected';
+  const analysis=feed.selected.analysis;
+  Object.assign(analysis,{state:'ready',explanation:'Old model interpretation',citations:[feed.items[0].id]});
+  await poll();
+  assert.match(assessment.textContent,/Prior context.*Expected activity.*does not authorize/);
+  assert.match(text(get('fw-list')),/Prior context.*Expected activity/);
+  assert.match(text(get('fw-ai-result')),/Prior context.*Saved model summary.*Old model interpretation/);
+  assert.ok(get('fw-ai-sources').children.length);
+  feed.items[0].review_state='unreviewed';
+  feed.selected.context_sha256='e'.repeat(64);
+  Object.assign(analysis,{state:'invalidated',context_sha256:feed.selected.context_sha256,
+    explanation:null,citations:[],message:'Evidence changed.'});
+  await poll();
+  assert.match(assessment.textContent,/No assessment returned/);
+  assert.doesNotMatch(text(get('fw-list')),/Expected activity/);
+  assert.equal(get('fw-ai-result').children.length,0);
+  assert.equal(get('fw-ai-sources').children.length,0);
   for(const [state,message] of [['no_match','No mapped reference'],['not_mapped','no supported rule'],['unavailable','Local knowledge context unavailable']]){
     feed.selected.reference_context={state,reference:null};await poll();assert.equal(panel.hidden,false);assert.ok(status.textContent.includes(message));assert.equal(reference.children.length,0);
   }
