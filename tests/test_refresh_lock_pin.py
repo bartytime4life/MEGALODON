@@ -117,16 +117,19 @@ def test_shared_package_updates_every_profile_and_the_resolver_constraint(tmp_pa
 
 def test_current_reviewed_pin_is_left_byte_for_byte(tmp_path):
     root = source_tree(tmp_path)
-    text = (root / "constraints/lint-linux-cp311.txt").read_text()
-    pin = next(line for line in text.splitlines() if line.startswith("ruff=="))
-    version, current = pin.split(" --hash=sha256:")
+    # The browser lock ships in the sdist too, so this also runs there.
+    text = (root / "constraints/browser-linux-cp311.txt").read_text()
+    lines = text.splitlines()
+    index = next(i for i, line in enumerate(lines) if line.startswith("playwright=="))
+    version, current = lines[index].split(" --hash=sha256:")
     version = version.split("==")[1]
-    filename = next(line for line in text.splitlines() if line.endswith(".whl")).lstrip("# ")
-    document = metadata("ruff", version, [filename])
+    filename = lines[index - 1].lstrip("# ").split(" ")[0]
+    assert filename.endswith(".whl")
+    document = metadata("playwright", version, [filename])
     document["urls"][0]["digests"]["sha256"] = current
     before = snapshot(root)
 
-    assert run(root, tmp_path, document, "ruff", version) == 0
+    assert run(root, tmp_path, document, "playwright", version) == 0
     assert snapshot(root) == before
 
 
