@@ -1,6 +1,6 @@
 """Run the fixed browser suite with an isolated, pinned native-focus driver copy.
 
-Stock Playwright 1.65.3 forces pages active on its own CDP session. A second
+Stock Playwright 1.66.0 forces pages active on its own CDP session. A second
 session cannot release that session's Chromium capturer. Change only that
 initialization call, in a temporary copy; never edit the installed driver.
 """
@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 
-PLAYWRIGHT_VERSION = "1.65.3"
+PLAYWRIGHT_VERSION = "1.66.0"
 PROFILE = f"playwright-{PLAYWRIGHT_VERSION}-native-focus-v1"
 DRIVER_MODULE = Path("driver/package/lib/coreBundle.js")
 MAX_DRIVER_BYTES = 4 * 1024 * 1024
@@ -50,6 +50,10 @@ def read_driver(root: Path) -> bytes:
 def prepare_profile(source: Path, destination: Path) -> None:
     """Copy a trusted installed test dependency, with finite preflight budgets."""
     original = read_driver(source)
+    if len(original) <= MAX_DRIVER_BYTES and hashlib.sha256(original).hexdigest() != STOCK_SHA256:
+        print("Driver comparison", len(original), hashlib.sha256(original).hexdigest(),
+              original.count(FOCUS_CALL), original.count(NATIVE_CALL),
+              hashlib.sha256(original.replace(FOCUS_CALL, NATIVE_CALL)).hexdigest(), flush=True)
     candidate = native_driver_bytes(original)
     size = entries = 0
     for root, directories, files in os.walk(source, followlinks=False):

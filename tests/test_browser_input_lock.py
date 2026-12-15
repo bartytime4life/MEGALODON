@@ -19,7 +19,7 @@ INCLUDE = "-r test-linux-cp311.txt"
 ENTRY = re.compile(r"([a-z][a-z0-9-]*)==([0-9.]+) --hash=sha256:([0-9a-f]{64})")
 BROWSER_PINS = {
     "greenlet": ("3.5.6", "1c20ea32a73d17b9b60e3371240e17b0068120c98a5ec01a224a7dd8c89733ba"),
-    "playwright": ("1.65.3", "e1615b0858acfc20ca2b81bfdb74a0792a5e614889f296300d222446a55a77bf"),
+    "playwright": ("1.66.0", "1c761e39d5b665e38d99abf939781ea41d4d23a18c161683816c353d9726a143"),
 }
 
 
@@ -92,7 +92,7 @@ def test_browser_workflow_verifies_inputs_before_acceptance():
     (INCLUDE, "-r test-linux-cp312.txt"),
     (INCLUDE, "-r https://invalid.example/inputs.txt"),
     (INCLUDE, ""),
-    ("playwright==1.65.3", "playwright>=1.65.3"),
+    ("playwright==1.66.0", "playwright>=1.66.0"),
     (" --hash=sha256:" + BROWSER_PINS["playwright"][1], ""),
     (BROWSER_PINS["greenlet"][1], "0" * 64),
     (BROWSER_PINS["playwright"][1], BROWSER_PINS["playwright"][1]
