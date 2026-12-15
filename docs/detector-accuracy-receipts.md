@@ -17,6 +17,9 @@ from [#1480](https://github.com/bartytime4life/MEGALODON/pull/1480)), which scor
 scenario-corpus fixtures and accepts no external corpus. This command adds what that one leaves out: a corpus you
 label yourself, refused rows and declared capture loss beside the counts, and edge cases built to show misses.
 
+A second, threshold-sweeping synthetic corpus compiled from a written scenario
+file is described in [lab scenarios](lab-scenarios.md).
+
 Without `--corpus` it replays the bundled synthetic corpus,
 `megalodon/reference/labelled-v1`. With `--corpus DIR` it replays a corpus you
 labelled yourself. Without `--out` it only prints. Nothing opens a socket,
