@@ -54,6 +54,11 @@ def prepare_profile(source: Path, destination: Path) -> None:
         print("Driver comparison", len(original), hashlib.sha256(original).hexdigest(),
               original.count(FOCUS_CALL), original.count(NATIVE_CALL),
               hashlib.sha256(original.replace(FOCUS_CALL, NATIVE_CALL)).hexdigest(), flush=True)
+        if original.count(FOCUS_CALL) == 1:
+            location = original.index(FOCUS_CALL)
+            context = original[max(0, location - 430):location + 450]
+            print("Focus call context", json.dumps(context.decode("utf-8", "replace")), flush=True)
+            print("Focus method count", original.count(b"Emulation.setFocusEmulationEnabled"), flush=True)
     candidate = native_driver_bytes(original)
     size = entries = 0
     for root, directories, files in os.walk(source, followlinks=False):
