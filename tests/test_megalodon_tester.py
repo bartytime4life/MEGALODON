@@ -231,3 +231,17 @@ def test_fixture_only_profile_cannot_silently_skip_a_required_check(monkeypatch)
     monkeypatch.setattr(drill, "run", partial)
     with pytest.raises(tester.CheckError):
         tester.fixture_drill()
+
+
+def test_directory_refusal_blocks_dependent_checks_without_implying_damage(isolated, monkeypatch):
+    def refuse(path):
+        raise local_install.InstallError("untrusted owner: private-directory")
+
+    monkeypatch.setattr(local_install, "_validate_directory_chain", refuse)
+    monkeypatch.setattr(tester, "desktop_identity", lambda *args: tester.check_ancestry(Path.home()))
+    monkeypatch.setattr(tester, "hud", unexpected)
+    monkeypatch.setattr(tester, "history", unexpected)
+    report = tester.run(desktop=True, test_ollama=True)
+    assert states(report)["Managed installation"] == states(report)["Ollama response"] == "BLOCKED"
+    assert "private-directory" not in json.dumps(report)
+    assert report["result"] == "REVIEW"

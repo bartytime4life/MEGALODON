@@ -117,6 +117,19 @@ def binding():
     return "UNBOUND. General analysis is on hold. No operational inference was requested."
 
 
+class PathBlocked(CheckError):
+    """The environment could not establish trusted ownership of the directory chain."""
+
+
+def check_ancestry(directory):
+    from megalodon import local_install
+
+    try:
+        local_install._validate_directory_chain(directory)
+    except local_install.InstallError:
+        raise PathBlocked from None
+
+
 def desktop_identity(digest, version):
     from megalodon import execution_boundary, local_install as install
 
@@ -127,7 +140,7 @@ def desktop_identity(digest, version):
     release = install._expected_release(paths, info["selected_release"])
     require(install._current_target(paths) == release
             and Path(sys.prefix).resolve() == (release / "venv").resolve(strict=True))
-    install._validate_directory_chain(release)
+    check_ancestry(release)
     receipt = json.loads(install._regular_owned_file(release / "release.json", maximum=16384),
                          object_pairs_hook=install._pairs)
     require(receipt["schema"] == "megalodon-release-v1" and receipt["package_sha256"] == digest)
@@ -173,7 +186,7 @@ def saved_ollama(paths):
     settings = load_settings(paths.settings).ai
     require(settings.provider == "ollama" and settings.endpoint == "http://127.0.0.1:11434")
     profile = Path.home() / ".config" / "megalodon" / "qwen-profile.json"
-    install._validate_directory_chain(profile.parent)
+    check_ancestry(profile.parent)
     require(profile.lstat().st_mode & 0o077 == 0)
     raw = install._regular_owned_file(profile, maximum=1024)
     data = json.loads(raw, object_pairs_hook=install._pairs)
@@ -222,6 +235,10 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
     def attempt(label, fn, problem, success="Verified"):
         try:
             value = fn()
+        except PathBlocked:
+            add(label, "BLOCKED", "Directory trust check refused the path. Retry from a normal desktop terminal. "
+                "Verify ownership before considering any repair.")
+            return None
         except ReplyFailure as exc:
             add(label, "FAIL", f"{exc}. {problem}")
             return None
