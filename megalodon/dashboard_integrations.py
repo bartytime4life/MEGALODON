@@ -50,7 +50,7 @@ INTEGRATIONS_HTML = """
     </section>
     <section class="support-app-launch" aria-labelledby="support-app-launch-title">
       <h3 id="support-app-launch-title">Open desktop support apps</h3>
-      <p>These buttons open a selected GUI app as your current user. They do not start scans, packet captures, sensors, or services, and opening an app does not connect its data to MEGALODON.</p>
+      <p>Install a missing viewer when offered. Open launches the selected app as your current user without starting a scan or capture or connecting data to MEGALODON.</p>
       <div id="support-app-launch-list" class="support-app-launch-list">Checking this desktop session…</div>
       <p id="support-app-launch-feedback" role="status" aria-live="polite"></p>
     </section>
@@ -211,6 +211,11 @@ function renderSupportApps() {
     const detail = app.available ? 'Available in this desktop session.' : supportAppUnavailableReasons[app.reason];
     identity.append(textNode('strong', supportAppNames[app.id]), textNode('span', detail, 'hb-detail'));
     const action = document.createElement('div');
+    if (app.reason === 'not_found' && heartbeatState.catalog?.some(entry =>
+        entry.id === app.id && entry.method === 'apt' && entry.one_click)) {
+      row.append(identity, installControl(app.id, supportAppNames[app.id]));
+      return row;
+    }
     const launching = heartbeatState.launchingApps.has(app.id);
     const button = document.createElement('button'); button.type = 'button'; button.className = 'hb-install';
     button.textContent = launching ? 'Opening…' : `Open ${supportAppNames[app.id]}`;
@@ -466,7 +471,7 @@ byId('integrations-clear').addEventListener('click', () => {
 
 APPS_SETUP_HTML = r'''
 <section class="panel apps-setup" id="apps-connections" aria-labelledby="apps-connections-title">
-  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <strong>Check presence</strong> refreshes app and process observations. Review results separately to confirm a workflow ran. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
+  <div class="panel-head"><div><p class="eyebrow">SUPPORT APPS / ONE PLACE TO PREPARE</p><h3 id="apps-connections-title" tabindex="-1">Apps &amp; connections</h3><p>Python and SQLite run this HUD. Choose optional tools by task. Linux setup routes are shown below. <a href="#support-app-launch-title">Install or open Wireshark and ClamTk</a>. <strong>Check presence</strong> refreshes app and process observations. Review results separately to confirm a workflow ran. <strong>Install</strong>, <strong>Download</strong> and <strong>Start</strong> ask for confirmation. Copy only prepares text.</p></div><a href="#support-apps-title">Start background tools →</a></div>
   <details class="app-changes" id="app-changes">
     <summary>Recent app changes <span id="app-change-count">Checking…</span></summary>
     <p>Latest change per app since launch, newest first. Times show when the HUD noticed each change. Presence alone cannot confirm service health or AI readiness.</p>

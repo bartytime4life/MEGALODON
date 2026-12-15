@@ -132,7 +132,7 @@ to jump straight to that card, even if your search hid it.
 | **Configure** | Moves to a settings section. | Review the settings before saving. |
 | **Publisher ↗** or a guide link | Opens a page in a new tab. | Check the publisher, platform and architecture. |
 | **Copy** | Copies text. Even **Copy install** only copies a command. | Review it in the intended environment. |
-| **Install** · mint | Requests a fixed package after confirmation. | Read the outcome, then check again. |
+| **Install** · mint | For Ubuntu packages, the click requests the displayed package. Approve the system prompt if asked. | Read the outcome, then check again. |
 | **Download Qwen model** · violet | Requests the example model through Ollama after confirmation. | Check the model list and your saved choice separately. |
 | **Start service** · amber | Requests a service start after confirmation. | Check the observed process and then the actual data source. |
 
