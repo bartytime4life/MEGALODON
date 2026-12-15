@@ -1,0 +1,1 @@
+{"byte_count":132,"dns_query_length":72,"dst_ip":"198.51.100.53","dst_port":53,"interface":"synthetic-labelled-v1","metadata":{},"observed_at":"2020-01-01T00:00:00.000000Z","protocol":"DNS","src_ip":"192.0.2.16","src_port":53000,"tcp_flags":[]}

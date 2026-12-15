@@ -1,0 +1,183 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+
+import pytest
+
+from megalodon import evaluation
+from megalodon.accuracy_receipt import (
+    AccuracyReceiptError,
+    build_receipt,
+    parse_manifest,
+    write_receipt,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+BUNDLED = ROOT / "megalodon" / "reference" / "labelled-v1"
+COMMIT, TREE = "a" * 40, "b" * 40
+
+
+def _receipt(**kwargs):
+    return build_receipt(source_commit=COMMIT, source_tree=TREE, **kwargs)
+
+
+def _copy(tmp_path):
+    target = tmp_path / "corpus"
+    shutil.copytree(BUNDLED, target)
+    return target
+
+
+def _rewrite(target, change):
+    manifest = json.loads((target / "manifest.json").read_text())
+    change(manifest)
+    (target / "manifest.json").write_text(json.dumps(manifest))
+
+
+def test_bundled_corpus_matches_its_generator():
+    result = subprocess.run([sys.executable, "tools/build_labelled_corpus.py", "--check"], cwd=ROOT)
+    assert result.returncode == 0
+
+
+def test_bundled_receipt_counts_each_rule_with_explicit_denominators():
+    receipt = _receipt()
+    rules = receipt["results"]["rules"]
+    assert rules["SYN_FLOOD"]["matrix"] == {
+        "true_positive": 1, "false_positive": 1, "false_negative": 2, "true_negative": 13}
+    assert rules["PORT_SCAN"]["matrix"] == {
+        "true_positive": 3, "false_positive": 1, "false_negative": 2, "true_negative": 11}
+    assert rules["DNS_TUNNELING"]["matrix"] == {
+        "true_positive": 1, "false_positive": 1, "false_negative": 1, "true_negative": 14}
+    assert rules["SYN_FLOOD"]["recall"] == {"numerator": 1, "denominator": 3, "value": 0.333333}
+    assert rules["PORT_SCAN"]["precision"] == {"numerator": 3, "denominator": 4, "value": 0.75}
+    assert rules["SYN_FLOOD"]["cases_misclassified"] == [
+        "service-repeat-one-port", "syn-flood-distributed", "syn-flood-slow"]
+
+
+def test_indeterminate_and_unlabelled_cases_stay_outside_the_matrix():
+    rules = _receipt()["results"]["rules"]
+    assert rules["SYN_FLOOD"]["outside_matrix"]["indeterminate_fired"] == 1
+    assert rules["DNS_TUNNELING"]["outside_matrix"]["indeterminate_fired"] == 1
+    assert rules["PORT_SCAN"]["outside_matrix"]["unlabelled_quiet"] == 1
+    for rule in rules.values():
+        assert sum(rule["matrix"].values()) + sum(rule["outside_matrix"].values()) == 18
+
+
+def test_refused_rows_are_reported_beside_the_counts_not_inside_them():
+    receipt = _receipt()
+    loss = receipt["results"]["loss"]
+    assert (loss["rows_read"], loss["rows_replayed"], loss["rows_refused_by_admission"]) == (1702, 1699, 3)
+    assert loss["cases_with_refused_rows"] == ["scan-with-damaged-rows"]
+    assert loss["declared_capture_loss"] == {"status": "not_recorded"}
+    damaged = next(case for case in receipt["results"]["cases"] if case["id"] == "scan-with-damaged-rows")
+    assert [item["line"] for item in damaged["first_refusals"]] == [11, 12, 13]
+    assert damaged["findings"]["PORT_SCAN"] > 0
+
+
+def test_receipt_states_its_scope_and_takes_no_action():
+    receipt = _receipt()
+    assert receipt["corpus"]["origin"] == "synthetic"
+    assert receipt["corpus"]["kind"] == "bundled"
+    assert receipt["corpus"]["manifest_sha256"] == hashlib.sha256((BUNDLED / "manifest.json").read_bytes()).hexdigest()
+    assert receipt["scope"].startswith("Counts describe only this corpus:")
+    assert receipt["source_identity"]["status"] == "caller_declared_unverified"
+    assert (receipt["network_access_performed"], receipt["persistence_status"], receipt["action_status"]) == (
+        False, "not_attempted", "not_attempted")
+
+
+def test_results_digest_is_stable_across_runs():
+    assert _receipt()["results_sha256"] == _receipt()["results_sha256"]
+
+
+def test_a_rerun_writes_a_new_private_receipt_and_never_replaces_one(tmp_path):
+    first = write_receipt(_receipt(), tmp_path)
+    before = first.read_bytes()
+    second = write_receipt(_receipt(), tmp_path)
+    assert first != second
+    assert first.read_bytes() == before
+    assert stat.S_IMODE(os.stat(second).st_mode) == 0o600
+    assert json.loads(second.read_text())["schema"] == "detector-accuracy-receipt-v1"
+
+
+def test_an_existing_name_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr("megalodon.accuracy_receipt.secrets.token_hex", lambda _n: "00000000")
+    receipt = _receipt()
+    write_receipt(receipt, tmp_path)
+    with pytest.raises(AccuracyReceiptError, match="RECEIPT_EXISTS"):
+        write_receipt(receipt, tmp_path)
+
+
+def test_a_changed_case_file_is_refused(tmp_path):
+    corpus = _copy(tmp_path)
+    with (corpus / "dns-single-long.jsonl").open("ab") as handle:
+        handle.write(b"\n")
+    with pytest.raises(AccuracyReceiptError, match="CASE_DIGEST_MISMATCH"):
+        _receipt(corpus=corpus)
+
+
+def test_owner_data_keeps_its_origin_and_declared_capture_loss(tmp_path):
+    corpus = _copy(tmp_path)
+
+    def change(manifest):
+        manifest["origin"] = "owner_authorized_real"
+        manifest["corpus_id"] = "owner-lab-2026-12"
+        manifest["capture_loss"] = {"status": "declared", "dropped_packets": 412, "basis": "kernel drop counter"}
+    _rewrite(corpus, change)
+    receipt = _receipt(corpus=corpus)
+    assert receipt["corpus"]["origin"] == "owner_authorized_real"
+    assert receipt["corpus"]["kind"] == "operator_supplied"
+    assert receipt["results"]["loss"]["declared_capture_loss"]["dropped_packets"] == 412
+    assert receipt["results"]["rules"]["PORT_SCAN"]["matrix"]["true_positive"] == 3
+
+
+@pytest.mark.parametrize("change, code", [
+    (lambda m: m.update(origin="mixed"), "INVALID_ORIGIN"),
+    (lambda m: m["cases"][0]["labels"].update(SYN_FLOOD="likely"), "INVALID_LABELS"),
+    (lambda m: m["cases"][0]["labels"].update(NEW_RULE="positive"), "INVALID_LABELS"),
+    (lambda m: m["cases"][1].update(file="../manifest.json"), "INVALID_CASE_FILE"),
+    (lambda m: m["cases"][1].update(id=m["cases"][0]["id"]), "INVALID_CASE_ID"),
+    (lambda m: m.update(population=""), "INVALID_POPULATION"),
+    (lambda m: m.update(capture_loss={"status": "declared", "dropped_packets": -1, "basis": "x"}),
+     "INVALID_CAPTURE_LOSS"),
+    (lambda m: m["cases"][0].update(records=1), "CASE_RECORD_COUNT_MISMATCH"),
+])
+def test_malformed_manifests_are_refused(tmp_path, change, code):
+    corpus = _copy(tmp_path)
+    _rewrite(corpus, change)
+    with pytest.raises(AccuracyReceiptError, match=code):
+        _receipt(corpus=corpus)
+
+
+def test_duplicate_manifest_keys_are_refused():
+    with pytest.raises(AccuracyReceiptError, match="DUPLICATE_FIELD"):
+        parse_manifest(b'{"schema": "megalodon-labelled-corpus-v1", "schema": "x"}')
+
+
+def test_a_ratio_with_no_denominator_is_undefined(tmp_path):
+    corpus = _copy(tmp_path)
+
+    def change(manifest):
+        for case in manifest["cases"]:
+            case["labels"]["DNS_TUNNELING"] = "negative"
+    _rewrite(corpus, change)
+    rule = _receipt(corpus=corpus)["results"]["rules"]["DNS_TUNNELING"]
+    assert rule["recall"] == {"numerator": 0, "denominator": 0, "value": "undefined"}
+
+
+def test_cli_prints_and_writes_a_receipt(tmp_path, capsys):
+    code = evaluation.main(["accuracy-receipt", "--source-commit", COMMIT, "--source-tree", TREE,
+                            "--out", str(tmp_path)])
+    printed = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert Path(printed["written_to"]).parent == tmp_path
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_cli_refuses_an_undeclared_source_identity(capsys):
+    code = evaluation.main(["accuracy-receipt", "--source-commit", "HEAD", "--source-tree", TREE])
+    assert code == 2
+    assert json.loads(capsys.readouterr().out)["error"] == "INVALID_SOURCE_IDENTITY"
