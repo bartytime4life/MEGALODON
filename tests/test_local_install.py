@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 from pathlib import Path
 import os
@@ -404,6 +405,66 @@ def test_upgrade_rolls_back_selection_and_artifacts_if_manifest_write_fails(
     assert layout.hud_launcher.read_bytes() == first_launcher
     assert Path(layout.current.readlink()) == layout.releases / first["active_release"]
     assert not (layout.releases / "1.0-20260920T120100Z-e5f6a7b8").exists()
+
+
+@pytest.mark.parametrize("destination", ["desktop_entry", "current", "manifest"])
+def test_upgrade_retries_after_transient_storage_exhaustion(layout, source, monkeypatch, destination):
+    """Fail one atomic replacement, leaving space available for rollback and retry."""
+    from megalodon.storage import Store
+
+    original, failed, retry = (
+        "1.0-20260920T120000Z-a1b2c3d4",
+        "1.0-20260920T120100Z-e5f6a7b8",
+        "1.0-20260920T120200Z-cafefeed",
+    )
+    monkeypatch.setattr(local_install, "_create_release",
+                        release_factory(layout, iter((original, failed, retry))))
+    local_install.install(source, layout)
+    database = layout.data / "megalodon.db"
+    with Store(database, create=False) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+    settings = layout.settings.read_bytes() + b"\n# operator preference\n"
+    layout.settings.write_bytes(settings)
+    history = database.read_bytes()
+    manifest = layout.manifest.read_bytes()
+    launcher = layout.hud_launcher.read_bytes()
+
+    # A changed launcher makes a partial update visible even before activation.
+    artifacts = local_install._artifact_contents(layout)
+    artifacts["hud_launcher"] += b"# synthetic update\n"
+    monkeypatch.setattr(local_install, "_artifact_contents", lambda paths: artifacts)
+    target = getattr(layout, destination)
+    replace = os.replace
+    interrupted = []
+
+    def exhaust_once(src, dst, **kwargs):
+        if dst == target and not interrupted:
+            assert layout.hud_launcher.read_bytes() == artifacts["hud_launcher"]
+            selected = failed if destination == "manifest" else original
+            assert layout.current.readlink() == layout.releases / selected
+            interrupted.append(Path(src))
+            raise OSError(errno.ENOSPC, "synthetic storage exhaustion")
+        return replace(src, dst, **kwargs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(os, "replace", exhaust_once)
+        with pytest.raises(OSError) as error:
+            local_install.install(source, layout)
+    assert error.value.errno == errno.ENOSPC
+    assert len(interrupted) == 1 and not os.path.lexists(interrupted[0])
+    assert layout.current.readlink() == layout.releases / original
+    assert layout.manifest.read_bytes() == manifest
+    assert layout.hud_launcher.read_bytes() == launcher
+    assert not (layout.releases / failed).exists()
+    assert local_install.status(layout)[0] == 0
+    assert (layout.settings.read_bytes(), database.read_bytes()) == (settings, history)
+
+    updated = local_install.install(source, layout)
+    assert (updated["active_release"], updated["previous_release"]) == (retry, original)
+    assert layout.current.readlink() == layout.releases / retry
+    assert layout.hud_launcher.read_bytes() == artifacts["hud_launcher"]
+    assert local_install.status(layout)[0] == 0
+    assert (layout.settings.read_bytes(), database.read_bytes()) == (settings, history)
 
 
 def test_failed_restart_during_rollback_still_removes_the_new_release(layout, source, monkeypatch):

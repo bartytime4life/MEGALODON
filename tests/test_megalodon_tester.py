@@ -434,3 +434,225 @@ def test_reader_sqlite_codes_are_classified_without_raw_messages(monkeypatch, tm
     with pytest.raises(tester.AuditIssue, match=reason) as error:
         tester.history(SimpleNamespace(data=tmp_path, settings=None))
     assert "private trace" not in str(error.value)
+
+
+@pytest.fixture
+def catalog(desktop, tmp_path, monkeypatch, installer_fixture_ancestry):
+    from megalodon import managed_detections
+    from megalodon.evidence_storage import EvidenceStorage
+
+    if os.name != "posix":
+        pytest.skip("POSIX managed evidence requires a private directory")
+    monkeypatch.setattr(managed_detections, "HOME", str(tmp_path))
+    root = managed_detections.folder()
+    root.mkdir(mode=0o700, parents=True)
+    paths = SimpleNamespace(data=tmp_path, settings=None)
+    monkeypatch.setattr(tester, "desktop_identity", lambda *a: paths)
+    monkeypatch.setattr(tester, "history", ORIGINAL_HISTORY)
+    monkeypatch.setattr(config, "load_settings", lambda p: config.Settings(db_path=tmp_path / "megalodon.db"))
+    monkeypatch.setattr(EvidenceStorage, "__init__", unexpected)
+    return root
+
+
+def segment(root, number, state="closed", records=1):
+    from datetime import datetime, timezone
+    from megalodon.models import PacketEvent
+
+    name = f"{number:032x}"
+    path = root / (name + ".db")
+    stamp = datetime(2026, 1, number, tzinfo=timezone.utc)
+    if state == "closed":
+        with storage.Store(path) as db:
+            for _ in range(records):
+                db.record_event(PacketEvent(stamp, "192.0.2.1", "192.0.2.2", "TCP", 40000, 443))
+    else:
+        path.write_bytes(b"never open this as SQLite")
+        path.chmod(0o600)
+    info = path.stat()
+    return dict(id=name, path=path.name, kind="core", category="packets", state=state,
+                records=records, created_at=stamp.isoformat(), dev=info.st_dev, ino=info.st_ino)
+
+
+def save_catalog(root, *entries):
+    path = root / "catalog.json"
+    path.write_text(json.dumps(dict(version=1, entries=entries)))
+    path.chmod(0o600)
+    return path
+
+
+def test_managed_audit_without_default_reads_one_sealed_segment(catalog):
+    earlier = segment(catalog, 1)
+    newest = segment(catalog, 2, records=2)
+    save_catalog(catalog, newest, earlier, segment(catalog, 3, "open", 0))
+    before = {p.name: p.read_bytes() for p in catalog.iterdir()}
+    report = tester.run(desktop=True)
+    assert states(report)["Audit read"] == "PASS", report["checks"]
+    assert "Events 2" in tester.text_report(report)
+    assert "Catalog records 3" in tester.text_report(report)
+    assert {p.name: p.read_bytes() for p in catalog.iterdir()} == before
+
+
+def test_managed_selection_reports_protected_history_separately(catalog, tmp_path, monkeypatch):
+    import sqlite3
+
+    sealed = segment(catalog, 1)
+    active = segment(catalog, 2, "open", 7)
+    held = dict(segment(catalog, 3, "needs_review", 33), compaction_state="complete", compacted_to="f" * 32)
+    save_catalog(catalog, active, held, sealed)
+    with storage.Store(tmp_path / "megalodon.db"):
+        pass
+    original = sqlite3.connect
+    opened = []
+
+    def observe(uri, /, **kwargs):
+        assert "?mode=ro&immutable=1&cache=private" in uri
+        info = os.stat(uri.split("?")[0].removeprefix("file://"))
+        opened.append((info.st_dev, info.st_ino))
+        return original(uri, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", observe)
+    report = tester.run(desktop=True)
+    assert opened == [(sealed["dev"], sealed["ino"])], tester.text_report(report)
+    assert report["result"] == "REVIEW" and states(report)["Audit read"] == "PASS"
+    assert states(report)["Managed history"] == "BLOCKED"
+    for view in (tester.text_report(report), tester.html_report(report), json.dumps(report)):
+        assert "selection is open" in view and "Catalog records 8" in view
+        assert "Protected segments 1" in view and "Missing reciprocal rollup links 1" in view
+        assert str(tmp_path) not in view and active["id"] not in view and held["id"] not in view
+
+
+def test_managed_reciprocal_rollup_is_not_counted_as_packet_history(catalog):
+    source = segment(catalog, 1)
+    rollup = dict(segment(catalog, 2), category="packet_rollups", kind="generic", source_segment=source["id"])
+    save_catalog(catalog, dict(source, compaction_state="complete", compacted_to=rollup["id"]), rollup)
+    report = tester.run(desktop=True)
+    assert states(report)["Managed history"] == "PASS" and "Catalog records 1" in tester.text_report(report)
+    save_catalog(catalog, dict(source, compaction_state="complete", compacted_to=rollup["id"]),
+                 dict(rollup, source_segment="f" * 32))
+    assert states(tester.run(desktop=True))["Managed history"] == "BLOCKED"
+
+
+def test_only_open_segment_does_not_fall_back_to_default(catalog, monkeypatch):
+    save_catalog(catalog, segment(catalog, 1, "open"))
+    monkeypatch.setattr(tester, "_default_history", unexpected)
+    monkeypatch.setattr(tester, "_sealed_counts", unexpected)
+    report = tester.run(desktop=True)
+    assert states(report)["Audit read"] == "BLOCKED" and "after the HUD seals" in tester.text_report(report)
+
+
+@pytest.mark.parametrize("case", [
+    "identity", "missing", "link", "permissions", "wal", "journal", "count", "duplicate", "bad-path",
+    "catalog-link", "catalog-mode", "duplicate-key", "version", "types", "open-replaced", "schema",
+])
+def test_invalid_managed_history_cannot_pass_by_fallback(catalog, monkeypatch, case):
+    entry = segment(catalog, 2)
+    path = catalog / entry["path"]
+    if case == "identity":
+        entry["ino"] += 1
+    elif case == "missing":
+        path.unlink()
+    elif case == "link":
+        target = path.rename(catalog / "private-name")
+        path.symlink_to(target)
+    elif case == "permissions":
+        path.chmod(0o640)
+    elif case in ("wal", "journal"):
+        sidecar = Path(f"{path}-{case}")
+        sidecar.write_bytes(b"private-name")
+        sidecar.chmod(0o600)
+    elif case == "count":
+        entry["records"] += 1
+    elif case == "bad-path":
+        entry["path"] = "../private-name"
+    elif case == "types":
+        entry["records"] = True
+    elif case == "open-replaced":
+        entry.update(state="open", ino=entry["ino"] + 1)
+    elif case == "schema":
+        path.write_bytes(b"private-name")
+    saved = save_catalog(catalog, entry, entry if case == "duplicate" else segment(catalog, 1))
+    if case == "catalog-link":
+        saved.symlink_to(saved.rename(catalog / "private-name"))
+    elif case == "catalog-mode":
+        saved.chmod(0o644)
+    elif case == "duplicate-key":
+        saved.write_text('{"version":1,"entries":[],"entries":[]}')
+    elif case == "version":
+        saved.write_text('{"version":2,"entries":[]}')
+    monkeypatch.setattr(tester, "_default_history", unexpected)
+    report = tester.run(desktop=True)
+    assert report["result"] == "REVIEW" and states(report)["Audit read"] == "FAIL"
+    assert "private-name" not in json.dumps(report) and str(catalog) not in json.dumps(report)
+    if case == "count":
+        assert "differs from the catalog" in tester.text_report(report)
+
+
+def test_rotation_during_sample_requires_retry(catalog, monkeypatch):
+    first = segment(catalog, 1)
+    save_catalog(catalog, first)
+    original = tester._sealed_counts
+
+    def rotate(*args):
+        result = original(*args)
+        save_catalog(catalog, first, segment(catalog, 2))
+        return result
+
+    monkeypatch.setattr(tester, "_sealed_counts", rotate)
+    report = tester.run(desktop=True)
+    assert states(report)["Audit read"] == "BLOCKED" and "rotated" in tester.text_report(report)
+
+
+@pytest.mark.parametrize("empty_catalog", [True, False])
+def test_no_managed_entries_preserves_default_check(catalog, tmp_path, empty_catalog):
+    if empty_catalog:
+        save_catalog(catalog)
+    with storage.Store(tmp_path / "megalodon.db"):
+        pass
+    report = tester.run(desktop=True)
+    assert states(report)["Audit read"] == "PASS" and "0 events" in tester.text_report(report)
+    assert "Managed history" not in states(report)
+
+
+def test_legacy_core_only_accepts_registered_default(catalog, tmp_path):
+    entry = segment(catalog, 1)
+    default = (catalog / entry["path"]).rename(tmp_path / "megalodon.db")
+    save_catalog(catalog, dict(entry, path=str(default), legacy=True))
+    assert states(tester.run(desktop=True))["Audit read"] == "PASS"
+    other = default.rename(tmp_path / "other.db")
+    save_catalog(catalog, dict(entry, path=str(other), legacy=True))
+    assert states(tester.run(desktop=True))["Audit read"] == "FAIL"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX managed evidence")
+def test_managed_writer_can_seal_and_continue_after_audit(tmp_path, monkeypatch, installer_fixture_ancestry):
+    from datetime import datetime, timezone
+    from megalodon import managed_detections
+    from megalodon.evidence_storage import EvidenceStorage, GIB, ManagedDashboardReader
+    from megalodon.models import PacketEvent
+
+    monkeypatch.setattr(managed_detections, "HOME", str(tmp_path))
+    paths = SimpleNamespace(data=tmp_path, settings=None)
+    settings = config.Settings(db_path=tmp_path / "megalodon.db")
+    monkeypatch.setattr(config, "load_settings", lambda p: settings)
+    now = [datetime.now(timezone.utc).timestamp()]
+    manager = EvidenceStorage(settings, home=tmp_path, clock=lambda: now[0], monotonic=lambda: now[0])
+    try:
+        manager.apply(manager.preview(dict(profile="home", retention_days=14, cap_bytes=GIB))["preview_id"])
+        writer = manager.packet_writer()
+        run = writer.start_ingestion_run("jsonl")
+        for _ in range(2):
+            now[0] += 3601
+            event = PacketEvent(datetime.fromtimestamp(now[0], timezone.utc), "192.0.2.1", "192.0.2.2", "TCP", 40000, 443)
+            writer.record_event_bundle(event, [], [], run_id=run)
+        manager._save()
+        with manager.lock:
+            _, selected = ManagedDashboardReader(manager)._selected_path()
+            plan = tester._selection(manager.root, settings.db_path)
+            assert plan.selected[1] == selected["id"] != plan.sealed["id"]
+        assert "Events 1" in tester.history(paths)
+        writer.finish_ingestion_run(run, "source_exhausted")
+        writer.close()
+        assert tester._selection(manager.root, settings.db_path).sealed["id"] == selected["id"]
+        assert "Events 1" in tester.history(paths)
+    finally:
+        manager.close()
