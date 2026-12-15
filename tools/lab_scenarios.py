@@ -191,7 +191,7 @@ def render(data: bytes, scenario_name: str) -> dict[str, bytes]:
     frozen = [(s["id"], s["note"], {r: s["labels"][r] for r in RULES if r in s["labels"]}) for s in raw["scenarios"]]
     files: dict[str, bytes] = {}
     entries = []
-    for (case_id, note, labels), scenario in zip(frozen, raw["scenarios"]):
+    for (case_id, note, labels), scenario in zip(frozen, raw["scenarios"], strict=True):
         rows = []
         for index, pattern in enumerate(scenario["patterns"]):
             rows += _pattern_rows(pattern, iface, index)
