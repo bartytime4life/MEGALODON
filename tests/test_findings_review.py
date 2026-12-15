@@ -750,3 +750,53 @@ def test_many_packet_segments_have_bounded_fast_finding_reads(service, capsys):
 ])
 def test_closed_request_shape(body):
     with pytest.raises(ValueError): validate_action(body)
+
+
+def test_pattern_prior_context_requires_the_same_selected_evidence():
+    from megalodon.findings_review import SELECTED_EXPLANATION_CONTRACT, digest
+
+    identifier = 'a' * 32
+    key = 'pattern:' + identifier
+    item = dict(id=identifier, start='2026-12-04T10:00:00Z', end='2026-12-04T10:01:00Z',
+                rule='REGULAR_INTERVAL', facts={'count': 3}, evidence_refs=['original'],
+                source_segments=['segment'])
+    review = object.__new__(FindingsReview)
+    review.lock = RLock()
+    review.feedback = {}
+    review.reviews = {}
+    review.job = {'finding_id': None, 'state': 'idle'}
+    review.knowledge = None
+    review.configuration = SimpleNamespace(settings=Settings())
+    review.clock = lambda: datetime(2026, 12, 4, 10, 2, tzinfo=timezone.utc).timestamp()
+    review.evidence = SimpleNamespace(enabled=True, retention_days=1)
+    review._available = lambda: {'segment'}
+    review.intelligence = SimpleNamespace(
+        lock=RLock(), reviews={identifier: item}, feedback={identifier: 'Expected activity'},
+        _valid=lambda entry, available: True,
+    )
+
+    def current():
+        return review._patterns(0, review.clock(), identifier=identifier)[0]
+
+    original = current()
+    identity = original['context_sha256']
+    review.feedback[key] = dict(context_sha256=identity, choice='investigate')
+    review.reviews[key] = dict(
+        context_sha256=identity, settings_identity=review._settings_identity(),
+        source_start=item['start'], source_segments=['segment'],
+        reference_rule=item['rule'], references_identity=digest([]),
+        analysis=dict(state='ready', explanation_contract=SELECTED_EXPLANATION_CONTRACT,
+                      explanation='Previous interpretation', citations=[key]),
+    )
+    assert current()['finding']['review_state'] == 'investigate'
+    assert review._analysis(current())['explanation'] == 'Previous interpretation'
+
+    item['facts']['count'] = 4
+    changed = current()
+    assert changed['context_sha256'] != identity
+    assert changed['finding']['review_state'] == 'unreviewed'
+    analysis = review._analysis(changed)
+    assert analysis['state'] == 'invalidated'
+    assert analysis['explanation'] is None and analysis['citations'] == []
+    assert original['finding']['review_state'] == 'unreviewed'
+    assert review.feedback[key]['context_sha256'] == identity
