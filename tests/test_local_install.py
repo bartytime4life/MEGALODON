@@ -689,10 +689,26 @@ def test_interrupted_uninstall_can_be_finished_and_reinstalled(layout, source, m
     assert local_install.install(source, layout)["active_release"] == "1.0-20260920T120200Z-c9d0e1f2"
 
 
+def test_missing_ensurepip_refuses_before_install_writes(layout, source, monkeypatch):
+    def missing(command, *, capture):
+        assert command[:3] == [local_install.sys.executable, "-IB", "-c"]
+        assert "ensurepip" in command[3] and capture
+        return subprocess.CompletedProcess(command, 1, "", "private traceback")
+
+    monkeypatch.setattr(local_install, "_run", missing)
+    with pytest.raises(local_install.InstallError, match="ensurepip") as error:
+        local_install.install(source, layout)
+    assert "python3-venv" in str(error.value) and "private traceback" not in str(error.value)
+    assert not layout.app.exists() and not layout.config.exists()
+    assert not layout.hud_launcher.exists()
+
+
 def test_interrupted_release_build_leaves_no_untracked_release(layout, source, monkeypatch):
     local_install._prepare_directories(layout)
 
     def run(command, *, capture=False):
+        if command[1:3] == ["-IB", "-c"]:
+            return subprocess.CompletedProcess(command, 0, "", "")
         if command[1:4] == ["-I", "-m", "venv"]:
             python = Path(command[-1]) / "bin" / "python"
             python.parent.mkdir(parents=True)
