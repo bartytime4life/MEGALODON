@@ -84,8 +84,7 @@ def _archive_available():
     return LEDGER == (json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
 
 
-# Historical projection only. The replay test checks every count and both
-# digests against the producer. HUD construction never replays event data.
+# Replay tests verify these saved counts and digests.
 ACCURACY_MANIFEST = "a338f81db4c972f64ef368625c0c58d98e32570501841b475de2d9c3d6e638f1"
 ACCURACY_RESULTS = "d05e4c813bdbcae833cd43db3880d994beb113a6ea7ee256200d0e6203803cea"
 # TP, FP, FN, TN, indeterminate, unlabelled
@@ -97,9 +96,8 @@ ACCURACY_COUNTS = {
 
 
 def _accuracy_rate(label, numerator, denominator):
-    fraction = f"{numerator}/{denominator}"
     value = f"{100 * numerator / denominator:.1f}%" if denominator else "Undefined"
-    return f"<li>{label} <span>{fraction} · <b>{value}</b></span></li>"
+    return f"<li>{label} <span>{numerator}/{denominator} · <b>{value}</b></span></li>"
 
 
 def _accuracy_panel():
@@ -116,34 +114,31 @@ def _accuracy_panel():
     cards = []
     for rule, (tp, fp, fn, tn, indeterminate, unlabelled) in ACCURACY_COUNTS.items():
         cards.append(f"""
-        <section>
-          <h5>{escape(rule)}</h5>
-          <ul>
-            {_accuracy_rate("Precision", tp, tp + fp)}
-            {_accuracy_rate("Recall", tp, tp + fn)}
-            {_accuracy_rate("False-positive rate", fp, fp + tn)}
-          </ul>
-          <p><b>{tp + fp + fn + tn} scored</b> · {tp} true positive · {tn} true negatives</p>
-          <p class="dm-errors">{fp} false alarm · {fn} {'miss' if fn == 1 else 'misses'}</p>
-          <p>Excluded · {indeterminate} indeterminate · {unlabelled} unlabelled</p>
-        </section>""")
+<section>
+  <h5>{escape(rule)}</h5>
+  <ul>
+    {_accuracy_rate("Precision", tp, tp + fp)}
+    {_accuracy_rate("Recall", tp, tp + fn)}
+    {_accuracy_rate("False-positive rate", fp, fp + tn)}
+  </ul>
+  <p><b>{tp + fp + fn + tn} scored</b> · {tp} true positive · {tn} true negatives</p>
+  <p class="dm-errors">{fp} false alarm · {fn} {'miss' if fn == 1 else 'misses'}</p>
+  <p>Excluded · {indeterminate} indeterminate · {unlabelled} unlabelled</p>
+</section>""")
     return f"""
-    <section class="dm-accuracy" aria-labelledby="dm-accuracy-heading">
-      <h4 id="dm-accuracy-heading">Synthetic accuracy · 3 core rules</h4>
-      <p>Each rule saw the same 18 deliberately difficult cases. A case counts once per rule.
-      These results cannot predict performance on your network. The other rules were not scored.</p>
-      <div class="dm-scores">{''.join(cards)}</div>
-      <p>Precision measures how often an alert was correct. Recall measures how many positive
-      cases raised an alert. The false-positive rate counts alerts among negative cases.</p>
-      <p>1,699 of 1,702 rows replayed. Admission refused 3 rows in one case.
-      The detector refused 0 rows. Capture loss was not recorded.</p>
-      <details><summary>Snapshot source · synthetic-labelled-v1</summary>
-        <p>Bundled benchmark, separate from the archived examples and any ledger you compare.
-        The HUD checks the manifest and displays saved counts without running detectors.</p>
-        <p>Manifest SHA-256<br><samp>{ACCURACY_MANIFEST}</samp></p>
-        <p>Results SHA-256<br><samp>{ACCURACY_RESULTS}</samp></p>
-      </details>
-    </section>"""
+<section class="dm-accuracy" aria-labelledby="dm-accuracy-heading">
+  <h4 id="dm-accuracy-heading">Synthetic accuracy · 3 core rules</h4>
+  <p>18 challenging synthetic cases, scored once per rule. Other rules are unscored. Results cannot predict performance on your network.</p>
+  <div class="dm-scores">{''.join(cards)}</div>
+  <p>Precision is the share of alerts that were correct. Recall is the share of positives flagged. The false-positive rate is the share of negatives flagged.</p>
+  <p>1,699 of 1,702 rows replayed. Admission refused 3 rows in one case.
+  The detector refused 0 rows. Capture loss was not recorded.</p>
+  <details><summary>Snapshot source · synthetic-labelled-v1</summary>
+    <p>Saved benchmark counts, separate from examples and ledgers. The HUD checks the manifest without replaying data.</p>
+    <p>Manifest SHA-256<br><samp>{ACCURACY_MANIFEST}</samp></p>
+    <p>Results SHA-256<br><samp>{ACCURACY_RESULTS}</samp></p>
+  </details>
+</section>"""
 
 
 def matrix_html():
@@ -231,21 +226,19 @@ def matrix_html():
 MATRIX_CSS = """
 .help-guide>.dm{grid-column:1/-1;min-width:0;border-top:2px solid #59c4b3;padding-top:22px}
 .dm p,.dm li{line-height:1.55;overflow-wrap:anywhere}
-.dm dl,.dm-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
-.dm dl>div,.dm-grid details{background:#0c2230;border:1px solid #375866;border-radius:8px;padding:14px;min-width:0;margin:0}
+.dm dl,.dm-grid,.dm-scores{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
+.dm dl>div,.dm-grid details,.dm-scores section{background:#0c2230;border:1px solid #375866;border-radius:8px;padding:14px;min-width:0;margin:0}
 .dm samp{white-space:normal;overflow-wrap:anywhere;font-size:.86rem;color:#bed2db}
 .dm dt,.dm summary span,.dm output{color:#bed2db;font-size:.88rem}
 .dm dd{margin:6px 0 0;font-weight:600}.dm dl>div:first-child dd{color:#78e6d2}
 .dm-accuracy{margin:20px 0;border-block:1px solid #375866;padding:14px 0;min-width:0}
 .dm-accuracy h4,.dm-scores h5{margin:0;font-size:1rem;overflow-wrap:anywhere}
-.dm-scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
-.dm-scores section{background:#0c2230;border-radius:8px;padding:14px;border-top:3px solid #78e6d2;min-width:0}
+.dm-scores section{border-top:3px solid #78e6d2}
 .dm-scores ul{list-style:none;padding:0;margin:12px 0;font-variant-numeric:tabular-nums}
 .dm-scores li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;border-top:1px solid #375866;padding:6px 0}
 .dm-scores p{font-size:.88rem;margin:6px 0}.dm-scores .dm-errors{color:#ffcf89;font-weight:600}
-.dm-accuracy summary{cursor:pointer;overflow-wrap:anywhere}
 .dm-grid{align-items:start;padding:4px}
-.dm-grid summary{cursor:pointer;overflow-wrap:anywhere}
+.dm summary{cursor:pointer;overflow-wrap:anywhere}
 .dm summary span,.dm summary em{display:block;margin-top:7px}
 .dm summary em{font-size:.86rem;font-style:normal;color:#c8d8e3}
 .dm [data-reference=gap] em{color:#ffcf89}.dm [data-reference=complete] em{color:#78e6d2}
