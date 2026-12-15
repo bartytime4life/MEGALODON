@@ -258,9 +258,12 @@ The primary hash-policy reference remains
 ## Hash-verified lint profile
 
 The required `lint` job consumes `constraints/lint-linux-cp311.txt` with `-r`.
-This is a one-entry requirements lock for `ruff==0.17.4`'s single dependency-free
-Linux glibc x86_64 wheel; ruff declares no runtime dependencies, so there is no
-transitive closure to pin. After the existing Linux/CPython 3.11/x86_64/glibc
+The lock pins one Linux glibc x86_64 wheel for the Ruff version declared in
+`pyproject.toml`. Ruff has no runtime dependencies. When updating Ruff, refresh
+`contracts/build-inputs/v1/inventory.json` with the [inventory generator](build-input-inventory.md)
+and retain only the verified hash for that wheel.
+
+After the existing Linux/CPython 3.11/x86_64/glibc
 preflight, the job downloads that one wheel into a fresh temporary wheelhouse
 with `--require-hashes --only-binary=:all:`, asserts exactly one wheel, prints
 the lock and wheel digests, then force-reinstalls it with `--no-index` and runs
