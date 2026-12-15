@@ -1041,6 +1041,8 @@ def _compare(args: argparse.Namespace) -> dict:
             "source": receipt["source"],
             "packet_manifest_sha256": receipt["packet_manifest_sha256"],
             "sbom_sha256": digest,
+            "generated_at": sbom["metadata"]["timestamp"],
+            "runtime_entries": len(sbom["dependencies"][0]["dependsOn"]),
             "counts": {key: len(items) for key, items in rows.items()},
         }, rows
 
