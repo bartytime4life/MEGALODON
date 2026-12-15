@@ -36,6 +36,7 @@ DOC_NETS = tuple(ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0
 RESOLVER = "198.51.100.53"
 MAX_ROWS_PER_CASE = 20_000
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
+_CORPUS_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")  # becomes every row's interface, which admission caps at 64
 
 LABELLING_RULES = [
     "A label states the behaviour a case contains, decided from its written scenario before any rule runs.",
@@ -101,7 +102,7 @@ def _tcp(ms, iface, src, dst, sport, dport, flags):
             "observed_at": _ts(ms), "protocol": "TCP", "src_ip": src, "src_port": sport, "tcp_flags": sorted(flags)}
 
 
-def _pattern_rows(pattern, iface: str, index: int) -> list[dict]:
+def _pattern_rows(pattern, iface: str, index: int, budget: int = MAX_ROWS_PER_CASE) -> list[dict]:
     p = _keys(pattern, {"kind", "src", "count", "interval_ms"},
               {"dst", "dst_port", "port_step", "start_ms", "stagger_ms", "length", "length_step", "length_cycle"},
               "INVALID_PATTERN")
@@ -113,6 +114,8 @@ def _pattern_rows(pattern, iface: str, index: int) -> list[dict]:
     interval = _int(p["interval_ms"], "INVALID_PATTERN", 0, 86_400_000)
     start = _int(p.get("start_ms", 0), "INVALID_PATTERN", 0, 86_400_000)
     stagger = _int(p.get("stagger_ms", 0), "INVALID_PATTERN", 0, 86_400_000)
+    if len(sources) * count * (3 if kind == "handshake" else 1) > budget:
+        _fail("CASE_TOO_LARGE")  # checked before any row is built
     rows: list[dict] = []
     base_sport = 30000 + (index % 20) * 1000
     if kind == "dns":
@@ -158,7 +161,7 @@ def load(data: bytes) -> dict:
     _keys(raw, {"schema", "corpus_id", "population", "scenarios"}, {"limitations"}, "INVALID_SCENARIO_FILE")
     if raw["schema"] != SCHEMA:
         _fail("UNSUPPORTED_SCENARIO_SCHEMA")
-    if type(raw["corpus_id"]) is not str or not _ID.fullmatch(raw["corpus_id"]):
+    if type(raw["corpus_id"]) is not str or not _CORPUS_ID.fullmatch(raw["corpus_id"]):
         _fail("INVALID_CORPUS_ID")
     _text(raw["population"], "INVALID_POPULATION")
     limitations = raw.get("limitations", [])
