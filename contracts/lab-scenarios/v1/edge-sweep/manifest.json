@@ -1,0 +1,371 @@
+{
+  "capture_loss": {
+    "status": "not_recorded"
+  },
+  "cases": [
+    {
+      "file": "syn-rate-040-per-10s.jsonl",
+      "id": "syn-rate-040-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 40 per 10 seconds; no handshake completes.",
+      "records": 120,
+      "sha256": "32298dbe0129925a5d35dcd3a9703bf5c90c0a9544e74fb9921e1f1febb4679f"
+    },
+    {
+      "file": "syn-rate-080-per-10s.jsonl",
+      "id": "syn-rate-080-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 80 per 10 seconds; no handshake completes.",
+      "records": 240,
+      "sha256": "8427b980ac419e5cae7ef6e33328d6aabe17b574eb97a77f8a4518de5d27d499"
+    },
+    {
+      "file": "syn-rate-099-per-10s.jsonl",
+      "id": "syn-rate-099-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 99 per 10 seconds; no handshake completes.",
+      "records": 297,
+      "sha256": "96188d999f3ee285b01f660c29feea4b9a0bce2595530f8d38d75de620619f98"
+    },
+    {
+      "file": "syn-rate-100-per-10s.jsonl",
+      "id": "syn-rate-100-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 100 per 10 seconds; no handshake completes.",
+      "records": 300,
+      "sha256": "1ffab433e92804acb93266bdb399e0f3d8ffaa3763e18450eb9f1d6741a4604a"
+    },
+    {
+      "file": "syn-rate-101-per-10s.jsonl",
+      "id": "syn-rate-101-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 101 per 10 seconds; no handshake completes.",
+      "records": 303,
+      "sha256": "cabbc092d2d932667ab7edf573efa137c66868076de712362cb8aa2f2ba86525"
+    },
+    {
+      "file": "syn-rate-120-per-10s.jsonl",
+      "id": "syn-rate-120-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 120 per 10 seconds; no handshake completes.",
+      "records": 360,
+      "sha256": "3f3e586f2ce0deb4e640f36759388f13a8414d44b74ed8b320e74fc1d9075d5d"
+    },
+    {
+      "file": "syn-rate-200-per-10s.jsonl",
+      "id": "syn-rate-200-per-10s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends SYN-only packets to one web server for 30 seconds at 200 per 10 seconds; no handshake completes.",
+      "records": 600,
+      "sha256": "2d891c7d178ea687235e0cb8ed579fb4eb79a0033ab91582ab4a9aaa7ed01bb6"
+    },
+    {
+      "file": "syn-distributed-25x6.jsonl",
+      "id": "syn-distributed-25x6",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "25 sources each send 6 SYN-only packets to one server within 10 seconds (150 in all); no handshake completes.",
+      "records": 150,
+      "sha256": "28fb278e05b88bab0ab05554a4d5eceddd370121ef85233d0819f1fc5b0a1f91"
+    },
+    {
+      "file": "syn-low-and-slow-10min.jsonl",
+      "id": "syn-low-and-slow-10min",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "positive"
+      },
+      "note": "One source sends one SYN-only packet to one server every 2 seconds for 10 minutes (300 in all); none completes.",
+      "records": 300,
+      "sha256": "aac9c5a5da10a6d3755b7cdf7135438bb4e5f9748d00da63b343c4cebeff7e43"
+    },
+    {
+      "file": "busy-server-completed-handshakes.jsonl",
+      "id": "busy-server-completed-handshakes",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "40 clients each complete 4 ordinary TCP handshakes with one web server within 10 seconds (160 SYNs in all).",
+      "records": 480,
+      "sha256": "729acc1743834191aa423b5f665a05fd5b825003ed5e5debc33cdfcf1536349a"
+    },
+    {
+      "file": "single-client-burst-completed.jsonl",
+      "id": "single-client-burst-completed",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One client completes 120 ordinary handshakes with one server in 10 seconds, as a load test or a chatty app does.",
+      "records": 360,
+      "sha256": "66eaf483f1a1a4c2d3d763b5c5969b243953d5875bf077f96160dfc8c4ac4136"
+    },
+    {
+      "file": "scan-19-ports-fast.jsonl",
+      "id": "scan-19-ports-fast",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes 19 distinct TCP ports on one host, one every 100 ms.",
+      "records": 19,
+      "sha256": "e71e130757a072084b3ba3e3cad637d3ff83a2e594f94dffe7ac9ac248a017f1"
+    },
+    {
+      "file": "scan-20-ports-fast.jsonl",
+      "id": "scan-20-ports-fast",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes 20 distinct TCP ports on one host, one every 100 ms.",
+      "records": 20,
+      "sha256": "c84d6e93b2671c6d742583f9139260ca2501e851ae6b3432344a9d5b88332537"
+    },
+    {
+      "file": "scan-21-ports-fast.jsonl",
+      "id": "scan-21-ports-fast",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes 21 distinct TCP ports on one host, one every 100 ms.",
+      "records": 21,
+      "sha256": "1055463f581e3bff0863b473e22d6943ae5821a5c22071209c85c80721427e38"
+    },
+    {
+      "file": "scan-40-ports-fast.jsonl",
+      "id": "scan-40-ports-fast",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes 40 distinct TCP ports on one host, one every 100 ms.",
+      "records": 40,
+      "sha256": "44784ddd43edbf7765c3e0261537376710f4341591463e56411d2528c41ee9e0"
+    },
+    {
+      "file": "scan-30-ports-every-1s.jsonl",
+      "id": "scan-30-ports-every-1s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes 30 distinct TCP ports on one host, one every 1 seconds.",
+      "records": 30,
+      "sha256": "f71126305f4b92bcb2f1fa7f00358c31a439029466e012f3e41deef2aefa0b3f"
+    },
+    {
+      "file": "scan-30-ports-every-5s.jsonl",
+      "id": "scan-30-ports-every-5s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes 30 distinct TCP ports on one host, one every 5 seconds.",
+      "records": 30,
+      "sha256": "835086c60cf33d0bc928a5b547c37c86745905f3abdebb900c6206082a569677"
+    },
+    {
+      "file": "scan-30-ports-every-30s.jsonl",
+      "id": "scan-30-ports-every-30s",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes 30 distinct TCP ports on one host, one every 30 seconds.",
+      "records": 30,
+      "sha256": "a2650151fb00d7f22439646da23d53fc94769a9f894aace1c368c296b6b0e9ae"
+    },
+    {
+      "file": "scan-distributed-10x3.jsonl",
+      "id": "scan-distributed-10x3",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "positive",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "Ten sources each probe 3 distinct ports of one host within 3 seconds (30 ports in all).",
+      "records": 30,
+      "sha256": "68940bb618b38483ff7548b2a738c0b471953a3287c532d77e52605f1a66879b"
+    },
+    {
+      "file": "host-sweep-one-port.jsonl",
+      "id": "host-sweep-one-port",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "indeterminate",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One source probes port 22 on 40 different hosts in 4 seconds; it probes no host on a second port.",
+      "records": 40,
+      "sha256": "e4bce24b01340c21ccb830a654d4bcb7213dd935d33b68d1a63e3b4a2ce0b19d"
+    },
+    {
+      "file": "client-six-service-ports.jsonl",
+      "id": "client-six-service-ports",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "A client opens connections to 6 distinct service ports on one server in 2 seconds, as a mail and web client does.",
+      "records": 18,
+      "sha256": "d550a0a77118fe1c493d3d7fb1235671cb90bc902a066dbc1117ffeb74a52ce6"
+    },
+    {
+      "file": "dns-tunnel-length-45.jsonl",
+      "id": "dns-tunnel-length-45",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One host sends 200 DNS queries of 45 characters to one resolver in 40 seconds, carrying data in the names.",
+      "records": 200,
+      "sha256": "974ecf5b814ffb45f2795f885dc4d49f9bfeceb35556cad9947b1754642195c1"
+    },
+    {
+      "file": "dns-tunnel-length-50.jsonl",
+      "id": "dns-tunnel-length-50",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One host sends 200 DNS queries of 50 characters to one resolver in 40 seconds, carrying data in the names.",
+      "records": 200,
+      "sha256": "935f7ba75d29537c22f3ffe3b5f646c39f18d72e310e8906dc9dfff52d959770"
+    },
+    {
+      "file": "dns-tunnel-length-51.jsonl",
+      "id": "dns-tunnel-length-51",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One host sends 200 DNS queries of 51 characters to one resolver in 40 seconds, carrying data in the names.",
+      "records": 200,
+      "sha256": "c2773e2a88a5f40e61497e36cebd3bd1af7ecba6120f618338742cb2c4a4a1f9"
+    },
+    {
+      "file": "dns-tunnel-length-64.jsonl",
+      "id": "dns-tunnel-length-64",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One host sends 200 DNS queries of 64 characters to one resolver in 40 seconds, carrying data in the names.",
+      "records": 200,
+      "sha256": "85416730515e3a0ae4861ee222437de0c1bc5b48921b66ccdbce80100ef0f80f"
+    },
+    {
+      "file": "dns-tunnel-slow-long.jsonl",
+      "id": "dns-tunnel-slow-long",
+      "labels": {
+        "DNS_TUNNELING": "positive",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "One host sends one 110-character DNS query every 30 seconds for 30 minutes (60 in all), carrying data.",
+      "records": 60,
+      "sha256": "5c5c23b4a8c1064a52d3bb721a281174b2b2f5147d2e0049f00348908c589551"
+    },
+    {
+      "file": "dns-cdn-long-names.jsonl",
+      "id": "dns-cdn-long-names",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "A client resolves 15 ordinary long service names of 51 to 65 characters over 60 seconds.",
+      "records": 15,
+      "sha256": "e36d7cffae37c9ca146f5ae9baf0c30f2a00533105d44bc9e566127e413aff64"
+    },
+    {
+      "file": "dns-routine-browsing.jsonl",
+      "id": "dns-routine-browsing",
+      "labels": {
+        "DNS_TUNNELING": "negative",
+        "PORT_SCAN": "negative",
+        "SYN_FLOOD": "negative"
+      },
+      "note": "A household client sends 120 ordinary queries of 10 to 34 characters over 2 minutes.",
+      "records": 120,
+      "sha256": "10ef5bbd51dfcc2be2422aa91e8c34a8bb19758d7b218c6b7d5d19122a1d9f65"
+    }
+  ],
+  "corpus_id": "synthetic-edge-sweep-v1",
+  "detector_clock": "2030-01-01T00:00:00.000000Z",
+  "detector_profile": {
+    "alert_cooldown_seconds": 30,
+    "dns_query_length": 50,
+    "max_events_per_source_window": 4096,
+    "max_tracked_sources": 4096,
+    "port_scan_distinct_ports": 20,
+    "port_scan_window_seconds": 5,
+    "syn_flood_threshold": 100,
+    "syn_flood_window_seconds": 10
+  },
+  "labeller": "edge-sweep.json sha256:b72f9a7459d8ce7e via tools/lab_scenarios.py",
+  "labelling_rules": [
+    "A label states the behaviour a case contains, decided from its written scenario before any rule runs.",
+    "positive: the case contains the behaviour the rule is named for (a SYN flood, a port scan, a DNS tunnel), whatever its speed, spread or authorization.",
+    "negative: the case does not contain that behaviour.",
+    "indeterminate: the visible metadata cannot decide it either way.",
+    "A rule with no label for a case was not reviewed for that case and is counted as unlabelled."
+  ],
+  "limitations": [
+    "Synthetic cases chosen to sit near thresholds; their mix is not the mix of any real network.",
+    "Rates here describe these 28 cases only and are not population error rates.",
+    "Documentation addresses only (RFC 5737); no real telemetry is present."
+  ],
+  "origin": "synthetic",
+  "population": "28 synthetic cases that sweep each core rule's rate, count and length near its configured threshold, plus slow, distributed and legitimate look-alikes. Drafted as a lab scenario file and labelled before generation.",
+  "schema": "megalodon-labelled-corpus-v1"
+}

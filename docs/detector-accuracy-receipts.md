@@ -12,6 +12,9 @@ megalodon-evaluate accuracy-receipt \
   --out ~/megalodon-receipts
 ```
 
+A second, threshold-sweeping synthetic corpus compiled from a written scenario
+file is described in [lab scenarios](lab-scenarios.md).
+
 Without `--corpus` it replays the bundled synthetic corpus,
 `megalodon/reference/labelled-v1`. With `--corpus DIR` it replays a corpus you
 labelled yourself. Without `--out` it only prints. Nothing opens a socket,
