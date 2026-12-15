@@ -147,7 +147,7 @@ def test_unselected_corrupt_resource_blocks_report_without_partial_results(monke
 
     def corrupt(parts, maximum):
         data = original(parts, maximum)
-        if parts == ("corpus-v1", "source-cap-pressure-v1.part-001.jsonl"):
+        if parts == ("corpus-v1", "source-cap-pressure-v1.part-001.jsonl.bz2"):
             return b"!" + data[1:]
         return data
 
