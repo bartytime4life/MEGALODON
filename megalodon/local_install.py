@@ -680,11 +680,24 @@ def _restore_active(paths: InstallPaths, old: Path | None) -> None:
             pass
 
 
+def _require_venv_support() -> None:
+    # Match the isolated interpreter used to build the release. Import only.
+    probe = _run([sys.executable, "-IB", "-c", "import venv, ensurepip"], capture=True)
+    if probe.returncode:
+        raise InstallError(
+            f"Python {sys.version_info.major}.{sys.version_info.minor} could not import venv and ensurepip. "
+            "On Debian or Ubuntu, install python3-venv for the system Python or the matching "
+            "versioned venv package. To select another Python 3.11+, set MEGALODON_PYTHON "
+            "to its absolute path and retry scripts/install-local.sh install."
+        )
+
+
 def install(source: Path, paths: InstallPaths | None = None, *, inspect_protected=False) -> dict[str, object]:
     execution_boundary.require_effects_allowed()
     _require_supported_user()
     selected = install_paths() if paths is None else paths
     source, pyproject = _validated_source(source)
+    _require_venv_support()
     _prepare_directories(selected)
     with _mutation_lock(selected):
         return _install_selected(source, pyproject, selected, inspect_protected=inspect_protected)
