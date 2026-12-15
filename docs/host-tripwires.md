@@ -296,12 +296,15 @@ megalodon web-review --input /var/log/nginx/access.log
 ```
 
 The network rules count ports, so everything a web scanner does on port 443 is one port to them. The web
-server's own access log shows what was asked for. `web-review` reads it for two things:
+server's own access log shows what was asked for. `web-review` reads it for these:
 
 | Finding | Severity | Means |
 |---|---|---|
 | `LURE_FOLLOWED`, `LURE_USED` | CRITICAL | A request for the page a lure names (above). Needs `--lures MANIFEST`. |
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
+| `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
+| `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
+| `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
 A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
 "not found" for nearly all of them: a content scanner (ffuf, gobuster, dirsearch) looking for hidden folders and
@@ -318,10 +321,35 @@ The report holds at most 500 findings (`truncated` is set past that). Past the l
 `severity_counts` and the exit code still include every finding: scans from many addresses cannot crowd a lure's
 finding out of the report or turn its exit code to 0.
 
+### Probing pages that exist
+
+A scanner can also work on pages that are there, and is then answered with content, not "not found":
+
+* **Guessing parameter names.** A tool such as ffuf in parameter mode asks one page for `?name=1` with each name of a
+  list, to find parameters the page reads but no link shows. ARTEX bundles a list of 949. `WEB_PARAM_SCAN` counts
+  the different names asked of one page by one address, whatever the answer. Only names are kept, never values.
+* **Walking object numbers.** An agent testing object-level authorization (ARTEX's producer-consumer check, #1537)
+  takes an identifier one account was given and asks for it, and its neighbours, as another. In the log that is one
+  address asking for `/api/orders/1001`, `/1002`, `/1003`. `WEB_ID_WALK` counts the different numbers asked for under
+  one path, as `/api/orders/{n}`, and reports them only when they are packed close together: 40 numbers spanning
+  fewer than 160. A crawler following links reads numbers far apart. A path with two number segments (a dated
+  archive such as `/2026/12/post`) and a page number (`/page/2`) are not counted.
+
+**Looking for an AI service.** A request for Ollama's `/api/tags`, an OpenAI-compatible `/v1/models` or
+`/v1/chat/completions`, or an MCP server's `/mcp`, answered "not found" or refused, is someone checking whether this
+site runs an AI service they could use. That is `AI_SURFACE_PROBE` (LOW): routine on a server open to the internet,
+and worth knowing on one that is not. A site that does serve those paths answers them, and is not reported.
+
+[`megalodon-evaluate adversary-replay`](artex-home-network-defense.md#replaying-its-pacing-through-megalodons-rules)
+shows each found within 25 seconds at ARTEX's quiet pacing. Neither was seen before December 15, 2026: the review
+counted only missing pages and dropped the query.
+
 **What it does not see:**
 
-* **Attacks on pages that exist:** injection, parameter fuzzing (sqlmap, dalfox), a crawler reading every page, or
-  password guessing in a login form. This is not a web application firewall.
+* **What a request carries:** injection (sqlmap, dalfox), or password guessing in a login form. This is not a web
+  application firewall.
+* **Identifiers that are not walked.** Object identifiers taken from other traffic and asked for once each (UUIDs,
+  or numbers far apart) look like ordinary use.
 * **A site that never says "not found":** one that answers a missing page with its front page (many single-page
   apps), a redirect or a login page.
 * **A scan slower than one page every 15 seconds,** or one spread over many addresses: each address is counted on
@@ -329,7 +357,9 @@ finding out of the report or turn its exit code to 0.
 * **Refusals.** A 403 says the server would not serve something, not that it is missing, and is not counted.
 
 **Look-alikes:** a search engine's crawler after a site was reorganised, a package or container mirror whose
-clients ask for optional files, and a page with many broken links all ask for missing pages too. A server open to
+clients ask for optional files, and a page with many broken links all ask for missing pages too. A crawler reading
+a catalogue or forum whose pages are numbered in order can look like an object walk, and a search page that sends
+many filters as separate parameters can look like a parameter scan. A server open to
 the internet is scanned this way by strangers as a matter of course, so findings there are routine.
 
 **Behind a reverse proxy** that the server does not take the client's address from (see
@@ -355,8 +385,9 @@ time from an earlier release has it dropped, and the log is read again as a firs
 A recorded scan joins the incident of that address's other findings, and is shown in the
 [timeline](incident-timeline.md). It counts toward an [automated campaign](automated-campaigns.md) from the same
 address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
-`WEB_PATH_SCAN` is listed in the `attacker-at-the-door` playbook beside `PORT_SCAN`, but it is always MEDIUM and
-that playbook starts at HIGH. The engine's summary is made from the review's counts; the pages asked for are the
+`WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK` and `AI_SURFACE_PROBE` are listed in the `attacker-at-the-door`
+playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook starts at HIGH. `web_scan = true` turns on
+all four. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 
 ### Which log is watched

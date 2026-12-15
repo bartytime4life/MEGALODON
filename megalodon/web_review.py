@@ -16,6 +16,16 @@ pages, not requests: the same missing page asked for again is one page. Nothing 
 attacks on pages that exist (injection, parameter fuzzing, password guessing in a form) are not seen: this is not a
 web application firewall.
 
+Two more kinds of probing land on pages that exist, so no "not found" shows them. One address asking one page for
+40 different query parameter names within ten minutes is guessing parameters from a list (ffuf's parameter mode):
+``WEB_PARAM_SCAN`` (MEDIUM). One address asking for 40 different object numbers under one path (``/api/orders/1001``,
+``/1002``, ...) within ten minutes, packed within four times their count, is walking objects in order to find ones
+it should not see: ``WEB_ID_WALK`` (MEDIUM). Only names and numbers are kept, never a parameter's value.
+
+A request for a local AI server's API path (Ollama's ``/api/tags``, an OpenAI-compatible ``/v1/models``, an MCP
+server's ``/mcp``) that this site does not serve, or refuses, is someone looking for an AI service to use:
+``AI_SURFACE_PROBE`` (LOW), once an hour per address.
+
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
 time in brackets, the quoted request, then the status the server answered. Lines in other formats are counted as
 unrecognized and skipped.
@@ -38,7 +48,7 @@ import re
 import stat
 import sys
 from typing import Any, BinaryIO, Iterable
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .validation import ValidationError
 
@@ -46,14 +56,29 @@ SCHEMA = "megalodon-web-review-v1"
 RULE = "LURE_FOLLOWED"
 PLAIN_RULE = "LURE_USED"
 SCAN_RULE = "WEB_PATH_SCAN"
+PARAM_RULE = "WEB_PARAM_SCAN"
+ID_RULE = "WEB_ID_WALK"
+AI_RULE = "AI_SURFACE_PROBE"
+PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE)
+AI_SEVERITY = "LOW"
+AI_ATTACK = ["T1595.002"]           # Active Scanning: Vulnerability Scanning
+# The API paths of local AI servers, as each project documents them: Ollama's, the OpenAI-compatible ones that
+# llama.cpp, LM Studio, vLLM and LocalAI serve, and an MCP server's usual endpoint. Asked of a site that does not serve
+# them (or refuses), they are someone looking for an AI service to use. ARTEX inventories such endpoints since #1538.
+AI_PATHS = frozenset({"/api/tags", "/api/generate", "/api/chat", "/api/pull", "/api/show", "/api/ps", "/api/version",
+                      "/v1/models", "/v1/chat/completions", "/v1/completions", "/v1/embeddings",
+                      "/mcp", "/mcp/sse", "/api/mcp", "/v1/mcp"})
 SEVERITY = "CRITICAL"
 SCAN_SEVERITY = "MEDIUM"
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 _RANK = {severity: rank for rank, severity in enumerate(SEVERITIES)}      # most severe first
 ATTACK = ["T1078", "T1552.001"]
 SCAN_ATTACK = ["T1595.003"]         # Active Scanning: Wordlist Scanning
+PARAM_ATTACK = ["T1595.003"]        # a list of parameter names is a wordlist too
+ID_ATTACK = ["T1595"]               # Active Scanning: object numbers tried in order
 # The answers that say a page is not there. A refusal (403) or a redirect to a login page says nothing about that.
 NOT_FOUND = frozenset({404, 410})
+NOT_SERVED = NOT_FOUND | {401, 403, 405}
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 8 * 1024
 MAX_FINDINGS = 500
@@ -61,6 +86,12 @@ MAX_TRACKED_KEYS = 50_000
 MAX_SCAN_ADDRESSES = 4096           # addresses whose missing pages are followed at once
 SCAN_SAMPLES = 5                    # of the pages asked for, the last few are shown
 SCAN_SAMPLE_CHARS = 96
+PARAM_SAMPLE_CHARS = 32
+MAX_PARAMS_PER_REQUEST = 64         # of one request's query, the first names are counted
+# An object number walked in order: at least `distinct_ids` different numbers under one path, packed so closely
+# that they span at most this many times their count. A crawler following links reads numbers far apart.
+ID_DENSITY = 4
+MAX_ID_DIGITS = 18
 COOLDOWN_SECONDS = 3600
 # The web servers whose access log is known: each by the name its processes run under, with the log it keeps by
 # default. In the order `respond init` prefers them: nginx first, since where both run it is usually in front.
@@ -88,9 +119,12 @@ class ScanSettings:
     `window_seconds`."""
     window_seconds: int = 600
     distinct_paths: int = 40
+    distinct_params: int = 40
+    distinct_ids: int = 40
 
     def __post_init__(self) -> None:
-        for name, low, high in (("window_seconds", 10, 86400), ("distinct_paths", 5, 1000)):
+        for name, low, high in (("window_seconds", 10, 86400), ("distinct_paths", 5, 1000),
+                                ("distinct_params", 5, 1000), ("distinct_ids", 5, 1000)):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise ValidationError(f"web scan {name} must be an integer from {low} to {high}")
@@ -134,6 +168,70 @@ def _page(target: str) -> str:
     return path.casefold()
 
 
+def _param_names(target: str) -> list[str]:
+    """The names in a request's query, as the server reads them, in lower case: never their values."""
+    try:
+        query = urlsplit(target).query
+    except ValueError:
+        return []
+    if not query:
+        return []
+    names = []
+    for raw, _ in parse_qsl(query, keep_blank_values=True)[:MAX_PARAMS_PER_REQUEST]:
+        name = raw.strip().casefold()
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _object_number(path: str) -> tuple[str, int] | None:
+    """The path with its one number segment as `{n}`, and that number; None for no such segment, or for more than one.
+
+    `/api/orders/1002` is `/api/orders/{n}`, 1002. A path with two numbers (a dated archive, `/2026/12/post`) is not
+    one object, and a page number (`/page/2`, as WordPress lists posts) is not an object at all."""
+    parts = path.split("/")
+    numbered = [i for i, part in enumerate(parts) if part.isascii() and part.isdigit()]
+    if len(numbered) != 1:
+        return None
+    index = numbered[0]
+    if len(parts[index]) > MAX_ID_DIGITS or (index and parts[index - 1] in ("page", "p")):
+        return None
+    number = int(parts[index])
+    parts[index] = "{n}"
+    return "/".join(parts), number
+
+
+class _Distinct:
+    """For each key, the different values seen within a window, oldest first, at most `limit` of them; and the
+    last few as they were logged, to show. At most MAX_SCAN_ADDRESSES keys at once, the least recently seen
+    forgotten first."""
+
+    def __init__(self) -> None:
+        self.keys: OrderedDict[Any, tuple[OrderedDict[Any, datetime], deque[str]]] = OrderedDict()
+
+    def add(self, key: Any, value: Any, shown: str, when: datetime, window: int, limit: int
+            ) -> tuple[OrderedDict[Any, datetime], deque[str], datetime]:
+        state = self.keys.get(key)
+        if state is None:
+            state = self.keys[key] = (OrderedDict(), deque(maxlen=SCAN_SAMPLES))
+        self.keys.move_to_end(key)
+        while len(self.keys) > MAX_SCAN_ADDRESSES:
+            self.keys.popitem(last=False)
+        values, samples = state
+        if values:
+            when = max(when, next(reversed(values.values())))   # a server writes lines a little out of order
+        if value not in values:
+            samples.append(shown)
+        values[value] = when
+        values.move_to_end(value)
+        cutoff = when - timedelta(seconds=window)
+        while values and next(iter(values.values())) < cutoff:
+            values.popitem(last=False)
+        while len(values) > limit:
+            values.popitem(last=False)
+        return values, samples, when
+
+
 class WebReviewer:
     def __init__(self, lure_pages: Iterable[str] = (), *, on_finding=None,
                  plain_lure_pages: Iterable[str] = (), scan: bool | ScanSettings = True,
@@ -155,6 +253,9 @@ class WebReviewer:
         # For each address, the missing pages it asked for within the window, oldest first, each by a digest and the
         # time it was last asked for; and the last few as they were logged, to show.
         self.misses: OrderedDict[str, tuple[OrderedDict[bytes, datetime], deque[str]]] = OrderedDict()
+        # Parameter names asked of one page by one address, and object numbers walked under one path by one address.
+        self.params = _Distinct()
+        self.ids = _Distinct()
         self.findings: list[dict[str, Any]] = []
         self.severity_totals: Counter[str] = Counter()
         self.truncated = False
@@ -205,8 +306,13 @@ class WebReviewer:
         path = _page(target)
         page = next((p for p in self.lure_pages if path == p or path.startswith(p + "/")), None)
         if page is None:
-            if status in NOT_FOUND and self.scan is not None:
-                self._missed(when, address, path, target)
+            if self.scan is not None:
+                if status in NOT_FOUND:
+                    self._missed(when, address, path, target)
+                if not ipaddress.ip_address(address).is_loopback:
+                    self._probed(when, address, path, target)
+                    if status in NOT_SERVED and (path.rstrip("/") or "/") in AI_PATHS:
+                        self._ai_probe(when, address, method, path.rstrip("/"), status)
             return
         if self._held((address, page), when):
             return
@@ -257,6 +363,64 @@ class WebReviewer:
             "attack": SCAN_ATTACK, "identity": f"{address}:paths",
         })
 
+    def _probed(self, when: datetime, address: str, path: str, target: str) -> None:
+        """Probing of pages, whatever the server answered: WEB_PARAM_SCAN for many different parameter names asked of
+        one page, WEB_ID_WALK for many object numbers tried in order under one path. A page that exists answers
+        both with content, so neither shows as a page that is not there."""
+        settings = self.scan
+        page = path.rstrip("/") or "/"
+        for name in _param_names(target):
+            self.stats["query_parameters"] += 1
+            digest = hashlib.blake2b(name.encode("utf-8", errors="replace"), digest_size=8).digest()
+            names, shown, at = self.params.add((address, page), digest, name[:PARAM_SAMPLE_CHARS], when,
+                                               settings.window_seconds, settings.distinct_params)
+            if len(names) >= settings.distinct_params and not self._held((address, PARAM_RULE), at):
+                span = int((at - next(iter(names.values()))).total_seconds())
+                self._found({
+                    "rule_id": PARAM_RULE, "severity": SCAN_SEVERITY, "observed_at": at.isoformat(),
+                    "subject": address,
+                    "message": f"{address} asked one page of this site for {len(names)} different query parameters "
+                               f"within {span} s.",
+                    "evidence": {"source": address, "page": page[:SCAN_SAMPLE_CHARS], "distinct_params": len(names),
+                                 "threshold": settings.distinct_params, "window_seconds": settings.window_seconds,
+                                 "span_seconds": span, "sample": list(shown)},
+                    "attack": PARAM_ATTACK, "identity": f"{address}:params",
+                })
+        numbered = _object_number(page)
+        if numbered is None:
+            return
+        template, number = numbered
+        self.stats["numbered_requests"] += 1
+        numbers, _, at = self.ids.add((address, template), number, "", when,
+                                      settings.window_seconds, settings.distinct_ids)
+        if len(numbers) < settings.distinct_ids:
+            return
+        low, high = min(numbers), max(numbers)
+        if high - low >= ID_DENSITY * len(numbers) or self._held((address, ID_RULE), at):
+            return
+        span = int((at - next(iter(numbers.values()))).total_seconds())
+        self._found({
+            "rule_id": ID_RULE, "severity": SCAN_SEVERITY, "observed_at": at.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {len(numbers)} object numbers from {low} to {high} under one "
+                       f"path within {span} s.",
+            "evidence": {"source": address, "template": template[:SCAN_SAMPLE_CHARS], "distinct_ids": len(numbers),
+                         "id_range": [low, high], "threshold": settings.distinct_ids,
+                         "window_seconds": settings.window_seconds, "span_seconds": span},
+            "attack": ID_ATTACK, "identity": f"{address}:ids",
+        })
+
+    def _ai_probe(self, when: datetime, address: str, method: str, page: str, status: int) -> None:
+        """AI_SURFACE_PROBE: a request for a local AI server's API path that this site does not serve."""
+        self.stats["ai_api_requests"] += 1
+        if self._held((address, AI_RULE), when):
+            return
+        self._found({
+            "rule_id": AI_RULE, "severity": AI_SEVERITY, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {page}, an AI server's API path it does not serve ({status}).",
+            "evidence": {"source": address, "page": page, "method": method, "status": status},
+            "attack": AI_ATTACK, "identity": f"{address}:ai",
+        })
+
     def _found(self, finding: dict[str, Any]) -> None:
         if self.on_finding is not None:
             self.on_finding(finding)
@@ -283,14 +447,22 @@ class WebReviewer:
             "lure_pages_watched": len(self.lure_pages),
             "path_scan": {"enabled": False} if self.scan is None else {
                 "enabled": True, "window_seconds": self.scan.window_seconds,
-                "distinct_paths": self.scan.distinct_paths, "not_found_requests": self.stats["not_found"]},
+                "distinct_paths": self.scan.distinct_paths, "not_found_requests": self.stats["not_found"],
+                "distinct_params": self.scan.distinct_params, "query_parameters": self.stats["query_parameters"],
+                "distinct_ids": self.scan.distinct_ids, "id_density": ID_DENSITY,
+                "numbered_requests": self.stats["numbered_requests"],
+                "ai_api_requests": self.stats["ai_api_requests"]},
             # Every finding made, including those past the limit that `findings` does not hold.
             "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,
             "limitations": [
-                "Reported: requests for a lure's page, and one address asking for many pages that are not there. "
-                "Attacks on pages that exist (injection, parameter fuzzing, password guessing in a form) are not "
-                "seen; this is not a web application firewall.",
+                "Reported: requests for a lure's page; one address asking for many pages that are not there; for "
+                "many query parameter names on one page; or for many object numbers in order under one path. "
+                "What a request carries (injection, password guessing in a form) is not judged, and object "
+                "numbers taken from elsewhere rather than walked in order are not seen; this is not a web "
+                "application firewall.",
+                "A crawler reading a site's numbered pages in order (a catalogue, a forum) can look like an "
+                "object walk; one sending many filters to a search page can look like a parameter scan.",
                 "A site that answers a missing page with its front page, a redirect or a login page shows no "
                 "page as not there: a scan of it is not seen.",
                 "Only nginx's and Apache's combined and common formats are read; other lines are skipped.",

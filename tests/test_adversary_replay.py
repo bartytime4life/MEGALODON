@@ -12,6 +12,10 @@ EXPECTED = {
     "artex-scan-quiet-short-list-decoy-23": {"DECOY_TOUCH"},
     "artex-fuzz-aggressive": {"WEB_PATH_SCAN"},
     "artex-fuzz-quiet": {"WEB_PATH_SCAN"},
+    "artex-params-aggressive": {"WEB_PARAM_SCAN"},
+    "artex-params-quiet": {"WEB_PARAM_SCAN"},
+    "artex-id-walk-balanced": {"WEB_ID_WALK"},
+    "artex-id-walk-quiet": {"WEB_ID_WALK"},
 }
 
 
@@ -49,3 +53,24 @@ def test_cli_prints_the_replay(capsys):
     printed = json.loads(capsys.readouterr().out)
     assert printed["schema"] == "adversary-replay-v1"
     assert printed["action_status"] == "not_attempted"
+
+
+def test_probing_pages_that_exist_is_never_a_path_scan():
+    for profile in PROFILES:
+        if profile.activity in ("param_fuzz", "id_walk"):
+            assert "WEB_PATH_SCAN" not in replay(profile)["fired"], profile.name
+
+
+def test_every_result_says_what_it_can_conclude():
+    result = replay_all()
+    assert result["deployment_coverage"] == "not_measured"
+    for item in result["profiles"]:
+        assert item["verdict"] == ("found" if item["fired"] else "missed_in_full_view")
+    assert set(result["deployment_verdicts"]) == {"found", "not_found_with_coverage", "not_observable"}
+
+
+def test_a_run_spread_over_hours_needs_a_longer_campaign_window():
+    runs = {item["run"]: item["raised_by_window_seconds"] for item in replay_all()["campaigns"]}
+    assert all(runs["artex-run-15-minutes"].values())
+    assert runs["artex-run-2-hours"]["600"] is None and runs["artex-run-2-hours"]["3600"]
+    assert runs["artex-run-6-hours"]["3600"] is None and runs["artex-run-6-hours"]["21600"]["severity"] == "CRITICAL"

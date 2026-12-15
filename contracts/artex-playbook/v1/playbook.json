@@ -14,7 +14,7 @@
       "aliases": ["sqli", "sql_injection", "sql", "blind_sqli", "time_based_sqli", "error_based_sqli", "union_sqli"],
       "name_terms": ["sql injection", "sqli"],
       "cwe": [89], "attack": ["T1190"],
-      "corroborate": ["web_review:WEB_PATH_SCAN", "suricata:alert", "webroot_watch:WEB_SHELL_PATTERN"],
+      "corroborate": ["web_review:WEB_PATH_SCAN", "web_review:WEB_PARAM_SCAN", "suricata:alert", "webroot_watch:WEB_SHELL_PATTERN"],
       "actions": [
         {"id": "sql_injection.verify_logs", "kind": "verify", "text": "Search the application and database logs for the reported parameter to see whether anyone other than the test used it."},
         {"id": "sql_injection.fix_parameterize", "kind": "fix", "text": "Replace string-built queries on the affected endpoint with parameterized queries or the framework's query builder."},
@@ -28,7 +28,7 @@
       "aliases": ["xss", "reflected_xss", "stored_xss", "dom_xss", "cross_site_scripting", "blind_xss"],
       "name_terms": ["cross-site scripting", "cross site scripting", "xss"],
       "cwe": [79], "attack": ["T1189", "T1539"],
-      "corroborate": ["web_review:WEB_PATH_SCAN", "suricata:alert"],
+      "corroborate": ["web_review:WEB_PATH_SCAN", "web_review:WEB_PARAM_SCAN", "suricata:alert"],
       "actions": [
         {"id": "cross_site_scripting.fix_encode", "kind": "fix", "text": "Encode output for its context (HTML, attribute, script, URL) where the reported value is rendered; prefer the template engine's auto-escaping."},
         {"id": "cross_site_scripting.harden_csp", "kind": "harden", "text": "Add a Content-Security-Policy without unsafe-inline, and set HttpOnly on session cookies."},
@@ -105,7 +105,7 @@
       "aliases": ["idor", "bola", "insecure_direct_object_reference", "broken_object_level_authorization"],
       "name_terms": ["insecure direct object", "idor", "object level authorization", "bola"],
       "cwe": [639], "attack": ["T1190"],
-      "corroborate": [],
+      "corroborate": ["web_review:WEB_ID_WALK"],
       "actions": [
         {"id": "insecure_object_reference.fix_owner_check", "kind": "fix", "text": "Check on the server, for every request, that the signed-in user may access the requested record."},
         {"id": "insecure_object_reference.verify_access_logs", "kind": "verify", "text": "Search access logs for one account requesting many record identifiers on that endpoint."}
@@ -117,7 +117,7 @@
       "aliases": ["authz", "access_control", "broken_access_control", "privilege_escalation", "privesc", "missing_authorization", "forced_browsing", "bfla"],
       "name_terms": ["access control", "authorization", "privilege escalation", "unauthorized access"],
       "cwe": [284, 285, 862, 863, 269], "attack": ["T1190", "T1068"],
-      "corroborate": ["auth_review:PRIVILEGE_GRANT", "auth_review:ACCOUNT_CREATED"],
+      "corroborate": ["auth_review:PRIVILEGE_GRANT", "auth_review:ACCOUNT_CREATED", "web_review:WEB_ID_WALK"],
       "actions": [
         {"id": "broken_access_control.fix_server_check", "kind": "fix", "text": "Enforce the role check on the server for the reported function, deny by default."},
         {"id": "broken_access_control.verify_changes", "kind": "verify", "text": "Review accounts, roles and settings changed through that function."}
@@ -168,7 +168,7 @@
       "aliases": ["open_port", "exposed_service", "exposed_admin", "admin_panel", "exposed_management", "management_interface", "tcp", "udp", "exposed_database", "exposed_panel"],
       "name_terms": ["open port", "exposed", "admin panel", "management interface", "dashboard exposed", "listening"],
       "cwe": [1327], "attack": ["T1133", "T1190"],
-      "corroborate": ["listener_watch:LISTENER_EXPOSED", "listener_watch:NEW_LISTENER", "rule:PORT_SCAN", "rule:SLOW_SCAN", "rule:DECOY_TOUCH"],
+      "corroborate": ["listener_watch:LISTENER_EXPOSED", "listener_watch:NEW_LISTENER", "rule:PORT_SCAN", "rule:SLOW_SCAN", "rule:DECOY_TOUCH", "listener_watch:AI_SERVICE_EXPOSED", "listener_watch:ADB_EXPOSED"],
       "actions": [
         {"id": "exposed_service.verify_needed", "kind": "verify", "text": "Decide whether the service must be reachable from where ARTEX reached it."},
         {"id": "exposed_service.contain_bind", "kind": "contain", "text": "If not needed, bind it to localhost or a management network, or close it at the router or firewall."},
@@ -359,7 +359,7 @@
       "aliases": ["exported_component", "intent_redirection", "exported_activity", "exported_provider", "exported_service", "exported_receiver", "pending_intent", "deeplink", "insecure_storage", "webview"],
       "name_terms": ["exported", "intent redirection", "content provider", "deep link", "webview"],
       "cwe": [926, 927, 940], "attack": [],
-      "corroborate": [],
+      "corroborate": ["listener_watch:ADB_EXPOSED"],
       "actions": [
         {"id": "mobile_component_exposure.fix_export", "kind": "fix", "text": "Set exported=false on components other apps do not need; require a signature permission on the rest; validate forwarded intents."},
         {"id": "mobile_component_exposure.retest_build", "kind": "retest", "text": "Ship the fix in a new build and retest the installed app, not only the source."}
@@ -371,7 +371,7 @@
       "aliases": ["prompt_injection", "llm_injection", "indirect_prompt_injection", "llm", "ai_tool_abuse", "jailbreak"],
       "name_terms": ["prompt injection", "llm", "jailbreak"],
       "cwe": [1427], "attack": [],
-      "corroborate": ["auth_review:LURE_FOLLOWED", "auth_review:LURE_USED"],
+      "corroborate": ["auth_review:LURE_FOLLOWED", "auth_review:LURE_USED", "web_review:AI_SURFACE_PROBE"],
       "actions": [
         {"id": "llm_prompt_injection.fix_no_authority", "kind": "fix", "text": "Give model output no authority: tools it can call must be read-only or need a person's confirmation."},
         {"id": "llm_prompt_injection.harden_closed_context", "kind": "harden", "text": "Pass untrusted content to the model as closed fields where possible, not free text."}

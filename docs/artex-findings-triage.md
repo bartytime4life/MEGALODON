@@ -72,6 +72,33 @@ Apache-2.0.
    `WHY_SHAPE`, `ENTRY_SHAPE`. The model's sentence is kept as
    `why_model_text`, labelled as model text.
 
+   Valid citations are not enough. The check also requires every group in the
+   `now` bucket (listed in `missing_now_groups` when skipped) and a plan ordered
+   by bucket, most urgent first (`misordered_at` names the first entry out of
+   order). A small local model follows prompt rules that nothing enforces only
+   loosely, so both rules are checked here rather than trusted.
+
+   | `status` | Meaning | Exit code |
+   | --- | --- | ---: |
+   | `citations_verified` | Every entry cited, every `now` group present, in order | 0 |
+   | `incomplete` | Citations hold, but a `now` group is missing | 3 |
+   | `misordered` | Citations hold and nothing urgent is missing, but a later bucket comes first | 3 |
+   | `partially_rejected` | Some entries were rejected | 1 |
+   | `rejected` | No entry was kept | 1 |
+
+   Exit code 2 means the export or answer could not be read.
+
+## Reading limits while it parses
+
+The export comes from the systems ARTEX tested, so its text is untrusted. Run from the command line on Linux 5.13
+or later, `artex-triage` and `artex-check-answer` read their files first and then restrict themselves with
+Landlock (`megalodon/read_confinement.py`): from then on the process can only read Python's installation, this
+package and the system's shared libraries, and can write no file. A parser bug triggered by a crafted export cannot
+open `~/.ssh` or another file of yours. The JSON output reports it under `process_confinement`, with the kernel's
+Landlock version; `unavailable` means the kernel has none and nothing was restricted. `MEGALODON_READ_CONFINEMENT=0`
+turns it off. A program that calls these commands' code directly is not restricted, since the limit cannot be
+lifted afterwards. The idea follows ARTEX's own worker filesystem policy; no ARTEX code is used.
+
 ## What it does not do
 
 * It does not confirm a finding. ARTEX's own verification fields are reported as given.

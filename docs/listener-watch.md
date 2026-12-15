@@ -56,6 +56,8 @@ Adjust the program path to where MEGALODON is installed for root.
 | `LISTENER_PROGRAM_CHANGED` | MEDIUM, or HIGH | A known port is now served by a different program | T1543 |
 | `LISTENER_EXPOSED` | MEDIUM, or HIGH | A known port became reachable more widely: from loopback to a network address, to every interface, or on another address or address family (such as IPv6) that it did not listen on before | T1133 |
 | `LISTENER_OPENED_AND_CLOSED` | MEDIUM | `watch`, as root: a TCP port reachable from other machines opened and closed between two checks, as a bind shell that takes one connection does | T1571 |
+| `AI_SERVICE_EXPOSED` | MEDIUM, or LOW by port alone | A local AI model or vector store server listens on every interface, at the baseline or not | T1133 |
+| `ADB_EXPOSED` | HIGH, or LOW by port alone | Android's debug bridge listens on every interface, at the baseline or not | T1133 |
 
 The ATT&CK mappings are the closest fit; none of these is proof of an attack.
 
@@ -69,6 +71,30 @@ announcement names no program, so the finding has none. Each port is
 reported at most once every five minutes, and at most 30 an hour in all,
 since an FTP server opens and closes a passive data port for every transfer.
 Past that, they are counted and a warning says so.
+
+**Services that should never face every network.** Two findings are not
+changes: they are reported on every check while the exposure lasts, since one
+that was there when the baseline was taken is still an exposure.
+
+* `AI_SERVICE_EXPOSED`: Ollama, llama.cpp's `llama-server`, LocalAI,
+  KoboldCpp or Qdrant, recognized by the name its process runs under (MEDIUM),
+  or a listener on Ollama's 11434, LM Studio's 1234, Qdrant's 6333 or 6334, or
+  Milvus's 19530 (LOW: another program can use the port). These servers ask no
+  password by default, so anyone who reaches the port can use the model or read
+  the store; Ollama also lets them pull and delete models. Agents look for them:
+  ARTEX has inventoried AI, LLM, RAG and MCP endpoints since its #1538.
+* `ADB_EXPOSED`: `adbd` (HIGH) or port 5555 (LOW), as an Android emulator,
+  Waydroid or `adb tcpip` opens. Whoever reaches it can run commands on that
+  Android system. ARTEX has driven ADB and Frida against Android targets since
+  its #1524.
+
+Only a listener on every interface (`0.0.0.0` or `::`) is reported. A server
+bound to loopback, or to one chosen address such as a lab network's, is taken
+as deliberate. For a lab whose VMs reach Ollama on this machine, set
+`OLLAMA_HOST` to the lab interface's address, not `0.0.0.0`. Phones and TVs
+elsewhere on the network that leave ADB open are not seen here: add 5555 to
+`threat_detection.decoy_ports` on a machine where nothing uses it, so a sweep
+for it is reported as `DECOY_TOUCH`.
 
 **Severity follows the owner and the reach.** A finding is HIGH when the
 program that owns the port is:

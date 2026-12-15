@@ -22,10 +22,13 @@ import re
 import stat
 
 PLAYBOOK_SCHEMA = "megalodon-artex-playbook-v1"
-PLAYBOOK_GZ_SHA256 = "23bedda53a6bddd2a686d0cc9903e6ff2d95336a19a4e8284a9bf754b343d931"
+PLAYBOOK_GZ_SHA256 = "80086778d10ba8d6c4012665d07fb2639881275314033a182a6f8138d5666769"
 REPORT_SCHEMA = "megalodon-artex-triage-v1"
 CONTEXT_SCHEMA = "megalodon-artex-model-context-v1"
-ANSWER_SCHEMA = "megalodon-artex-answer-check-v1"
+ANSWER_SCHEMA = "megalodon-artex-answer-check-v2"
+# 0 only when every check passed; 3 when the citations hold but the plan skips or misorders urgent groups.
+ANSWER_EXIT_CODES = {"citations_verified": 0, "incomplete": 3, "misordered": 3,
+                     "partially_rejected": 1, "rejected": 1}
 MAX_EXPORT_BYTES = 16 * 1024 * 1024
 MAX_FINDINGS = 5000
 MAX_PLAYBOOK_BYTES = 256 * 1024
@@ -352,7 +355,8 @@ def model_prompt(context: dict) -> str:
         "The facts below are closed fields computed by MEGALODON; there is no other evidence.\n"
         "Reply with JSON only: {\"plan\":[{\"group\":\"G1\",\"do\":[\"action.id\"],\"why\":\"one short sentence\"}]}.\n"
         "Use only group ids and action ids that appear in the facts, and only actions listed for that "
-        "group or starting with common. Put the most urgent group first. Do not invent hosts, CVEs or "
+        "group or starting with common. Include every group whose bucket is now, and order the plan by bucket: "
+        "now, soon, plan, review, retest. Do not invent hosts, CVEs or "
         "findings. Your answer is advice; a person decides.\n"
         "FACTS " + json.dumps(context, sort_keys=True, separators=(",", ":"))
     )
@@ -361,7 +365,7 @@ def model_prompt(context: dict) -> str:
 def check_answer(answer: str, context: dict) -> dict:
     """Keep only answer entries whose every citation exists in the context."""
     result = {"schema": ANSWER_SCHEMA, "binding": "UNBOUND", "accepted": [], "rejected": [],
-              "status": "rejected", "advisory": UNBOUND}
+              "missing_now_groups": [], "misordered_at": None, "status": "rejected", "advisory": UNBOUND}
     if not isinstance(answer, str) or len(answer.encode("utf-8", "replace")) > MAX_ANSWER_BYTES:
         result["rejected"].append({"index": None, "reason": "ANSWER_TOO_LARGE"})
         return result
@@ -394,6 +398,29 @@ def check_answer(answer: str, context: dict) -> dict:
         else:
             result["accepted"].append({"group": entry["group"], "do": list(entry["do"]),
                                        "why_model_text": entry["why"]})
-    result["status"] = ("citations_verified" if not result["rejected"]
-                        else "partially_rejected" if result["accepted"] else "rejected")
+    _check_coverage(result, groups)
     return result
+
+
+def _check_coverage(result: dict, groups: dict) -> None:
+    """Citations alone let a plan skip what matters: also require every `now` group, most urgent first.
+
+    A small local model follows prompt rules the checker does not enforce only loosely, so the prompt's two
+    rules (cover the urgent groups, put the most urgent first) are checked here, not trusted.
+    """
+    planned = [entry["group"] for entry in result["accepted"]]
+    rank = {bucket: index for index, bucket in enumerate(BUCKETS)}
+    result["missing_now_groups"] = [g for g in groups if groups[g]["bucket"] == "now" and g not in planned]
+    result["misordered_at"] = next(
+        (index for index in range(1, len(planned))
+         if rank[groups[planned[index]]["bucket"]] < rank[groups[planned[index - 1]]["bucket"]]), None)
+    if not result["accepted"]:
+        result["status"] = "rejected"
+    elif result["rejected"]:
+        result["status"] = "partially_rejected"
+    elif result["missing_now_groups"]:
+        result["status"] = "incomplete"
+    elif result["misordered_at"] is not None:
+        result["status"] = "misordered"
+    else:
+        result["status"] = "citations_verified"

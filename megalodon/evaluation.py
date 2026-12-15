@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 
 from .alert_workload import MAX_POPULATION, RATE_SCALE, UNITS, project_alert_workload
 from .detector_registry import registry_document
@@ -135,7 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
                        action=_Once)
     artex_answer = groups.add_parser(
         "artex-check-answer", allow_abbrev=False,
-        help="Keep only the parts of a local model's answer whose citations exist for this export.",
+        help=("Keep only the parts of a local model's answer whose citations exist for this export, and check "
+              "that it covers every urgent group, most urgent first. Exit 0 verified, 3 incomplete or "
+              "misordered, 1 rejected, 2 unreadable input."),
     )
     artex_answer.add_argument("export")
     artex_answer.add_argument("answer")
@@ -189,18 +192,32 @@ def main(argv: list[str] | None = None) -> int:
         elif args.group in {"artex-triage", "artex-check-answer"}:
             from . import artex_findings as artex
             try:
-                report = artex.triage(artex.read_export(args.export))
+                export = artex.read_export(args.export)
+                answer = artex.read_export(args.answer) if args.group == "artex-check-answer" else b""
+                # The export comes from tested targets. Once its bytes are in memory, a command-line run limits
+                # itself to reading its own installation, so a parser bug cannot open the user's files. A call
+                # from another program (argv given) is left alone: the limit could not be lifted afterwards.
+                confinement = None
+                if argv is None and os.environ.get("MEGALODON_READ_CONFINEMENT", "1") != "0":
+                    from .read_confinement import restrict
+                    confinement = restrict()
+                report = artex.triage(export)
                 if args.group == "artex-check-answer":
-                    answer = artex.read_export(args.answer)
                     if len(answer) > artex.MAX_ANSWER_BYTES:
                         raise artex.ArtexInputError("ANSWER_TOO_LARGE")
                     result = artex.check_answer(answer.decode("utf-8", "replace"),
                                                 artex.model_context(report))
+                    if confinement is not None:
+                        result = {**result, "process_confinement": confinement}
+                    print(json.dumps(result, sort_keys=True))
+                    return artex.ANSWER_EXIT_CODES[result["status"]]
                 elif args.view == "prompt":
                     print(artex.model_prompt(artex.model_context(report)))
                     return 0
                 else:
                     result = artex.model_context(report) if args.view == "model-context" else report
+                    if confinement is not None:
+                        result = {**result, "process_confinement": confinement}
             except artex.ArtexInputError as exc:
                 print(json.dumps(_failure(exc.code), sort_keys=True))
                 return 2
