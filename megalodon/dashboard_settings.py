@@ -2,6 +2,7 @@
 import re
 import sys
 
+from .dashboard_installers import windows_setup
 from .dashboard_operations import _take
 from .dashboard_macos import macos_setup, MACOS_CSS, MACOS_JS
 from .dashboard_router_compatibility import ROUTER_COMPATIBILITY_HTML, ROUTER_COMPATIBILITY_CSS, ROUTER_COMPATIBILITY_JS
@@ -125,6 +126,11 @@ def compose_settings(html: str) -> str:
         app_body = macos_setup(sys.platform) + '<div hidden>' + app_body + '</div>'
         overview = ('<p>Mac evaluation: use Setup → Apps for fixed-location checks. Linux collection controls are not accepted on macOS.</p>'
                     '<a href="#macos-software-title">Mac setup and readiness →</a>' + update_handoff(sys.platform)
+                    + '<div hidden>' + cards + startup + health + '</div>')
+    elif sys.platform == 'win32':
+        app_body = windows_setup() + '<div hidden>' + app_body + '</div>'
+        overview = ('<p>Windows evaluation · Setup → Apps opens publisher pages for optional software.</p>'
+                    '<a href="#windows-software-title">Windows downloads →</a>' + update_handoff(sys.platform)
                     + '<div hidden>' + cards + startup + health + '</div>')
     else:
         overview = health + cards + update_handoff(sys.platform) + startup

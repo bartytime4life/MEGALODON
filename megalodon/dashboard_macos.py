@@ -1,9 +1,10 @@
 """Mac-specific readiness view; separate from Linux tool management."""
 import json
 
+from .dashboard_installers import FORMULAE, mac_download
 from .macos_readiness import TOOL_IDS
 
-# Publisher links only. The dashboard never executes installation instructions.
+# Fixed publisher links. The dashboard never executes installation instructions.
 CATALOG = (
     ("homebrew", "Homebrew", "Optional package manager; not required for the core.", "https://docs.brew.sh/Installation"),
     ("python", "Python 3.15, 3.14, 3.13, 3.12 or 3.11", "Use one native interpreter with SQLite and venv. A working evaluation already has a Python runtime.", "https://www.python.org/downloads/macos/"),
@@ -38,15 +39,8 @@ MAC_GROUPS = (
 )
 
 
-# Closed, copy-only recipes. Never derive a command from a report or DOM text.
-BREW_COMMANDS = {
-    "clamav": "brew install clamav",
-    "yara": "brew install yara",
-    "lynis": "brew install lynis",
-    "aide": "brew install aide",
-    "zeek": "brew install zeek",
-    "suricata": "brew install suricata",
-}
+# Fixed Homebrew recipes. Never derive a command from a report or DOM text.
+BREW_COMMANDS = {key: f"brew install {key}" for key in FORMULAE}
 
 # Independent references never participate in the fixed-location receipt.
 REFERENCE_GROUPS = (
@@ -94,7 +88,11 @@ def _setup_steps(key: str, title: str) -> str:
     if key in BREW_COMMANDS:
         recipe = (
             f'<div id="macos-recipe-{key}" hidden>'
-            '<p>Review this command before running it in Terminal. Homebrew may download dependencies.</p>'
+            f'{mac_download(key, title)}'
+            '<p>Unzip in Finder and review the .command file before opening it. '
+            'Choose Install in the Mac dialog to proceed. Stop if macOS blocks it. '
+            'Homebrew may download or update dependencies.</p>'
+            '<p>Prefer Terminal? Review and copy this command instead.</p>'
             f'<code>{BREW_COMMANDS[key]}</code> '
             f'<button type="button" id="macos-copy-{key}" aria-label="Copy install command for {title}">Copy command</button>'
             f'<p id="macos-feedback-{key}" role="status"></p></div>'
@@ -156,7 +154,7 @@ def macos_setup(platform: str) -> str:
       <details><summary>What does the check cover?</summary>
       <p>Checks run only when clicked and include both Homebrew prefixes. Custom and user app directories are excluded. Not seen does not mean not installed. Manual review entries have no location check. Wait five seconds after changes before checking again.</p>
       <p id="macos-sensor-scope">Live sensor coverage is unverified. A location cannot establish trust, running status or integration. The Python process may differ from the physical CPU. Use the separate native check for Rosetta.</p>
-      <p>Native HUD collection, companion installation, capture, firewall and model operations are not accepted on macOS. Selected tools offer a copyable command when Homebrew is found. You decide what runs in Terminal.</p></details>
+      <p>Native HUD collection, companion installation, capture, firewall and model operations are not accepted on macOS. Selected tools offer an optional setup script or a command to copy when Homebrew is found. You decide what runs in Terminal.</p></details>
       <div class="macos-filters">
         <label>Find software<input type="search" id="macos-search" placeholder="App name or purpose" maxlength="100"></label>
         <label>Task<select id="macos-task"><option value="">All tasks</option>''' + options + '''</select></label>
@@ -197,6 +195,9 @@ MACOS_CSS = r'''
 #workspace-setup .macos-catalog [hidden] { display:none; }
 #workspace-setup .macos-presence { color:var(--settings-muted); font-size:.8rem; min-width:90px; }
 #workspace-setup .macos-catalog a { padding:8px 0; min-height:40px; display:inline-flex; align-items:center; }
+#workspace-setup .macos-catalog a.platform-install { display:inline-flex; align-items:center; box-sizing:border-box; max-width:100%; padding:10px 14px; min-height:44px; border-radius:8px; background:#80e5db; color:#052029; font-weight:700; text-decoration:none; overflow-wrap:anywhere; }
+#workspace-setup .macos-catalog a.platform-install:hover { background:#b7fff5; }
+#workspace-setup .macos-catalog a.platform-install:focus-visible { outline:3px solid #e5aa44; outline-offset:3px; }
 '''
 # Registry comes from the closed Python report, not from the network.
 _MAC_IDS = json.dumps(TOOL_IDS, separators=(",", ":"))

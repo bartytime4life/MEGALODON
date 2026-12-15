@@ -29,8 +29,8 @@ for 18 entries without installing, running or connecting them.
 In **Setup → Apps**, search for an app or choose a task. **Show all** clears
 both filters. Expand **Set up** for instructions. **Check Mac software**
 checks all 18 catalog entries with fixed locations even when the list is filtered.
-The six existing Homebrew commands are copy-only and appear when the tool
-is unseen and Homebrew is found. Review custom installations first.
+Six tools offer a downloadable setup script and a copyable command when
+the tool is unseen and Homebrew is found. Check for custom installations first.
 
 The native Mac setup assistant keeps **Python downloads** separate and
 lists the other 24 guides under **Optional software guides**. Selecting a
@@ -121,10 +121,19 @@ when merely opening this panel.
 2. **Publisher guide** opens an external site. Review the Mac build and its
    permissions. The dashboard does not download a package or verify its signature.
 3. When Homebrew is found and a supported tool is **Not seen**, review its
-   exact command. **Copy command** puts one line on the clipboard. If you
-   choose to install it, review the line in Terminal before running it.
-   Homebrew can download dependencies. An unreadable location, missing
-   Homebrew or invalid result keeps the copy option hidden.
+   exact command. Choose one of the following routes. Both stay hidden if
+   the check fails, a location is unreadable or Homebrew is missing.
+
+   - **Download setup script (.zip)** saves a single fixed script from the
+     HUD. Extract it in Finder, inspect the `.command` file and open it in
+     Terminal. Review the Homebrew path and package. The dialog defaults
+     to **Cancel**. Choose **Install** to allow a package check and, if
+     missing, installation. Stop if macOS blocks the file or the Homebrew
+     path does not match your installation. Keep Gatekeeper enabled.
+   - **Copy command** puts one line on the clipboard for review in Terminal.
+
+   Homebrew can download or update dependencies. The dashboard does not
+   execute the script. A successful package listing does not confirm setup.
 4. Follow the app-specific configuration notes. Wait at least five seconds
    for the cached result to expire, then select **Check all locations again**.
    The result covers location only. It cannot verify permissions, definitions,
