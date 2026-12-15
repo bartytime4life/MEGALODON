@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from base64 import urlsafe_b64encode
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -15,6 +16,7 @@ import re
 import stat
 import sys
 from time import monotonic
+from typing import NamedTuple
 
 
 class CheckError(ValueError):
@@ -163,13 +165,165 @@ class AuditMissing(AuditIssue):
     pass
 
 
-def history(paths):
+@contextmanager
+def _private_file(path, *, readable=False):
+    """Use the installed reader's ownership, ancestry and no-follow rules. Never create."""
+    from megalodon import storage
+
+    directory = storage._open_private_directory(path.parent, create=False, prefix="EVIDENCE")
+    try:
+        fd, _ = storage._open_private_database(path, directory, writable=False, create=False,
+                                               identity_only=not readable, prefix="EVIDENCE")
+        try:
+            yield directory, fd
+        finally:
+            os.close(fd)
+    finally:
+        os.close(directory)
+
+
+def _catalog(root, default):
+    from megalodon import evidence_storage as evidence, local_install, storage
+
+    try:
+        with _private_file(root / "catalog.json", readable=True) as (_, fd):
+            limit = evidence.MAX_CATALOG_BYTES
+            require(os.fstat(fd).st_size <= limit)
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                raw = stream.read(limit + 1)
+            require(len(raw) <= limit)
+    except storage.StorageSchemaError as exc:
+        if str(exc) in ("EVIDENCE:NO_DIRECTORY", "EVIDENCE:NO_DATABASE"):
+            return []
+        raise
+    value = json.loads(raw, object_pairs_hook=local_install._pairs)
+    require(type(value) is dict and type(value["version"]) is int and value["version"] == 1)
+    entries = value["entries"]
+    require(type(entries) is list and len(entries) <= evidence.MAX_ENTRIES)
+    seen = set()
+    for row in entries:
+        key = row["id"]
+        require(re.fullmatch(r"[a-f0-9]{32}", key) and key not in seen)
+        seen.add(key)
+        require(row["kind"] in ("core", "generic", "receipt") and row["category"] in evidence.CATEGORIES)
+        require(row["state"] in ("open", "closed", "building", "needs_review", "deleting", "deleted"))
+        evidence.epoch(row["created_at"])
+        count(row["records"])
+        for field in ("dev", "ino"):
+            require(type(row[field]) is int and 0 <= row[field] < 2**64)
+        require(type(row.get("legacy", False)) is bool and type(row["path"]) is str)
+        if not row.get("legacy"):
+            require(row["path"] == key + ".db")
+        if row["kind"] == "core":
+            require(row["category"] == "packets")
+            if row.get("legacy"):
+                require(row["path"] == str(default) and row["state"] == "closed")
+    return entries
+
+
+class AuditSelection(NamedTuple):
+    selected: tuple | None
+    sealed: dict | None
+    segments: int
+    records: int
+    held: int
+    gaps: int
+
+
+def _selection(root, default):
+    """Mirror ManagedDashboardReader's persisted selection without taking the HUD lease."""
+    from megalodon import storage
+
+    entries = _catalog(root, default)
+    core = [e for e in entries if e["kind"] == "core" and e["state"] in ("open", "closed") and e["records"]]
+    selected = max(core, key=lambda e: e["created_at"], default=None)
+    sealed = max((e for e in core if e["state"] == "closed"), key=lambda e: e["created_at"], default=None)
+    held = [e for e in entries if e["state"] == "needs_review"]
+    links = {(e["id"], e.get("source_segment")) for e in entries
+             if e["category"] == "packet_rollups" and e["state"] == "closed"}
+    gaps = sum(1 for e in entries if e["kind"] == "core" and e.get("compaction_state") == "complete"
+               and (e.get("compacted_to"), e["id"]) not in links)
+    if selected and selected["state"] == "open":
+        info = (root / selected["path"]).lstat()
+        storage._validate_private_database_stat(info, writable=False, prefix="EVIDENCE")
+        require((info.st_dev, info.st_ino) == (selected["dev"], selected["ino"]))
+    # The open segment's record count can legitimately advance during the sample.
+    identity = (selected["state"], selected["id"], selected["dev"], selected["ino"]) if selected else None
+    return AuditSelection(identity, sealed, len(core), sum(e["records"] for e in core), len(held), gaps)
+
+
+def _sealed_counts(path, entry):
+    """Read one sealed file without taking WAL locks or creating coordination files."""
+    import sqlite3
+    from megalodon import managed_detections, storage
+
+    with _private_file(path) as (directory, fd):
+        before = managed_detections._identity(fd)
+        require(before[:2] == (entry["dev"], entry["ino"]))
+
+        def check_file():
+            require(storage._path_matches_descriptor(path, fd) and managed_detections._identity(fd) == before)
+            sidecars = storage._validate_sqlite_sidecars(path, directory, writable=False, prefix="EVIDENCE")
+            require("-journal" not in sidecars)
+            if "-wal" in sidecars:
+                require(os.stat(path.name + "-wal", dir_fd=directory, follow_symlinks=False).st_size == 0)
+
+        check_file()
+        anchor = storage._anchored_database_path(fd, path, "EVIDENCE")
+        uri = anchor.as_uri() + "?mode=ro&immutable=1&cache=private"
+        with closing(sqlite3.connect(uri, uri=True, timeout=0)) as db:
+            storage._validate_connection_path(db, path, "EVIDENCE", anchor=anchor)
+            deadline = monotonic() + managed_detections.QUERY_SECONDS
+            db.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
+            storage.DashboardStore._enable_query_only(db)
+            storage.DashboardStore._validate_current_schema(db)
+            db.set_authorizer(storage.DashboardStore._authorize)
+            events, detections = db.execute(
+                "SELECT (SELECT COUNT(*) FROM events), (SELECT COUNT(*) FROM detections)").fetchone()
+        check_file()
+    if count(events) != entry["records"]:
+        raise AuditIssue("Sealed event count differs from the catalog. Preserve the segment for review.")
+    return f"Newest sealed segment only. Events {events:,} (catalog count matched) · Detections {count(detections):,}."
+
+
+def history(paths, add=None):
+    from megalodon import managed_detections
     from megalodon.config import load_settings
-    from megalodon.storage import DashboardStore, StorageSchemaError
 
     path = paths.data / "megalodon.db"
     if Path(load_settings(paths.settings).db_path) != path:
         raise AuditIssue("Configured database differs from the managed default. No alternate file opened.")
+    root = managed_detections.folder()
+    try:
+        plan = _selection(root, path)
+    except Exception:
+        raise AuditIssue("Managed catalog or selected file could not be validated. Check storage and permissions.") from None
+    if add and (plan.selected or plan.held or plan.gaps):
+        source = plan.selected[0] if plan.selected else "configured default"
+        add("Managed history", "BLOCKED" if plan.held or plan.gaps else "PASS",
+            f"Catalog selection is {source}. Eligible segments {plan.segments:,} · Catalog records {plan.records:,} · "
+            f"Protected segments {plan.held:,} · Missing reciprocal rollup links {plan.gaps:,}. Metadata only.")
+    if not plan.selected:
+        return _default_history(path)
+    sealed = plan.sealed
+    if not sealed:
+        raise AuditMissing("Only open managed evidence is available. Retry after the HUD seals a segment.")
+    try:
+        detail = _sealed_counts(path if sealed.get("legacy") else root / sealed["path"], sealed)
+        after = _selection(root, path)
+        if (after.selected != plan.selected or after.sealed != sealed
+                or after.held != plan.held or after.gaps != plan.gaps):
+            raise AuditMissing("Managed evidence rotated during the check. Retry when storage is idle.")
+    except AuditIssue:
+        raise
+    except Exception:
+        raise AuditIssue("Sealed segment read refused. Check file identity, schema and sidecars. No fallback used.") from None
+    return detail
+
+
+def _default_history(path):
+    from megalodon.storage import DashboardStore, StorageSchemaError
+
     try:
         with DashboardStore(path) as reader:
             summary = reader.summary()
@@ -415,7 +569,7 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
             if paths:
                 attempt("Running HUD", lambda: hud(paths, digest),
                         "Managed HUD identity unconfirmed. Check the user service and relaunch the selected build.")
-                attempt("Audit read", lambda: history(paths),
+                attempt("Audit read", lambda: history(paths, add),
                         "Audit settings or returned records could not be validated.")
                 selected = attempt("Saved Ollama profile", lambda: saved_ollama(paths),
                                    "No valid private Ollama v2 selection. Save the local model in Setup or check runtime type.",

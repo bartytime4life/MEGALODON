@@ -55,17 +55,36 @@ The digest covers installed `megalodon/` files, excluding Python cache directori
 | Temporary fixtures | Four checks from the [fixture-only drill](self-test-drill.md) ran, including temporary canary, persistence and program integrity files | No live watches, packet capture or alert delivery |
 | Managed installation | Installer status, selected virtual environment, version and release digest agree | An older release may lack a required interface or receipt |
 | Running HUD | Existing managed-service verifier checks systemd user service ownership and loopback health against the package digest | A manually launched HUD may fail this check. Browser interactions need [separate acceptance](dashboard-browser-acceptance.md) |
-| Audit read | Read-only dashboard reader opened the standard desktop SQLite database. Only aggregate counts and latest Scapy run status, time and processed count are reported | Counts may include samples. PASS means the read worked, even when the last run failed. No live collection is started |
+| Managed history | The saved catalog identifies the selected source and reports eligible packet segments, record totals, protected segments and missing rollup links | Metadata only. Protected segments or missing links keep the report at REVIEW |
+| Audit read | A read of one sealed segment matched its catalog event count, or the standard desktop database passed the dashboard reader check | Counts may include samples. PASS applies only to the database read. It cannot establish live collection |
 | AI release policy | The installed status API reports the expected UNBOUND hold | Operational AI remains unavailable |
 | Saved Ollama profile | A private v2 selection and the fixed local endpoint passed validation | No proof the model is loaded or reachable |
 
 ### Interpreting the audit check
 
-An absent default database or directory produces **BLOCKED** and an overall
-**REVIEW**. A valid empty store can pass with zero events. A custom path,
-unsafe permissions, incompatible schema, busy reader or failed read requires
-review. The tester does not initialize, migrate, repair or delete a database.
-It reports corruption only when SQLite returns its corruption code.
+The desktop check first verifies the configured path. Custom paths require
+review. With rotating storage, the tester uses the newest nonempty open or
+closed packet segment in the saved catalog, following the HUD selection rule.
+The HUD can have newer in-memory counts. The totals exclude rollups and
+protected segments and do not independently verify every file.
+
+For **Audit read**, the tester checks only the newest nonempty sealed segment.
+It validates the registered file identity and schema and compares its event
+count with the catalog. An open segment receives a metadata check only. This
+keeps an outside SQLite reader from interfering with rotation. If only an open
+segment is available, wait for it to seal. If selection changes during the
+read, retry. A refused read never substitutes an older or default database.
+
+**Managed history** can be **BLOCKED** alongside a passing **Audit read**.
+Preserve protected segments and investigate any completed compaction missing
+a reciprocal catalog link to a closed rollup. A missing link alone cannot
+establish data loss. The tester never takes the HUD writer lease or initializes,
+migrates, repairs or deletes evidence.
+
+With no eligible managed segment, the standard database check reports aggregate
+counts and the latest Scapy run if available. An absent database or directory
+produces **BLOCKED** and overall **REVIEW**. A valid empty database can pass.
+This read can succeed even if the last run failed.
 
 The HUD's **Setup → Storage** panel checks the configured database separately
 from rotating evidence. Ready means the reader validated the schema and read
