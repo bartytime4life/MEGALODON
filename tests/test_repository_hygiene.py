@@ -231,9 +231,19 @@ updates:
     open-pull-requests-limit: 3
     rebase-strategy: "disabled"
     versioning-strategy: "increase-if-necessary"
+    cooldown:
+      default-days: 7
+    groups:
+      python-locks:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+      python-security:
+        applies-to: "security-updates"
+        patterns:
+          - "*"
     commit-message:
       prefix: "deps"
-      include: "scope"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -245,18 +255,32 @@ updates:
       timezone: "Etc/UTC"
     open-pull-requests-limit: 3
     rebase-strategy: "disabled"
+    cooldown:
+      default-days: 7
     groups:
-      codeql-action:
+      github-actions:
+        applies-to: "version-updates"
         patterns:
-          - "github/codeql-action/*"
+          - "*"
+      github-actions-security:
+        applies-to: "security-updates"
+        patterns:
+          - "*"
     commit-message:
       prefix: "deps"
-      include: "scope"
 """
     assert "registries:" not in policy
     assert "insecure-external-code-execution:" not in policy
     assert "allow:" not in policy
     assert "ignore:" not in policy
+    # Grouped intake: one version-update and one security-update pull request
+    # per ecosystem, so a weekly Python bump is qualified (locks + inventory)
+    # once rather than failing separately for every package.
+    assert policy.count("cooldown:\n      default-days: 7\n") == 2
+    assert policy.count('applies-to: "security-updates"') == 2
+    for forbidden in ("auto-merge", "automerge", "reviewers:", "assignees:", "vendor:",
+                      'include: "scope"'):
+        assert forbidden not in policy
     manifest_entries = {
         line.strip()
         for line in (ROOT / "MANIFEST.in").read_text(encoding="utf-8").splitlines()
