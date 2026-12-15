@@ -153,6 +153,17 @@ def _pattern_rows(pattern, iface: str, index: int, budget: int = MAX_ROWS_PER_CA
     return rows
 
 
+def case_rows(scenario: dict, iface: str) -> list[dict]:
+    """Every row one validated scenario case describes, in time order."""
+    rows = []
+    for index, pattern in enumerate(scenario["patterns"]):
+        rows += _pattern_rows(pattern, iface, index)
+    if len(rows) > MAX_ROWS_PER_CASE:
+        _fail("CASE_TOO_LARGE")
+    rows.sort(key=lambda row: (row["observed_at"], row["src_ip"], row["src_port"], row["dst_ip"], row["dst_port"]))
+    return rows
+
+
 def load(data: bytes) -> dict:
     try:
         raw = json.loads(data.decode("utf-8"), parse_float=lambda _v: _fail("INVALID_NUMBER"))
@@ -195,12 +206,7 @@ def render(data: bytes, scenario_name: str) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     entries = []
     for (case_id, note, labels), scenario in zip(frozen, raw["scenarios"], strict=True):
-        rows = []
-        for index, pattern in enumerate(scenario["patterns"]):
-            rows += _pattern_rows(pattern, iface, index)
-        if len(rows) > MAX_ROWS_PER_CASE:
-            _fail("CASE_TOO_LARGE")
-        rows.sort(key=lambda row: (row["observed_at"], row["src_ip"], row["src_port"], row["dst_ip"], row["dst_port"]))
+        rows = case_rows(scenario, iface)
         body = ("\n".join(json.dumps(row, sort_keys=True, separators=(",", ":")) for row in rows) + "\n").encode()
         name = f"{case_id}.jsonl"
         files[name] = body

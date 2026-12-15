@@ -1,7 +1,7 @@
 # Lab scenarios: labelled synthetic sweeps
 
-**Status: synthetic only, December 15, 2026.** This adds a scenario compiler
-and one 28-case synthetic corpus. It sends no traffic, creates no VM and
+**Status: synthetic only, December 15, 2026.** This adds a scenario compiler,
+one 28-case synthetic corpus and an unexercised lab runner. It sends no traffic, creates no VM and
 supplies none of the owner-authorized real evidence that DE-06, M06 and the
 HOLD issues still need.
 
@@ -65,9 +65,45 @@ packets still fall inside one 10-second window.
 These are rates over 28 cases chosen to sit near thresholds. They are not
 population error rates and do not change DE-06.
 
+## Running a case on an isolated lab
+
+`tools/lab_runner.py` sends one scenario case on the owner's own isolated lab
+network. It is for a separate VM segment with no route to the home network or
+the internet, never for a production or shared network.
+
+1. Copy [lab-config.example.json](../contracts/lab-scenarios/v1/lab-config.example.json),
+   map each documentation address the case uses to a lab address, and add an
+   `owner_authorization` object (`by`, `date`, `statement`). Lab subnets must be
+   private IPv4 ranges of /16 or smaller; anything else is refused.
+2. `plan` writes `labels.json` (labels, scenario and config digests, plan
+   digest) and `plan.jsonl`, and prints `labels_sha256`. It opens no socket.
+   Labels exist before any packet. Keep that digest outside the run
+   directory; `execute` refuses labels that no longer match it.
+3. Start MEGALODON capture on the sensor VM.
+4. On each lab source host, `execute RUN_DIR LAB.json --source ADDR
+   --i-own-this-lab --labels-sha256 DIGEST --start-at UTC_TIME` sends only
+   that host's own actions, each at the shared start plus its planned offset,
+   so several hosts keep the scenario's relative timing (to their clock
+   sync). The start must fall within the next 24 hours. It refuses if the
+   authorization is missing, the plan or config changed since `plan`, the
+   kernel would route a destination from any other address, or that source
+   already ran. It never spoofs addresses. SYN-only probes need `hping3`
+   (root); completed connections and DNS queries use ordinary sockets.
+5. Export what the sensor recorded for the run window as a case and score it
+   with `accuracy-receipt`, origin `owner_authorized_real`. That export step
+   is not built yet.
+
+```bash
+python tools/lab_runner.py plan contracts/lab-scenarios/v1/edge-sweep.json lab.json scan-30-ports-every-1s runs/scan-1s
+sudo python tools/lab_runner.py execute runs/scan-1s lab.json --source 10.77.0.10 --i-own-this-lab \
+  --labels-sha256 DIGEST_PRINTED_BY_PLAN --start-at 2026-12-20T18:00:00Z
+```
+
 ## Limits and next steps
 
-* Synthetic metadata only; no packet capture, capture loss or real background.
-* The same scenario shape is meant to drive a future isolated lab runner,
-  whose labels would be frozen the same way before any packet is sent. That
-  runner, the VM segment and the owner's authorization do not exist yet.
+* The corpus is synthetic metadata only; no capture loss or real background.
+* The runner has been tested only with substituted routing and send
+  functions. It has not sent a packet on any lab yet, and no VM segment or
+  owner authorization exists in this repository.
+* Turning a sensor capture into a labelled `owner_authorized_real` case is the
+  next missing step.
