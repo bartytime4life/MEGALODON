@@ -24,6 +24,15 @@ to CRITICAL during the cooldown without adding another distinct attack. Observat
 contribute sensor coverage. Labels describe reported coverage; different labels alone do not establish independent
 collection or authentic evidence, and a campaign remains a derived finding rather than independent corroboration.
 
+**Why pace and breadth, from the public record** (checked December 15, 2026). Anthropic reported on November 13,
+2025 that a state-sponsored group used an AI agent for 80 to 90 percent of an intrusion campaign against about thirty
+organizations, with people stepping in at only four to six decision points per campaign, and that the agent made
+"thousands of requests, often multiple per second"
+([Anthropic, November 13, 2025](https://www.anthropic.com/news/disrupting-AI-espionage)). Pace that no person keeps
+up, across many kinds of attempt, is what this rule counts. The same report notes the agent sometimes claimed
+credentials or secrets that were not real, which is why its claims are not taken as findings here: only what a
+sensor saw is counted.
+
 When a followed [agent lure](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work) (`LURE_FOLLOWED`) from the same
 address is among the attempts, the campaign is CRITICAL and its summary ends "It followed an agent lure: an AI agent
 is driving it." That is evidence, not pace alone: the address read a note written for automated agents and acted on

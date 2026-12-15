@@ -78,6 +78,19 @@ Apache-2.0.
    order). A small local model follows prompt rules that nothing enforces only
    loosely, so both rules are checked here rather than trusted.
 
+   This follows OWASP's advice for model output (LLM09:2025 Misinformation):
+   hallucinations "appear credible", users over-trust them, and the remedies
+   are cross-checking against trusted sources and human review of anything
+   critical ([OWASP LLM09](https://genai.owasp.org/llmrisk/llm09/)). Here the
+   trusted source is the export and the playbook, and the check is code, not a
+   second model. Anthropic's report of an AI agent claiming credentials it
+   never obtained
+   ([November 13, 2025](https://www.anthropic.com/news/disrupting-AI-espionage))
+   is the same failure on the attacking side. Asking the model to verify itself
+   can reduce errors
+   ([Chain-of-Verification, Dhuliawala et al., ACL Findings 2024](https://aclanthology.org/2024.findings-acl.212)),
+   but a model's own check is still model text, so it is not relied on here.
+
    | `status` | Meaning | Exit code |
    | --- | --- | ---: |
    | `citations_verified` | Every entry cited, every `now` group present, in order | 0 |

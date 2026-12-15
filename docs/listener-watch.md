@@ -124,6 +124,20 @@ for it is reported as `DECOY_TOUCH`.
   2025 to January 2026, including server-side request forgery through Ollama's
   model pull and an eleven-day enumeration of more than 73 model endpoints
   ([GreyNoise, January 8, 2026](https://www.greynoise.io/blog/threat-actors-actively-targeting-llms)).
+* The vector stores and LM Studio say the same of themselves. Qdrant's
+  security page: an open source deployment "binds to all network interfaces",
+  "accepts requests from anyone who can reach it" and is unencrypted by default;
+  set `service.api_key` (or `QDRANT__SERVICE__API_KEY`) and bind to
+  `127.0.0.1` or a private interface
+  ([Qdrant security](https://qdrant.tech/documentation/security)). Milvus
+  leaves `common.security.authorizationEnabled` off in its Docker Compose
+  example, and once it is turned on the `root` user starts with the password
+  `Milvus`, so change it at once
+  ([Milvus authentication](https://milvus.io/docs/v2.4.x/authenticate.md)).
+  LM Studio's "Serve on Local Network" binds to a non-localhost address and
+  warns that any bind other than `127.0.0.1` exposes the server; its examples
+  use port 1234
+  ([LM Studio](https://lmstudio.ai/docs/developer/core/server/serve-on-network)).
 * An MCP server meant to run locally should use the `stdio` transport, or,
   over HTTP, require an authorization token or listen on a Unix socket; a local
   server left on localhost can also be reached through DNS rebinding
