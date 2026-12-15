@@ -17,6 +17,7 @@ SPEC = importlib.util.spec_from_file_location(
     "megalodon_tester", Path(__file__).resolve().parents[1] / "tools/megalodon_tester.py")
 tester = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tester)
+ORIGINAL_HISTORY = tester.history
 DIGEST = "a" * 64
 
 
@@ -384,3 +385,52 @@ def test_directory_refusal_blocks_dependent_checks_without_implying_damage(isola
     assert states(report)["Managed installation"] == states(report)["Ollama response"] == "BLOCKED"
     assert "private-directory" not in json.dumps(report)
     assert report["result"] == "REVIEW"
+
+
+@pytest.mark.parametrize("code,state,reason", [
+    ("NO_DATABASE", "BLOCKED", "No audit database"),
+    ("NO_DIRECTORY", "BLOCKED", "directory missing"),
+    ("UNSAFE_DATABASE", "FAIL", "ownership"),
+    ("UNSAFE_SIDECAR", "FAIL", "ownership"),
+    ("INCOMPATIBLE_SCHEMA", "FAIL", "schema validation"),
+    ("READ_BUSY", "FAIL", "busy"),
+    ("OPEN_FAILED", "FAIL", "open or read failed"),
+    ("secret", "FAIL", "open or read failed"),
+])
+def test_audit_diagnostic_is_bounded(desktop, tmp_path, monkeypatch, code, state, reason):
+    paths = SimpleNamespace(data=tmp_path, settings=None)
+    monkeypatch.setattr(tester, "desktop_identity", lambda *a: paths)
+    monkeypatch.setattr(tester, "history", ORIGINAL_HISTORY)
+    monkeypatch.setattr(config, "load_settings", lambda path: config.Settings(db_path=tmp_path / "megalodon.db"))
+
+    def reject(path):
+        raise storage.StorageSchemaError("DASHBOARD_STORE:" + code)
+
+    monkeypatch.setattr(storage, "DashboardStore", reject)
+    report = tester.run(desktop=True)
+    assert report["result"] == "REVIEW" and states(report)["Audit read"] == state
+    for view in (tester.text_report(report), tester.html_report(report), json.dumps(report)):
+        assert reason in view and "secret" not in view and str(tmp_path) not in view
+
+
+def test_audit_mismatch_never_opens_custom_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "load_settings", lambda path: config.Settings(db_path=tmp_path / "other"))
+    monkeypatch.setattr(storage, "DashboardStore", unexpected)
+    with pytest.raises(tester.AuditIssue, match="differs"):
+        tester.history(SimpleNamespace(data=tmp_path, settings=None))
+
+
+@pytest.mark.parametrize("number,reason", [(11, "corruption"), (26, "format"), (5, "busy")])
+def test_reader_sqlite_codes_are_classified_without_raw_messages(monkeypatch, tmp_path, number, reason):
+    import sqlite3
+
+    def reject(path):
+        cause = sqlite3.DatabaseError("private trace")
+        cause.sqlite_errorcode = number
+        raise storage.StorageSchemaError("DASHBOARD_STORE:OPEN_FAILED") from cause
+
+    monkeypatch.setattr(config, "load_settings", lambda path: config.Settings(db_path=tmp_path / "megalodon.db"))
+    monkeypatch.setattr(storage, "DashboardStore", reject)
+    with pytest.raises(tester.AuditIssue, match=reason) as error:
+        tester.history(SimpleNamespace(data=tmp_path, settings=None))
+    assert "private trace" not in str(error.value)

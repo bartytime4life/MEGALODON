@@ -802,3 +802,78 @@ def test_deeply_nested_manifest_is_refused_not_crashing(layout):
     layout.manifest.chmod(0o600)
     with pytest.raises(local_install.InstallError, match='invalid'):
         local_install.status(layout)
+
+
+def test_new_install_provisions_empty_audit_and_upgrade_preserves_history(layout, source, monkeypatch):
+    from megalodon.storage import DashboardStore, Store
+    ids = iter(["1.0-20260920T120000Z-a1b2c3d4", "1.0-20260920T120100Z-e5f6a7b8"])
+    monkeypatch.setattr(local_install, "_create_release", release_factory(layout, ids))
+    local_install.install(source, layout)
+    db = layout.data / "megalodon.db"
+    assert stat.S_IMODE(db.stat().st_mode) == 0o600 and db.stat().st_nlink == 1
+    with DashboardStore(db) as reader:
+        assert not any(reader.summary().values()) and not reader.ingestion_runs()
+    with Store(db, create=False) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+    before = db.stat().st_ino, db.read_bytes()
+    local_install.install(source, layout)
+    assert (db.stat().st_ino, db.read_bytes()) == before
+    assert not list(layout.data.glob(".audit-*"))
+
+
+@pytest.mark.parametrize("suffix", ["", "-wal", "-journal", "-shm"])
+def test_install_refuses_invalid_or_orphaned_audit_without_replacement(layout, source, monkeypatch, suffix):
+    local_install._prepare_directories(layout)
+    db = layout.data / ("megalodon.db" + suffix)
+    db.write_bytes(b"preserve")
+    db.chmod(0o600)
+    monkeypatch.setattr(local_install, "_create_release",
+                        release_factory(layout, iter(["1.0-20260920T120000Z-a1b2c3d4"])))
+    with pytest.raises(local_install.InstallError, match="audit"):
+        local_install.install(source, layout)
+    assert db.read_bytes() == b"preserve" and not layout.manifest.exists()
+    assert not os.path.lexists(layout.current) and not list(layout.releases.iterdir())
+    assert not list(layout.data.glob(".audit-*"))
+    if suffix:
+        assert not (layout.data / "megalodon.db").exists()
+
+
+def test_custom_database_stays_outside_installer(layout):
+    local_install._prepare_directories(layout)
+    other = layout.config / "custom.db"
+    layout.settings.write_text(f'[app]\ndb_path = "{other}"\n')
+    local_install._initialize_audit(layout)
+    assert not other.exists() and not (layout.data / "megalodon.db").exists()
+
+
+def test_install_keeps_concurrent_audit_creator(layout, monkeypatch):
+    local_install._prepare_directories(layout)
+    local_install._ensure_settings(layout)
+    real_link = os.link
+    db = layout.data / "megalodon.db"
+
+    def race(src, dst, **kwargs):
+        db.write_bytes(b"another writer")
+        return real_link(src, dst, **kwargs)
+
+    monkeypatch.setattr(os, "link", race)
+    with pytest.raises(local_install.InstallError, match="audit"):
+        local_install._initialize_audit(layout)
+    assert db.read_bytes() == b"another writer"
+
+
+def test_reinstall_preserves_existing_database_and_refuses_link(layout):
+    from megalodon.storage import Store
+    local_install._prepare_directories(layout)
+    local_install._ensure_settings(layout)
+    db = layout.data / "megalodon.db"
+    with Store(db) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+    before = db.stat().st_ino, db.read_bytes()
+    local_install._initialize_audit(layout)
+    assert (db.stat().st_ino, db.read_bytes()) == before
+    saved = db.rename(layout.data / "saved.db")
+    db.symlink_to(saved)
+    with pytest.raises(local_install.InstallError, match="audit"):
+        local_install._initialize_audit(layout)
+    assert (saved.stat().st_ino, saved.read_bytes()) == before
