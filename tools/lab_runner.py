@@ -43,6 +43,7 @@ CONFIG_SCHEMA = "megalodon-lab-config-v1"
 RUN_SCHEMA = "megalodon-lab-run-v1"
 MAX_PREFIX = 16
 MAX_DURATION_MS = 2 * 60 * 60 * 1000
+MIN_DNS_LENGTH = len("a.lab.test")
 MAX_START_DELAY_S = 24 * 60 * 60
 MAX_RATE = 1_000  # actions per second, averaged over any one second of the plan
 
@@ -155,6 +156,13 @@ def plan(scenario_bytes: bytes, scenario_name: str, config_bytes: bytes, case_id
     if run_dir.exists():
         _fail("RUN_DIR_EXISTS")
     rows = lab_scenarios.case_rows(scenario, raw["corpus_id"])
+    used = {row[key] for row in rows for key in ("src_ip", "dst_ip")}
+    if any(address not in config["map"] for address in used):
+        _fail("ADDRESS_NOT_MAPPED")
+    if len({config["map"][address] for address in used}) != len(used):
+        _fail("ADDRESS_COLLISION_IN_CASE")  # two hosts of this case would become one, changing what the detector sees
+    if any(row["protocol"] == "DNS" and row["dns_query_length"] < MIN_DNS_LENGTH for row in rows):
+        _fail("DNS_LENGTH_TOO_SHORT")
     actions = _actions(rows, config["map"])
     _mark_connects(actions, rows, config["map"])
     if not actions or actions[-1]["at_ms"] > MAX_DURATION_MS:

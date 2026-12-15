@@ -174,3 +174,27 @@ def test_later_sources_keep_their_offset_from_the_shared_start(tmp_path, monkeyp
     lab_runner.execute(run, config, "10.77.0.69", True, _digest(run), START, route_source=lambda d: "10.77.0.69",
                        send=lambda a, i: sent.append(a) or "sent", sleep=slept.append, clock=lambda: NOW)
     assert len(sent) == 3 and slept[0] == pytest.approx(10 + 0.27)
+
+
+def test_refuses_two_hosts_of_one_case_mapped_to_one_lab_address(tmp_path):
+    raw = json.loads(EXAMPLE.read_text())
+    raw["address_map"]["198.51.100.21"] = "10.77.0.10"  # the scanner's own address
+    (tmp_path / "lab.json").write_text(json.dumps(raw))
+    with pytest.raises(lab_runner.LabRunError, match="ADDRESS_COLLISION_IN_CASE"):
+        _plan(tmp_path, (tmp_path / "lab.json").read_bytes())
+    assert not (tmp_path / "run").exists()
+
+
+def test_aliases_used_only_in_separate_cases_are_allowed(tmp_path):
+    # 203.0.113.50 and .51 share 10.77.0.10 in the example but never meet in one case.
+    _plan(tmp_path, _config(tmp_path), "scan-30-ports-every-1s")
+
+
+def test_refuses_dns_names_shorter_than_the_lab_suffix_allows(tmp_path):
+    doc = {"schema": "megalodon-lab-scenarios-v1", "corpus_id": "t", "population": "test",
+           "scenarios": [{"id": "short", "note": "n", "labels": {"DNS_TUNNELING": "negative"},
+                          "patterns": [{"kind": "dns", "src": "192.0.2.21", "count": 1, "interval_ms": 0,
+                                        "length": 9}]}]}
+    scenario = json.dumps(doc).encode()
+    with pytest.raises(lab_runner.LabRunError, match="DNS_LENGTH_TOO_SHORT"):
+        lab_runner.plan(scenario, "s.json", _config(tmp_path), "short", tmp_path / "run")
