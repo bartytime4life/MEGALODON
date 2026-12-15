@@ -1,0 +1,271 @@
+"""Cut a public labelled dataset's packet capture into a ``public_labelled`` accuracy corpus.
+
+Public intrusion datasets (for example CIC-Bell-DNS-EXF-2021 or CIC-IDS2017)
+publish packet captures and say, by time window and host, which traffic is an
+attack. This tool turns one such capture into cases that
+``megalodon-evaluate accuracy-receipt`` can score:
+
+    python tools/public_pcap_case.py LABEL_PLAN.json CAPTURE.pcap CORPUS_DIR
+
+The label plan is written by hand from the dataset's own documentation before
+the capture is replayed, so labels never follow from what the detector found.
+It names the dataset (URL, licence, citation, where its labels come from) and
+lists windows: a start and end time, optional host networks, and a label per
+rule. Each window becomes one case holding the packets inside it, converted to
+the same event metadata MEGALODON's detectors read. The SHA-256 of the capture
+that was read is recorded in the corpus, so a receipt names the exact bytes.
+
+It reads files only and writes a new corpus directory; it never adds to or
+replaces an existing one. It opens no socket and fetches nothing: download the
+dataset yourself, under its own terms, and keep it out of this repository.
+Only classic pcap (not pcapng: convert with ``editcap -F pcap``) with Ethernet
+or Linux cooked framing and IPv4 is read; anything else is skipped and counted.
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timedelta, timezone
+import hashlib
+import ipaddress
+import json
+from pathlib import Path
+import re
+import struct
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lab_capture_case  # noqa: E402
+import lab_scenarios  # noqa: E402
+
+from megalodon.accuracy_receipt import (  # noqa: E402
+    CORPUS_SCHEMA, LABELS, MAX_CASE_BYTES, MAX_CASE_ROWS, MAX_CASES, MAX_MANIFEST_BYTES, RULES, parse_manifest,
+)
+
+PLAN_SCHEMA = "megalodon-public-label-plan-v1"
+MAX_PLAN_BYTES = 256 * 1024
+MAX_HOST_NETS = 64
+CHUNK = 1024 * 1024
+_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+FORMATS = {b"\xd4\xc3\xb2\xa1": ("<", 1_000_000), b"\xa1\xb2\xc3\xd4": (">", 1_000_000),
+           b"\x4d\x3c\xb2\xa1": ("<", 1_000_000_000), b"\xa1\xb2\x3c\x4d": (">", 1_000_000_000)}
+
+
+class PublicCaseError(ValueError):
+    """A fixed refusal code; nothing was written."""
+
+
+def _fail(code: str):
+    raise PublicCaseError(code)
+
+
+def _time(value) -> datetime:
+    if type(value) is not str:
+        _fail("INVALID_WINDOW_TIME")
+    try:
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        _fail("INVALID_WINDOW_TIME")
+    if at.tzinfo is None:
+        _fail("WINDOW_TIME_NEEDS_ZONE")  # dataset schedules are often local time; say which
+    return at.astimezone(timezone.utc)
+
+
+def load_plan(data: bytes) -> dict:
+    """Validate a label plan; refused plans name the first problem found."""
+    if len(data) > MAX_PLAN_BYTES:
+        _fail("PLAN_TOO_LARGE")
+    try:
+        raw = json.loads(data)
+    except ValueError:
+        _fail("INVALID_PLAN")
+    keys = {"schema", "corpus_id", "source", "population", "labelling_rules", "labeller", "windows"}
+    if type(raw) is not dict or not keys <= raw.keys() or not raw.keys() <= keys | {"limitations", "detector_profile"}:
+        _fail("INVALID_PLAN")
+    if raw["schema"] != PLAN_SCHEMA:
+        _fail("UNSUPPORTED_PLAN_SCHEMA")
+    if type(raw["corpus_id"]) is not str or not _ID.fullmatch(raw["corpus_id"]):
+        _fail("INVALID_CORPUS_ID")
+    if type(raw["source"]) is not dict or "archive_sha256" in raw["source"]:
+        _fail("INVALID_SOURCE")  # the digest is computed from the capture, never declared
+    windows = raw["windows"]
+    if type(windows) is not list or not 1 <= len(windows) <= MAX_CASES:
+        _fail("INVALID_WINDOWS")
+    seen, parsed = set(), []
+    for item in windows:
+        if type(item) is not dict or not {"id", "start", "end", "labels"} <= item.keys() \
+                or not item.keys() <= {"id", "start", "end", "labels", "hosts", "note"}:
+            _fail("INVALID_WINDOW")
+        if type(item["id"]) is not str or not _ID.fullmatch(item["id"]) or item["id"] in seen:
+            _fail("INVALID_WINDOW_ID")
+        seen.add(item["id"])
+        start, end = _time(item["start"]), _time(item["end"])
+        if not start < end:
+            _fail("INVALID_WINDOW_RANGE")
+        labels = item["labels"]
+        if type(labels) is not dict or not labels or not labels.keys() <= set(RULES) \
+                or any(v not in LABELS for v in labels.values()):
+            _fail("INVALID_LABELS")
+        hosts = item.get("hosts", [])
+        if type(hosts) is not list or len(hosts) > MAX_HOST_NETS:
+            _fail("INVALID_HOSTS")
+        try:
+            nets = [ipaddress.ip_network(h, strict=False) for h in hosts]
+        except (TypeError, ValueError):
+            _fail("INVALID_HOSTS")
+        note = item.get("note", "")
+        if type(note) is not str or len(note) > 1000:
+            _fail("INVALID_WINDOW")
+        parsed.append({"id": item["id"], "start": start, "end": end, "labels": dict(labels), "nets": nets,
+                       "hosts": list(hosts), "note": note})
+    return {**raw, "windows": parsed}
+
+
+def _records(handle, digest):
+    """Yield (time, linktype, frame, wire length) from a classic pcap stream, hashing every byte read."""
+    def read(size):
+        data = handle.read(size)
+        digest.update(data)
+        return data
+
+    header = read(24)
+    if header[:4] == b"\x0a\x0d\x0d\x0a":
+        _fail("PCAPNG_NOT_SUPPORTED")
+    if len(header) < 24 or header[:4] not in FORMATS:
+        _fail("CAPTURE_NOT_PCAP")
+    endian, per_second = FORMATS[header[:4]]
+    linktype = struct.unpack(endian + "I", header[20:24])[0] & 0x0FFFFFFF
+    while True:
+        record = read(16)
+        if not record:
+            return
+        if len(record) < 16:
+            _fail("CAPTURE_TRUNCATED")
+        seconds, fraction, captured, wire = struct.unpack(endian + "IIII", record)
+        if captured > 262_144:
+            _fail("CAPTURE_CORRUPT")
+        frame = read(captured)
+        if len(frame) != captured:
+            _fail("CAPTURE_TRUNCATED")
+        at = datetime.fromtimestamp(seconds, timezone.utc) + timedelta(microseconds=fraction * 1_000_000 // per_second)
+        yield at, linktype, frame, wire
+
+
+def _in(nets, address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    return any(ip in net for net in nets)
+
+
+def cut(plan: dict, handle) -> tuple[dict, list[dict]]:
+    """Read the capture once; return its digest and counts, and one case per window."""
+    digest = hashlib.sha256()
+    interface = plan["corpus_id"][:64]
+    cases = [{"window": w, "rows": [], "last": None, "clamped": 0} for w in plan["windows"]]
+    counts = {"packets": 0, "not_ipv4": 0, "in_no_window": 0}
+    for at, linktype, frame, wire in _records(handle, digest):
+        counts["packets"] += 1
+        payload = lab_capture_case._ipv4_payload(linktype, frame)
+        row = lab_capture_case._event(at, payload, wire, interface) if payload is not None else None
+        if row is None:
+            counts["not_ipv4"] += 1
+            continue
+        placed = False
+        for case in cases:
+            w = case["window"]
+            if not w["start"] <= at <= w["end"]:
+                continue
+            if w["nets"] and not (_in(w["nets"], row["src_ip"]) or _in(w["nets"], row["dst_ip"])):
+                continue
+            placed = True
+            copy = dict(row)
+            if case["last"] is not None and at < case["last"]:
+                case["clamped"] += 1  # the detector refuses time running backwards; the live adapter clamps too
+                copy["observed_at"] = lab_capture_case._ts(case["last"])
+            else:
+                case["last"] = at
+            case["rows"].append(copy)
+            if len(case["rows"]) > MAX_CASE_ROWS:
+                _fail(f"WINDOW_TOO_LARGE:{w['id']}")  # narrow the window or its hosts
+        if not placed:
+            counts["in_no_window"] += 1
+    return {"sha256": digest.hexdigest(), **counts}, cases
+
+
+def build_corpus(plan: dict, capture: dict, cases: list[dict], plan_sha256: str) -> tuple[dict, dict[str, bytes]]:
+    files, entries = {}, []
+    for case in cases:
+        w = case["window"]
+        if not case["rows"]:
+            _fail(f"WINDOW_EMPTY:{w['id']}")  # wrong time zone, wrong capture, or a host filter that matches nothing
+        body = ("\n".join(json.dumps(r, sort_keys=True, separators=(",", ":")) for r in case["rows"]) + "\n").encode()
+        if len(body) > MAX_CASE_BYTES:
+            _fail(f"WINDOW_TOO_LARGE:{w['id']}")
+        name = f"{w['id']}.jsonl"
+        files[name] = body
+        hosts = f" hosts {', '.join(w['hosts'])};" if w["hosts"] else ""
+        note = (f"{w['note']} Window {lab_capture_case._ts(w['start'])} to {lab_capture_case._ts(w['end'])};{hosts} "
+                f"{len(case['rows'])} packets; {case['clamped']} timestamps clamped forward.").strip()
+        entries.append({"id": w["id"], "file": name, "sha256": hashlib.sha256(body).hexdigest(),
+                        "records": len(case["rows"]), "labels": w["labels"], "note": note[:2000]})
+    last_end = max(w["end"] for w in plan["windows"])
+    limitations = list(plan.get("limitations", [])) + [
+        f"Cut from one capture (sha256 {capture['sha256']}) by label plan sha256 {plan_sha256}; "
+        f"{capture['not_ipv4']} of {capture['packets']} packets were not IPv4 and were skipped.",
+        "Labels are the dataset authors', applied by time window and host; they inherit that dataset's errors.",
+    ]
+    manifest = {
+        "schema": CORPUS_SCHEMA, "corpus_id": plan["corpus_id"], "origin": "public_labelled",
+        "source": {**plan["source"], "archive_sha256": capture["sha256"]},
+        "population": plan["population"], "labelling_rules": plan["labelling_rules"], "labeller": plan["labeller"],
+        "limitations": limitations,
+        "detector_profile": plan.get("detector_profile", lab_scenarios.DETECTOR_PROFILE),
+        "detector_clock": lab_capture_case._ts(last_end + timedelta(days=1)),
+        "capture_loss": {"status": "not_recorded"},
+        "cases": entries,
+    }
+    text = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+    if len(text) > MAX_MANIFEST_BYTES:
+        _fail("CORPUS_FULL")
+    try:
+        parse_manifest(text)  # refuse here, not at scoring time, anything the receipt would refuse
+    except ValueError as error:
+        _fail(f"MANIFEST_REFUSED:{error}")
+    return manifest, {"manifest.json": text, **files}
+
+
+def write_corpus(directory: Path, files: dict[str, bytes]) -> None:
+    try:
+        directory.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        _fail("CORPUS_DIR_EXISTS")  # a corpus is cut once; choose a new directory
+    for name, data in files.items():
+        (directory / name).write_bytes(data)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("label_plan")
+    parser.add_argument("capture")
+    parser.add_argument("corpus_dir")
+    args = parser.parse_args(argv)
+    try:
+        plan_bytes = Path(args.label_plan).read_bytes()
+        plan = load_plan(plan_bytes)
+        with open(args.capture, "rb", buffering=CHUNK) as handle:
+            capture, cases = cut(plan, handle)
+        manifest, files = build_corpus(plan, capture, cases, hashlib.sha256(plan_bytes).hexdigest())
+        write_corpus(Path(args.corpus_dir), files)
+    except PublicCaseError as error:
+        print(json.dumps({"status": "refused", "code": str(error)}), file=sys.stderr)
+        return 2
+    except OSError:
+        print(json.dumps({"status": "refused", "code": "FILE_UNREADABLE"}), file=sys.stderr)
+        return 2
+    print(json.dumps({"status": "written", "corpus_id": manifest["corpus_id"], "capture_sha256": capture["sha256"],
+                      "packets": capture["packets"], "in_no_window": capture["in_no_window"],
+                      "cases": {c["id"]: c["records"] for c in manifest["cases"]}}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

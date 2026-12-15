@@ -136,6 +136,38 @@ def test_owner_data_keeps_its_origin_and_declared_capture_loss(tmp_path):
     assert receipt["results"]["rules"]["PORT_SCAN"]["matrix"]["true_positive"] == 3
 
 
+SOURCE = {"name": "Example public set", "url": "https://example.org/dataset", "license": "CC BY 4.0",
+          "citation": "Author, Example public set, 2026.", "archive_sha256": "c" * 64,
+          "labels_basis": "The dataset's published attack schedule, by time window."}
+
+
+def test_public_data_names_its_source_in_the_receipt(tmp_path):
+    corpus = _copy(tmp_path)
+    _rewrite(corpus, lambda m: m.update(origin="public_labelled", source=dict(SOURCE)))
+    receipt = _receipt(corpus=corpus)
+    assert receipt["corpus"]["origin"] == "public_labelled"
+    assert receipt["corpus"]["source"] == SOURCE
+    assert "not from the owner's network" in receipt["scope"]
+    assert "source" not in _receipt()["corpus"]
+
+
+@pytest.mark.parametrize("change, code", [
+    (lambda m: m.update(origin="public_labelled"), "SOURCE_REQUIRED"),
+    (lambda m: m.update(source=dict(SOURCE)), "SOURCE_NOT_ALLOWED"),
+    (lambda m: m.update(origin="public_labelled", source={**SOURCE, "url": "http://example.org/x"}), "INVALID_SOURCE"),
+    (lambda m: m.update(origin="public_labelled", source={**SOURCE, "archive_sha256": "x"}), "INVALID_SOURCE"),
+    (lambda m: m.update(origin="public_labelled", source={**SOURCE, "license": ""}), "INVALID_SOURCE"),
+    (lambda m: m.update(origin="public_labelled", source={k: v for k, v in SOURCE.items() if k != "citation"}),
+     "INVALID_SOURCE"),
+    (lambda m: m.update(origin="public_labelled", source={**SOURCE, "extra": "x"}), "INVALID_SOURCE"),
+])
+def test_public_source_rules(tmp_path, change, code):
+    corpus = _copy(tmp_path)
+    _rewrite(corpus, change)
+    with pytest.raises(AccuracyReceiptError, match=code):
+        _receipt(corpus=corpus)
+
+
 @pytest.mark.parametrize("change, code", [
     (lambda m: m.update(origin="mixed"), "INVALID_ORIGIN"),
     (lambda m: m["cases"][0]["labels"].update(SYN_FLOOD="likely"), "INVALID_LABELS"),
