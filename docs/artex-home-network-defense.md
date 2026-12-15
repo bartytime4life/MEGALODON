@@ -100,6 +100,14 @@ runs the default core rules, threat rules and web log review over them. It opens
 | The same, with `decoy_ports = [23]` configured | 18 s | `DECOY_TOUCH` 16.1 |
 | ffuf, 391 paths, aggressive | 21 s | `WEB_PATH_SCAN` 2.0 |
 | ffuf, 391 paths, quiet | 245 s | `WEB_PATH_SCAN` 24.0 |
+| ffuf parameter mode, 949 names on one page, aggressive | 50 s | `WEB_PARAM_SCAN` 2.0 |
+| ffuf parameter mode, 949 names on one page, quiet | 592 s | `WEB_PARAM_SCAN` 23.0 |
+| Object walk, 200 consecutive order numbers, balanced | 44 s | `WEB_ID_WALK` 8.0 |
+| Object walk, 200 consecutive order numbers, quiet | 126 s | `WEB_ID_WALK` 24.0 |
+
+The last four rows come from ARTEX read again at `2079da7` (its bundled parameter list and its new object-level
+authorization check, #1537). Before December 15, 2026 all four found nothing: the web log review counted only
+pages that are not there, and these pages exist.
 
 What this shows, within the model's limits:
 
@@ -112,6 +120,7 @@ What this shows, within the model's limits:
 * **A fast connect scan also raises `SYN_FLOOD`.** A scan's opening SYNs count towards the flood rule, so read
   `SYN_FLOOD` beside `PORT_SCAN` from the same source as one scan, not two attacks.
 * **Web content discovery is the most visible thing ARTEX does,** as long as the web server's access log is read.
+  That now includes guessing parameter names and walking object numbers on pages that exist.
 
 Timing is modelled from published settings. Real runs add network delay, retries and operator choices, and a
 sensor still has to see the traffic. A rule firing here says the rule can see this pacing, not that a deployment will.

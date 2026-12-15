@@ -221,7 +221,9 @@ auth_log = ""
 web_log = ""
 # WEB_PATH_SCAN: one address answered "not found" for 40 different pages within ten minutes, as a scanner working
 # through a list of paths is. It counts toward automated campaigns too. Turn it off where the server logs a
-# proxy's address for every visitor: their missing pages would all count as that one address's.
+# proxy's address for every visitor: their missing pages would all count as that one address's. It also turns on
+# WEB_PARAM_SCAN (40 different query parameter names asked of one page) and WEB_ID_WALK (40 object numbers in order
+# under one path), probing of pages that exist.
 web_scan = true
 
 [response.source_minutes]
@@ -492,7 +494,7 @@ actions = ["notify"]
 [[response.playbook]]
 name = "attacker-at-the-door"
 rules = ["BRUTE_FORCE", "HOST_SWEEP", "DECOY_TOUCH", "SYN_FLOOD", "PORT_SCAN", "SLOW_SCAN", "AUTH_FAILURE_BURST",
-         "PASSWORD_SPRAY", "WEB_PATH_SCAN"]
+         "PASSWORD_SPRAY", "WEB_PATH_SCAN", "WEB_PARAM_SCAN", "WEB_ID_WALK"]
 min_severity = "HIGH"
 actions = ["block_address", "notify"]
 block_minutes = 30
@@ -1279,9 +1281,19 @@ def web_signals(report, cursor=None, lures=None):
     """Requests for a lure's page and path scans, from `megalodon web-review` over a web access log, newer than
     `cursor`, and the new cursor. The address that asked is linked, and so is a lure's file: its read and the
     request are one incident."""
-    from .web_review import COOLDOWN_SECONDS, SCAN_RULE
+    from .web_review import COOLDOWN_SECONDS, ID_RULE, PARAM_RULE, SCAN_RULE
 
     def describe(rule, f, evidence, at):
+        if rule in (PARAM_RULE, ID_RULE):
+            # From the review's own counts alone, as for a path scan: names and paths are the prober's words.
+            count = evidence.get('distinct_params' if rule == PARAM_RULE else 'distinct_ids')
+            span = evidence.get('span_seconds')
+            what = ('different query parameters of one page: guessing parameter names from a list' if rule == PARAM_RULE
+                    else 'object numbers in order under one path: walking objects to find ones it should not see')
+            counted = type(count) is int and type(span) is int
+            return ((f"{evidence.get('source')} asked this site for {count} {what}, within {span} s." if counted
+                     else f"{evidence.get('source')} probed many pages of this site.")[:300],
+                    _entities(address=[evidence.get('source')]))
         if rule == SCAN_RULE:
             # From the review's own counts alone: the pages asked for are the scanner's words, and stay in the review.
             count, span = evidence.get('distinct_paths'), evidence.get('span_seconds')

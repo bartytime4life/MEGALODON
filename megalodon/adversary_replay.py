@@ -47,7 +47,8 @@ SEED = 1418
 @dataclass(frozen=True)
 class Profile:
     name: str
-    activity: str            # "port_scan" (TCP connect probes) or "path_fuzz" (HTTP requests for pages)
+    activity: str            # "port_scan" (TCP connect probes), "path_fuzz" (HTTP requests for pages that are not
+    #                          there), "param_fuzz" (parameter names asked of one page) or "id_walk" (object numbers)
     probes: int              # ports tried, or pages asked for
     per_second: float        # pacing ceiling
     jitter: float            # extra delay, as a fraction of the interval, drawn uniformly
@@ -68,6 +69,10 @@ _FFUF = ("wordlists/README.md: common.txt, 391 entries, for /FUZZ content discov
 _SHORT = ("cmd/artex-nmap/main.go accepts -p <ports>; a 30-port list of common services is an assumption "
           "standing for an agent that checks only what it expects",
           "egress/egress.go quiet: RPS 2, Jitter 0.5; nmap --max-rate 2")
+# Probing of pages that exist, from ARTEX read again at 2079da7 (2026-12-15).
+_PARAMS = ("wordlists/README.md: a bundled list of 949 parameter names, for ffuf against one page",)
+_BOLA = ("traffic/producer_consumer.go (#1537): identifiers one account's traffic produced are replayed as "
+         "another; 200 consecutive order numbers is an assumption standing for an agent walking from one it saw",)
 PROFILES = (
     Profile("artex-scan-unpaced", "port_scan", 1000, 100.0, 0.0, _NMAP + (
         "noise profile off (the default): no rate is set; 100 ports/s is an assumption, well under what "
@@ -86,6 +91,14 @@ PROFILES = (
         "egress/egress.go aggressive: RPS 20; ffuf -rate 20",)),
     Profile("artex-fuzz-quiet", "path_fuzz", 391, 2.0, 0.5, _FFUF + (
         "egress/egress.go quiet: RPS 2; ffuf -rate 2",)),
+    Profile("artex-params-aggressive", "param_fuzz", 949, 20.0, 0.1, _PARAMS + (
+        "egress/egress.go aggressive: RPS 20; ffuf -rate 20",)),
+    Profile("artex-params-quiet", "param_fuzz", 949, 2.0, 0.5, _PARAMS + (
+        "egress/egress.go quiet: RPS 2; ffuf -rate 2",)),
+    Profile("artex-id-walk-balanced", "id_walk", 200, 5.0, 0.2, _BOLA + (
+        "egress/egress.go balanced: RPS 5, Jitter 0.2",)),
+    Profile("artex-id-walk-quiet", "id_walk", 200, 2.0, 0.5, _BOLA + (
+        "egress/egress.go quiet: RPS 2, Jitter 0.5",)),
 )
 
 
@@ -109,10 +122,15 @@ def _port_events(profile: Profile, rng: random.Random) -> list[PacketEvent]:
 
 
 def _log_lines(profile: Profile, rng: random.Random) -> list[bytes]:
+    # Pages that are not there; one page that exists asked for parameter names; object numbers walked from one seen.
+    request, status = {"path_fuzz": ("/probe-{:04d}", 404), "param_fuzz": ("/search?probe{:04d}=1", 200),
+                       "id_walk": ("/api/orders/{}", 200)}[profile.activity]
+    offset = 1001 if profile.activity == "id_walk" else 0
     lines = []
     for i, t in enumerate(_times(profile, rng)):
         when = (START + timedelta(seconds=t)).strftime("%d/%b/%Y:%H:%M:%S +0000")
-        lines.append(f'{ATTACKER} - - [{when}] "GET /probe-{i:04d} HTTP/1.1" 404 153 "-" "-"'.encode())
+        target = request.format(i + offset)
+        lines.append(f'{ATTACKER} - - [{when}] "GET {target} HTTP/1.1" {status} 153 "-" "-"'.encode())
     return lines
 
 
@@ -137,7 +155,7 @@ def replay(profile: Profile) -> dict[str, object]:
                 if result.suppressed_reason is None:
                     found.append((result.rule_id, event.observed_at))
         span = (end - START).total_seconds()
-    elif profile.activity == "path_fuzz":
+    elif profile.activity in ("path_fuzz", "param_fuzz", "id_walk"):
         lines = _log_lines(profile, rng)
         hits: list[dict] = []
         review_web_log(lines, source="adversary-replay", on_finding=hits.append,

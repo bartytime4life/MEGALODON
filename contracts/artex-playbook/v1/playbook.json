@@ -14,7 +14,7 @@
       "aliases": ["sqli", "sql_injection", "sql", "blind_sqli", "time_based_sqli", "error_based_sqli", "union_sqli"],
       "name_terms": ["sql injection", "sqli"],
       "cwe": [89], "attack": ["T1190"],
-      "corroborate": ["web_review:WEB_PATH_SCAN", "suricata:alert", "webroot_watch:WEB_SHELL_PATTERN"],
+      "corroborate": ["web_review:WEB_PATH_SCAN", "web_review:WEB_PARAM_SCAN", "suricata:alert", "webroot_watch:WEB_SHELL_PATTERN"],
       "actions": [
         {"id": "sql_injection.verify_logs", "kind": "verify", "text": "Search the application and database logs for the reported parameter to see whether anyone other than the test used it."},
         {"id": "sql_injection.fix_parameterize", "kind": "fix", "text": "Replace string-built queries on the affected endpoint with parameterized queries or the framework's query builder."},
@@ -28,7 +28,7 @@
       "aliases": ["xss", "reflected_xss", "stored_xss", "dom_xss", "cross_site_scripting", "blind_xss"],
       "name_terms": ["cross-site scripting", "cross site scripting", "xss"],
       "cwe": [79], "attack": ["T1189", "T1539"],
-      "corroborate": ["web_review:WEB_PATH_SCAN", "suricata:alert"],
+      "corroborate": ["web_review:WEB_PATH_SCAN", "web_review:WEB_PARAM_SCAN", "suricata:alert"],
       "actions": [
         {"id": "cross_site_scripting.fix_encode", "kind": "fix", "text": "Encode output for its context (HTML, attribute, script, URL) where the reported value is rendered; prefer the template engine's auto-escaping."},
         {"id": "cross_site_scripting.harden_csp", "kind": "harden", "text": "Add a Content-Security-Policy without unsafe-inline, and set HttpOnly on session cookies."},
@@ -105,7 +105,7 @@
       "aliases": ["idor", "bola", "insecure_direct_object_reference", "broken_object_level_authorization"],
       "name_terms": ["insecure direct object", "idor", "object level authorization", "bola"],
       "cwe": [639], "attack": ["T1190"],
-      "corroborate": [],
+      "corroborate": ["web_review:WEB_ID_WALK"],
       "actions": [
         {"id": "insecure_object_reference.fix_owner_check", "kind": "fix", "text": "Check on the server, for every request, that the signed-in user may access the requested record."},
         {"id": "insecure_object_reference.verify_access_logs", "kind": "verify", "text": "Search access logs for one account requesting many record identifiers on that endpoint."}
@@ -117,7 +117,7 @@
       "aliases": ["authz", "access_control", "broken_access_control", "privilege_escalation", "privesc", "missing_authorization", "forced_browsing", "bfla"],
       "name_terms": ["access control", "authorization", "privilege escalation", "unauthorized access"],
       "cwe": [284, 285, 862, 863, 269], "attack": ["T1190", "T1068"],
-      "corroborate": ["auth_review:PRIVILEGE_GRANT", "auth_review:ACCOUNT_CREATED"],
+      "corroborate": ["auth_review:PRIVILEGE_GRANT", "auth_review:ACCOUNT_CREATED", "web_review:WEB_ID_WALK"],
       "actions": [
         {"id": "broken_access_control.fix_server_check", "kind": "fix", "text": "Enforce the role check on the server for the reported function, deny by default."},
         {"id": "broken_access_control.verify_changes", "kind": "verify", "text": "Review accounts, roles and settings changed through that function."}
