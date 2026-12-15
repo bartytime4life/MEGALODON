@@ -488,8 +488,7 @@ def _adapter_rows(call: local_runtime_adapter.RuntimeCall, deadline: float) -> l
 
 def _adapter_ready_check(settings, port, deadline, cancellation) -> None:
     """The fixed READY probe for a llama-cpp or openai-local runtime. Same order of checks as Ollama's."""
-    call = local_runtime_adapter.RuntimeCall(settings.provider, port, settings.model, MODEL_TEST_PROMPT,
-                                             MODEL_TEST_MAX_SECONDS)
+    call = local_runtime_adapter.RuntimeCall(settings.provider, port, settings.model)
 
     def confirm():
         if cancellation.is_set():
@@ -511,7 +510,7 @@ def _adapter_ready_check(settings, port, deadline, cancellation) -> None:
     data = _request(local_runtime_adapter.CHAT_PATH, 'POST', call.chat_body(), remaining, deadline=deadline,
                     runtime=call)
     try:
-        reply = local_runtime_adapter.ready_reply(_json(data))
+        reply = local_runtime_adapter.ready_reply(_json(data), settings.model)
     except local_runtime_adapter.AdapterError as exc:
         raise AIProviderError(exc.code) from None
     if reply.strip() != 'READY':

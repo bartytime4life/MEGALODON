@@ -68,6 +68,10 @@ the fence holds, and nothing more:
 3. **Test response** runs the [fixed READY check](ollama-response-test.md):
    one `POST /v1/chat/completions` carrying the fixed prompt, with the list
    re-read before and after. It accepts no caller text and sends no telemetry.
+   The prompt and the 300-second limit are compiled in. The reply must name
+   the selected model in its `model` field, exactly as saved. A server that
+   answers under another name, or leaves the field out, fails the test with
+   `INVALID_RESPONSE`.
 
 The request code refuses every other path, method or body before a connection
 is opened. The listener must be bound to loopback only, as for Ollama. The

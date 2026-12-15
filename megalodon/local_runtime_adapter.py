@@ -23,6 +23,11 @@ from . import qwen_advisory as transport
 
 MODELS_PATH = "/v1/models"
 CHAT_PATH = "/v1/chat/completions"
+# The one prompt and the longest wait this module will ever allow. They are compiled in here, not taken from the
+# caller, so a call object built anywhere else cannot widen them. ``ai_provider`` holds the same two values for
+# the Ollama check; a test keeps them equal.
+READY_PROMPT = "Reply with exactly READY and nothing else. Do not add punctuation."
+READY_MAX_SECONDS = 300
 # Integer facts a server may report about a loaded model. They feed the fingerprint only.
 _META_KEYS = ("n_ctx_train", "n_embd", "n_params", "n_vocab", "size")
 
@@ -102,8 +107,6 @@ class RuntimeCall:
     provider: str
     port: int
     model: str | None = None
-    prompt: str | None = None
-    max_seconds: int = 300
 
     def allowed(self, path, method, body, timeout) -> bool:
         if (self.provider not in AI_RUNTIMES or self.provider == "ollama" or type(path) is not str
@@ -112,9 +115,8 @@ class RuntimeCall:
             return False
         if (path, method, body) == (MODELS_PATH, "GET", None):
             return timeout <= 3
-        return (self.model is not None and self.prompt is not None and valid_model_name(self.model)
-                and (path, method) == (CHAT_PATH, "POST") and body == _encoded(chat_payload(self.model, self.prompt))
-                and timeout <= self.max_seconds)
+        return (self.model is not None and valid_model_name(self.model) and (path, method) == (CHAT_PATH, "POST")
+                and body == _encoded(chat_payload(self.model, READY_PROMPT)) and timeout <= READY_MAX_SECONDS)
 
     def connection(self, timeout: float) -> _PortLoopbackConnection:
         return _PortLoopbackConnection(self.port, timeout=timeout)
@@ -124,7 +126,7 @@ class RuntimeCall:
         return path == MODELS_PATH
 
     def chat_body(self) -> bytes:
-        return _encoded(chat_payload(self.model, self.prompt))
+        return _encoded(chat_payload(self.model, READY_PROMPT))
 
 
 def fingerprint(provider: str, row: dict) -> tuple[str, int]:
@@ -167,10 +169,15 @@ def match(rows: list[dict], model: str, expected_digest: str) -> None:
         raise AdapterError("MODEL_MISMATCH")
 
 
-def ready_reply(value) -> str:
-    """The assistant text of one finished, non-streamed chat completion."""
+def ready_reply(value, model: str) -> str:
+    """The assistant text of one finished, non-streamed chat completion that names ``model`` as its source.
+
+    The model lists read before and after the chat show the selected model is still offered; only the reply's own
+    ``model`` field says which model answered. A reply naming another model, or none, is refused.
+    """
     choices = value.get("choices") if type(value) is dict else None
-    if type(choices) is not list or len(choices) != 1 or type(choices[0]) is not dict:
+    if (type(model) is not str or type(value.get("model")) is not str or value["model"] != model
+            or type(choices) is not list or len(choices) != 1 or type(choices[0]) is not dict):
         raise AdapterError("INVALID_RESPONSE")
     message = choices[0].get("message")
     if (choices[0].get("finish_reason") != "stop" or type(message) is not dict
