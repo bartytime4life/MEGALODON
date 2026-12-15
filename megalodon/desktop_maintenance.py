@@ -198,6 +198,8 @@ def _maintain(action: str) -> int:
     if not confirmed:
         print("Cancelled. Nothing changed.")
         return 0
+    if action == "update":
+        local_install._require_venv_support()
 
     # Recheck the exact selected manifest under the existing lock after the
     # operator confirms. A second maintenance action cannot replace the target.

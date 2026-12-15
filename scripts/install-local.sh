@@ -29,6 +29,8 @@ requirements and the IP-location database reader while installing this checkout.
 optional tools, start sensors, create telemetry, or enable automatic startup.
 Use ./scripts/hud-autostart.sh enable after installation for user login startup.
 Set MEGALODON_PYTHON to one absolute Python 3.11+ interpreter path if needed.
+Installation requires venv and ensurepip. Check the intended Python first:
+  python3 -IB tools/megalodon_tester.py --preflight
 
 For an already installed desktop, check the installed manager from any folder:
   "$HOME/.local/bin/megalodon-manage" --help

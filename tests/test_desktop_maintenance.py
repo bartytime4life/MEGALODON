@@ -81,7 +81,19 @@ def test_exact_confirmed_update_stages_in_app_directory_then_uses_installer(desk
     assert list(desktop[0].app.glob("maintenance-source-*")) == []
 
 
+def test_missing_ensurepip_stops_update_before_staging(desktop, monkeypatch):
+    def missing():
+        desktop[2].append("preflight")
+        raise local_install.InstallError("missing ensurepip")
+
+    monkeypatch.setattr(local_install, "_require_venv_support", missing)
+    _answers(monkeypatch, SHA, "UPDATE MEGALODON")
+    assert local_install.main(["maintenance", "update"]) == 2
+    assert desktop[2] == ["preflight"]
+
+
 def test_exact_confirmed_uninstall_uses_existing_managed_removal(desktop, monkeypatch):
+    monkeypatch.setattr(local_install, "_require_venv_support", lambda: pytest.fail("uninstall needs no venv"))
     _answers(monkeypatch, "UNINSTALL MEGALODON")
     assert local_install.main(["maintenance", "uninstall"]) == 0
     assert desktop[2] == ["lock", "uninstall", "unlock"]
