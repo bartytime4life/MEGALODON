@@ -2,7 +2,7 @@
 
 > **Current evidence · December 14, 2026.** Read the [status and evidence](docs/current-state.md#december-14-status-and-evidence) and [coverage ledger](docs/cybersecurity-coverage.md). The dated contracts below govern their stated interfaces.
 
-**Package evidence scope.** The [current release packet](docs/ubuntu-release-evidence.md#release-evidence-packet) describes the declared Python runtime set and bundled components separately. The [component comparison and review card](docs/open-source-review.md#proposed-release-comparison) are proposed workflows. This planning note changes no API, packet schema or authority.
+**Package evidence scope.** The [current release packet](docs/ubuntu-release-evidence.md#release-evidence-packet) describes the declared Python runtime set and bundled components separately. The [offline comparison command](docs/open-source-review.md#offline-release-comparison) compares verified v3 bundled inventories. The HUD review card remains proposed. Existing packet schemas and release authority are unchanged.
 
 ## Offline security science and refresh recovery — November 17, 2026 candidate
 

@@ -307,7 +307,7 @@ the two artifact files and bundled groups. Do not infer an empty inventory
 on the computer, a complete transitive graph or publisher authentication.
 
 The [two synthetic fixtures](open-source-review.md#a-comparison-you-can-reproduce)
-differ by a single image. The [comparison proposal](open-source-review.md#proposed-release-comparison)
+differ by a single image. The [offline comparison](open-source-review.md#offline-release-comparison)
 keeps prior statements with the original SBOM when the bytes change. Verify
 the [rebuild record](../contracts/release-reproducibility/v1/README.md)
 against the packet digest independently.
