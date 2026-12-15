@@ -4,6 +4,14 @@ from threading import Lock, Thread
 from time import monotonic
 
 from . import ai_provider, local_model_runtime, execution_boundary
+from .config import AI_RUNTIMES, runtime_port
+
+
+def _address(settings):
+    try:
+        return '127.0.0.1:%d' % runtime_port(settings.provider, settings.endpoint)
+    except ValueError:
+        return '127.0.0.1'
 
 
 MESSAGES = {
@@ -61,7 +69,7 @@ class ModelTelemetry:
         self.inspect=inspect or (lambda value:ai_provider.status(value,probe=False))
         self.loaded=loaded or ai_provider.loaded_model
         self.catalog=catalog or ai_provider.model_catalog
-        self.choices=choices or ai_provider.model_choices
+        self.choices=choices or self._runtime_choices
         self._choices=dict(options=[],truncated=False,checked_at=None,error_code=None)
         self._lock=Lock();self._thread=None;self._key=None;self._value=None;self._at=0.;self._pending=False
 
@@ -110,6 +118,10 @@ class ModelTelemetry:
     def invalidate(self):
         # A monotonic clock has no promised origin; zero may still be fresh.
         with self._lock:self._at=float('-inf')
+
+    def _runtime_choices(self):
+        settings=self.settings()
+        return ai_provider.model_choices() if settings.provider=='ollama' else ai_provider.model_choices(settings)
 
     def refresh_installed_models(self):
         """Read installed models only for the operator's explicit Setup action."""
@@ -173,7 +185,8 @@ class ModelTelemetry:
                 options=choices['options'],truncated=choices['truncated'],compute_mode=settings.compute_mode,
                 selected_digest=settings.model_digest,state='needs_setup',model=settings.model,
                 model_state='unbound' if settings.enabled else 'disabled',binding_status='UNBOUND',selection_available=True,
-                connection_state=connection,
+                connection_state=connection,runtime=AI_RUNTIMES.get(settings.provider,'Ollama'),
+                runtime_address=_address(settings),
                 model_present=False,message=message,
                 updated_at=choices['checked_at'],last_response_at=None,last_attempt_at=None,error_code=failure,
                 last_error_code=None,drift=None,installed_digest=None,response_ms=None,
