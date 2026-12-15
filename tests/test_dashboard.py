@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
@@ -485,13 +486,26 @@ def test_dashboard_ui_has_accessible_read_only_states():
     assert "'X-Megalodon-Config-Token':state.token" in SUPPORT_CONFIG_JS
     assert 'method: "POST"' not in DASHBOARD_JS
     assert not re.search(r'tabindex="[1-9][0-9]*"', INDEX_HTML)
-    assert INDEX_HTML.count('type="file"') == 4
-    assert 'id="ki-usn-file" type="file" accept=".json,application/json"' in INDEX_HTML
-    assert 'id="release-pick" type="file" accept=".json,application/json"' in INDEX_HTML
-    assert 'type="file" id="file-inspection-input"' in INDEX_HTML
+    # Preserve multiplicity so a duplicate or unnamed picker cannot pass.
+    pickers = []
+
+    class FileInputs(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            fields = dict(attrs)
+            if tag == "input" and (fields.get("type") or "").lower() == "file":
+                pickers.append((fields.get("id"), fields.get("accept"), "disabled" in fields))
+
+    parser = FileInputs()
+    parser.feed(INDEX_HTML)
+    parser.close()
+    assert sorted(pickers, key=lambda picker: picker[0] or "") == [
+        ("activity-globe-file", ".csv,text/csv", False),
+        ("file-inspection-input", None, True),
+        ("ki-usn-file", ".json,application/json", False),
+        ("release-pick", ".json,application/json", False),
+    ]
     for retired in ('osquery-file', 'clamav-file', 'inventory-file'):
         assert f'id="{retired}"' not in INDEX_HTML
-    assert 'id="activity-globe-file" type="file"' in INDEX_HTML
     assert "/api/run" not in INDEX_HTML + DASHBOARD_JS
     ids = re.findall(r'\bid="([^"]+)"', INDEX_HTML)
     referenced_ids = re.findall(r"byId\('([^']+)'\)", DASHBOARD_JS)
