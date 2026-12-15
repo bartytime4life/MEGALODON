@@ -4,6 +4,8 @@
 
 The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364) exercised the packet inspector, source-bound conversation and investigation timeline on synthetic records. The [visual tour](wiki/visual-tour.md#the-recorded-investigation-timeline) shows the timeline at desktop and mobile widths.
 
+**One live view** · [Horizon](horizon.md) shows the mapped groups. **Monitoring** shows the matching connection details. The stored activity view has its own rolling hour. Selecting a five-second interval in Traffic changes only what you inspect.
+
 The local **HUD** combines interface speeds, resources, storage coverage, the
 traffic globe, local topology and endpoint details. **Findings** and retained
 history provide evidence tables. **Setup** contains installation, permissions

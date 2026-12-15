@@ -1,12 +1,14 @@
 # Practical Applications
 
+**Practice a review** · Use the [matched fictional cases](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#offline-guide-pilot-for-issue-1419) to compare decisions with and without guidance. Keep incorrect answers, timeouts and unsupported conclusions visible even when a review feels faster.
+
 **For a first walkthrough**, use a saved finding and [follow its evidence](investigation-journeys.md). Add [one optional tool](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) only when your next task needs it.
 
 The December 4 source adds direct access to the [saved packet inspector](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md)
 and bounded [conversation context](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) when a
 finding has a qualified record.
 
-> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 MEGALODON is useful when a person needs to understand a local observation and
 retain the evidence behind a decision. These walkthroughs use implemented

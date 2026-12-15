@@ -1,5 +1,7 @@
 # Start with the visual workspace
 
+**Read the overview first.** Choose **Globe** or **Links** to view the same mapped groups. Open **Monitoring** to see the connection table, including unmapped records. A break in the Traffic chart means the interval is missing. See the [Horizon guide](horizon.md) for keyboard controls and coverage limits.
+
 **First session on Linux** · Open **Setup → Overview → This computer → Check now**.
 Read the Python and SQLite versions, then check which store is selected.
 Already have a saved finding? Open **Findings**. You can review it without

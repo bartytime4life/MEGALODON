@@ -1,10 +1,15 @@
 # Choose a local AI model
 
-> **Current release hold (#446):** local model runtime is `UNBOUND`. Enabling
-> AI or selecting a model cannot authorize inference. Explicit Setup refresh
-> and saving model/compute preferences are available. Loading, generation,
-> runtime inventory and AI questions remain held. See
-> [the runtime fence and discovery exception](qwen-runtime-unbound.md).
+> **Operational AI is UNBOUND / HOLD.** Setup can list installed models,
+> save choices and run the operator-requested [fixed READY test](ollama-response-test.md).
+> That test may load a model. General questions and automatic generation remain held.
+> See [runtime restrictions](qwen-runtime-unbound.md).
+
+[Runtime choices](local-ai-integrations.md) include Ollama, `llama-cpp` and
+`openai-local` on literal loopback. Setup stores separate choices for Explain,
+Long read and Search. No task uses those roles yet.
+
+## Saving an Ollama preference
 
 Open **Setup → Local AI**, press **Refresh installed models**, choose an installed
 model and CPU or Ollama automatic compute, then press **Save model**. MEGALODON

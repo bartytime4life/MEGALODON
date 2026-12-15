@@ -18,6 +18,16 @@ a stale hard-coded installer URL. Upstream availability on an OS does not mean
 the corresponding MEGALODON adapter supports it. Use the
 [platform baseline](platform-baseline.md) for installation and acceptance details.
 
+## Platform differences
+
+| System serving the HUD | What Setup offers | What to verify |
+| --- | --- | --- |
+| Linux or WSL | The Linux app cards and routes below | Check the package or publisher and the effect shown on the card. |
+| [macOS](macos-install-readiness.md) | Six optional tools can offer a script ZIP or copyable command when Homebrew is found and the tool is unseen. | Inspect the extracted script and Homebrew path. The HUD saves the ZIP. Execution needs a separate decision. |
+| [Native Windows](windows-core-acceptance.md) | Eight publisher links | Confirm the publisher and architecture. These links cannot establish install status. |
+
+These platform controls describe [the December 14 source](documentation-refresh-2026-12-14.md). Older fixed checkouts may show fewer choices.
+
 ## Essentials
 
 | Software | Why you need it | Official source |

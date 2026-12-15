@@ -54,6 +54,10 @@ Lynis installation includes Ubuntu's native daily audit timer. Installing its
 package and running an on-demand HUD audit are separate actions. Package presence
 is refreshed after an installation; it does not establish a completed audit.
 
+## What a saved role does
+
+In [Local AI Setup](local-ai-integrations.md), a choice for Explain, Long read or Search records a preference. No task uses the role yet. The [six pinned catalog entries](model-library.md#pinned-catalog) describe downloadable files. Installed choices come from the configured local runtime. A catalog entry, a saved choice and a READY result each answer a different question.
+
 ## Keeping the selected model ready
 
 The evaluation release remains `UNBOUND` for ordinary `local_model_runtime`. Saving a

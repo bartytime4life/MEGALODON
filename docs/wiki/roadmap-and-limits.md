@@ -1,12 +1,14 @@
 # Roadmap and Current Limits
 
-**Check the latest setup evidence** · [Linux recipe counts and one Mac arm64 build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) · [Platform acceptance limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md)
+**December 14 decisions** · [14 issues across six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work). The Linux release candidate still needs a complete packet for one revision. The AI and lab decisions remain separate. Follow [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) for the packet and [#1254](https://github.com/bartytime4life/MEGALODON/issues/1254) for native desktop evaluation.
+
+**December 12 setup evidence** · [Linux recipe counts and one Mac arm64 build](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) · [Platform acceptance limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/platform-baseline.md)
 
 The [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 counts 36 named product outcomes and records the evidence needed for each.
 The December 2 weighted estimate below keeps its historical basis.
 
-> [December 8 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-08.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## Implemented source, separate acceptance
 

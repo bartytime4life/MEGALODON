@@ -6,6 +6,20 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 14 status and evidence
+
+[Source `b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943) · [75 changes and checks](documentation-refresh-2026-12-14.md) · [Milestones and open work](documentation-refresh-2026-12-14.md#milestones-and-open-work)
+
+| Evidence | What it supports | Remaining decision |
+| --- | --- | --- |
+| [CI run 49451658219](https://github.com/bartytime4life/MEGALODON/actions/runs/49451658219) | The test, wheel and lint jobs passed at this cutoff. The December 8 dependency failure is historical. | An [Ubuntu candidate packet](ubuntu-release-evidence.md) needs its own recovery and review evidence. |
+| [Platform controls](https://github.com/bartytime4life/MEGALODON/pull/1485) | Mac setup can offer a reviewed script download. Windows points to eight publishers. | Native evaluation is open on both Mac architectures and Windows 11 x64. |
+| [Review receipts](reference-data.md) | Each core rule has a labelled synthetic result. All three flag one shared authorized example. | DE-06 still needs representative measurements. The exact Zeek producer remains held. |
+| [Findings](findings-review.md#offline-guide-pilot-for-issue-1419) | A matched-case guide protocol and source-bound prior context are implemented. | No measured operator benefit or three-way Help result is claimed. |
+| [Local AI](local-ai-integrations.md) | Three runtime adapters for Setup, six catalog entries and three saved role choices. | General inference remains UNBOUND / HOLD. Owner acceptance and Stage 0 isolation remain separate. |
+
+Use the [current HUD guide](horizon.md) for the single live connection view. The [December 12 images](wiki/visual-assets.md) and earlier change logs keep their original cutoffs.
+
 ## December 12 setup evidence
 
 | Evidence | What it establishes | What remains open |
