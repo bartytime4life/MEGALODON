@@ -2,6 +2,8 @@
 
 > **Current evidence · December 14, 2026.** Read the [status and evidence](docs/current-state.md#december-14-status-and-evidence) and [coverage ledger](docs/cybersecurity-coverage.md). The dated contracts below govern their stated interfaces.
 
+**Package evidence scope.** The [current release packet](docs/ubuntu-release-evidence.md#release-evidence-packet) describes the declared Python runtime set and bundled components separately. The [component comparison and review card](docs/open-source-review.md#proposed-release-comparison) are proposed workflows. This planning note changes no API, packet schema or authority.
+
 ## Offline security science and refresh recovery — November 17, 2026 candidate
 
 Help includes an offline confusion-matrix lab and original source-linked defensive

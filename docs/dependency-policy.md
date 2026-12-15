@@ -1,6 +1,6 @@
 # CI dependency and action policy
 
-> Browser profile under review: Playwright 1.65.3 after #1203; exact-head hosted qualification remains required. The previous 1.65.2 profile was qualified by #779 at `dee4027a8541335f43460d6bef37024606f4bfdf`. The composed closure retains fifteen wheels and no pyee requirement. The versioned details below retain exact artifact pins. [Current source and candidate](current-state.md) separates source delivery from installed-host acceptance.
+> **Browser profile · December 14, 2026.** [#1344](https://github.com/bartytime4life/MEGALODON/pull/1344) reconciled the earlier constraint change. The [Linux browser lock](../constraints/browser-linux-cp311.txt) pins Playwright 1.65.3. [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/49451658139) passed at `b707c30e`. The older profile in #779 remains historical. Each candidate needs its own check results.
 
 > **Historical source qualification — October 22, 2026 / `2cb706039724d9ea0bda09cbd3c17698b15ba55c`:** merged #660 supplies Playwright 1.64.0, its native-focus driver profile and composed wheel lock; #657 supplies Pluggy 1.7.0. CI, Linux browser acceptance and CodeQL succeeded at this source pin. [Exact results](current-state.md#exact-source-head-checks-observed) are separate from installed-host or native-platform acceptance. Earlier dependency receipts keep their historical pins.
 
@@ -8,6 +8,20 @@ Status: ● implemented for the required pull-request validation inputs; the
 compatibility lane is non-required discovery work. This document does not change
 the runtime dependency boundary, add a vendor account, or authorize network
 telemetry.
+
+## Where the component is used
+
+A build constraint scopes the resolver. A package manifest lists declarations.
+A wheel inventory reports bundled files. A workstation observation describes
+one environment. Keep these four subjects separate when judging whether a
+change matters. The [CISA-informed review](open-source-review.md#component-review)
+adds questions about the upstream project and the exact configuration.
+
+[Project metadata](../pyproject.toml) has five optional groups. Capture uses
+Scapy, geo uses maxminddb, knowledge uses PyYAML, test uses pytest, jsonschema
+and PyYAML, and lint uses Ruff. These are seven declarations across six names.
+The required Python runtime list is empty. [Bundled components](../NOTICE)
+still need separate attribution and artifact checks.
 
 ## Deterministic pull-request lane
 
@@ -23,8 +37,8 @@ runner images, Python, pip, platform wheels, package indexes, and hash-verified
 artifact selection remain separate evidence.
 
 The constraints file is packaged into source distributions so the extracted-sdist
-test exercises the same policy file. The core package still has no third-party
-runtime dependency, and developer installs remain explicit choices.
+test exercises the same policy file. The core package declares no mandatory third-party
+Python runtime dependencies, and developer installs remain explicit choices.
 
 ## Isolated build constraint boundary
 

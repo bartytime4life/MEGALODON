@@ -39,6 +39,16 @@ it does not train model weights. Background analysis proposes only. Inventory
 refresh, file scanning and containment use the existing operator-reviewed
 defense routes. Model text never becomes a command.
 
+## Scope of the CISA excerpts
+
+At [the reviewed revision](open-source-review.md), the packaged
+[starter](../megalodon/reference/security-v1/starter.json) records 48 of
+1,731 entries for the KEV source edition `2026.10.01`. Its five source
+families total 202 excerpts. A search miss describes only the selected index.
+Keep the edition and subset size visible when citing the result. The CISA
+open-source guidance is a separate planning reference. This documentation
+update leaves the packaged starter and refresh behavior unchanged.
+
 ## Reference library
 
 The packaged starter is a deliberately small **202-document subset**. Its JSON

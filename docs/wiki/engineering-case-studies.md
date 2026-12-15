@@ -2,6 +2,8 @@
 
 **A new review exercise** · [Three rules flagged the same authorized example](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md). Count one scenario per rule. Review the shared source before treating three flags as independent evidence.
 
+**One changed image** · [Compare two synthetic release packets](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce). Five component records match. The image changes the inventory and its digest, so old applicability statements stay attached to their original subject.
+
 **Follow a concrete example** · [Mac evaluation kit](https://github.com/bartytime4life/MEGALODON/blob/main/docs/native-installer-kits.md) → [What one build proved](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-12-setup-evidence) → [What remains to qualify](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-core-acceptance.md)
 
 > [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)

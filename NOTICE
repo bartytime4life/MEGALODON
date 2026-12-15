@@ -14,10 +14,11 @@ This NOTICE file is provided under Apache License, Version 2.0, Section
 
 - The MEGALODON core Python package has no required third-party runtime
   dependency (see README.md, "Requirements and programs used").
-- Optional extras declared in pyproject.toml ([capture]: Scapy; [test]:
-  pytest, jsonschema) are separately licensed upstream projects. They are
-  not redistributed by this repository; consult each project's own license
-  and notice files when that extra is installed.
+- Optional Python dependency groups in pyproject.toml are [capture]
+  (Scapy), [geo] (maxminddb), [knowledge] (PyYAML), [test] (pytest,
+  jsonschema and PyYAML) and [lint] (Ruff). These packages are separately
+  licensed upstream projects. Consult each project's license and notices
+  when installing an extra. PyYAML appears in two groups.
 - The package bundles the third-party library and data files below. Each
   keeps its own license; the file named after it holds that license, its
   notice, or the source record. The release-evidence SBOM lists the same

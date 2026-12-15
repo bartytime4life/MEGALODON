@@ -24,6 +24,13 @@ establish their exit criteria. The [current-state map](current-state.md),
 [#750](https://github.com/bartytime4life/MEGALODON/issues/750) retain producer,
 release-candidate, model and OS-isolation limits. M06 cannot waive them.
 
+## Proposed discussion exercise
+
+The [supplier withdrawal scenario](open-source-review.md#discussion-exercise)
+can be reviewed on paper. Identify the exact software subject, stale decisions
+and missing receipts. Keep the exercise outcome separate from every native
+checkbox below. It requires no VM and authorizes no execution.
+
 ## Deliverable and gate map
 
 | Gate | This change supplies | Evidence still required |

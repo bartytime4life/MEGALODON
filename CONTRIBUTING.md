@@ -132,6 +132,20 @@ packaging rules. Real captures, private paths, credentials, personal telemetry,
 working databases, generated reports, and installed-tool receipts with sensitive
 content do not belong in a public test fixture.
 
+## Reviewing an upstream change
+
+Describe which feature uses the component and whether it is included in the
+wheel, resolved as an optional package, used only to build or test, or supplied
+separately. Record the upstream revision, support information, license or
+usage terms, relevant configuration and evidence date. Use the
+[component review questions](docs/open-source-review.md#component-review)
+to flag missing information. Say what would change if support ended.
+
+When reporting an ordinary upstream documentation problem, prepare a minimal
+public example without local paths or private data. Follow [the reporting
+policy](SECURITY.md) for sensitive matters. A prepared contribution still
+requires a separate publication decision.
+
 ## Licensing contributions
 
 MEGALODON is licensed under the [Apache License, Version 2.0](LICENSE). Unless

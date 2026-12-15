@@ -1,6 +1,8 @@
 # Complete documentation catalog
 
-**267 Markdown files** · 221 under `docs/` including the Wiki · 30 in `contracts/` · 9 at the repository root · 7 elsewhere. This catalog covers [266 files at the December 14 source cutoff](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943) plus the change log for this review. Each repository path appears once.
+**December 14 inventory snapshot** · [The reviewed tree](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499) had 267 Markdown files. Adding the open-source guide brought that snapshot to 268 files, with 222 under `docs/` including the Wiki, 30 in `contracts/`, 9 at the repository root and 7 elsewhere.
+
+To count the current tracked Markdown files from a checkout root, use `git ls-files -- "*.md" | wc -l`. Each repository path should appear once below. Later additions can change the count without changing the dated snapshot.
 
 ## Find your next page
 
@@ -19,6 +21,7 @@
 
 | Document | Repository path |
 | --- | --- |
+| [What ships with MEGALODON?](open-source-review.md) | `docs/open-source-review.md` |
 | [December 14 change log and milestone review](documentation-refresh-2026-12-14.md) | `docs/documentation-refresh-2026-12-14.md` |
 | [Horizon workspace and connection overview](horizon.md) | `docs/horizon.md` |
 | [Local AI runtimes, models and uses](local-ai-integrations.md) | `docs/local-ai-integrations.md` |

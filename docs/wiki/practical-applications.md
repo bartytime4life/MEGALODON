@@ -2,6 +2,8 @@
 
 **Practice a review** · Use the [matched fictional cases](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#offline-guide-pilot-for-issue-1419) to compare decisions with and without guidance. Keep incorrect answers, timeouts and unsupported conclusions visible even when a review feels faster.
 
+**Practice a release decision** · In the [supplier withdrawal exercise](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#discussion-exercise), decide which evidence survives a support change. A missing platform receipt remains unknown. This is a discussion exercise only.
+
 **For a first walkthrough**, use a saved finding and [follow its evidence](investigation-journeys.md). Add [one optional tool](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) only when your next task needs it.
 
 The December 4 source adds direct access to the [saved packet inspector](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md)

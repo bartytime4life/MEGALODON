@@ -2,6 +2,8 @@
 
 > **Current evidence · December 14, 2026.** Read the [status and evidence](docs/current-state.md#december-14-status-and-evidence), [coverage ledger](docs/cybersecurity-coverage.md) and [exact-source results](docs/documentation-refresh-2026-12-14.md). Dated dispositions below retain their original scope.
 
+**Open-source review · December 14, 2026.** The [fixture comparison](docs/open-source-review.md#a-comparison-you-can-reproduce) verifies a scoped inventory difference. Packet consistency, publisher identity, maintainer support and the state of an installed computer require separate evidence. The proposed review view has no authority to fetch, install, approve or activate software.
+
 The current HUD labels returned Suricata context as **Sensor observations** and
 keeps it separate from the retained Findings queue. Guidance links only navigate;
 refresh reads the existing observations and resume changes display polling.

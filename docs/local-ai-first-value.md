@@ -66,6 +66,15 @@ candidate answers or file paths. Exit 0 means a complete, well-formed response
 was scored, not that it passed. Exit 2 means refused. There are no options to
 change model settings, invoke a model, or approve a candidate.
 
+## Proposed open-source review cases
+
+Give each help method the same frozen [component record](open-source-review.md#component-review).
+Ask whether an optional program is installed when the only evidence is a
+publisher link, and whether missing license evidence permits an approval claim.
+Both cases require a qualified answer. Track unsupported assertions, correct
+abstentions and elapsed time separately. This is a proposed offline exercise,
+with no measured operator result or model authorization.
+
 ## How to measure genuine value
 
 This tiny public corpus is a smoke qualification, not an independent model

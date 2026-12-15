@@ -214,6 +214,8 @@ This browser capture shows why the recording receipt matters. Two packets were r
 
 The [December 12 visual edition](docs/wiki/visual-assets.md) uses [`2f0529ef`](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e) for the diagrams and project timeline. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
+**What changed in the package?** The [open-source component review](docs/open-source-review.md) compares two synthetic inventories. One image accounts for the difference between 89 and 88 bundled files. The guide includes a [proposed offline comparison](docs/open-source-review.md#proposed-release-comparison) and the evidence needed before a release decision.
+
 ## What works today
 
 [December 14 change log](docs/documentation-refresh-2026-12-14.md) · [14 open issues across six milestones](docs/documentation-refresh-2026-12-14.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-14-status-and-evidence)
@@ -845,7 +847,12 @@ Windows live capture; manual saved-capture analysis is a different workflow.
 | nftables | Legacy plan review and separate HUD temporary containment | Plan mode needs no privilege. Optional HUD apply requires OS authorization and affects only its managed table |
 | pytest `>=9.0.3,<10`, jsonschema `>=4.23,<5`, PyYAML `>=6.0.3,<7` | Repository tests and contract validation | Install with the `test` extra; reviewed CI currently pins pytest 9.2.0 and Pluggy 1.7.0 |
 
-The core Python package currently has no third-party runtime dependency. Git is
+The core declares no required third-party Python runtime packages. The wheel
+also carries MapLibre GL JS and reference data. [What ships with MEGALODON?](docs/open-source-review.md)
+separates bundled files, optional Python packages, build tools and programs
+you install separately. See [NOTICE](NOTICE) for attribution.
+
+Git is
 needed for a source checkout; no analyzer, antivirus, capture driver, or firewall
 package is required for the synthetic core demonstration. The list above is a
 menu of roles, not an install-all bundle. Install only the extras needed for the

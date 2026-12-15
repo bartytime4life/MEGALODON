@@ -2,6 +2,8 @@
 
 **Read the denominators** · [Synthetic receipts](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) count scenarios. [Layered evaluation](https://github.com/bartytime4life/MEGALODON/blob/main/docs/layered-evaluation.md) counts review workload. The [Findings pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#offline-guide-pilot-for-issue-1419) evaluates human decisions. These units cannot be pooled into an accuracy score.
 
+**Read the SBOM in two places** · The root dependency list describes mandatory Python requirements. The [component list](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) also includes file subjects and bundled data. A zero in the first list cannot establish the size of the second.
+
 **Trace a setup decision** · [Executable readiness](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-readiness.md) → [Heartbeat and stale observations](https://github.com/bartytime4life/MEGALODON/blob/main/docs/tool-heartbeat.md) → [Available controls](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls)
 
 The packet inspector binds a saved selection to its recording and row. Returning from a related finding rechecks that identity before displaying the packet. [Findings](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md) explains the
