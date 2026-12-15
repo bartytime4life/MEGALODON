@@ -4,8 +4,9 @@
 # SHA-256 values observed from the exact PyPI wheel pages on 2026-09-22 UTC.
 # Only the named wheels are admitted; source archives are deliberately excluded.
 # Publisher/signature verification and the rest of CI are separate gates.
-# build-1.6.0-py3-none-any.whl — https://pypi.org/project/build/1.6.0/#files
-build==1.6.1 --hash=sha256:51cc11666391ab6f092070437ac747002ff46f3e4113a3622177ee6b488bfc53 --hash=sha256:ecd351a4be9d35a9eaaba244a7687143c9c7d4aea6ac964e7e7ddab20cbcf4e7
+# build wheel SHA-256 checked against PyPI on 2026-12-15 UTC.
+# build-1.6.1-py3-none-any.whl — https://pypi.org/project/build/1.6.1/#files
+build==1.6.1 --hash=sha256:ecd351a4be9d35a9eaaba244a7687143c9c7d4aea6ac964e7e7ddab20cbcf4e7
 # packaging-26.4-py3-none-any.whl — https://pypi.org/project/packaging/26.4/#files
 packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
 # pyproject_hooks-1.3.3-py3-none-any.whl — https://pypi.org/project/pyproject-hooks/1.3.3/#files

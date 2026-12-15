@@ -167,7 +167,7 @@ def test_ci_constraints_are_exact_and_the_drift_lane_stays_separate():
     }
     expected = {
         "attrs==26.1.0",
-        "build==1.6.0",
+        "build==1.6.1",
         "iniconfig==2.3.1",
         "jsonschema==4.26.0",
         "jsonschema-specifications==2025.9.1",
