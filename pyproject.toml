@@ -309,4 +309,6 @@ version = {attr = "megalodon.__version__"}
   "security-v1/*.json",
   "security-v1/*.sha256",
   "layered-v1/*.json",
+  "labelled-v1/*.json",
+  "labelled-v1/*.jsonl",
 ]

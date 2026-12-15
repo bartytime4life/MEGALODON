@@ -1,0 +1,89 @@
+# Detector accuracy receipts
+
+**Status: synthetic harness with one bundled corpus.** This adds the tool that
+issue [#1418](https://github.com/bartytime4life/MEGALODON/issues/1418) asks for
+and a first synthetic receipt. It does not supply the representative,
+owner-authorized corpus that coverage row DE-06 still needs, so DE-06 stays
+**Should have**.
+
+```bash
+megalodon-evaluate accuracy-receipt \
+  --source-commit "$(git rev-parse HEAD)" --source-tree "$(git rev-parse 'HEAD^{tree}')" \
+  --out ~/megalodon-receipts
+```
+
+Without `--corpus` it replays the bundled synthetic corpus,
+`megalodon/reference/labelled-v1`. With `--corpus DIR` it replays a corpus you
+labelled yourself. Without `--out` it only prints. Nothing opens a socket,
+starts capture, writes the database or takes a host action.
+
+## What one receipt says
+
+For each of the three fixed rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`):
+
+* **True positives, false positives, false negatives and true negatives**, counted over
+  cases. A case is one file of event metadata replayed through a fresh detector. A rule
+  fired on a case when it returned at least one unsuppressed finding there.
+* **Precision, recall and false-positive rate**, each as numerator, denominator and value.
+  A zero denominator gives `undefined`, never 0 or 1.
+* **Indeterminate and unlabelled cases**, counted beside the matrix and never inside it.
+* **Which cases were misclassified**, by ID, so a reader can open the case and judge.
+
+Beside the counts, never folded into them:
+
+* rows read, replayed, and refused by admission or by the detector, with the first refused
+  line numbers. Rows are admitted by the same parser as `--source jsonl`;
+* capture loss the corpus declares (`dropped_packets` and its basis), or `not_recorded`.
+
+Every receipt names the corpus ID, its origin (`synthetic` or `owner_authorized_real`),
+the manifest's SHA-256, the written population and labelling rules, the detector
+settings and the caller-declared source commit and tree. Its `scope` sentence limits
+every figure to that population. `results_sha256` lets two runs be compared without
+comparing timestamps.
+
+`--out` writes `accuracy-<corpus>-<UTC time>-<random>.json`, mode 600, with exclusive
+creation. A rerun always makes a new file; an existing receipt is never replaced.
+
+## The bundled synthetic result
+
+18 cases written to sit where fixed thresholds are known to be weak. The labels state the
+behaviour each case contains, decided from its description before any rule ran.
+
+| Rule | TP | FP | FN | TN | Outside the matrix | Misclassified cases |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| `SYN_FLOOD` | 1 | 1 | 2 | 13 | 1 indeterminate, fired | a connection pool to one port; a distributed flood; a slow flood |
+| `PORT_SCAN` | 3 | 1 | 2 | 11 | 1 unlabelled, quiet | passive-mode file transfers; a slow scan; a distributed scan |
+| `DNS_TUNNELING` | 1 | 1 | 1 | 14 | 1 indeterminate, fired | long legitimate names; a tunnel in short labels |
+
+1,702 rows read, 1,699 replayed, 3 refused by admission in one case. Capture loss: not recorded.
+
+Read this as a map of where each rule is blind, not as an accuracy figure. The case mix was
+chosen to probe edges, so these ratios say nothing about any real network. They do show three
+things worth acting on: per-source windows miss distributed and slow activity; a busy client
+can look like a flood; and query length alone mislabels long legitimate names while missing
+tunnels that use short ones.
+
+## Labelling your own corpus
+
+A corpus is a directory with `manifest.json` and one `.jsonl` file per case, each line one
+event in the [JSONL admission](jsonl-admission.md) format. The manifest
+(`megalodon-labelled-corpus-v1`) must state:
+
+* `origin`: `synthetic` or `owner_authorized_real`. One corpus has one origin, so real and
+  synthetic data never share a receipt;
+* `population` and `labelling_rules`: what the cases represent and how labels were decided;
+* `labeller`, `detector_profile`, `detector_clock` and `capture_loss`;
+* per case: `id`, `file`, `sha256`, `records` and `labels` (`positive`, `negative` or
+  `indeterminate` per rule; a rule left out is unlabelled).
+
+Freeze the directory before running: any changed byte is refused with
+`CASE_DIGEST_MISMATCH`. Label before replaying, and keep private captures out of the
+repository. `tools/build_labelled_corpus.py` shows a complete example and rebuilds the bundled
+corpus deterministically (`--check` verifies it).
+
+## What remains open for DE-06
+
+* A representative, owner-authorized corpus with its population written down, labelled
+  independently of the rules.
+* Measured capture loss from the sensor that recorded it.
+* A receipt from that corpus, retained beside this synthetic one.

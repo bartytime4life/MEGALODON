@@ -110,6 +110,17 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--source-tree", required=True, action=_Once)
     report.add_argument("--scenario", action=_Once)
 
+    accuracy = groups.add_parser(
+        "accuracy-receipt", allow_abbrev=False,
+        help="Labelled offline accuracy receipt per core rule; synthetic unless --corpus names one.",
+    )
+    accuracy.add_argument("--source-commit", required=True, action=_Once)
+    accuracy.add_argument("--source-tree", required=True, action=_Once)
+    accuracy.add_argument("--corpus", action=_Once,
+                          help="A labelled corpus directory; the bundled synthetic corpus when omitted.")
+    accuracy.add_argument("--out", action=_Once,
+                          help="Write the receipt into this existing directory under a new name.")
+
     groups.add_parser("cadence-scope", allow_abbrev=False,
                       help="Compare synthetic execution and job evidence for five connection starts.")
     layered = groups.add_parser(
@@ -156,6 +167,16 @@ def main(argv: list[str] | None = None) -> int:
             result = evaluate_layered(source_commit=args.source_commit, source_tree=args.source_tree,
                                       repeats=args.repeats if args.repeats is not None else 3,
                                       benchmark=args.benchmark)
+        elif args.group == "accuracy-receipt":
+            from .accuracy_receipt import AccuracyReceiptError, build_receipt, write_receipt
+            try:
+                result = build_receipt(source_commit=args.source_commit, source_tree=args.source_tree,
+                                       corpus=args.corpus)
+                if args.out is not None:
+                    result = {**result, "written_to": str(write_receipt(result, args.out))}
+            except AccuracyReceiptError as exc:
+                print(json.dumps(_failure(str(exc)), sort_keys=True))
+                return 2
         elif args.group == "corpus-report":
             result = corpus_evidence_report(
                 source_commit=args.source_commit, source_tree=args.source_tree,
