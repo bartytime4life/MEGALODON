@@ -59,6 +59,21 @@ The digest covers installed `megalodon/` files, excluding Python cache directori
 | AI release policy | The installed status API reports the expected UNBOUND hold | Operational AI remains unavailable |
 | Saved Ollama profile | A private v2 selection and the fixed local endpoint passed validation | No proof the model is loaded or reachable |
 
+### Interpreting the audit check
+
+An absent default database or directory produces **BLOCKED** and an overall
+**REVIEW**. A valid empty store can pass with zero events. A custom path,
+unsafe permissions, incompatible schema, busy reader or failed read requires
+review. The tester does not initialize, migrate, repair or delete a database.
+It reports corruption only when SQLite returns its corruption code.
+
+The HUD's **Setup → Storage** panel checks the configured database separately
+from rotating evidence. Ready means the reader validated the schema and read
+the latest ingestion history. The size limit is the configured database cap.
+The time is shown only if the most recent run completed with a timestamp.
+The store does not provide a reliable timestamp for every successful write.
+These checks cannot establish whether collection is currently running.
+
 ## Explicit AI integration check
 
 In Setup → Local AI, save an installed Ollama model. To request **one** fixed local READY diagnostic, run the following command. This may load the model, consume CPU/GPU memory and use the provider's short idle lease. Allow up to five minutes for the response.
