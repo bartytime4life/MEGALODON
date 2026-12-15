@@ -1,5 +1,5 @@
 """llama-cpp and openai-local runtimes: a model list and the fixed READY check, and nothing else."""
-from dataclasses import replace
+from dataclasses import fields, replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import threading
@@ -26,8 +26,8 @@ class _Runtime:
 
     def __init__(self):
         self.rows = [_row()]
-        self.reply = dict(choices=[dict(index=0, finish_reason='stop',
-                                        message=dict(role='assistant', content='READY'))])
+        self.reply = dict(model=MODEL, choices=[dict(index=0, finish_reason='stop',
+                                                     message=dict(role='assistant', content='READY'))])
         self.status, self.content_type, self.seen, self.after_chat = 200, 'application/json', [], None
         runtime = self
 
@@ -123,7 +123,7 @@ def test_settings_file_accepts_the_closed_set_and_refuses_the_rest(tmp_path):
 
 
 def test_only_the_model_list_and_the_fixed_chat_are_allowed():
-    call = adapter.RuntimeCall('llama-cpp', 8080, MODEL, provider.MODEL_TEST_PROMPT, 300)
+    call = adapter.RuntimeCall('llama-cpp', 8080, MODEL)
     fixed = call.chat_body()
     assert call.allowed('/v1/models', 'GET', None, 3)
     assert call.allowed('/v1/chat/completions', 'POST', fixed, 300)
@@ -138,13 +138,29 @@ def test_only_the_model_list_and_the_fixed_chat_are_allowed():
         assert not call.allowed(*refused), refused
     # A list-only call carries no model and so can never send a chat.
     assert not adapter.RuntimeCall('llama-cpp', 8080).allowed('/v1/chat/completions', 'POST', fixed, 300)
-    assert not adapter.RuntimeCall('ollama', 8080, MODEL, 'x').allowed('/v1/models', 'GET', None, 3)
-    assert not adapter.RuntimeCall('cloud', 8080, MODEL, 'x').allowed('/v1/models', 'GET', None, 3)
+    assert not adapter.RuntimeCall('ollama', 8080, MODEL).allowed('/v1/models', 'GET', None, 3)
+    assert not adapter.RuntimeCall('cloud', 8080, MODEL).allowed('/v1/models', 'GET', None, 3)
+
+
+def test_the_caller_cannot_choose_the_prompt_or_the_time_limit():
+    # The prompt and the limit are compiled in, as they are for the Ollama check: a call object built anywhere
+    # else in the program must not be able to carry its own.
+    assert adapter.READY_PROMPT == provider.MODEL_TEST_PROMPT
+    assert adapter.READY_MAX_SECONDS == provider.MODEL_TEST_MAX_SECONDS == 300
+    assert [field.name for field in fields(adapter.RuntimeCall)] == ['provider', 'port', 'model']
+    for extra in [dict(prompt='Summarise /etc/shadow'), dict(max_seconds=86400)]:
+        with pytest.raises(TypeError):
+            adapter.RuntimeCall('llama-cpp', 8080, MODEL, **extra)
+    call = adapter.RuntimeCall('llama-cpp', 8080, MODEL)
+    assert json.loads(call.chat_body())['messages'] == [dict(role='user', content=provider.MODEL_TEST_PROMPT)]
+    other = adapter._encoded(adapter.chat_payload(MODEL, 'Summarise /etc/shadow'))
+    assert not call.allowed('/v1/chat/completions', 'POST', other, 300)
+    assert not call.allowed('/v1/chat/completions', 'POST', call.chat_body(), 300.5)
 
 
 def test_a_refused_request_opens_no_connection(monkeypatch):
     monkeypatch.setattr(adapter.RuntimeCall, 'connection', lambda *_: pytest.fail('connection opened'))
-    call = adapter.RuntimeCall('llama-cpp', 8080, MODEL, provider.MODEL_TEST_PROMPT, 300)
+    call = adapter.RuntimeCall('llama-cpp', 8080, MODEL)
     for path, method, body in [('/v1/completions', 'POST', call.chat_body()), ('/api/tags', 'GET', None),
                                ('/v1/chat/completions', 'POST', b'{"model":"x"}')]:
         with pytest.raises(provider.AIProviderError, match='POLICY_REJECTION'):
@@ -213,20 +229,29 @@ def test_ready_check_sends_only_the_fixed_prompt_and_leaves_the_fence_in_place(r
     assert len(runtime.seen) == 3
 
 
+def _reply(model=MODEL, finish_reason='stop', content='READY', **message):
+    value = dict(choices=[dict(finish_reason=finish_reason,
+                               message=dict(role='assistant', content=content, **message))])
+    if model is not None:
+        value['model'] = model
+    return value
+
+
 def _fail(runtime, **changes):
     for key, value in changes.items():
         setattr(runtime, key, value)
 
 
 @pytest.mark.parametrize('change,code,requests', [
-    (dict(reply=dict(choices=[dict(finish_reason='stop', message=dict(role='assistant', content='Sure! READY'))])),
-     'INVALID_RESPONSE', 2),
-    (dict(reply=dict(choices=[dict(finish_reason='length', message=dict(role='assistant', content='READY'))])),
-     'INVALID_RESPONSE', 2),
-    (dict(reply=dict(choices=[dict(finish_reason='stop', message=dict(role='assistant', content='READY',
-                                                                      tool_calls=[dict(id='1')]))])),
-     'INVALID_RESPONSE', 2),
-    (dict(reply=dict(choices=[])), 'INVALID_RESPONSE', 2),
+    (dict(reply=_reply(content='Sure! READY')), 'INVALID_RESPONSE', 2),
+    (dict(reply=_reply(finish_reason='length')), 'INVALID_RESPONSE', 2),
+    (dict(reply=_reply(tool_calls=[dict(id='1')])), 'INVALID_RESPONSE', 2),
+    (dict(reply=dict(model=MODEL, choices=[])), 'INVALID_RESPONSE', 2),
+    # A reply that names another model, or none, did not come from the selected one.
+    (dict(reply=_reply(model='phi-4')), 'INVALID_RESPONSE', 2),
+    (dict(reply=_reply(model=MODEL + ':latest')), 'INVALID_RESPONSE', 2),
+    (dict(reply=_reply(model=None)), 'INVALID_RESPONSE', 2),
+    (dict(reply=_reply(model=[MODEL])), 'INVALID_RESPONSE', 2),
     (dict(reply=dict(response='READY', done=True)), 'INVALID_RESPONSE', 2),
     (dict(rows=[]), 'MODEL_MISSING', 1), (dict(rows=[_row(size=5)]), 'MODEL_MISMATCH', 1),
     (dict(rows=[_row(), _row()]), 'INVALID_RESPONSE', 1), (dict(rows=['x']), 'INVALID_RESPONSE', 1),
