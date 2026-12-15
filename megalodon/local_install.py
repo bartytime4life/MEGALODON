@@ -26,6 +26,7 @@ import re
 import secrets
 import shlex
 import shutil
+import sqlite3
 import stat
 import subprocess
 import tempfile
@@ -456,6 +457,42 @@ def _default_settings(paths: InstallPaths) -> bytes:
     ).encode("utf-8")
 
 
+def _initialize_audit(paths: InstallPaths) -> None:
+    """Publish a complete empty default store without opening an existing file for writing."""
+    execution_boundary.require_effects_allowed()
+    from .storage import DashboardStore, Store
+
+    target = paths.data / "megalodon.db"
+    try:
+        settings = load_settings(paths.settings)
+        if settings.db_path != target:
+            return
+        if os.path.lexists(target):
+            # An uninstall can leave evidence behind. Validate it read-only.
+            with DashboardStore(target):
+                return
+        with tempfile.TemporaryDirectory(dir=paths.data, prefix=".audit-") as staging:
+            candidate = Path(staging) / target.name
+            with Store(candidate, max_database_bytes=settings.storage.max_database_bytes):
+                pass
+            with DashboardStore(candidate) as reader:
+                if any(reader.summary().values()):
+                    raise InstallError("new audit store was not empty")
+            wal = Path(str(candidate) + "-wal")
+            if wal.exists() and wal.stat().st_size:
+                raise InstallError("new audit database still has pending WAL data")
+            for suffix in ("-journal", "-wal", "-shm"):
+                if os.path.lexists(Path(str(target) + suffix)):
+                    raise InstallError("audit sidecar found without a database; preserve it for review")
+            # Same filesystem, atomic create-only publication. Never replace a racing writer.
+            os.link(candidate, target, follow_symlinks=False)
+            candidate.unlink()
+    except InstallError:
+        raise
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        raise InstallError("audit database initialization failed; preserve existing data and review storage") from exc
+
+
 def _ensure_settings(paths: InstallPaths) -> None:
     if not os.path.lexists(paths.settings):
         _atomic_write(paths.settings, _default_settings(paths), 0o600)
@@ -727,6 +764,8 @@ def _install_selected(source: Path, pyproject: bytes, selected: InstallPaths, *,
     old_target: Path | None = None
     activated = False
     try:
+        if existing is None:
+            _initialize_audit(selected)
         if was_running:
             service_action('stop')
         for name, path in _artifact_paths(selected).items():

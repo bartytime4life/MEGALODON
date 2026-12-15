@@ -170,6 +170,33 @@ def installed_probe(paths, checkout, root):
     return package
 
 
+def audit_snapshot(db):
+    info = db.lstat()
+    require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600
+            and info.st_nlink == 1 and info.st_uid == os.getuid(), "AUDIT_FILE")
+    require(all(not os.path.lexists(str(db) + suffix)
+                for suffix in ("-journal", "-shm", "-wal")), "AUDIT_SIDECAR")
+    return info.st_dev, info.st_ino, digest(read_bounded(db))
+
+
+def seed_audit(data):
+    """Exercise the default store only in the disposable rehearsal directory."""
+    from megalodon.storage import DashboardStore, Store
+
+    db = data / "megalodon.db"
+    require(list(data.iterdir()) == [db], "INITIAL_DATA_LAYOUT")
+    audit_snapshot(db)
+    with DashboardStore(db) as reader:
+        require(not any(reader.summary().values()) and not reader.ingestion_runs(), "AUDIT_NOT_EMPTY")
+    with Store(db, create=False) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+        with DashboardStore(db) as reader:
+            runs = reader.ingestion_runs()
+            require(len(runs) == 1 and runs[0]["status"] == "completed"
+                    and runs[0]["termination_reason"] == "source_exhausted", "AUDIT_HISTORY")
+    return audit_snapshot(db)
+
+
 def rehearsal(checkout, wheelhouse, root):
     # The caller has verified this clean checkout and these exact build wheels.
     # Import only its implementation; the release builder and user checks stay real.
@@ -185,7 +212,7 @@ def rehearsal(checkout, wheelhouse, root):
     first = installer.install(checkout, paths)
     package = installed_probe(paths, checkout, root)
     require(installer.status(paths)[0] == 0, "INITIAL_INSTALL")
-    require(not any(paths.data.iterdir()), "INSTALL_CREATED_DATA")
+    audit = seed_audit(paths.data)
     marker = paths.data / "synthetic-marker.txt"
     marker.write_bytes(b"synthetic installer lifecycle data\n")
     marker.chmod(0o600)
@@ -194,6 +221,7 @@ def rehearsal(checkout, wheelhouse, root):
     preserved = (marker.read_bytes(), paths.settings.read_bytes())
 
     def preservation():
+        require(audit_snapshot(paths.data / "megalodon.db") == audit, "AUDIT_PRESERVATION")
         require((marker.read_bytes(), paths.settings.read_bytes()) == preserved, "PRESERVATION")
         require(stat.S_IMODE(paths.settings.stat().st_mode) == 0o600, "SETTINGS_MODE")
 

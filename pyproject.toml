@@ -311,4 +311,5 @@ version = {attr = "megalodon.__version__"}
   "layered-v1/*.json",
   "labelled-v1/*.json",
   "labelled-v1/*.jsonl",
+  "artex-v1/*.json.gz",
 ]

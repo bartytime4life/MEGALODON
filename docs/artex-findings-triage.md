@@ -1,0 +1,93 @@
+# ARTEX findings: from a pentest export to cited defensive actions
+
+**Status: offline and advisory, December 15, 2026.** This adds a playbook of 30
+finding classes, a reader for ARTEX's findings export, and a closed context
+that a local model can be given. It takes no action, opens no socket and calls
+no model. Local AI stays [UNBOUND](qwen-runtime-unbound.md): its answer is
+checked for citations and shown as advice.
+
+## Why
+
+When you run [ARTEX](https://github.com/BaaRai/ARTEX) against your own systems,
+its findings page exports what it proved: a class, a severity, a triage status
+and how well it was verified. This turns that file into an ordered list of what
+to do on the defending side, with every step tied to the fields that led to it,
+and into facts a local model can rank without reading any text from the tested
+targets.
+
+ARTEX is AGPL-3.0. Only the export's field names and enumerated values were
+taken from it (read at `f90fb23`); the playbook is written for MEGALODON and is
+Apache-2.0.
+
+## How it works
+
+1. In ARTEX, open **Findings → Export** and choose **JSON** (preferred: it
+   carries `verification_status` and `poe_level`) or **CSV**.
+2. Triage it:
+
+   ```bash
+   megalodon-evaluate artex-triage findings-20261215-101500.json
+   ```
+
+   Each finding gets a playbook class, a bucket and a list of action ids:
+
+   | Bucket | When |
+   | --- | --- |
+   | `now` | Critical, or high and proven (verified, `poe_level` ≥ 2, or confirmed). |
+   | `soon` | High but unproven, or medium and proven. |
+   | `plan` | Everything else that is still open. |
+   | `review` | Marked risk accepted: check the acceptance still holds. |
+   | `retest` | Marked fixed or resolved: rerun the check. |
+   | `none` | False positive, duplicate or ignored. No actions. |
+
+   Unproven findings list their *verify* step first. Each finding's `evidence`
+   names the field that chose its class (`vulnclass`, a `CWE-`/`CVE-`
+   identifier, or a playbook name term) and the severity, status and
+   verification it was bucketed on. `corroborate` lists MEGALODON signals
+   (for example `webroot_watch:WEB_SHELL_PATTERN` for an upload flaw) worth
+   checking to see whether anyone besides the test used the weakness.
+3. For a local model, print the closed facts or a ready prompt:
+
+   ```bash
+   megalodon-evaluate artex-triage findings.json --view model-context
+   megalodon-evaluate artex-triage findings.json --view prompt > prompt.txt
+   ```
+
+   The context groups findings by bucket, class, severity and verification, and
+   carries only those enumerations, counts, `F`/`G` reference numbers and
+   playbook action ids. It is capped at 3,072 bytes; lower-priority groups are
+   dropped first and `truncated` says so. Finding names, summaries and evidence
+   never enter it, so text planted on a tested site cannot steer the model.
+4. Give `prompt.txt` to your local model yourself (for example
+   `ollama run <your qwen tag> < prompt.txt > answer.json`). MEGALODON does not
+   send it. Then check the answer:
+
+   ```bash
+   megalodon-evaluate artex-check-answer findings.json answer.json
+   ```
+
+   Only plan entries whose group exists and whose every action is listed for
+   that group (or is a `common.` action) are kept. Anything else is rejected
+   with a reason code: `UNKNOWN_GROUP`, `UNCITED_ACTION`, `ACTIONS_SHAPE`,
+   `WHY_SHAPE`, `ENTRY_SHAPE`. The model's sentence is kept as
+   `why_model_text`, labelled as model text.
+
+## What it does not do
+
+* It does not confirm a finding. ARTEX's own verification fields are reported as given.
+* It does not apply a fix, block an address, or change a router or firewall.
+* An unclassified finding gets only the scope and record steps; read it yourself.
+* A clean `corroborate` check means only that the listed signals saw nothing in
+  what MEGALODON collected.
+
+## Files
+
+* Playbook source: [`contracts/artex-playbook/v1/playbook.json`](../contracts/artex-playbook/v1/playbook.json).
+  Edit it, then run `python tools/build_artex_playbook.py` to rebuild the
+  compressed copy in the package (about 7.5 KB) and its pinned SHA-256.
+  `--check` verifies without writing.
+* Reader and checks: `megalodon/artex_findings.py`.
+* Synthetic samples: [`examples/artex/`](../examples/artex/).
+
+See also [ARTEX defense on a home network](artex-home-network-defense.md), which
+covers seeing ARTEX-style activity *aimed at* you rather than reading its report.

@@ -116,6 +116,12 @@ What this shows, within the model's limits:
 Timing is modelled from published settings. Real runs add network delay, retries and operator choices, and a
 sensor still has to see the traffic. A rule firing here says the rule can see this pacing, not that a deployment will.
 
+### Reading an ARTEX report you ran yourself
+
+When you run ARTEX against your own systems, `megalodon-evaluate artex-triage` maps its findings export to
+cited defensive actions and to closed facts a local model can rank. See
+[ARTEX findings triage](artex-findings-triage.md).
+
 ### Lessons for MEGALODON's own local AI
 
 ARTEX frames untrusted text with per-message nonces and says itself that the frame is advice the model may

@@ -46,7 +46,8 @@ from .validation import ValidationError, parse_timestamp
 SCHEMA = "detector-accuracy-receipt-v1"
 CORPUS_SCHEMA = "megalodon-labelled-corpus-v1"
 BUNDLED_CORPUS = "labelled-v1"
-ORIGINS = ("synthetic", "owner_authorized_real")
+ORIGINS = ("synthetic", "owner_authorized_real", "public_labelled")
+SOURCE_ORIGIN = "public_labelled"  # the only origin that names a third-party source
 LABELS = ("positive", "negative", "indeterminate")
 RULES = tuple(EMITTING_RULES)
 
@@ -63,6 +64,7 @@ _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
 _FILE = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}\.jsonl")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
+_HTTPS = re.compile(r"https://[!-~]{1,2040}")
 
 
 class AccuracyReceiptError(ValueError):
@@ -130,6 +132,31 @@ def _capture_loss(value) -> dict[str, object]:
     }
 
 
+def _source(value) -> dict[str, object]:
+    """A public dataset's identity: where it came from, under what terms, and which bytes."""
+    _exact_keys(value, {"name", "url", "license", "citation", "archive_sha256", "labels_basis"},
+                {"retrieved_at"}, "INVALID_SOURCE")
+    if type(value["url"]) is not str or not _HTTPS.fullmatch(value["url"]):
+        _fail("INVALID_SOURCE")
+    if type(value["archive_sha256"]) is not str or not _HEX64.fullmatch(value["archive_sha256"]):
+        _fail("INVALID_SOURCE")
+    source = {
+        "name": _text(value["name"], "INVALID_SOURCE", 200),
+        "url": value["url"],
+        "license": _text(value["license"], "INVALID_SOURCE", 500),
+        "citation": _text(value["citation"], "INVALID_SOURCE"),
+        "archive_sha256": value["archive_sha256"],
+        "labels_basis": _text(value["labels_basis"], "INVALID_SOURCE"),
+    }
+    if "retrieved_at" in value:
+        try:
+            parse_timestamp(value["retrieved_at"])
+        except ValidationError:
+            _fail("INVALID_SOURCE")
+        source["retrieved_at"] = value["retrieved_at"]
+    return source
+
+
 def _case(value, seen_ids: set[str], seen_files: set[str], seen_digests: set[str]) -> dict[str, object]:
     _exact_keys(value, {"id", "file", "sha256", "records", "labels"}, {"note"}, "INVALID_CASE")
     case_id, name = value["id"], value["file"]
@@ -176,13 +203,17 @@ def parse_manifest(data: bytes) -> dict[str, object]:
     _exact_keys(raw, {
         "schema", "corpus_id", "origin", "population", "labelling_rules", "labeller",
         "detector_profile", "detector_clock", "capture_loss", "cases",
-    }, {"limitations"}, "INVALID_MANIFEST")
+    }, {"limitations", "source"}, "INVALID_MANIFEST")
     if raw["schema"] != CORPUS_SCHEMA:
         _fail("UNSUPPORTED_CORPUS_SCHEMA")
     if type(raw["corpus_id"]) is not str or not _ID.fullmatch(raw["corpus_id"]):
         _fail("INVALID_CORPUS_ID")
     if raw["origin"] not in ORIGINS:
         _fail("INVALID_ORIGIN")
+    # Third-party labels must say whose they are; the owner's own data must not borrow a source.
+    if ("source" in raw) != (raw["origin"] == SOURCE_ORIGIN):
+        _fail("SOURCE_REQUIRED" if raw["origin"] == SOURCE_ORIGIN else "SOURCE_NOT_ALLOWED")
+    source = _source(raw["source"]) if "source" in raw else None
     rules = raw["labelling_rules"]
     if type(rules) is not list or not 1 <= len(rules) <= MAX_RULE_LINES:
         _fail("INVALID_LABELLING_RULES")
@@ -210,6 +241,7 @@ def parse_manifest(data: bytes) -> dict[str, object]:
         "detector_clock": clock,
         "capture_loss": _capture_loss(raw["capture_loss"]),
         "cases": [_case(item, seen_ids, seen_files, seen_digests) for item in cases],
+        **({"source": source} if source else {}),
     }
 
 
@@ -421,6 +453,7 @@ def build_receipt(
             "labeller": manifest["labeller"],
             "limitations": manifest["limitations"],
             "cases": len(replayed),
+            **({"source": manifest["source"]} if "source" in manifest else {}),
         },
         "unit": "case: one file replayed through a fresh detector; a rule fired when it returned "
                 "at least one unsuppressed finding there",
@@ -429,7 +462,9 @@ def build_receipt(
         "results": results,
         "results_sha256": results_sha256,
         "scope": f"Counts describe only this corpus: {manifest['population']} "
-                 "They are not a population error rate, a prevalence, or evidence about other traffic.",
+                 "They are not a population error rate, a prevalence, or evidence about other traffic."
+                 + (" Labels come from the named public dataset, not from the owner's network, and "
+                    "carry that dataset's own labelling errors." if "source" in manifest else ""),
         "network_access_performed": False,
         "persistence_status": "not_attempted",
         "action_status": "not_attempted",

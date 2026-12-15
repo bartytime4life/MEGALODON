@@ -55,7 +55,8 @@ Beside the counts, never folded into them:
   line numbers. Rows are admitted by the same parser as `--source jsonl`;
 * capture loss the corpus declares (`dropped_packets` and its basis), or `not_recorded`.
 
-Every receipt names the corpus ID, its origin (`synthetic` or `owner_authorized_real`),
+Every receipt names the corpus ID, its origin (`synthetic`, `owner_authorized_real` or
+`public_labelled`, which also carries the dataset's `source` block),
 the manifest's SHA-256, the written population and labelling rules, the detector
 settings and the caller-declared source commit and tree. Its `scope` sentence limits
 every figure to that population. `results_sha256` lets two runs be compared without
@@ -89,8 +90,12 @@ A corpus is a directory with `manifest.json` and one `.jsonl` file per case, eac
 event in the [JSONL admission](jsonl-admission.md) format. The manifest
 (`megalodon-labelled-corpus-v1`) must state:
 
-* `origin`: `synthetic` or `owner_authorized_real`. One corpus has one origin, so real and
-  synthetic data never share a receipt;
+* `origin`: `synthetic`, `owner_authorized_real` or `public_labelled`. One corpus has one
+  origin, so real, synthetic and third-party data never share a receipt;
+* `source`, required for `public_labelled` and refused for the others: the dataset's `name`,
+  HTTPS `url`, `license`, `citation`, `labels_basis` (where its labels come from), the
+  `archive_sha256` of the bytes the cases were cut from, and optionally `retrieved_at`.
+  [Public dataset cases](public-dataset-cases.md) builds one from a packet capture;
 * `population` and `labelling_rules`: what the cases represent and how labels were decided;
 * `labeller`, `detector_profile`, `detector_clock` and `capture_loss`;
 * per case: `id`, `file`, `sha256`, `records` and `labels` (`positive`, `negative` or
