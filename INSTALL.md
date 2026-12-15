@@ -40,9 +40,10 @@ only planned public binary distribution location; no native asset is promised.
 
 ## Linux reference desktop
 
-Before a first install, check the Python you intend to use from the reviewed checkout.
-This optional check imports standard library modules only. It works before the
-desktop exists and makes no changes to permissions or installed packages.
+Before a first install, run this optional check from the reviewed checkout with
+the Python and account you intend to use. It checks Python prerequisites and
+[directory permissions](docs/megalodon-tester.md#directory-permissions) without creating
+folders, changing permissions or installing packages.
 
 ```bash
 python3 -IB tools/megalodon_tester.py --preflight
@@ -54,8 +55,9 @@ for the system Python. For a different packaged interpreter, match its version
 To use a specific Python, run the check with its absolute path and set
 `MEGALODON_PYTHON` to that path for the install.
 
-The installer checks directory ownership and permissions separately. If it
-reports a writable `~/.local/bin`, inspect it with `ls -ld "$HOME/.local/bin"`.
+The installer repeats its own ownership and permission checks. If preflight
+reports group or other write access on `~/.local/bin` (for example, mode `0775`),
+inspect it with `ls -ld "$HOME/.local/bin"`.
 Only for a personal, user-owned directory with no intended shared writes,
 remove group and other write access on that directory alone. Do not change
 permissions recursively. Retry the installation from the same checkout.

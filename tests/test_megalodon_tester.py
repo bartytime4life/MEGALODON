@@ -1,7 +1,9 @@
 """Isolated tester contracts. Never contact a running model or inspect owner data."""
 import importlib.util
 import json
+import os
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -40,12 +42,13 @@ def states(report):
 @pytest.mark.parametrize("missing", [None, "ensurepip", "venv", "sqlite3", "tomllib"])
 def test_preflight_needs_no_install_or_provider(isolated, monkeypatch, missing):
     monkeypatch.setattr(tester, "installed_package", unexpected)
+    monkeypatch.setattr(tester, "check_install_directories", lambda add: None)
     for name in ("ensurepip", "venv", "sqlite3", "tomllib"):
         monkeypatch.setitem(tester.sys.modules, name, None if name == missing else SimpleNamespace())
     report = tester.run(preflight=True)
     assert report["acceptance_authority"] is False and "package_sha256" not in report
-    assert report["scope"] == "python-prerequisites"
-    assert all("Python prerequisites only" in view and "SHA-256" not in view
+    assert report["scope"] == "installer-prerequisites"
+    assert all("Read-only preflight" in view and "SHA-256" not in view
                for view in (tester.text_report(report), tester.html_report(report)))
     assert report["result"] == ("REVIEW" if missing else "CHECKS_PASSED")
     assert states(report)["ensurepip"] == ("BLOCKED" if missing == "ensurepip" else "PASS")
@@ -54,6 +57,113 @@ def test_preflight_needs_no_install_or_provider(isolated, monkeypatch, missing):
     if missing == "ensurepip":
         assert "python3-venv" in tester.text_report(report)
         assert "python3-venv" in tester.html_report(report)
+
+
+@pytest.fixture
+def preflight_home(tmp_path, monkeypatch, installer_fixture_ancestry):
+    if sys.platform != "linux" or os.geteuid() == 0:
+        pytest.skip("Linux desktop account required")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    return tmp_path
+
+
+def directory_results():
+    results = {}
+    tester.check_install_directories(lambda name, state, detail: results.update({name: (state, detail)}))
+    return results
+
+
+def test_new_install_checks_seven_targets_without_creating_them(preflight_home):
+    results = directory_results()
+    assert len(results) == 7
+    assert all(state == "PASS" and "absent" in detail for state, detail in results.values())
+    assert list(preflight_home.iterdir()) == []
+
+
+def test_sticky_exception_applies_to_parents_only(preflight_home):
+    parent = preflight_home / ".local"
+    parent.mkdir()
+    parent.chmod(0o1777)
+    assert directory_results()["~/.local/bin"][0] == "PASS"
+    target = parent / "bin"
+    target.mkdir()
+    target.chmod(0o1777)
+    assert directory_results()["~/.local/bin"][0] == "BLOCKED"
+
+
+def test_owner_only_directory_still_needs_search_access(preflight_home):
+    target = preflight_home / ".config/megalodon"
+    target.mkdir(parents=True)
+    target.chmod(0o600)
+    assert directory_results()["$XDG_CONFIG_HOME/megalodon"][0] == "BLOCKED"
+
+
+def test_group_writable_launcher_is_reported_without_repair(preflight_home, monkeypatch, isolated):
+    target = preflight_home / ".local/bin"
+    target.mkdir(parents=True)
+    target.chmod(0o775)
+    monkeypatch.setattr(tester, "installed_package", unexpected)
+    report = tester.run(preflight=True)
+    assert report["result"] == "REVIEW" and states(report)["~/.local/bin"] == "BLOCKED"
+    for view in (tester.text_report(report), tester.html_report(report), json.dumps(report)):
+        assert "0775" in view and "~/.local/bin" in view and str(preflight_home) not in view
+    assert target.stat().st_mode & 0o777 == 0o775
+    assert list(target.iterdir()) == []
+    target.chmod(0o755)
+    assert directory_results()["~/.local/bin"][0] == "PASS"
+
+
+@pytest.mark.parametrize("case", ["symlink", "file", "writable", "no-write", "foreign", "error"])
+def test_unsafe_launcher_ancestor_blocks_missing_leaf(preflight_home, monkeypatch, case):
+    parent = preflight_home / ".local"
+    if case == "symlink":
+        parent.symlink_to(preflight_home / "missing")
+    elif case == "file":
+        parent.touch()
+    else:
+        parent.mkdir()
+        if case in ("writable", "no-write"):
+            parent.chmod(0o775 if case == "writable" else 0o500)
+        else:
+            original = Path.lstat
+
+            def observe(path):
+                if path != parent:
+                    return original(path)
+                if case == "error":
+                    raise PermissionError("private location")
+                return SimpleNamespace(st_mode=original(path).st_mode, st_uid=os.geteuid() + 1)
+
+            monkeypatch.setattr(Path, "lstat", observe)
+    state, detail = directory_results()["~/.local/bin"]
+    assert state == "BLOCKED" and "private location" not in detail
+
+
+def test_custom_xdg_targets_match_installer_and_protect_private_directories(preflight_home, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(preflight_home / "private-data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(preflight_home / "private-config"))
+    paths = local_install.install_paths()
+    local_install._prepare_directories(paths)
+    assert all(state == "PASS" and "absent" not in detail for state, detail in directory_results().values())
+    for leaf in (paths.app, paths.config, paths.data, paths.releases,
+                 paths.desktop_entry.parent, paths.icon.parent, paths.hud_launcher.parent):
+        mode = leaf.stat().st_mode & 0o777
+        leaf.chmod(0o755 if mode == 0o700 else 0o1777)
+        results = directory_results()
+        assert sum(state == "BLOCKED" for state, detail in results.values()) == 1
+        assert "private-data" not in str(results) and "private-config" not in str(results)
+        leaf.chmod(mode)
+
+
+@pytest.mark.parametrize("name", ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"])
+@pytest.mark.parametrize("value", ["", "relative", "/bad/../path", "/bad\npath", "/" + "x" * 4096])
+def test_invalid_directory_base_cannot_pass_or_leak(preflight_home, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    results = directory_results()
+    assert results[name][0] == "BLOCKED"
+    assert "relative" not in str(results) and "bad" not in str(results)
 
 
 @pytest.mark.parametrize("option", [["--desktop"], ["--fixtures"], ["--test-ollama"], ["--expect-package", DIGEST]])

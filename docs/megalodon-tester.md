@@ -10,7 +10,18 @@ python3 -IB tools/megalodon_tester.py --preflight
 
 Use the Python you plan to install with. This standalone check verifies Python 3.11+ and imports `sqlite3`, `tomllib`, `venv` and `ensurepip`. A blocked check exits 1. See [Linux setup](../INSTALL.md#linux-reference-desktop) for package guidance. You can add `--format json` or `--format html`.
 
-Passing verifies the interpreter only. It does not create a virtual environment, install pip, check directory permissions, start the HUD or contact a model. Run the installed checks separately.
+### Directory permissions
+
+The same command checks seven Linux installation directories and their parent paths. Reports use symbolic names so they can identify a problem without printing your home directory or custom paths. The defaults for `XDG_DATA_HOME` and `XDG_CONFIG_HOME` are `~/.local/share` and `~/.config`.
+
+| Directories | What to check |
+| --- | --- |
+| `~/.local/bin`, `$XDG_DATA_HOME/applications`, `$XDG_DATA_HOME/icons/hicolor/scalable/apps` | Your account must own existing directories. Group and other users must have no write permission. A launcher directory with mode `0775` is blocked. |
+| `$XDG_DATA_HOME/megalodon`, its `releases` and `data` subdirectories, and `$XDG_CONFIG_HOME/megalodon` | Existing directories must belong to your account and exclude group and other access. |
+
+Preflight rejects symbolic links, non-directories, unreadable metadata and parents owned by anyone except you or root. A sticky parent may allow shared writes. The destination itself must meet the stricter rules above. An absent destination can pass when its nearest existing parent permits writing and traversal.
+
+If blocked, inspect the named directory or ancestor and review intended sharing before making changes. Rerun the check with the same account and environment. A pass is a snapshot. The installer still validates paths when it runs. Preflight never creates a test file, changes permissions, starts the HUD or contacts a model. Run installed checks separately.
 
 ## First run
 
