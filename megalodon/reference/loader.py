@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bz2
 from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
@@ -22,6 +23,8 @@ from ..validation import safe_text, ValidationError
 
 IANA_MANIFEST_SHA256 = "cb3254221886266c2fc6efe7f458c12cd35b97a1e5fc6cb284bf7b4c9972e6ff"
 CORPUS_MANIFEST_SHA256 = "889a087d4caf324fce20bd606f98b465f324d126af020cc70716195cfacdddbd"
+# SHA-256 of the concatenated binary shard digests in manifest order.
+CORPUS_PACKED_SHA256 = "22b0ac99a878bcebb1872616cea7fe111dce2aa55e8078d04c1f6fe12cf5e321"
 IANA_LIMITS = {
     "max_artifacts": 128,
     "max_line_bytes": 4096,
@@ -839,9 +842,24 @@ def _corpus_event(value: object) -> PacketEvent:
     return event
 
 
+def _decode_corpus_shard(packed: bytes, size: int) -> bytes:
+    """Admit one level-1 bzip2 stream within the manifest's decoded byte count."""
+    if not packed.startswith(b"BZh1") or not 0 < size <= CORPUS_LIMITS["max_shard_bytes"]:
+        _fail("ARTIFACT_INTEGRITY")
+    decoder = bz2.BZ2Decompressor()
+    try:
+        data = decoder.decompress(packed, max_length=size + 1)
+    except OSError:
+        _fail("ARTIFACT_INTEGRITY")
+    if len(data) != size or not decoder.eof or decoder.unused_data:
+        _fail("ARTIFACT_INTEGRITY")
+    return data
+
+
 def load_corpus() -> CorpusBundle:
     manifest_data = _read_resource(("corpus-v1", "manifest.json"), 64 * 1024)
     manifest = _corpus_manifest(manifest_data)
+    packed_digest = hashlib.sha256()
     declared_names = {"manifest.json"}
     scenario_ids: set[str] = set()
     scenarios: list[CorpusScenario] = []
@@ -904,6 +922,7 @@ def load_corpus() -> CorpusBundle:
                 raw_shard, {"bytes", "path", "records", "sha256"}, "CORPUS_MANIFEST"
             )
             filename = _string(shard["path"], 96, "CORPUS_MANIFEST")
+            stored_name = filename + ".bz2"
             if filename != f"{scenario_id}.part-{index:03d}.jsonl":
                 _fail("CORPUS_MANIFEST")
             size = _uint(
@@ -917,17 +936,17 @@ def load_corpus() -> CorpusBundle:
                 or not count
                 or not isinstance(shard["sha256"], str)
                 or not _HASH.fullmatch(shard["sha256"])
-                or filename in declared_names
+                or stored_name in declared_names
             ):
                 _fail("CORPUS_MANIFEST")
-            part = _read_resource(
-                ("corpus-v1", filename), CORPUS_LIMITS["max_shard_bytes"]
-            )
-            if len(part) != size or _sha256(part) != shard["sha256"]:
+            packed = _read_resource(("corpus-v1", stored_name), CORPUS_LIMITS["max_shard_bytes"])
+            packed_digest.update(hashlib.sha256(packed).digest())
+            part = _decode_corpus_shard(packed, size)
+            if _sha256(part) != shard["sha256"]:
                 _fail("ARTIFACT_INTEGRITY")
             if len(_lines(part, CORPUS_LIMITS["max_line_bytes"])) != count:
                 _fail("ROW_COUNT")
-            declared_names.add(filename)
+            declared_names.add(stored_name)
             verified_parts.append(part)
             shard_bytes += size
             shard_records += count
@@ -974,6 +993,8 @@ def load_corpus() -> CorpusBundle:
         or _resource_names("corpus-v1") != declared_names
     ):
         _fail("CORPUS_TOTAL")
+    if packed_digest.hexdigest() != CORPUS_PACKED_SHA256:
+        _fail("ARTIFACT_INTEGRITY")
     detector_profile = DetectionSettings(**manifest["detector_profile"])
     return CorpusBundle(
         corpus_id=manifest["corpus_id"],

@@ -399,7 +399,8 @@ registrations are not observed-service classifications, and protocol-number
 registrations are not flow inspection.
 
 The bundled `corpus-v1` data contains 6,492 exact `PacketEvent`-shaped records
-in 12 deterministic scenarios. It uses fixed UTC timestamps, empty metadata,
+in 12 deterministic scenarios. The 30 compressed shards retain the original
+manifest and decoded JSONL digests. The corpus uses fixed UTC timestamps, empty metadata,
 and only RFC 5737 IPv4 and RFC 3849 IPv6 documentation addresses. Its evidence
 quality labels are `synthetic-only` and `uncalibrated`; no payload, DNS query
 name, real telemetry, or operational incident evidence is included. The
