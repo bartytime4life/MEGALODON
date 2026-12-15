@@ -89,14 +89,22 @@ the internet, never for a production or shared network.
    kernel would route a destination from any other address, or that source
    already ran. It never spoofs addresses. SYN-only probes need `hping3`
    (root); completed connections and DNS queries use ordinary sockets.
-5. Export what the sensor recorded for the run window as a case and score it
-   with `accuracy-receipt`, origin `owner_authorized_real`. That export step
-   is not built yet.
+5. Copy every source host's `sent-ADDR.jsonl` into the run directory, then
+   turn the sensor's capture (`tcpdump -i IFACE -w run.pcap`, classic pcap)
+   into a case with `tools/lab_capture_case.py`. It keeps packets between lab
+   addresses inside the run window (2 seconds before the first send to 15
+   seconds after the last), converts them to detector event metadata, and
+   appends the case to a corpus whose origin is `owner_authorized_real`,
+   using the frozen labels. Pass tcpdump's kernel-drop count with
+   `--dropped` and `--drop-basis` so the receipt reports capture loss.
+6. Score the corpus with `megalodon-evaluate accuracy-receipt --corpus DIR`.
 
 ```bash
 python tools/lab_runner.py plan contracts/lab-scenarios/v1/edge-sweep.json lab.json scan-30-ports-every-1s runs/scan-1s
 sudo python tools/lab_runner.py execute runs/scan-1s lab.json --source 10.77.0.10 --i-own-this-lab \
   --labels-sha256 DIGEST_PRINTED_BY_PLAN --start-at 2026-12-20T18:00:00Z
+python tools/lab_capture_case.py runs/scan-1s run.pcap lab.json ~/lab-corpus \
+  --labels-sha256 DIGEST_PRINTED_BY_PLAN --dropped 0 --drop-basis "tcpdump: 0 packets dropped by kernel"
 ```
 
 ## Limits and next steps
@@ -105,5 +113,8 @@ sudo python tools/lab_runner.py execute runs/scan-1s lab.json --source 10.77.0.1
 * The runner has been tested only with substituted routing and send
   functions. It has not sent a packet on any lab yet, and no VM segment or
   owner authorization exists in this repository.
-* Turning a sensor capture into a labelled `owner_authorized_real` case is the
-  next missing step.
+* The capture converter has been tested only on constructed pcap bytes. It
+  reads IPv4 over Ethernet or Linux cooked framing; IPv6 and pcapng are not
+  read. Its event conversion mirrors the live adapter's fields but is a
+  separate implementation, so a real run should also be compared with what
+  the sensor itself recorded.
