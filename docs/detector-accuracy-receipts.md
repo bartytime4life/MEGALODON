@@ -12,6 +12,11 @@ megalodon-evaluate accuracy-receipt \
   --out ~/megalodon-receipts
 ```
 
+This complements `python -m tools.detector_receipts` ([reference data](reference-data.md#synthetic-scenario-review-receipts--1418),
+from [#1480](https://github.com/bartytime4life/MEGALODON/pull/1480)), which scores review intent over the 12 pinned
+scenario-corpus fixtures and accepts no external corpus. This command adds what that one leaves out: a corpus you
+label yourself, refused rows and declared capture loss beside the counts, and edge cases built to show misses.
+
 A second, threshold-sweeping synthetic corpus compiled from a written scenario
 file is described in [lab scenarios](lab-scenarios.md).
 

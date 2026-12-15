@@ -121,6 +121,11 @@ def build_parser() -> argparse.ArgumentParser:
     accuracy.add_argument("--out", action=_Once,
                           help="Write the receipt into this existing directory under a new name.")
 
+    groups.add_parser(
+        "adversary-replay", allow_abbrev=False,
+        help="Replay documented ARTEX scan and fuzz pacing through the default rules; synthetic, offline.",
+    )
+
     groups.add_parser("cadence-scope", allow_abbrev=False,
                       help="Compare synthetic execution and job evidence for five connection starts.")
     layered = groups.add_parser(
@@ -167,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
             result = evaluate_layered(source_commit=args.source_commit, source_tree=args.source_tree,
                                       repeats=args.repeats if args.repeats is not None else 3,
                                       benchmark=args.benchmark)
+        elif args.group == "adversary-replay":
+            from .adversary_replay import replay_all
+            result = replay_all()
         elif args.group == "accuracy-receipt":
             from .accuracy_receipt import AccuracyReceiptError, build_receipt, write_receipt
             try:
