@@ -162,8 +162,7 @@ rollback remain separate tools. Neither is operating-system recovery.
 
 ## Qualification and reproducibility
 
-The proposed browser profile is `playwright-1.65.3-native-focus-v1`, pending
-exact-head hosted qualification. Its predecessor was qualified in merged PR #779. Its Linux closure has fifteen wheels and no pyee dependency. The helper checks an exact distributed driver module and modifies a temporary copy's one native-focus
+The browser profile is `playwright-1.66.0-native-focus-v1`. Verify Linux browser acceptance for each candidate commit. Its Linux closure has fifteen wheels and no pyee dependency. The helper checks an exact distributed driver module and modifies a temporary copy's one native-focus
 setting; it does not edit the installed driver. Lock hashes, isolated test
 profile and the browser assertion suite remain separate layers.
 [Current dependency policy](https://github.com/bartytime4life/MEGALODON/blob/main/docs/dependency-policy.md).
