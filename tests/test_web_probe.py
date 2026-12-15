@@ -143,3 +143,12 @@ def test_ai_probe_signal_names_only_known_paths():
     report["findings"][0]["evidence"]["page"] = "/<planted>"
     (signal,) = re_.web_signals(report)[0]
     assert "<planted>" not in signal.summary and "an AI API path" in signal.summary
+
+
+def test_gemini_format_probes_are_one_fixed_path_whatever_the_model():
+    lines = [line("/v1beta/models/gemini-2.0-flash:generateContent", 404),
+             line("/v1beta/models", 404, address="198.51.100.10")]
+    report, _ = web_review.review(lines, source="g", reference=NOW)
+    assert [(f["rule_id"], f["evidence"]["page"]) for f in report["findings"]] == [
+        ("AI_SURFACE_PROBE", "/v1beta/models/{model}"), ("AI_SURFACE_PROBE", "/v1beta/models")]
+    assert all(f["evidence"]["page"] in web_review.AI_PATHS for f in report["findings"])

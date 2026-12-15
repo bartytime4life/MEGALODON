@@ -336,9 +336,34 @@ A scanner can also work on pages that are there, and is then answered with conte
   archive such as `/2026/12/post`) and a page number (`/page/2`) are not counted.
 
 **Looking for an AI service.** A request for Ollama's `/api/tags`, an OpenAI-compatible `/v1/models` or
-`/v1/chat/completions`, or an MCP server's `/mcp`, answered "not found" or refused, is someone checking whether this
-site runs an AI service they could use. That is `AI_SURFACE_PROBE` (LOW): routine on a server open to the internet,
-and worth knowing on one that is not. A site that does serve those paths answers them, and is not reported.
+`/v1/chat/completions`, a Google Gemini-style `/v1beta/models/<model>:generateContent`, or an MCP server's `/mcp`,
+answered "not found" or refused, is someone checking whether this site runs an AI service they could use. That is
+`AI_SURFACE_PROBE` (LOW): routine on a server open to the internet, and worth knowing on one that is not. A site that
+does serve those paths answers them, and is not reported. Every Gemini model path is shown as `/v1beta/models/{model}`,
+so the model name a prober chose never reaches a finding.
+
+This is happening at scale. From December 28, 2025, two addresses probed more than 73 model endpoints in OpenAI-
+compatible and Gemini formats in 80,469 sessions over eleven days, asking innocuous questions ("hi", "How many states
+are there in the United States?") to learn which model answers. GreyNoise advises alerting on rapid requests across
+many model endpoints ([GreyNoise, January 8, 2026](https://www.greynoise.io/blog/threat-actors-actively-targeting-llms)).
+`AI_SURFACE_PROBE` is that alert for a web server's own log; the prompts are in request bodies, which an access log
+does not hold.
+
+**Background for the probing rules** (checked December 15, 2026):
+
+* **Object walks are OWASP's first API risk.** Broken Object Level Authorization (API1:2023) is exploited "by
+  manipulating the ID" of an object, which can sit in the path, the query string, a header or the body. OWASP's
+  remedies are an authorization check on every function that reads a record from client input, unpredictable IDs,
+  and tests of that check ([OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/)).
+  `WEB_ID_WALK` sees only a number in the path, walked in order: IDs in a query string, header or body, and random
+  IDs, are not seen. The fix is in the application; the log only shows someone trying.
+* **Parameter guessing.** ffuf puts each word of a list where `FUZZ` stands, for example `?FUZZ=value` to try
+  parameter names, and by default keeps answers 200, 204, 301, 302, 307, 401, 403, 405 and 500
+  ([ffuf wiki](https://github.com/ffuf/ffuf/wiki)). That is why `WEB_PARAM_SCAN` counts every answer, not only
+  "not found", and why `AI_SURFACE_PROBE` counts 401, 403 and 405 as well as 404 and 410.
+* **Wordlist scanning** is MITRE ATT&CK T1595.003; its detection analytic is to watch for large volumes of
+  requests from one source ([T1595.003](https://attack.mitre.org/techniques/T1595/003/)). `WEB_PATH_SCAN` and
+  `WEB_PARAM_SCAN` count distinct pages and names rather than volume, so retries do not raise them.
 
 [`megalodon-evaluate adversary-replay`](artex-home-network-defense.md#replaying-its-pacing-through-megalodons-rules)
 shows each found within 25 seconds at ARTEX's quiet pacing. Neither was seen before December 15, 2026: the review

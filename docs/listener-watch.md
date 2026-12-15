@@ -96,6 +96,48 @@ elsewhere on the network that leave ADB open are not seen here: add 5555 to
 `threat_detection.decoy_ports` on a machine where nothing uses it, so a sweep
 for it is reported as `DECOY_TOUCH`.
 
+**Why these two, from the public record** (checked December 15, 2026):
+
+* Ollama listens on `127.0.0.1:11434` by default and is opened to the network
+  with `OLLAMA_HOST`; its FAQ describes no authentication, and suggests a proxy
+  such as nginx in front of it
+  ([Ollama FAQ](https://docs.ollama.com/faq)). On a systemd install, set the
+  lab address rather than `0.0.0.0` with `systemctl edit ollama.service`:
+
+  ```ini
+  [Service]
+  Environment="OLLAMA_HOST=192.0.2.1:11434"
+  ```
+
+  then `systemctl daemon-reload` and `systemctl restart ollama`. The address
+  above is a documentation placeholder; use the lab interface's own.
+* Cisco Talos found 1,139 Ollama servers open to the internet through Shodan
+  in September 2025, 214 of them serving a loaded model to anyone, and noted
+  that most AI endpoints answered on OpenAI-style routes such as
+  `/v1/chat/completions`
+  ([Cisco, September 1, 2025](https://blogs.cisco.com/security/detecting-exposed-llm-servers-shodan-case-study-on-ollama)).
+  The Cloud Security Alliance reported 1,652 of more than 5,200 Ollama API
+  servers answering an unauthenticated test prompt, and asks that Ollama be
+  bound to localhost or a private interface, never `0.0.0.0`
+  ([CSA research note, May 7, 2026](https://labs.cloudsecurityalliance.org/research/csa-research-note-exposed-ai-infrastructure-selfhosted-secur/)).
+* GreyNoise's Ollama honeypots recorded 91,403 attack sessions from October
+  2025 to January 2026, including server-side request forgery through Ollama's
+  model pull and an eleven-day enumeration of more than 73 model endpoints
+  ([GreyNoise, January 8, 2026](https://www.greynoise.io/blog/threat-actors-actively-targeting-llms)).
+* An MCP server meant to run locally should use the `stdio` transport, or,
+  over HTTP, require an authorization token or listen on a Unix socket; a local
+  server left on localhost can also be reached through DNS rebinding
+  ([MCP security best practices](https://modelcontextprotocol.io/specification/latest/basic/security_best_practices)).
+  MCP has no usual port, so a network-facing MCP server is reported only as a
+  new or wider listener, not by name.
+* `adb tcpip 5555` makes a device listen for ADB on port 5555 until it
+  restarts; wireless debugging on Android 11 and later pairs with a code
+  instead, and "Revoke USB debugging authorizations" removes every paired
+  workstation ([Android Debug Bridge](https://developer.android.com/tools/adb)).
+  In June 2018 about 40,000 addresses answered on port 5555 while the
+  ADB.Miner worm spread through it
+  ([Bitdefender, June 11, 2018](https://www.bitdefender.com/blog/hotforsecurity/tens-of-thousands-of-android-devices-are-leaving-their-debug-port-exposed)).
+
 **Severity follows the owner and the reach.** A finding is HIGH when the
 program that owns the port is:
 
