@@ -202,7 +202,7 @@ def render(data: bytes, scenario_name: str) -> dict[str, bytes]:
     frozen = [(s["id"], s["note"], {r: s["labels"][r] for r in RULES if r in s["labels"]}) for s in raw["scenarios"]]
     files: dict[str, bytes] = {}
     entries = []
-    for (case_id, note, labels), scenario in zip(frozen, raw["scenarios"]):
+    for (case_id, note, labels), scenario in zip(frozen, raw["scenarios"], strict=True):
         rows = case_rows(scenario, iface)
         body = ("\n".join(json.dumps(row, sort_keys=True, separators=(",", ":")) for row in rows) + "\n").encode()
         name = f"{case_id}.jsonl"

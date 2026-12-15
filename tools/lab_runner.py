@@ -221,7 +221,7 @@ def execute(run_dir: Path, config_bytes: bytes, source: str, i_own_this_lab: boo
             send=_send, sleep=time.sleep, monotonic=time.monotonic) -> dict:
     if not i_own_this_lab:
         _fail("OWNERSHIP_NOT_CONFIRMED")
-    config = load_config(config_bytes, require_authorization=True)
+    load_config(config_bytes, require_authorization=True)
     labels_path, plan_path, log_path = run_dir / "labels.json", run_dir / "plan.jsonl", run_dir / f"sent-{source}.jsonl"
     try:
         labels = json.loads(labels_path.read_bytes())
