@@ -617,3 +617,35 @@ def test_growth_uses_net_allocation_and_evictions_not_repeated_wal_expansion(man
     manager._catalog['evicted_bytes']=90000
     manager.test_clock[0]+=900;manager._sample_growth(10000)
     assert manager.snapshot()['growth_bytes_per_day']==pytest.approx(90000*86400/1800)
+
+
+def test_audit_readiness_never_creates_a_missing_database(manager):
+    from megalodon.storage import SCHEMA_VERSION, Store
+    db = manager.settings.db_path
+    assert manager.snapshot(include_token=True)["audit_database"]["state"] == "missing"
+    assert not db.exists()
+    with Store(db):
+        pass
+    result = manager.snapshot(include_token=True)["audit_database"]
+    assert result == dict(state="ready", schema_version=SCHEMA_VERSION,
+                          limit_bytes=manager.settings.storage.max_database_bytes, latest_completed_at=None)
+    with Store(db, create=False) as writer:
+        writer.finish_ingestion_run(writer.start_ingestion_run("sample"), "source_exhausted")
+    assert manager.snapshot(include_token=True)["audit_database"]["latest_completed_at"].endswith(" UTC")
+
+
+@pytest.mark.parametrize("code,expected", [
+    ("READ_BUSY", "busy"), ("UNSAFE_DATABASE", "unsafe"), ("INCOMPATIBLE_SCHEMA", "incompatible"),
+    ("private-path", "unavailable"),
+])
+def test_audit_readiness_does_not_expose_exceptions(monkeypatch, code, expected):
+    from megalodon import storage
+    from megalodon.evidence_storage import audit_readiness
+
+    def reject(path):
+        raise storage.StorageSchemaError("DASHBOARD_STORE:" + code)
+
+    monkeypatch.setattr(storage, "DashboardStore", reject)
+    result = audit_readiness(Settings())
+    assert result["state"] == expected and result["schema_version"] is None
+    assert "private-path" not in json.dumps(result)

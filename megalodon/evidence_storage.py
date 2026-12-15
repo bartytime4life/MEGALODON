@@ -72,6 +72,36 @@ def policy_value(value):
     return dict(value,recording_mode=profile['recording_mode'])
 
 
+def audit_readiness(settings):
+    """Report only the configured audit file, independently of rotated segments."""
+    require_effects_allowed()
+    from .storage import DashboardStore, SCHEMA_VERSION
+
+    result = dict(state="unavailable", schema_version=None, limit_bytes=settings.storage.max_database_bytes,
+                  latest_completed_at=None)
+    try:
+        with DashboardStore(settings.db_path) as reader:
+            runs = reader.ingestion_runs(limit=1)
+        if runs and runs[0]["status"] == "completed" and runs[0]["finished_at"]:
+            stamp = datetime.fromisoformat(runs[0]["finished_at"])
+            if stamp.utcoffset() is not None:
+                result["latest_completed_at"] = stamp.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        result.update(state="ready", schema_version=SCHEMA_VERSION)
+    except StorageSchemaError as exc:
+        code = str(exc).removeprefix("DASHBOARD_STORE:")
+        if code in {"NO_DATABASE", "NO_DIRECTORY"}:
+            result["state"] = "missing"
+        elif code in {"READ_BUSY", "DIRECTORY_CHANGED", "READ_BUDGET_EXCEEDED"}:
+            result["state"] = "busy"
+        elif code == "INCOMPATIBLE_SCHEMA":
+            result["state"] = "incompatible"
+        elif code in {"UNSAFE_DIRECTORY", "UNSAFE_ANCESTOR", "UNSAFE_DATABASE", "SYMLINK_REFUSED", "UNSAFE_SIDECAR", "UNSAFE_SIDECAR_STATE"}:
+            result["state"] = "unsafe"
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, OverflowError):
+        pass
+    return result
+
+
 class EvidenceStorage:
     def __init__(self, settings, *, home=None, clock=time.time, monotonic=time.monotonic, segment_bytes=SEGMENT_BYTES,
                  finding_observer=None):
@@ -945,6 +975,7 @@ class EvidenceStorage:
             return deepcopy(self._catalog['checkpoints'].get(key))
 
     def snapshot(self,include_token=False):
+        audit = audit_readiness(self.settings) if include_token else None
         with self.lock:
             policy=self._catalog['policy'] or policy_value(dict(profile='home',retention_days=14,cap_bytes=20*GIB))
             entries=self._catalog['entries'];used=self._used()
@@ -1008,7 +1039,9 @@ class EvidenceStorage:
             result['compaction']=compaction
             reference_library=getattr(self,'reference_library',None)
             if reference_library is not None:result['reference_storage']=reference_library.usage()
-            if include_token:result['token']=self.token
+            if include_token:
+                result['token']=self.token
+                result['audit_database']=audit
             return result
 
     def history(self,*,offset=0,limit=50,category='all',cursor=None,order='newest'):

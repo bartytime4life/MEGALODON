@@ -155,15 +155,57 @@ def hud(paths, digest):
     return "Managed user service owns the loopback HUD and reports this package digest."
 
 
+class AuditIssue(CheckError):
+    """Only fixed diagnostic text can enter the tester report."""
+
+
+class AuditMissing(AuditIssue):
+    pass
+
+
 def history(paths):
     from megalodon.config import load_settings
-    from megalodon.storage import DashboardStore
+    from megalodon.storage import DashboardStore, StorageSchemaError
 
     path = paths.data / "megalodon.db"
-    require(Path(load_settings(paths.settings).db_path) == path)
-    with DashboardStore(path) as reader:
-        summary = reader.summary()
-        latest = reader.ingestion_runs(limit=1, source="scapy")
+    if Path(load_settings(paths.settings).db_path) != path:
+        raise AuditIssue("Configured database differs from the managed default. No alternate file opened.")
+    try:
+        with DashboardStore(path) as reader:
+            summary = reader.summary()
+            latest = reader.ingestion_runs(limit=1, source="scapy")
+    except StorageSchemaError as exc:
+        import sqlite3
+
+        cause = exc.__cause__
+        for _ in range(4):
+            if cause is None:
+                break
+            if isinstance(cause, PermissionError):
+                raise AuditIssue("Audit file access denied. Check ownership and permissions.") from None
+            if isinstance(cause, sqlite3.Error):
+                number = getattr(cause, "sqlite_errorcode", 0) & 255
+                if number == sqlite3.SQLITE_CORRUPT:
+                    raise AuditIssue("SQLite reported corruption. Preserve the database and sidecars for recovery.") from None
+                if number == sqlite3.SQLITE_NOTADB:
+                    raise AuditIssue("SQLite could not recognize the database format. Preserve the original file.") from None
+                if number in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                    raise AuditIssue("Audit database busy. Retry when storage is idle.") from None
+            cause = cause.__cause__
+        code = str(exc).removeprefix("DASHBOARD_STORE:")
+        if code == "NO_DATABASE":
+            raise AuditMissing("No audit database at the configured location. Check first-run status or missing history.") from None
+        if code == "NO_DIRECTORY":
+            raise AuditMissing("Audit directory missing. Check the managed data location.") from None
+        if code in {"UNSAFE_DIRECTORY", "UNSAFE_ANCESTOR", "UNSAFE_DATABASE", "SYMLINK_REFUSED", "UNSAFE_SIDECAR", "UNSAFE_SIDECAR_STATE"}:
+            raise AuditIssue("Audit path refused. Check ownership, permissions, links and SQLite sidecars.") from None
+        if code in {"READ_BUSY", "DIRECTORY_CHANGED", "READ_BUDGET_EXCEEDED"}:
+            raise AuditIssue("Audit read busy or interrupted. Retry when storage is idle.") from None
+        if code == "INCOMPATIBLE_SCHEMA":
+            raise AuditIssue("Audit schema validation failed. Preserve the database for compatibility review.") from None
+        if code == "UNSUPPORTED_SQLITE":
+            raise AuditIssue("SQLite runtime does not support this read-only audit reader.") from None
+        raise AuditIssue("Audit open or read failed. Preserve the database and check storage access.") from None
     events = count(summary["events"])
     findings = count(summary["detections"])
     detail = f"{events:,} events and {findings:,} detections across all sources."
@@ -328,6 +370,9 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
             add(label, "BLOCKED", "Directory trust check refused the path. Retry from a normal desktop terminal. "
                 "Verify ownership before considering any repair.")
             return None
+        except AuditIssue as exc:
+            add(label, "BLOCKED" if isinstance(exc, AuditMissing) else "FAIL", str(exc))
+            return None
         except ReplyFailure as exc:
             add(label, "FAIL", f"{exc}. {problem}")
             return None
@@ -371,7 +416,7 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
                 attempt("Running HUD", lambda: hud(paths, digest),
                         "Managed HUD identity unconfirmed. Check the user service and relaunch the selected build.")
                 attempt("Audit read", lambda: history(paths),
-                        "Default audit database unavailable or unreadable. Check the data location and HUD status.")
+                        "Audit settings or returned records could not be validated.")
                 selected = attempt("Saved Ollama profile", lambda: saved_ollama(paths),
                                    "No valid private Ollama v2 selection. Save the local model in Setup or check runtime type.",
                                    "Saved selection validated. Availability requires a response test.")

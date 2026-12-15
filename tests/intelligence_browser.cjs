@@ -47,6 +47,41 @@ process.stdin.on('end', async () => {
     assert.ok(entry); timers.delete(entry[0]); await entry[1].fn(); };
   const edit = value => { get('ki-search').value = value; get('ki-search').events.input?.(); };
   const submit = () => get('ki-search-form').events.submit({preventDefault() {}});
+  if (scenario === 'supplier') {
+    const file=get('ki-usn-file'), list=get('ki-usn-list'), status=get('ki-usn-status');
+    const read=(data,size=100,text=async()=>JSON.stringify(data))=>{
+      file.files=[{size,text}];
+      return file.events.change();
+    };
+    const entry={name:'demo',version:'1:2.0-1ubuntu0.1',is_source:true};
+    const notice={id:'USN-1234-1',type:'USN',is_hidden:false,published:'2026-12-14T12:30:00.123456',
+      release_packages:{noble:[entry]},url:'https://example.invalid/'};
+    const good={notices:[notice]};
+    await read(good);
+    assert.match(list.textContent,/noble · demo · 1:2.0-1ubuntu0.1/);
+    assert.equal(list.children[0].children[0].href,'https://ubuntu.com/security/notices/USN-1234-1');
+    assert.match(status.textContent,/Local status unknown/);
+    for (const bad of [null,{}, {notices:[]},{notices:[notice,notice]},
+      ...[{id:'../bad'},{is_hidden:true},{published:'2026-02-31T00:00:00'},
+          {release_packages:{noble:[{...entry,name:'<b>'}]}},{release_packages:{}}]
+          .map(change=>({notices:[{...notice,...change}]}))]) {
+      await read(bad);
+      assert.match(status.textContent,/Cannot preview/);
+      assert.equal(list.children.length,0);
+    }
+    let called=false;
+    await read(good,2097153,async()=>{called=true;});
+    assert.equal(called,false);
+    let finish;
+    const late=read(good,50,()=>new Promise(resolve=>{finish=resolve;}));
+    get('ki-usn-clear').events.click();
+    finish(JSON.stringify(good));
+    await late;
+    assert.equal(list.children.length,0);
+    assert.equal(status.textContent,'No file selected.');
+    assert.equal(writes.length+reads.length+statusReads,0);
+    return;
+  }
   if (scenario === 'before-status') {
     edit('T1046');
     const early = submit();

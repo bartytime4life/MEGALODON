@@ -39,6 +39,27 @@ it does not train model weights. Background analysis proposes only. Inventory
 refresh, file scanning and containment use the existing operator-reviewed
 defense routes. Model text never becomes a command.
 
+## Preview Ubuntu security notices
+
+In Setup → Local AI, expand **Ubuntu security updates · supplier notices**.
+Open [Canonical’s JSON page](https://ubuntu.com/security/notices.json?limit=10)
+in your browser, save the response as JSON and select it in the panel.
+The browser reads the file locally. **Clear notices** removes the preview.
+The external link contacts Canonical only when you open it. **Check references
+now** and scheduled reference checks do not update this preview.
+
+Each row shows the Ubuntu release codename, source package and version
+reported by the selected file. Follow the notice ID to confirm the publication
+on [Ubuntu Security Notices](https://ubuntu.com/security/notices).
+A publication date does not establish file freshness. This preview cannot
+verify the file’s origin, installed software, eligibility for an update or
+whether a fix has been applied. A missing row leaves patch status unknown.
+
+The preview accepts 1–10 distinct visible USNs in a file up to 2 MiB,
+with up to 20 releases, 2,000 entries per release and 40 source rows per
+notice. An unsupported page clears the previous results. Review the
+publisher’s site directly if a larger notice exceeds these limits.
+
 ## Scope of the CISA excerpts
 
 At [the reviewed revision](open-source-review.md), the packaged

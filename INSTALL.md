@@ -70,6 +70,19 @@ Linux file utility. For an existing desktop, [check the installed manager](docs/
 ./scripts/install-local.sh install
 ```
 
+A first Linux installation prepares an empty private audit database at
+`$XDG_DATA_HOME/megalodon/data/megalodon.db` (the default data home is
+`~/.local/share`). The installer validates the schema before publishing the
+file and never inserts sample events. Reinstallation preserves existing
+evidence. An incompatible default file or orphaned SQLite sidecar stops
+first-time setup for review. Custom database paths stay under user control.
+
+Upgrades and repairs leave missing databases alone so lost history cannot
+silently appear as a healthy empty store. In **Setup → Storage**, check
+**Configured audit database**. A missing file on an older installation may
+mean it has never recorded data. Check backups and the configured location
+before starting a new history.
+
 Open **MEGALODON** from the application menu, or double-click
 **Start-MEGALODON.sh** and choose Run in Terminal. The latter installs if
 needed and opens the workspace. Installation may retrieve Python build

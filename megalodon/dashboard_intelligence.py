@@ -9,6 +9,12 @@ KNOWLEDGE_HTML = '''
  <p id="ki-setup-status" role="status" aria-live="polite">Reading current settings…</p>
  <p id="ki-learning">Learning requires 24 eligible hourly samples for each device, interface and sensor.</p><p id="ki-storage">Public references have a separate 512 MiB limit. Your evidence history keeps its existing limit.</p>
  <details><summary>Sources, freshness and licenses</summary><div id="ki-sources"></div><p>Downloaded documents are reference data. They cannot install scripts, alter detector rules or grant permissions. Port registrations from the existing IANA library describe possible services, not confirmed applications.</p></details>
+ <details><summary>Ubuntu security updates · supplier notices</summary>
+  <p>Open <a href="https://ubuntu.com/security/notices.json?limit=10" target="_blank" rel="noopener noreferrer">Canonical’s latest 10 notices (JSON)</a>, save the page as JSON and select it here. The link opens an external site.</p>
+  <p>Local preview only. File origin, freshness, installed versions and update availability on this computer are unverified. Confirm each notice with Canonical.</p>
+  <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-clear">Clear notices</button></div>
+  <p role="status" id="ki-usn-status">No file selected.</p><div id="ki-usn-list"></div>
+ </details>
  <details><summary>Search the local security library</summary><form id="ki-search-form"><label for="ki-search">Technique, networking term or exact CVE</label><div class="ki-actions"><input id="ki-search" maxlength="160" placeholder="For example: prompt injection" required><button type="submit">Search references</button></div></form><div id="ki-search-results" aria-live="polite"></div></details>
 </section>
 '''
@@ -27,6 +33,7 @@ INSPECTOR_HTML = '''<section class="ki-device" aria-labelledby="ki-device-title"
 KNOWLEDGE_CSS = '''
 .ki-strip{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 16px;border:1px solid #31515c;border-radius:8px;margin-bottom:12px;background:#0c222b}
 .ki-settings{display:grid;gap:12px;margin:20px 0}.ki-setup .ki-settings label{display:flex;flex-direction:row;align-items:center;gap:12px;max-width:80ch}.ki-setup .ki-settings input{margin:0;padding:0;width:18px;height:18px;min-height:18px;flex:none}
+#ki-usn-list{overflow-wrap:anywhere}#ki-usn-file{display:block;max-width:100%;min-width:0}.ki-actions label:has(#ki-usn-file){min-width:0}
 .ki-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.ki-actions input{min-width:160px;flex:1}.ki-setup details{border-top:1px solid #31515c;padding:16px 0}.ki-setup summary{cursor:pointer;font-weight:600}
 .ki-card{border:1px solid #375661;border-left:3px solid #e6ba70;border-radius:10px;padding:20px;margin:16px 0;background:#0d2530}.ki-card h4{margin:0 0 8px;font-size:18px}.ki-card h5{margin:16px 0 4px;font-size:14px;color:#a3e9e3}.ki-card p{margin:5px 0;max-width:90ch}.ki-card details{margin-top:16px}.ki-card pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:240px;overflow:auto}.ki-card .ki-meta{font-size:12px;color:#aec5ce}.ki-card a,.ki-source a{overflow-wrap:anywhere}.ki-feedback{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.ki-feedback button[aria-pressed=true]{border-color:#a5eee3;background:#17483f}.ki-source{padding:12px 0;border-bottom:1px solid #31515c}.ki-source p{font-size:13px}.ki-device{border-top:1px solid #31515c;margin-top:18px;padding-top:16px}.ki-device .ki-card{padding:12px}.ki-empty{padding:20px;background:#0a1c24;border:1px dashed #31515c;border-radius:10px}
 .ki-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.ki-comparison-grid>div{border-left:2px solid #375661;padding-left:12px}
@@ -40,6 +47,56 @@ KNOWLEDGE_JS = r'''
  let knowledge=null,patterns=null,selected=null,pending=false,refreshing=false,dirty=false,lastKey='',lastLibrary='',deviceReviews=null,searchRevision=0,selectionRevision=0;
  const stamp=v=>v?new Date(v).toLocaleString():'Not checked yet';
  const link=(text,url)=>{const a=node('a',text);try{const u=new URL(url);if(u.protocol==='https:'){a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';}}catch(_){}return a;};
+ // Render a bounded selection of supplier claims. Never use URLs from the file.
+ const usnFile=el('ki-usn-file'),usnList=el('ki-usn-list'),usnStatus=el('ki-usn-status');
+ let usnRevision=0;
+ function resetNotices(){
+   ++usnRevision;
+   usnList.replaceChildren();
+   usnStatus.textContent='No file selected.';
+ }
+ el('ki-usn-clear').addEventListener('click',()=>{usnFile.value='';resetNotices();});
+ usnFile.addEventListener('change',async()=>{
+   resetNotices();
+   const revision=usnRevision,file=usnFile.files?.[0];
+   if(!file)return;
+   usnStatus.textContent='Reading selected notices…';
+   try{
+     const requireField=ok=>{if(!ok)throw Error('Invalid notice');};
+     requireField(file.size>0&&file.size<=2097152);
+     const raw=await file.text();
+     if(revision!==usnRevision)return;
+     const {notices}=JSON.parse(raw),seen=new Set();
+     requireField(Array.isArray(notices)&&notices.length>0&&notices.length<=10);
+     const cards=notices.map(({id,published,type,is_hidden,release_packages:packages})=>{
+       requireField(type==='USN'&&is_hidden===false&&typeof id==='string'&&/^USN-[0-9]{1,8}-[0-9]{1,4}$/.test(id)&&!seen.has(id));
+       seen.add(id);
+       requireField(typeof published==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z?$/.test(published));
+       const day=published.slice(0,10);
+       requireField(new Date(published.slice(0,19)+'Z').toISOString().slice(0,19)===published.slice(0,19));
+       requireField(packages&&typeof packages==='object'&&!Array.isArray(packages)&&Object.keys(packages).length<=20);
+       const card=node('article',undefined,'ki-source'),rows=[];
+       card.append(link(id+' · '+day,'https://ubuntu.com/security/notices/'+id));
+       for(const [release,entries] of Object.entries(packages)){
+         requireField(/^[a-z]{1,24}$/.test(release)&&Array.isArray(entries)&&entries.length<=2000);
+         for(const item of entries){
+           requireField(typeof item.is_source==='boolean');
+           if(!item.is_source)continue;
+           requireField(rows.length<40&&typeof item.name==='string'&&/^[a-z0-9][a-z0-9+.\-]{0,95}$/.test(item.name));
+           requireField(typeof item.version==='string'&&/^[A-Za-z0-9.+:~_-]{1,120}$/.test(item.version));
+           rows.push(node('li',release+' · '+item.name+' · '+item.version));
+         }
+       }
+       requireField(rows.length>0);
+       const list=node('ul');list.append(...rows);card.append(list);
+       return card;
+     });
+     usnList.replaceChildren(...cards);
+     usnStatus.textContent='Notices in this file: '+cards.length+'. Ubuntu release · source package · published version. Local status unknown.';
+   }catch{
+     if(revision===usnRevision)usnStatus.textContent='Cannot preview this file. Select a valid Ubuntu notices JSON page with 1–10 notices, up to 2 MiB.';
+   }
+ });
  async function request(path,body,token){const options=body?{method:'POST',headers:{'Content-Type':'application/json','X-Megalodon-Intelligence-Token':token},body:JSON.stringify(body)}:{headers:{'X-Megalodon-Check':'1'}};const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);try{const r=await fetch(path,{...options,signal:controller.signal,credentials:'same-origin',cache:'no-store'});const raw=await r.text();if(raw.length>2097152)throw Error('The local response exceeded its display limit.');const v=JSON.parse(raw);if(!r.ok)throw Error(v.error||'Local analysis is unavailable.');return v;}finally{clearTimeout(timeout);}}
  function statusPair(k,p){
    const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v),count=v=>Number.isSafeInteger(v)&&v>=0,token=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
