@@ -17,6 +17,20 @@ def library(tmp_path):
     value.close()
 
 
+def test_packaged_starter_uses_compact_builder_output():
+    from hashlib import sha256
+    from importlib.resources import files
+    from tools.build_security_starter import starter_bytes
+
+    root = files("megalodon.reference").joinpath("security-v1")
+    raw = root.joinpath("starter.json").read_bytes()
+    pack = json.loads(raw)
+    assert raw == starter_bytes(pack["sources"], pack["entries"])
+    assert sha256(raw).hexdigest() == root.joinpath("starter.sha256").read_text().strip()
+    assert len(raw) < len(json.dumps(pack, ensure_ascii=False, indent=2).encode())
+    assert raw.count(b"\n") == len(pack["entries"]) + 2
+
+
 def test_starter_search_and_source_identity(library):
     status=library.snapshot()
     assert status['entries'] >= 150
