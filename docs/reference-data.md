@@ -305,3 +305,54 @@ Any later KEV import must preserve these semantic limits:
 Before KEV can become active data, its exact source, license, privacy projection,
 closed schema, deterministic shards, limits, and manifests require the same
 fail-closed implementation and review as the IANA bundle.
+
+## Synthetic scenario review receipts · #1418
+
+From a reviewed source checkout, choose an existing private directory or
+create one under the checkout for this run.
+
+```bash
+receipts=$(mktemp -d "$PWD/detector-receipts.XXXXXXXX") &&
+python -m tools.detector_receipts "$receipts" &&
+printf 'Receipts saved in %s\n' "$receipts"
+```
+
+Each invocation exclusively creates a new JSON file containing one receipt
+per core rule. Reuse the directory for subsequent runs. Only consume a file
+after successful exit and complete JSON parsing. The source-only tool accepts
+no external corpus. It reuses the offline evaluator above and writes only
+aggregate results and fixture identifiers. The existing read-only commands
+and their unavailable event-level metrics are unchanged.
+
+The population is the 12 pinned scenarios above. Each rule gets one decision
+per scenario regardless of the number of emissions. At least one emission
+means flagged. The frozen [task table](../tools/detector_receipts.py) assigns
+review intent separately from detector counts. Its digest binds the manifest
+digest, ordered rule IDs and task assignments using sorted compact JSON.
+
+- Positive (+) assigns a review exercise to all rules for threshold matrix,
+  mixed triage and IPv6 parity. The inclusive SYN, distinct port and DNS
+  protocol exercises assign only their respective rule.
+- Negative (-) assigns routine and explicitly authorized activity to no
+  review for all rules. Expired SYN and repeated port controls are negative
+  for their respective rule. An authorized lookalike can correctly satisfy
+  a rule while creating an unnecessary review under this task definition.
+- Indeterminate (?) covers cooldown timing where review frequency is ambiguous.
+  Unlabelled (.) covers capacity stress and unrelated rules in single-rule
+  exercises. Both groups are counted separately and excluded from scoring.
+
+| Rule | TP | FP | FN | TN | Scored / total | Unlabelled | Indeterminate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| DNS_TUNNELING | 4 | 1 | 0 | 1 | 6 / 12 | 5 | 1 |
+| PORT_SCAN | 4 | 1 | 0 | 2 | 7 / 12 | 4 | 1 |
+| SYN_FLOOD | 4 | 1 | 0 | 2 | 7 / 12 | 4 | 1 |
+
+TP and FN partition assigned positives. FP and TN partition assigned
+negatives. All three rules flagged the same authorized scenario.
+Each receipt references the same 6,492 imported synthetic records with
+zero missing. Incomplete imports fail before scoring. Capture loss is
+inapplicable because no capture occurred.
+
+These labels were authored with knowledge of the fixtures. They measure
+only this exercise. Independent adjudication, representative performance,
+real capture loss and operational accuracy remain unmeasured. DE-06 stays open.
