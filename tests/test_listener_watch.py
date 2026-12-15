@@ -454,3 +454,12 @@ def test_adb_on_every_interface_is_reported(tmp_path):
     assert (found["rule_id"], found["severity"]) == ("ADB_EXPOSED", "LOW")
     local = state(tmp_path, "local", [("tcp", "127.0.0.1", 5555, "0A", 701)], adbd)
     assert lw.compare(local, local)[0] == []
+
+
+def test_exposure_is_checked_against_listeners_a_baseline_cannot_compare():
+    entry = dict(protocol="tcp", port=11434, scope="all", addresses=["0.0.0.0:11434"], addresses_complete=True,
+                 programs=[{"path": "/usr/bin/ollama", "name": "ollama"}], owners_known=True, where=["c1"])
+    old = dict(listeners={}, all_namespaces=False)
+    new = dict(listeners={"container/tcp:11434": entry}, all_namespaces=True)
+    assert [(f["rule_id"], f["listener"]) for f in lw.compare(old, new)[0]] == [
+        ("AI_SERVICE_EXPOSED", "container/tcp:11434")]

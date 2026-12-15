@@ -69,3 +69,32 @@ def test_readable_roots_hold_the_package_and_no_home_folder():
     package = str(Path(read_confinement.__file__).resolve().parent)
     assert any(package == root or package.startswith(root + "/") for root in roots)
     assert str(Path.home().resolve()) not in roots
+
+
+def test_the_launch_folder_and_home_are_never_roots(tmp_path, monkeypatch):
+    monkeypatch.setattr(read_confinement.sys, "path", [str(Path.home()), "/", str(tmp_path)] + read_confinement.sys.path)
+    roots = read_confinement.readable_roots()
+    assert "/" not in roots and str(Path.home().resolve()) not in roots and str(tmp_path) not in roots
+    assert read_confinement._too_wide("/") and read_confinement._too_wide(str(Path.home().resolve()))
+
+
+@landlock
+def test_launched_from_the_home_folder_home_files_stay_unreadable(tmp_path):
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    (home / ".ssh" / "id_ed25519").write_text("private")
+    code = """
+import json, sys
+sys.path.insert(0, sys.argv[2])
+from megalodon.read_confinement import restrict
+restrict()
+try:
+    open(sys.argv[1]).read(); print("allowed")
+except PermissionError:
+    print("denied")
+"""
+    import os
+    result = subprocess.run([sys.executable, "-c", code, str(home / ".ssh" / "id_ed25519"), str(ROOT)], cwd=home,
+                            env={**os.environ, "HOME": str(home), "PYTHONPATH": str(ROOT)},
+                            capture_output=True, text=True, timeout=60, check=False)
+    assert result.stdout.strip() == "denied", result.stderr

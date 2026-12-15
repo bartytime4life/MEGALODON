@@ -57,13 +57,26 @@ def abi() -> int:
     return int(version) if version > 0 else 0
 
 
+def _too_wide(root: str) -> bool:
+    """A root that would hold the user's own files: the filesystem's, the home folder, or one above it."""
+    home = os.path.realpath(os.path.expanduser('~'))
+    return root == '/' or home == root or home.startswith(root.rstrip('/') + '/')
+
+
 def readable_roots() -> list[str]:
-    """Where reads stay allowed: Python's installation and import path, this package, the shared libraries."""
+    """Where reads stay allowed: Python's installation, its site-packages, this package, the shared libraries.
+
+    Never the import path as such: it holds the folder Python was started from (`python -m` from the home folder
+    puts the home folder there), so it is not an installation location."""
+    import site
     roots = {sys.prefix, sys.base_prefix, sys.exec_prefix, os.path.dirname(os.path.abspath(__file__))}
     roots.update(path for path in sysconfig.get_paths().values())
-    roots.update(path for path in sys.path if path)
+    roots.update(site.getsitepackages() if hasattr(site, 'getsitepackages') else ())
+    if site.ENABLE_USER_SITE:
+        roots.add(site.getusersitepackages())
     roots.update(_SYSTEM_LIBRARIES)
     kept = sorted({os.path.realpath(root) for root in roots if root and os.path.isdir(root)})
+    kept = [root for root in kept if not _too_wide(root)]
     # A root inside another kept root adds nothing.
     return [root for root in kept if not any(root != other and root.startswith(other.rstrip('/') + '/')
                                              for other in kept)]

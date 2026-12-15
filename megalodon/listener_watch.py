@@ -512,7 +512,8 @@ def compare(old, new):
             findings.append(_finding('LISTENER_EXPOSED', key, after, 'HIGH' if strong else 'MEDIUM',
                                      dict(previous_scope=before['scope'], previous_addresses=before['addresses'],
                                           added_addresses=added, reasons=reasons)))
-    findings += exposures(after_all)
+    # Against every listener seen now: an exposure needs no baseline, so one the baseline cannot compare is still one.
+    findings += exposures(new['listeners'])
     findings.sort(key=lambda item: (-RANK[item['severity']], item['protocol'], item['port'], item['rule_id']))
     return findings, closed
 
