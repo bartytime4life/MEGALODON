@@ -218,10 +218,11 @@ def _load_json(raw: bytes, code="PACKET_INVALID") -> dict:
         _fail(code)
 
 
-def _artifact(path: Path, artifact_id: str, expected_name: str) -> dict:
+def _artifact(path: Path, artifact_id: str, expected_name: str, *, raw: bytes | None = None) -> dict:
     if path.name != expected_name:
         _fail("ARTIFACT_INVALID")
-    raw = _read_regular(path, MAX_ARTIFACT_BYTES, "ARTIFACT_INVALID")
+    if raw is None:
+        raw = _read_regular(path, MAX_ARTIFACT_BYTES, "ARTIFACT_INVALID")
     if not raw:
         _fail("ARTIFACT_INVALID")
     return {
@@ -880,6 +881,17 @@ def verify_packet_directory(
     directory: Path, wheel: Path, sdist: Path, expected_commit: str, expected_tree: str,
     *, operation: str = "verified", expected_subjects_sha256: str | None = None,
 ) -> dict:
+    receipt, _, _ = _verify_with_sbom(
+        directory, wheel, sdist, expected_commit, expected_tree,
+        operation=operation, expected_subjects_sha256=expected_subjects_sha256,
+    )
+    return receipt
+
+
+def _verify_with_sbom(
+    directory: Path, wheel: Path, sdist: Path, expected_commit: str, expected_tree: str,
+    *, operation: str, expected_subjects_sha256: str | None, require_bundled: bool = False,
+) -> tuple[dict, dict, str]:
     files = _directory_files(directory)
     raws = {
         name: _read_regular(path, MAX_PACKET_FILE_BYTES, "PACKET_INVALID")
@@ -906,6 +918,8 @@ def verify_packet_directory(
     version, generated_at = _validate_packet_header(packet)
     origin_bound = packet["schema_version"] in ORIGIN_SCHEMAS
     bundled = packet["schema_version"] == BUNDLED_SCHEMA
+    if require_bundled and not bundled:
+        _fail("INCOMPARABLE_SCOPE")
     if set(files) != set(ORIGIN_PACKET_FILES if origin_bound else PACKET_FILES):
         _fail("FILE_SET")
     if not origin_bound and expected_subjects_sha256 is not None:
@@ -915,8 +929,10 @@ def verify_packet_directory(
     if generated_at < candidate_manifest["generated_at"]:
         _fail("PACKET_INVALID")
     names = _artifact_names(version)
+    # Hash and inventory the same bytes even if a local path changes during verification.
+    wheel_raw = _read_regular(wheel, MAX_ARTIFACT_BYTES, "ARTIFACT_INVALID")
     artifacts = [
-        _artifact(wheel, "wheel", names["wheel"]),
+        _artifact(wheel, "wheel", names["wheel"], raw=wheel_raw),
         _artifact(sdist, "sdist", names["sdist"]),
     ]
     _match_candidate_artifacts(candidate_manifest, artifacts)
@@ -926,8 +942,7 @@ def verify_packet_directory(
         version=version, generated_at=generated_at,
         manifest=candidate_manifest, artifacts=artifacts,
         license_expression=packet["package"]["license_expression"],
-        bundled=(_bundled_components(_read_regular(wheel, MAX_ARTIFACT_BYTES, "ARTIFACT_INVALID"))
-                 if bundled else None),
+        bundled=_bundled_components(wheel_raw) if bundled else None,
     )
     if values["megalodon.cdx.json"] != sbom:
         _fail("SBOM_MISMATCH")
@@ -963,7 +978,84 @@ def verify_packet_directory(
     )
     if packet != expected_packet:
         _fail("BINDING_MISMATCH")
-    return _receipt(raws["packet.json"], packet, operation)
+    return _receipt(raws["packet.json"], packet, operation), sbom, _sha256(raws["megalodon.cdx.json"])
+
+
+def _inventory(sbom: dict) -> dict:
+    """Index the verified v3 projection. Artifact subjects are outside the bundled scope."""
+    rows = {"groups": {}, "files": {}, "sources": {}}
+    seen = set()
+
+    def reference(component: dict, prefix: str) -> str:
+        ref = component.get("bom-ref")
+        if not isinstance(ref, str) or not ref.startswith(prefix) or not ref[len(prefix):].strip() or ref in seen:
+            _fail("AMBIGUOUS_REFERENCE")
+        seen.add(ref)
+        return ref
+
+    for group in sbom["components"]:
+        if group["type"] == "file":
+            reference(group, "artifact:")
+            continue
+        parent = reference(group, "bundled:")
+        members = []
+        for child in group["components"]:
+            file = child["type"] == "file"
+            ref = reference(child, "bundled-file:" if file else "bundled:")
+            rows["files" if file else "sources"][ref] = {**child, "parent": parent}
+            members.append(ref)
+        rows["groups"][parent] = {**group, "components": sorted(members)}
+    if not rows["groups"]:
+        _fail("INCOMPARABLE_SCOPE")
+    return rows
+
+
+def _delta(before: dict, after: dict) -> dict:
+    common = before.keys() & after.keys()
+    changed = {}
+    for ref in sorted(common):
+        left, right = before[ref], after[ref]
+        if left != right:
+            changed[ref] = sorted(key for key in left.keys() | right.keys()
+                                  if key not in left or key not in right or left[key] != right[key])
+    return {
+        "added": sorted(after.keys() - before.keys()),
+        "removed": sorted(before.keys() - after.keys()),
+        "changed": changed,
+        "unchanged_count": len(common) - len(changed),
+    }
+
+
+def _compare(args: argparse.Namespace) -> dict:
+    def read(side: str) -> tuple[dict, dict]:
+        def value(key: str) -> str:
+            return getattr(args, f"{side}_{key}")
+
+        receipt, sbom, digest = _verify_with_sbom(
+            Path(value("packet")), Path(value("wheel")), Path(value("sdist")),
+            value("expected_commit"), value("expected_tree"), operation="verified",
+            expected_subjects_sha256=value("expected_subjects_sha256"), require_bundled=True,
+        )
+        rows = _inventory(sbom)
+        return {
+            "source": receipt["source"],
+            "packet_manifest_sha256": receipt["packet_manifest_sha256"],
+            "sbom_sha256": digest,
+            "counts": {key: len(items) for key, items in rows.items()},
+        }, rows
+
+    before, left = read("before")
+    after, right = read("after")
+    return {
+        "schema_version": "megalodon-bundled-comparison-v1",
+        "scope": "bundled-wheel-components-only",
+        "authentication": "not_performed",
+        "before": before,
+        "after": after,
+        "sbom_changed": before["sbom_sha256"] != after["sbom_sha256"],
+        "vex": "not_evaluated",
+        "changes": {key: _delta(left[key], right[key]) for key in left},
+    }
 
 
 def _write_exclusive(path: Path, raw: bytes) -> None:
@@ -1103,6 +1195,10 @@ def parser() -> argparse.ArgumentParser:
     verify.add_argument("--expected-commit", required=True)
     verify.add_argument("--expected-tree", required=True)
     verify.add_argument("--expected-subjects-sha256")
+    compare = commands.add_parser("compare", allow_abbrev=False, help="Compare two pinned local v3 inventories")
+    for side in ("before", "after"):
+        for key in ("packet", "wheel", "sdist", "expected-commit", "expected-tree", "expected-subjects-sha256"):
+            compare.add_argument(f"--{side}-{key}", required=True)
     return result
 
 
@@ -1116,6 +1212,8 @@ def main(argv: list[str] | None = None) -> int:
                 subjects_directory=Path(args.subjects_directory),
                 expected_subjects_sha256=args.expected_subjects_sha256,
             )
+        elif args.command == "compare":
+            receipt = _compare(args)
         else:
             receipt = verify_packet_directory(
                 Path(args.packet), Path(args.wheel), Path(args.sdist),
