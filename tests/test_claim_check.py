@@ -1,12 +1,24 @@
 import importlib.util
+import os
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("claim_check", ROOT / "tools" / "claim_check.py")
 claim_check = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(claim_check)
 
+# The source distribution leaves the coverage ledger out on purpose (see
+# tests/test_documentation_visuals.py). Skip only when CI names the extracted
+# sdist explicitly, so a checkout that lost the ledger still fails.
+needs_ledger = pytest.mark.skipif(
+    os.environ.get("MEGALODON_DOCS_SDIST") == "1" and (ROOT / "PKG-INFO").is_file(),
+    reason="extracted source distribution excludes docs/cybersecurity-coverage.tsv",
+)
 
+
+@needs_ledger
 def test_every_ledger_claim_cites_evidence_that_exists():
     report = claim_check.check(claim_check.read_ledger(), None)
     assert report["errors"] == []
@@ -37,6 +49,7 @@ def test_evidence_kinds():
     assert claim_check.evidence_kind("SECURITY_REVIEW.md") == "document"
 
 
+@needs_ledger
 def test_drift_is_unknown_without_the_assessed_commit():
     report = claim_check.check(claim_check.read_ledger(), "0" * 40)
     assert report["drift_basis"].startswith("unknown")
