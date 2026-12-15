@@ -78,3 +78,23 @@ def test_refuses_unknown_fields_and_floats(tmp_path):
     flt = _scenario(tmp_path, {"kind": "syn", "src": "192.0.2.1", "dst": "198.51.100.1", "dst_port": 80,
                                "count": 1, "interval_ms": 0.5})
     assert "INVALID_NUMBER" in _run("compile", flt, tmp_path / "o").stderr
+
+
+def test_refuses_a_corpus_id_longer_than_the_interface_limit(tmp_path):
+    path = _scenario(tmp_path, {"kind": "syn", "src": "192.0.2.1", "dst": "198.51.100.1", "dst_port": 80,
+                                "count": 1, "interval_ms": 0})
+    doc = json.loads(path.read_text())
+    doc["corpus_id"] = "a" * 65
+    path.write_text(json.dumps(doc))
+    assert "INVALID_CORPUS_ID" in _run("compile", path, tmp_path / "o").stderr
+    doc["corpus_id"] = "a" * 64
+    path.write_text(json.dumps(doc))
+    assert _run("compile", path, tmp_path / "o").returncode == 0
+
+
+def test_refuses_an_oversized_case_before_building_rows(tmp_path):
+    pattern = {"kind": "handshake", "src": [f"192.0.2.{i}" for i in range(1, 201)], "dst": "198.51.100.1",
+               "dst_port": 80, "count": 20000, "interval_ms": 0}
+    path = _scenario(tmp_path, pattern)
+    result = _run("compile", path, tmp_path / "o")
+    assert result.returncode == 2 and "CASE_TOO_LARGE" in result.stderr
