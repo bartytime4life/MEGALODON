@@ -664,6 +664,9 @@ def test_origin_packet_from_before_bundled_data_still_verifies_byte_for_byte(tmp
     receipt = tool.verify_packet_directory(output, wheel, sdist, fixture["source"]["commit"],
         fixture["source"]["tree"], expected_subjects_sha256=fixture["subjects_sha256"])
     assert receipt["origin_binding"] == "declared_origin_bound"
+    with pytest.raises(tool.PacketError, match="INCOMPARABLE_SCOPE"):
+        tool._verify_with_sbom(output, wheel, sdist, fixture["source"]["commit"], fixture["source"]["tree"],
+            operation="verified", expected_subjects_sha256=fixture["subjects_sha256"], require_bundled=True)
     assert {p.name: p.read_text() for p in output.iterdir()} == fixture["files"]
 
 
@@ -695,3 +698,113 @@ def test_notice_names_each_bundled_component_and_its_license_file():
     ):
         assert name in notice and path in notice, name
         assert (ROOT / path).is_file(), path
+
+
+def comparison_args(side, fixture):
+    packet, _, wheel, sdist, wrapper, _ = fixture
+    source = wrapper["manifest"]["source"]
+    values = {
+        "packet": str(packet), "wheel": str(wheel), "sdist": str(sdist),
+        "expected-commit": source["observed_commit"], "expected-tree": source["observed_tree"],
+        "expected-subjects-sha256": origin_inputs(wheel)["expected_subjects_sha256"],
+    }
+    return [item for key, value in values.items() for item in (f"--{side}-{key}", value)]
+
+
+def test_compare_pinned_inventory_in_both_directions(tmp_path, capsys):
+    full = generate(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    small = generate(other, wheel_bytes(omit=(tool.BLACK_MARBLE_PATH,)))
+
+    def run(a, b):
+        assert tool.main(["compare", *comparison_args("before", a), *comparison_args("after", b)]) == 0
+        output = capsys.readouterr()
+        assert not output.err and str(tmp_path) not in output.out
+        assert output.out.encode() == tool._canonical(json.loads(output.out))
+        return json.loads(output.out)
+
+    same = run(full, full)
+    assert same["before"] == same["after"] and not same["sbom_changed"]
+    for row in same["changes"].values():
+        assert not (row["added"] or row["removed"] or row["changed"])
+    report = run(full, small)
+    assert report == run(full, small)
+    assert report["sbom_changed"] and report["vex"] == "not_evaluated"
+    assert report["authentication"] == "not_performed"
+    assert report["before"]["packet_manifest_sha256"] == full[-1]["packet_manifest_sha256"]
+    assert report["after"]["sbom_sha256"] == tool._sha256((small[0] / "megalodon.cdx.json").read_bytes())
+    for kind, ref, count in (("groups", "bundled:nasa-black-marble", 5),
+                             ("files", "bundled-file:" + tool.BLACK_MARBLE_PATH, 88)):
+        assert report["changes"][kind] == {
+            "added": [], "removed": [ref], "changed": {}, "unchanged_count": count,
+        }
+        assert report["before"]["counts"][kind] == count + 1
+        assert report["after"]["counts"][kind] == count
+    reverse = run(small, full)
+    assert reverse["changes"]["groups"]["added"] == ["bundled:nasa-black-marble"]
+    assert reverse["changes"]["files"]["added"] == ["bundled-file:" + tool.BLACK_MARBLE_PATH]
+
+
+def test_compare_same_scope_different_artifact_keeps_sbom_distinct(tmp_path, capsys):
+    first = generate(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    second = generate(other, wheel_bytes({"megalodon/__init__.py": b"# alternate build\n"}))
+    args = ["compare", *comparison_args("before", first), *comparison_args("after", second)]
+    assert tool.main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["sbom_changed"] and result["vex"] == "not_evaluated"
+    for kind, row in result["changes"].items():
+        assert row["unchanged_count"] == result["before"]["counts"][kind]
+        assert not (row["added"] or row["removed"] or row["changed"])
+
+
+@pytest.mark.parametrize("side", ["before", "after"])
+def test_compare_pin_mismatch_has_no_partial_output(tmp_path, capsys, side):
+    fixture = generate(tmp_path)
+    args = ["compare", *comparison_args("before", fixture), *comparison_args("after", fixture)]
+    args[args.index(f"--{side}-expected-subjects-sha256") + 1] = "sha256:" + "0" * 64
+    assert tool.main(args) == 2
+    result = capsys.readouterr()
+    assert not result.out and str(tmp_path) not in result.err
+    assert json.loads(result.err)["reason"] == "PRODUCER_DIGEST_MISMATCH"
+
+
+def test_compare_tracks_member_hash_notice_and_revision(tmp_path):
+    packet = generate(tmp_path)[0]
+    sbom = json.loads((packet / "megalodon.cdx.json").read_bytes())
+    before = tool._inventory(deepcopy(sbom))
+    group = next(row for row in sbom["components"] if row["bom-ref"] == "bundled:nasa-black-marble")
+    group["version"] = "next"
+    group["licenses"] = []
+    child = group["components"][0]
+    child["hashes"][0]["content"] = "0" * 64
+    after = tool._inventory(sbom)
+    assert tool._delta(before["files"], after["files"])["changed"] == {child["bom-ref"]: ["hashes"]}
+    assert tool._delta(before["groups"], after["groups"])["changed"] == {
+        group["bom-ref"]: ["licenses", "version"],
+    }
+    for bad in (None, "bundled-file:", group["bom-ref"]):
+        child["bom-ref"] = bad
+        with pytest.raises(tool.PacketError, match="AMBIGUOUS_REFERENCE"):
+            tool._inventory(sbom)
+    child["bom-ref"] = "bundled-file:duplicate"
+    group["components"].append(deepcopy(child))
+    with pytest.raises(tool.PacketError, match="AMBIGUOUS_REFERENCE"):
+        tool._inventory(sbom)
+
+
+def test_compare_refuses_tampered_second_sbom(tmp_path, capsys):
+    first = generate(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    second = generate(other)
+    path = second[0] / "megalodon.cdx.json"
+    sbom = json.loads(path.read_bytes())
+    sbom["components"].pop()
+    path.write_bytes(tool._canonical(sbom))
+    assert tool.main(["compare", *comparison_args("before", first), *comparison_args("after", second)]) == 2
+    result = capsys.readouterr()
+    assert not result.out and str(tmp_path) not in result.err
+    assert json.loads(result.err)["reason"] == "SBOM_MISMATCH"
