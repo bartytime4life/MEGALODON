@@ -120,3 +120,26 @@ def test_response_signals_describe_probes_from_counts_alone():
     assert "40 different query parameters" in summaries["WEB_PARAM_SCAN"]
     assert "40 object numbers in order" in summaries["WEB_ID_WALK"]
     assert all("<script>" not in text and "name0" not in text for text in summaries.values())
+
+
+def test_ai_api_paths_the_site_does_not_serve_are_an_ai_probe():
+    lines = [line("/api/tags", 404), line("/v1/models", 403, at=NOW + timedelta(seconds=1)),
+             line("/mcp", 404, at=NOW + timedelta(seconds=2), address="198.51.100.9")]
+    report, _ = web_review.review(lines, source="a", reference=NOW)
+    found = [(f["rule_id"], f["subject"], f["evidence"]["page"]) for f in report["findings"]]
+    assert found == [("AI_SURFACE_PROBE", ATTACKER, "/api/tags"), ("AI_SURFACE_PROBE", "198.51.100.9", "/mcp")]
+    assert report["findings"][0]["severity"] == "LOW" and report["path_scan"]["ai_api_requests"] == 3
+
+
+def test_an_ai_api_the_site_serves_or_a_local_client_is_not_a_probe():
+    lines = [line("/v1/chat/completions", 200), line("/api/tags", 404, address="127.0.0.1"),
+             line("/api/tagsx", 404), line("/docs/api/tags", 404)]
+    report, _ = web_review.review(lines, source="a", reference=NOW)
+    assert "AI_SURFACE_PROBE" not in rules(report)
+
+
+def test_ai_probe_signal_names_only_known_paths():
+    report, _ = web_review.review([line("/v1/models", 404)], source="a", reference=NOW)
+    report["findings"][0]["evidence"]["page"] = "/<planted>"
+    (signal,) = re_.web_signals(report)[0]
+    assert "<planted>" not in signal.summary and "an AI API path" in signal.summary

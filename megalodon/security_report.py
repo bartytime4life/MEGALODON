@@ -181,6 +181,9 @@ EXTRA_MEANINGS = {
     'LISTENER_EXPOSED': 'A listener that was reachable only from this machine is now reachable from the network.',
     'LISTENER_OPENED_AND_CLOSED': 'A port was opened and closed between checks, as a backdoor that takes one '
                                   'connection does.',
+    'AI_SERVICE_EXPOSED': 'A local AI model or vector store server is reachable from every network, usually '
+                          'without a password.',
+    'ADB_EXPOSED': "Android's debug bridge is reachable from every network: whoever reaches it can run commands.",
     'LOG_DELETED': 'A log was deleted.', 'LOG_TRUNCATED': 'A log was cut short: lines were removed from its end.',
     'LOG_REWRITTEN': 'Lines in a log were changed or removed.', 'LOG_REPLACED': 'A log was replaced by another file.',
     'LOG_PERMISSIONS': "A log's owner or permissions changed.",

@@ -400,3 +400,57 @@ def test_one_hidden_process_is_said_as_one(tmp_path, monkeypatch):
     (tmp_path / "proc/401").mkdir()
     assert lw._owners(str(tmp_path), set())[1] == [
         "2 processes of other accounts are not visible; run as root to see every owner"]
+
+
+# ------------------------------------------------------------- AI services
+
+def test_an_ai_server_on_every_interface_is_reported_even_in_the_baseline(tmp_path):
+    ollama = {700: ("/usr/local/bin/ollama", "ollama", [701])}
+    wide = state(tmp_path, "wide", [("tcp", "0.0.0.0", 11434, "0A", 701)], ollama)
+    findings, _ = lw.compare(wide, wide)
+    assert [(f["rule_id"], f["listener"], f["severity"]) for f in findings] == [
+        ("AI_SERVICE_EXPOSED", "tcp:11434", "MEDIUM")]
+    assert findings[0]["detail"]["service"] == "Ollama" and findings[0]["detail"]["recognized_by"] == "program"
+    assert findings[0]["techniques"] == ["T1133"]
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.20.30.1"])
+def test_an_ai_server_on_loopback_or_one_chosen_address_is_not_reported(tmp_path, address):
+    ollama = {700: ("/usr/local/bin/ollama", "ollama", [701])}
+    bound = state(tmp_path, "bound", [("tcp", address, 11434, "0A", 701)], ollama)
+    assert lw.compare(bound, bound)[0] == []
+
+
+def test_a_known_ai_port_held_by_another_program_is_only_a_hint(tmp_path):
+    other = {700: ("/usr/bin/python3", "python3", [701])}
+    wide = state(tmp_path, "wide", [("tcp6", "::", 1234, "0A", 701)], other)
+    (found,) = lw.compare(wide, wide)[0]
+    assert found["severity"] == "LOW" and found["detail"]["recognized_by"] == "port"
+    assert found["detail"]["service"] == "LM Studio"
+
+
+def test_an_ai_server_by_name_on_any_port(tmp_path):
+    llama = {700: ("/opt/llama.cpp/llama-server", "llama-server", [701])}
+    wide = state(tmp_path, "wide", [("tcp", "0.0.0.0", 8080, "0A", 701)], llama)
+    (found,) = lw.compare(wide, wide)[0]
+    assert found["severity"] == "MEDIUM" and found["detail"]["service"] == "llama.cpp server"
+
+
+def test_new_exposure_of_an_ai_server_reports_both(tmp_path):
+    ollama = {700: ("/usr/local/bin/ollama", "ollama", [701])}
+    local = state(tmp_path, "local", [("tcp", "127.0.0.1", 11434, "0A", 701)], ollama)
+    wide = state(tmp_path, "wide", [("tcp", "0.0.0.0", 11434, "0A", 701)], ollama)
+    assert {f["rule_id"] for f in lw.compare(local, wide)[0]} == {"LISTENER_EXPOSED", "AI_SERVICE_EXPOSED"}
+
+
+def test_adb_on_every_interface_is_reported(tmp_path):
+    adbd = {700: ("/system/bin/adbd", "adbd", [701])}
+    wide = state(tmp_path, "wide", [("tcp", "0.0.0.0", 5555, "0A", 701)], adbd)
+    (found,) = lw.compare(wide, wide)[0]
+    assert (found["rule_id"], found["severity"], found["detail"]["recognized_by"]) == ("ADB_EXPOSED", "HIGH", "program")
+    hint = state(tmp_path, "hint", [("tcp", "0.0.0.0", 5555, "0A", 701)],
+                 {700: ("/usr/bin/qemu-system-x86_64", "qemu-system-x86", [701])})
+    (found,) = lw.compare(hint, hint)[0]
+    assert (found["rule_id"], found["severity"]) == ("ADB_EXPOSED", "LOW")
+    local = state(tmp_path, "local", [("tcp", "127.0.0.1", 5555, "0A", 701)], adbd)
+    assert lw.compare(local, local)[0] == []

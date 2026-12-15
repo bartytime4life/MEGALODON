@@ -22,6 +22,10 @@ Two more kinds of probing land on pages that exist, so no "not found" shows them
 ``/1002``, ...) within ten minutes, packed within four times their count, is walking objects in order to find ones
 it should not see: ``WEB_ID_WALK`` (MEDIUM). Only names and numbers are kept, never a parameter's value.
 
+A request for a local AI server's API path (Ollama's ``/api/tags``, an OpenAI-compatible ``/v1/models``, an MCP
+server's ``/mcp``) that this site does not serve, or refuses, is someone looking for an AI service to use:
+``AI_SURFACE_PROBE`` (LOW), once an hour per address.
+
 Reads nginx's and Apache's default access log formats (``combined`` and ``common``): the client address first, the
 time in brackets, the quoted request, then the status the server answered. Lines in other formats are counted as
 unrecognized and skipped.
@@ -54,7 +58,16 @@ PLAIN_RULE = "LURE_USED"
 SCAN_RULE = "WEB_PATH_SCAN"
 PARAM_RULE = "WEB_PARAM_SCAN"
 ID_RULE = "WEB_ID_WALK"
-PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE)
+AI_RULE = "AI_SURFACE_PROBE"
+PROBE_RULES = (SCAN_RULE, PARAM_RULE, ID_RULE, AI_RULE)
+AI_SEVERITY = "LOW"
+AI_ATTACK = ["T1595.002"]           # Active Scanning: Vulnerability Scanning
+# The API paths of local AI servers, as each project documents them: Ollama's, the OpenAI-compatible ones that
+# llama.cpp, LM Studio, vLLM and LocalAI serve, and an MCP server's usual endpoint. Asked of a site that does not serve
+# them (or refuses), they are someone looking for an AI service to use. ARTEX inventories such endpoints since #1538.
+AI_PATHS = frozenset({"/api/tags", "/api/generate", "/api/chat", "/api/pull", "/api/show", "/api/ps", "/api/version",
+                      "/v1/models", "/v1/chat/completions", "/v1/completions", "/v1/embeddings",
+                      "/mcp", "/mcp/sse", "/api/mcp", "/v1/mcp"})
 SEVERITY = "CRITICAL"
 SCAN_SEVERITY = "MEDIUM"
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
@@ -65,6 +78,7 @@ PARAM_ATTACK = ["T1595.003"]        # a list of parameter names is a wordlist to
 ID_ATTACK = ["T1595"]               # Active Scanning: object numbers tried in order
 # The answers that say a page is not there. A refusal (403) or a redirect to a login page says nothing about that.
 NOT_FOUND = frozenset({404, 410})
+NOT_SERVED = NOT_FOUND | {401, 403, 405}
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 8 * 1024
 MAX_FINDINGS = 500
@@ -297,6 +311,8 @@ class WebReviewer:
                     self._missed(when, address, path, target)
                 if not ipaddress.ip_address(address).is_loopback:
                     self._probed(when, address, path, target)
+                    if status in NOT_SERVED and (path.rstrip("/") or "/") in AI_PATHS:
+                        self._ai_probe(when, address, method, path.rstrip("/"), status)
             return
         if self._held((address, page), when):
             return
@@ -393,6 +409,18 @@ class WebReviewer:
             "attack": ID_ATTACK, "identity": f"{address}:ids",
         })
 
+    def _ai_probe(self, when: datetime, address: str, method: str, page: str, status: int) -> None:
+        """AI_SURFACE_PROBE: a request for a local AI server's API path that this site does not serve."""
+        self.stats["ai_api_requests"] += 1
+        if self._held((address, AI_RULE), when):
+            return
+        self._found({
+            "rule_id": AI_RULE, "severity": AI_SEVERITY, "observed_at": when.isoformat(), "subject": address,
+            "message": f"{address} asked this site for {page}, an AI server's API path it does not serve ({status}).",
+            "evidence": {"source": address, "page": page, "method": method, "status": status},
+            "attack": AI_ATTACK, "identity": f"{address}:ai",
+        })
+
     def _found(self, finding: dict[str, Any]) -> None:
         if self.on_finding is not None:
             self.on_finding(finding)
@@ -422,7 +450,8 @@ class WebReviewer:
                 "distinct_paths": self.scan.distinct_paths, "not_found_requests": self.stats["not_found"],
                 "distinct_params": self.scan.distinct_params, "query_parameters": self.stats["query_parameters"],
                 "distinct_ids": self.scan.distinct_ids, "id_density": ID_DENSITY,
-                "numbered_requests": self.stats["numbered_requests"]},
+                "numbered_requests": self.stats["numbered_requests"],
+                "ai_api_requests": self.stats["ai_api_requests"]},
             # Every finding made, including those past the limit that `findings` does not hold.
             "severity_counts": {severity: self.severity_totals[severity] for severity in SEVERITIES},
             "findings": self.findings, "truncated": self.truncated,

@@ -168,7 +168,7 @@
       "aliases": ["open_port", "exposed_service", "exposed_admin", "admin_panel", "exposed_management", "management_interface", "tcp", "udp", "exposed_database", "exposed_panel"],
       "name_terms": ["open port", "exposed", "admin panel", "management interface", "dashboard exposed", "listening"],
       "cwe": [1327], "attack": ["T1133", "T1190"],
-      "corroborate": ["listener_watch:LISTENER_EXPOSED", "listener_watch:NEW_LISTENER", "rule:PORT_SCAN", "rule:SLOW_SCAN", "rule:DECOY_TOUCH"],
+      "corroborate": ["listener_watch:LISTENER_EXPOSED", "listener_watch:NEW_LISTENER", "rule:PORT_SCAN", "rule:SLOW_SCAN", "rule:DECOY_TOUCH", "listener_watch:AI_SERVICE_EXPOSED", "listener_watch:ADB_EXPOSED"],
       "actions": [
         {"id": "exposed_service.verify_needed", "kind": "verify", "text": "Decide whether the service must be reachable from where ARTEX reached it."},
         {"id": "exposed_service.contain_bind", "kind": "contain", "text": "If not needed, bind it to localhost or a management network, or close it at the router or firewall."},
@@ -359,7 +359,7 @@
       "aliases": ["exported_component", "intent_redirection", "exported_activity", "exported_provider", "exported_service", "exported_receiver", "pending_intent", "deeplink", "insecure_storage", "webview"],
       "name_terms": ["exported", "intent redirection", "content provider", "deep link", "webview"],
       "cwe": [926, 927, 940], "attack": [],
-      "corroborate": [],
+      "corroborate": ["listener_watch:ADB_EXPOSED"],
       "actions": [
         {"id": "mobile_component_exposure.fix_export", "kind": "fix", "text": "Set exported=false on components other apps do not need; require a signature permission on the rest; validate forwarded intents."},
         {"id": "mobile_component_exposure.retest_build", "kind": "retest", "text": "Ship the fix in a new build and retest the installed app, not only the source."}
@@ -371,7 +371,7 @@
       "aliases": ["prompt_injection", "llm_injection", "indirect_prompt_injection", "llm", "ai_tool_abuse", "jailbreak"],
       "name_terms": ["prompt injection", "llm", "jailbreak"],
       "cwe": [1427], "attack": [],
-      "corroborate": ["auth_review:LURE_FOLLOWED", "auth_review:LURE_USED"],
+      "corroborate": ["auth_review:LURE_FOLLOWED", "auth_review:LURE_USED", "web_review:AI_SURFACE_PROBE"],
       "actions": [
         {"id": "llm_prompt_injection.fix_no_authority", "kind": "fix", "text": "Give model output no authority: tools it can call must be read-only or need a person's confirmation."},
         {"id": "llm_prompt_injection.harden_closed_context", "kind": "harden", "text": "Pass untrusted content to the model as closed fields where possible, not free text."}

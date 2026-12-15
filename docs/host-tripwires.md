@@ -304,6 +304,7 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
 | `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
 | `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
+| `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
 A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
 "not found" for nearly all of them: a content scanner (ffuf, gobuster, dirsearch) looking for hidden folders and
@@ -333,6 +334,11 @@ A scanner can also work on pages that are there, and is then answered with conte
   one path, as `/api/orders/{n}`, and reports them only when they are packed close together: 40 numbers spanning
   fewer than 160. A crawler following links reads numbers far apart. A path with two number segments (a dated
   archive such as `/2026/12/post`) and a page number (`/page/2`) are not counted.
+
+**Looking for an AI service.** A request for Ollama's `/api/tags`, an OpenAI-compatible `/v1/models` or
+`/v1/chat/completions`, or an MCP server's `/mcp`, answered "not found" or refused, is someone checking whether this
+site runs an AI service they could use. That is `AI_SURFACE_PROBE` (LOW): routine on a server open to the internet,
+and worth knowing on one that is not. A site that does serve those paths answers them, and is not reported.
 
 [`megalodon-evaluate adversary-replay`](artex-home-network-defense.md#replaying-its-pacing-through-megalodons-rules)
 shows each found within 25 seconds at ARTEX's quiet pacing. Neither was seen before December 15, 2026: the review
@@ -379,8 +385,9 @@ time from an earlier release has it dropped, and the log is read again as a firs
 A recorded scan joins the incident of that address's other findings, and is shown in the
 [timeline](incident-timeline.md). It counts toward an [automated campaign](automated-campaigns.md) from the same
 address, as a sensor of its own beside the network and the login records. Nothing acts on a scan alone:
-`WEB_PATH_SCAN`, `WEB_PARAM_SCAN` and `WEB_ID_WALK` are listed in the `attacker-at-the-door` playbook beside
-`PORT_SCAN`, but they are always MEDIUM and that playbook starts at HIGH. `web_scan = true` turns on all three. The engine's summary is made from the review's counts; the pages asked for are the
+`WEB_PATH_SCAN`, `WEB_PARAM_SCAN`, `WEB_ID_WALK` and `AI_SURFACE_PROBE` are listed in the `attacker-at-the-door`
+playbook beside `PORT_SCAN`, but they are MEDIUM or LOW and that playbook starts at HIGH. `web_scan = true` turns on
+all four. The engine's summary is made from the review's counts; the pages asked for are the
 scanner's own words and stay in `web-review`'s output.
 
 ### Which log is watched
