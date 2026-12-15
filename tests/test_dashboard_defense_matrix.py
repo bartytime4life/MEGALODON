@@ -90,3 +90,41 @@ def test_archived_results_are_historical_and_fail_closed(monkeypatch):
     assert "Archived example passed" not in html
     assert matrix.ARCHIVE_SHA256 not in html
     assert "<dd>Unassessed</dd>" in html
+
+
+def test_accuracy_panel_matches_bundled_replay_and_preserves_scope():
+    from megalodon.accuracy_receipt import build_receipt
+
+    receipt = build_receipt(source_commit="a" * 40, source_tree="b" * 40)
+    assert receipt["corpus"]["origin"] == "synthetic"
+    assert receipt["corpus"]["manifest_sha256"] == matrix.ACCURACY_MANIFEST
+    assert receipt["results_sha256"] == matrix.ACCURACY_RESULTS
+    rules = receipt["results"]["rules"]
+    html = matrix._accuracy_panel()
+    assert html in INDEX_HTML
+    assert set(rules) == set(matrix.ACCURACY_COUNTS)
+    for key, data in rules.items():
+        counts, outside = data["matrix"], data["outside_matrix"]
+        tp, fp, fn, tn = (counts[k] for k in ("true_positive", "false_positive", "false_negative", "true_negative"))
+        excluded = [outside[k + "_fired"] + outside[k + "_quiet"] for k in ("indeterminate", "unlabelled")]
+        assert matrix.ACCURACY_COUNTS[key] == (tp, fp, fn, tn, *excluded)
+        card = html.split(f"<h5>{key}</h5>")[1].split("</section>")[0]
+        for metric in ("precision", "recall", "false_positive_rate"):
+            ratio = data[metric]
+            assert f"{ratio['numerator']}/{ratio['denominator']} · <b>{ratio['value']:.1%}</b>" in card
+        assert f"{fp} false alarm · {fn} miss" in card
+    assert "3 rows in one case" in html and "Capture loss was not recorded" in html
+    assert "Undefined" in matrix._accuracy_rate("Recall", 0, 0)
+
+
+def test_accuracy_unavailable_on_missing_or_changed_manifest(tmp_path, monkeypatch):
+    monkeypatch.setattr(matrix, "files", lambda _: tmp_path)
+    root = tmp_path / "labelled-v1"
+    root.mkdir()
+    for data in (None, b'{}'):
+        if data is not None:
+            (root / "manifest.json").write_bytes(data)
+        html = matrix.matrix_html()
+        assert "Synthetic accuracy snapshot unavailable" in html
+        assert "dm-scores" not in html and "16.7%" not in html
+        assert "<dd>Unassessed</dd>" in html
