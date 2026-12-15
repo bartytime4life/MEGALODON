@@ -183,3 +183,62 @@ def test_helper_has_no_index_credential_or_install_path():
                       "Authorization", "token", "--no-verify"):
         assert forbidden not in source
     assert '"https://pypi.org/pypi/"' in source
+
+
+PYYAML_SUFFIX = "manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+
+
+def pyyaml_wheels(*minors: int) -> list[str]:
+    return [f"pyyaml-9.0.0-cp3{minor}-cp3{minor}-{PYYAML_SUFFIX}" for minor in minors]
+
+
+def test_mixed_case_project_url_moves_to_the_new_release(tmp_path):
+    root = source_tree(tmp_path)
+
+    assert run(root, tmp_path, metadata("PyYAML", "9.0.0", pyyaml_wheels(11, 12, 14)),
+               "pyyaml", "9.0.0") == 0
+
+    for name in ("test-linux-cp311.txt", "test-linux-cp312.txt", "test-linux-cp314.txt",
+                 "installer-linux-cp312.txt"):
+        text = (root / "constraints" / name).read_text()
+        assert "https://pypi.org/project/PyYAML/9.0.0/#files" in text
+        assert "6.0.4" not in text
+    cp311 = (root / "constraints/test-linux-cp311.txt").read_text()
+    assert f"pyyaml==9.0.0 --hash=sha256:{digest(pyyaml_wheels(11)[0])}\n" in cp311
+    assert inventory.main(["--check"], root=root) == 0
+
+
+def test_refusal_for_a_later_profile_leaves_earlier_profiles_unwritten(tmp_path, capsys):
+    root = source_tree(tmp_path)
+    before = snapshot(root)
+
+    # Only a CPython 3.12 wheel: installer-linux-cp312 sorts first and fits,
+    # test-linux-cp311 does not. Nothing may be written.
+    assert run(root, tmp_path, metadata("PyYAML", "9.0.0", pyyaml_wheels(12)),
+               "pyyaml", "9.0.0") == 2
+
+    assert snapshot(root) == before
+    assert "CPython 3.11" in capsys.readouterr().err
+
+
+def test_requires_python_excludes_a_pure_python_wheel_from_older_profiles(tmp_path, capsys):
+    root = source_tree(tmp_path)
+    before = snapshot(root)
+    document = metadata("pluggy", "9.0.0", ["pluggy-9.0.0-py3-none-any.whl"])
+    document["urls"][0]["requires_python"] = ">=3.12"
+
+    assert run(root, tmp_path, document, "pluggy", "9.0.0") == 2
+
+    assert snapshot(root) == before
+    assert "CPython 3.11" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("requires,minor,expected", [
+    ("", 11, True), (">=3.11", 11, True), (">=3.12", 11, False), ("<3.14", 14, False),
+    (">=3.9,!=3.11.*", 11, False),
+])
+def test_requires_python_matches_the_profile_minor(requires, minor, expected):
+    wheel = refresh._wheel_from_entry(
+        {"filename": "x-1-py3-none-any.whl", "packagetype": "bdist_wheel",
+         "digests": {"sha256": "0" * 64}, "requires_python": requires})
+    assert refresh.wheel_supports(wheel, minor) is expected

@@ -64,6 +64,7 @@ class Wheel:
     python_tags: tuple[str, ...]
     abi_tags: tuple[str, ...]
     platform_tags: tuple[str, ...]
+    requires_python: str = ""
 
     @property
     def tag_suffix(self) -> str:
@@ -74,7 +75,7 @@ def normalise(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _wheel_from_entry(entry: dict[str, object]) -> Wheel | None:
+def _wheel_from_entry(entry: dict[str, object], default_requires: str = "") -> Wheel | None:
     filename = entry.get("filename")
     digests = entry.get("digests")
     if entry.get("packagetype") != "bdist_wheel" or not isinstance(filename, str):
@@ -94,6 +95,7 @@ def _wheel_from_entry(entry: dict[str, object]) -> Wheel | None:
         python_tags=tuple(python_tag.split(".")),
         abi_tags=tuple(abi_tag.split(".")),
         platform_tags=tuple(platform_tag.split(".")),
+        requires_python=str(entry.get("requires_python") or default_requires or ""),
     )
 
 
@@ -111,7 +113,7 @@ def wheels_from_metadata(document: dict[str, object], name: str, version: str) -
     wheels: list[Wheel] = []
     for entry in urls:
         if isinstance(entry, dict) and entry.get("yanked") is not True:
-            wheel = _wheel_from_entry(entry)
+            wheel = _wheel_from_entry(entry, str(info.get("requires_python") or ""))
             if wheel is not None:
                 wheels.append(wheel)
     return wheels
@@ -130,7 +132,21 @@ def wheel_supports(wheel: Wheel, minor: int) -> bool:
         tag == "any" or (tag.endswith("_x86_64") and (tag.startswith("manylinux") or tag == "linux_x86_64"))
         for tag in wheel.platform_tags
     )
-    return python_ok and abi_ok and platform_ok
+    return python_ok and abi_ok and platform_ok and _python_allowed(wheel.requires_python, minor)
+
+
+def _python_allowed(requires_python: str, minor: int) -> bool:
+    """Honour the release's Requires-Python, as pip would for that profile."""
+    if not requires_python.strip():
+        return True
+    try:
+        from packaging.specifiers import InvalidSpecifier, SpecifierSet
+    except ImportError as error:  # pragma: no cover - packaging is in every test lock
+        raise RefreshError("the packaging library is needed to evaluate Requires-Python") from error
+    try:
+        return SpecifierSet(requires_python).contains(f"3.{minor}", prereleases=True)
+    except InvalidSpecifier as error:
+        raise RefreshError(f"invalid Requires-Python {requires_python!r}") from error
 
 
 def choose_wheel(wheels: list[Wheel], minor: int, previous_filename: str | None) -> Wheel:
@@ -223,8 +239,11 @@ def refresh_lock(
         if previous_filename is not None:
             rewritten = rewritten.replace(previous_filename, wheel.filename)
         rewritten = re.sub(
-            rf"(https://pypi\.org/project/{re.escape(pypi_name)}/)[^/\s]+(/)",
-            lambda found: f"{found.group(1)}{version}{found.group(2)}",
+            r"(https://pypi\.org/project/(?P<project>[A-Za-z0-9._-]+)/)[^/\s]+(/)",
+            lambda found: (
+                f"{found.group(1)}{version}{found.group(3)}"
+                if normalise(found.group("project")) == pypi_name else found.group(0)
+            ),
             rewritten,
         )
         rewritten = VERIFIED_DATE.sub(lambda found: f"{found.group(1)}{today}{found.group(2)}", rewritten)
@@ -312,6 +331,7 @@ def main(argv: list[str] | None = None, *, root: Path = PROJECT_ROOT) -> int:
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
         changes: list[LockChange] = []
+        staged: list[tuple[Path, str]] = []
         for lock in sorted(root.glob(LOCK_GLOB)):
             found = LOCK_NAME.fullmatch(lock.name)
             if found is None or lock.is_symlink():
@@ -325,10 +345,14 @@ def main(argv: list[str] | None = None, *, root: Path = PROJECT_ROOT) -> int:
             rebuilt, change = result
             change.path = lock.relative_to(root).as_posix()
             if rebuilt != text:
-                lock.write_text(rebuilt, encoding="utf-8")
+                staged.append((lock, rebuilt))
             changes.append(change)
         if not changes:
             raise RefreshError(f"no constraints/*-linux-cp3*.txt lock pins {args.package}")
+        # Every profile was validated above; only now touch the tree, so a
+        # refusal for any one profile leaves every lock unchanged.
+        for lock, rebuilt in staged:
+            lock.write_text(rebuilt, encoding="utf-8")
 
         touched = {change.path for change in changes}
         for change in changes:
