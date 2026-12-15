@@ -10,6 +10,7 @@ The scenario generator is intentionally independent of the detector.
 from __future__ import annotations
 
 import argparse
+import bz2
 import csv
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -591,7 +592,7 @@ def _new_output_directory(output_root: Path) -> None:
     output_root.mkdir(mode=0o700)
 
 
-def _declared_bundle_names(bundle: Path) -> set[str]:
+def _matches_bundle_names(bundle: Path, actual: set[str], *, existing: bool = False) -> bool:
     try:
         manifest = json.loads((bundle / "manifest.json").read_bytes())
         if bundle.name == "iana-v1":
@@ -618,7 +619,12 @@ def _declared_bundle_names(bundle: Path) -> set[str]:
         or len(names) != len(set(names))
     ):
         raise ValueError("bundle manifest contains unsafe artifact names")
-    return {"manifest.json", *names}
+    if bundle.name == "corpus-v1":
+        # Permit migration from a complete plain bundle, never a mixed set.
+        if existing and actual == {"manifest.json", *names}:
+            return True
+        names = [name + ".bz2" for name in names]
+    return actual == {"manifest.json", *names}
 
 
 def _publish_bundle(staged: Path, target: Path) -> None:
@@ -631,7 +637,7 @@ def _publish_bundle(staged: Path, target: Path) -> None:
     staged_entries = tuple(staged.iterdir())
     if (
         any(child.is_symlink() or not child.is_file() for child in staged_entries)
-        or {child.name for child in staged_entries} != _declared_bundle_names(staged)
+        or not _matches_bundle_names(staged, {child.name for child in staged_entries})
     ):
         raise ValueError("staged bundle contains an unexpected entry")
     backup = target.parent / f".{target.name}.previous"
@@ -642,7 +648,7 @@ def _publish_bundle(staged: Path, target: Path) -> None:
         target_entries = tuple(target.iterdir())
         if (
             any(child.is_symlink() or not child.is_file() for child in target_entries)
-            or {child.name for child in target_entries} != _declared_bundle_names(target)
+            or not _matches_bundle_names(target, {child.name for child in target_entries}, existing=True)
         ):
             raise ValueError("existing bundle contains an unexpected entry")
         os.replace(target, backup)
@@ -811,21 +817,17 @@ def build_corpus(output_root: Path) -> None:
     for definition in _scenario_definitions():
         records = definition["records"]
         data = b"".join(_json_bytes(row) for row in records)
-        shard_artifacts = _write_shards(
-            output_root,
-            str(definition["id"]),
-            "synthetic-packet-event-v1",
-            (_json_bytes(row) for row in records),
-        )
-        shards = [
-            {
-                "bytes": item["bytes"],
-                "path": item["path"],
-                "records": item["rows"],
-                "sha256": item["sha256"],
-            }
-            for item in shard_artifacts
-        ]
+        # Keep the logical JSONL paths and decoded hashes stable for existing receipts.
+        shards = []
+        for index, (part, rows) in enumerate(_chunks(_json_bytes(row) for row in records), start=1):
+            name = f"{definition['id']}.part-{index:03d}.jsonl"
+            packed = bz2.compress(part, compresslevel=1)
+            if len(packed) > MAX_SHARD_BYTES:
+                raise ValueError("compressed corpus shard exceeds limit")
+            (output_root / (name + ".bz2")).write_bytes(packed)
+            shards.append({"bytes": len(part), "path": name, "records": rows, "sha256": _digest(part)})
+        if not shards:
+            raise ValueError("empty artifact group")
         scenarios.append(
             {
                 **{key: value for key, value in definition.items() if key != "records"},

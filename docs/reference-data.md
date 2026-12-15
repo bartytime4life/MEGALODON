@@ -223,9 +223,23 @@ protocol, TCP flags, byte count, and DNS-query length. They contain no captured
 packet bytes, payload, DNS name, real operator telemetry, external alert, or
 threat indicator; the free-form metadata object is empty. Scenario files use
 the same deterministic, manifest-pinned shard discipline as the IANA bundle.
-The corpus occupies 30 shards and 1,670,793 event-data bytes; its manifest
-SHA-256 is
+The 30 shards decode to 1,670,793 bytes. The manifest SHA-256 remains
 `889a087d4caf324fce20bd606f98b465f324d126af020cc70716195cfacdddbd`.
+
+The manifest describes the original JSONL bytes. To locate a shard in the
+source tree or wheel, append `.bz2` to its manifest path. The 30 stored
+files total 42,563 bytes. The loader reads one level-1 bzip2 stream per file
+using Python's standard library. Each read is limited to 76 KiB. Decoding
+stops at the declared size plus one byte to detect overflow. A short stream,
+extra data, another stream or a digest mismatch prevents a result. No files
+are extracted to disk.
+
+The loader checks both representations. Each decoded shard must match the
+original manifest length, SHA-256 and row count. `CORPUS_PACKED_SHA256` pins
+the SHA-256 of the concatenated binary SHA-256 digests of the stored files
+in manifest order. Regeneration must reproduce the stored bytes. The
+maintenance tool can replace a complete legacy JSONL directory, and refuses
+mixed or unexpected files. The runtime accepts only the packed layout.
 
 | Scenario | Records | Exact expected findings (DNS / port / SYN) | Intended coverage |
 | --- | ---: | ---: | --- |
