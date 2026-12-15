@@ -137,6 +137,21 @@ shown to have seen that traffic (`not_found_with_coverage`); otherwise it is `no
 nothing. ARTEX's field notes make the same rule for scanners: an empty sweep is a failure until its output proves
 otherwise.
 
+### Outside evidence for the same gaps
+
+Checked December 15, 2026. Each source backs a rule or setting above; none of it is ARTEX's.
+
+| Source | What it shows | Where MEGALODON uses it |
+| --- | --- | --- |
+| [GreyNoise, January 8, 2026](https://www.greynoise.io/blog/threat-actors-actively-targeting-llms) | 91,403 sessions against Ollama honeypots (October 2025 to January 2026); two addresses enumerated 73+ model endpoints in 80,469 sessions | `AI_SURFACE_PROBE`, in [web log review](host-tripwires.md#web-log-review-web-review) |
+| [Cisco Talos, September 1, 2025](https://blogs.cisco.com/security/detecting-exposed-llm-servers-shodan-case-study-on-ollama) | 1,139 internet-facing Ollama servers, 214 serving a model to anyone | `AI_SERVICE_EXPOSED`, in [listener watch](listener-watch.md) |
+| [Cloud Security Alliance, May 7, 2026](https://labs.cloudsecurityalliance.org/research/csa-research-note-exposed-ai-infrastructure-selfhosted-secur/) | 1,652 of 5,200+ Ollama servers answered unauthenticated prompts; bind to localhost or a private interface | `AI_SERVICE_EXPOSED` advice |
+| [OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/) | Object-level authorization is broken "by manipulating the ID" | `WEB_ID_WALK` |
+| [ffuf wiki](https://github.com/ffuf/ffuf/wiki) | Parameter names fuzzed as `?FUZZ=value`; 401, 403 and 405 kept by default | `WEB_PARAM_SCAN`, `AI_SURFACE_PROBE` statuses |
+| [MCP security best practices](https://modelcontextprotocol.io/specification/latest/basic/security_best_practices) | Local servers should use `stdio`, or a token or Unix socket over HTTP; DNS rebinding reaches localhost servers | [listener watch](listener-watch.md) notes |
+| [Android Debug Bridge](https://developer.android.com/tools/adb), [Bitdefender, June 11, 2018](https://www.bitdefender.com/blog/hotforsecurity/tens-of-thousands-of-android-devices-are-leaving-their-debug-port-exposed) | `adb tcpip 5555`; about 40,000 addresses answered on 5555 as ADB.Miner spread | `ADB_EXPOSED`, decoy port 5555 |
+| [Landlock userspace API](https://docs.kernel.org/userspace-api/landlock.html) | Check the ABI and enforce best effort; Linux 5.13 and later | [read limits](artex-findings-triage.md#reading-limits-while-it-parses) |
+
 ### Reading an ARTEX report you ran yourself
 
 When you run ARTEX against your own systems, `megalodon-evaluate artex-triage` maps its findings export to

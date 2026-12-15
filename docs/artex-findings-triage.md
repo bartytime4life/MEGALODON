@@ -99,6 +99,18 @@ Landlock version; `unavailable` means the kernel has none and nothing was restri
 turns it off. A program that calls these commands' code directly is not restricted, since the limit cannot be
 lifted afterwards. The idea follows ARTEX's own worker filesystem policy; no ARTEX code is used.
 
+How it follows the kernel's guidance ([Landlock userspace API](https://docs.kernel.org/userspace-api/landlock.html),
+checked December 15, 2026):
+
+* **Best effort by version.** Landlock arrived in Linux 5.13 (ABI 1). Later versions added rights the policy also
+  denies when the kernel knows them: `REFER` (ABI 2), `TRUNCATE` (ABI 3) and `IOCTL_DEV` (ABI 5). The kernel's
+  version is read first, as the documentation asks, and reported as `process_confinement.abi`. Network rights
+  (ABI 4 for TCP) are not used: the Stage 0 seccomp filter already refuses the network.
+* **Open files keep their rights.** The export was read before the policy applied, and standard output stays
+  writable, which is what lets the report be printed.
+* **OverlayFS.** A Landlock rule on one layer of an overlay does not apply to the merged view. The rules here are
+  set on paths as the process sees them (the merged view), which is what a container's root filesystem needs.
+
 ## What it does not do
 
 * It does not confirm a finding. ARTEX's own verification fields are reported as given.

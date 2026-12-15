@@ -64,10 +64,24 @@ AI_SEVERITY = "LOW"
 AI_ATTACK = ["T1595.002"]           # Active Scanning: Vulnerability Scanning
 # The API paths of local AI servers, as each project documents them: Ollama's, the OpenAI-compatible ones that
 # llama.cpp, LM Studio, vLLM and LocalAI serve, and an MCP server's usual endpoint. Asked of a site that does not serve
-# them (or refuses), they are someone looking for an AI service to use. ARTEX inventories such endpoints since #1538.
+# them (or refuses), they are someone looking for an AI service to use. ARTEX inventories such endpoints since #1538,
+# and GreyNoise's Ollama honeypots logged 80,469 sessions from two addresses in eleven days (from December 28, 2025)
+# trying OpenAI-compatible and Google Gemini formats: Gemini's `/v1beta/models/<model>:generateContent` is one path
+# per model, so it is matched by its prefix and shown as one fixed name.
+GEMINI_PREFIX = "/v1beta/models/"
+GEMINI_SHOWN = "/v1beta/models/{model}"
 AI_PATHS = frozenset({"/api/tags", "/api/generate", "/api/chat", "/api/pull", "/api/show", "/api/ps", "/api/version",
                       "/v1/models", "/v1/chat/completions", "/v1/completions", "/v1/embeddings",
+                      "/v1beta/models", GEMINI_SHOWN,
                       "/mcp", "/mcp/sse", "/api/mcp", "/v1/mcp"})
+
+
+def _ai_path(page: str) -> str | None:
+    """The AI API path a page is, as shown in a finding (always a member of AI_PATHS), or None."""
+    page = page.rstrip("/") or "/"
+    if page in AI_PATHS and page != GEMINI_SHOWN:
+        return page
+    return GEMINI_SHOWN if page.startswith(GEMINI_PREFIX) else None
 SEVERITY = "CRITICAL"
 SCAN_SEVERITY = "MEDIUM"
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
@@ -311,8 +325,9 @@ class WebReviewer:
                     self._missed(when, address, path, target)
                 if not ipaddress.ip_address(address).is_loopback:
                     self._probed(when, address, path, target)
-                    if status in NOT_SERVED and (path.rstrip("/") or "/") in AI_PATHS:
-                        self._ai_probe(when, address, method, path.rstrip("/"), status)
+                    shown = _ai_path(path) if status in NOT_SERVED else None
+                    if shown is not None:
+                        self._ai_probe(when, address, method, shown, status)
             return
         if self._held((address, page), when):
             return
