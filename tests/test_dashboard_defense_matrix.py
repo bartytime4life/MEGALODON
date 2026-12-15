@@ -107,14 +107,39 @@ def test_accuracy_panel_matches_bundled_replay_and_preserves_scope():
         counts, outside = data["matrix"], data["outside_matrix"]
         tp, fp, fn, tn = (counts[k] for k in ("true_positive", "false_positive", "false_negative", "true_negative"))
         excluded = [outside[k + "_fired"] + outside[k + "_quiet"] for k in ("indeterminate", "unlabelled")]
-        assert matrix.ACCURACY_COUNTS[key] == (tp, fp, fn, tn, *excluded)
+        assert matrix.ACCURACY_COUNTS[key] == (tp, fp, fn, tn, *excluded, data["negatives_not_examined"])
+        assert outside["degraded"] == 0
         card = html.split(f"<h5>{key}</h5>")[1].split("</section>")[0]
-        for metric in ("precision", "recall", "false_positive_rate"):
+        for metric in ("precision", "recall", "false_positive_rate", "false_positive_rate_examined"):
             ratio = data[metric]
-            assert f"{ratio['numerator']}/{ratio['denominator']} · <b>{ratio['value']:.1%}</b>" in card
+            low, high = ratio["wilson95"]
+            assert (f"{ratio['numerator']}/{ratio['denominator']} · <b>{ratio['value']:.0%}</b>"
+                    f" <small>({100 * low:.0f}–{100 * high:.0f}%)</small>") in card
         assert f"{fp} false alarm · {fn} miss" in card
-    assert "3 rows in one case" in html and "Capture loss was not recorded" in html
+    loss = receipt["results"]["loss"]
+    assert matrix.ACCURACY_LOSS == (
+        receipt["corpus"]["cases"], loss["rows_read"], loss["rows_replayed"],
+        loss["rows_refused_by_admission"], len(loss["cases_with_refused_rows"]),
+        loss["rows_refused_by_detector"])
+    assert "1,699 of 1,702 rows replayed. Admission refused 3 rows in 1 case." in html
+    assert "The detector refused 0 rows. Capture loss was not recorded" in html
+    assert "3 true positives · 11 true negatives" in html and "1 true positive ·" in html
+    settings = receipt["effective_settings"]
+    assert (f"Measured at the default settings: {settings['syn_flood_threshold']} SYN in "
+            f"{settings['syn_flood_window_seconds']} s, {settings['port_scan_distinct_ports']} ports in "
+            f"{settings['port_scan_window_seconds']} s, DNS query {settings['dns_query_length']} characters") in html
+    assert "labelled by their author rather than independently" in html
     assert "Undefined" in matrix._accuracy_rate("Recall", 0, 0)
+
+
+def test_accuracy_profile_matches_the_shipped_defaults():
+    from megalodon.config import DetectionSettings
+
+    # The snapshot says "default settings", so the corpus profile must be the shipped default.
+    d = DetectionSettings()
+    assert (f"default settings: {d.syn_flood_threshold} SYN in {d.syn_flood_window_seconds} s, "
+            f"{d.port_scan_distinct_ports} ports in {d.port_scan_window_seconds} s, "
+            f"DNS query {d.dns_query_length} characters.") in matrix._accuracy_panel()
 
 
 def test_accuracy_unavailable_on_missing_or_changed_manifest(tmp_path, monkeypatch):
@@ -126,5 +151,5 @@ def test_accuracy_unavailable_on_missing_or_changed_manifest(tmp_path, monkeypat
             (root / "manifest.json").write_bytes(data)
         html = matrix.matrix_html()
         assert "Synthetic accuracy snapshot unavailable" in html
-        assert "dm-scores" not in html and "16.7%" not in html
+        assert "dm-scores" not in html and "Measured at" not in html
         assert "<dd>Unassessed</dd>" in html

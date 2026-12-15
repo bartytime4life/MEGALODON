@@ -5,6 +5,7 @@ from html import escape
 from importlib.resources import files
 import json
 
+from .accuracy_receipt import _wilson95
 from .rule_catalog import RULES
 
 
@@ -86,18 +87,37 @@ def _archive_available():
 
 # Replay tests verify these saved counts and digests.
 ACCURACY_MANIFEST = "a338f81db4c972f64ef368625c0c58d98e32570501841b475de2d9c3d6e638f1"
-ACCURACY_RESULTS = "d05e4c813bdbcae833cd43db3880d994beb113a6ea7ee256200d0e6203803cea"
-# TP, FP, FN, TN, indeterminate, unlabelled
+ACCURACY_RESULTS = "90223c821d8d1f70777147829d53f7a16713f8978f3ce4fb19f162916e926e23"
+# TP, FP, FN, TN, indeterminate, unlabelled, negatives with no row the rule examines
 ACCURACY_COUNTS = {
-    "SYN_FLOOD": (1, 1, 2, 13, 1, 0),
-    "PORT_SCAN": (3, 1, 2, 11, 0, 1),
-    "DNS_TUNNELING": (1, 1, 1, 14, 1, 0),
+    "SYN_FLOOD": (1, 1, 2, 13, 1, 0, 5),
+    "PORT_SCAN": (3, 1, 2, 11, 0, 1, 5),
+    "DNS_TUNNELING": (1, 1, 1, 14, 1, 0, 12),
 }
+# Cases, rows read, rows replayed, admission refusals, cases with refusals, detector refusals
+ACCURACY_LOSS = (18, 1702, 1699, 3, 1, 0)
+
+
+def _plural(count, word, plural=None):
+    return f"{count:,} {word if count == 1 else plural or word + 's'}"
 
 
 def _accuracy_rate(label, numerator, denominator):
-    value = f"{100 * numerator / denominator:.1f}%" if denominator else "Undefined"
-    return f"<li>{label} <span>{numerator}/{denominator} · <b>{value}</b></span></li>"
+    if not denominator:
+        return f"<li>{label} <span>{numerator}/0 · <b>Undefined</b></span></li>"
+    low, high = _wilson95(numerator, denominator)
+    return (f"<li>{label} <span>{numerator}/{denominator} · <b>{100 * numerator / denominator:.0f}%</b>"
+            f" <small>({100 * low:.0f}–{100 * high:.0f}%)</small></span></li>")
+
+
+def _accuracy_profile(manifest):
+    try:
+        profile = json.loads(manifest)["detector_profile"]
+        return (f"{profile['syn_flood_threshold']} SYN in {profile['syn_flood_window_seconds']} s, "
+                f"{profile['port_scan_distinct_ports']} ports in {profile['port_scan_window_seconds']} s, "
+                f"DNS query {profile['dns_query_length']} characters")
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def _accuracy_panel():
@@ -108,11 +128,12 @@ def _accuracy_panel():
             manifest = stream.read(65537)
     except OSError:
         return unavailable
-    if sha256(manifest).hexdigest() != ACCURACY_MANIFEST:
+    profile = _accuracy_profile(manifest)
+    if sha256(manifest).hexdigest() != ACCURACY_MANIFEST or profile is None:
         return unavailable
 
     cards = []
-    for rule, (tp, fp, fn, tn, indeterminate, unlabelled) in ACCURACY_COUNTS.items():
+    for rule, (tp, fp, fn, tn, indeterminate, unlabelled, unexamined) in ACCURACY_COUNTS.items():
         cards.append(f"""
 <section>
   <h5>{escape(rule)}</h5>
@@ -120,19 +141,22 @@ def _accuracy_panel():
     {_accuracy_rate("Precision", tp, tp + fp)}
     {_accuracy_rate("Recall", tp, tp + fn)}
     {_accuracy_rate("False-positive rate", fp, fp + tn)}
+    {_accuracy_rate("False-positive rate, relevant traffic", fp, fp + tn - unexamined)}
   </ul>
-  <p><b>{tp + fp + fn + tn} scored</b> · {tp} true positive · {tn} true negatives</p>
-  <p class="dm-errors">{fp} false alarm · {fn} {'miss' if fn == 1 else 'misses'}</p>
+  <p><b>{tp + fp + fn + tn} scored</b> · {_plural(tp, "true positive")} · {_plural(tn, "true negative")}</p>
+  <p class="dm-errors">{_plural(fp, "false alarm")} · {_plural(fn, "miss", "misses")}</p>
   <p>Excluded · {indeterminate} indeterminate · {unlabelled} unlabelled</p>
 </section>""")
+    cases, read, replayed, refused, refused_cases, detector = ACCURACY_LOSS
     return f"""
 <section class="dm-accuracy" aria-labelledby="dm-accuracy-heading">
   <h4 id="dm-accuracy-heading">Synthetic accuracy · 3 core rules</h4>
-  <p>18 challenging synthetic cases, scored once per rule. Other rules are unscored. Results cannot predict performance on your network.</p>
+  <p>{cases} synthetic edge cases, labelled by their author rather than independently, scored once per rule. A 28-case threshold sweep in the lab scenarios guide gives different rates. Other rules are unscored. Results cannot predict performance on your network.</p>
+  <p>Measured at the default settings: {escape(profile)}. If you changed these thresholds, the results do not describe your settings.</p>
   <div class="dm-scores">{''.join(cards)}</div>
-  <p>Precision is the share of alerts that were correct. Recall is the share of positives flagged. The false-positive rate is the share of negatives flagged.</p>
-  <p>1,699 of 1,702 rows replayed. Admission refused 3 rows in one case.
-  The detector refused 0 rows. Capture loss was not recorded.</p>
+  <p>Precision is the share of alerts that were correct. Recall is the share of positives flagged. The false-positive rate is the share of negatives flagged. The relevant-traffic rate leaves out negative cases holding no traffic the rule examines, which could never raise a false alarm. The range after each rate is its 95% interval. With so few cases the ranges are wide and overlap, so the rules cannot be ranked against each other.</p>
+  <p>{replayed:,} of {read:,} rows replayed. Admission refused {_plural(refused, "row")} in {_plural(refused_cases, "case")}.
+  The detector refused {_plural(detector, "row")}. Capture loss was not recorded.</p>
   <details><summary>Snapshot source · synthetic-labelled-v1</summary>
     <p>Saved benchmark counts, separate from examples and ledgers. The HUD checks the manifest without replaying data.</p>
     <p>Manifest SHA-256<br><samp>{ACCURACY_MANIFEST}</samp></p>
@@ -236,7 +260,7 @@ MATRIX_CSS = """
 .dm-scores section{border-top:3px solid #78e6d2}
 .dm-scores ul{list-style:none;padding:0;margin:12px 0;font-variant-numeric:tabular-nums}
 .dm-scores li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;border-top:1px solid #375866;padding:6px 0}
-.dm-scores p{font-size:.88rem;margin:6px 0}.dm-scores .dm-errors{color:#ffcf89;font-weight:600}
+.dm-scores p{font-size:.88rem;margin:6px 0}.dm-scores small{color:#bed2db;font-size:.82rem}.dm-scores .dm-errors{color:#ffcf89;font-weight:600}
 .dm-grid{align-items:start;padding:4px}
 .dm summary{cursor:pointer;overflow-wrap:anywhere}
 .dm summary span,.dm summary em{display:block;margin-top:7px}
