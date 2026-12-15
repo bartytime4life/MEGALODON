@@ -214,7 +214,7 @@ This browser capture shows why the recording receipt matters. Two packets were r
 
 The [December 12 visual edition](docs/wiki/visual-assets.md) uses [`2f0529ef`](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e) for the diagrams and project timeline. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
-**What changed in the package?** The [open-source component review](docs/open-source-review.md) compares two synthetic inventories. One image accounts for the difference between 89 and 88 bundled files. The guide includes a [proposed offline comparison](docs/open-source-review.md#proposed-release-comparison) and the evidence needed before a release decision.
+**What changed in the package?** The [open-source component review](docs/open-source-review.md) compares two synthetic inventories. One image accounts for the difference between 89 and 88 bundled files. The guide includes a [local comparison command](docs/open-source-review.md#offline-release-comparison) and the evidence needed before a release decision.
 
 ## What works today
 

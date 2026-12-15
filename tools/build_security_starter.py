@@ -45,6 +45,16 @@ def select_rows(key, rows):
     return [dict(row, text=row['text'][:2000]) for row in chosen]
 
 
+def starter_bytes(sources, entries):
+    """Keep one reference per line for review without packaging indentation."""
+    def compact(value):
+        return json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+
+    rows = ',\n'.join(map(compact, entries))
+    return ('{"schema":"megalodon-security-starter-v1","sources":' + compact(sources)
+            + ',"entries":[\n' + rows + '\n]}\n').encode('utf-8')
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('directory',type=Path)
@@ -81,7 +91,7 @@ def main():
         license_file='d3fend-license.html' if key=='d3fend' else 'owasp-readme.md' if key=='owasp' else key+'-license.txt'
         sources[key]['license_sha256']=license_identity(key,(root/license_file).read_bytes())
     target=Path('megalodon/reference/security-v1');target.mkdir(exist_ok=True)
-    raw=(json.dumps(dict(schema='megalodon-security-starter-v1',sources=sources,entries=all_rows),ensure_ascii=False,indent=2)+'\n').encode()
+    raw = starter_bytes(sources, all_rows)
     (target/'starter.json').write_bytes(raw)
     (target/'starter.sha256').write_text(digest(raw)+'\n')
     print(f'{len(all_rows)} references; {len(raw)} bytes; SHA-256 {digest(raw)}')
