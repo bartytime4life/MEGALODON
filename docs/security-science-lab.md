@@ -38,7 +38,9 @@ In **Help → Explore the Defense Matrix**, the three core rules share one
 Each card scores 17 labelled cases. It shows false alarms, misses and the
 remaining unlabelled or indeterminate case separately. Precision divides
 true positives by alerts, recall divides them by positive cases, and the
-false-positive rate divides false alarms by negative cases. A zero denominator
+false-positive rate divides false alarms by negative cases. A second
+false-positive rate counts only negative cases holding traffic the rule
+examines, because a DNS rule cannot misfire on a case with no DNS. A zero denominator
 is undefined. Each rate shows its 95% interval; the intervals are wide and
 overlap, so the rules cannot be ranked against each other. Percentages describe
 these deliberately selected, author-labelled cases only.

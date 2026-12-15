@@ -107,10 +107,10 @@ def test_accuracy_panel_matches_bundled_replay_and_preserves_scope():
         counts, outside = data["matrix"], data["outside_matrix"]
         tp, fp, fn, tn = (counts[k] for k in ("true_positive", "false_positive", "false_negative", "true_negative"))
         excluded = [outside[k + "_fired"] + outside[k + "_quiet"] for k in ("indeterminate", "unlabelled")]
-        assert matrix.ACCURACY_COUNTS[key] == (tp, fp, fn, tn, *excluded)
+        assert matrix.ACCURACY_COUNTS[key] == (tp, fp, fn, tn, *excluded, data["negatives_not_examined"])
         assert outside["degraded"] == 0
         card = html.split(f"<h5>{key}</h5>")[1].split("</section>")[0]
-        for metric in ("precision", "recall", "false_positive_rate"):
+        for metric in ("precision", "recall", "false_positive_rate", "false_positive_rate_examined"):
             ratio = data[metric]
             low, high = ratio["wilson95"]
             assert (f"{ratio['numerator']}/{ratio['denominator']} · <b>{ratio['value']:.0%}</b>"

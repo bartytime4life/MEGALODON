@@ -252,3 +252,19 @@ def test_two_cases_with_the_same_bytes_are_refused(tmp_path):
     _replace_case(corpus, "scan-slow", (corpus / "scan-distributed.jsonl").read_bytes())
     with pytest.raises(AccuracyReceiptError, match="DUPLICATE_CASE_CONTENT"):
         _receipt(corpus=corpus)
+
+
+def test_false_positive_rate_over_relevant_traffic_leaves_out_unexaminable_negatives():
+    rules = _receipt()["results"]["rules"]
+    # DNS_TUNNELING has 15 negatives, but only 3 hold a DNS query it examines.
+    assert rules["DNS_TUNNELING"]["false_positive_rate_examined"]["denominator"] == 3
+    assert rules["DNS_TUNNELING"]["negatives_not_examined"] == 12
+    assert rules["SYN_FLOOD"]["false_positive_rate_examined"]["denominator"] == 9
+    assert rules["PORT_SCAN"]["false_positive_rate_examined"]["denominator"] == 7
+
+
+def test_a_rule_fires_only_on_cases_holding_rows_it_examines():
+    for case in _receipt()["results"]["cases"]:
+        for rule, count in case["findings"].items():
+            if count:
+                assert case["rows_examined"][rule] > 0, (case["id"], rule)

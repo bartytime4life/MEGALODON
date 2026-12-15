@@ -87,12 +87,12 @@ def _archive_available():
 
 # Replay tests verify these saved counts and digests.
 ACCURACY_MANIFEST = "a338f81db4c972f64ef368625c0c58d98e32570501841b475de2d9c3d6e638f1"
-ACCURACY_RESULTS = "299820c73e843fc76f3546af53cf7dce462846409ba7237d79dbc62d8814b8a3"
-# TP, FP, FN, TN, indeterminate, unlabelled
+ACCURACY_RESULTS = "90223c821d8d1f70777147829d53f7a16713f8978f3ce4fb19f162916e926e23"
+# TP, FP, FN, TN, indeterminate, unlabelled, negatives with no row the rule examines
 ACCURACY_COUNTS = {
-    "SYN_FLOOD": (1, 1, 2, 13, 1, 0),
-    "PORT_SCAN": (3, 1, 2, 11, 0, 1),
-    "DNS_TUNNELING": (1, 1, 1, 14, 1, 0),
+    "SYN_FLOOD": (1, 1, 2, 13, 1, 0, 5),
+    "PORT_SCAN": (3, 1, 2, 11, 0, 1, 5),
+    "DNS_TUNNELING": (1, 1, 1, 14, 1, 0, 12),
 }
 # Cases, rows read, rows replayed, admission refusals, cases with refusals, detector refusals
 ACCURACY_LOSS = (18, 1702, 1699, 3, 1, 0)
@@ -133,7 +133,7 @@ def _accuracy_panel():
         return unavailable
 
     cards = []
-    for rule, (tp, fp, fn, tn, indeterminate, unlabelled) in ACCURACY_COUNTS.items():
+    for rule, (tp, fp, fn, tn, indeterminate, unlabelled, unexamined) in ACCURACY_COUNTS.items():
         cards.append(f"""
 <section>
   <h5>{escape(rule)}</h5>
@@ -141,6 +141,7 @@ def _accuracy_panel():
     {_accuracy_rate("Precision", tp, tp + fp)}
     {_accuracy_rate("Recall", tp, tp + fn)}
     {_accuracy_rate("False-positive rate", fp, fp + tn)}
+    {_accuracy_rate("False-positive rate, relevant traffic", fp, fp + tn - unexamined)}
   </ul>
   <p><b>{tp + fp + fn + tn} scored</b> · {_plural(tp, "true positive")} · {_plural(tn, "true negative")}</p>
   <p class="dm-errors">{_plural(fp, "false alarm")} · {_plural(fn, "miss", "misses")}</p>
@@ -153,7 +154,7 @@ def _accuracy_panel():
   <p>{cases} synthetic edge cases, labelled by their author rather than independently, scored once per rule. A 28-case threshold sweep in the lab scenarios guide gives different rates. Other rules are unscored. Results cannot predict performance on your network.</p>
   <p>Measured at the default settings: {escape(profile)}. If you changed these thresholds, the results do not describe your settings.</p>
   <div class="dm-scores">{''.join(cards)}</div>
-  <p>Precision is the share of alerts that were correct. Recall is the share of positives flagged. The false-positive rate is the share of negatives flagged. The range after each rate is its 95% interval. With so few cases the ranges are wide and overlap, so the rules cannot be ranked against each other.</p>
+  <p>Precision is the share of alerts that were correct. Recall is the share of positives flagged. The false-positive rate is the share of negatives flagged. The relevant-traffic rate leaves out negative cases holding no traffic the rule examines, which could never raise a false alarm. The range after each rate is its 95% interval. With so few cases the ranges are wide and overlap, so the rules cannot be ranked against each other.</p>
   <p>{replayed:,} of {read:,} rows replayed. Admission refused {_plural(refused, "row")} in {_plural(refused_cases, "case")}.
   The detector refused {_plural(detector, "row")}. Capture loss was not recorded.</p>
   <details><summary>Snapshot source · synthetic-labelled-v1</summary>

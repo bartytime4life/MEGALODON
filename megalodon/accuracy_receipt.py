@@ -9,6 +9,8 @@ the corpus declares, are reported next to the counts and never folded into them.
 A case none of whose rows could be replayed is "degraded": it is counted beside
 the matrix for every rule, never as a miss or a quiet result. Every defined
 ratio carries a 95% Wilson score interval, because these corpora are small.
+Beside the false-positive rate, a second rate counts only negatives that hold
+at least one row the rule examines; the others could never have fired.
 
 The unit of evaluation is a *case*: one file of event metadata replayed through
 a fresh detector. A rule "fired" on a case when it returned at least one
@@ -231,6 +233,19 @@ def _corpus_root(directory: str | os.PathLike | None):
     return path, "operator_supplied"
 
 
+# Which admitted rows each core rule can examine, mirroring the input checks in
+# Detector.analyze. A negative case with none of these rows cannot produce a
+# false alarm, so it is also reported apart from the overall false-positive rate.
+_EXAMINES = {
+    "SYN_FLOOD": lambda event: event.protocol == "TCP" and "SYN" in event.tcp_flags
+    and "ACK" not in event.tcp_flags,
+    "PORT_SCAN": lambda event: event.protocol == "TCP" and event.dst_port is not None
+    and not event.tcp_flags.intersection({"ACK", "RST"}),
+    "DNS_TUNNELING": lambda event: event.protocol in {"DNS", "UDP"}
+    and event.dns_query_length is not None,
+}
+
+
 def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, clock: datetime):
     if _sha256(data) != case["sha256"]:
         _fail("CASE_DIGEST_MISMATCH")
@@ -241,6 +256,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
         _fail("CASE_RECORD_COUNT_MISMATCH")
     detector = Detector(profile, clock=lambda: clock)
     fired: Counter[str] = Counter()
+    examined: Counter[str] = Counter()
     refused: list[dict[str, object]] = []
     refusal_counts: Counter[str] = Counter()
     admitted = 0
@@ -258,6 +274,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
                 refused.append({"line": number, "stage": stage})
             continue
         admitted += 1
+        examined.update(rule for rule in RULES if _EXAMINES[rule](event))
         for result in results:
             if result.rule_id in RULES and result.suppressed_reason is None:
                 fired[result.rule_id] += 1
@@ -268,6 +285,7 @@ def _replay(case: dict[str, object], data: bytes, profile: DetectionSettings, cl
         "rows_refused_by_detector": refusal_counts["detector"],
         "first_refusals": refused,
         "findings": {rule: fired[rule] for rule in RULES},
+        "rows_examined": {rule: examined[rule] for rule in RULES},
     }
 
 
@@ -305,6 +323,12 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
         counts[key] += 1
     tp, fp = counts["true_positive"], counts["false_positive"]
     fn, tn = counts["false_negative"], counts["true_negative"]
+    # Negatives with no row this rule examines could never have fired.
+    tn_examined = sum(
+        1 for case in cases
+        if case["rows_replayed"] and case["labels"].get(rule) == "negative"
+        and not case["findings"][rule] and case["rows_examined"][rule]
+    )
     return {
         "matrix": {"true_positive": tp, "false_positive": fp, "false_negative": fn, "true_negative": tn},
         "outside_matrix": {
@@ -317,6 +341,8 @@ def _matrix(rule: str, cases: list[dict[str, object]]) -> dict[str, object]:
         "precision": _ratio(tp, tp + fp),
         "recall": _ratio(tp, tp + fn),
         "false_positive_rate": _ratio(fp, fp + tn),
+        "false_positive_rate_examined": _ratio(fp, fp + tn_examined),
+        "negatives_not_examined": tn - tn_examined,
         "cases_misclassified": sorted(
             case["id"] for case in cases
             if (case["labels"].get(rule) == "positive") != (case["findings"][rule] > 0)
@@ -372,6 +398,7 @@ def build_receipt(
     results = {"rules": rules, "loss": loss, "cases": [
         {
             "id": case["id"], "labels": case["labels"], "findings": case["findings"],
+            "rows_examined": case["rows_examined"],
             "rows_read": case["rows_read"], "rows_replayed": case["rows_replayed"],
             "first_refusals": case["first_refusals"],
             **({"note": case["note"]} if "note" in case else {}),

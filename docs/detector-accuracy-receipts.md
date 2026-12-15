@@ -36,6 +36,12 @@ For each of the three fixed rules (`SYN_FLOOD`, `PORT_SCAN`, `DNS_TUNNELING`):
   a 95% Wilson score interval (`wilson95`). A zero denominator gives `undefined` and no
   interval, never 0 or 1. With a handful of cases per rule the intervals span tens of
   points, so two rules cannot be ranked on their point values.
+* **False-positive rate on relevant traffic** (`false_positive_rate_examined`): the same false
+  alarms over only the negative cases that hold at least one row the rule examines (TCP SYN
+  without ACK for `SYN_FLOOD`, TCP to a port without ACK or RST for `PORT_SCAN`, a DNS query
+  length for `DNS_TUNNELING`). `negatives_not_examined` counts the rest, which could never
+  have fired. In the bundled corpus 12 of the 15 `DNS_TUNNELING` negatives hold no DNS, so the
+  overall rate of 1/15 becomes 1/3 on relevant traffic.
 * **Indeterminate and unlabelled cases**, counted beside the matrix and never inside it.
 * **Degraded cases**: a case none of whose rows was replayed is counted as `degraded`
   beside the matrix for every rule, and listed in `cases_degraded`. A detector that saw
