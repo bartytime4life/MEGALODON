@@ -4,7 +4,7 @@
 
 ## Open-source maintenance proposal
 
-[Start with an offline comparison](open-source-review.md#delivery-order-and-acceptance) under M03. Use the same reviewed inputs to test inventory scope before designing the HUD view. Then apply the evidence fields to optional models, supported-platform reviews and a fictional component withdrawal. [All six milestone proposals](open-source-review.md#milestone-plan) preserve existing acceptance decisions.
+[Start with an offline comparison](open-source-review.md#delivery-order-and-acceptance) under M03. Use **Reports → Release inventory** to review changes and identify gaps in the same comparison. Then apply the evidence fields to optional models, supported-platform reviews and a fictional component withdrawal. [All six milestone proposals](open-source-review.md#milestone-plan) preserve existing acceptance decisions.
 
 > Historical snapshot: OSSEC and Zabbix references below describe the prior
 > twelve-tool catalog. The later ten-tool catalog excluded both;
