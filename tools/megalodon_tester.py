@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 from time import monotonic
 
@@ -224,6 +225,73 @@ def ready(paths, selected, digest, version):
     return f"Saved Ollama model returned READY in {count(state['duration_ms']):,} ms. Quality and general analysis unverified."
 
 
+def directory_check(target, *, private):
+    """Mirror local_install._owned_directory without creating a missing path or importing the checkout."""
+    current = Path(target.anchor)
+    for index, part in enumerate(target.parts[1:], start=1):
+        current /= part
+        leaf = current == target
+        depth = len(target.parts) - 1 - index
+        location = "Directory" if leaf else f"Ancestor ({depth} above target)"
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if os.access(current.parent, os.W_OK | os.X_OK):
+                return "PASS", "Target absent. Nearest existing parent has write and search access."
+            return "BLOCKED", "Existing parent lacks write or search access."
+        mode = info.st_mode
+        if not stat.S_ISDIR(mode):
+            return "BLOCKED", f"{location} is a symlink or non-directory. Review the path."
+        if info.st_uid != os.geteuid() and (leaf or info.st_uid != 0):
+            return "BLOCKED", f"{location} has an unexpected owner. Review ownership."
+        permissions = stat.S_IMODE(mode)
+        if permissions & 0o022 and (leaf or not (mode & stat.S_ISVTX)):
+            return "BLOCKED", (f"{location} mode {permissions:04o} permits group or other writes. "
+                               "Review shared access before changing permissions.")
+        if leaf and private and permissions & 0o077:
+            return "BLOCKED", f"Private directory mode {permissions:04o} grants group or other access. Use owner-only access."
+        if not os.access(current, os.X_OK | (os.W_OK if leaf else 0)):
+            return "BLOCKED", f"{location} lacks required access. Check search and target write permissions."
+    return "PASS", "Existing directory ownership and permissions checked."
+
+
+def check_install_directories(add):
+    # Keep this standalone for python -IB before the application exists.
+    def base(name, default):
+        raw = os.environ.get(name, default)
+        path = Path(raw)
+        if (not raw or len(raw) > 4096 or any(ord(c) < 32 for c in raw)
+                or not path.is_absolute() or ".." in path.parts):
+            add(name, "BLOCKED", "Use an absolute directory path without controls or parent traversal.")
+            return None
+        return path
+
+    def check(label, target, *, private=False):
+        try:
+            state, detail = directory_check(target, private=private)
+        except (OSError, ValueError):
+            state, detail = "BLOCKED", "Cannot inspect directory metadata. Review path access."
+        add(label, state, detail)
+
+    try:
+        home = base("HOME", str(Path.home()))
+    except (OSError, RuntimeError):
+        add("HOME", "BLOCKED", "Cannot determine the home directory.")
+        return
+    if home is None:
+        return
+    check("~/.local/bin", home / ".local/bin")
+    data = base("XDG_DATA_HOME", str(home / ".local/share"))
+    config = base("XDG_CONFIG_HOME", str(home / ".config"))
+    if data is not None:
+        for suffix in ("megalodon", "megalodon/releases", "megalodon/data"):
+            check(f"$XDG_DATA_HOME/{suffix}", data / suffix, private=True)
+        for suffix in ("applications", "icons/hicolor/scalable/apps"):
+            check(f"$XDG_DATA_HOME/{suffix}", data / suffix)
+    if config is not None:
+        check("$XDG_CONFIG_HOME/megalodon", config / "megalodon", private=True)
+
+
 def preflight_checks(add):
     supported = sys.version_info >= (3, 11)
     add("Python version", "PASS" if supported else "BLOCKED", "The Linux installer requires Python 3.11 or newer.")
@@ -240,6 +308,7 @@ def preflight_checks(add):
             add(name, "BLOCKED", detail)
         else:
             add(name, "PASS", "Module imported.")
+    check_install_directories(add)
 
 
 def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None, preflight=False):
@@ -271,7 +340,7 @@ def run(*, fixtures=False, desktop=False, test_ollama=False, expect_package=None
 
     start = monotonic()
     if preflight:
-        report["scope"] = "python-prerequisites"
+        report["scope"] = "installer-prerequisites"
         preflight_checks(add)
         return finish(report, start)
 
@@ -331,11 +400,11 @@ def finish(report, start):
 
 LIMIT = ("Checks cover this run only. Replay uses synthetic data. Audit counts do not prove active capture. "
          "No claim of model quality, live protection or release approval.")
-PREFLIGHT_LIMIT = "Python prerequisites only. Directory permissions, package installation and model access were not tested."
+PREFLIGHT_LIMIT = "Read-only preflight. The installer rechecks permissions. Package installation and model access were not tested."
 
 
 def text_report(report):
-    preflight = report.get("scope") == "python-prerequisites"
+    preflight = report.get("scope") == "installer-prerequisites"
     lines = [f"MEGALODON  /  {report['result']}  /  {report['started_utc']}"]
     if preflight:
         lines.append(f"Python {report['python']}   Installer prerequisites   {report['elapsed_ms']} ms")
@@ -353,7 +422,7 @@ def html_report(report):
         f'<div><h2>{escape(row["check"])}</h2><p>{escape(row["detail"])}</p></div></article>'
         for row in report["checks"])
     title = "Review needed" if report["result"] == "REVIEW" else "Requested checks passed"
-    preflight = report.get("scope") == "python-prerequisites"
+    preflight = report.get("scope") == "installer-prerequisites"
     identity = ("Installer prerequisites" if preflight else
                 f"Package {escape(report.get('version','unverified'))} · SHA-256<br>\n"
                 f"<code>{escape(report.get('package_sha256','unavailable'))}</code>")
@@ -379,7 +448,7 @@ article{break-inside:avoid}}</style>""" + f"""
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--preflight", action="store_true",
-                        help="Only check this Python's installer prerequisites. No MEGALODON installation needed.")
+                        help="Check Python and Linux installation directory permissions without changing files.")
     parser.add_argument("--expect-package", metavar="SHA256", help="Compare against a reviewed package digest.")
     parser.add_argument("--fixtures", action="store_true", help="Use temporary synthetic drill files.")
     parser.add_argument("--desktop", action="store_true",
@@ -393,7 +462,7 @@ def main(argv=None):
     if sys.platform != "linux" or os.geteuid() == 0:
         parser.error("Use a regular Linux account without sudo.")
     if args.preflight and (args.fixtures or args.desktop or args.test_ollama or args.expect_package is not None):
-        parser.error("--preflight checks Python only. Run installed checks separately.")
+        parser.error("--preflight checks prerequisites only. Run installed checks separately.")
     if args.test_ollama and not args.desktop:
         parser.error("--test-ollama needs --desktop and a saved local Ollama selection.")
     if args.expect_package is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expect_package):
