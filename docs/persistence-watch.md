@@ -278,7 +278,12 @@ own arguments. A program run through a launcher (`sudo`, `env`, `nohup`,
 `exec`, `time`), named or by its full path, counts as run. The launcher's own
 options and operands are read as it reads them: `nice -n 10`, `timeout -k 1 5`
 and a `flock` lock file are not taken for the program, and the command line
-given to `env -S` or `flock -c` is read for what it runs. A file a command writes to or reads from
+given to `env -S` or `flock -c` is read for what it runs. `xargs` runs the
+command after its own options (`-a FILE`, `-d`, `-I`, `-n`, `-P`...; `-i{}`
+and `--replace` take theirs attached), and `find` runs the command of each
+`-exec`, `-execdir`, `-ok` or `-okdir` up to `;` or `+`. The folders `find`
+searches and the file `xargs -a` reads are not programs. ARTEX's command guard
+gained the same reading of wrappers on 2026-12-16 (BaaRai/ARTEX #1609). A file a command writes to or reads from
 (`> /tmp/log`, `< /tmp/input`) is not a program it runs.
 
 | Sign | Severity | What it means |

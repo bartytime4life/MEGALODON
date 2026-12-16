@@ -202,7 +202,13 @@ LAUNCHER_SYNTAX = {
     'stdbuf': (frozenset({'-i', '-o', '-e', '--input', '--output', '--error'}), None, frozenset()),
     'flock': (frozenset({'-w', '--wait', '--timeout', '-E', '--conflict-exit-code'}), r'.*', frozenset()),
     'timeout': (frozenset({'-k', '-s', '--kill-after', '--signal'}), r'.*', frozenset()),
+    # GNU xargs runs the command after its options on the words it reads. -e, -i and -l take their argument only
+    # attached (-i{}, --replace=X), so the word after them is already the command.
+    'xargs': (frozenset({'-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--max-args',
+                         '--max-procs', '--max-chars', '--process-slot-var'}), None, frozenset()),
 }
+# find's actions that run a command: its words up to `;` or `+`.
+FIND_ACTIONS = frozenset({'-exec', '-execdir', '-ok', '-okdir'})
 LAUNCHERS = frozenset(LAUNCHER_SYNTAX)
 FETCHERS = r'(?:curl|wget|fetch|lwp-download|aria2c)'
 SHELL_NAME = r'(?:/\S*/)?(?:(?:ba|da|z|k)?sh|python[0-9.]*|perl[0-9.]*)'
@@ -699,9 +705,26 @@ def _segment_words(words, depth, inputs=()):
     if os.path.basename(words[0]) == 'busybox' and len(words) > 1:
         words = words[1:]  # busybox APPLET [ARGS]: the applet is the program, as if run by its own name.
         yield words[0]
+    if os.path.basename(words[0]) == 'find' and depth < 2:
+        yield from _find_actions(words[1:], depth)
+        return
     kind = _interpreter(os.path.basename(words[0]))
     if kind:
         yield from _script_words(kind, words[1:], depth, inputs)
+
+
+def _find_actions(words, depth):
+    """What find's -exec, -execdir, -ok and -okdir actions run: each a command of its own, up to `;` or `+`."""
+    action = None
+    for word in words + [';']:
+        if action is not None:
+            if word in (';', '+'):
+                yield from _segment_words(action, depth + 1)
+                action = None
+            else:
+                action.append(word)
+        elif word in FIND_ACTIONS:
+            action = []
 
 
 def _interpreter(name):
