@@ -72,6 +72,15 @@ INTEL_HTML = '''
   <p>Local preview only. File origin, freshness, installed versions and update availability on this computer are unverified. Confirm each notice with Canonical.</p>
   <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-clear">Clear notices</button></div>
   <label>Filter by notice, release, package or version <input type="search" id="ki-usn-filter" maxlength="120" disabled></label>
+  <label>Compare with previous file
+   <select id="ki-usn-view" autocomplete="off" disabled>
+    <option value="all">All current notices</option>
+    <option value="changed">Changed package rows</option>
+    <option value="added">Only in current file</option>
+    <option value="same">Same package rows</option>
+   </select>
+  </label>
+  <p id="ki-usn-summary"></p>
   <p role="status" id="ki-usn-status">No file selected.</p><div id="ki-usn-list"></div>
  </div>
 </section>
@@ -148,20 +157,25 @@ KNOWLEDGE_JS = r'''
  }
  // Render a bounded selection of supplier claims. Never use URLs from the file.
  const usnFile=el('ki-usn-file'),usnList=el('ki-usn-list'),usnStatus=el('ki-usn-status');
- const usnFilter=el('ki-usn-filter');
+ const usnFilter=el('ki-usn-filter'),usnView=el('ki-usn-view'),usnSummary=el('ki-usn-summary');
  let usnRevision=0,selection=[];
  function renderNotices(){
    const query=usnFilter.value.trim().toLowerCase();
-   const matches=selection.filter(item=>item.search.includes(query));
+   const matches=selection.filter(item=>item.search.includes(query)&&
+     (usnView.value==='all'||item.kind===usnView.value));
    usnList.replaceChildren(...matches.map(item=>item.card));
    usnStatus.textContent='Notices in this file: '+selection.length+'. Showing '+matches.length+'. Ubuntu release · source package · published version. Local status unknown.';
  }
+ usnView.addEventListener('change',()=>{if(selection.length)renderNotices();});
  usnFilter.addEventListener('input',()=>{if(selection.length)renderNotices();});
  function resetNotices(){
    ++usnRevision;
    selection=[];
    usnFilter.value='';
    usnFilter.disabled=true;
+   usnView.value='all';
+   usnView.disabled=true;
+   usnSummary.textContent='';
    usnList.replaceChildren();
    usnStatus.textContent='No file selected.';
  }
@@ -181,6 +195,9 @@ KNOWLEDGE_JS = r'''
      if(revision!==usnRevision)return;
      const {notices}=JSON.parse(raw),seen=new Set();
      requireField(Array.isArray(notices)&&notices.length>0&&notices.length<=10);
+     const counts={first:0,added:0,changed:0,same:0};
+     const labels={first:'First selection',added:'Only in this selection',
+       changed:'Package rows changed',same:'Same package rows'};
      const cards=notices.map(({id,published,type,is_hidden,release_packages:packages})=>{
        requireField(type==='USN'&&is_hidden===false&&typeof id==='string'&&/^USN-[0-9]{1,8}-[0-9]{1,4}$/.test(id)&&!seen.has(id));
        seen.add(id);
@@ -204,9 +221,9 @@ KNOWLEDGE_JS = r'''
        const lines=rows.sort();
        const prior=previous.get(id);
        const changed=prior&&lines.join('\n')!==prior.join('\n');
-       const label=!previous.size?'First selection':!prior?'Only in this selection':
-         changed?'Package rows changed':'Same package rows';
-       card.append(node('strong',label));
+       const kind=!previous.size?'first':!prior?'added':changed?'changed':'same';
+       counts[kind]++;
+       card.append(node('strong',labels[kind]));
        function packageList(values){
          const list=node('ul');
          list.append(...values.map(value=>node('li',value)));
@@ -218,9 +235,20 @@ KNOWLEDGE_JS = r'''
          details.append(node('summary','Previous selection'),packageList(prior));
          card.append(details);
        }
-       return {id,lines,card,search:[id,...lines].join('\n').toLowerCase()};
+       const [stamp,fraction='']=published.replace(/Z$/,'').split('.');
+       return {id,lines,card,kind,order:stamp+fraction.padEnd(6,'0'),search:[id,...lines].join('\n').toLowerCase()};
      });
-     selection=cards;
+     // Compare reported calendar fields without assuming a timezone for naive dates.
+     selection=cards.sort((a,b)=>{
+       if(a.order!==b.order)return a.order>b.order?-1:1;
+       return a.id===b.id?0:a.id<b.id?-1:1;
+     });
+     usnView.disabled=!previous.size;
+     const absent=previous.size-counts.changed-counts.same;
+     usnSummary.textContent='Newest reported publication first. '+(previous.size?
+       'Full comparison · Changed '+counts.changed+' · Current only '+counts.added+
+       ' · Unchanged '+counts.same+' · Previous only '+absent+'.':
+       'Select another file to compare package rows.');
      usnFilter.disabled=false;
      renderNotices();
    }catch{
