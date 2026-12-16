@@ -1003,6 +1003,15 @@ def build_parser() -> argparse.ArgumentParser:
                      help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
                           "only path scans (WEB_PATH_SCAN) are reported")
 
+    exposure = sub.add_parser(
+        "web-exposure",
+        help="review a HAR file you recorded on your own site for what passive attack tools flag first, offline "
+             "(exit 1 on high)",
+    )
+    exposure.add_argument("har", type=Path, help="a HAR file exported from your browser's developer tools")
+    exposure.add_argument("--site", action="append", required=True,
+                          help="a host name of your own site; repeat for each (other hosts are not reviewed)")
+
     run = sub.add_parser("run", help="process metadata events")
     run.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
     run.add_argument("--source", choices=("sample", "jsonl", "scapy"), default=None)
@@ -3534,6 +3543,18 @@ def _web_review(args: argparse.Namespace) -> int:
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
 
 
+def _web_exposure(args: argparse.Namespace) -> int:
+    from .web_exposure import ExposureError, read_har, review
+
+    try:
+        report = review(read_har(args.har), args.site)
+    except (ExposureError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["high"] else 0
+
+
 def _detectors() -> int:
     from .detector_registry import registry_document as core_registry
     from .threat_detector import registry_document as threat_registry
@@ -4393,6 +4414,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _auth_review(args)
     elif args.command == "web-review":
         code = _web_review(args)
+    elif args.command == "web-exposure":
+        code = _web_exposure(args)
     elif args.command == "yara":
         code = _yara(args)
     elif args.command == "alerts":

@@ -17,6 +17,12 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 [Task guides](#task-guides-and-technical-references) · [Planning and acceptance](#planning-and-acceptance-material) · [Historical records](#preserved-historical-records) · [Wiki](#wiki-source) · [Visual assets](#visual-assets)
 
+## December 16 additions
+
+| Document | Repository path |
+| --- | --- |
+| [Your site as a passive attack tool sees it](web-exposure.md) | `docs/web-exposure.md` |
+
 ## December 15 additions
 
 At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236783987399d96d53c2272b3d91) the tree had 278 Markdown files. The December 15 change log brings this branch to 279.

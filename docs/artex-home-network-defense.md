@@ -69,6 +69,12 @@ its November 4 update describes restoration with new applications and
 reauthorization. Previously disabled applications should not be re-enabled;
 vendor remediation does not remove unauthorized access created inside a tenant.
 
+**Check your own site first.** Since December 16, ARTEX reads the traffic it
+has recorded for seven kinds of lead before it probes. These are unsigned
+tokens, loose CORS, cookie flags, source maps, secrets, error pages and
+reflected parameters. [`megalodon web-exposure`](web-exposure.md) finds the
+same classes in a HAR file you record on your own site, offline.
+
 ## What the ARTEX source shows
 
 Read from [BaaRai/ARTEX at `62841c2`](https://github.com/BaaRai/ARTEX/tree/62841c20955b1461e69fc60daa6ef7c24706d52d)
