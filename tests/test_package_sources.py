@@ -947,3 +947,14 @@ def test_a_dpkg_settings_file_anyone_can_change_is_reported(root, tmp_path):
     os.chmod(root / "etc/dpkg/dpkg.cfg.d/local", 0o666)
     assert [(f["severity"], f["rule_id"], f["subject"]) for f in ps.check(manifest)["findings"]] == [
         ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/etc/dpkg/dpkg.cfg.d/local")]
+
+
+def test_roots_own_dpkg_settings_file_anyone_can_change_is_reported(root, tmp_path):
+    (root / "root").mkdir(mode=0o700)
+    (root / "root/.dpkg.cfg").write_text("no-pager\n")
+    os.chmod(root / "root/.dpkg.cfg", 0o644)
+    manifest = tmp_path / "packages.json"
+    assert ps.baseline(manifest, root=str(root))["findings"] == []
+    os.chmod(root / "root/.dpkg.cfg", 0o666)
+    assert [(f["severity"], f["rule_id"], f["subject"]) for f in ps.check(manifest)["findings"]] == [
+        ("CRITICAL", "PACKAGE_CONFIG_WRITABLE", "file:/root/.dpkg.cfg")]
