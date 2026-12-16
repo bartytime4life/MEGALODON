@@ -71,12 +71,24 @@ def _time(value) -> datetime:
     return at.astimezone(timezone.utc)
 
 
+def _no_duplicates(pairs):
+    """Refuse a key given twice: plain JSON keeps the last one, which could flip a label unseen."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            _fail("DUPLICATE_FIELD")
+        result[key] = value
+    return result
+
+
 def load_plan(data: bytes) -> dict:
     """Validate a label plan; refused plans name the first problem found."""
     if len(data) > MAX_PLAN_BYTES:
         _fail("PLAN_TOO_LARGE")
     try:
-        raw = json.loads(data)
+        raw = json.loads(data, object_pairs_hook=_no_duplicates)
+    except PublicCaseError:
+        raise
     except ValueError:
         _fail("INVALID_PLAN")
     keys = {"schema", "corpus_id", "source", "population", "labelling_rules", "labeller", "windows"}

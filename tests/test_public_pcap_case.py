@@ -127,6 +127,19 @@ def test_bad_plans_are_refused_and_nothing_is_written(tmp_path, capsys, plan, co
     assert not (tmp_path / "corpus").exists()
 
 
+@pytest.mark.parametrize("plan", [
+    # A duplicate label must not quietly turn a positive window negative (or back).
+    _plan().replace(b'"PORT_SCAN": "positive"', b'"PORT_SCAN": "positive", "PORT_SCAN": "negative"'),
+    _plan().replace(b'"labeller": "test"', b'"labeller": "test", "labeller": "other"'),
+    _plan().replace(b'"id": "scan-window"', b'"id": "scan-window", "id": "exfil-window"'),
+], ids=["window-label", "top-level", "window-id"])
+def test_duplicate_plan_keys_are_refused_and_nothing_is_written(tmp_path, capsys, plan):
+    assert plan != _plan()
+    assert _write(tmp_path, plan=plan) == 2
+    assert json.loads(capsys.readouterr().err)["code"] == "DUPLICATE_FIELD"
+    assert not (tmp_path / "corpus").exists()
+
+
 def test_pcapng_and_truncated_captures_are_refused(tmp_path, capsys):
     assert _write(tmp_path, capture=b"\x0a\x0d\x0d\x0a" + b"\0" * 40) == 2
     assert "PCAPNG_NOT_SUPPORTED" in capsys.readouterr().err
