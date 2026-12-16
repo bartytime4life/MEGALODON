@@ -222,18 +222,24 @@ def test_module_never_reaches_a_provider_itself():
         assert word not in source.replace("https://attack.mitre.org/", "")
 
 
+def run(arguments):
+    with pytest.raises(SystemExit) as result:
+        cli.main(arguments)
+    return result.value.code
+
+
 def test_cli_answers_with_no_model_and_no_settings(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_load", lambda path: pytest.fail("settings were read"))
-    assert cli.main(["ai", "use", "--use", "technique", "--subject", "PORT_SCAN"]) == 0
+    assert run(["ai", "use", "--use", "technique", "--subject", "PORT_SCAN"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["reason"] == FENCE and result["written"].startswith(BY_ID["PORT_SCAN"].summary)
-    assert cli.main(["ai", "use", "--use", "report", "--subject",
+    assert run(["ai", "use", "--use", "report", "--subject",
                      json.dumps({"section": "findings", "counts": FINDINGS})]) == 0
     assert "8 findings" in json.loads(capsys.readouterr().out)["written"]
-    assert cli.main(["ai", "use", "--use", "label", "--subject", "x" * 500]) == 2
+    assert run(["ai", "use", "--use", "label", "--subject", "x" * 500]) == 2
     out = capsys.readouterr()
     assert json.loads(out.out) == {"error_code": "SUBJECT_INVALID", "schema": role_uses.SCHEMA}
-    assert cli.main(["ai", "use", "--use", "report", "--subject", "{"]) == 2
+    assert run(["ai", "use", "--use", "report", "--subject", "{"]) == 2
     assert json.loads(capsys.readouterr().out)["error_code"] == "SUBJECT_INVALID"
-    assert cli.main(["ai", "use"]) == 2
+    assert run(["ai", "use"]) == 2
     assert json.loads(capsys.readouterr().out)["error_code"] == "SUBJECT_INVALID"

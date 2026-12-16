@@ -109,10 +109,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stage0-status", help="print the in-memory application boundary, not acceptance")
 
     ai = sub.add_parser("ai", help="bounded local AI doctor, question and tool broker")
-    ai.add_argument("operation", choices=("doctor", "ask", "tool"))
+    ai.add_argument("operation", choices=("doctor", "ask", "tool", "use"))
     ai.add_argument("--config", help="explicit TOML settings file")
     ai.add_argument("--question", choices=("seeing", "changed", "alerts", "integrations", "model", "safe", "plan", "report"))
     ai.add_argument("--request", help="one closed JSON tool request; no commands or paths")
+    ai.add_argument("--use", choices=("technique", "label", "manual", "report"),
+                    help="with `use`: answer from code alone; no model is asked in this release")
+    ai.add_argument("--subject", help="with `use`: a rule or technique ID, a status label, search words, "
+                                      "or one JSON object of report counts")
 
     capabilities = sub.add_parser("capabilities", help="print the static platform and free-software catalog")
     capabilities.add_argument(
@@ -3902,6 +3906,9 @@ def _dashboard_reader(path: Path, *, allow_missing: bool = False):
 
 
 def _ai(args: argparse.Namespace) -> int:
+    if args.operation == "use":
+        from . import role_uses
+        return role_uses.run(args.use, args.subject)
     from uuid import uuid4
     from .ai_broker import Broker, BrokerError, ReceiptStore
     from .ai_interface import ask
