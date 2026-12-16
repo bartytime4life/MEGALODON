@@ -204,7 +204,8 @@ def _manual(subject) -> Packet:
         words = _words(title + " " + about)
         if query & words:
             scored.append((-len(query & words) / len(query | words), order, page, title, about))
-    results = tuple(dict(page=page, title=title, about=about) for _, _, page, title, about in sorted(scored)[:MAX_RESULTS])
+    results = tuple(dict(page=page, title=title, about=about)
+                    for _, _, page, title, about in sorted(scored)[:MAX_RESULTS])
     if not results:
         return Packet("manual", "search", "No approved manual page matches these words.")
     written = "\n".join(f"{place}. {row['title']} (docs/{row['page']})" for place, row in enumerate(results, 1))
@@ -223,7 +224,8 @@ def _report(subject) -> Packet:
     if type(section) is not str or section not in _SECTIONS or type(counts) is not dict:
         raise UseError("SUBJECT_INVALID")
     keys = _SECTIONS[section]
-    if set(counts) != set(keys) or any(type(counts[key]) is not int or not 0 <= counts[key] <= MAX_COUNT for key in keys):
+    if set(counts) != set(keys) or any(
+            type(counts[key]) is not int or not 0 <= counts[key] <= MAX_COUNT for key in keys):
         raise UseError("SUBJECT_INVALID")
     numbers = {counts[key] for key in keys}
     if section == "traffic":
