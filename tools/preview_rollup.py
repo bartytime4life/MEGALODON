@@ -142,15 +142,36 @@ def replay(source, db, size):
                     runs=progress["run_count"])
 
 
+def retention_preview(source, policy, now):
+    """Project only the installed age rule. Never instantiate a live evidence manager."""
+    from types import SimpleNamespace
+
+    from megalodon import evidence_storage as evidence
+
+    require(type(policy) is dict)
+    validated = evidence.policy_value({k: policy[k] for k in ("profile", "retention_days", "cap_bytes")})
+    require(validated == policy)
+    require(source["state"] == "needs_review" and source["first_at"])
+    expired = evidence.EvidenceStorage._expired(SimpleNamespace(clock=lambda: now), source, validated)
+    return dict(retention_days=validated["retention_days"], checked_utc=evidence.utc(now),
+                expires_by_age_utc=evidence.utc(evidence.epoch(source["first_at"]) +
+                                               validated["retention_days"] * 86400),
+                age_eligible_if_closed=expired, capacity_evaluated=False, restore_authorized=False,
+                warning=("Closing this protected source would make it eligible for immediate age cleanup. "
+                         "Keep it protected." if expired else
+                         "Below the age threshold. Capacity cleanup can still apply. Keep it protected."))
+
+
 def preview(tester, key):
     from megalodon import storage, managed_detections as managed, local_install
     root = managed.folder()
     default = local_install.install_paths().data / "megalodon.db"
 
     def lookup():
-        return select(tester._catalog(root, default), key)
+        entries, policy = tester._catalog_snapshot(root, default)
+        return select(entries, key), policy
 
-    source = lookup()
+    source, policy = lookup()
     path = root / source["path"]
     with tester._private_file(path) as (directory, fd):
         before = managed._identity(fd)
@@ -178,9 +199,9 @@ def preview(tester, key):
             storage.DashboardStore._enable_query_only(db)
             storage.DashboardStore._validate_current_schema(db)
             metrics = replay(source, db, os.fstat(fd).st_size)
-        require(lookup() == source)
+        require(lookup() == (source, policy))
         stable()
-        return metrics
+        return metrics, retention_preview(source, policy, time.time())
 
 
 def main():
@@ -199,9 +220,9 @@ def main():
         version, digest = tester.installed_package()
         tester.desktop_identity(digest, version)
         receipt.update(package_sha256=digest, source_id=sys.argv[1], stage="Protected source and in-memory verification")
-        metrics = preview(tester, sys.argv[1])
+        metrics, retention = preview(tester, sys.argv[1])
         tester.desktop_identity(digest, version)
-        receipt.update(result="PREVIEW_ONLY", conversations_verified=True, stage="Memory copy discarded", metrics=metrics)
+        receipt.update(result="PREVIEW_ONLY", retention=retention, conversations_verified=True, stage="Memory copy discarded", metrics=metrics)
     except Exception as exc:
         receipt["error"] = type(exc).__name__
     print(json.dumps(receipt, indent=2))
