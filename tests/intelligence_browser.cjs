@@ -61,6 +61,36 @@ process.stdin.on('end', async () => {
     assert.match(list.textContent,/noble · demo · 1:2.0-1ubuntu0.1/);
     assert.equal(list.children[0].children[0].href,'https://ubuntu.com/security/notices/USN-1234-1');
     assert.match(status.textContent,/Local status unknown/);
+    const filter=get('ki-usn-filter');
+    assert.match(list.textContent,/First selection/);
+    const other={...entry,name:'sample'};
+    const page=items=>({notices:[{...notice,release_packages:{noble:items}}]});
+    await read(page([entry,other]));
+    assert.match(list.textContent,/Package rows changed/);
+    assert.match(list.textContent,/Previous selection/);
+    await read(page([other,entry]));
+    assert.match(list.textContent,/Same package rows/);
+    assert.doesNotMatch(list.textContent,/Previous selection/);
+    await read(page([{...entry,version:'9.1'}]));
+    assert.match(list.textContent,/9\.1/);
+    assert.match(list.textContent,/sample/);
+    filter.value='sample';
+    filter.events.input();
+    assert.equal(list.children.length,0); // prior rows cannot match the current selection
+    filter.value='NOBLE';
+    filter.events.input();
+    assert.equal(list.children.length,1);
+    await read({notices:[{...notice,id:'USN-1234-2'}]});
+    assert.match(list.textContent,/Only in this selection/);
+    assert.doesNotMatch(list.textContent,/9\.1/);
+    assert.equal(filter.value,'');
+    await read(null);
+    assert.equal(filter.disabled,true);
+    await read(good);
+    assert.match(list.textContent,/First selection/);
+    get('ki-usn-clear').events.click();
+    await read(good);
+    assert.match(list.textContent,/First selection/);
     for (const bad of [null,{}, {notices:[]},{notices:[notice,notice]},
       ...[{id:'../bad'},{is_hidden:true},{published:'2026-02-31T00:00:00'},
           {release_packages:{noble:[{...entry,name:'<b>'}]}},{release_packages:{}}]
