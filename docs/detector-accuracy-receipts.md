@@ -149,3 +149,9 @@ no finding from any rule. Use the accuracy receipt for individual rule misses.
 A changed fixture manifest requires reviewing the continuity assumptions.
 These results cannot establish actual interruptions, prevented intrusions or
 workstation accuracy. Stage 0 remains offline and release remains on HOLD.
+
+In **Findings → Intrusion Detection → Protection simulator**, expand a group
+to compare its matched and quiet case IDs. The HUD shows a fixed snapshot of
+this bundled replay, even with no finding selected. Selecting a workstation
+finding never feeds it into the simulator. The parity test checks the snapshot
+against the replay result digest and every group before release review.
