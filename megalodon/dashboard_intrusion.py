@@ -19,12 +19,98 @@ _RACKS = ''.join(_station(*args) for args in (
     (494, 48, '03 / LIBRARY', '#c2afff'), (665, 82, '04 / RESPONSE', '#ffbf79'),
 ))
 
+# Static projection so importing the HUD never runs a detector. The parity test
+# compares every case and the result digest with the bundled offline replay.
+_IMPACT_DIGEST = "90223c821d8d1f70777147829d53f7a16713f8978f3ce4fb19f162916e926e23"
+_IMPACT = {
+    "preserve": {
+        "matched": [
+            "scan-authorized-inventory",
+            "ftp-passive-data",
+            "service-repeat-one-port",
+            "dns-long-legitimate"
+        ],
+        "quiet": [
+            "web-handshakes-routine",
+            "dns-routine-short"
+        ]
+    },
+    "labelled_behavior": {
+        "matched": [
+            "syn-burst-single-source",
+            "scan-fast-tcp",
+            "dns-tunnel-long-labels"
+        ],
+        "quiet": [
+            "syn-flood-distributed",
+            "syn-flood-slow",
+            "scan-slow",
+            "scan-distributed",
+            "dns-tunnel-short-labels"
+        ]
+    },
+    "uncertain": {
+        "matched": [
+            "browser-many-connections",
+            "dns-single-long"
+        ],
+        "quiet": [
+            "mixed-background-unlabelled"
+        ]
+    },
+    "incomplete": {
+        "matched": [
+            "scan-with-damaged-rows"
+        ],
+        "quiet": []
+    }
+}
+
+
+def _impact_preview():
+    rows = []
+    matched = total = 0
+    for group, title, explanation in (
+        ('preserve', 'Keep running', 'An authorized inventory scan can correctly trigger an alert. Interrupting it could still disrupt work.'),
+        ('labelled_behavior', 'Other positive labels', 'A quiet case had no finding from any rule. A match does not prove prevention.'),
+        ('uncertain', 'Uncertain labels', 'Excluded from scoring because labels are missing or indeterminate.'),
+        ('incomplete', 'Incomplete replay', 'Excluded from scoring because three records were refused.'),
+    ):
+        hits, quiet = _IMPACT[group]['matched'], _IMPACT[group]['quiet']
+        count = len(hits) + len(quiet)
+        matched += len(hits)
+        total += count
+        marks = '<i></i>' * len(hits) + '<i class="quiet"></i>' * len(quiet)
+        items = ''.join(
+            f'<li><span>{status}</span> {case}</li>'
+            for status, cases in (('Matched', hits), ('Quiet', quiet)) for case in cases
+        )
+        rows.append(f"""<details class="impact-{group}">
+          <summary>{title}<span>{len(hits)} of {count} matched</span>
+          <b aria-hidden="true">{marks}</b></summary>
+          <p>{explanation}</p><ul>{items}</ul></details>""")
+    return f"""<details id="ids-impact">
+      <summary>Protection simulator · {total} synthetic cases</summary>
+      <p>Offline example only. Changing the selected finding has no effect here.
+      No firewall action is available in this preview.</p>
+      <div class="impact-pair">
+        <div>Observe only<strong>0 of {total}</strong>cases interrupted</div>
+        <div>Interrupt on any alert<strong>{matched} of {total}</strong>hypothetical interruptions</div>
+      </div>
+      <p>Each mark represents one case. Filled marks show at least one alert.
+      Expand a row to inspect the case IDs. Three of the ten matches are excluded from scoring.</p>
+      {''.join(rows)}
+      <p>synthetic-labelled-v1 · Fixed replay snapshot · Actual impact unknown</p>
+    </details>"""
+
+
 INTRUSION_HTML = '''
 <button type="button" id="ids-toggle" aria-controls="ids-room" aria-expanded="false">Intrusion Detection</button>
 <section id="ids-room" aria-label="Intrusion detection" hidden>
  <header><div><small>OPERATIONS ROOM　 /　 READ ONLY</small><h3 id="ids-title">Intrusion Detection</h3></div>
  <label>Observation on this page<select id="ids-case"></select></label></header>
  <p id="ids-status" role="status"></p>
+ ''' + _impact_preview() + '''
  <div id="ids-display" hidden>
  <div class="ids-stage">
  <svg viewBox="0 0 800 236" aria-hidden="true" focusable="false">
@@ -64,6 +150,23 @@ INTRUSION_HTML = '''
 '''
 
 INTRUSION_CSS = '''
+#ids-impact{margin:0 16px 14px;background:#102438;border:1px solid #36596c;border-radius:8px;padding:0 14px}
+#ids-impact summary{display:list-item;cursor:pointer;padding:13px 0;color:#99eee3;font-weight:600;line-height:1.5}
+#ids-impact p,#ids-impact li{color:#c3d9e5;line-height:1.55;font-size:.92rem;margin:6px 0 12px}
+#ids-impact .impact-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:8px;margin:12px 0}
+.impact-pair div{background:#081725;padding:14px;border-radius:6px;color:#d5e7f2}
+.impact-pair strong{display:block;color:#7ce6c0;font:700 1.6rem/1.5 monospace}
+.impact-pair div+div strong{color:#ffc37d}
+#ids-impact details{border-top:1px solid #36596c;--ink:#b0c2d1}
+#ids-impact .impact-preserve{--ink:#ffc37d}
+#ids-impact .impact-labelled_behavior{--ink:#ff929b}
+#ids-impact details summary{color:var(--ink)}
+#ids-impact summary span{display:inline-block;margin-left:12px;color:#eefaff;font:500 .9rem monospace}
+#ids-impact b{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:8px}
+#ids-impact i{background:var(--ink);height:9px;border-radius:2px}
+#ids-impact i.quiet{background:transparent;border:1px solid var(--ink)}
+#ids-impact ul{padding:0;list-style:none}
+#ids-impact li span{display:inline-block;min-width:5em;color:var(--ink);font-weight:bold}
 #ids-toggle{margin:10px 0;background:#102c3d;color:#95f6eb;border:1px solid #427784;border-radius:6px;padding:10px 18px}
 #ids-room{background:#081725;color:#e6f6ff;border:1px solid #345568;border-radius:12px;overflow:hidden;margin-bottom:20px;overflow-wrap:anywhere}
 #ids-room header,#ids-room footer,#ids-status,#ids-readout{padding:14px 18px}
