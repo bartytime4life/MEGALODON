@@ -125,27 +125,32 @@ def test_update_caches_privately_and_reloads(tmp_path):
     assert atlas.snapshot()['sources']['rl']['count'] == 2
 
 
-@pytest.mark.parametrize('damage', [None, b'bad gzip', gzip.compress(b'[]')])
-def test_unusable_cache_rebuilds_even_for_identical_content(tmp_path, damage):
+@pytest.mark.parametrize('damage', [None, b'bad gzip', gzip.compress(b'[]', mtime=0), gzip.compress(b'null', mtime=0)])
+def test_missing_cache_drops_validators_and_rebuilds(tmp_path, damage):
     clock = Clock()
     responses = {RANSOMWARE_URL: (VICTIMS, '"r1"'), EUREPOC_URL: (EUREPOC, '"e1"')}
-    atlas, _ = service(tmp_path, responses, clock)
-    atlas.action({'action': 'update'})
-    finish(atlas)
-    cache = atlas.root / 'rl.json.gz'
+    atlas, calls = service(tmp_path, responses, clock)
+    atlas.action({'action': 'configure', 'enabled': True})
+    atlas.tick(); finish(atlas)
+    root = tmp_path / '.local/share/megalodon/incidents'
     if damage is None:
-        cache.unlink()
+        (root / 'rl.json.gz').unlink()
     else:
-        cache.write_bytes(damage)
-    again, calls = service(tmp_path, responses, clock)
-    status = again.snapshot()['sources']['rl']
-    assert status['count'] == 0 and status['retrieved_at'] is None
+        (root / 'rl.json.gz').write_bytes(damage)
     clock.now += SOURCES['rl']['every'] + 1
-    again.action({'action': 'update'})
-    finish(again)
+    again, calls = service(tmp_path, responses, clock)
+    status = again.state['sources']['rl']
+    assert status['retrieved_at'] is None and status['count'] == 0
+    assert again.rows['rl'] == [] and status['etag'] is None and status['sha256'] is None
+    assert again.state['sources']['eu']['etag'] == '"e1"'
+    again.tick(); finish(again)
     assert calls[0] == (RANSOMWARE_URL, SOURCES['rl']['limit'], None)
-    assert again.snapshot()['rows'] == atlas.snapshot()['rows']
-    assert cache.is_file()
+    assert again.snapshot()['sources']['rl']['count'] == 2 and (root / 'rl.json.gz').exists()
+    # An unchanged full payload still rebuilds rows that are missing in memory.
+    again.rows['rl'] = []
+    again.state['sources']['rl']['checked_at'] = 0
+    again.tick(); finish(again)
+    assert again.snapshot()['sources']['rl']['count'] == 2
 
 
 def test_failure_keeps_previous_copy_and_retries_within_an_hour(tmp_path):
@@ -180,9 +185,27 @@ def test_manual_update_respects_publisher_minimum_and_configure(tmp_path):
     clock.now += 30 * 86400
     atlas.tick(); finish(atlas)
     assert len(calls) == 2
-    for body in ({'action': 'configure', 'enabled': 'no'}, {'action': 'delete'}, {}):
+    for body in ({'action': 'configure', 'enabled': 'no'}, {'action': 'delete'}, {}, {'action': 'configure'},
+                 {'action': 'configure', 'every': 60}, {'action': 'configure', 'every': True},
+                 {'action': 'configure', 'every': 3600, 'url': 'x'}):
         with pytest.raises(ValueError):
             atlas.action(body)
+
+
+def test_operator_chooses_how_often_ransomware_live_is_checked(tmp_path):
+    clock = Clock()
+    atlas, calls = service(tmp_path, {RANSOMWARE_URL: (VICTIMS, None), EUREPOC_URL: (EUREPOC, None)}, clock)
+    assert atlas.snapshot()['every'] == 6 * 3600 and atlas.snapshot()['every_choices'] == [3600, 21600, 86400]
+    atlas.action({'action': 'configure', 'enabled': True})
+    atlas.tick(); finish(atlas)
+    value = atlas.action({'action': 'configure', 'every': 3600})
+    assert value['every'] == 3600 and value['sources']['rl']['every'] == 3600
+    assert value['sources']['eu']['every'] == SOURCES['eu']['every'], 'EuRepoC keeps its weekly schedule'
+    clock.now += 3601
+    atlas.tick(); finish(atlas)
+    assert [c[0] for c in calls] == [RANSOMWARE_URL, EUREPOC_URL, RANSOMWARE_URL]
+    again = IncidentAtlas(tmp_path, clock=clock, downloader=lambda *a, **k: pytest.fail('no download at startup'))
+    assert again.snapshot()['every'] == 3600, 'the choice is saved on this PC'
 
 
 def test_only_the_two_fixed_urls_are_approved():
@@ -213,7 +236,7 @@ def test_atlas_panel_is_assembled_in_intel():
         'https://www.ransomware.live/apidocs', 'https://www.ransomware.live/', 'https://www.ransomware.live/t&c',
         'https://www.threatatlas.live/', 'https://zenodo.org/records/14965395'}
     assert all(link['target'] == '_blank' and link['rel'] == 'noopener noreferrer' for link in parts.links)
-    assert [i['type'] for i in parts.inputs] == ['search', 'checkbox', 'file', 'file']
+    assert [i['type'] for i in parts.inputs] == ['search', 'range', 'checkbox', 'checkbox', 'file', 'file']
     assert parts.frames == [{'id': 'ki-atlas-frame', 'title': parts.frames[0]['title'], 'sandbox': 'allow-scripts allow-same-origin',
                              'referrerpolicy': 'no-referrer', 'hidden': None}]
     assert 'Source: Ransomware.live' in ATLAS_HTML and 'CC BY-NC 4.0' in ATLAS_HTML

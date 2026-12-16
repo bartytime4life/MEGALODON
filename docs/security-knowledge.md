@@ -55,12 +55,30 @@ Open **Sensor coverage** to check for gaps, then **Incident investigation** to r
 ## Map reported cyber incidents in INTEL
 
 Open **INTEL → Incident atlas**, MEGALODON's own incident map. It opens with
-locally cached data when available. The map shows incident counts by country,
+locally cached data when available. The panel shows incident counts by country,
 incidents over time, the most targeted countries, the most active groups and
 initiators, the most hit sectors and the incidents newest first. Use the chips
 for time range (7 days to all time) and source, search for any text, or select
 a country on the map, a bar in the chart or a row in a ranking to filter.
 Active filters appear as chips you can remove one at a time.
+
+- **What the data shows** lists facts computed from the current selection: the
+  change over the last 7 days against the week before, a group whose count rose
+  most over 30 days, groups first seen in the last 30 days, the share of the top
+  three countries, the most hit sector and the busiest day. Select a fact to
+  focus the atlas on it. The 7- and 30-day windows end at the newest report in
+  the data, not today.
+- **Latest reports** shows the five newest incidents. Rows that arrive while
+  the tab is open are marked **New**, and their countries get a yellow ring on
+  the map, as do countries with reports in the last 3 days. The strip also says
+  roughly when the next check is due.
+- **Replay** steps through the chart's periods (days, weeks, months or years,
+  depending on the span) and redraws the map, totals and rankings for each.
+  Drag the slider to jump, pick a speed, or tick **Build up over time** to
+  accumulate instead of showing one period at a time.
+- Totals count up, bars grow and cards fade in when data or filters change.
+  With the system's reduce-motion setting on, all of that is still and the
+  rings are drawn without animation.
 
 Scheduled downloads are off by default. Use a saved file to stay offline.
 **Update now** requests a one-time refresh. To schedule downloads from the two
@@ -68,7 +86,7 @@ publishers, enable automatic updates under **Sources, updates and licenses**.
 
 | Source | Fetched from | Schedule | License |
 | --- | --- | --- | --- |
-| ransomware.live recent victims | `https://api.ransomware.live/v2/recentvictims` | every 6 hours; **Update now** waits at least 30 minutes, which matches the publisher's cache | non-commercial use with attribution ([terms](https://www.ransomware.live/t&c)) |
+| ransomware.live recent victims | `https://api.ransomware.live/v2/recentvictims` | every 6 hours by default; choose hourly, every 6 hours or daily next to **Update now**, which itself waits at least 30 minutes to match the publisher's cache | non-commercial use with attribution ([terms](https://www.ransomware.live/t&c)) |
 | [EuRepoC Global Dataset of Cyber Incidents](https://zenodo.org/records/14965395) 1.3 | the record's global dataset CSV | weekly, conditional request | CC BY-NC 4.0 |
 
 Downloads run in the background schedule or after **Update now**, never when
