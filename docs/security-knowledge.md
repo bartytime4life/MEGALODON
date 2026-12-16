@@ -68,6 +68,22 @@ Active filters appear as chips you can remove one at a time.
   three countries, the most hit sector and the busiest day. Select a fact to
   focus the atlas on it. The 7- and 30-day windows end at the newest report in
   the data, not today.
+- **Reports by country** compares the five countries with the most tagged
+  reports and the six most frequent sectors or group and initiator labels
+  in those countries. The grid follows search, filters and replay. Select a
+  count to pause replay and inspect its source split, date range and newest
+  title. **Show matching reports** applies both filters and focuses the list.
+  Remove the filter chips to widen the view.
+- The detail fraction compares the selected count with all reports for that
+  country containing the chosen field, including labels outside the six shown.
+  **Elsewhere** uses every tagged report in the selection that does not mention
+  the chosen country, even if its country falls outside the grid. A report
+  naming multiple countries contributes to only one side of this comparison.
+  Brightness is relative to the largest displayed count. The coverage line
+  separates missing tags from rows outside the grid. A multi-country report
+  can appear in several cells but counts once in coverage and the top-three
+  share. Each source row is counted separately. Reports from two sources
+  may describe the same event. These counts cannot establish local exposure.
 - **Latest reports** shows the five newest incidents. Rows that arrive while
   the tab is open are marked **New**, and their countries get a yellow ring on
   the map, as do countries with reports in the last 3 days. The strip also says
