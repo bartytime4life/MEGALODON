@@ -78,6 +78,27 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+### Incident case file
+
+Open **Findings → Incident case file** and use **Add selected finding** for
+each observation you want to compare. The list keeps up to 12 distinct
+references in UTC order across page changes. Each snapshot contains the
+finding ID, observation time, severity and assessment shown when you added it.
+It excludes addresses, raw titles, payloads, model text and response details.
+Removing a reference affects only the draft. Adding or removing a reference
+resets the operator conclusion to **Unresolved**.
+
+Choose a conclusion and select **Download case JSON**. Check the browser
+download before leaving. Keep the file private because its IDs and times
+may identify retained activity. Drafts live only in page memory. To resume,
+open **Reopen a downloaded case** in an empty draft, paste the original JSON
+and select **Reopen locally**. The importer accepts only the fixed export
+format. It does not authenticate authorship or verify saved references against
+current records. Grouping is an operator decision. It cannot authorize actions,
+update a finding or establish that the observations share a cause.
+
+### Investigation timeline
+
 **Investigation timeline** gives a compact overview of the current selected
 finding's saved timestamps. It includes the finding, the exact linked packet
 when available, and the earliest/latest returned packet when distinct from the
