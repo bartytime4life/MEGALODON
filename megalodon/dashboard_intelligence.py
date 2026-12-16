@@ -63,7 +63,7 @@ INTEL_HTML = '''
    <li><a href="#osquery-title">Package inventory</a>Check the saved DEB count and time. Versions are unavailable here.</li>
    <li><a href="#ki-ubuntu">Ubuntu notices</a><span id="ki-usn-readiness">No notice preview.</span></li>
    <li><a href="#ki-abb">ABB guidance</a><span id="ki-abb-readiness">No advisory preview.</span></li>
-   <li><a href="#ki-atlas">Incident atlas</a>See where cyber incidents are being reported worldwide, updated automatically.</li>
+   <li><a href="#ki-atlas">Incident atlas</a>See where cyber incidents are being reported worldwide. Updates are optional.</li>
    <li><a href="#ki-timeline">Publisher timeline</a>Compare Microsoft, Cisco, Ubuntu and ABB records by day.</li>
    <li><a href="#ops-sensor-coverage">Sensor coverage</a>Check observation times and gaps.</li>
    <li><a href="#fw-desk">Incident investigation</a>Choose a finding to review its evidence and timeline.</li>

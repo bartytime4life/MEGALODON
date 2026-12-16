@@ -20,6 +20,7 @@ import re
 import secrets
 from threading import Event, RLock, Thread
 import time
+import zlib
 
 from .country_points import POINTS
 from .evidence_storage import utc
@@ -167,7 +168,7 @@ class IncidentAtlas:
         self.token = secrets.token_hex(16)
         self.busy = False
         self.path = self.root / 'state.json'
-        self.state = dict(schema=SCHEMA, enabled=True, every=SOURCES['rl']['every'],
+        self.state = dict(schema=SCHEMA, enabled=False, every=SOURCES['rl']['every'],
                           sources={key: dict(checked_at=0, retrieved_at=None, etag=None, sha256=None,
                                              count=0, skipped=0, error=None) for key in SOURCES})
         self.rows = {key: [] for key in SOURCES}
@@ -187,20 +188,22 @@ class IncidentAtlas:
             if cache.exists():
                 try:
                     rows = json.loads(gzip.decompress(_regular_owned_file(cache, maximum=8 * 1024**2)))
+                    if not isinstance(rows, list):
+                        raise ValueError('Invalid saved incident list')
                     self.rows[key] = [r for r in rows if self._valid(key, r)][:SOURCES[key]['rows']]
-                except (OSError, ValueError, EOFError):
+                except (OSError, ValueError, EOFError, zlib.error):
                     self.state['sources'][key]['error'] = 'The saved copy could not be read. The next update replaces it.'
             if not self.rows[key]:
                 # Without usable rows the saved validators would let a 304 or an
                 # unchanged payload skip rebuilding the cache.
-                self.state['sources'][key].update(etag=None, sha256=None)
+                self.state['sources'][key].update(etag=None, sha256=None, retrieved_at=None, count=0, skipped=0)
 
     @staticmethod
     def _valid(key, row):
         return (isinstance(row, dict) and row.get('source') == key and set(row) == {
             'source', 'id', 'title', 'actor', 'countries', 'category', 'date', 'note'}
             and all(isinstance(row[k], str) for k in ('id', 'title', 'actor', 'category', 'date', 'note'))
-            and isinstance(row['countries'], list) and all(c in POINTS for c in row['countries'])
+            and isinstance(row['countries'], list) and all(isinstance(c, str) and c in POINTS for c in row['countries'])
             and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', row['date']) is not None)
 
     def _every(self, key):
@@ -301,7 +304,7 @@ class IncidentAtlas:
                         return
                     with self.lock:
                         status.update(checked_at=self.clock(), error=(
-                            'Update failed. The previous copy stays in use; MEGALODON retries within an hour. '
+                            'Update failed. The previous copy stays in use; automatic retries require scheduled updates. '
                             'Check the internet connection or use a saved file below.'))
                 with self.lock:
                     try:
@@ -316,7 +319,7 @@ class IncidentAtlas:
         with self.lock:
             if not self.state['enabled'] or self.busy:
                 return
-        self.update()
+            self.update()
 
     def start(self):
         if self.thread and self.thread.is_alive():

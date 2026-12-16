@@ -95,7 +95,11 @@ def test_update_caches_privately_and_reloads(tmp_path):
     responses = {RANSOMWARE_URL: (VICTIMS, '"r1"'), EUREPOC_URL: (EUREPOC, '"e1"')}
     atlas, calls = service(tmp_path, responses, clock)
     first = atlas.snapshot(include_token=True)
-    assert first['rows'] == [] and re.fullmatch('[a-f0-9]{32}', first['token']) and first['enabled'] is True
+    assert first['rows'] == [] and re.fullmatch('[a-f0-9]{32}', first['token']) and first['enabled'] is False
+    atlas.tick()
+    finish(atlas)
+    assert not calls
+    atlas.action({'action': 'configure', 'enabled': True})
     atlas.tick()
     finish(atlas)
     assert [c[0] for c in calls] == [RANSOMWARE_URL, EUREPOC_URL] and calls[0][2] is None
@@ -121,16 +125,22 @@ def test_update_caches_privately_and_reloads(tmp_path):
     assert atlas.snapshot()['sources']['rl']['count'] == 2
 
 
-def test_missing_cache_drops_validators_and_rebuilds(tmp_path):
+@pytest.mark.parametrize('damage', [None, b'bad gzip', gzip.compress(b'[]', mtime=0), gzip.compress(b'null', mtime=0)])
+def test_missing_cache_drops_validators_and_rebuilds(tmp_path, damage):
     clock = Clock()
     responses = {RANSOMWARE_URL: (VICTIMS, '"r1"'), EUREPOC_URL: (EUREPOC, '"e1"')}
     atlas, calls = service(tmp_path, responses, clock)
+    atlas.action({'action': 'configure', 'enabled': True})
     atlas.tick(); finish(atlas)
     root = tmp_path / '.local/share/megalodon/incidents'
-    (root / 'rl.json.gz').unlink()
+    if damage is None:
+        (root / 'rl.json.gz').unlink()
+    else:
+        (root / 'rl.json.gz').write_bytes(damage)
     clock.now += SOURCES['rl']['every'] + 1
     again, calls = service(tmp_path, responses, clock)
     status = again.state['sources']['rl']
+    assert status['retrieved_at'] is None and status['count'] == 0
     assert again.rows['rl'] == [] and status['etag'] is None and status['sha256'] is None
     assert again.state['sources']['eu']['etag'] == '"e1"'
     again.tick(); finish(again)
@@ -147,6 +157,7 @@ def test_failure_keeps_previous_copy_and_retries_within_an_hour(tmp_path):
     clock = Clock()
     responses = {RANSOMWARE_URL: (VICTIMS, None), EUREPOC_URL: ValueError('redirected')}
     atlas, calls = service(tmp_path, responses, clock)
+    atlas.action({'action': 'configure', 'enabled': True})
     atlas.update(); finish(atlas)
     value = atlas.snapshot()
     assert value['sources']['eu']['error'] and value['sources']['rl']['error'] is None
@@ -185,6 +196,7 @@ def test_operator_chooses_how_often_ransomware_live_is_checked(tmp_path):
     clock = Clock()
     atlas, calls = service(tmp_path, {RANSOMWARE_URL: (VICTIMS, None), EUREPOC_URL: (EUREPOC, None)}, clock)
     assert atlas.snapshot()['every'] == 6 * 3600 and atlas.snapshot()['every_choices'] == [3600, 21600, 86400]
+    atlas.action({'action': 'configure', 'enabled': True})
     atlas.tick(); finish(atlas)
     value = atlas.action({'action': 'configure', 'every': 3600})
     assert value['every'] == 3600 and value['sources']['rl']['every'] == 3600

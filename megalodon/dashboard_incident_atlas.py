@@ -24,7 +24,7 @@ ATLAS_HTML = f'''
 <div id="ki-atlas" class="storage-panel" role="region" aria-labelledby="ki-atlas-title">
  <header class="ki-atlas-head">
   <div><p class="eyebrow">INTEL / INCIDENT ATLAS</p><h2 id="ki-atlas-title">Reported cyber incidents worldwide</h2>
-   <p>Ransomware leak-site claims and researched state-linked incidents, kept current on this PC.</p></div>
+   <p>Ransomware leak-site claims and researched state-linked incidents, with optional updates on this PC.</p></div>
   <div class="ki-atlas-fresh"><span id="ki-atlas-dot" class="ki-dot" aria-hidden="true"></span>
    <span id="ki-atlas-fresh" role="status">Reading local incident data…</span>
    <button id="ki-atlas-update" type="button" disabled>Update now</button>
@@ -385,6 +385,7 @@ const incidentAtlas=(()=>{
    return first?15000:600000;
  }
  async function load(){
+   if(pending)return;
    if(document.hidden){schedule(60000);return;}
    const mark=epoch;
    try{const value=await call();if(mark===epoch&&!pending)accept(value);}

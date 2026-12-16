@@ -55,7 +55,7 @@ Open **Sensor coverage** to check for gaps, then **Incident investigation** to r
 ## Map reported cyber incidents in INTEL
 
 Open **INTEL → Incident atlas**, MEGALODON's own incident map. It opens with
-data already loaded: a world map shaded by incident count (hover for totals),
+locally cached data when available. The panel shows incident counts by country,
 incidents over time, the most targeted countries, the most active groups and
 initiators, the most hit sectors and the incidents newest first. Use the chips
 for time range (7 days to all time) and source, search for any text, or select
@@ -80,7 +80,9 @@ Active filters appear as chips you can remove one at a time.
   With the system's reduce-motion setting on, all of that is still and the
   rings are drawn without animation.
 
-MEGALODON keeps two public lists current on this PC:
+Scheduled downloads are off by default. Use a saved file to stay offline.
+**Update now** requests a one-time refresh. To schedule downloads from the two
+publishers, enable automatic updates under **Sources, updates and licenses**.
 
 | Source | Fetched from | Schedule | License |
 | --- | --- | --- | --- |
@@ -93,8 +95,7 @@ time-bounded worker as public security references. Only dates, names, groups,
 sectors, country tags and EuRepoC incident IDs are kept, in
 `~/.local/share/megalodon/incidents` (private, about 1 MB). Links,
 screenshots, onion addresses and descriptions are discarded. A failed update
-keeps the previous copy and retries within an hour. Turn automatic updates off
-under **Sources, updates and licenses**.
+keeps the previous copy. The schedule retries within an hour when enabled.
 
 For an offline PC, choose a saved ransomware.live JSON (4 MiB) or EuRepoC CSV
 (16 MiB) under **Use a saved file instead**. It replaces that source in the tab
