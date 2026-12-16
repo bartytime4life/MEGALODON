@@ -22,6 +22,7 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 | Document | Repository path |
 | --- | --- |
 | [Your site as a passive attack tool sees it](web-exposure.md) | `docs/web-exposure.md` |
+| [Local AI shadow-mode contract](local-ai-shadow-contract.md) | `docs/local-ai-shadow-contract.md` |
 
 ## December 15 additions
 

@@ -109,6 +109,30 @@ python tools/lab_capture_case.py runs/scan-1s run.pcap lab.json ~/lab-corpus \
   --labels-sha256 DIGEST_PRINTED_BY_PLAN --dropped 0 --drop-basis "tcpdump: 0 packets dropped by kernel"
 ```
 
+## Adopting a threshold
+
+**Status: contract only; no tool adopts thresholds yet.** A sweep shows where
+a rule starts to fire. It must not also be the evidence that a new threshold
+is right, because a value tuned on a corpus always looks good on that corpus.
+The rules below follow the self-improvement contract in ARTEX's `RSI.md`
+(December 2026): live runs may propose, held-out runs adopt, and the owner
+decides.
+
+1. **Propose from one corpus, accept on another.** A proposed threshold names
+   the corpus it was tuned on and a separate held-out corpus with a different
+   archive digest. Its accuracy receipt comes from the held-out corpus only.
+2. **Live or lab traffic may propose, never adopt.** A real capture cannot be
+   replayed exactly. It can suggest a value; a frozen corpus decides.
+3. **The owner adopts.** Adoption is one recorded owner action that names the
+   rule, the old and new values, both corpus digests and the receipt. No tool
+   or model changes a detector setting on its own.
+4. **Some settings are never tuned this way.** These are the response engine's
+   `min_severity` and `require_corroboration` gates, the UNBOUND fence, the
+   documentation-range address check above and the cooldowns that stop
+   repeated actions.
+5. **Rollback is one step.** The previous value and its receipt are kept so
+   the change can be undone without a new sweep.
+
 ## Limits and next steps
 
 * The corpus is synthetic metadata only; no capture loss or real background.
