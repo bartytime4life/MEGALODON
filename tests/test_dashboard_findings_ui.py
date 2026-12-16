@@ -47,8 +47,10 @@ def test_findings_scope_queue_ai_feedback_and_bound_containment_interactions():
     run_harness('findings_browser.cjs',code=FINDINGS_JS,html=FINDINGS_HTML,fixture=findings_fixture())
 
 
-@pytest.mark.parametrize("initial_handoff,investigation", [(False, False), (True, False), (False, True)])
-def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(initial_handoff, investigation):
+@pytest.mark.parametrize("initial_handoff,investigation,case_file", [
+    (False, False, False), (True, False, False), (False, True, False), (False, False, True),
+])
+def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(initial_handoff, investigation, case_file):
     fixture = findings_fixture()
     fixture['selected']['linked_packet'] = dict(
         id='23', observed_at=fixture['items'][0]['observed_at'],
@@ -66,7 +68,7 @@ def test_linked_packet_inspection_uses_exact_reference_and_revokes_stale_detail(
     exact_keys = DASHBOARD_JS[DASHBOARD_JS.index('function referenceExactKeys('):
                               DASHBOARD_JS.index('function validatedReferenceSources(')]
     run_harness('findings_browser.cjs', code=exact_keys+validator+endpoint+fields+time_key+FINDINGS_JS,
-                html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff, investigation=investigation)
+                html=FINDINGS_HTML, fixture=fixture, linked=True, initialHandoff=initial_handoff, investigation=investigation, caseFile=case_file)
 
 
 def test_unbound_selected_review_shows_explicit_hold_and_keeps_recorded_facts():
