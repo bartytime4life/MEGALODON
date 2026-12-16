@@ -190,6 +190,22 @@ async def exercise_findings_workbench(browser, port, password, passed):
         passed('native evidence context separates recorded facts, local knowledge and unknown authority')
         investigation = page.locator('#fw-investigation')
         await expect(investigation).to_be_visible()
+        await page.locator('#fw-desk-evidence').press('Enter')
+        await expect(page.locator('#fw-evidence-context-title')).to_be_focused()
+        await page.locator('#fw-desk-time').press('Enter')
+        await expect(page.locator('#fw-investigation-title')).to_be_focused()
+        await page.locator('#fw-file > summary').press('Enter')
+        await page.locator('#fw-file-add').click()
+        await page.locator('#fw-file-choice').select_option('investigate')
+        async with page.expect_download() as pending_report:
+            await page.locator('#fw-file-report').click()
+        report = await pending_report.value
+        assert report.suggested_filename == 'MEGALODON-case.html'
+        markup = (await report.path()).read_text(encoding='utf-8')
+        assert base['items'][0]['id'] in markup and 'Investigate further' in markup
+        assert base['token'] not in markup and '192.0.2.10' not in markup and '<script' not in markup
+        await page.locator('#fw-file > summary').press('Enter')
+        passed('native case report contains the selected reference without packet addresses or tokens')
         milestones = investigation.locator('#fw-investigation-events > li')
         await expect(milestones).to_have_count(3)
         await expect(milestones.nth(0)).to_have_attribute('data-kind', 'finding')
@@ -299,6 +315,9 @@ async def exercise_findings_workbench(browser, port, password, passed):
             conversation_fits = await conversation.evaluate('''n =>
                 n.scrollWidth<=n.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1''')
             passed('native conversation sequence fits viewport '+str(width), conversation_fits)
+            desk = page.locator('#fw-desk')
+            passed('investigation shortcuts fit viewport '+str(width),
+                   await desk.evaluate('n => n.scrollWidth<=n.clientWidth+1'))
             timeline_fits = await investigation.evaluate('''n =>
                 n.scrollWidth<=n.clientWidth+1 && [...n.querySelectorAll('li,button')].every(d=>d.scrollWidth<=d.clientWidth+1)''')
             passed('native investigation timeline fits viewport '+str(width), timeline_fits)
