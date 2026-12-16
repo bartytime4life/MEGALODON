@@ -46,6 +46,8 @@ FINDINGS_HTML = r'''
 <section id="fw-investigation" class="fw-investigation" aria-labelledby="fw-investigation-title" hidden>
 <header><h4 id="fw-investigation-title">Investigation timeline</h4><span class="fw-investigation-badge">Returned evidence</span></header>
 <p id="fw-investigation-scope" class="fw-meta"></p>
+<button type="button" id="fw-context-toggle" aria-pressed="false" aria-controls="fw-investigation-events" hidden>Nearby alerts &amp; responses</button>
+<p id="fw-context-note" class="fw-meta" role="status" hidden></p>
 <ol id="fw-investigation-events" aria-label="Selected evidence milestones" role="list"></ol>
 <p id="fw-investigation-coverage" class="fw-meta"></p>
 <p class="fw-meta">Recorded times only. Equal timestamps do not establish order; timing alone does not prove causation. Spacing shows sequence, not elapsed time.</p>
@@ -147,6 +149,12 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #fw-investigation-events li[data-kind="finding"] { border-color:#e3bd83; }
 #fw-investigation-events li[data-kind="finding"]::before { border-color:#e3bd83; border-radius:2px; }
 #fw-investigation-events li[data-kind="linked"] { background:#1a3c4d; }
+#fw-investigation-events li[data-kind="sensor"] { border-color:#85ebcc; }
+#fw-investigation-events li[data-kind="response"] { border-color:#c5adff; }
+#fw-investigation-events li[data-kind="sensor"]::before,
+#fw-investigation-events li[data-kind="response"]::before { border-color:inherit; transform:rotate(45deg); border-radius:1px; }
+#fw-context-toggle { margin:.6rem 0; min-height:44px; max-width:100%; white-space:normal; }
+#fw-context-toggle[aria-pressed="true"] { background:#18464b; color:#9dffea; border-color:#70d9cf; }
 .fw-investigation-event-label { display:block; color:#e2f1f3; font-size:.82rem; }
 .fw-investigation-time { display:block; margin-top:.15rem; color:#bed4db; font-size:.74rem; }
 .fw-investigation-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
@@ -401,13 +409,52 @@ FINDINGS_JS = r'''
    const match=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/.exec(value);
    return match&&(typeof roomStamp!=='function'||roomStamp(value))?match[1]+'.'+(match[2]||'').padEnd(6,'0'):null;
  }
+ // Context is local to this selection. A shared address is not an incident link.
+ let nearbyFinding=null;
+ function nearbyEvents(p,v){
+   const start=investigationTimeKey(v.start),end=investigationTimeKey(v.end);
+   const includes=(ip,at)=>{
+     if(ip!==p.src_ip&&ip!==p.dst_ip)return false;
+     const key=investigationTimeKey(at);
+     return key&&key>=start&&key<=end;
+   };
+   const rows=[];
+   for(const item of S.feed.items){
+     if(item.kind==='sensor'&&includes(item.subject,item.observed_at)){
+       rows.push({kind:'sensor',at:item.observed_at,label:'Nearby sensor alert · unlinked',
+         description:item.source+' · '+item.title});
+     }
+   }
+   const actions={plan_containment:'Containment plan',apply_containment:'Containment request',release_containment:'Release request'};
+   let omitted=0;
+   for(const row of S.feed.defense.recent){
+     if(!object(row)||typeof row.action!=='string'||!Object.hasOwn(actions,row.action)||
+        !text(row.timestamp,27)||!investigationTimeKey(row.timestamp)||
+        !text(row.receipt_id,36)||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(row.receipt_id)||
+        !text(row.ip,45)||!['failed','not_attempted',row.action==='plan_containment'?'awaiting_confirmation':'applied'].includes(row.state)){
+       omitted++;continue;
+     }
+     if(includes(row.ip,row.timestamp)){
+       rows.push({kind:'response',at:row.timestamp,label:'Nearby response record · unlinked',
+         description:actions[row.action]+' · recorded state: '+row.state.replaceAll('_',' ')});
+     }
+   }
+   rows.sort((a,b)=>investigationTimeKey(a.at).localeCompare(investigationTimeKey(b.at)));
+   return {rows:rows.slice(0,8),total:rows.length,omitted};
+ }
  function investigationTimeline(){
    const d=investigationDetail(),p=d?.linked_packet,v=d?.conversation;
    const panel=el('fw-investigation'),events=el('fw-investigation-events'),scope=el('fw-investigation-scope'),coverage=el('fw-investigation-coverage');
    const packetButton=el('fw-investigation-packet'),conversationButton=el('fw-investigation-conversation');
-   const key=JSON.stringify(d?[d.finding.id,d.finding.title,d.finding.observed_at,p,v,d.capture]:null);
+   const toggle=el('fw-context-toggle'),note=el('fw-context-note');
+   if(!v||nearbyFinding!==d.finding.id)nearbyFinding=null;
+   const context=nearbyFinding?nearbyEvents(p,v):null;
+   const key=JSON.stringify(d?[d.finding.id,d.finding.title,d.finding.observed_at,p,v,d.capture,context]:null);
    if(S.investigationKey===key)return;
    const focused=document.activeElement;
+   if(focused===toggle&&visible()&&(!v||S.investigationFinding!==d?.finding.id))el('fw-case-title').focus({preventScroll:true});
+   toggle.hidden=!v;toggle.setAttribute('aria-pressed',String(Boolean(context)));
+   note.hidden=!context;note.textContent='';
    if(visible()&&((focused===packetButton&&!p)||(focused===conversationButton&&!v)||(S.investigationFinding&&S.investigationFinding!==d?.finding.id&&(focused===packetButton||focused===conversationButton))))el('fw-case-title').focus({preventScroll:true});
    S.investigationKey=key;S.investigationFinding=d?.finding.id;
    panel.hidden=!d;packetButton.hidden=!p;conversationButton.hidden=!v;events.replaceChildren();scope.textContent='';coverage.textContent='';
@@ -430,6 +477,14 @@ FINDINGS_JS = r'''
    }else{
      scope.textContent=d.finding.kind==='detector'?'Linked packet unavailable · retained finding only.':'Retained finding only · no linked packet projection.';
      coverage.textContent='Packet and conversation coverage not established.';
+   }
+   if(context){
+     milestones.push(...context.rows);
+     note.textContent='Showing '+context.rows.length+' of '+context.total+' nearby records, earliest first. '+
+       'Page alerts and recent containment records share a packet address and fall within this window. '+
+       'These may be unrelated. History is partial. Current protection is unknown.'+
+       (context.omitted?' Other or incomplete response records omitted: '+context.omitted+'.':'')+
+       ' Capture losses have no event times here.';
    }
    if(milestones.every(x=>investigationTimeKey(x.at)))milestones.sort((a,b)=>investigationTimeKey(a.at).localeCompare(investigationTimeKey(b.at)));
    else scope.textContent+=' Timestamp format prevents exact ordering; displayed in evidence order.';
@@ -757,6 +812,11 @@ FINDINGS_JS = r'''
    if(!fresh()||S.navigating||el('fw-clear-page-filters').hidden)return;
    S.query='';el('fw-search').value='';S.reviewFilter='all';el('fw-review-filter').value='all';
    el('fw-feed').open=true;el('fw-search').focus();queue();
+ });
+ el('fw-context-toggle').addEventListener('click',()=>{
+   const d=investigationDetail();
+   nearbyFinding=d?.conversation&&nearbyFinding!==d.finding.id?d.finding.id:null;
+   investigationTimeline();
  });
  el('fw-investigation-packet').addEventListener('click',()=>openInvestigationPart(false));
  el('fw-investigation-conversation').addEventListener('click',()=>openInvestigationPart(true));
