@@ -23,3 +23,15 @@ A future repair requires an independently verified backup, exclusive writer coor
 Only a successful receipt with `conversations_verified: true` includes the second comparison. It rebuilds conversation groups from original rows in event ID order for each installed compaction batch. It compares the time bucket, interface, address and port fields, protocol, first and last times and event IDs, source reference, counts and bytes. A difference blocks the preview even when aggregate counts agree. This compares the candidate with the current source. It cannot authenticate the missing historical summary. Finding, action and run records retain their existing count checks.
 
 The test in tests/test_rollup_rehearsal.py backs up a generated SQLite fixture, interrupts an uncommitted staging transaction and then restores the fixture from its backup. It does not interrupt the SQLite backup API itself or rehearse live catalog replacement. From the repository root with test dependencies installed, run `python -m pytest -q tests/test_preview_rollup.py tests/test_rollup_rehearsal.py`.
+
+## Check retention before considering restoration
+
+The preview reads the segment and policy from the same catalog snapshot and rechecks both after replay. A changed policy or source blocks the result. A successful receipt now includes a retention projection. Older receipts without it provide no retention assessment.
+
+- If `age_eligible_if_closed` is true, keep the original protected. Returning the original to the closed state could put it in the next cleanup batch. Rebuilding just the summary can also leave that summary eligible for cleanup while the source stays protected.
+- The age calculation uses the first recorded observation and the installed retention rule. Rebuilding the summary today would preserve the historical observation times. The projected UTC cutoff describes eligibility only. It does not establish when cleanup ran or why a summary disappeared.
+- If the flag is false, storage pressure can still select unexpired closed segments. The preview does not measure available capacity, simulate a full production cleanup, acquire the writer lease or authorize a restore.
+
+The regression in tests/test_rollup_retention.py exercises the actual candidate selector on disposable catalog entries immediately before, at and after the cutoff. It covers a protected original, a restored pair, a restored summary alone and capacity pressure. No operator catalog is opened by the test.
+
+Before considering publication, establish whether the intended outcome is a separately preserved historical archive or a live repair that can re-enter retention. Keep the existing review hold until backup, restore verification, coordination and explicit approval are complete.
