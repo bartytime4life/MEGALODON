@@ -52,6 +52,27 @@ python -m megalodon --help
   false alerts, misses and excluded cases. Repeated agreement measures
   consistency. Keep operational accuracy unknown without representative labels.
 
+## Optional Linux HUD load comparison
+
+With the test environment active, run from the checkout root as a regular user.
+
+```bash
+MEGALODON_TEST_HUD_LOAD=soak PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+  python -m pytest -s tests/test_support_config.py -k hud_refresh_and_cancel
+```
+
+Two loopback clients issue 300 status reads per cycle for 25 cycles on the
+same server. Each cycle checks cancellation during a delayed synthetic model
+reply. Use `MEGALODON_TEST_HUD_LOAD=1` for a single burst. No live model is
+required. Five background review snapshots are stubbed.
+
+Record the commit, Python version, allocator settings and address-space limit.
+Compare runs in fresh processes with the same workload. Latencies cover HTTP
+and JSON decoding. Linux memory, thread and descriptor samples include the
+test clients and server in one process. Peaks cover the whole process lifetime.
+Virtual address space can exceed resident memory. Report incomplete cycles
+and errors alongside successful runs. A short run cannot rule out a leak.
+
 ## Report evidence and stop at the review boundary
 
 For each environment, give the tested commit and tree, command or workflow
