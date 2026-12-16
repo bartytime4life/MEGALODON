@@ -240,19 +240,38 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   const choice=get('fw-file-choice'),input=get('fw-file-json'),status=get('fw-file-status');
   const before=requests.length;
   get('fw-file').querySelector=()=>get('file-summary');
-  let exported,downloads=0;
+  const report=get('fw-file-report');
+  assert.equal(report.disabled,true);
+  await click('fw-desk-time');assert.equal(document.activeElement,get('fw-investigation-title'));
+  await click('fw-desk-evidence');assert.equal(document.activeElement,get('fw-evidence-context-title'));
+  get('ids-toggle').click=()=>get('ids-toggle').events.click();
+  get('ids-impact').querySelector=()=>get('impact-summary');
+  await click('fw-desk-sim');await click('fw-desk-sim');
+  assert.equal(get('ids-room').hidden,false);assert.equal(get('ids-impact').open,true);
+  assert.equal(document.activeElement,get('impact-summary'));
+  let exported,filename,downloads=0;
   context.Blob=class{constructor(parts){exported=parts[0];}};
   context.URL=class extends URL{static createObjectURL(){return 'blob:local';}static revokeObjectURL(){}};
-  E.prototype.click=function(){assert.equal(this.download,'MEGALODON-case.json');downloads++;};
+  E.prototype.click=function(){filename=this.download;downloads++;};
   assert.equal(add.disabled,false);await click(add.id);assert.equal(add.disabled,true);
   await click(add.id);assert.equal(rows.children.length,1);assert.equal(load.disabled,true);
   choice.value='investigate';await click(save.id);
   const file=JSON.parse(exported),f=fixture.items[0];
   assert.deepEqual(file,{schema:'megalodon-case-v1',conclusion:'investigate',references:[
     {id:f.id,observed_at:f.observed_at,severity:f.severity,review_state:f.review_state}]});
-  assert.equal(downloads,1);
+  assert.equal(downloads,1);assert.equal(filename,'MEGALODON-case.json');
+  const saved=exported;
+  assert.match(get('fw-desk-state').textContent,/ID in case/);
+  await click(report.id);assert.equal(filename,'MEGALODON-case.html');
+  assert.ok(exported.includes(f.id)&&exported.includes(f.observed_at));
+  assert.match(exported,/Operator conclusion.*Investigate further/);
+  assert.match(exported,/Unverified reference snapshots/);
+  assert.doesNotMatch(exported,/<script|<iframe|<form|<img|href=|src=|192\.0\.2|1\.1\.1\.1|Port scan threshold/i);
+  assert.ok(!exported.includes(fixture.token)&&!exported.includes(fixture.selected.context_sha256));
+  exported=saved;
   const remove=()=>rows.children[0].children[1].events.click();
   remove();assert.equal(save.disabled,true);assert.equal(choice.value,'unresolved');
+  assert.equal(report.disabled,true);await click(report.id);assert.equal(downloads,2);
   const ref=file.references[0],encode=references=>JSON.stringify({...file,references},null,2);
   for(const raw of ['{','x'.repeat(8193),exported.replace('{','{"schema":"bad",'),
     encode([]),encode([ref,ref]),encode([{...ref,ip:'private'}]),encode([{...ref,id:'unknown'}]),
@@ -265,9 +284,15 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   input.value=encode(many);await click(load.id);
   assert.equal(rows.children.length,12);assert.equal(add.disabled,true);assert.equal(input.value,'');
   assert.match(text(rows.children[0]),/000001Z/);assert.match(status.textContent,/Unverified/);
+  await click(report.id);
+  assert.equal((exported.match(/<li>/g)||[]).length,12);
+  assert.ok(exported.indexOf('000001Z')<exported.indexOf('000012Z'));
+  assert.match(exported,/Unverified reference snapshots/);
   assert.equal(choice.value,'investigate');remove();assert.equal(choice.value,'unresolved');
   assert.equal(requests.length,before);
   fail=true;await poll();await click(add.id);assert.equal(rows.children.length,11);
+  assert.equal(get('fw-desk-time').disabled,true);assert.equal(get('fw-desk-evidence').disabled,true);
+  assert.equal(report.disabled,false,'detached case remains available');
   assert.equal(posts().length,0);return;
  }
  if(investigation){
