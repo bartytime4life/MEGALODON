@@ -63,6 +63,31 @@ process.stdin.on('end', async () => {
     assert.match(status.textContent,/Local status unknown/);
     const filter=get('ki-usn-filter');
     assert.match(list.textContent,/First selection/);
+    const view=get('ki-usn-view'), summary=get('ki-usn-summary');
+    assert.equal(view.disabled,true);
+    const second={...notice,id:'USN-1234-2',published:'2026-12-14T12:30:00.2Z'};
+    const third={...second,id:'USN-1234-3'};
+    await read({notices:[notice,third,second]});
+    assert.deepEqual(list.children.map(card=>card.children[0].textContent.split(' ')[0]),
+      [second.id,third.id,notice.id]);
+    await read({notices:[notice,{...second,release_packages:{noble:[{...entry,version:'3'}]}},
+      {...third,id:'USN-1234-4'}]});
+    assert.match(summary.textContent,/Changed 1 · Current only 1 · Unchanged 1 · Previous only 1/);
+    assert.equal(view.disabled,false);
+    for(const [mode,id] of [['added','USN-1234-4'],['same',notice.id],['changed',second.id]]){
+      view.value=mode;
+      view.events.change();
+      assert.equal(list.children.length,1);
+      assert.ok(list.textContent.includes(id));
+    }
+    filter.value=notice.id;
+    filter.events.input();
+    assert.equal(list.children.length,0);
+    await read(null);
+    assert.equal(summary.textContent,'');
+    assert.equal(view.disabled,true);
+    assert.equal(view.value,'all');
+    await read(good);
     const other={...entry,name:'sample'};
     const page=items=>({notices:[{...notice,release_packages:{noble:items}}]});
     await read(page([entry,other]));
