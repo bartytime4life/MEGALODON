@@ -1,10 +1,12 @@
 # Evidence Index
 
-## December 14 source evidence
+## December 15 source evidence
 
 **Inventory evidence** · [Six bundled groups and 89 file paths](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) describe one synthetic wheel fixture. The no-image fixture has five groups and 88 paths. Neither counts installed packages on a workstation.
 
-[75 changes and test runs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Synthetic detector results](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) · [Open decisions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work)
+**Accuracy evidence** · [Labelled synthetic receipts per core rule](https://github.com/bartytime4life/MEGALODON/blob/main/docs/detector-accuracy-receipts.md) now appear in the Defense Matrix with their uncertainty. They come from synthetic corpora, so operational accuracy stays unknown until representative labelled data exists ([#1418](https://github.com/bartytime4life/MEGALODON/issues/1418)).
+
+[24 changes and test runs](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [December 14 log with 75 changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Synthetic detector results](https://github.com/bartytime4life/MEGALODON/blob/main/docs/reference-data.md) · [Open decisions](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work)
 
 The detector exercise scores one scenario per rule. The layered exercise counts review work per synthetic case-hour. The guide pilot needs human responses before it can estimate time saved.
 
@@ -27,7 +29,7 @@ links all 59 intervening commits and their scoped acceptance evidence.
 The [browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47393981495) covers synthetic packet navigation and Findings.
 The installed-package check is a separate observation.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 15 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-15-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## December 2 source and owner-PC checks
 
