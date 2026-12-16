@@ -56,6 +56,8 @@ where its labels come from and the SHA-256 of the exact capture that was read.
   A window that matches no packet is refused with `WINDOW_EMPTY:<id>`, which usually means a
   wrong time zone or capture.
 * `archive_sha256` is computed from the capture and cannot be declared in the plan.
+* A key written twice anywhere in the plan, such as the same rule twice in one window's
+  `labels`, is refused with `DUPLICATE_FIELD` instead of keeping the last value.
 * `detector_profile` is optional and defaults to the lab scenario profile.
 
 ## What the receipt can and cannot say
