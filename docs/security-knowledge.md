@@ -52,6 +52,42 @@ Ubuntu totals cover the entire selected page, even when the list is filtered. AB
 
 Open **Sensor coverage** to check for gaps, then **Incident investigation** to review a finding on its own evidence. The links do not correlate findings with notices or start a scan, update or block.
 
+## Compare supplier dates in INTEL
+
+Open **INTEL → Publisher timeline**. Save the
+[Microsoft release index](https://api.msrc.microsoft.com/cvrf/v3.0/updates)
+as JSON or the [Cisco release list](https://www.cisco.com/.well-known/csaf/changes.csv)
+as CSV. The links contact the publishers. Choose files in the matching
+controls to compare them in this browser tab. Current selections in the
+Ubuntu and ABB panels appear automatically.
+
+| Source | What determines the displayed day |
+| --- | --- |
+| Microsoft | The reported current release time. When it predates the initial release, the row uses the initial date and flags the conflict. |
+| Cisco | The indexed release time in the second column, as defined in [CSAF §7.1.13](https://docs.oasis-open.org/csaf/csaf/v2.0/os/csaf-v2.0-os.html). The folder year may differ. |
+| Ubuntu | The notice’s publication day as supplied. Some files omit the time zone. |
+| ABB | The current index entry’s update day and the selected advisory’s release day appear separately, even for the same ID. |
+
+Records run newest day first, grouped by supplier within each day. Search
+for a displayed date such as `2026-12-16`, an ID, a path or a title.
+The total for each supplier includes filtered records. **Dates or references
+to check** highlights Microsoft date conflicts, Ubuntu notices without
+comparable CVE IDs and ABB index entries missing integrity links.
+**Reported revisions** includes later Microsoft releases, later ABB index
+timestamps and ABB documents with multiple numbered revisions.
+**Vendor fix labels** shows only an individual ABB advisory reporting at
+least one such label. The other indexes do not establish fix availability.
+An empty view leaves local patch status unknown.
+
+The Microsoft reader accepts the MSRC v3.0 updates response with 1–500
+distinct release IDs up to 1 MiB. It preserves case and checks each ID
+against its alias and document URL. The Cisco reader supports 1–5,000
+headerless path and UTC timestamp pairs up to 512 KiB. Repeated paths
+with different times remain separate. Neither reader follows file-supplied
+URLs, fetches advisory documents or compares installed versions.
+Clearing or rejecting a file removes only that supplier's records.
+Reloading discards the timeline.
+
 ## Find publisher updates in INTEL
 
 Search the built-in directory by publisher or category. Pin frequently used
