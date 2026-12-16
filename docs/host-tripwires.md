@@ -361,6 +361,15 @@ does not hold.
   parameter names, and by default keeps answers 200, 204, 301, 302, 307, 401, 403, 405 and 500
   ([ffuf wiki](https://github.com/ffuf/ffuf/wiki)). That is why `WEB_PARAM_SCAN` counts every answer, not only
   "not found", and why `AI_SURFACE_PROBE` counts 401, 403 and 405 as well as 404 and 410.
+* **OWASP's names for the same automation.** OAT-014 Vulnerability Scanning is the systematic checking of "content
+  locations, paths, file names, and parameters", known and unknown, for weaknesses, mapped to CWE-799 (improper
+  control of interaction frequency); OAT-004 Fingerprinting is requests sent to profile an application, mapped to
+  CAPEC-170 and CAPEC-541
+  ([OAT-014](https://owasp.github.io/www-project-automated-threats-to-web-applications/assets/oats/EN/OAT-014_Vulnerability_Scanning.html),
+  [OAT-004](https://owasp.github.io/www-project-automated-threats-to-web-applications/assets/oats/EN/OAT-004_Fingerprinting.html)).
+  `WEB_PATH_SCAN` and `WEB_PARAM_SCAN` are OAT-014 seen from the log; `AI_SURFACE_PROBE` is OAT-004 aimed at model
+  APIs. OWASP counts friendly scanning by an authorized engine as OAT-014 too, so a finding from your own scanner is
+  expected: tell it apart by address, not by rule.
 * **Wordlist scanning** is MITRE ATT&CK T1595.003; its detection analytic is to watch for large volumes of
   requests from one source ([T1595.003](https://attack.mitre.org/techniques/T1595/003/)). `WEB_PATH_SCAN` and
   `WEB_PARAM_SCAN` count distinct pages and names rather than volume, so retries do not raise them.
