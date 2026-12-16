@@ -738,7 +738,7 @@ def test_compare_pinned_inventory_in_both_directions(tmp_path, capsys):
     assert report["before"]["packet_manifest_sha256"] == full[-1]["packet_manifest_sha256"]
     assert report["after"]["sbom_sha256"] == tool._sha256((small[0] / "megalodon.cdx.json").read_bytes())
     for kind, ref, count in (("groups", "bundled:nasa-black-marble", 5),
-                             ("files", "bundled-file:" + tool.BLACK_MARBLE_PATH, 88)):
+                             ("files", "bundled-file:" + tool.BLACK_MARBLE_PATH, 89)):
         assert report["changes"][kind] == {
             "added": [], "removed": [ref], "changed": {}, "unchanged_count": count,
         }

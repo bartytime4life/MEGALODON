@@ -1,1 +1,7 @@
-#map{height:340px}
+#map{height:400px}
+.map-wrap{position:relative}
+#map-tip{position:absolute;z-index:2;pointer-events:none;padding:4px 8px;border-radius:4px;background:#05141b;border:1px solid #5f7f8b;color:#f1f7f9;font-size:12px;white-space:nowrap}
+#map-legend{position:absolute;z-index:1;right:8px;bottom:8px;display:flex;gap:8px;align-items:center;padding:4px 8px;border-radius:4px;background:rgba(5,20,27,.85);font-size:11px}
+#map-legend span{display:flex;gap:4px;align-items:center}
+#map-legend i{display:inline-block;width:12px;height:12px;border-radius:2px}
+#map-tip[hidden],#map-legend[hidden]{display:none}

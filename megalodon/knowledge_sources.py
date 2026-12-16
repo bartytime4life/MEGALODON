@@ -31,6 +31,9 @@ SOURCES = {
                 license='CC0-1.0', limit=16*1024**2),
 }
 MAX_ENTRIES = 40000
+# Incident atlas lists (megalodon/incident_atlas.py). Same worker, same refusals.
+RANSOMWARE_URL = 'https://api.ransomware.live/v2/recentvictims'
+EUREPOC_URL = 'https://zenodo.org/records/14965395/files/eurepoc_global_dataset_1_3.csv?download=1'
 KEV_CVE_ID = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
 LICENSE_URLS = {
     'attack': RAW+'mitre-attack/attack-stix-data/master/LICENSE.txt',
@@ -73,7 +76,7 @@ def text_value(value):
 
 def approved_url(url):
     fixed = {s['url'] for k, s in SOURCES.items() if k != 'owasp'}
-    return (url in fixed or url in LICENSE_URLS.values() or url in {OWASP + f + '.md' for f in OWASP_FILES}
+    return (url in fixed or url in LICENSE_URLS.values() or url in (RANSOMWARE_URL, EUREPOC_URL) or url in {OWASP + f + '.md' for f in OWASP_FILES}
             or re.fullmatch(re.escape(ATLAS)+r'ATLAS-20[0-9]{2}\.(?:0[1-9]|1[0-2])\.yaml', url) is not None)
 
 
