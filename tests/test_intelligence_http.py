@@ -101,6 +101,34 @@ def test_reads_require_explicit_local_header(local_api):
     assert local_api.request('GET','/api/knowledge/search?q=a&q=b')[0]==422
 
 
+def test_kev_view_is_an_explicit_fixed_local_read(local_api):
+    path = '/api/knowledge?view=kev'
+    index = dict(generation='sample', edition='2026.12.15', coverage='Supported published records',
+                 retrieved_at='2026-12-15T00:00:00Z', identifiers=['CVE-2026-0001'])
+    local_api.provider.kev_index = lambda: local_api.calls.append('index') or index
+    assert local_api.request('GET', path, omit=['X-Megalodon-Check'])[0] == 403
+    assert local_api.request('GET', path, extra=[('X-Megalodon-Check', '1')])[0] == 403
+    local_api.handler.http_read_password = 'test-only'
+    assert local_api.request('GET', path)[0] == 401
+    local_api.handler.http_read_password = None
+    for query in ('view=', 'view=other', 'view=%6bev', 'view=kev&view=kev',
+                  'view=kev&q=CVE-2026-0001', 'view=kev&notice=USN-1234-1'):
+        assert local_api.request('GET', '/api/knowledge?' + query)[0] == 422
+    assert local_api.request('GET', '/api/knowledge')[0] == 200
+    assert local_api.request('POST', path, {'action': 'update'})[0] == 405
+    assert not local_api.calls
+    status, raw = local_api.request('GET', path)
+    assert status == 200 and json.loads(raw) == index
+    assert local_api.calls == ['index']
+
+    def invalid_index():
+        raise ValueError('private diagnostic')
+
+    local_api.provider.kev_index = invalid_index
+    status, raw = local_api.request('GET', path)
+    assert status == 422 and b'KEV' in raw and b'private diagnostic' not in raw
+
+
 @pytest.mark.parametrize('query',['','?device=','?device=not-an-ip','?device=192.0.2.1&device=192.0.2.2',
     '?device=192.0.2.1&action=analyze','?device=fe80::1%25eth0','?device='+('a'*65)])
 def test_context_query_is_closed_before_projection(local_api,query):

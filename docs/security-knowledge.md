@@ -86,7 +86,7 @@ An unsupported selection, **Clear ABB** or a reload clears ABB history.
 ## Preview Ubuntu security notices
 
 Open **INTEL** or follow the shortcut in **Setup → Local AI**.
-Filter current rows by notice ID, release, package or version. Select another
+Filter current rows by notice ID, CVE ID, release, package or version. Select another
 file to compare sorted source package rows for matching notice IDs. Expand
 **Previous selection** on a changed card to see the earlier rows. Selection
 order does not establish chronology. A missing ID does not prove withdrawal.
@@ -95,7 +95,24 @@ Open [Canonical’s JSON page](https://ubuntu.com/security/notices.json?limit=10
 in your browser, save the response as JSON and select it in the panel.
 The browser reads the file locally. **Clear notices** removes the preview.
 The external link contacts Canonical only when you open it. **Check references
-now** and scheduled reference checks do not update this preview.
+now** and scheduled reference checks never replace the selected notice file.
+
+Choose **Compare with local KEV** to check the file against the local copy
+of CISA’s Known Exploited Vulnerabilities catalog. The browser requests
+the catalog IDs once and compares them locally. It sends no notice content
+or search terms. **Whole file** counts distinct IDs and comparable notices
+across the selection, including cards hidden by a filter. Check the edition,
+retrieval time and coverage before interpreting a result. A listing cannot
+establish local exposure. A miss can reflect a limited or older catalog.
+Select the button again after changing files or when a library status
+refresh clears the comparison.
+
+Only the notice’s own `cves_ids` and `cves[].id` lists qualify. Each list
+can contain up to 128 distinct IDs. If both are present, they must agree
+regardless of order. Missing, empty, invalid or conflicting references leave
+the package rows visible and the notice out of the comparison. For the same
+notice ID, **References changed** shows additions and removals between two
+usable lists separately from changes to package rows.
 
 Each row shows the Ubuntu release codename, source package and version
 reported by the selected file. Follow the notice ID to confirm the publication

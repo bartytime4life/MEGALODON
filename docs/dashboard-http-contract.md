@@ -8,6 +8,15 @@ operator read authentication when enabled, a non-root local management user,
 and exactly one `X-Megalodon-Check: 1`. Search returns at most six references;
 pattern status returns at most 64 reviews and explicitly states truncation.
 
+`GET /api/knowledge?view=kev` requires the same read controls and accepts
+only that exact query. The response contains `generation`, `edition`,
+`coverage`, `retrieved_at` and up to 40,000 sorted, unique `identifiers`
+from one local KEV edition. It includes no management token or document
+text. **Compare with local KEV** requests this view on demand. The browser
+compares CVE IDs from the selected Ubuntu notices and discards results on
+file replacement, clearing, failed status refresh or an observed change
+to the library generation, state or KEV metadata.
+
 In the HUD, open **Setup → Local AI → Knowledge and automatic review** for this
 public-reference search. Each response and failure is bound to the submitted
 query and a monotonic search revision; editing the field invalidates the old

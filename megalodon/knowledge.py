@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from copy import deepcopy
+from datetime import datetime
 import hashlib
 from importlib.resources import files
 import json
@@ -20,7 +21,7 @@ import zlib
 from .evidence_storage import utc
 from .local_install import _owned_directory, _regular_owned_file, _atomic_write
 from .knowledge_sources import (
-    ATLAS, KEV_CVE_ID, LICENSE_URLS, OWASP, OWASP_FILES, SOURCES,
+    ATLAS, KEV_CVE_ID, LICENSE_URLS, MAX_ENTRIES, OWASP, OWASP_FILES, SOURCES,
     digest, fetch, license_identity, parse,
 )
 from .reporting import latest_slot, local_zone
@@ -244,6 +245,54 @@ class KnowledgeLibrary:
                           iana='Bundled, verified IANA protocol and service library; port registrations are context only.')
             if include_token: result['token'] = self.token
             return result
+
+    def kev_index(self):
+        """Project one complete local KEV source for browser-side comparison."""
+        def read(db):
+            source = db.execute("SELECT data FROM sources WHERE id='kev'").fetchone()
+            rows = db.execute("SELECT identifier, edition FROM documents WHERE source='kev' LIMIT ?",
+                              (MAX_ENTRIES + 1,)).fetchall()
+            return source, rows
+
+        with self.lock:
+            value = self._read_active(read)
+            # Validate outside _read_active. A bad projection must never silently
+            # substitute starter matches for an otherwise readable generation.
+            if value is None:
+                generation = self.seed_generation
+                metadata = self.seed['sources'].get('kev')
+                rows = [(r['identifier'], r['edition']) for r in self.seed['entries'] if r['source'] == 'kev']
+            else:
+                generation = self.state['active']
+                source, rows = value
+                metadata = json.loads(source[0]) if source and isinstance(source[0], str) else None
+
+            if (not isinstance(metadata, dict) or type(metadata.get('entries')) is not int
+                    or not 1 <= len(rows) == metadata['entries'] <= MAX_ENTRIES):
+                raise ValueError('Incomplete KEV source')
+            edition = metadata.get('edition')
+            coverage = metadata.get('coverage')
+            retrieved = metadata.get('retrieved_at')
+            if not isinstance(edition, str) or not re.fullmatch(r'[A-Za-z0-9._-]{1,100}', edition):
+                raise ValueError('Invalid KEV edition')
+            if coverage != 'Supported published records':
+                subset = re.fullmatch(
+                    r'Offline starter subset: ([0-9]{1,5}) of ([0-9]{1,5}) supported published records',
+                    coverage if isinstance(coverage, str) else '')
+                if not subset or not len(rows) == int(subset[1]) <= int(subset[2]) <= MAX_ENTRIES:
+                    raise ValueError('Invalid KEV coverage')
+            if not isinstance(retrieved, str) or not re.fullmatch(
+                    r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)', retrieved):
+                raise ValueError('Invalid KEV retrieval time')
+            datetime.fromisoformat(retrieved)  # Check calendar dates as well as the UTC spelling.
+            identifiers = set()
+            for code, row_edition in rows:
+                if (row_edition != edition or not isinstance(code, str)
+                        or not KEV_CVE_ID.fullmatch(code) or code in identifiers):
+                    raise ValueError('Invalid or ambiguous KEV identity')
+                identifiers.add(code)
+            return dict(generation=generation, edition=edition, coverage=coverage,
+                        retrieved_at=retrieved, identifiers=sorted(identifiers))
 
     def usage(self):
         with self.lock:
