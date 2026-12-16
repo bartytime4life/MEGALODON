@@ -2,6 +2,27 @@
 
 Start in **Findings** with a saved observation, or reach it from a matching packet in **Live network → Inspect packets**. The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47719344726) exercised the review interface on controlled records. [Change log and evidence](documentation-refresh-2026-12-06.md).
 
+## Intrusion Detection
+
+Open **Findings → Intrusion Detection** and choose **Observation on this page**. Check the timestamp and page status before interpreting the counts. A selection can remain open outside the returned page. If you see **No current page to display**, check the range and coverage first.
+
+![The four review stations surrounding the severity display, extracted from the HUD source.](../assets/docs/2026-12-16/stations.svg)
+
+The [station artwork](../megalodon/dashboard_intrusion.py) is shown without a selected event. In the HUD, the center shows the recorded severity. Each dot represents one page observation. The ring marks the selection. Lines connect inspection stations and do not measure traffic.
+
+| Station | What to check | Where the evidence stops |
+| --- | --- | --- |
+| **Traffic** | Compare the event and run IDs, endpoints, recorded source and flags. | Without a qualified link, you get the subject and references. Leave nearby traffic unattributed. |
+| **Sensors** | Read the rule or sensor, assessment, recorded measurements and any dropped or skipped counts. | A missing capture receipt leaves collection coverage unknown. |
+| **Known exploits** | Check the reference source, edition and identifier. | A catalog match cannot establish an affected version, an attempt or a compromise. |
+| **Protections & tests** | Compare audit readiness, response job state, recorded entries and evidence gaps. | Totals cover the returned system records. The linked test result is shown as unavailable. |
+
+When **Packet replay** appears, use **Earlier** and **Later** to inspect adjacent metadata. **Linked packet** returns to the reference record. Marks follow record order. Equal spacing does not mean equal elapsed time. A nearby row may belong to a different exchange.
+
+**Protection simulator** always uses the same [18 synthetic examples](current-state.md#what-the-simulator-counts). Changing the selected finding does not change the exercise. No firewall control is available in the preview.
+
+## Search and review the returned page
+
 The feed includes retained detector, sensor and pattern observations.
 Choose **Refine view** for the time range, source and recorded severity. The
 search box filters the returned page; Previous and Next browse additional pages.

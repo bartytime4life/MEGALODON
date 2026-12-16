@@ -1,9 +1,11 @@
 # Qwen runtime UNBOUND fence — issue #446
 
+**December 16 role check** · [Validate the three role records](current-state.md#where-the-answer-came-from). A valid file can describe three unbound roles. Inspect `statuses` and `grants_authority` alongside the validation result.
+
 At [`main@e2bafb3`](https://github.com/bartytime4life/MEGALODON/commit/e2bafb3f52d5d7f827557d83b43c81017f645a4b), the canonical record is still
 `UNBOUND` and the owner decision is `NOT_RECORDED`.
 [Issue #446](https://github.com/bartytime4life/MEGALODON/issues/446) was closed on November 2, 2026 Central time.
-The [current acceptance map](current-state.md#november-26-source-and-acceptance-map)
+The [November 26 acceptance map](current-state.md#november-26-source-and-acceptance-map)
 links the scoped zero-effect and parity results and records the outstanding
 model acceptance evidence. The record is unchanged at
 [`main@3c218ec1`](https://github.com/bartytime4life/MEGALODON/commit/3c218ec1d2f9f33e4a47a5d6d5a130f0efc73368), December 2; see the

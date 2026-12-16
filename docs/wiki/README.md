@@ -1,6 +1,10 @@
 # MEGALODON Documentation Wiki
 
-**December 15 field guide** · [Read the live overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) · [Check a model choice](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) · [Review six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work)
+**[Review a finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection)** · The four stations use the current Findings page. The drawing contains no selected event.
+
+![The four stations use the current Findings page. The drawing contains no selected event.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/stations.svg)
+
+**December 16 field guide** · [Read the live overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) · [Check a model choice](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) · [December 15 milestone snapshot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work)
 
 [What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)
 
@@ -20,7 +24,7 @@ The [visual inventory](visual-assets.md) covers 27 images. This edition updates 
 
 ### From GitHub to the desktop
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/6ea337f4f4d2863d61a165a760adf15a78f0bca6/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/6ea337f4f4d2863d61a165a760adf15a78f0bca6/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/6ea337f4f4d2863d61a165a760adf15a78f0bca6/README.md#windows-powershell)
 
 Each link opens a fixed revision of the guide. Review the source pin and prerequisites before running a command.
 
@@ -34,7 +38,7 @@ Each link opens a fixed revision of the guide. Review the source pin and prerequ
 
 To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
-> [December 15 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-15-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## A workspace you can inspect
 

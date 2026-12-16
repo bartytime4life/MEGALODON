@@ -1,16 +1,10 @@
 # Package sources and signing keys
 
-Every package the machine installs comes from a source the package manager
-knows about, and is checked against a signing key. Each of these lets an
-intruder install their own code as root:
-- adding a key;
-- pointing a source at their own server;
-- turning signature checks off.
+A repository change can be routine. For example, a vendor may rotate a signing key during a planned upgrade. Compare the old and new key, the affected sources and the approved maintenance record before accepting the change.
 
-The next routine update does it for them. A package manager hook is worse: the
-intruder's command runs as root on every install. These are ATT&CK T1195.002,
-T1553 and T1546.016. `megalodon packages` records the sources, keys and hooks
-and reports what changes.
+`megalodon packages` compares the supported source, key, configuration and hook records described below. A changed hook deserves review because a package manager can run it with elevated privileges. Its presence alone cannot establish that it ran or identify who changed it. The check does not verify the origin of every installed file.
+
+**Choose one operation.** Create a baseline on a trusted system, use `check` for later comparisons and reserve `accept` for reviewed changes. The examples below are separate operations.
 
 ```bash
 sudo megalodon packages baseline
@@ -26,10 +20,10 @@ sudo megalodon packages accept
 
 * **`baseline`** records the following in `~/.config/megalodon/packages.json`
   (mode 600):
-  - every package source;
-  - every signing key, where it is kept and which sources use it;
-  - every package manager hook;
-  - every setting that weakens signature checks.
+  - package sources found in the supported locations,
+  - discovered signing keys, their locations and associated sources,
+  - recognized package manager hooks,
+  - recognized settings that weaken signature checks.
 
   Signature checks that are already off, weakened settings, hooks that already
   look wrong, and files an ordinary account can already change are reported at

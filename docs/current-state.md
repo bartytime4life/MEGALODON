@@ -6,11 +6,78 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 16 status and evidence
+
+[Source `6ea337f4`](https://github.com/bartytime4life/MEGALODON/tree/6ea337f4f4d2863d61a165a760adf15a78f0bca6) · [Combined PR #1550](https://github.com/bartytime4life/MEGALODON/pull/1550) · [All documents](documentation-map.md)
+
+**Check your copy first.** This guide covers the December 16 source. The [quick install commands](../README.md#install-directly-from-github) still select December 15 source `753ec1ab`. A new checkout does not update a running desktop. See [which installation you are using](updating.md) before comparing screens or running a test.
+
+| Question | Where to start | What to record |
+| --- | --- | --- |
+| What triggered this finding? | [Inspect a saved observation](findings-review.md#intrusion-detection) | Source, recorded severity, time range and missing evidence |
+| Would a blanket response disrupt ordinary work? | [Read the synthetic comparison](#what-the-simulator-counts) | Cases that must continue, quiet cases and exclusions |
+| Why did I get an answer with AI held? | [Trace a manual search](#where-the-answer-came-from) | Returned pages, provider request flag and hold reason |
+| Did this process select Stage 0? | [Compare the two launches](#check-the-process-mode) | Mode, filter state and scope |
+| Is the installed desktop working? | [Workstation checks](workstation-validation.md) and [assessment limits](workstation-assessment.md) | Installed revision and the result for each exercise actually run |
+
+### Review changes after maintenance
+
+| If a check reports… | Compare it with… | Keep open until… |
+| --- | --- | --- |
+| [A changed package hook or key](package-sources.md) | Approved source and package maintenance records | The affected source and the reason for the change are clear |
+| [A new startup entry](persistence-watch.md) | The service owner and installation history | The entry has an expected purpose |
+| [A changed web script](webroot-watch.md) | The deployment manifest and configured roots | The path is accounted for and any coverage gaps are recorded |
+
+### What the simulator counts
+
+![Ten of eighteen synthetic cases matched. Four of six cases meant to continue matched.](../assets/docs/2026-12-16/simulator.svg)
+
+An authorized inventory job is a useful example. A detector can correctly recognize its activity while stopping it would disrupt planned work. The preview counts a case once even if several rules match.
+
+| Synthetic group | Matched | Quiet | Interpretation |
+| --- | ---: | ---: | --- |
+| Keep running | 4 | 2 | Four potential disruptions |
+| Other positive labels | 3 | 5 | Five cases produced no finding from any rule |
+| Uncertain labels | 2 | 1 | Excluded from scoring |
+| Incomplete replay | 1 | 0 | Excluded after three rows were refused |
+
+The [offline replay](detector-accuracy-receipts.md#shadow-impact-preview) returned 18 cases, 10 matches and four exclusions. Three matches came from excluded cases. It reported `action_status` and `persistence_status` as `not_attempted`. These counts describe the bundled examples only. They cannot estimate how often an installation catches or prevents an intrusion.
+
+### Where the answer came from
+
+From the repository root with the project Python environment active, try a manual search and inspect the separate role record.
+
+```bash
+python -m megalodon ai use --use manual --subject reports
+python tools/role_binding.py validate config/model-bindings/roles.unbound.json
+```
+
+![Manual search returned two guide pages with no provider request. Explain, long_read and search were unbound.](../assets/docs/2026-12-16/manual.svg)
+
+The search returned [recording and reports](efficient-recording-reports.md) and [storage layout](storage-layout.md). The code selected those pages from its index. The response contained `generated: null`, `held: true` and `provider_request_performed: false`. The reason was `OWNER_MODEL_BINDING_NOT_RECORDED`.
+
+The validator returned `VALID` for the **record format**. Each of the three roles was `UNBOUND` and `grants_authority` was false. A saved preference or a successful Setup diagnostic leaves the [binding decision](local-ai-integrations.md#stage-4-the-fence) separate.
+
+### Check the process mode
+
+```bash
+python -m megalodon stage0-status
+python -m megalodon --stage0-offline stage0-status
+```
+
+![The default invocation reported installed_runtime. The explicit Stage 0 invocation reported stage0_offline and an applied seccomp filter.](../assets/docs/2026-12-16/modes.svg)
+
+On the Linux runner, the first command reported `installed_runtime` with the filter `not_selected`. The second reported `stage0_offline`, `effectful_entries_denied: true` and seccomp `applied`. Both reported `acceptance_authority: false`. The mode name alone cannot identify an installed package. Each command describes its own process. Check [platform limits](offline-analysis.md) before comparing a different host.
+
+### Evidence scope
+
+These are source checks on a reconstructed Linux checkout with Python 3.14.4. The diagrams transcribe observed fields and counts. The [station drawing](findings-review.md#intrusion-detection) uses the application's inline artwork with no event selected. No new screenshot, installed-workstation result, model inference, live sensor measurement or release approval accompanies this edition. [Figure sources and checksums](../assets/docs/README.md).
+
 ## December 15 status and evidence
 
 [Source `753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236783987399d96d53c2272b3d91) · [24 changes and checks](documentation-refresh-2026-12-15.md) · [Milestones and open work](documentation-refresh-2026-12-15.md#milestones-and-open-work)
 
-The README setup commands and the [December 15 pictures](wiki/visual-assets.md) both use this commit. The 14 open issues are the same as on December 14.
+The README setup commands and the [December 15 pictures](wiki/visual-assets.md) both use this commit. At that cutoff, the 14 open issues matched the December 14 list.
 
 | Evidence | What it supports | Remaining decision |
 | --- | --- | --- |

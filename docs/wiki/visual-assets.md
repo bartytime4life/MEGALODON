@@ -1,5 +1,7 @@
 # Visual assets and provenance
 
+**December 16 supplement** · [Four source figures and their checksums](https://github.com/bartytime4life/MEGALODON/blob/main/assets/docs/README.md) cover the station artwork, 18 synthetic cases, guide search and two Linux launches. The original captures below keep their own dates.
+
 **December 15 edition** · The rendered pictures below were refreshed at `main` commit `753ec1ab`. The [current HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) explains the compact map, Links and the separate history view. The [December 15 source log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) lists what changed since the [December 14 log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md). Existing captures and their checksums keep their original dates.
 
 **Looking for the current Setup workflow?** The [app decision diagram](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) is maintained as Mermaid in the guide. The dated captures below retain their original scope.

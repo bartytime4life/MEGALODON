@@ -1,5 +1,9 @@
 # Integrations and Local AI
 
+**[Trace a manual search](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#where-the-answer-came-from)** · The local index returned two guides without contacting a model.
+
+![The local index returned two guides without contacting a model.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/46304992f90b6b11211261dc19258ba4b8608048/assets/docs/2026-12-16/manual.svg)
+
 **Which result did you see?** A saved selection records your choice. A READY reply shows that the fixed diagnostic completed. Neither activates general analysis. [Setup supports three runtime adapters](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) and [six pinned catalog entries](https://github.com/bartytime4life/MEGALODON/blob/main/docs/model-library.md#pinned-catalog). Explain, Long read and Search preferences are saved for future use.
 
 **What remains unknown?** [The component review](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review) separates file identity from upstream support, training-data transparency and the runtime actually used. A model catalog entry alone answers none of the runtime acceptance questions.
@@ -11,7 +15,7 @@ The earlier temporary-file probe and home-directory AppArmor limit remain
 separate. The HUD session browses saved metadata. Wireshark desktop reads the
 saved capture. [Offline analysis](https://github.com/bartytime4life/MEGALODON/blob/main/docs/offline-analysis.md#tshark-464-on-ubuntu-26041).
 
-> [December 15 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-15-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [Findings walkthrough](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#intrusion-detection) · [December 16 evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-16-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > Historical November 11 source orientation: `main@418fa54474f3f77d0758e94aab5735a516d8c43b` (November 11, 2026, America/Chicago). Older immutable links below retain their historical source snapshots. Source presence, runtime observations and native producer/model acceptance remain separate; see the [November 11 reading](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#november-11-source-orientation).
 

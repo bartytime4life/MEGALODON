@@ -1,14 +1,10 @@
 # Web-root watch
 
-A web shell is a script dropped where the web server will run it:
-- a `.php` file in an upload folder;
-- a `.jsp` in a `webapps` folder;
-- PHP code hidden inside a `.jpg`;
-- a backdoor added to an existing page.
+A deployment can replace hundreds of files. Start by comparing the reported paths against the deployment manifest. Give unexpected changes outside the release special attention, including changes to directory settings.
 
-`megalodon webroot` records the server-side scripts under the web roots and
-reports what is new or changed. It also looks inside those files for
-well-known web-shell shapes (ATT&CK T1505.003).
+`megalodon webroot` records supported scripts and settings under the selected roots and checks for patterns associated with web shells (ATT&CK T1505.003). A pattern match alone cannot establish whether the server executed a file. If a root is missing, record the gap before interpreting a quiet check.
+
+**Choose one command.** Review changes before accepting a new baseline.
 
 ```bash
 megalodon webroot baseline

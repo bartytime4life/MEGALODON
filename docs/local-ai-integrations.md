@@ -1,5 +1,9 @@
 # More local AI: runtimes, models and uses
 
+[Try a manual search](current-state.md#where-the-answer-came-from) before troubleshooting a runtime. The built-in index can return guide pages while the model is held.
+
+![A local guide query returned two pages without a provider request.](../assets/docs/2026-12-16/manual.svg)
+
 **Staged plan · PREPARATION_ONLY / UNBOUND / HOLD.** Stages 1 to 3 below are built.
 Stage 4's binding checks are built, with no binding recorded and the fence
 left in place. The

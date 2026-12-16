@@ -1,9 +1,8 @@
 # Persistence watch
 
-After getting in, an attacker makes sure they can get back in, through a
-service, a scheduled job, a startup script, an SSH key or a hidden setuid
-program. `megalodon persistence` records those places once, then reports
-everything that changes.
+A new service or scheduled job can come from a legitimate update. Start with the changed entry, its owner and the maintenance history. If the change is unexplained, retain the previous baseline while you investigate.
+
+`megalodon persistence` compares supported startup locations and other recorded entries against a saved baseline. A quiet comparison covers only the entries the check could inspect. Choose one command below. Running `accept` replaces the comparison point.
 
 ```bash
 megalodon persistence baseline

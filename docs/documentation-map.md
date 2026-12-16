@@ -1,5 +1,7 @@
 # Complete documentation catalog
 
+**December 16 inventory** · At [6ea337f4](https://github.com/bartytime4life/MEGALODON/tree/6ea337f4f4d2863d61a165a760adf15a78f0bca6), Git tracked 283 Markdown files, including 234 under `docs/` and 31 under `contracts/`. [Start with the source checks](current-state.md#december-16-status-and-evidence).
+
 **December 14 inventory snapshot** · [The reviewed tree](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499) had 267 Markdown files. Adding the open-source guide brought that snapshot to 268 files, with 222 under `docs/` including the Wiki, 30 in `contracts/`, 9 at the repository root and 7 elsewhere.
 
 To count the current tracked Markdown files from a checkout root, use `git ls-files -- "*.md" | wc -l`. Each repository path should appear once below. Later additions can change the count without changing the dated snapshot.
@@ -21,12 +23,14 @@ To count the current tracked Markdown files from a checkout root, use `git ls-fi
 
 | Document | Repository path |
 | --- | --- |
+| [Workstation assessment](workstation-assessment.md) | `docs/workstation-assessment.md` |
+| [Validate the installed desktop](workstation-validation.md) | `docs/workstation-validation.md` |
 | [Your site as a passive attack tool sees it](web-exposure.md) | `docs/web-exposure.md` |
 | [Local AI shadow-mode contract](local-ai-shadow-contract.md) | `docs/local-ai-shadow-contract.md` |
 
 ## December 15 additions
 
-At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236783987399d96d53c2272b3d91) the tree had 278 Markdown files. The December 15 change log brings this branch to 279.
+At [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236783987399d96d53c2272b3d91) the tree had 278 Markdown files. The December 15 change log brought that snapshot to 279.
 
 | Document | Repository path |
 | --- | --- |

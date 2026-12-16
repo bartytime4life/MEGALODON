@@ -1,5 +1,7 @@
 # Uninstall MEGALODON
 
+**Before removal**, identify the active copy and decide which records to retain. If the problem is a missing desktop launcher or an unexpected revision, [check the installation](docs/updating.md) first. Removing a checkout and removing the managed desktop are separate operations.
+
 **Removing one companion?** Identify its installation method first. In the Linux
 HUD, open **Setup → Apps**, expand its card and read **Publisher, terminal and
 maintenance options**. A copied command has not run. [Identify the package

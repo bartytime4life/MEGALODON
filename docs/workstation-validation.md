@@ -1,5 +1,7 @@
 # Validate your installed MEGALODON
 
+**Which check fits?** Before installation, use the [Linux preflight](megalodon-tester.md#before-installation). After installation, start with the desktop check below. For storage recovery, use a private test directory and read the free-space requirements before starting. [What the results establish](workstation-assessment.md) explains why a completed synthetic run cannot certify the live database.
+
 Start with the managed Linux HUD open. Extract the kit to a private folder on your chosen data volume. Open a terminal in the extracted folder or the repository root. Use a regular desktop account. No pytest, sudo, model download or package update is needed.
 
 ```bash

@@ -1,5 +1,7 @@
 # Start with the visual workspace
 
+**First finding** · If an observation is available, open [Intrusion Detection](findings-review.md#intrusion-detection). If the page is empty, check the selected store and time range. The [synthetic simulator](current-state.md#what-the-simulator-counts) is a separate exercise.
+
 **Read the overview first.** Choose **Globe** or **Links** to view the same mapped groups. Open **Monitoring** to see the connection table, including unmapped records. A break in the Traffic chart means the interval is missing. See the [Horizon guide](horizon.md) for keyboard controls and coverage limits.
 
 **First session on Linux** · Open **Setup → Overview → This computer → Check now**.
