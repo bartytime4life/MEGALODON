@@ -196,3 +196,14 @@ def test_a_script_replaced_by_a_link_and_new_links_are_reported(site, tmp_path):
     assert ww.check(manifest)["findings"] == []
     (elsewhere / "shell.php").write_text(OBFUSCATED)                 # the link's target changes
     assert rules(ww.check(manifest)) == [("WEB_LINK_CHANGED", "index.php"), ("WEB_SHELL_PATTERN", "index.php")]
+
+
+def test_code_past_the_searched_part_is_a_gap_not_a_clean_file(site, tmp_path):
+    # ARTEX #1605: a part that was not read must not read like a clean one.
+    padded = site / "html/padded.php"
+    padded.write_text("<?php /*" + "a" * ww.MAX_PATTERN_READ + "*/ " + SHELL_CALL[6:])
+    entry = ww.examine(str(padded))
+    assert entry["indicators"] == [] and entry["indicators_unread_bytes"] > 0
+    assert "indicators_unread_bytes" not in ww.examine(str(site / "html/index.php"))
+    gaps = ww.snapshot([str(site)])["gaps"]
+    assert "1 file was checked for code patterns only in its first 2 MiB; the rest was hashed but not searched" in gaps

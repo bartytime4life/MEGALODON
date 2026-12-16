@@ -56,7 +56,8 @@ from .rootkit_check import preload_names
 
 SCHEMA = 'megalodon-persistence-manifest-v1'
 REPORT_SCHEMA = 'megalodon-persistence-check-v1'
-MAX_FILE_BYTES = 4 * 1024 * 1024
+MAX_FILE_BYTES = 4 * 1024 * 1024  # read for signs and keys
+MAX_HASH_BYTES = 256 * 1024 * 1024  # hashed, so a change past MAX_FILE_BYTES is still seen
 MAX_ENTRIES = 50_000
 MAX_SETUID_WALK = 400_000
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
@@ -202,7 +203,23 @@ LAUNCHER_SYNTAX = {
     'stdbuf': (frozenset({'-i', '-o', '-e', '--input', '--output', '--error'}), None, frozenset()),
     'flock': (frozenset({'-w', '--wait', '--timeout', '-E', '--conflict-exit-code'}), r'.*', frozenset()),
     'timeout': (frozenset({'-k', '-s', '--kill-after', '--signal'}), r'.*', frozenset()),
+    # GNU xargs runs the command after its options on the words it reads. -e, -i and -l take their argument only
+    # attached (-i{}, --replace=X), so the word after them is already the command.
+    'xargs': (frozenset({'-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--max-args',
+                         '--max-procs', '--max-chars', '--process-slot-var'}), None, frozenset()),
 }
+# Options whose argument is optional and only ever attached: the rest of the cluster is that argument (xargs -iP).
+OPTIONAL_ATTACHED = {'xargs': frozenset({'-i', '-e', '-l'})}
+# find's actions that run a command: its words up to `;` or `+`.
+FIND_ACTIONS = frozenset({'-exec', '-execdir', '-ok', '-okdir'})
+# find's tests and actions that take operands (GNU find 4.9), so `-name -exec` names a pattern, not an action.
+FIND_OPERANDS = dict.fromkeys(
+    ('-name', '-iname', '-path', '-ipath', '-wholename', '-iwholename', '-regex', '-iregex', '-lname', '-ilname',
+     '-type', '-xtype', '-user', '-group', '-uid', '-gid', '-perm', '-size', '-mtime', '-atime', '-ctime', '-mmin',
+     '-amin', '-cmin', '-newer', '-anewer', '-cnewer', '-samefile', '-inum', '-links', '-used', '-fstype', '-context',
+     '-maxdepth', '-mindepth', '-printf', '-fprint', '-fprint0', '-fls', '-regextype', '-files0-from', '-D'), 1)
+FIND_OPERANDS['-fprintf'] = 2
+FIND_NEWER = re.compile(r'-newer[aBcmt][aBcmt]')
 LAUNCHERS = frozenset(LAUNCHER_SYNTAX)
 FETCHERS = r'(?:curl|wget|fetch|lwp-download|aria2c)'
 SHELL_NAME = r'(?:/\S*/)?(?:(?:ba|da|z|k)?sh|python[0-9.]*|perl[0-9.]*)'
@@ -664,6 +681,8 @@ def _launched(name, words):
                 pending.extendleft(reversed(_tokens(value)))  # env --split-string
             continue
         for position, letter in enumerate(word[1:], 2):
+            if f'-{letter}' in OPTIONAL_ATTACHED.get(name, ()):
+                break  # The rest of the cluster is its argument.
             if f'-{letter}' in with_argument | command_lines:
                 value = word[position:]
                 if not value:
@@ -699,9 +718,30 @@ def _segment_words(words, depth, inputs=()):
     if os.path.basename(words[0]) == 'busybox' and len(words) > 1:
         words = words[1:]  # busybox APPLET [ARGS]: the applet is the program, as if run by its own name.
         yield words[0]
+    if os.path.basename(words[0]) == 'find' and depth < 2:
+        yield from _find_actions(words[1:], depth)
+        return
     kind = _interpreter(os.path.basename(words[0]))
     if kind:
         yield from _script_words(kind, words[1:], depth, inputs)
+
+
+def _find_actions(words, depth):
+    """What find's -exec, -execdir, -ok and -okdir actions run: each a command of its own, up to `;` or `+`."""
+    action, skip = None, 0
+    for word in words + [';']:
+        if skip:
+            skip -= 1  # A test's operand: a pattern, name or number, not an action.
+        elif action is not None:
+            if word in (';', '+'):
+                yield from _segment_words(action, depth + 1)
+                action = None
+            else:
+                action.append(word)
+        elif word in FIND_ACTIONS:
+            action = []
+        else:
+            skip = FIND_OPERANDS.get(word, 1 if FIND_NEWER.fullmatch(word) else 0)
 
 
 def _interpreter(name):
@@ -1144,6 +1184,19 @@ def _key_file_path(template, name, uid, home):
     return '/' + os.path.normpath(text).lstrip('/')
 
 
+def _read_and_hash(fd):
+    """(the first MAX_FILE_BYTES, the sha256 of up to MAX_HASH_BYTES, how many bytes were hashed)."""
+    data, digest = bytearray(), hashlib.sha256()
+    while len(data) < MAX_FILE_BYTES and (chunk := os.read(fd, MAX_FILE_BYTES - len(data))):
+        data += chunk
+    digest.update(data)
+    hashed = len(data)
+    while hashed < MAX_HASH_BYTES and (chunk := os.read(fd, min(1 << 20, MAX_HASH_BYTES - hashed))):
+        digest.update(chunk)
+        hashed += len(chunk)
+    return bytes(data), digest, hashed
+
+
 def _describe(path, category, shown=None, keys=False):
     """Metadata for one path, never following links; None if absent; 'unreadable' if not readable.
 
@@ -1180,11 +1233,17 @@ def _describe(path, category, shown=None, keys=False):
     except OSError:
         return None
     try:
-        data = os.read(fd, MAX_FILE_BYTES)
+        data, digest, hashed = _read_and_hash(fd)
     finally:
         os.close(fd)
-    entry.update(kind='file', size=info.st_size, sha256=hashlib.sha256(data).hexdigest(),
+    entry.update(kind='file', size=info.st_size, sha256=digest.hexdigest(),
                  lines=data.count(b'\n') + (1 if data and not data.endswith(b'\n') else 0))
+    if hashed > len(data) or info.st_size > len(data):
+        # Signs and keys were read from the start only (ARTEX #1605: a cut read must not look clean). Counted, so
+        # the check lists a gap; a file larger still is compared by its size too.
+        entry['unread_bytes'] = max(hashed, info.st_size) - len(data)
+        if info.st_size > hashed:
+            entry['unhashed_bytes'] = info.st_size - hashed
     if category == 'ssh' and (keys or os.path.basename(path).startswith('authorized_keys')):
         entry['keys'] = _ssh_keys(data)
     text = data.decode('utf-8', 'replace')
@@ -1371,6 +1430,10 @@ def snapshot(*, root='/', home=None, setuid_dirs=SETUID_DIRS, all_homes=None):
                 gaps.append(dict(category=category, location=key))
                 continue
             entries[f'{category}:{key}'] = dict(described, category=category)
+            if described.get('unread_bytes'):
+                gaps.append(dict(category=category, location=key, reason=(
+                    f'only the first {MAX_FILE_BYTES >> 20} MiB was read for signs; '
+                    f'{described["unread_bytes"]} bytes after it were not')))
             if len(entries) > MAX_ENTRIES:
                 raise PersistenceError('too many persistence entries to record')
 
@@ -1602,6 +1665,8 @@ def _compare_entry(key, old, new, entries=None):
     if new is None:
         return _finding('removed', category, location, severity)
     changes = {k: [old.get(k), new.get(k)] for k in ('kind', 'sha256', 'mode', 'uid', 'target') if old.get(k) != new.get(k)}
+    if (old.get('unhashed_bytes') or new.get('unhashed_bytes')) and old.get('size') != new.get('size'):
+        changes['size'] = [old.get('size'), new.get('size')]  # Past what was hashed, the size is what is known.
     if not changes:
         return None
     detail = dict(changed=sorted(changes))

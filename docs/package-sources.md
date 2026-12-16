@@ -124,6 +124,20 @@ reads.
     `Search`);
   - the proxy auto-detect command (`Proxy-Auto-Detect` or `ProxyAutoDetect`);
   - `Dir::Bin`, the programs apt runs in place of dpkg and its download methods.
+* **dpkg hooks.** dpkg's own settings can run commands as root too, and apt
+  runs dpkg on every install, so they run on routine updates:
+  - `pre-invoke` and `post-invoke`, run around every install or removal;
+  - `status-logger`, a command dpkg starts to send status updates to.
+
+  They are read from the files dpkg reads: each file in `/etc/dpkg/dpkg.cfg.d`
+  whose name is only letters, digits, `_` and `-` (dpkg skips `local.conf`,
+  `.local` and `local.dpkg-old`), then `/etc/dpkg/dpkg.cfg`, then root's
+  `/root/.dpkg.cfg`. A line is read as dpkg 1.22 reads it: the name, then `=`,
+  a space or a tab, then the command, with one pair of quotes taken off.
+  `/etc/dpkg`, the folder and these files are also checked for who can change
+  them. Limits: a `.dpkg.cfg` in another account's home is not read (dpkg reads
+  it only when run with that home), and other dpkg settings, such as
+  `admindir` or `force-bad-verify`, are not judged.
 * **dnf and yum.** It reads `/etc/dnf/dnf.conf`, `/etc/yum.conf` and the
   enabled sources in the folders dnf reads: `/etc/yum.repos.d`,
   `/etc/yum/repos.d` and `/etc/distro.repos.d`, or the folders `reposdir`
