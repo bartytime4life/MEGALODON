@@ -51,7 +51,11 @@ alone does not establish a security event.
 ## Preview Ubuntu security notices
 
 Open **INTEL** or follow the shortcut in **Setup → Local AI**.
-Filter current rows by notice ID, release, package or version. Select another
+The newest reported publication appears first. Ties use notice ID. Dates
+without a timezone are compared as written. The comparison totals cover
+both complete selections even when filters hide cards. Previous-only IDs
+count toward the summary and have no current card. Filter by changed,
+unchanged or current-only rows, then by notice ID, release, package or version. Select another
 file to compare sorted source package rows for matching notice IDs. Expand
 **Previous selection** on a changed card to see the earlier rows. Selection
 order does not establish chronology. A missing ID does not prove withdrawal.
