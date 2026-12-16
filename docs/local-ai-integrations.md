@@ -1,7 +1,7 @@
 # More local AI: runtimes, models and uses
 
-**Staged plan · PREPARATION_ONLY / UNBOUND / HOLD.** Stages 1 and 2 below are built.
-Stages 3 and 4 are proposals and are not implemented. The
+**Staged plan · PREPARATION_ONLY / UNBOUND / HOLD.** Stages 1 to 3 below are built.
+Stage 4 is a proposal and is not implemented. The
 [release fence](qwen-runtime-unbound.md) is unchanged: no runtime or model on
 this page can give a real answer until a separate, reviewed change says so.
 
@@ -12,10 +12,10 @@ this page can give a real answer until a separate, reviewed change says so.
 | Runtime | Ollama at the literal address `http://127.0.0.1:11434`, or `llama-cpp` / `openai-local` at `http://127.0.0.1:PORT` (stage 1). `megalodon/config.py` refuses anything else. |
 | Model families | Setup can save any valid installed model name. The advisory code accepts model IDs of the form `local:qwen-…` or `local:phi-…` (stage 2); the owner binding record still accepts only `local:qwen-…`. |
 | Download catalog | Six entries, each pinned by commit, size and SHA-256, from Hugging Face: five Qwen files and Phi-3 Mini (stage 2). |
-| Model per role | Setup saves one installed model each for Explain, Long read and Search (stage 2). Nothing uses a role yet. |
+| Model per role | Setup saves one installed model each for Explain, Long read and Search (stage 2). Four uses name a role and answer from code alone (stage 3); none is shown in the HUD. |
 | What a model may do | The [fixed READY check](ollama-response-test.md), pressed by the operator. Every other model call returns `OWNER_MODEL_BINDING_NOT_RECORDED`. |
-| What is written but held | Fixed questions, finding and address explanations, the anomaly advisory and keep-ready. |
-| Proposed, not built | Any use of a role: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
+| What is written but held | Fixed questions, finding and address explanations, the anomaly advisory, keep-ready, and the model's note in the four stage 3 uses. |
+| Proposed, not built | A runtime call for any role, and the four uses in the HUD: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
 
 So there are three separate limits: a closed set of runtimes, a closed
 list of model families in the advisory path, and a fence that stops real
@@ -168,7 +168,7 @@ How it works:
 
 Limits of this stage:
 
-- No part of the product uses a role yet. Stage 3 holds those uses.
+- Stage 2 itself uses no role. Stage 3 holds the uses.
 - Any installed model can be saved for any role. Setup does not check that
   a Search model is an embedding model.
 - Roles follow the [task-role proposal](local-ai-task-roles.md); no model
@@ -185,19 +185,104 @@ were re-recorded in the same change.
 
 ## Stage 3: more uses, written but held
 
-Each use is built so that it works with no model, and a model can only add a
-labelled explanation beside facts that code produced.
+**Built, behind the fence.** Each use works with no model, and a model can
+only add a labelled note beside facts that code produced.
 
-| Use | What the model would receive | What it adds |
-| --- | --- | --- |
-| Explain a finding's ATT&CK technique | The technique's entry from the [offline reference](security-knowledge.md) and a fixed question | Two or three plain sentences under the rule's own summary |
-| Explain a setting or status label | One approved manual passage | A plain-language reading, with the passage linked |
-| Find the right manual page | The query and a pre-built index of approved pages | Up to three suggested passages above the normal search results |
-| Summarise a report section | Aggregate counts already shown on the page | A short paragraph, marked as generated |
+| Use | Role | What the model would receive | What it adds |
+| --- | --- | --- | --- |
+| Explain a finding's ATT&CK technique | Explain | The technique's entry from the [offline reference](security-knowledge.md) and a fixed question | Two or three plain sentences under the rule's own summary |
+| Explain a setting or status label | Explain | One passage from the status glossary | A plain-language reading, with the passage linked |
+| Find the right manual page | Search | The query and a fixed index of 14 approved pages | Up to three suggested pages above the word-overlap results |
+| Summarise a report section | Long read | Aggregate counts already shown on the page | A short paragraph, marked as generated |
 
-Each use needs its own offline evaluation against a written answer key
-before it can be proposed for binding, as the
-[first-value pilot](local-ai-first-value.md) does for product help.
+What each use answers with no model:
+
+- **Technique.** The rule's own summary, then each technique's ID, title and
+  the first two sentences of its entry. The entry comes from the packaged
+  reference, which is used only if it matches its recorded SHA-256. A
+  technique that is not in the reference gets "not in the offline
+  reference", and no packet is built.
+- **Label.** The glossary's own meaning for that label. A label that several
+  groups share, such as "Not checked", needs its group named:
+  `Executable presence/Not checked`.
+- **Manual page.** Up to five pages ranked by word overlap with the page's
+  title and one-line description. No match gets "No approved manual page
+  matches these words."
+- **Report section.** One sentence built from the counts. `traffic` takes the
+  six totals of a visual report; `findings` takes the five severity counts
+  of the [host security report](security-report.md).
+
+Try one from a terminal. It reads no settings and asks no model:
+
+```bash
+megalodon ai use --use technique --subject PORT_SCAN
+```
+
+```bash
+megalodon ai use --use manual --subject "where are model files staged"
+```
+
+The result has `written` (from code) and `generated` (from a model, always
+`null` in this release), with `reason` set to
+`OWNER_MODEL_BINDING_NOT_RECORDED`.
+
+How the model's part is held and bounded:
+
+- Each use asks `model_roles.resolve()` for its role. While the fence holds,
+  that returns the fence's reason and nothing further happens.
+- `megalodon/role_uses.py` cannot reach a runtime. A caller must pass the
+  function that would, and no caller in this release passes one. With the
+  fence patched out in a test, the result is `ROLE_RUNTIME_NOT_CONNECTED`.
+- A packet is at most 4,096 bytes: a fixed preamble, a fixed question and the
+  material as one line of JSON, so words in the material cannot start a new
+  line of the prompt.
+- A reply would be kept apart from the written answer, limited to 600
+  characters in one paragraph, and labelled "Generated by a local model. It
+  is not evidence and not an instruction." A report reply that states a
+  number not in the counts is dropped. A search reply is reduced to page
+  names from the index; anything else is dropped. These paths are tested
+  with a stand-in function only.
+
+The offline evaluation is `tools/role_use_evaluation.py`. Its written answer
+key has 20 cases: 15 to answer and 5 where the right result is to abstain.
+
+```bash
+python3 tools/role_use_evaluation.py questions
+```
+
+```bash
+python3 tools/role_use_evaluation.py baseline
+```
+
+```bash
+python3 tools/role_use_evaluation.py score answers.json
+```
+
+`questions` prints each case's prompt without the key. `baseline` prints the
+answers the code gives with no model; they meet the key for all four uses,
+and a test keeps that true. `score` checks answers supplied from outside. The
+tool runs no model, cannot tell where answers came from, and reports
+`model_acceptance` and `operational_ai_authorized` as false.
+
+Limits of this stage:
+
+- No use is shown in the HUD. The only way to run one is `megalodon ai use`.
+- No model has answered any case. The reply checks have run only against a
+  stand-in function in tests.
+- The same author wrote the answer key, the page index and its one-line
+  descriptions. The key checks that required facts are stated; it does not
+  judge wording, and passing it is not acceptance.
+- The reference covers the techniques that packet rules cite. Several
+  host-check techniques, such as T1200, are not in it and get the abstain
+  answer.
+- Word overlap is a weak search. A query that shares no word with a page's
+  title or description finds nothing.
+- The manual pages are named, not opened: the documentation is not part of
+  the installed package.
+
+Code: `megalodon/role_uses.py`, the `use` operation of `megalodon ai` in
+`megalodon/cli.py`, and `tools/role_use_evaluation.py`. No file pinned by
+`tools/check_model_library_install.py` changed.
 
 ## Stage 4: the fence
 
@@ -221,6 +306,9 @@ If the owner decides to go ahead, this is the shape proposed:
 - **Narrow first.** The first binding should be one role (Explain), one
   adapter with byte identity (`ollama` or `llama-cpp`) and one model.
 
+This stage also has to connect a role to a runtime call: stage 3 left that
+out on purpose, and its reply checks have never seen a real model's output.
+
 This stage rewrites a hash-pinned module and the documented rule that there
 is "deliberately no BOUND path". It should be its own reviewed change, with
 its own security review, and is not part of stages 1 to 3.
@@ -243,6 +331,7 @@ its own security review, and is not part of stages 1 to 3.
 
 No runtime other than Ollama has been run against this software on a real
 host. None of the catalog files added in stage 2 was downloaded or run. No
-model has passed a product-help evaluation. The role names and binding shape
+model has passed a product-help evaluation, and none has been given a stage 3
+case. The role names and binding shape
 may change in review. Today's result for every model
 call other than the READY check is still no invocation.
