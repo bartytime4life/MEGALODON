@@ -43,7 +43,7 @@ const rows = [
 ];
 let snapshot = {schema: 'megalodon-incident-atlas-v1', token, enabled: true, state: 'ready', rows,
   sources: {rl: {name: 'ransomware.live recent victims', retrieved_at: new Date(Date.now() - 2 * 3600e3).toISOString(), checked_at: null,
-                 next_check_at: null, count: 4, skipped: 0, error: null, license: 'Source: Ransomware.live'},
+                 next_check_at: new Date(Date.now() + 3 * 3600e3).toISOString(), count: 4, skipped: 0, error: null, license: 'Source: Ransomware.live'},
             eu: {name: 'EuRepoC', retrieved_at: new Date(Date.now() - 3 * 864e5).toISOString(), checked_at: null,
                  next_check_at: null, count: 2, skipped: 1, error: null, license: 'CC BY-NC 4.0'}}};
 let hold = null;
@@ -59,7 +59,7 @@ async function fakeFetch(path, options) {
   if (options.method === 'POST') {
     assert.equal(options.headers['X-Megalodon-Intelligence-Token'], token);
     const body = JSON.parse(options.body);
-    if (body.action === 'configure') snapshot = {...snapshot, enabled: body.enabled};
+    if (body.action === 'configure') snapshot = {...snapshot, ...('enabled' in body ? {enabled: body.enabled} : {}), ...('every' in body ? {every: body.every} : {})};
     if (body.action === 'update') snapshot = {...snapshot, state: 'updating'};
   } else assert.equal(options.headers['X-Megalodon-Check'], '1');
   return {ok: true, text: async () => JSON.stringify(snapshot)};
@@ -101,6 +101,54 @@ async function test() {
   message({type: 'megalodon:incident-map-ready'});
   assert.equal(posted.at(-1).origin, origin);
   assert.deepEqual(posted.at(-1).value.points.map(p => [p.code, p.count]).sort(), [['DE', 2], ['PL', 1], ['UA', 1], ['US', 2]]);
+  const us = posted.at(-1).value.points.find(p => p.code === 'US');
+  assert.deepEqual([us.share, us.top, us.recent, us.pulse], [33, 'groupa', 1, true], 'map points carry share, top group and a pulse for fresh reports');
+  assert.equal(posted.at(-1).value.points.find(p => p.code === 'UA').pulse, false);
+  assert.equal(posted.at(-1).value.caption, '');
+
+  // Live strip and facts.
+  assert.equal(atlas('countdown').textContent, 'Next check in about 3 hours');
+  assert.equal(atlas('beat').className, 'ki-live on');
+  assert.match(atlas('feed').children[0].textContent, /^Yesterday Alpha Foundry groupa · United States of America$/);
+  assert.equal(atlas('arrived').hidden, true);
+  const facts = () => atlas('facts').children.map(b => b.textContent);
+  assert.deepEqual(facts(), [
+    'New 2 incidents in the 7 days to ' + iso(1) + ' Against 0 the week before',
+    '2 new groups first seen in 30 days groupb, groupa',
+    '83% of incidents hit the top 3 countries Germany, United States of America, Poland',
+    '40% hit Manufacturing The most targeted sector of 5 incidents with a sector']);
+  atlas('facts').children[2].events.click();
+  assert.equal(atlas('kpi-incidents').textContent, '2', 'a fact focuses the atlas on what it describes');
+  assert.match(atlas('active').textContent, /^Country: Germany ✕/);
+  atlas('active').children[0].events.click();
+
+  // Replay steps through the trend buckets and drives the map caption.
+  assert.equal(atlas('play').disabled, false);
+  assert.equal(atlas('scrub').max, '5', 'six yearly frames from 2021');
+  const before = timers.length;
+  atlas('play').events.click();
+  assert.equal(atlas('when').textContent, '2021');
+  assert.equal(atlas('kpi-incidents').textContent, '1');
+  assert.equal(atlas('play').textContent, '❚❚ Pause');
+  assert.equal(posted.at(-1).value.caption, '2021');
+  assert.ok(posted.at(-1).value.points.every(p => !p.pulse), 'no pulses while replaying');
+  assert.equal(timers.length, before + 1);
+  callbacks.at(-1)();
+  assert.equal(atlas('when').textContent, '2022');
+  assert.equal(atlas('kpi-incidents').textContent, '0');
+  const later = atlas('trend').children[0].children.filter(c => /later/.test(c.attrs.class || ''));
+  assert.ok(later.length >= 3, 'bars outside the frame are dimmed');
+  atlas('scrub').value = '5'; atlas('scrub').events.input();
+  assert.equal(atlas('play').textContent, '▶ Replay');
+  assert.equal(atlas('kpi-incidents').textContent, '4');
+  assert.match(atlas('active').textContent, /^Replay: \d{4} ✕/);
+  atlas('build').checked = true; atlas('build').events.change();
+  assert.equal(atlas('kpi-incidents').textContent, '6');
+  assert.equal(posted.at(-1).value.caption, 'Up to ' + iso(0).slice(0, 4));
+  atlas('active').children[0].events.click();
+  atlas('build').checked = false;
+  assert.equal(atlas('when').textContent, 'All 6 years');
+  assert.equal(posted.at(-1).value.caption, '');
 
   // Time range chips.
   atlas('range').events.click({target: atlas('range').children[1]});
@@ -140,6 +188,16 @@ async function test() {
   assert.equal(clearAll.textContent, 'Clear all');
   clearAll.events.click();
   assert.equal(atlas('kpi-incidents').textContent, '6');
+
+  // A reply with a row this tab has not seen marks it as new.
+  snapshot = {...snapshot, rows: [...snapshot.rows, row('rl', 'Omega Mills', 'groupd', ['FR'], 'Retail', iso(0))]};
+  await atlas('update').events.click(); await flush();
+  assert.equal(atlas('arrived').textContent, '1 new since you opened this');
+  assert.match(atlas('feed').children[0].textContent, /^Today Omega Mills groupd · France New$/);
+  assert.equal(posted.at(-1).value.points.find(p => p.code === 'FR').pulse, true);
+  snapshot = {...snapshot, state: 'ready', rows: snapshot.rows.slice(0, -1)};
+  atlas('every').value = '3600'; await atlas('every').events.change(); await flush();
+  assert.deepEqual(JSON.parse(requests.at(-1).options.body), {action: 'configure', every: 3600});
 
   // Paging.
   snapshot = {...snapshot, rows: Array.from({length: 23}, (_, i) => row('rl', 'Org ' + i, 'g', ['FR'], 'Retail', iso(i)))};

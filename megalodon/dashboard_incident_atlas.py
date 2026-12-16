@@ -27,7 +27,9 @@ ATLAS_HTML = f'''
    <p>Ransomware leak-site claims and researched state-linked incidents, kept current on this PC.</p></div>
   <div class="ki-atlas-fresh"><span id="ki-atlas-dot" class="ki-dot" aria-hidden="true"></span>
    <span id="ki-atlas-fresh" role="status">Reading local incident data…</span>
-   <button id="ki-atlas-update" type="button" disabled>Update now</button></div>
+   <button id="ki-atlas-update" type="button" disabled>Update now</button>
+   <label class="ki-every">Check ransomware.live <select id="ki-atlas-every" disabled>
+    <option value="3600">every hour</option><option value="21600">every 6 hours</option><option value="86400">once a day</option></select></label></div>
  </header>
  <div class="ki-atlas-kpis" id="ki-atlas-kpis" aria-live="polite">
   <div><strong id="ki-atlas-kpi-incidents">–</strong><span>incidents</span></div>
@@ -35,6 +37,13 @@ ATLAS_HTML = f'''
   <div><strong id="ki-atlas-kpi-actors">–</strong><span>groups and initiators</span></div>
   <div><strong id="ki-atlas-kpi-newest">–</strong><span>newest report</span></div>
  </div>
+ <div class="ki-atlas-live" role="group" aria-labelledby="ki-atlas-live-title">
+  <div><span id="ki-atlas-beat" class="ki-live" aria-hidden="true"></span><h4 id="ki-atlas-live-title">Latest reports</h4>
+   <span id="ki-atlas-arrived" class="ki-badge" hidden></span><span id="ki-atlas-countdown"></span></div>
+  <ol id="ki-atlas-feed"></ol>
+ </div>
+ <div role="group" aria-labelledby="ki-atlas-facts-title"><h4 id="ki-atlas-facts-title">What the data shows <small>· select a fact to focus on it</small></h4>
+  <div id="ki-atlas-facts" class="ki-atlas-facts"></div></div>
  <div class="ki-atlas-bar">
   <div class="ki-chips" role="group" aria-label="Time range" id="ki-atlas-range">
    <button type="button" data-range="7" aria-pressed="false">7 days</button><button type="button" data-range="30" aria-pressed="false">30 days</button>
@@ -50,6 +59,13 @@ ATLAS_HTML = f'''
  <iframe id="ki-atlas-frame" title="World map of reported cyber incidents by country"
    sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
  <p id="ki-atlas-empty" class="ki-atlas-empty" hidden></p>
+ <div class="ki-atlas-replay" role="group" aria-label="Replay incidents over time">
+  <button id="ki-atlas-play" type="button" aria-pressed="false" disabled>▶ Replay</button>
+  <input id="ki-atlas-scrub" type="range" min="0" max="0" value="0" step="1" disabled aria-label="Replay position">
+  <span id="ki-atlas-when"></span>
+  <label><input id="ki-atlas-build" type="checkbox"> Build up over time</label>
+  <label>Speed <select id="ki-atlas-speed"><option value="1">Slow</option><option value="2" selected>Normal</option><option value="4">Fast</option></select></label>
+ </div>
  <figure class="ki-atlas-trend"><figcaption><strong>Incidents over time</strong> <span id="ki-atlas-trend-note"></span></figcaption>
   <div id="ki-atlas-trend" role="img" aria-label="Incident counts over time"></div></figure>
  <div class="ki-atlas-grid">
@@ -63,7 +79,7 @@ ATLAS_HTML = f'''
   <div id="ki-atlas-list"></div></div>
  <details class="ki-atlas-sources"><summary>Sources, updates and licenses</summary>
   <label><input id="ki-atlas-auto" type="checkbox" disabled> Keep incident data updated automatically on this PC
-   (ransomware.live every 6 hours, EuRepoC weekly)</label>
+   (ransomware.live on the schedule chosen above, EuRepoC weekly)</label>
   <ul id="ki-atlas-source-status"></ul>
   <p>Updates download two fixed public lists and keep only dates, names, groups, sectors and country tags.
   Nothing about this computer or network is sent. Links, screenshots, onion addresses and descriptions are discarded.</p>
@@ -143,6 +159,42 @@ ATLAS_CSS = '''
 #ki-atlas .ki-imports>div{padding:1rem;background:#0d2530;border:1px solid #375661;border-radius:10px;min-width:0}
 #ki-atlas .ki-imports p{margin:.65rem 0 0;overflow-wrap:anywhere}
 #ki-atlas .ki-imports input{display:block;max-width:100%;margin-top:.4rem}
+#ki-atlas .ki-every{font-size:.85rem}
+#ki-atlas .ki-every select{margin-left:.3rem}
+#ki-atlas .ki-atlas-live{margin:.8rem 0;padding:.7rem 1rem;background:#0d2530;border:1px solid #375661;border-radius:10px}
+#ki-atlas .ki-atlas-live>div{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+#ki-atlas .ki-atlas-live h4{margin:0}
+#ki-atlas-countdown{color:#acc5ce;font-size:.85rem;margin-left:auto}
+#ki-atlas .ki-live{width:.65rem;height:.65rem;border-radius:50%;background:#6f8a94;flex:none}
+#ki-atlas .ki-live.on{background:#ff5d5d;animation:ki-beat 1.8s ease-out infinite}
+#ki-atlas .ki-badge{font-size:.75rem;font-weight:700;background:#ffd166;color:#06202a;border-radius:4px;padding:.05rem .4rem}
+#ki-atlas-feed{display:grid;gap:.1rem;margin:.5rem 0 0}
+#ki-atlas-feed li{display:flex;gap:.3rem .7rem;align-items:baseline;flex-wrap:wrap;padding:.3rem 0;border-top:1px solid #1d3b47;min-width:0}
+#ki-atlas-feed time{color:#86e4cf;min-width:5.5rem;font-size:.85rem}
+#ki-atlas-feed b{color:#f1f7f9;overflow-wrap:anywhere}
+#ki-atlas-feed span{color:#acc5ce;font-size:.9rem;overflow-wrap:anywhere}
+#ki-atlas .ki-atlas-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.6rem;margin-bottom:.8rem}
+#ki-atlas .ki-fact{display:flex;flex-direction:column;gap:.15rem;text-align:left;font:inherit;color:#d7e9ef;background:#0d2530;border:1px solid #375661;
+ border-left:4px solid #86e4cf;border-radius:10px;padding:.7rem .9rem;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+#ki-atlas .ki-fact:hover,#ki-atlas .ki-fact:focus-visible{background:#123341}
+#ki-atlas .ki-fact strong{font-size:1.45rem;line-height:1.15;color:#f1f7f9}
+#ki-atlas .ki-fact small{color:#acc5ce}
+#ki-atlas .ki-fact.up{border-left-color:#ff7a6b}#ki-atlas .ki-fact.down{border-left-color:#5bd6a3}#ki-atlas .ki-fact.new{border-left-color:#ffd166}
+#ki-atlas .ki-atlas-replay{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.2rem 0 .6rem}
+#ki-atlas .ki-atlas-replay input[type=range]{flex:1 1 12rem;min-width:0;accent-color:#86e4cf}
+#ki-atlas-play{min-width:7.5rem}
+#ki-atlas-when{font-weight:700;color:#86e4cf;min-width:9rem}
+#ki-atlas .ki-atlas-trend rect.later{opacity:.18}
+#ki-atlas .ki-atlas-trend rect.now{fill:none;stroke:#f1f7f9;stroke-width:2;pointer-events:none}
+#ki-atlas-list article.ki-new{box-shadow:inset 0 0 0 1px #ffd166}
+#ki-atlas.ki-animate .ki-atlas-trend rect.rl,#ki-atlas.ki-animate .ki-atlas-trend rect.eu{transform-box:fill-box;transform-origin:50% 100%;animation:ki-grow .6s cubic-bezier(.2,.8,.2,1) both}
+#ki-atlas.ki-animate ol button i{transform-origin:0 50%;animation:ki-bar .6s ease-out both}
+#ki-atlas.ki-animate .ki-fact,#ki-atlas.ki-animate #ki-atlas-feed li{animation:ki-in .45s ease-out both}
+@keyframes ki-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes ki-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes ki-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ki-beat{0%{box-shadow:0 0 0 0 rgba(255,93,93,.7)}100%{box-shadow:0 0 0 .7rem rgba(255,93,93,0)}}
+@media (prefers-reduced-motion:reduce){#ki-atlas *{animation:none!important;transition:none!important}}
 '''
 
 ATLAS_JS = r'''
@@ -156,6 +208,11 @@ const incidentAtlas=(()=>{
  const state={range:'all',period:null,source:'all',country:'all',actor:'all',category:'all'};
  const search=el('filter');
  let rows=[],matches=[],offset=0,ready=false,snapshot=null,timer=0,pending=false,visible=false,epoch=0;
+ // Replay frames are the trend buckets; cursor is the frame on screen, or -1 when not replaying.
+ let frames=[],unit='day',cursor=-1,playing=false,replayTimer=0,known=null,animate=true;
+ const arrived=new Set(),shown=new Map();
+ const calm=typeof globalThis.matchMedia!=='function'||globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const rowKey=r=>[r.source,r.id,r.title,r.actor,r.date].join('\n');
  function check(ok){if(!ok)throw Error('Unsupported incident record');}
  function text(value,max){
    if(typeof value!=='string')return '';
@@ -262,8 +319,9 @@ const incidentAtlas=(()=>{
  function node(tag,value,cls){const n=document.createElement(tag);if(value!==undefined)n.textContent=value;if(cls)n.className=cls;return n;}
  function svg(tag,attrs){const n=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;}
  const since=back=>new Date(Date.now()-back*864e5).toISOString().slice(0,10);
- function inTime(row){
-   if(state.period)return row.date>=state.period.from&&row.date<=state.period.to;
+ function shift(date,days){const at=new Date(date+'T00:00:00Z');at.setUTCDate(at.getUTCDate()+days);return at.toISOString().slice(0,10);}
+ function inTime(row,whole){
+   if(state.period&&!whole)return row.date>=state.period.from&&row.date<=state.period.to;
    return state.range==='all'||row.date>=since(Number(state.range));
  }
  function passes(row,skip){
@@ -314,6 +372,10 @@ const incidentAtlas=(()=>{
    snapshot=value;
    for(const key of Object.keys(sources))server[key]=[];
    for(const row of value.rows)if(valid(row))server[row.source].push(row);
+   // Rows that were not in the previous reply arrived while this tab was open.
+   const now=new Set(Object.values(server).flat().map(rowKey));
+   if(known)for(const key of now)if(!known.has(key))arrived.add(key);
+   known=now;
    merge();
  }
  function schedule(ms){clearTimeout(timer);timer=setTimeout(load,ms);}
@@ -335,12 +397,26 @@ const incidentAtlas=(()=>{
    try{accept(await call(body));}catch{fresh('bad','That change could not be saved on this PC. Try again.');}
    finally{pending=false;status();schedule(later(2500));}
  }
+ function countdown(){
+   const beat=el('beat'),next=snapshot?.sources?.rl?.next_check_at,good=snapshot?.enabled&&!snapshot.sources.rl.error;
+   beat.className='ki-live'+(good?' on':'');
+   if(!snapshot)return;
+   if(snapshot.state==='updating'){el('countdown').textContent='Checking publishers now…';return;}
+   if(!snapshot.enabled||!next){el('countdown').textContent='Automatic updates are off';return;}
+   // Refreshed on every local read (at least every 10 minutes), so the wording stays coarse.
+   const left=(Date.parse(next)-Date.now())/60000;
+   el('countdown').textContent=!Number.isFinite(left)?'':left<15?'Next check in a few minutes'
+     :left<90?'Next check within the hour':'Next check in about '+Math.round(left/60)+' hours';
+ }
  function fresh(kind,message){el('dot').className='ki-dot '+kind;el('fresh').textContent=message;}
  function status(){
    el('update').disabled=!snapshot||pending||snapshot.state==='updating';
    el('auto').disabled=!snapshot||pending;
    if(!snapshot)return;
    el('auto').checked=snapshot.enabled;
+   el('every').disabled=pending||!snapshot.enabled;
+   if(Number.isSafeInteger(snapshot.every))el('every').value=String(snapshot.every);
+   countdown();
    const info=Object.entries(snapshot.sources),stamps=info.map(([,s])=>s.retrieved_at).filter(Boolean).sort();
    const failed=info.filter(([,s])=>s.error).map(([k])=>sources[k]),files=Object.keys(imported).filter(k=>imported[k]).map(k=>sources[k]);
    if(snapshot.state==='updating')fresh('busy','Updating incident lists…');
@@ -357,7 +433,7 @@ const incidentAtlas=(()=>{
    }));
  }
  function merge(){
-   rows=[];
+   animate=true;rows=[];
    for(const key of Object.keys(sources))for(const row of imported[key]??server[key]){
      row.hay=[row.title,row.actor,row.category,row.date,row.note,...keys(row).map(name)].join(' ').toLowerCase();
      rows.push(row);
@@ -366,9 +442,20 @@ const incidentAtlas=(()=>{
  }
  function send(){
    if(!ready||!frame.contentWindow)return;
-   const counts=tally(rows.filter(row=>passes(row,'country')),row=>row.countries.filter(code=>points[code])).slice(0,300);
-   frame.contentWindow.postMessage({type:'megalodon:incident-points',points:counts.map(([code,count])=>({
-     code,name:points[code][0],longitude:points[code][1],latitude:points[code][2],count,selected:code===state.country}))},host.location.origin);
+   const list=rows.filter(row=>passes(row,'country')),counts=tally(list,row=>row.countries.filter(code=>points[code])).slice(0,300);
+   const total=Math.max(1,list.length),recentFrom=since(2),groups=new Map(),recent=new Map(),fresh=new Set();
+   for(const row of list)for(const code of row.countries){
+     if(row.actor){const g=groups.get(code)||new Map();g.set(row.actor,(g.get(row.actor)||0)+1);groups.set(code,g);}
+     if(row.date>=recentFrom)recent.set(code,(recent.get(code)||0)+1);
+     if(arrived.has(rowKey(row)))fresh.add(code);
+   }
+   const top=code=>[...(groups.get(code)||[])].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'en'))[0]?.[0]||'';
+   // During a replay the newest frame pulses; otherwise countries with reports in the last 3 days or new arrivals pulse.
+   const pulsing=code=>cursor>=0?false:recent.has(code)||fresh.has(code);
+   frame.contentWindow.postMessage({type:'megalodon:incident-points',caption:cursor>=0?state.period.label.slice(0,40):'',
+     points:counts.map(([code,count])=>({code,name:points[code][0],longitude:points[code][1],latitude:points[code][2],count,
+       selected:code===state.country,share:Math.round(count/total*100),top:top(code).slice(0,80),recent:recent.get(code)||0,pulse:pulsing(code)}))},
+     host.location.origin);
  }
  function ranking(id,kind,list,label){
    const counts=tally(list,row=>kind==='country'?keys(row).filter(Boolean):[row[kind]].filter(Boolean)).slice(0,8),top=counts[0]?.[1]||1;
@@ -391,33 +478,37 @@ const incidentAtlas=(()=>{
    return ['Week of '+from,from,start.toISOString().slice(0,10)];
  }
  function trend(){
-   const box=el('trend'),list=rows.filter(row=>passes(row,'time')&&inTime(row));
-   if(!list.length){box.replaceChildren();el('trend-note').textContent='';return;}
+   const box=el('trend'),list=rows.filter(row=>passes(row,'time')&&inTime(row,cursor>=0));
+   if(!list.length){frames=[];box.replaceChildren();el('trend-note').textContent='';replayControls();return;}
    const dates=list.map(r=>r.date).sort(),first=dates[0],last=dates[dates.length-1];
    const span=(Date.parse(last)-Date.parse(first))/864e5;
-   const unit=span<=45?'day':span<=200?'week':span<=1500?'month':'year';
+   unit=span<=45?'day':span<=200?'week':span<=1500?'month':'year';
    const groups=new Map();
    for(const row of list){const [label,from,to]=bucket(unit,row.date);const g=groups.get(from)||{label,from,to,rl:0,eu:0};g[row.source]++;groups.set(from,g);}
    // Fill gaps so quiet periods show as empty bars.
-   const filled=[];let cursor=bucket(unit,first)[1];
-   while(cursor<=last&&filled.length<400){
-     const [label,from,to]=bucket(unit,cursor);
+   const filled=[];let walk=bucket(unit,first)[1];
+   while(walk<=last&&filled.length<400){
+     const [label,from,to]=bucket(unit,walk);
      filled.push(groups.get(from)||{label,from,to,rl:0,eu:0});
      const next=new Date(to+'T00:00:00Z');
      if(unit==='month'||unit==='year'){next.setUTCDate(1);if(unit==='month')next.setUTCMonth(Number(to.slice(5,7)));else next.setUTCFullYear(Number(to.slice(0,4))+1,0,1);}
      else next.setUTCDate(next.getUTCDate()+1);
-     cursor=next.toISOString().slice(0,10);
+     walk=next.toISOString().slice(0,10);
    }
+   frames=filled;
+   if(cursor>=frames.length){cursor=-1;stop();}
    const width=1000,height=130,base=112,max=Math.max(1,...filled.map(g=>g.rl+g.eu)),step=width/filled.length;
+   const build=el('build').checked,later=i=>cursor>=0&&(build?i>cursor:i!==cursor);
    const chart=svg('svg',{viewBox:`0 0 ${width} ${height}`,preserveAspectRatio:'none'});
    filled.forEach((g,i)=>{
      const x=i*step+step*.12,w=Math.max(1,step*.76);let y=base;
-     for(const key of ['rl','eu']){if(!g[key])continue;const h=g[key]/max*(base-8);y-=h;chart.append(svg('rect',{x,y,width:w,height:h,class:key}));}
+     for(const key of ['rl','eu']){if(!g[key])continue;const h=g[key]/max*(base-8);y-=h;chart.append(svg('rect',{x,y,width:w,height:h,class:key+(later(i)?' later':'')}));}
      const hit=svg('rect',{x:i*step,y:0,width:step,height:base,class:'hit'}),title=svg('title',{});
      title.textContent=g.label+' · '+(g.rl+g.eu)+' incidents (ransomware.live '+g.rl+', EuRepoC '+g.eu+') · select to focus';
-     hit.append(title);hit.addEventListener('click',()=>{state.period={from:g.from,to:g.to,label:g.label};refresh();});
+     hit.append(title);hit.addEventListener('click',()=>{stop();state.period={from:g.from,to:g.to,label:g.label};refresh();});
      chart.append(hit);
    });
+   if(cursor>=0)chart.append(svg('rect',{x:(build?0:cursor*step)+1,y:1,width:(build?(cursor+1)*step:step)-2,height:base-1,class:'now'}));
    for(const i of [...new Set([0,Math.floor((filled.length-1)/2),filled.length-1])]){
      const t=svg('text',{x:Math.min(width-4,Math.max(4,i*step+step/2)),y:height-4,'text-anchor':i===0?'start':i===filled.length-1?'end':'middle'});
      t.textContent=filled[i].label.replace('Week of ','');chart.append(t);
@@ -426,17 +517,128 @@ const incidentAtlas=(()=>{
    box.replaceChildren(chart);
    box.setAttribute('aria-label',`${list.length} incidents by ${unit}, ${first} to ${last}. Highest: ${max} in one ${unit}.`);
    el('trend-note').textContent=`· per ${unit} · select a bar to focus on that period`;
+   replayControls();
+ }
+ function replayControls(){
+   const scrub=el('scrub'),play=el('play');
+   play.disabled=scrub.disabled=frames.length<2;
+   scrub.max=String(Math.max(0,frames.length-1));
+   scrub.value=String(cursor>=0?cursor:Math.max(0,frames.length-1));
+   const label=cursor>=0?frames[cursor]?.label||'':frames.length?'All '+frames.length+' '+unit+'s':'';
+   scrub.setAttribute('aria-valuetext',label);
+   el('when').textContent=label;
+   play.textContent=playing?'❚❚ Pause':cursor>=0&&cursor<frames.length-1?'▶ Resume':'▶ Replay';
+   play.setAttribute('aria-pressed',String(playing));
+ }
+ function show(index){
+   cursor=Math.max(0,Math.min(frames.length-1,index));
+   const f=frames[cursor],build=el('build').checked;
+   state.period={from:build?frames[0].from:f.from,to:f.to,label:(build?'Up to ':'')+f.label.replace('Week of ','week of '),replay:true};
+   refresh(false);
+ }
+ function stop(){playing=false;clearTimeout(replayTimer);}
+ function step(){
+   if(!playing)return;
+   show(cursor+1);
+   if(cursor>=frames.length-1){stop();replayControls();return;}
+   replayTimer=setTimeout(step,1400/Number(el('speed').value||2));
+ }
+ function play(){
+   if(playing){stop();replayControls();return;}
+   if(frames.length<2)return;
+   if(cursor>=frames.length-1)cursor=-1;
+   playing=true;
+   if(cursor<0){show(0);replayTimer=setTimeout(step,1400/Number(el('speed').value||2));}else step();
+   replayControls();
+ }
+ function rel(date){
+   const days=Math.round((Date.parse(since(0))-Date.parse(date))/864e5);
+   return days<=0?'Today':days===1?'Yesterday':days<60?days+' days ago':date;
+ }
+ function feed(){
+   const fresh=rows.filter(row=>arrived.has(rowKey(row))).length;
+   el('arrived').hidden=!fresh;
+   el('arrived').textContent=fresh?fresh.toLocaleString('en')+' new since you opened this':'';
+   el('feed').replaceChildren(...matches.slice(0,5).map(row=>{
+     const item=node('li'),when=node('time',rel(row.date));when.setAttribute('datetime',row.date);
+     item.append(when,node('b',row.title),node('span',[row.actor||sources[row.source],row.countries.map(name).join(', ')].filter(Boolean).join(' · ')));
+     if(arrived.has(rowKey(row)))item.append(node('span','New','ki-badge'));
+     return item;
+   }));
+   if(!matches.length)el('feed').replaceChildren(node('li','Nothing in this selection yet.'));
+ }
+ function count(id,value){
+   const box=el(id),from=shown.get(id)??0,run=(shown.get(id+':run')||0)+1;
+   shown.set(id,value);shown.set(id+':run',run);
+   if(calm||typeof requestAnimationFrame!=='function'||from===value){box.textContent=value.toLocaleString('en');return;}
+   const start=performance.now();
+   const tick=now=>{
+     if(shown.get(id+':run')!==run)return;
+     const t=Math.min(1,(now-start)/500),eased=1-(1-t)**3;
+     box.textContent=Math.round(from+(value-from)*eased).toLocaleString('en');
+     if(t<1)requestAnimationFrame(tick);
+   };
+   requestAnimationFrame(tick);
+ }
+ function facts(){
+   const out=[],base=rows.filter(row=>passes(row,'time')),plural=(n,word)=>n.toLocaleString('en')+' '+word+(n===1?'':'s');
+   if(base.length){
+     const anchor=base.reduce((m,r)=>r.date>m?r.date:m,''),first=base.reduce((m,r)=>r.date<m?r.date:m,anchor);
+     const within=(from,to)=>base.filter(r=>r.date>=from&&r.date<=to);
+     if(first<=shift(anchor,-13)){
+       const now=within(shift(anchor,-6),anchor).length,before=within(shift(anchor,-13),shift(anchor,-7)).length;
+       if(now||before){
+         const change=before?Math.round((now-before)/before*100):null;
+         out.push({tone:now>before?'up':now<before?'down':'',big:change===null?'New':(change>0?'+':'')+change+'%',
+           text:plural(now,'incident')+' in the 7 days to '+anchor,detail:'Against '+before.toLocaleString('en')+' the week before',
+           go:()=>{state.period={from:shift(anchor,-6),to:anchor,label:'7 days to '+anchor};}});
+       }
+     }
+     if(first<=shift(anchor,-59)){
+       const actors=list=>tally(list,r=>[r.actor].filter(Boolean));
+       const prior=new Map(actors(within(shift(anchor,-59),shift(anchor,-30))));
+       const rising=actors(within(shift(anchor,-29),anchor)).map(([a,n])=>[a,n,prior.get(a)||0]).filter(([,n,p])=>n>=3&&n>p)
+         .sort((x,y)=>(y[1]-y[2])-(x[1]-x[2])||x[0].localeCompare(y[0],'en'))[0];
+       if(rising)out.push({tone:'up',big:'↑ '+rising[1],text:rising[0]+' is rising',
+         detail:rising[1]+' in the last 30 days, '+rising[2]+' in the 30 before',go:()=>{state.actor=rising[0];}});
+       const firstSeen=new Map();
+       for(const r of base)if(r.source==='rl'&&r.actor&&!(firstSeen.get(r.actor)<=r.date))firstSeen.set(r.actor,r.date);
+       const fresh=[...firstSeen].filter(([,d])=>d>=shift(anchor,-29)).sort((a,b)=>b[1].localeCompare(a[1])).map(([a])=>a);
+       if(fresh.length)out.push({tone:'new',big:String(fresh.length),text:'new '+(fresh.length===1?'group':'groups')+' first seen in 30 days',
+         detail:fresh.slice(0,3).join(', ')+(fresh.length>3?' and '+(fresh.length-3)+' more':''),go:()=>{state.actor=fresh[0];}});
+     }
+   }
+   if(matches.length){
+     const countries=tally(matches,r=>r.countries);
+     if(countries.length>=3){
+       const top=countries.slice(0,3),share=Math.round(top.reduce((sum,[,n])=>sum+n,0)/matches.length*100);
+       out.push({tone:'',big:share+'%',text:'of incidents hit the top 3 countries',detail:top.map(([c])=>name(c)).join(', '),go:()=>{state.country=top[0][0];}});
+     }
+     const tagged=matches.filter(r=>r.category),sectors=tally(tagged,r=>[r.category]);
+     if(sectors.length)out.push({tone:'',big:Math.round(sectors[0][1]/tagged.length*100)+'%',text:'hit '+sectors[0][0],
+       detail:'The most targeted sector of '+plural(tagged.length,'incident')+' with a sector',go:()=>{state.category=sectors[0][0];}});
+     const days=tally(matches,r=>[r.date]);
+     if(days.length>1&&days[0][1]>1)out.push({tone:'',big:String(days[0][1]),text:'incidents on '+days[0][0]+', the busiest day',
+       detail:'Select to see that day',go:()=>{state.period={from:days[0][0],to:days[0][0],label:days[0][0]};}});
+   }
+   el('facts').replaceChildren(...(out.length?out.map((f,i)=>{
+     const b=node('button',undefined,'ki-fact'+(f.tone?' '+f.tone:''));b.type='button';
+     b.append(node('strong',f.big),node('span',f.text),node('small',f.detail));
+     b.style.animationDelay=i*70+'ms';
+     b.addEventListener('click',()=>{stop();cursor=-1;f.go();refresh();});
+     return b;
+   }):[node('p','Facts appear when this selection has enough incidents.')]));
  }
  function chips(){
    const active=[];
-   if(state.period)active.push(['period','Period: '+state.period.label]);
+   if(state.period)active.push(['period',(state.period.replay?'Replay: ':'Period: ')+state.period.label]);
    if(state.country!=='all')active.push(['country','Country: '+name(state.country)]);
    if(state.actor!=='all')active.push(['actor',state.actor.startsWith('Initiator: ')?state.actor:'Group: '+state.actor]);
    if(state.category!=='all')active.push(['category','Sector: '+state.category]);
    if(search.value.trim())active.push(['query','Search: '+search.value.trim()]);
    el('active').replaceChildren(...active.map(([key,label])=>{
      const b=node('button',label+' ✕');b.type='button';b.setAttribute('aria-label','Remove filter '+label);
-     b.addEventListener('click',()=>{if(key==='query')search.value='';else state[key]=key==='period'?null:'all';refresh();});
+     b.addEventListener('click',()=>{if(key==='query')search.value='';else state[key]=key==='period'?null:'all';if(key==='period'){stop();cursor=-1;}refresh();});
      return b;
    }),...(active.length>1?[(()=>{const b=node('button','Clear all');b.type='button';b.addEventListener('click',reset);return b;})()]:[]));
    for(const b of el('range').querySelectorAll?.('button')||[])b.setAttribute('aria-pressed',String(!state.period&&b.dataset.range===state.range));
@@ -445,7 +647,7 @@ const incidentAtlas=(()=>{
  function render(){
    const page=matches.slice(offset,offset+pageSize);
    el('list').replaceChildren(...page.map(row=>{
-     const card=node('article',undefined,row.source==='eu'?'ki-eu':'');
+     const card=node('article',undefined,[row.source==='eu'?'ki-eu':'',arrived.has(rowKey(row))?'ki-new':''].filter(Boolean).join(' '));
      card.append(node('strong',row.date+' · '+sources[row.source]+(row.actor?' · '+row.actor:'')),node('p',row.title),
        node('p',(row.countries.length?row.countries.map(name).join(', '):'No country tag')+' · '+(row.category||'Sector not reported')+(row.note?' · '+row.note:'')));
      return card;
@@ -457,13 +659,18 @@ const incidentAtlas=(()=>{
  function frameOn(){
    if(rows.length&&visible&&frame.getAttribute('src')!=='/incident-map'){ready=false;frame.setAttribute('src','/incident-map');}
  }
- function refresh(){
+ function refresh(motion){
+   // Data and filter changes animate; replay frames redraw without restarting the entry animations.
+   if(motion!==false)animate=true;
+   if(!state.period?.replay&&cursor>=0){cursor=-1;stop();}
+   document.getElementById('ki-atlas')?.classList?.toggle('ki-animate',animate&&!calm);
+   animate=false;
    matches=rows.filter(row=>passes(row,'')).sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title,'en'));
    offset=0;
    const countries=new Set(matches.flatMap(r=>r.countries)),actors=new Set(matches.map(r=>r.actor).filter(Boolean));
-   el('kpi-incidents').textContent=matches.length.toLocaleString('en');
-   el('kpi-countries').textContent=countries.size.toLocaleString('en');
-   el('kpi-actors').textContent=actors.size.toLocaleString('en');
+   count('kpi-incidents',matches.length);
+   count('kpi-countries',countries.size);
+   count('kpi-actors',actors.size);
    el('kpi-newest').textContent=matches[0]?.date||'–';
    frame.hidden=!rows.length;
    el('empty').hidden=!!rows.length;
@@ -474,22 +681,26 @@ const incidentAtlas=(()=>{
    ranking('countries','country',rows.filter(row=>passes(row,'country')),name);
    ranking('actors','actor',rows.filter(row=>passes(row,'actor')),v=>v);
    ranking('sectors','category',rows.filter(row=>passes(row,'category')),v=>v);
-   chips();trend();render();send();
+   chips();trend();render();feed();facts();send();
  }
- function reset(){search.value='';Object.assign(state,{range:'all',period:null,source:'all',country:'all',actor:'all',category:'all'});refresh();}
+ function reset(){stop();cursor=-1;search.value='';Object.assign(state,{range:'all',period:null,source:'all',country:'all',actor:'all',category:'all'});refresh();}
  host?.addEventListener?.('message',event=>{
    if(event.source!==frame.contentWindow||event.origin!==host.location.origin)return;
    if(event.data?.type==='megalodon:incident-map-ready'){ready=true;send();}
    else if(event.data?.type==='megalodon:incident-country'&&typeof event.data.code==='string'&&rows.some(row=>row.countries.includes(event.data.code))){
      state.country=state.country===event.data.code?'all':event.data.code;refresh();}
  });
- el('range').addEventListener('click',event=>{const b=event.target?.closest?.('button')||event.target;if(b?.dataset?.range){state.range=b.dataset.range;state.period=null;refresh();}});
+ el('range').addEventListener('click',event=>{const b=event.target?.closest?.('button')||event.target;if(b?.dataset?.range){stop();cursor=-1;state.range=b.dataset.range;state.period=null;refresh();}});
  el('sources').addEventListener('click',event=>{const b=event.target?.closest?.('button')||event.target;if(b?.dataset?.source){state.source=b.dataset.source;refresh();}});
  search.addEventListener('input',refresh);
  el('prev').addEventListener('click',()=>{if(offset){offset-=pageSize;render();}});
  el('next').addEventListener('click',()=>{if(offset+pageSize<matches.length){offset+=pageSize;render();}});
  el('update').addEventListener('click',()=>act({action:'update'}));
  el('auto').addEventListener('change',()=>act({action:'configure',enabled:el('auto').checked}));
+ el('every').addEventListener('change',()=>act({action:'configure',every:Number(el('every').value)}));
+ el('play').addEventListener('click',play);
+ el('scrub').addEventListener('input',()=>{stop();show(Number(el('scrub').value));replayControls();});
+ el('build').addEventListener('change',()=>{if(cursor>=0)show(cursor);});
  function picker(key,prefix,max,parse,unit,help){
    const file=el(prefix+'file'),note=el(prefix+'status');
    let revision=0;
@@ -538,7 +749,8 @@ MAP_PAGE = f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <button id="zoom-out" type="button" disabled>Zoom out</button><button id="reset" type="button" disabled>Reset view</button></nav>
 <p id="map-status" role="status">Map loading. Country counts remain listed beside the map if graphics are unavailable.</p>
 <div class="map-wrap"><div id="map" role="region" aria-label="Countries shaded by reported incident count; arrow keys pan and plus/minus keys zoom"></div>
+<p id="map-caption" aria-hidden="true" hidden></p>
 <div id="map-tip" hidden></div><div id="map-legend" role="group" aria-label="Incident count colour scale" hidden></div></div>
-<p class="credit">Shading shows where incidents were reported, by the publishers' country tags. MapLibre GL JS 6.15.0 ·
+<p class="credit">Shading shows where incidents were reported, by the publishers' country tags. Yellow rings mark reports from the last 3 days. MapLibre GL JS 6.15.0 ·
 {POINT_SOURCE["name"]} and 1:110m outlines (public domain). Data: Source: Ransomware.live; EuRepoC (CC BY-NC 4.0). No external tiles.</p>
 </main></body></html>'''.encode()

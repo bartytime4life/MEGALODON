@@ -39,6 +39,9 @@ SOURCES = {
 }
 URLS = frozenset(source['url'] for source in SOURCES.values())
 RETRY = 3600
+# How often the operator may ask MEGALODON to check ransomware.live, in seconds. The
+# publisher caches its API for 30 minutes, so hourly is the fastest useful choice.
+EVERY_CHOICES = (3600, 6 * 3600, 86400)
 TEXT_BAD = re.compile(r'[\x00-\x1f\x7f​-‏‪-‮⁠-⁤﻿]')
 EMPTY = re.compile(r'(?:n/?a|not found|not available|unknown|none|null)', re.I)
 ISO_DAY = re.compile(r'([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?')
@@ -164,7 +167,7 @@ class IncidentAtlas:
         self.token = secrets.token_hex(16)
         self.busy = False
         self.path = self.root / 'state.json'
-        self.state = dict(schema=SCHEMA, enabled=True,
+        self.state = dict(schema=SCHEMA, enabled=True, every=SOURCES['rl']['every'],
                           sources={key: dict(checked_at=0, retrieved_at=None, etag=None, sha256=None,
                                              count=0, skipped=0, error=None) for key in SOURCES})
         self.rows = {key: [] for key in SOURCES}
@@ -173,6 +176,8 @@ class IncidentAtlas:
             if value.get('schema') != SCHEMA or type(value.get('enabled')) is not bool:
                 raise ValueError('Incident atlas state needs review')
             self.state['enabled'] = value['enabled']
+            if value.get('every') in EVERY_CHOICES and type(value.get('every')) is int:
+                self.state['every'] = value['every']
             for key in SOURCES:
                 saved = value.get('sources', {}).get(key)
                 if isinstance(saved, dict):
@@ -198,6 +203,9 @@ class IncidentAtlas:
             and isinstance(row['countries'], list) and all(c in POINTS for c in row['countries'])
             and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', row['date']) is not None)
 
+    def _every(self, key):
+        return self.state['every'] if key == 'rl' else SOURCES[key]['every']
+
     def _save(self):
         _atomic_write(self.path, (json.dumps(self.state, sort_keys=True) + '\n').encode(), 0o600)
 
@@ -207,13 +215,16 @@ class IncidentAtlas:
             sources = {}
             for key, definition in SOURCES.items():
                 status = self.state['sources'][key]
-                due = status['checked_at'] + (definition['every'] if not status['error'] else min(RETRY, definition['every']))
+                every = self._every(key)
+                due = status['checked_at'] + (every if not status['error'] else min(RETRY, every))
                 sources[key] = dict(name=definition['name'], home=definition['home'], terms=definition['terms'],
                                     license=definition['license'], retrieved_at=status['retrieved_at'],
                                     checked_at=utc(status['checked_at']) if status['checked_at'] else None,
                                     next_check_at=utc(max(now, due)) if self.state['enabled'] else None,
-                                    count=len(self.rows[key]), skipped=status['skipped'], error=status['error'])
-            value = dict(schema=SCHEMA, enabled=self.state['enabled'], state='updating' if self.busy else 'ready',
+                                    every=self._every(key), count=len(self.rows[key]), skipped=status['skipped'],
+                                    error=status['error'])
+            value = dict(schema=SCHEMA, enabled=self.state['enabled'], every=self.state['every'],
+                         every_choices=list(EVERY_CHOICES), state='updating' if self.busy else 'ready',
                          sources=sources, rows=[row for key in SOURCES for row in self.rows[key]])
             if include_token:
                 value['token'] = self.token
@@ -222,14 +233,18 @@ class IncidentAtlas:
     def action(self, body):
         if body == {'action': 'update'}:
             return self.update(manual=True)
-        if set(body) == {'action', 'enabled'} and body['action'] == 'configure' and type(body['enabled']) is bool:
+        changes = {k: v for k, v in body.items() if k != 'action'}
+        if (body.get('action') == 'configure' and changes and set(changes) <= {'enabled', 'every'}
+                and ('enabled' not in changes or type(changes['enabled']) is bool)
+                and ('every' not in changes or (type(changes['every']) is int and changes['every'] in EVERY_CHOICES))):
             with self.lock:
-                previous = self.state['enabled']
-                self.state['enabled'] = body['enabled']
+                previous = dict(self.state)
+                self.state.update(changes)
                 try:
                     self._save()
                 except BaseException:
-                    self.state['enabled'] = previous
+                    self.state.clear()
+                    self.state.update(previous)
                     raise
             return self.snapshot(include_token=True)
         raise ValueError('Unsupported incident atlas action')
@@ -239,8 +254,8 @@ class IncidentAtlas:
         due = []
         for key, definition in SOURCES.items():
             status = self.state['sources'][key]
-            wait = definition['minimum'] if manual else (
-                min(RETRY, definition['every']) if status['error'] else definition['every'])
+            every = self._every(key)
+            wait = definition['minimum'] if manual else (min(RETRY, every) if status['error'] else every)
             if now - status['checked_at'] >= wait:
                 due.append(key)
         return due
