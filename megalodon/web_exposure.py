@@ -35,8 +35,15 @@ SEVERITIES = ("high", "medium", "low", "info")
 
 SESSION_NAME = re.compile(r"sess|sid|auth|token|jwt|login|remember|wordpress_logged_in|wp-settings|connect\.sid",
                           re.I)
-ID_SEGMENT = re.compile(r"^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|"
-                        r"[A-Za-z0-9_-]{22,})$", re.I)
+# A segment shown as written: lower-case words with hyphens or underscores, at most 32 characters. Anything with a
+# digit, a capital or more length may be an identifier or a token (a reset code, a signed link) and is shown as {id}.
+PLAIN_SEGMENT = re.compile(r"^[a-z][a-z_-]{0,31}$")
+VERSION_SEGMENT = re.compile(r"^v\d{1,2}$")
+TOKEN_PARENTS = frozenset({"reset", "reset-password", "password-reset", "token", "tokens", "verify", "confirm",
+                           "activate", "activation", "invite", "invitation", "magic", "magic-link", "unsubscribe",
+                           "share", "shared", "s", "download", "key", "auth", "callback", "sso", "login"})
+# Short letter runs (js, json, woff2, mp4); a longer or digit-led part, such as a content hash, is not kept.
+PLAIN_EXTENSION = re.compile(r"^[a-z]{1,5}[0-9]?$")
 SOURCE_MAP_COMMENT = re.compile(rb"//[#@]\s*sourceMappingURL\s*=\s*(?!data:)\S+")
 JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*")
 # Fixed formats whose shape alone says what they are; a value is never kept, only the format's name.
@@ -65,24 +72,52 @@ class ExposureError(ValueError):
 
 
 def _lower_headers(items: Any) -> list[tuple[str, str]]:
-    return [(str(h.get("name", "")).lower(), str(h.get("value", ""))) for h in items or () if isinstance(h, dict)]
+    if items is None:
+        return []
+    if not isinstance(items, list):
+        raise ExposureError("not a HAR file: an entry's headers are not a list")
+    return [(str(h.get("name", "")).lower(), str(h.get("value", ""))) for h in items if isinstance(h, dict)]
+
+
+def _segment(part: str) -> str:
+    """A path segment as shown: kept only when it reads as a plain name, so a token in a path is never copied."""
+    if not part:
+        return part
+    stem, dot, extension = part.partition(".")
+    if PLAIN_SEGMENT.match(stem) or VERSION_SEGMENT.match(stem):
+        shown = stem
+    else:
+        shown = "{id}"
+    if dot and all(PLAIN_EXTENSION.match(e) for e in extension.split(".")):
+        return f"{shown}.{extension}"
+    return shown if not dot else "{id}"
 
 
 def _template(path: str) -> str:
-    parts = [("{id}" if ID_SEGMENT.match(part) else part) for part in path.split("/")]
-    return ("/".join(parts) or "/")[:200]
+    shown, after_secret = [], False
+    for part in path.split("/"):
+        # What follows a reset, invite or signed-link segment is a credential, however plain it looks.
+        shown.append("{id}" if after_secret and part else _segment(part))
+        after_secret = part.lower() in TOKEN_PARENTS
+    return ("/".join(shown) or "/")[:200]
 
 
-def _body(content: Any) -> bytes:
+def _body(content: Any) -> tuple[bytes, bool]:
+    """(the first MAX_BODY bytes of the response body, whether more was cut off)."""
     if not isinstance(content, dict) or not isinstance(content.get("text"), str):
-        return b""
+        return b"", False
     text = content["text"]
     if content.get("encoding") == "base64":
+        compact = "".join(text[: (MAX_BODY * 4) // 3 + 64].split())
         try:
-            return base64.b64decode(text[: (MAX_BODY * 4) // 3 + 4], validate=False)[:MAX_BODY]
+            # Decode a whole number of 4-character groups, so a cut never breaks the padding.
+            data = base64.b64decode(compact[: (MAX_BODY // 3 + 2) * 4], validate=False)
         except (binascii.Error, ValueError):
-            return b""
-    return text[:MAX_BODY].encode("utf-8", "replace")
+            return b"", False
+        decoded = len("".join(text.split()).rstrip("=")) * 3 // 4
+        return data[:MAX_BODY], decoded > MAX_BODY or len(data) > MAX_BODY
+    data = text[: MAX_BODY + 1].encode("utf-8", "replace")
+    return data[:MAX_BODY], len(data) > MAX_BODY or len(text) > MAX_BODY
 
 
 def _jwt_alg(token: str) -> str | None:
@@ -125,9 +160,9 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
         raise ExposureError("name your own site with --site; other hosts in the recording are not reviewed")
     entries = har["log"]["entries"]
     leads: dict[tuple, dict[str, Any]] = {}
-    refused: set[tuple[str, str, str]] = set()     # (host, method, template) that answered 401 or 403
+    refused: set[tuple[str, str, str]] = set()     # (host, method, exact path) that answered 401 or 403
     unsigned: list[tuple[tuple, str, str, str, str, int]] = []
-    read = in_scope = with_body = 0
+    read = in_scope = with_body = cut = 0
     others: set[str] = set()
 
     def lead(kind: str, severity: str, host: str, method: str, template: str, name: str, detail: str) -> None:
@@ -155,12 +190,16 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
         method = str(request.get("method", "GET")).upper()[:10]
         template = _template(parts.path)
         status = response.get("status") if type(response.get("status")) is int else 0
+        exact = (host, method, parts.path)            # correlation uses the exact path, never the collapsed one
         if status in (401, 403):
-            refused.add((host, method, template))
+            refused.add(exact)
         req_headers, resp_headers = _lower_headers(request.get("headers")), _lower_headers(response.get("headers"))
-        body = _body(response.get("content"))
+        body, truncated = _body(response.get("content"))
         with_body += bool(body)
-        content_type = next((v.lower() for k, v in resp_headers if k == "content-type"), "")
+        cut += truncated
+        content = response.get("content")
+        mime = content.get("mimeType") if isinstance(content, dict) and isinstance(content.get("mimeType"), str) else ""
+        content_type = next((v.lower() for k, v in resp_headers if k == "content-type"), "") or mime.lower()
 
         # Cookie flags: a session-like cookie set without the attributes that keep it from scripts and plain HTTP.
         for name, value in resp_headers:
@@ -233,7 +272,7 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
                 alg = _jwt_alg(token)
                 if alg and alg.lower() == "none":
                     where = "Authorization" if name == "authorization" else "Cookie"
-                    unsigned.append(((host, method, template), host, method, template, where, status))
+                    unsigned.append((exact, host, method, template, where, status))
         for name, value in resp_headers:
             if name == "set-cookie":
                 for token in JWT.findall(value):
@@ -244,14 +283,15 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
 
     # An unsigned token that gets an answer on a public route proves nothing: anyone gets that answer. It is
     # raised only when the same route is also seen refusing a request.
+    # A redirect is not acceptance: a login redirect is how many sites refuse.
     for route, host, method, template, where, status in unsigned:
-        if 200 <= status < 400:
-            if route in refused:
-                lead("weak_jwt", "high", host, method, template, where,
-                     "an unsigned (alg=none) token was accepted on a route that refuses other requests")
-            else:
-                lead("weak_jwt", "low", host, method, template, where,
-                     "an unsigned (alg=none) token was sent and answered; unverified: the route may be public")
+        if 200 <= status < 300 and route in refused:
+            lead("weak_jwt", "high", host, method, template, where,
+                 "an unsigned (alg=none) token was accepted on a route that refuses other requests")
+        elif 200 <= status < 400:
+            lead("weak_jwt", "low", host, method, template, where,
+                 "an unsigned (alg=none) token was sent and answered; unverified: the route may be public "
+                 "or the answer a redirect")
 
     ordered = sorted(leads.values(), key=lambda x: (SEVERITIES.index(x["severity"]), x["kind"], x["host"],
                                                      x["template"], x["name"]))
@@ -264,6 +304,12 @@ def review(har: dict[str, Any], sites: list[str] | tuple[str, ...]) -> dict[str,
     if in_scope and not with_body:
         gaps.append("the recording holds no response bodies: secrets, errors, reflections and source map comments "
                     "were not checked (export the HAR with content)")
+    elif in_scope > with_body:
+        gaps.append(f"{in_scope - with_body} of {in_scope} responses have no body in the recording: those were "
+                    "checked for headers and cookies only")
+    if cut:
+        gaps.append(f"{cut} response bodies were longer than {MAX_BODY >> 10} KiB: only their first "
+                    f"{MAX_BODY >> 10} KiB were checked")
     return dict(schema=SCHEMA, sites=sorted(wanted), entries_read=read, entries_in_scope=in_scope,
                 other_hosts_skipped=len(others), severity_counts=counts, leads=ordered[:MAX_LEADS],
                 leads_truncated=len(ordered) > MAX_LEADS, gaps=gaps,

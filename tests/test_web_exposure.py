@@ -166,3 +166,64 @@ def test_cli_exit_codes(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["severity_counts"]["high"] == 1
     assert run(str(tmp_path / "missing.har"), "--site", SITE) == 2
     assert Path(clean).read_text()          # the recording is only read
+
+
+def test_a_login_redirect_is_not_acceptance():
+    unsigned = [("Authorization", f"Bearer {jwt('none')}")]
+    report = wx.review(har(
+        entry(f"https://{SITE}/account", req=unsigned, status=302, resp=[("Location", "/login")]),
+        entry(f"https://{SITE}/account", status=401),
+    ), [SITE])
+    assert kinds(report) == [("weak_jwt", "low", "/account", "Authorization")]
+    assert report["severity_counts"]["high"] == 0
+
+
+def test_a_refusal_counts_only_for_the_exact_path_not_its_template():
+    unsigned = [("Authorization", f"Bearer {jwt('none')}")]
+    report = wx.review(har(
+        entry(f"https://{SITE}/documents/123", req=unsigned, mime="application/pdf", body="x"),
+        entry(f"https://{SITE}/documents/456", status=403),
+    ), [SITE])
+    assert kinds(report) == [("weak_jwt", "low", "/documents/{id}", "Authorization")]
+
+
+def test_malformed_headers_are_refused_not_a_traceback(tmp_path):
+    bad = har(entry(f"https://{SITE}/", body="<p></p>"))
+    bad["log"]["entries"][0]["response"]["headers"] = 1
+    with pytest.raises(wx.ExposureError, match="headers are not a list"):
+        wx.review(bad, [SITE])
+    path = tmp_path / "bad.har"
+    path.write_text(json.dumps(bad))
+    assert run(str(path), "--site", SITE) == 2
+
+
+def test_the_har_mime_type_stands_in_for_a_missing_content_type():
+    page = entry(f"https://{SITE}/search?q=widget-blue", body="<p>widget-blue</p>")
+    page["response"]["headers"] = []
+    assert kinds(wx.review(har(page), [SITE])) == [("reflected_param", "low", "/search", "q")]
+
+
+@pytest.mark.parametrize("path, shown", [
+    ("/reset/abcdefgh", "/reset/{id}"),
+    ("/reset/kq2b7w", "/reset/{id}"),
+    ("/u/Ab3xYz9Q/profile", "/u/{id}/profile"),
+    ("/static/app.3f9a2c.js", "/static/{id}"),
+    ("/wp-content/themes/shop/style.css", "/wp-content/themes/shop/style.css"),
+    ("/api/v2/orders/77", "/api/v2/orders/{id}"),
+])
+def test_routes_never_show_a_token(path, shown):
+    report = wx.review(har(entry(f"https://{SITE}{path}", resp=[("Set-Cookie", "sid=x; Path=/")], body="<p></p>")),
+                       [SITE])
+    assert report["leads"][0]["template"] == shown
+
+
+def test_partial_body_coverage_is_disclosed():
+    big = entry(f"https://{SITE}/big.js", mime="application/javascript", body="x" * (wx.MAX_BODY + 10))
+    bare = entry(f"https://{SITE}/bare", body=None)
+    report = wx.review(har(big, bare, entry(f"https://{SITE}/", body="<p></p>")), [SITE])
+    assert report["gaps"] == [
+        "1 of 3 responses have no body in the recording: those were checked for headers and cookies only",
+        f"1 response bodies were longer than {wx.MAX_BODY >> 10} KiB: only their first {wx.MAX_BODY >> 10} KiB "
+        "were checked"]
+    encoded = entry(f"https://{SITE}/big2.js", mime="application/javascript", body="y" * (wx.MAX_BODY + 10), b64=True)
+    assert any("longer than" in g for g in wx.review(har(encoded), [SITE])["gaps"])

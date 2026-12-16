@@ -148,3 +148,22 @@ def test_a_partition_no_longer_mounted_removes_none_of_its_files(root, tmp_path)
     shutil.rmtree(esp / "EFI")
     report = bi.check(manifest)
     assert not [f for f in report["findings"] if f["rule_id"] == "BOOT_FILE_REMOVED"], report["findings"]
+
+
+def test_each_recorded_partition_no_longer_mounted_is_named_as_a_gap(root, tmp_path):  # noqa: F811
+    shutil.rmtree(root / "boot/efi")
+    (root / "proc/self").mkdir(parents=True)
+    first = mount(root, "/esp")
+    (first / "EFI/a").mkdir(parents=True)
+    (first / "EFI/a/a.efi").write_bytes(b"a")
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    second = mount(root, "/backup-esp")
+    (second / "EFI/b").mkdir(parents=True)
+    (second / "EFI/b/b.efi").write_bytes(b"b")
+    bi.accept(manifest)
+    (root / "proc/self/mounts").write_text("/dev/sda1 /backup-esp vfat rw 0 0\n")
+    shutil.rmtree(first / "EFI")
+    report = bi.check(manifest)
+    assert not [f for f in report["findings"] if f["rule_id"] == "BOOT_FILE_REMOVED"]
+    assert any(gap.startswith("the EFI system partition recorded at /esp is not mounted now") for gap in report["gaps"])

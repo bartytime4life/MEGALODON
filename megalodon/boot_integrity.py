@@ -537,7 +537,10 @@ def check(manifest=DEFAULT_MANIFEST, *, root=None):
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),
                 baseline_recorded_at=old.get('recorded_at'), checked_at=_iso(_now()), findings=findings,
                 explained=explained,
-                kernel=new['kernel'], gaps=new['gaps'] + lost_protections(old.get('kernel', {}), new['kernel']),
+                kernel=new['kernel'],
+                gaps=new['gaps'] + [f'the EFI system partition recorded at {m} is not mounted now: its files were not '
+                                    'checked' for m in old.get('esp', ()) if m not in new['esp']]
+                + lost_protections(old.get('kernel', {}), new['kernel']),
                 note='After a reviewed kernel or bootloader update, `megalodon boot accept` records the new state.')
 
 
