@@ -111,6 +111,13 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--source-tree", required=True, action=_Once)
     report.add_argument("--scenario", action=_Once)
 
+    shadow = groups.add_parser(
+        "shadow-impact", allow_abbrev=False,
+        help="Preview potential disruption on bundled synthetic cases only.",
+    )
+    shadow.add_argument("--source-commit", required=True, action=_Once)
+    shadow.add_argument("--source-tree", required=True, action=_Once)
+
     accuracy = groups.add_parser(
         "accuracy-receipt", allow_abbrev=False,
         help="Labelled offline accuracy receipt per core rule; synthetic unless --corpus names one.",
@@ -224,6 +231,14 @@ def main(argv: list[str] | None = None) -> int:
         elif args.group == "adversary-replay":
             from .adversary_replay import replay_all
             result = replay_all()
+        elif args.group == "shadow-impact":
+            from .accuracy_receipt import AccuracyReceiptError
+            from .shadow_impact import shadow_impact
+            try:
+                result = shadow_impact(source_commit=args.source_commit, source_tree=args.source_tree)
+            except AccuracyReceiptError as exc:
+                print(json.dumps(_failure(str(exc)), sort_keys=True))
+                return 2
         elif args.group == "accuracy-receipt":
             from .accuracy_receipt import AccuracyReceiptError, build_receipt, write_receipt
             try:
