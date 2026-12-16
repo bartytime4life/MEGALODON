@@ -183,6 +183,11 @@ def _private_file(path, *, readable=False):
 
 
 def _catalog(root, default):
+    return _catalog_snapshot(root, default)[0]
+
+
+def _catalog_snapshot(root, default):
+    """Read segment metadata and policy together without acquiring a writer lease."""
     from megalodon import evidence_storage as evidence, local_install, storage
 
     try:
@@ -194,7 +199,7 @@ def _catalog(root, default):
             require(len(raw) <= limit)
     except storage.StorageSchemaError as exc:
         if str(exc) in ("EVIDENCE:NO_DIRECTORY", "EVIDENCE:NO_DATABASE"):
-            return []
+            return [], None
         raise
     value = json.loads(raw, object_pairs_hook=local_install._pairs)
     require(type(value) is dict and type(value["version"]) is int and value["version"] == 1)
@@ -218,7 +223,7 @@ def _catalog(root, default):
             require(row["category"] == "packets")
             if row.get("legacy"):
                 require(row["path"] == str(default) and row["state"] == "closed")
-    return entries
+    return entries, value.get("policy")
 
 
 class AuditSelection(NamedTuple):

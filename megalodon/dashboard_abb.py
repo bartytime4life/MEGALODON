@@ -49,6 +49,7 @@ ABB_JS = r'''
  const el=name=>document.getElementById('ki-abb-'+name);
  const file=el('file');
  if(!file?.addEventListener)return;
+ const timeline=typeof publisherTimeline==='undefined'?null:publisherTimeline;
  const status=el('status'),list=el('list'),report=el('document'),filter=el('filter'),view=el('view');
  const pageSize=8;
  let revision=0,index=null,rows=[],offset=0;
@@ -187,11 +188,12 @@ ABB_JS = r'''
      history.append(text('p','Version '+number+' · '+display(date)));
    }
    card.append(history);
-   return {card,fixes:counts.get('vendor_fix')||0};
+   return {card,release:{id,date:last,fix:counts.get('vendor_fix')||0,revised:releases.length>1}};
  }
  function reset(message){
    ++revision;
    index=null;rows=[];offset=0;
+   timeline?.abb(null,null);
    el('readiness').textContent='No advisory preview.';
    file.value='';filter.value='';view.value='all';
    report.replaceChildren();list.replaceChildren();
@@ -210,15 +212,16 @@ ABB_JS = r'''
      if(read!==revision)return;
      const data=JSON.parse(raw);
      requireField(Object.hasOwn(data,'feed')!==Object.hasOwn(data,'document'));
+     let advisory=null;
      if(Object.hasOwn(data,'feed')){
        index=readIndex(data.feed);
        index.previousStamp=previous?.stamp;
        rows=compare(index,previous);
      }else{
        index=previous;rows=priorRows;
-       const {card,fixes}=readAdvisory(data);
-       report.append(card);
-       el('readiness').textContent='Selected advisory · Vendor fix labels: '+fixes+'. Applicability unknown.';
+       advisory=readAdvisory(data);
+       report.append(advisory.card);
+       el('readiness').textContent='Selected advisory · Vendor fix labels: '+advisory.release.fix+'. Applicability unknown.';
      }
      if(index){
        const entries=[...index.entries.values()];
@@ -233,6 +236,7 @@ ABB_JS = r'''
        el('controls').hidden=false;
        firstPage();
      }else status.textContent='Advisory only. No index selected.';
+     timeline?.abb(index,advisory?.release);
    }catch{
      if(read===revision)reset('Cannot preview this file. Select a supported ABB index or final CSAF 2.0 advisory up to 1 MiB. ABB history cleared.');
    }

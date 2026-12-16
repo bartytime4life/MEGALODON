@@ -3,6 +3,7 @@
 from html import escape
 
 from .dashboard_abb import ABB_CSS, ABB_HTML, ABB_JS
+from .dashboard_publishers import TIMELINE_CSS, TIMELINE_HTML, TIMELINE_JS
 
 
 KNOWLEDGE_HTML = '''
@@ -59,6 +60,7 @@ INTEL_HTML = '''
    <li><a href="#osquery-title">Package inventory</a>Check the saved DEB count and time. Versions are unavailable here.</li>
    <li><a href="#ki-ubuntu">Ubuntu notices</a><span id="ki-usn-readiness">No notice preview.</span></li>
    <li><a href="#ki-abb">ABB guidance</a><span id="ki-abb-readiness">No advisory preview.</span></li>
+   <li><a href="#ki-timeline">Publisher timeline</a>Compare Microsoft, Cisco, Ubuntu and ABB records by day.</li>
    <li><a href="#ops-sensor-coverage">Sensor coverage</a>Check observation times and gaps.</li>
    <li><a href="#fw-desk">Incident investigation</a>Choose a finding to review its evidence and timeline.</li>
   </ul>
@@ -77,7 +79,7 @@ INTEL_HTML = '''
    <ul>''' + _source_directory() + '''</ul>
   </div>
  </div>
-''' + ABB_HTML + '''
+''' + TIMELINE_HTML + ABB_HTML + '''
  <div class="storage-panel">
   <h2 id="ki-ubuntu">Ubuntu security updates · supplier notices</h2>
   <p>Select two files in sequence to compare published package rows by notice ID. The second file may be older.
@@ -277,6 +279,7 @@ KNOWLEDGE_JS = r'''
  function resetNotices(){
    ++usnRevision;
    selection=[];
+   publisherTimeline?.ubuntu(selection);
    el('ki-usn-readiness').textContent='No notice preview.';
    resetComparison();
    usnFilter.value='';
@@ -340,9 +343,10 @@ KNOWLEDGE_JS = r'''
          details.append(node('summary','Previous selection'),packageList(prior.lines));
          card.append(details);
        }
-       return {id,lines,refs,result,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
+       return {id,day,lines,refs,result,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
+     publisherTimeline?.ubuntu(cards);
      resetComparison();
      usnFilter.disabled=false;
      renderNotices();
@@ -443,8 +447,8 @@ KNOWLEDGE_JS = r'''
 '''
 
 
-KNOWLEDGE_CSS += ABB_CSS
-KNOWLEDGE_JS += ABB_JS
+KNOWLEDGE_CSS += ABB_CSS + TIMELINE_CSS
+KNOWLEDGE_JS = '(()=>{\n' + TIMELINE_JS + KNOWLEDGE_JS + ABB_JS + '\n})();\n'
 
 
 def compose_intelligence(html):
