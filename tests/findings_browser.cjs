@@ -409,6 +409,24 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
     {id:'22',observed_at:'2026-12-04T23:59:59.999998Z',byte_count:'54',direction:'forward',tcp_flags:['SYN']},
   ]};
   await poll();
+  await click('ids-toggle');
+  const frame=get('ids-frame'),step=get('ids-step'),readCount=requests.length;
+  assert.equal(step.value,'1');
+  assert.match(frame.textContent,/Linked packet.*Record 23/);
+  await click('ids-back');
+  assert.match(frame.textContent,/−1 µs.*Record 22/);
+  assert.equal(get('ids-back').disabled,true);
+  await click('ids-anchor');
+  await click('ids-next');
+  assert.match(frame.textContent,/0 µs.*Nearby packet.*Record 24.*Destination → source/);
+  step.value='3';step.events.input();
+  assert.match(frame.textContent,/\+1 µs.*Record 25/);
+  assert.equal(get('ids-next').disabled,true);
+  assert.equal(requests.length,readCount,'scrubbing uses the validated snapshot only');
+  await poll();
+  assert.equal(step.value,'3','polling unchanged evidence keeps the selected frame');
+  feed.selected.conversation.truncated=true;await poll();
+  assert.match(get('ids-position').textContent,/2 \/ 4.*Truncated/);
   assert.deepEqual(timeline.children.map(row=>row.dataset.record),['22','23','24','25']);
   assert.match(text(timeline.children[0]),/2026-12-04 23:59:59\.999998 UTC.*−1 µs/);
   assert.match(text(timeline.children[1]),/0 µs.*Linked packet/);
@@ -418,6 +436,8 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(get('fw-conversation-forward').textContent,'2');
   assert.equal(get('fw-conversation-reverse').textContent,'2');
   feed.selected.conversation=null;await poll();
+  assert.equal(get('ids-replay').hidden,true);
+  assert.equal(frame.textContent,'');
   assert.equal(timeline.children.length,0);
   for(const id of ['source','destination','total','forward','reverse'])assert.equal(get('fw-conversation-'+id).textContent,'','unavailable conversation clears visual evidence');
   feed=beforeSequence;await poll();panel.open=true;conversation.open=true;
@@ -497,6 +517,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(panel.hidden,false);
   panel.open=true;fail=true;
   await poll();
+  assert.equal(get('ids-replay').hidden,true);
+  assert.equal(get('ids-ticks').children.length,0);
+  assert.equal(step.attrs['aria-valuetext'],'');
   assert.equal(panel.hidden,true,'stale finding data cannot keep the linked packet open');
   assert.equal(panel.open,false);
   assert.equal(conversation.open,false);

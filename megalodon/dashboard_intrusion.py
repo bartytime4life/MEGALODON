@@ -46,6 +46,16 @@ INTRUSION_HTML = '''
  <button type="button" id="ids-library">03　Known exploits</button>
  <button type="button" id="ids-response">04　Protections &amp; tests</button>
  </div>
+ <section id="ids-replay" aria-label="Recorded packet timeline" hidden>
+  <div class="ids-replay-head"><strong>Packet replay</strong><span id="ids-position"></span></div>
+  <div id="ids-ticks" aria-hidden="true"></div>
+  <input type="range" id="ids-step" min="0" step="1" aria-label="Recorded packet" />
+  <div class="ids-replay-head"><button type="button" id="ids-back">← Earlier</button>
+   <button type="button" id="ids-anchor">Linked packet</button>
+   <button type="button" id="ids-next">Later →</button></div>
+  <p id="ids-frame" role="status"></p>
+  <small>Each mark is one returned packet, spaced by record order. Teal goes from source to destination, violet returns. Equal timestamps use record ID order. Nearby packets can belong to other exchanges.</small>
+ </section>
  <div id="ids-readout"></div>
  <footer>One dot per page observation. Red means high or critical, amber medium, green low and gray unknown. The ring marks your selection. Lines illustrate review, not live traffic. A finding alone cannot confirm an intrusion.
  <a href="#fw-case-title">Inspect evidence ↓</a>　<a href="#security-lab-title">Security lab ↗</a></footer>
@@ -76,6 +86,17 @@ INTRUSION_CSS = '''
 #ids-counts span{padding:12px;text-align:center;font:600 .9rem monospace;color:#92efe0}
 #ids-switch button{border:none;border-bottom:3px solid transparent;border-radius:0;background:#12283a;color:#c6dcea;padding:12px 5px;white-space:normal;min-width:0}
 #ids-switch button[aria-pressed=true]{background:#16444d;color:white;border-color:#75edde}
+#ids-replay{margin:14px 18px 0;padding:14px;background:#0e2132;border:1px solid #355365;border-radius:8px}
+.ids-replay-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+#ids-replay button{background:#19394a;color:#dffaff;border:1px solid #427084;border-radius:6px;padding:9px}
+#ids-replay button:disabled{opacity:.55}
+#ids-replay small{font:inherit;font-size:.84rem;color:#b5cbd9;letter-spacing:normal}
+#ids-frame{padding:12px 0;color:#ecfcff;font:600 .94rem/1.6 monospace}
+#ids-ticks{display:flex;gap:4px;margin:16px 0 0}
+#ids-ticks i{flex:1;min-width:0;height:12px;border-radius:2px;background:#67e6cc}
+#ids-ticks .reverse{background:#b49cff}
+#ids-ticks .current{outline:2px solid white;outline-offset:1px}
+#ids-step{width:100%;margin:0 0 6px;min-height:32px;padding:0;accent-color:#8be7ed}
 #ids-readout dl{margin:8px 0;gap:8px}
 #ids-readout dl div{background:#102739;padding:12px;border-radius:6px}
 #ids-readout dd{margin:4px 0;font:600 .96rem/1.45 monospace;color:#ecfcff}
@@ -97,12 +118,60 @@ INTRUSION_JS = r'''
  let station='traffic', optionsKey=null;
  const stations=['traffic','sensors','library','response'];
  const room=el('ids-room'), picker=el('ids-case'), toggle=el('ids-toggle');
+ const step=el('ids-step'),replay=el('ids-replay');
+ let replayKey=null,frame=0;
+ function renderReplay(d){
+   const p=d?.linked_packet,c=d?.conversation;
+   const key=p&&c&&c.records.length?JSON.stringify([d.finding.id,p,c]):null;
+   replay.hidden=key===null||station!=='traffic';
+   if(key===null){
+     replayKey=null;
+     el('ids-frame').textContent='';
+     el('ids-position').textContent='';
+     el('ids-ticks').replaceChildren();
+     step.setAttribute('aria-valuetext','');
+     step.max='0';
+     step.value='0';
+     return;
+   }
+   const rows=orderedPackets(p,c);
+   if(key!==replayKey){
+     replayKey=key;
+     frame=rows.indexOf(p);
+   }
+   if(replay.hidden)return;
+   const row=rows[frame],reverse=row.direction==='reverse';
+   const position=(frame+1)+' / '+rows.length+(c.truncated?' · Truncated':'');
+   const info=[row.observed_at,conversationOffset(row.observed_at,p.observed_at),
+     row===p?'Linked packet':'Nearby packet', 'Record '+row.id,
+     reverse?'Destination → source':'Source → destination',
+     row.byte_count+' bytes',row.tcp_flags.join(', ')].filter(Boolean).join(' · ');
+   step.max=String(rows.length-1);
+   step.value=String(frame);
+   step.setAttribute('aria-valuetext',position+' · '+info);
+   el('ids-back').disabled=frame===0;
+   el('ids-next').disabled=frame===rows.length-1;
+   el('ids-position').textContent=position;
+   el('ids-ticks').replaceChildren(...rows.map((r,i)=>node('i',undefined,
+     (r.direction==='reverse'?'reverse':'forward')+(i===frame?' current':''))));
+   if(el('ids-frame').textContent!==info)el('ids-frame').textContent=info;
+ }
+ function moveFrame(index){
+   if(replay.hidden||!Number.isInteger(index)||index<0||index>Number(step.max))return;
+   frame=index;
+   intrusion();
+ }
+ step.addEventListener('input',()=>moveFrame(Number(step.value)));
+ el('ids-back').addEventListener('click',()=>moveFrame(frame-1));
+ el('ids-next').addEventListener('click',()=>moveFrame(frame+1));
+ el('ids-anchor').addEventListener('click',()=>{replayKey=null;intrusion();});
  function intrusion(){
    if(toggle.getAttribute('aria-expanded')!=='true')return;
    const ready=Boolean(fresh()&&visible()&&!S.navigating&&!S.pending&&
      ['available','partial'].includes(S.feed.state));
    const rows=ready?S.feed.items:[];
    const d=ready&&S.detail?.finding.id===S.selected?S.detail:null;
+   renderReplay(d);
    const f=d?.finding;
    const key=JSON.stringify(rows.map(r=>[r.id,r.title,r.severity]));
    if(optionsKey!==key){
@@ -207,6 +276,7 @@ INTRUSION_JS = r'''
  toggle.addEventListener('click',()=>{
    room.hidden=toggle.getAttribute('aria-expanded')==='true';
    toggle.setAttribute('aria-expanded',String(!room.hidden));
+   if(room.hidden)renderReplay(null);
    intrusion();
  });
  for(const name of stations){

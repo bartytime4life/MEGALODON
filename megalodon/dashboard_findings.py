@@ -323,6 +323,11 @@ FINDINGS_JS = r'''
    if(absolute<1000000n)return `${sign}${absolute/1000n}.${String(absolute%1000n).padStart(3,'0')} ms`;
    return `${sign}${absolute/1000000n}.${String(absolute%1000000n).padStart(6,'0')} s`;
  }
+ function orderedPackets(anchor,view){
+   return [...view.records,anchor].sort((a,b)=>
+     roomPacketTimeKey(a.observed_at).localeCompare(roomPacketTimeKey(b.observed_at))
+     ||(BigInt(a.id)<BigInt(b.id)?-1:BigInt(a.id)>BigInt(b.id)?1:0));
+ }
  function conversation(detail,key,changed){
    const anchor=detail?.linked_packet,view=detail?.conversation,panel=el('fw-conversation');
    if(changed||!view)panel.open=false;
@@ -350,8 +355,7 @@ FINDINGS_JS = r'''
    const limited=view.truncated?' Only the nearest 12 matching packets on each side are shown.':'';
    const status=anchor.run_status==='running'?' This recording is still running.':` Ingestion outcome: ${roomPacketOutcome(anchor)}.`;
    coverage.textContent=`Interface ${view.interface} · one recording run · up to 15 seconds before and after the linked packet.${status}${limited} ${coverageNote} Matching endpoints can include more than one exchange.`;
-   const order=(a,b)=>roomPacketTimeKey(a.observed_at).localeCompare(roomPacketTimeKey(b.observed_at))||Number(a.id)-Number(b.id);
-   const records=[...view.records,{...anchor,direction:'forward'}].sort(order);
+   const records=orderedPackets({...anchor,direction:'forward'},view);
    list.replaceChildren(...records.map(row=>{
      const linked=row.id===anchor.id;
      const direction=row.direction==='reverse'?'Destination to source':'Source to destination';
@@ -413,7 +417,7 @@ FINDINGS_JS = r'''
    if(v){
      // Include only the boundaries of the returned sequence, and the anchor
      // above. The existing conversation disclosure owns the detailed list.
-     const rows=[p,...v.records].sort((a,b)=>investigationTimeKey(a.observed_at).localeCompare(investigationTimeKey(b.observed_at))||(BigInt(a.id)<BigInt(b.id)?-1:BigInt(a.id)>BigInt(b.id)?1:0));
+     const rows=orderedPackets(p,v);
      const first=rows[0],last=rows[rows.length-1];
      if(first.id!==p.id)milestones.push({kind:'neighbor',at:first.observed_at,label:'Earliest returned packet',description:'Record '+first.id});
      if(last.id!==p.id&&last.id!==first.id)milestones.push({kind:'neighbor',at:last.observed_at,label:'Latest returned packet',description:'Record '+last.id});
