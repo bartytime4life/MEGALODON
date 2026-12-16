@@ -2,6 +2,8 @@
 
 from html import escape
 
+from .dashboard_abb import ABB_CSS, ABB_HTML, ABB_JS
+
 
 KNOWLEDGE_HTML = '''
 <section class="storage-panel ki-setup" id="knowledge-setup" aria-labelledby="knowledge-title">
@@ -64,6 +66,7 @@ INTEL_HTML = '''
    <ul>''' + _source_directory() + '''</ul>
   </div>
  </div>
+''' + ABB_HTML + '''
  <div class="storage-panel">
   <h2>Ubuntu security updates · supplier notices</h2>
   <p>Select two files in sequence to compare published package rows by notice ID. The second file may be older.
@@ -313,6 +316,10 @@ KNOWLEDGE_JS = r'''
  document.addEventListener('megalodon:endpoint-selected',e=>{if(selected===e.detail)return;selectionRevision++;selected=e.detail;deviceReviews=null;renderDevice();if(selected)deviceReview(selected);});document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});let timer;async function poll(){await refresh();timer=setTimeout(poll,15000);}timer=setTimeout(poll,750);
 })();
 '''
+
+
+KNOWLEDGE_CSS += ABB_CSS
+KNOWLEDGE_JS += ABB_JS
 
 
 def compose_intelligence(html):

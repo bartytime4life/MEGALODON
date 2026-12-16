@@ -53,6 +53,36 @@ or determine whether a patch applies. Opening a link contacts the external
 publisher in a new tab. Verify product versions there. A service incident
 alone does not establish a security event.
 
+## Review ABB advisory history
+
+In **INTEL → ABB advisory history**, select a saved [ABB index](https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json)
+or a final CSAF 2.0 JSON document from [ABB advisories](https://www.abb.com/global/en/company/about/cybersecurity/alerts-and-notifications).
+Opening either link contacts ABB. The preview reads your selection in this
+tab without uploading files, following embedded links or saving history.
+
+1. **Read an index.** Search by advisory ID or title. **Revised** means
+   the entry’s update time is later than its publication time, even on
+   the same day. **Missing integrity links** checks for matching SHA-256,
+   SHA-512 and signature links. Their presence cannot authenticate any file.
+2. **Choose a second index.** Compare both selections by ID. Expand
+   **Previous metadata** for earlier values. The selected index totals
+   cover that file. Filters and pages include IDs from either file.
+   Selection order does not establish chronology or withdrawal. A change
+   in index metadata alone cannot establish a change to the guidance.
+3. **Read a document.** Expand **Release history** for its version dates.
+   An index match is by ID alone. The document can have a separate release
+   time. Counts reflect [CSAF remediation labels](https://docs.oasis-open.org/csaf/csaf/v2.0/os/csaf-v2.0-os.html)
+   across products. Two vendor fix labels may describe the same update.
+   Missing labels leave fix status unknown. Check ABB for applicable
+   products, supported versions and current guidance.
+
+The preview accepts up to 1 MiB per file. It supports 1–500 distinct
+index IDs, up to 12 links per entry, UTC timestamps, and ABB PSIRT
+documents with up to 64 integer revisions, 256 vulnerability records
+and 128 remediation entries per record. This is a limited metadata
+preview. It does not validate a complete CSAF schema or inspect the host.
+An unsupported selection, **Clear ABB** or a reload clears ABB history.
+
 ## Preview Ubuntu security notices
 
 Open **INTEL** or follow the shortcut in **Setup → Local AI**.
