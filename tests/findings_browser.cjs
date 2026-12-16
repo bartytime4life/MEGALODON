@@ -308,9 +308,41 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.selected.linked_packet=null;delete feed.selected.capture;await poll();assert.deepEqual(kinds(),['finding']);assert.equal(packet.hidden,true);assert.match(scope.textContent,/Linked packet unavailable/);
   feed=structuredClone(original);await poll();assert.equal(panel.hidden,false);
   await poll();assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  const nearby=get('fw-context-toggle'),note=get('fw-context-note');
+  assert.equal(nearby.hidden,false);
+  const alert={...feed.items[0],id:'sensor:'+'c'.repeat(32)+':9',kind:'sensor',source:'Synthetic',
+    title:'<script>literal title</script>',observed_at:at(10),subject:feed.selected.linked_packet.src_ip};
+  feed.items.push(alert);feed.page.returned++;
+  const receipt={action:'plan_containment',state:'awaiting_confirmation',timestamp:at(11),
+    receipt_id:'11111111-1111-4111-8111-111111111111',ip:feed.selected.linked_packet.dst_ip,message:'PRIVATE'};
+  feed.defense.recent=[receipt,{...receipt,ip:'203.0.113.99'},{...receipt,timestamp:'2026-02-31T00:00:00Z'},
+    {...receipt,state:'applied'},{...receipt,receipt_id:'bad'},null];
+  await poll();assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  const before=requests.length;await click('fw-context-toggle');
+  assert.equal(requests.length,before);assert.equal(nearby.getAttribute('aria-pressed'),'true');
+  assert.deepEqual(kinds(),['neighbor','linked','sensor','finding','response','neighbor']);
+  assert.match(text(events),/unlinked.*<script>literal title.*Containment plan.*awaiting confirmation/);
+  assert.doesNotMatch(text(events),/PRIVATE|applied/);
+  assert.match(note.textContent,/2 of 2.*unrelated.*omitted: 4/);
+  alert.subject='203.0.113.77';receipt.timestamp='2001-01-01T00:00:00Z';await poll();
+  assert.match(note.textContent,/0 of 0/);assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  const {start,end}=feed.selected.conversation;
+  feed.defense.recent=[start,end,new Date(Date.parse(end)+1).toISOString(),new Date(Date.parse(start)-1).toISOString()]
+    .map(timestamp=>({...receipt,timestamp,action:'release_containment',state:'applied'}));
+  await poll();assert.match(note.textContent,/2 of 2/);
+  assert.equal(kinds()[0],'response');assert.equal(kinds().at(-1),'response');
+  assert.match(text(events),/Release request.*recorded state: applied/);
+  feed.defense.recent=Array.from({length:10},(_,i)=>({...receipt,timestamp:at(20-i),state:'failed'}));
+  await poll();assert.match(note.textContent,/8 of 10/);assert.equal(kinds().filter(k=>k==='response').length,8);
+  assert.match(text(events.children.at(-1)),/\.000018 UTC/);
+  await click('fw-context-toggle');assert.equal(note.hidden,true);assert.equal(note.textContent,'');
+  assert.deepEqual(kinds(),['neighbor','linked','finding','neighbor']);
+  await click('fw-context-toggle');
   const retained=events.children[0];await poll();assert.equal(events.children[0],retained,'unchanged timeline does not rebuild');
   feed.selected.capture.segment='b'.repeat(32);await poll();assert.equal(panel.hidden,true);assert.equal(events.children.length,0);
+  assert.equal(nearby.hidden,true);assert.equal(note.textContent,'');assert.equal(document.activeElement,get('fw-case-title'));
   feed=structuredClone(original);await poll();assert.equal(panel.hidden,false);
+  assert.equal(nearby.getAttribute('aria-pressed'),'false');
   conversation.focus();fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(events.children.length,0);assert.equal(document.activeElement,get('fw-case-title'));
   fail=false;await poll();assert.equal(panel.hidden,false);
   feed.selected.linked_packet=null;feed.selected.conversation=null;delete feed.selected.capture;

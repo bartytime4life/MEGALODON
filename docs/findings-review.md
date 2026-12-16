@@ -102,16 +102,30 @@ update a finding or establish that the observations share a cause.
 **Investigation timeline** gives a compact overview of the current selected
 finding's saved timestamps. It includes the finding, the exact linked packet
 when available, and the earliest/latest returned packet when distinct from the
-linked packet. At most four milestones are displayed; the existing conversation
+linked packet. By default it shows up to four milestones. The existing conversation
 inspector holds the detailed bounded sequence. Equal timestamps do not establish
 order or causation, and spacing shows sequence rather than elapsed time.
 Receipt completion updates the coverage explanation (including unknown counts,
 reported drops and skipped metadata rows) without inventing a completion time.
 The timeline explicitly shows when a packet or conversation is unavailable.
-Its two buttons open the existing exact packet and conversation disclosures
+The packet and conversation buttons open the existing disclosures
 and move keyboard focus to their summaries; they request no additional data or
 response action. A stale or changed selection clears the old milestones. No new
 capture, source records, model use or backend routes are introduced.
+
+With a conversation available, turn on **Nearby alerts & responses** to
+interleave up to eight additional records, earliest first. The view compares
+the sensor subject from the returned page or the address on a recent
+containment receipt with either packet address. It requires an exact text
+match and a timestamp inside the returned window, including its endpoints.
+Plan, apply and release states describe individual ledger entries. One request
+can have multiple entries. Other actions and malformed receipts are omitted.
+
+Nearby records may be unrelated, especially on shared addresses. The HUD
+cannot infer an incident link, current enforcement or a complete response
+history. A zero count covers only the records available here. Capture losses
+stay in the coverage note because their event times are unavailable. Changing
+the selection or losing fresh detail turns this local comparison off.
 
 **Evidence context** separates the selected finding's recorded source and
 severity, one bounded local-library reference, and unknown authorization or
