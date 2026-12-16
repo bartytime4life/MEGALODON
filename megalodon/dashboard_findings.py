@@ -21,6 +21,14 @@ FINDINGS_HTML = r'''
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
 ''' + INTRUSION_HTML + r'''
+<section id="fw-desk" aria-labelledby="fw-desk-title">
+ <header><h3 id="fw-desk-title">Incident investigation</h3><span id="fw-desk-state">Choose a finding</span></header>
+ <nav aria-label="Investigation views">
+  <button type="button" id="fw-desk-evidence" aria-controls="fw-evidence-context" disabled>Evidence review</button>
+  <button type="button" id="fw-desk-time" aria-controls="fw-investigation" disabled>Timeline</button>
+  <a href="#ops-sensor-coverage">Sensor coverage ↗</a>
+  <button type="button" id="fw-desk-sim" aria-controls="ids-impact">Simulator · synthetic</button>
+ </nav>
 <details id="fw-file">
  <summary>Incident case file · <span id="fw-file-count">0 of 12</span></summary>
  <p>Group saved observations for review. A shared case does not establish a connection.
@@ -32,7 +40,9 @@ FINDINGS_HTML = r'''
  <option value="investigate">Investigate further</option><option value="insufficient">Insufficient evidence</option>
  </select></label>
  <button type="button" id="fw-file-save" disabled>Download case JSON</button>
- <p>Only the download persists after reload. Keep this file private. It includes reference IDs, UTC times,
+ <button type="button" id="fw-file-report" disabled>Download printable report</button>
+ <p>Open the HTML report to print or save as PDF. Use JSON to reopen the case.
+ Only downloads persist after reload. Keep both private. They include reference IDs, UTC times,
  recorded severity, assessment and your conclusion.</p>
  <details><summary>Reopen a downloaded case</summary>
  <label>Paste the original case JSON into an empty case
@@ -40,6 +50,7 @@ FINDINGS_HTML = r'''
  <button type="button" id="fw-file-load">Reopen locally</button></details>
  <p role="status" id="fw-file-status"></p>
 </details>
+</section>
 <section id="fw-brief" aria-label="Findings on this page" hidden>
   <div class="fw-brief-copy">
     <div role="status" aria-atomic="true">
@@ -222,6 +233,14 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #fw-conversation-packets li[data-direction="reverse"] .fw-conversation-description strong { color:#e9c393; }
 .fw-conversation-anchor { display:inline-block; font-size:.72rem; font-weight:700; color:#e7f4f6; border:1px solid #a8dfe6; border-radius:4px; padding:.1rem .35rem; }
 @media(max-width:400px){.fw-conversation-counts{grid-template-columns:1fr}.fw-conversation-endpoints>div{padding:.45rem}.fw-conversation-time{flex-direction:column}}
+#fw-desk{padding:14px;border:1px solid #365b68;border-radius:12px;background:#091b29;margin-bottom:16px}
+#fw-desk header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#fw-desk h3{margin:0;color:#e1f5fa}
+#fw-desk-state{font-size:.85rem;color:#a4d9d7;overflow-wrap:anywhere}
+#fw-desk nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px}
+#fw-desk nav>*{display:flex;align-items:center;justify-content:center;min-height:44px;background:#143646;border:1px solid #396979;border-radius:7px;color:#b7f9ed;white-space:normal;text-align:center;padding:8px;font-size:.87rem}
+#fw-desk nav button:disabled{opacity:.6}
+#fw-desk nav>*:focus-visible{outline:2px solid white;outline-offset:2px}
 #fw-file{margin:10px 0;padding:0 16px;border:1px solid #396070;border-radius:10px;background:#102534;overflow-wrap:anywhere}
 #fw-file summary{padding:12px 0;color:#97e9df;cursor:pointer;font-weight:600}
 #fw-file p{color:#c4dbe6;font-size:.9rem;line-height:1.5}
@@ -541,10 +560,33 @@ FINDINGS_JS = r'''
    return f&&!S.pending&&!S.navigating&&caseRows.length<caseLimit&&validCaseRow(f)
      &&!caseRows.some(r=>r.id===f.id)?f:null;
  }
+ function deskSelection(){
+   return !S.pending&&!S.navigating?investigationDetail()?.finding:null;
+ }
+ for(const [control,target] of [['fw-desk-time','fw-investigation-title'],['fw-desk-evidence','fw-evidence-context-title']]){
+   el(control).addEventListener('click',()=>{
+     if(!deskSelection())return;
+     const heading=el(target);
+     heading.tabIndex=-1;heading.focus();heading.scrollIntoView?.({block:'nearest'});
+   });
+ }
+ el('fw-desk-sim').addEventListener('click',()=>{
+   const button=el('ids-toggle');
+   if(button.getAttribute('aria-expanded')!=='true')button.click();
+   const simulation=el('ids-impact');
+   simulation.open=true;
+   simulation.querySelector('summary').focus();
+   simulation.scrollIntoView?.({block:'nearest'});
+ });
  function caseControls(){
+   const selected=deskSelection();
+   el('fw-desk-time').disabled=el('fw-desk-evidence').disabled=!selected;
+   const status=selected?kinds[selected.kind]+' · '+selected.severity+' · '+
+      (caseRows.some(r=>r.id===selected.id)?'ID in case':'ID outside case'):'No current selection';
+   if(el('fw-desk-state').textContent!==status)el('fw-desk-state').textContent=status;
    el('fw-file-add').disabled=!caseCandidate();
    el('fw-file-load').disabled=caseRows.length>0;
-   caseChoice.disabled=el('fw-file-save').disabled=!caseRows.length;
+   caseChoice.disabled=el('fw-file-report').disabled=el('fw-file-save').disabled=!caseRows.length;
  }
  function caseRender(message){
    caseRows.sort(caseOrder);
@@ -586,17 +628,42 @@ FINDINGS_JS = r'''
      caseRender('Unverified file reopened locally. References have not been checked against this computer.');
    }catch{caseMessage.textContent='Cannot reopen. Paste an unchanged MEGALODON case download.';}
  });
- el('fw-file-save').addEventListener('click',()=>{
+ // Only fixed labels and validated reference fields enter the standalone document.
+ function caseReport(){
+   const conclusion={unresolved:'Unresolved',expected:'Expected activity',investigate:'Investigate further',insufficient:'Insufficient evidence'};
+   const escapeText=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+   const rows=caseRows.map(r=>`<li><strong>${escapeText(kinds[r.id.split(':')[0]])}</strong>
+     · ${escapeText(r.severity)} · ${escapeText(reviewLabels[r.review_state])}
+     <div>${escapeText(r.observed_at)}</div><code>${escapeText(r.id)}</code></li>`).join('');
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MEGALODON incident case</title><style>
+    @page{margin:16mm}body{font:16px/1.45 system-ui,sans-serif;color:#142737;max-width:46rem;margin:auto;padding:1rem}
+    header{border-top:5px solid #126760;padding-top:1rem}h1{margin:.4rem 0}h2{font-size:1.1rem;break-after:avoid}
+    li{break-inside:avoid;border-top:1px solid #9bb5bd;padding:.65rem 0}li::marker,small{color:#125c57;font-weight:bold}
+    code,li div{overflow-wrap:anywhere;font: .9em/1.5 monospace}
+    @media print{body{font-size:10pt;padding:0}li{padding:5pt 0}}
+    </style></head><body><header><small>MEGALODON · PRIVATE</small><h1>Incident case</h1>
+    <p>Operator conclusion · <strong>${conclusion[caseChoice.value]}</strong></p></header>
+    <p>Unverified reference snapshots. Grouping does not establish a common cause or authorize a response.
+    The report excludes nearby records, sensor coverage and simulations.</p>
+    <h2>References in UTC order (${caseRows.length})</h2><ol>${rows}</ol></body></html>`;
+ }
+ function downloadCase(report){
+   if(!caseRows.every(validCaseRow))return;
    if(!caseRows.length||!conclusions.includes(caseChoice.value))return;
    let url;
    try{
-     const data=caseJSON(caseRows,caseChoice.value);
-     url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
-     const link=node('a');link.href=url;link.download='MEGALODON-case.json';link.click();
+     const data=report?caseReport():caseJSON(caseRows,caseChoice.value);
+     url=URL.createObjectURL(new Blob([data],{type:report?'text/html;charset=utf-8':'application/json'}));
+     const link=node('a');link.href=url;link.download=report?'MEGALODON-case.html':'MEGALODON-case.json';link.click();
      caseMessage.textContent='Download requested. Check your browser before closing this page.';
    }catch{caseMessage.textContent='Download unavailable. Keep this page open.';}
    finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
- });
+ }
+ el('fw-file-save').addEventListener('click',()=>downloadCase(false));
+ el('fw-file-report').addEventListener('click',()=>downloadCase(true));
  function openInvestigationPart(conversation){
    const d=investigationDetail();
    if(!d?.linked_packet||(conversation&&!d.conversation))return;
