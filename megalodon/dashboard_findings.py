@@ -21,6 +21,25 @@ FINDINGS_HTML = r'''
 <div class="fw-status-line"><div id="fw-status" class="fw-status" role="status" aria-live="polite">Reading retained findings…</div><details class="fw-scope-details"><summary>Range &amp; coverage</summary><p id="fw-window"></p><ul id="fw-coverage"></ul><p>Returned observations only. Unavailable sources and intervals remain unknown.</p></details></div>
 
 ''' + INTRUSION_HTML + r'''
+<details id="fw-file">
+ <summary>Incident case file · <span id="fw-file-count">0 of 12</span></summary>
+ <p>Group saved observations for review. A shared case does not establish a connection.
+ References are snapshots. Reopened files are unverified and cannot change recorded assessments.</p>
+ <button type="button" id="fw-file-add" disabled>Add selected finding</button>
+ <ol id="fw-file-list" aria-label="Saved references in observation order"></ol>
+ <label>Operator conclusion <select id="fw-file-choice" disabled>
+ <option value="unresolved">Unresolved</option><option value="expected">Expected activity</option>
+ <option value="investigate">Investigate further</option><option value="insufficient">Insufficient evidence</option>
+ </select></label>
+ <button type="button" id="fw-file-save" disabled>Download case JSON</button>
+ <p>Only the download persists after reload. Keep this file private. It includes reference IDs, UTC times,
+ recorded severity, assessment and your conclusion.</p>
+ <details><summary>Reopen a downloaded case</summary>
+ <label>Paste the original case JSON into an empty case
+ <textarea id="fw-file-json" rows="3" maxlength="8192" autocomplete="off" spellcheck="false"></textarea></label>
+ <button type="button" id="fw-file-load">Reopen locally</button></details>
+ <p role="status" id="fw-file-status"></p>
+</details>
 <section id="fw-brief" aria-label="Findings on this page" hidden>
   <div class="fw-brief-copy">
     <div role="status" aria-atomic="true">
@@ -195,6 +214,15 @@ body:has(#workspace-findings:not([hidden])) .room-chrome{display:none}
 #fw-conversation-packets li[data-direction="reverse"] .fw-conversation-description strong { color:#e9c393; }
 .fw-conversation-anchor { display:inline-block; font-size:.72rem; font-weight:700; color:#e7f4f6; border:1px solid #a8dfe6; border-radius:4px; padding:.1rem .35rem; }
 @media(max-width:400px){.fw-conversation-counts{grid-template-columns:1fr}.fw-conversation-endpoints>div{padding:.45rem}.fw-conversation-time{flex-direction:column}}
+#fw-file{margin:10px 0;padding:0 16px;border:1px solid #396070;border-radius:10px;background:#102534;overflow-wrap:anywhere}
+#fw-file summary{padding:12px 0;color:#97e9df;cursor:pointer;font-weight:600}
+#fw-file p{color:#c4dbe6;font-size:.9rem;line-height:1.5}
+#fw-file-list{list-style:none;padding:0;display:grid;gap:8px}
+#fw-file-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px;background:#091c2a;border-left:3px solid #70cfc2}
+#fw-file-list span{display:block;font:.84rem/1.6 monospace;color:#b2cedd;overflow-wrap:anywhere}
+#fw-file-list div{min-width:0}
+#fw-file textarea{display:block;width:100%;box-sizing:border-box;background:#091c2a;color:#e2f5ff}
+#fw-file button,#fw-file select{min-height:44px;max-width:100%;white-space:normal;margin:4px 0}
 #fw-brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 32px;align-items:center;border:1px solid #325563;border-left:4px solid var(--level,#74cdbe);border-radius:10px;padding:15px 18px;background:#0c2330;margin:0 0 16px;overflow-wrap:anywhere}
 #fw-brief[hidden],#fw-open-priority[hidden],#findings-workbench #fw-analyze[hidden]{display:none!important}
 #fw-brief[data-level="critical"],#fw-brief [data-level="critical"]{--level:#ff9297}
@@ -439,6 +467,81 @@ FINDINGS_JS = r'''
      entry.append(label,when,node('span',m.description,'fw-meta'));return entry;
    }));
  }
+ // Detached reference snapshots only. No imported row enters the active feed.
+ const caseSchema='megalodon-case-v1',caseLimit=12,caseRows=[];
+ const caseChoice=el('fw-file-choice'),caseMessage=el('fw-file-status');
+ const conclusions=['unresolved','expected','investigate','insufficient'];
+ function validCaseRow(r){
+   return object(r)&&text(r.id,64)&&id(r.id)&&typeof roomStamp==='function'&&roomStamp(r.observed_at)
+     &&['critical','high','medium','low','unknown'].includes(r.severity)
+     &&typeof r.review_state==='string'&&Object.hasOwn(reviewLabels,r.review_state);
+ }
+ function caseRow({id,observed_at,severity,review_state}){return {id,observed_at,severity,review_state};}
+ function caseOrder(a,b){
+   const left=investigationTimeKey(a.observed_at),right=investigationTimeKey(b.observed_at);
+   return left<right?-1:left>right?1:a.id.localeCompare(b.id);
+ }
+ function caseCandidate(){
+   const f=investigationDetail()?.finding;
+   return f&&!S.pending&&!S.navigating&&caseRows.length<caseLimit&&validCaseRow(f)
+     &&!caseRows.some(r=>r.id===f.id)?f:null;
+ }
+ function caseControls(){
+   el('fw-file-add').disabled=!caseCandidate();
+   el('fw-file-load').disabled=caseRows.length>0;
+   caseChoice.disabled=el('fw-file-save').disabled=!caseRows.length;
+ }
+ function caseRender(message){
+   caseRows.sort(caseOrder);
+   el('fw-file-count').textContent=caseRows.length+' of '+caseLimit;
+   el('fw-file-list').replaceChildren(...caseRows.map((r,i)=>{
+     const entry=node('li'),info=node('div'),remove=node('button','Remove');
+     info.append(node('strong',kinds[r.id.split(':')[0]]+' · '+r.severity+' · '+reviewLabels[r.review_state]),
+       node('span',r.observed_at),node('span',r.id));
+     remove.type='button';remove.setAttribute('aria-label','Remove reference '+(i+1));
+     remove.addEventListener('click',()=>{
+       caseRows.splice(i,1);caseChoice.value='unresolved';
+       caseRender('Reference removed. Review the conclusion again.');
+       el('fw-file').querySelector('summary').focus();
+     });
+     entry.append(info,remove);return entry;
+   }));
+   caseMessage.textContent=message;caseControls();
+ }
+ function caseJSON(rows,conclusion){
+   return JSON.stringify({schema:caseSchema,conclusion,references:rows.map(caseRow)},null,2);
+ }
+ el('fw-file-add').addEventListener('click',()=>{
+   const f=caseCandidate();
+   if(!f){caseControls();caseMessage.textContent='Choose a fresh finding that is not already in this case.';return;}
+   caseRows.push(caseRow(f));caseChoice.value='unresolved';
+   caseRender('Snapshot added. Review the conclusion before downloading.');
+ });
+ el('fw-file-load').addEventListener('click',()=>{
+   if(caseRows.length)return;
+   const input=el('fw-file-json');
+   try{
+     if(input.value.length>8192)throw Error();
+     const raw=input.value.trim(),file=JSON.parse(raw),rows=file.references;
+     // Round-trip the fixed export format to reject extra or duplicated keys.
+     if(!list(rows,caseLimit)||!rows.length||!rows.every(validCaseRow)||
+        new Set(rows.map(r=>r.id)).size!==rows.length||!conclusions.includes(file.conclusion)||
+        raw!==caseJSON(rows,file.conclusion))throw Error();
+     caseRows.push(...rows.map(caseRow));caseChoice.value=file.conclusion;input.value='';
+     caseRender('Unverified file reopened locally. References have not been checked against this computer.');
+   }catch{caseMessage.textContent='Cannot reopen. Paste an unchanged MEGALODON case download.';}
+ });
+ el('fw-file-save').addEventListener('click',()=>{
+   if(!caseRows.length||!conclusions.includes(caseChoice.value))return;
+   let url;
+   try{
+     const data=caseJSON(caseRows,caseChoice.value);
+     url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+     const link=node('a');link.href=url;link.download='MEGALODON-case.json';link.click();
+     caseMessage.textContent='Download requested. Check your browser before closing this page.';
+   }catch{caseMessage.textContent='Download unavailable. Keep this page open.';}
+   finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ });
  function openInvestigationPart(conversation){
    const d=investigationDetail();
    if(!d?.linked_packet||(conversation&&!d.conversation))return;
@@ -470,7 +573,7 @@ FINDINGS_JS = r'''
    assessment.textContent=`Operator assessment: ${assessmentLabel(d.finding.review_state)}. This does not authorize an action.`;
  }
 ''' + INTRUSION_JS + r'''
- function controls(){intrusion();evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';const ask=el('fw-analyze'),blocked=reviewBlock()!==null;
+ function controls(){caseControls();intrusion();evidenceAssistant();reviewHistoryStatus();el('fw-return-packet').hidden=!S.packetHandoff;el('fw-return-packet').disabled=S.pending;linkedPacket();evidenceContext();investigationTimeline();const okay=Boolean(canAct()),busy=S.feed?.job.state==='running';const ask=el('fw-analyze'),blocked=reviewBlock()!==null;
    if(blocked&&document.activeElement===ask)el('fw-ai-title').focus({preventScroll:true});
    ask.disabled=!okay||busy||blocked;
    ask.hidden=blocked;
