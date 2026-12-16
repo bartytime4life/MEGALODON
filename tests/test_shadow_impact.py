@@ -49,3 +49,23 @@ def test_changed_manifest_requires_review(monkeypatch, capsys):
     refusal = json.loads(capsys.readouterr().out)
     assert refusal["error"] == "SHADOW_FIXTURE_REVIEW_REQUIRED"
     assert "groups" not in refusal
+
+
+def test_intrusion_preview_tracks_bundled_replay_without_live_inputs():
+    from megalodon.dashboard_assets import INDEX_HTML
+    from megalodon.dashboard_intrusion import _IMPACT, _IMPACT_DIGEST, _impact_preview
+
+    report = shadow_impact.shadow_impact(source_commit="a" * 40, source_tree="b" * 40)
+    assert _IMPACT_DIGEST == report["results_sha256"]
+    assert _IMPACT == report["groups"]
+    preview = _impact_preview()
+    assert INDEX_HTML.count(preview) == 1
+    assert f'{report["matched_cases"]} of {report["cases"]}' in preview
+    assert preview.count("<i>") == report["matched_cases"]
+    assert preview.count("<li>") == report["cases"]
+    for group in report["groups"].values():
+        for outcome, cases in group.items():
+            for case in cases:
+                assert f"<span>{outcome.title()}</span> {case}</li>" in preview
+    for tag in ("script", "form", "input", "button", "a ", "iframe"):
+        assert f"<{tag}" not in preview
