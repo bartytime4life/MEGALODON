@@ -46,8 +46,13 @@ let snapshot = {schema: 'megalodon-incident-atlas-v1', token, enabled: true, sta
                  next_check_at: null, count: 4, skipped: 0, error: null, license: 'Source: Ransomware.live'},
             eu: {name: 'EuRepoC', retrieved_at: new Date(Date.now() - 3 * 864e5).toISOString(), checked_at: null,
                  next_check_at: null, count: 2, skipped: 1, error: null, license: 'CC BY-NC 4.0'}}};
+let hold = null;
 async function fakeFetch(path, options) {
   requests.push({path, options});
+  if (hold && options.method !== 'POST') {
+    const stale = JSON.stringify(snapshot);
+    return new Promise(resolve => { hold = () => resolve({ok: true, text: async () => stale}); });
+  }
   assert.equal(path, '/api/incidents');
   assert.equal(options.redirect, 'error');
   assert.equal(options.credentials, 'same-origin');
@@ -59,12 +64,12 @@ async function fakeFetch(path, options) {
   } else assert.equal(options.headers['X-Megalodon-Check'], '1');
   return {ok: true, text: async () => JSON.stringify(snapshot)};
 }
-const timers = [];
+const timers = [], callbacks = [];
 vm.runInNewContext(code, {
   document: {getElementById: get, createElement: node, createElementNS: (_, tag) => node(tag), hidden: false},
   window: {location: {origin}, addEventListener(type, fn) { listeners[type] = fn; }},
   fetch: fakeFetch, AbortController, Date, Map, Set, JSON, Math, Number, String, Object, Array, Promise,
-  setTimeout(fn, ms) { timers.push(ms); return timers.length; }, clearTimeout() {},
+  setTimeout(fn, ms) { timers.push(ms); callbacks.push(fn); return timers.length; }, clearTimeout() {},
 });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const list = () => atlas('list').children.map(card => card.textContent);
@@ -169,11 +174,35 @@ async function test() {
   assert.deepEqual(JSON.parse(requests.at(-1).options.body), {action: 'configure', enabled: false});
   assert.equal(atlas('auto').checked, false);
 
+  // A background read that started before a settings change cannot undo it.
+  hold = true;
+  atlas('auto').checked = true;
+  await atlas('auto').events.change(); await flush();
+  const late = callbacks.at(-1)(); await flush();
+  assert.equal(typeof hold, 'function', 'the background read is outstanding');
+  atlas('auto').checked = false;
+  await atlas('auto').events.change(); await flush();
+  assert.equal(snapshot.enabled, false);
+  const scheduled = timers.length;
+  hold(); hold = null; await late; await flush();
+  assert.equal(atlas('auto').checked, false, 'the older enabled snapshot is discarded');
+  assert.doesNotMatch(atlas('fresh').textContent, /updates automatically/);
+  assert.equal(timers.length, scheduled, 'the discarded read does not reschedule polling');
+
   // An empty cache explains what happens next.
   snapshot = {...snapshot, state: 'ready', enabled: true, rows: []};
   await atlas('update').events.click(); await flush();
   assert.equal(atlas('frame').hidden, true);
   assert.match(atlas('empty').textContent, /^Downloading incident lists for the first time/);
+  // Before the first download finishes, the panel re-reads within seconds.
+  snapshot = {...snapshot, state: 'ready', sources: Object.fromEntries(Object.entries(snapshot.sources).map(
+    ([k, v]) => [k, {...v, retrieved_at: null, error: null}]))};
+  atlas('auto').checked = true;
+  await atlas('auto').events.change(); await flush();
+  assert.equal(timers.at(-1), 15000, 'a pending first download is polled promptly');
+  atlas('auto').checked = false;
+  await atlas('auto').events.change(); await flush();
+  assert.equal(timers.at(-1), 600000, 'with automatic updates off nothing is pending');
   assert.deepEqual(effects, []);
 }
 test().catch(error => { console.error(error); process.exit(1); });

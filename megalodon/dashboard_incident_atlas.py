@@ -155,7 +155,7 @@ const incidentAtlas=(()=>{
  const server={rl:[],eu:[]},imported={rl:null,eu:null};
  const state={range:'all',period:null,source:'all',country:'all',actor:'all',category:'all'};
  const search=el('filter');
- let rows=[],matches=[],offset=0,ready=false,snapshot=null,timer=0,pending=false,visible=false;
+ let rows=[],matches=[],offset=0,ready=false,snapshot=null,timer=0,pending=false,visible=false,epoch=0;
  function check(ok){if(!ok)throw Error('Unsupported incident record');}
  function text(value,max){
    if(typeof value!=='string')return '';
@@ -317,17 +317,23 @@ const incidentAtlas=(()=>{
    merge();
  }
  function schedule(ms){clearTimeout(timer);timer=setTimeout(load,ms);}
+ function later(fast){
+   if(snapshot?.state==='updating')return fast;
+   const first=snapshot?.enabled&&Object.values(snapshot.sources).some(s=>!s.retrieved_at&&!s.error);
+   return first?15000:600000;
+ }
  async function load(){
    if(document.hidden){schedule(60000);return;}
-   try{accept(await call());}
+   const mark=epoch;
+   try{const value=await call();if(mark===epoch&&!pending)accept(value);}
    catch{if(!snapshot)fresh('bad','Local incident data is unavailable. You can still use a saved file under Sources.');}
-   schedule(snapshot?.state==='updating'?4000:600000);
+   if(mark===epoch&&!pending)schedule(later(4000));
  }
  async function act(body){
    if(!snapshot||pending)return;
-   pending=true;status();
+   pending=true;epoch+=1;status();
    try{accept(await call(body));}catch{fresh('bad','That change could not be saved on this PC. Try again.');}
-   finally{pending=false;status();schedule(snapshot?.state==='updating'?2500:600000);}
+   finally{pending=false;status();schedule(later(2500));}
  }
  function fresh(kind,message){el('dot').className='ki-dot '+kind;el('fresh').textContent=message;}
  function status(){

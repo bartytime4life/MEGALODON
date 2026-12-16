@@ -121,6 +121,28 @@ def test_update_caches_privately_and_reloads(tmp_path):
     assert atlas.snapshot()['sources']['rl']['count'] == 2
 
 
+def test_missing_cache_drops_validators_and_rebuilds(tmp_path):
+    clock = Clock()
+    responses = {RANSOMWARE_URL: (VICTIMS, '"r1"'), EUREPOC_URL: (EUREPOC, '"e1"')}
+    atlas, calls = service(tmp_path, responses, clock)
+    atlas.tick(); finish(atlas)
+    root = tmp_path / '.local/share/megalodon/incidents'
+    (root / 'rl.json.gz').unlink()
+    clock.now += SOURCES['rl']['every'] + 1
+    again, calls = service(tmp_path, responses, clock)
+    status = again.state['sources']['rl']
+    assert again.rows['rl'] == [] and status['etag'] is None and status['sha256'] is None
+    assert again.state['sources']['eu']['etag'] == '"e1"'
+    again.tick(); finish(again)
+    assert calls[0] == (RANSOMWARE_URL, SOURCES['rl']['limit'], None)
+    assert again.snapshot()['sources']['rl']['count'] == 2 and (root / 'rl.json.gz').exists()
+    # An unchanged full payload still rebuilds rows that are missing in memory.
+    again.rows['rl'] = []
+    again.state['sources']['rl']['checked_at'] = 0
+    again.tick(); finish(again)
+    assert again.snapshot()['sources']['rl']['count'] == 2
+
+
 def test_failure_keeps_previous_copy_and_retries_within_an_hour(tmp_path):
     clock = Clock()
     responses = {RANSOMWARE_URL: (VICTIMS, None), EUREPOC_URL: ValueError('redirected')}

@@ -185,6 +185,10 @@ class IncidentAtlas:
                     self.rows[key] = [r for r in rows if self._valid(key, r)][:SOURCES[key]['rows']]
                 except (OSError, ValueError, EOFError):
                     self.state['sources'][key]['error'] = 'The saved copy could not be read. The next update replaces it.'
+            if not self.rows[key]:
+                # Without usable rows the saved validators would let a 304 or an
+                # unchanged payload skip rebuilding the cache.
+                self.state['sources'][key].update(etag=None, sha256=None)
 
     @staticmethod
     def _valid(key, row):
@@ -259,7 +263,8 @@ class IncidentAtlas:
                 definition, status = SOURCES[key], self.state['sources'][key]
                 try:
                     raw, tag = self.downloader(definition['url'], definition['limit'], status['etag'], stop=self.stop)
-                    changed = raw is not None and hashlib.sha256(raw).hexdigest() != status['sha256']
+                    changed = raw is not None and (
+                        not self.rows[key] or hashlib.sha256(raw).hexdigest() != status['sha256'])
                     if changed:
                         rows, skipped = PARSERS[key](raw)
                         if not rows:
