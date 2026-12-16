@@ -1003,6 +1003,15 @@ def build_parser() -> argparse.ArgumentParser:
                      help="canary manifest whose lures' pages are watched (LURE_FOLLOWED, LURE_USED); without it, "
                           "only path scans (WEB_PATH_SCAN) are reported")
 
+    exposure = sub.add_parser(
+        "web-exposure",
+        help="review a HAR file you recorded on your own site for what passive attack tools flag first, offline "
+             "(exit 1 on high)",
+    )
+    exposure.add_argument("har", type=Path, help="a HAR file exported from your browser's developer tools")
+    exposure.add_argument("--site", action="append", required=True,
+                          help="a host name of your own site; repeat for each (other hosts are not reviewed)")
+
     run = sub.add_parser("run", help="process metadata events")
     run.add_argument("--config", help="explicit TOML settings file; safe built-in defaults are used when omitted")
     run.add_argument("--source", choices=("sample", "jsonl", "scapy"), default=None)
@@ -3339,6 +3348,9 @@ def _evidence(args: argparse.Namespace) -> int:
         if args.evidence_command == "verify":
             result = evidence.verify(args.bundle, expected=args.expected)
             print(json.dumps(result, indent=2, sort_keys=True))
+            if result["intact"] and result["origin"] == "absent":
+                print("megalodon: the files match this bundle's own manifest; that it is the bundle collected "
+                      "is not checked without --expected and the digest you kept", file=sys.stderr)
             return 0 if result["intact"] else 1
         result = evidence.collect(output=args.output, hours=args.hours, command_lines=args.with_command_lines,
                                   verify_programs=not args.skip_program_verification,
@@ -3529,6 +3541,18 @@ def _web_review(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(report, indent=2, sort_keys=True))
     return 1 if report["severity_counts"]["CRITICAL"] or report["severity_counts"]["HIGH"] else 0
+
+
+def _web_exposure(args: argparse.Namespace) -> int:
+    from .web_exposure import ExposureError, read_har, review
+
+    try:
+        report = review(read_har(args.har), args.site)
+    except (ExposureError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["high"] else 0
 
 
 def _detectors() -> int:
@@ -4390,6 +4414,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         code = _auth_review(args)
     elif args.command == "web-review":
         code = _web_review(args)
+    elif args.command == "web-exposure":
+        code = _web_exposure(args)
     elif args.command == "yara":
         code = _yara(args)
     elif args.command == "alerts":

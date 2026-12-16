@@ -133,3 +133,37 @@ def test_a_mount_source_cannot_add_a_fat_mount_of_its_own(root, ends, gap):  # n
     (root / "proc/self/mounts").write_text(f"/dev/sda2 / ext4 rw 0 0\nsrc{ends}{forged} /home/u/m fuse.sshfs rw 0 0\n")
     assert bi.fat_mounts(str(root)) == []
     assert [g for g in bi.snapshot(root=str(root))["gaps"] if "EFI system partition is not mounted" in g]
+
+
+def test_a_partition_no_longer_mounted_removes_none_of_its_files(root, tmp_path):  # noqa: F811
+    """At check time the partition is simply not mounted: its files were not read, not removed."""
+    shutil.rmtree(root / "boot/efi")
+    (root / "proc/self").mkdir(parents=True)
+    esp = mount(root, "/esp")
+    (esp / "EFI/systemd").mkdir(parents=True)
+    (esp / "EFI/systemd/systemd-bootx64.efi").write_bytes(b"systemd-boot")
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    (root / "proc/self/mounts").write_text("")         # unmounted: the empty mount point stays behind
+    shutil.rmtree(esp / "EFI")
+    report = bi.check(manifest)
+    assert not [f for f in report["findings"] if f["rule_id"] == "BOOT_FILE_REMOVED"], report["findings"]
+
+
+def test_each_recorded_partition_no_longer_mounted_is_named_as_a_gap(root, tmp_path):  # noqa: F811
+    shutil.rmtree(root / "boot/efi")
+    (root / "proc/self").mkdir(parents=True)
+    first = mount(root, "/esp")
+    (first / "EFI/a").mkdir(parents=True)
+    (first / "EFI/a/a.efi").write_bytes(b"a")
+    manifest = tmp_path / "boot.json"
+    bi.baseline(manifest, root=str(root))
+    second = mount(root, "/backup-esp")
+    (second / "EFI/b").mkdir(parents=True)
+    (second / "EFI/b/b.efi").write_bytes(b"b")
+    bi.accept(manifest)
+    (root / "proc/self/mounts").write_text("/dev/sda1 /backup-esp vfat rw 0 0\n")
+    shutil.rmtree(first / "EFI")
+    report = bi.check(manifest)
+    assert not [f for f in report["findings"] if f["rule_id"] == "BOOT_FILE_REMOVED"]
+    assert any(gap.startswith("the EFI system partition recorded at /esp is not mounted now") for gap in report["gaps"])

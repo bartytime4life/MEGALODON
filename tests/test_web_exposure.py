@@ -1,0 +1,229 @@
+"""Offline review of a HAR file recorded on the owner's own site: seven passive lead kinds, no values kept."""
+from __future__ import annotations
+
+import base64
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from megalodon import cli
+from megalodon import web_exposure as wx
+
+SITE = "shop.example.test"
+# Fixed-format stand-ins assembled at run time, so no file in the repository holds a key-shaped string.
+FAKE_AWS = "AKIA" + "IOSFODNN7" + "EXAMPLE"
+SECRET_VALUES = ("s3cr3t-session-value", FAKE_AWS, "probe<script>x", "attacker.test")
+
+
+def jwt(alg: str) -> str:
+    def part(value):
+        return base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
+    return f"{part({'alg': alg, 'typ': 'JWT'})}.{part({'sub': '42'})}."
+
+
+def entry(url, *, method="GET", status=200, req=(), resp=(), body=None, mime="text/html", b64=False):
+    content = {"mimeType": mime, "size": len(body or "")}
+    if body is not None:
+        content["text"] = base64.b64encode(body.encode()).decode() if b64 else body
+        if b64:
+            content["encoding"] = "base64"
+    return {"request": {"method": method, "url": url, "headers": [{"name": k, "value": v} for k, v in req]},
+            "response": {"status": status, "headers": [{"name": "Content-Type", "value": mime}]
+                         + [{"name": k, "value": v} for k, v in resp], "content": content}}
+
+
+def har(*entries):
+    return {"log": {"version": "1.2", "entries": list(entries)}}
+
+
+def kinds(report):
+    return sorted((x["kind"], x["severity"], x["template"], x["name"]) for x in report["leads"])
+
+
+def test_each_lead_kind_from_a_recording_of_your_own_site():
+    report = wx.review(har(
+        entry(f"https://{SITE}/login", method="POST",
+              resp=[("Set-Cookie", "sessionid=s3cr3t-session-value; Path=/"),
+                    ("Set-Cookie", "theme=dark; Path=/; Secure; HttpOnly")]),
+        entry(f"https://{SITE}/api/orders/1234", req=[("Origin", "https://attacker.test")],
+              resp=[("Access-Control-Allow-Origin", "https://attacker.test"),
+                    ("Access-Control-Allow-Credentials", "true")], mime="application/json", body="{}"),
+        entry(f"https://{SITE}/static/app.js.map", mime="application/json", body="{}"),
+        entry(f"https://{SITE}/static/app.js", mime="application/javascript",
+              body="console.log(1)\n//# sourceMappingURL=app.js.map\n"),
+        entry(f"https://{SITE}/config.js", mime="application/javascript", body=f"var k='{FAKE_AWS}';", b64=True),
+        entry(f"https://{SITE}/checkout", status=500,
+              body="<pre>Traceback (most recent call last):\n  File \"app.py\"</pre>"),
+        entry(f"https://{SITE}/", resp=[("X-Powered-By", "PHP/8.1.2")], body="<html></html>"),
+        entry(f"https://{SITE}/search?q=probe<script>x&page=2", body="<p>Results for probe<script>x</p>"),
+    ), [SITE])
+    found = {(x["kind"], x["severity"], x["template"], x["name"]) for x in report["leads"]}
+    assert found == {
+        ("cookie_flags", "medium", "/login", "sessionid"),
+        ("cookie_flags", "low", "/login", "theme"),
+        ("cors_misconfig", "high", "/api/orders/{id}", "Access-Control-Allow-Origin"),
+        ("sourcemap_exposed", "medium", "/static/app.js.map", ""),
+        ("sourcemap_exposed", "low", "/static/app.js", ""),
+        ("secret_leak", "high", "/config.js", ""),
+        ("error_disclosure", "medium", "/checkout", ""),
+        ("error_disclosure", "info", "/", "x-powered-by"),
+        ("reflected_param", "medium", "/search", "q"),
+    }
+    assert [x["severity"] for x in report["leads"]] == sorted(
+        (x["severity"] for x in report["leads"]), key=wx.SEVERITIES.index)
+    assert report["severity_counts"] == {"high": 2, "medium": 4, "low": 2, "info": 1}
+    theme = next(x for x in report["leads"] if x["name"] == "theme")
+    assert theme["detail"] == "set without SameSite"
+    shown = json.dumps(report)
+    for value in SECRET_VALUES:
+        assert value not in shown, "values are never kept"
+
+
+def test_an_unsigned_token_is_high_only_where_the_route_refuses_others():
+    public = f"https://{SITE}/api/catalog"
+    private = f"https://{SITE}/api/account"
+    unsigned = [("Authorization", f"Bearer {jwt('none')}")]
+    report = wx.review(har(
+        entry(public, req=unsigned, mime="application/json", body="{}"),
+        entry(private, req=unsigned, mime="application/json", body="{}"),
+        entry(private, status=401, mime="application/json", body="{}"),
+        entry(f"https://{SITE}/api/catalog", req=[("Authorization", f"Bearer {jwt('HS256')}")],
+              mime="application/json", body="{}"),
+    ), [SITE])
+    assert kinds(report) == [("weak_jwt", "high", "/api/account", "Authorization"),
+                             ("weak_jwt", "low", "/api/catalog", "Authorization")]
+    assert "unverified" in report["leads"][1]["detail"]
+
+
+def test_a_site_that_issues_an_unsigned_token_is_high():
+    report = wx.review(har(entry(f"https://{SITE}/", resp=[("Set-Cookie", f"auth={jwt('none')}; Secure; HttpOnly; "
+                                                                           "SameSite=Lax")], body="<p></p>")), [SITE])
+    assert kinds(report) == [("weak_jwt", "high", "/", "auth")]
+
+
+def test_negative_controls_stay_quiet():
+    report = wx.review(har(
+        entry(f"https://{SITE}/", resp=[("Set-Cookie", "sid=x; Secure; HttpOnly; SameSite=Strict"),
+                                        ("Set-Cookie", "sid=; Max-Age=0"),
+                                        ("Access-Control-Allow-Origin", f"https://{SITE}"),
+                                        ("Server", "nginx")],
+              req=[("Origin", f"https://{SITE}")], body="<p>hello</p>"),
+        entry(f"https://{SITE}/a.js", mime="application/javascript",
+              body="//# sourceMappingURL=data:application/json;base64,e30="),
+        entry(f"https://{SITE}/search?q=short&term=widgets", body="<p>no echo here</p>"),
+        entry(f"https://{SITE}/broken", status=500, body="<p>Something went wrong</p>"),
+    ), [SITE])
+    assert report["leads"] == [] and report["gaps"] == []
+
+
+def test_other_peoples_hosts_are_not_reviewed_and_a_site_is_required():
+    recording = har(entry("https://fonts.example.net/x.js.map", mime="application/json", body="{}"),
+                    entry(f"https://{SITE}/", body="<p></p>"))
+    report = wx.review(recording, [SITE.upper() + "."])
+    assert report["leads"] == [] and report["other_hosts_skipped"] == 1 and report["entries_in_scope"] == 1
+    with pytest.raises(wx.ExposureError, match="--site"):
+        wx.review(recording, [" "])
+    assert wx.review(recording, ["nothing.example"])["gaps"] == ["no entry in the recording is for the named site"]
+
+
+def test_a_recording_without_bodies_says_what_was_not_checked():
+    report = wx.review(har(entry(f"https://{SITE}/", body=None)), [SITE])
+    assert len(report["gaps"]) == 1 and "no response bodies" in report["gaps"][0]
+
+
+def test_the_file_is_read_safely(tmp_path):
+    good = tmp_path / "site.har"
+    good.write_text(json.dumps(har(entry(f"https://{SITE}/", body="<p></p>"))))
+    assert wx.read_har(good)["log"]["entries"]
+    for name, text, message in (("bad.har", "{", "not valid JSON"), ("odd.har", "[]", "not a HAR file"),
+                                ("odd2.har", '{"log": {}}', "not a HAR file")):
+        (tmp_path / name).write_text(text)
+        with pytest.raises(wx.ExposureError, match=message):
+            wx.read_har(tmp_path / name)
+    fifo = tmp_path / "pipe.har"
+    os.mkfifo(fifo)
+    with pytest.raises(wx.ExposureError, match="regular file"):
+        wx.read_har(fifo)
+
+
+def run(*argv):
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["web-exposure", *argv])
+    return stop.value.code
+
+
+def test_cli_exit_codes(tmp_path, capsys):
+    clean = tmp_path / "clean.har"
+    clean.write_text(json.dumps(har(entry(f"https://{SITE}/", body="<p></p>"))))
+    assert run(str(clean), "--site", SITE) == 0
+    leaking = tmp_path / "leak.har"
+    leaking.write_text(json.dumps(har(entry(f"https://{SITE}/c.js", mime="application/javascript",
+                                            body=f"k='{FAKE_AWS}'"))))
+    capsys.readouterr()
+    assert run(str(leaking), "--site", SITE) == 1
+    assert json.loads(capsys.readouterr().out)["severity_counts"]["high"] == 1
+    assert run(str(tmp_path / "missing.har"), "--site", SITE) == 2
+    assert Path(clean).read_text()          # the recording is only read
+
+
+def test_a_login_redirect_is_not_acceptance():
+    unsigned = [("Authorization", f"Bearer {jwt('none')}")]
+    report = wx.review(har(
+        entry(f"https://{SITE}/account", req=unsigned, status=302, resp=[("Location", "/login")]),
+        entry(f"https://{SITE}/account", status=401),
+    ), [SITE])
+    assert kinds(report) == [("weak_jwt", "low", "/account", "Authorization")]
+    assert report["severity_counts"]["high"] == 0
+
+
+def test_a_refusal_counts_only_for_the_exact_path_not_its_template():
+    unsigned = [("Authorization", f"Bearer {jwt('none')}")]
+    report = wx.review(har(
+        entry(f"https://{SITE}/documents/123", req=unsigned, mime="application/pdf", body="x"),
+        entry(f"https://{SITE}/documents/456", status=403),
+    ), [SITE])
+    assert kinds(report) == [("weak_jwt", "low", "/documents/{id}", "Authorization")]
+
+
+def test_malformed_headers_are_refused_not_a_traceback(tmp_path):
+    bad = har(entry(f"https://{SITE}/", body="<p></p>"))
+    bad["log"]["entries"][0]["response"]["headers"] = 1
+    with pytest.raises(wx.ExposureError, match="headers are not a list"):
+        wx.review(bad, [SITE])
+    path = tmp_path / "bad.har"
+    path.write_text(json.dumps(bad))
+    assert run(str(path), "--site", SITE) == 2
+
+
+def test_the_har_mime_type_stands_in_for_a_missing_content_type():
+    page = entry(f"https://{SITE}/search?q=widget-blue", body="<p>widget-blue</p>")
+    page["response"]["headers"] = []
+    assert kinds(wx.review(har(page), [SITE])) == [("reflected_param", "low", "/search", "q")]
+
+
+@pytest.mark.parametrize("path, shown", [
+    ("/reset/abcdefgh", "/reset/{id}"),
+    ("/reset/kq2b7w", "/reset/{id}"),
+    ("/u/Ab3xYz9Q/profile", "/u/{id}/profile"),
+    ("/static/app.3f9a2c.js", "/static/{id}"),
+    ("/wp-content/themes/shop/style.css", "/wp-content/themes/shop/style.css"),
+    ("/api/v2/orders/77", "/api/v2/orders/{id}"),
+])
+def test_routes_never_show_a_token(path, shown):
+    report = wx.review(har(entry(f"https://{SITE}{path}", resp=[("Set-Cookie", "sid=x; Path=/")], body="<p></p>")),
+                       [SITE])
+    assert report["leads"][0]["template"] == shown
+
+
+def test_partial_body_coverage_is_disclosed():
+    big = entry(f"https://{SITE}/big.js", mime="application/javascript", body="x" * (wx.MAX_BODY + 10))
+    bare = entry(f"https://{SITE}/bare", body=None)
+    report = wx.review(har(big, bare, entry(f"https://{SITE}/", body="<p></p>")), [SITE])
+    assert report["gaps"] == [
+        "1 of 3 responses have no body in the recording: those were checked for headers and cookies only",
+        f"1 response bodies were longer than {wx.MAX_BODY >> 10} KiB: only their first {wx.MAX_BODY >> 10} KiB "
+        "were checked"]
+    encoded = entry(f"https://{SITE}/big2.js", mime="application/javascript", body="y" * (wx.MAX_BODY + 10), b64=True)
+    assert any("longer than" in g for g in wx.review(har(encoded), [SITE])["gaps"])

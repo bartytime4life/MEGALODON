@@ -219,7 +219,9 @@ def _esp_covered(mounts, files):
 
 
 def snapshot(*, root='/'):
-    files, gaps, seen = {}, [], 0
+    # `unread` and `truncated` say where this read is incomplete. A file missing from an incomplete read was not
+    # seen; that is not evidence it is gone, so `compare` reports no removal there.
+    files, gaps, seen, unread, truncated = {}, [], 0, [], False
     real_root = os.path.realpath(root)
     candidates = [_under(real_root, f) for f in FILES]
     mounts = fat_mounts(real_root)
@@ -228,13 +230,20 @@ def snapshot(*, root='/'):
     extra = [m for m in esp if not any(m == f or m.startswith(f.rstrip('/') + '/') for f in FOLDERS)]
     for folder in (*FOLDERS, *extra):
         base = _under(real_root, folder)
-        for current, dirs, names in os.walk(base):
+
+        def unlisted(exc):
+            if getattr(exc, 'filename', None) and os.path.lexists(exc.filename):
+                shown = _shown(real_root, exc.filename)
+                unread.append(shown)
+                gaps.append(f'{shown} could not be listed' + ('; run as root' if os.geteuid() else ''))
+        for current, dirs, names in os.walk(base, onerror=unlisted):
             dirs.sort()
             for name in sorted(names):
                 candidates.append(os.path.join(current, name))
     for path in candidates:
         if seen >= MAX_FILES:
             gaps.append(f'only the first {MAX_FILES} boot files were recorded')
+            truncated = True
             break
         try:
             info = os.lstat(path)
@@ -250,6 +259,7 @@ def snapshot(*, root='/'):
         digest, md5 = _sha256(path)
         if digest is None:
             gaps.append(f'{shown} could not be read' + ('; run as root' if os.geteuid() else ''))
+            unread.append(shown)
             continue
         files[shown] = dict(sha256=digest, md5=md5, size=info.st_size, mtime=int(info.st_mtime),
                             ctime=int(info.st_ctime), mode=oct(stat.S_IMODE(info.st_mode)))
@@ -259,7 +269,7 @@ def snapshot(*, root='/'):
     if kernel.get('efi') and not esp and not _esp_covered(mounts, files):
         gaps.append('this machine booted with UEFI, but its EFI system partition is not mounted: the bootloaders on '
                     'it are not checked (mount it, for example at /efi or /boot/efi)')
-    return dict(files=files, kernel=kernel, gaps=gaps, esp=esp)
+    return dict(files=files, kernel=kernel, gaps=gaps, esp=esp, unread=unread, truncated=truncated)
 
 
 # ------------------------------------------------------------------ package-manager activity
@@ -385,7 +395,8 @@ def _read(path):
         raise BootError('boot baseline is not valid JSON') from None
     # Each part, where it is kept, must have its type: a baseline changed by hand or by someone else is refused
     # with this message, not a traceback.
-    shapes = dict(files=dict, kernel=dict, root=str, esp=list, weakening=dict, gaps=list)
+    shapes = dict(files=dict, kernel=dict, root=str, esp=list, weakening=dict, gaps=list, unread=list,
+                  truncated=bool)
     if type(value) is not dict or value.get('schema') != SCHEMA or type(value.get('files')) is not dict or \
             any(key in value and type(value[key]) is not kind for key, kind in shapes.items()) or \
             not all(type(entry) is dict for entry in value['files'].values()) or \
@@ -416,9 +427,19 @@ def _weakening(text):
     return sorted(set(m.group(1).replace('"', '') for m in WEAKENING.finditer(text or '')))
 
 
+def _unseen(path, state):
+    """Whether `state` was read too incompletely to say anything about `path` being absent from it."""
+    return bool(state.get('truncated')) or any(path == u or path.startswith(u.rstrip('/') + '/')
+                                               for u in state.get('unread', ()))
+
+
 def compare(old, new, *, activity=(), packaged=None):
     """(findings, explained): changes no update explains, and those the package manager made."""
     findings, explained = [], []
+    # An EFI system partition recorded at baseline and not mounted now was not read at all.
+    gone = [m for m in old.get('esp', ()) if m not in new.get('esp', ())]
+    if gone:
+        new = dict(new, unread=[*new.get('unread', ()), *gone])
     packaged = packaged or {}
     for path in sorted(set(old['files']) | set(new['files'])):
         before, after = old['files'].get(path), new['files'].get(path)
@@ -429,8 +450,11 @@ def compare(old, new, *, activity=(), packaged=None):
                                and before.get('link') == after.get('link')):
             continue
         if after is None:
-            findings.append(_finding('BOOT_FILE_REMOVED', path, f'{path} was removed'))
+            if not _unseen(path, new):
+                findings.append(_finding('BOOT_FILE_REMOVED', path, f'{path} was removed'))
             continue
+        if before is None and _unseen(path, old):
+            continue                    # first read of a file the baseline could not read: nothing to compare
         # The change time, which unlike the modification time cannot be set to match an update.
         moment = datetime.fromtimestamp(after.get('ctime', after['mtime']), timezone.utc)
         reason = _explained(moment, activity)
@@ -513,7 +537,10 @@ def check(manifest=DEFAULT_MANIFEST, *, root=None):
     return dict(schema=REPORT_SCHEMA, action='check', manifest=str(Path(manifest).expanduser()),
                 baseline_recorded_at=old.get('recorded_at'), checked_at=_iso(_now()), findings=findings,
                 explained=explained,
-                kernel=new['kernel'], gaps=new['gaps'] + lost_protections(old.get('kernel', {}), new['kernel']),
+                kernel=new['kernel'],
+                gaps=new['gaps'] + [f'the EFI system partition recorded at {m} is not mounted now: its files were not '
+                                    'checked' for m in old.get('esp', ()) if m not in new['esp']]
+                + lost_protections(old.get('kernel', {}), new['kernel']),
                 note='After a reviewed kernel or bootloader update, `megalodon boot accept` records the new state.')
 
 

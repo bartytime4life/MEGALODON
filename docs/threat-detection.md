@@ -64,6 +64,26 @@ Findings view shows next to the finding:
 * Windows are event-time and inclusive; time is exact integer microseconds.
   A source/key cooldown (default 600 s) suppresses repeats.
 
+## How a severity is raised
+
+A rule with an innocent explanation starts at its lower severity. It is raised
+only by a stated second fact. Some rules instead raise severity by what is at
+stake. The table lists the rules that have a severity step and what moves
+each step. A step that a person cannot trace to one of these facts is a
+defect.
+
+| Rule | Starts at | Raised to | What raises it |
+| --- | --- | --- | --- |
+| [Automated campaign](automated-campaigns.md) | HIGH | CRITICAL | Corroboration: a followed agent lure, several attack kinds, or a second sensor |
+| [`NEW_LISTENER`, `LISTENER_PROGRAM_CHANGED`, `LISTENER_EXPOSED`](listener-watch.md) | LOW (a new loopback listener) or MEDIUM | HIGH | Corroboration: the owner is a shell, a relay tool, a script in a temporary folder, or a deleted program |
+| [`SERVICE_SPAWNED_SHELL`, `SERVICE_SPAWNED_TOOL`](process-ancestry.md) | MEDIUM | HIGH | Stake: the parent is a web, database or local AI server rather than a mail or file-sharing server or an application |
+| [`PACKAGE_MISMATCH`](binary-integrity.md) | HIGH | CRITICAL | Stake: sudo, PAM, the loader or a tool used to look at the system |
+| `OAST_CALLBACK` and the other command-and-control rules | HIGH | none | No step. The response playbook acts only when a second, independent source agrees (`require_corroboration`) |
+
+A response playbook never acts on severity alone where an innocent cause
+is common. ARTEX made the same correction for unsigned tokens on public
+routes in December 2026.
+
 ## Decoys (tripwires)
 
 A decoy is something no legitimate client should ever touch, so a contact is

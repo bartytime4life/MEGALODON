@@ -86,6 +86,14 @@ to match an update, but not its change time.
 | `CMDLINE_CHANGED` | MEDIUM | The running kernel's command line changed in another way |
 | `BOOT_FILE_REMOVED` | MEDIUM | A recorded boot file was removed |
 
+`BOOT_FILE_REMOVED` needs a complete read. A check that could not read a file,
+could not list a folder, stopped at the 20,000-file limit, or found a
+recorded EFI system partition no longer mounted reports a gap for that part
+and no removal. On Ubuntu the kernel image is readable only by root, so a
+baseline recorded as root and a check run without it used to report it as
+removed. A file first read after a baseline that could not
+read it is likewise not reported as added.
+
 A `.cfg` file in `/etc/default/grub.d` is read for `CMDLINE_WEAKENED` as
 `/etc/default/grub` is. On Debian and Ubuntu, `grub-mkconfig` reads each of
 these files after `/etc/default/grub`, and Ubuntu's cloud images set the

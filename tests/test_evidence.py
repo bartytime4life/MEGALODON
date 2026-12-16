@@ -432,3 +432,31 @@ def test_file_times_before_the_year_1000_keep_four_year_digits(year, shown):
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     seconds = int((datetime(year, 6, 1, tzinfo=timezone.utc) - epoch).total_seconds())
     assert ev._file_time(seconds * 10**9) == shown
+
+
+def test_origin_says_whether_the_kept_digest_was_compared(tmp_path, bundle_dir, no_reports):
+    """A self-consistent bundle proves only that its files match its own manifest.
+
+    Someone who can rewrite the folder can write a fresh manifest too, so without the digest kept
+    off the machine the origin is `absent`, never assumed. With it, `matched` or `differs`.
+    """
+    result = ev.collect(output=bundle_dir, hours=1, verify_programs=False, copy_suspicious=False)
+    assert ev.verify(bundle_dir, expected=result["manifest_sha256"])["origin"] == "matched"
+    assert ev.verify(bundle_dir, expected=result["manifest_sha256"].upper())["origin"] == "matched"
+    unknown = ev.verify(bundle_dir)
+    assert (unknown["intact"], unknown["origin"]) == (True, "absent")
+    # A rewritten bundle with a matching fresh manifest: internally consistent, origin not established.
+    unseal(bundle_dir)
+    with open(bundle_dir / "sessions.json", "a") as out:
+        out.write(" ")
+    manifest = json.loads((bundle_dir / "manifest.json").read_text())
+    for item in manifest["files"]:
+        if item["file"] == "sessions.json":
+            item["sha256"] = sha256(bundle_dir / "sessions.json")
+    (bundle_dir / "manifest.json").write_text(json.dumps(manifest))
+    rewritten = ev.verify(bundle_dir)
+    assert (rewritten["intact"], rewritten["origin"]) == (True, "absent")
+    caught = ev.verify(bundle_dir, expected=result["manifest_sha256"])
+    assert (caught["intact"], caught["origin"]) == (False, "differs")
+    for bad in ("", "  ", "not-a-digest"):
+        assert ev.verify(bundle_dir, expected=bad)["origin"] == ("absent" if not bad.strip() else "differs")
