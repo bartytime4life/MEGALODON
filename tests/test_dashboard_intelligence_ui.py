@@ -32,3 +32,31 @@ def test_intel_workspace_owns_the_only_notice_picker():
     assert 'id="ki-usn-filter"' in panel
     assert 'href="#workspace-intel"' in INDEX_HTML
     assert "'workspace-intel': 'intel'" in DASHBOARD_JS
+
+
+def test_intel_directory_uses_fixed_publisher_links():
+    from html.parser import HTMLParser
+    from urllib.parse import urlsplit
+
+    from megalodon.dashboard_assets import INDEX_HTML
+
+    class Links(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag == 'a':
+                links.append(dict(attrs))
+
+    links = []
+    directory = INDEX_HTML.split('id="ki-directory"', 1)[1].split('</ul>', 1)[0]
+    Links().feed(directory)
+    assert len(links) == 14
+    assert {urlsplit(link['href']).netloc for link in links} == {
+        'ubuntu.com', 'learn.microsoft.com', 'support.apple.com', 'source.android.com',
+        'www.mozilla.org', 'www.nvidia.com', 'www.githubstatus.com', 'www.cloudflarestatus.com',
+        'status.cloud.google.com', 'status.openai.com', 'www.apple.com', 'www.microsoft.com',
+        'www.malwarebytes.com', 'www.eset.com',
+    }
+    for link in links:
+        url = urlsplit(link['href'])
+        assert url.scheme == 'https' and not url.query and not url.fragment
+        assert link['target'] == '_blank'
+        assert set(link['rel'].split()) == {'noopener', 'noreferrer'}

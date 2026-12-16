@@ -39,6 +39,15 @@ it does not train model weights. Background analysis proposes only. Inventory
 refresh, file scanning and containment use the existing operator-reviewed
 defense routes. Model text never becomes a command.
 
+## Find publisher updates in INTEL
+
+Search the built-in directory by publisher or category. Pin frequently used
+sources and select **Pinned only** to narrow the list. **Reset filters** keeps
+pins. Reloading clears them. The directory does not poll sites, read inventory
+or determine whether a patch applies. Opening a link contacts the external
+publisher in a new tab. Verify product versions there. A service incident
+alone does not establish a security event.
+
 ## Preview Ubuntu security notices
 
 Open **INTEL** or follow the shortcut in **Setup → Local AI**.
