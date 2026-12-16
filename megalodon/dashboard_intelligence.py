@@ -70,8 +70,10 @@ INTEL_HTML = '''
   An absent notice does not imply withdrawal. Clear notices or reload to forget both selections.</p>
   <p>Open <a href="https://ubuntu.com/security/notices.json?limit=10" target="_blank" rel="noopener noreferrer">Canonical’s latest 10 notices (JSON)</a>, save the page as JSON and select it here. The link opens an external site.</p>
   <p>Local preview only. File origin, freshness, installed versions and update availability on this computer are unverified. Confirm each notice with Canonical.</p>
-  <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-clear">Clear notices</button></div>
-  <label>Filter by notice, release, package or version <input type="search" id="ki-usn-filter" maxlength="120" disabled></label>
+  <div class="ki-actions"><label>Notice file (2 MiB maximum) <input id="ki-usn-file" type="file" accept=".json,application/json"></label><button type="button" id="ki-usn-compare" disabled>Compare with local KEV</button><button type="button" id="ki-usn-clear">Clear notices</button></div>
+  <p>Check CVE IDs against the local CISA Known Exploited Vulnerabilities (KEV) catalog. The file stays in this browser. A listing does not establish exposure, and a missing ID does not establish safety.</p>
+  <p id="ki-usn-coverage" role="status"></p>
+  <label>Filter by notice, CVE, release, package or version <input type="search" id="ki-usn-filter" maxlength="120" disabled></label>
   <p role="status" id="ki-usn-status">No file selected.</p><div id="ki-usn-list"></div>
  </div>
 </section>
@@ -104,6 +106,10 @@ KNOWLEDGE_CSS = '''
 #ki-usn-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem;overflow-wrap:anywhere}
 #ki-usn-list article{padding:1rem;border:1px solid #375661;border-radius:10px;background:#0d2530}
 #ki-usn-list strong{display:block;color:#86e4cf;margin-top:.6rem}
+#ki-usn-coverage:not(:empty){padding:.75rem 1rem;background:#102c39;border-left:3px solid #86e4cf}
+#ki-usn-list .ki-kev-hit{border-color:#e6ba70}
+#ki-usn-list .ki-kev-hit .ki-kev-result{color:#ffdc96}
+#ki-usn-list details{margin-top:.6rem}
 #ki-usn-file{display:block;max-width:100%;min-width:0}.ki-actions label:has(#ki-usn-file){min-width:0}
 .ki-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.ki-actions input{min-width:160px;flex:1}.ki-setup details{border-top:1px solid #31515c;padding:16px 0}.ki-setup summary{cursor:pointer;font-weight:600}
 .ki-card{border:1px solid #375661;border-left:3px solid #e6ba70;border-radius:10px;padding:20px;margin:16px 0;background:#0d2530}.ki-card h4{margin:0 0 8px;font-size:18px}.ki-card h5{margin:16px 0 4px;font-size:14px;color:#a3e9e3}.ki-card p{margin:5px 0;max-width:90ch}.ki-card details{margin-top:16px}.ki-card pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:240px;overflow:auto}.ki-card .ki-meta{font-size:12px;color:#aec5ce}.ki-card a,.ki-source a{overflow-wrap:anywhere}.ki-feedback{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.ki-feedback button[aria-pressed=true]{border-color:#a5eee3;background:#17483f}.ki-source{padding:12px 0;border-bottom:1px solid #31515c}.ki-source p{font-size:13px}.ki-device{border-top:1px solid #31515c;margin-top:18px;padding-top:16px}.ki-device .ki-card{padding:12px}.ki-empty{padding:20px;background:#0a1c24;border:1px dashed #31515c;border-radius:10px}
@@ -149,7 +155,104 @@ KNOWLEDGE_JS = r'''
  // Render a bounded selection of supplier claims. Never use URLs from the file.
  const usnFile=el('ki-usn-file'),usnList=el('ki-usn-list'),usnStatus=el('ki-usn-status');
  const usnFilter=el('ki-usn-filter');
- let usnRevision=0,selection=[];
+ const compare=el('ki-usn-compare'),coverage=el('ki-usn-coverage');
+ let usnRevision=0,selection=[],kevRevision=0;
+ const validCve=id=>typeof id==='string'&&/^CVE-[0-9]{4}-[0-9]{4,8}$/.test(id);
+ function catalogKey(status){
+   const source=status?.sources.kev;
+   return JSON.stringify([status?.generation,status?.state,source?.edition,source?.entries,source?.coverage,source?.retrieved_at]);
+ }
+ function noticeReferences(ids,objects){
+   // Compare only structured IDs on this notice, never descriptions or related notices.
+   const lists=[];
+   for(const [values,nested] of [[ids,false],[objects,true]]){
+     if(values===undefined)continue;
+     if(!Array.isArray(values))return {issue:'Invalid CVE list'};
+     if(values.length>128)return {issue:'More than 128 CVE entries'};
+     const codes=values.map(value=>nested?value?.id:value);
+     if(!codes.every(validCve)||new Set(codes).size!==codes.length)return {issue:'Invalid or duplicate CVE IDs'};
+     lists.push(codes.sort());
+   }
+   if(!lists.length)return {issue:'CVE fields absent'};
+   if(lists.length===2&&lists[0].join()!==lists[1].join())return {issue:'Conflicting CVE lists'};
+   return {ids:lists[0]};
+ }
+ function referenceDetails(card,refs,prior){
+   if(refs.issue){
+     card.append(node('p',refs.issue+'. References unverified.'));
+     return;
+   }
+   if(refs.ids.length){
+     const details=node('details');
+     details.append(node('summary','CVE IDs ('+refs.ids.length+')'),node('p',refs.ids.join(', ')));
+     card.append(details);
+   }else card.append(node('p','No structured CVE IDs supplied.'));
+   if(!prior)return;
+   if(!prior.ids){
+     card.append(node('p','Previous references unavailable.'));
+     return;
+   }
+   const added=refs.ids.filter(id=>!prior.ids.includes(id));
+   const removed=prior.ids.filter(id=>!refs.ids.includes(id));
+   if(!added.length&&!removed.length)return;
+   const delta=node('details');
+   delta.append(node('summary','References changed · +'+added.length+' / −'+removed.length));
+   if(added.length)delta.append(node('p','Only in this selection · '+added.join(', ')));
+   if(removed.length)delta.append(node('p','Only in previous selection · '+removed.join(', ')));
+   card.append(delta);
+ }
+ function resetComparison(){
+   ++kevRevision;
+   for(const item of selection){
+     item.result.textContent='';
+     item.card.className='ki-source';
+   }
+   const hasIds=selection.some(item=>item.refs.ids?.length);
+   compare.disabled=!hasIds||!knowledge?.sources.kev||knowledge.state==='updating';
+   coverage.textContent=!selection.length?'':!hasIds?'No comparable CVE IDs. Review the supplier notices.':
+     compare.disabled?'Local KEV unavailable or updating. No comparison shown.':
+     'Select Compare with local KEV to check this file.';
+ }
+ compare.addEventListener('click',async()=>{
+   if(compare.disabled||!selection.length)return;
+   resetComparison();
+   const revision=kevRevision;
+   compare.disabled=true;
+   coverage.textContent='Reading the local KEV catalog…';
+   try{
+     const data=await request('/api/knowledge?view=kev');
+     if(revision!==kevRevision)return;
+     const source=knowledge.sources.kev,ids=data.identifiers;
+     if(data.generation!==knowledge.generation||data.edition!==source.edition||
+        typeof data.edition!=='string'||!data.edition||typeof data.coverage!=='string'||!data.coverage||
+        typeof data.retrieved_at!=='string'||!Number.isFinite(Date.parse(data.retrieved_at))||
+        data.retrieved_at!==source.retrieved_at||data.coverage!==source.coverage||
+        !Array.isArray(ids)||!ids.length||ids.length>40000||ids.length!==source.entries||
+        !ids.every(validCve))throw Error('Invalid local catalog');
+     const catalog=new Set(ids),all=new Set(),hits=new Set();
+     if(catalog.size!==ids.length)throw Error('Ambiguous local catalog');
+     let checked=0;
+     for(const item of selection){
+       if(!item.refs.ids?.length)continue;
+       ++checked;
+       const matches=item.refs.ids.filter(id=>catalog.has(id));
+       item.refs.ids.forEach(id=>all.add(id));
+       matches.forEach(id=>hits.add(id));
+       if(matches.length)item.card.className='ki-source ki-kev-hit';
+       item.result.textContent=matches.length?'Listed in this KEV edition · '+matches.join(', '):
+         'No matching ID in this local copy.';
+     }
+     coverage.textContent='Whole file · '+hits.size+' of '+all.size+' distinct CVE IDs listed · '+checked+' of '+selection.length+' notices compared. '+
+       'KEV '+data.edition+' · '+ids.length+' records · '+data.coverage+' · Retrieved '+stamp(data.retrieved_at)+
+       (knowledge.state==='needs_review'?' · Library needs review.':' ·')+' Local impact unknown.';
+   }catch{
+     if(revision!==kevRevision)return;
+     resetComparison();
+     coverage.textContent='Local KEV could not be verified. Check library status and compare again.';
+   }finally{
+     if(revision===kevRevision)compare.disabled=false;
+   }
+ });
  function renderNotices(){
    const query=usnFilter.value.trim().toLowerCase();
    const matches=selection.filter(item=>item.search.includes(query));
@@ -160,6 +263,7 @@ KNOWLEDGE_JS = r'''
  function resetNotices(){
    ++usnRevision;
    selection=[];
+   resetComparison();
    usnFilter.value='';
    usnFilter.disabled=true;
    usnList.replaceChildren();
@@ -168,7 +272,7 @@ KNOWLEDGE_JS = r'''
  el('ki-usn-clear').addEventListener('click',()=>{usnFile.value='';resetNotices();});
  usnFile.addEventListener('change',async()=>{
    // Carry only normalized rows, never a chain of prior cards or raw files.
-   const previous=new Map(selection.map(({id,lines})=>[id,lines]));
+   const previous=new Map(selection.map(({id,lines,refs})=>[id,{lines,refs}]));
    resetNotices();
    const revision=usnRevision,file=usnFile.files?.[0];
    if(!file)return;
@@ -181,7 +285,7 @@ KNOWLEDGE_JS = r'''
      if(revision!==usnRevision)return;
      const {notices}=JSON.parse(raw),seen=new Set();
      requireField(Array.isArray(notices)&&notices.length>0&&notices.length<=10);
-     const cards=notices.map(({id,published,type,is_hidden,release_packages:packages})=>{
+     const cards=notices.map(({id,published,type,is_hidden,release_packages:packages,cves_ids,cves})=>{
        requireField(type==='USN'&&is_hidden===false&&typeof id==='string'&&/^USN-[0-9]{1,8}-[0-9]{1,4}$/.test(id)&&!seen.has(id));
        seen.add(id);
        requireField(typeof published==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z?$/.test(published));
@@ -203,10 +307,13 @@ KNOWLEDGE_JS = r'''
        requireField(rows.length>0);
        const lines=rows.sort();
        const prior=previous.get(id);
-       const changed=prior&&lines.join('\n')!==prior.join('\n');
+       const changed=prior&&lines.join('\n')!==prior.lines.join('\n');
        const label=!previous.size?'First selection':!prior?'Only in this selection':
          changed?'Package rows changed':'Same package rows';
        card.append(node('strong',label));
+       const refs=noticeReferences(cves_ids,cves),result=node('p','','ki-kev-result');
+       card.append(result);
+       referenceDetails(card,refs,prior?.refs);
        function packageList(values){
          const list=node('ul');
          list.append(...values.map(value=>node('li',value)));
@@ -215,12 +322,13 @@ KNOWLEDGE_JS = r'''
        card.append(packageList(lines));
        if(changed){
          const details=node('details');
-         details.append(node('summary','Previous selection'),packageList(prior));
+         details.append(node('summary','Previous selection'),packageList(prior.lines));
          card.append(details);
        }
-       return {id,lines,card,search:[id,...lines].join('\n').toLowerCase()};
+       return {id,lines,refs,result,card,search:[id,...lines,...(refs.ids||[])].join('\n').toLowerCase()};
      });
      selection=cards;
+     resetComparison();
      usnFilter.disabled=false;
      renderNotices();
    }catch{
@@ -267,6 +375,7 @@ KNOWLEDGE_JS = r'''
  }
  function unavailable(error){
    knowledge=null;patterns=null;lastLibrary='';lastKey='';selectionRevision++;deviceReviews=null;
+   resetComparison();
    for(const id of ['ki-save','ki-update','ki-rollback','ki-cancel'])el(id).disabled=true;
    el('ki-cancel').hidden=true;el('ki-hud-status').textContent='Local analysis unavailable';
    el('ki-library-state').textContent='Library unavailable';el('ki-setup-status').textContent=['TypeError','SyntaxError'].includes(error.name)?'Local status could not be validated. Actions are paused until a successful refresh.':error.message;
@@ -290,7 +399,9 @@ KNOWLEDGE_JS = r'''
        clearSearch(knowledge?'The reference library changed. Search again to see current results.':
          'The reference library is now available. Search again to confirm the results.');
      }
+     const libraryChanged=catalogKey(knowledge)!==catalogKey(values[0]);
      [knowledge,patterns]=values;
+     if(libraryChanged)resetComparison();
      if(recovering)el('ki-setup-status').textContent=dirty?'Status recovered. Your unsaved choices are still in the form.':'Status available. Preferences are saved on this PC.';
      render();
    }catch(e){unavailable(e);}finally{refreshing=false;render();}
