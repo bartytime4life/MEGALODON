@@ -32,7 +32,7 @@ async function reject(text){
 }
 (async()=>{
   await choose(output);
-  assert.match(view.text(),/89 → 88/);
+  assert.match(view.text(),/90 → 89/);
   assert.match(view.text(),/5 unchanged/);
   assert.match(view.text(),/Removed .*black-marble-2016.jpg/);
   assert.match(view.text(),/SBOM changed/);

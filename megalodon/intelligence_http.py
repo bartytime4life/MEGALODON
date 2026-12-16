@@ -9,7 +9,8 @@ from urllib.parse import parse_qs
 
 def read(handler, route):
     from .dashboard import _tool_management_user
-    provider=handler.knowledge if route.path.startswith('/api/knowledge') else handler.intelligence
+    provider=(handler.knowledge if route.path.startswith('/api/knowledge') else
+              getattr(handler,'incidents',None) if route.path=='/api/incidents' else handler.intelligence)
     if provider is None or not _tool_management_user() or handler.headers.get_all('X-Megalodon-Check',[])!=['1']:
         handler._send_json({'error':'Explicit local intelligence check required'},status=403);return
     try:
@@ -24,7 +25,7 @@ def read(handler, route):
             except (ValueError, OSError, sqlite3.Error, RecursionError):
                 handler._send_json({'error': 'The local KEV index is unavailable or inconsistent.'}, status=422)
                 return
-        elif route.path=='/api/knowledge' and not query:value=provider.snapshot(include_token=True)
+        elif route.path in {'/api/knowledge','/api/incidents'} and not query:value=provider.snapshot(include_token=True)
         elif route.path=='/api/intelligence/context' and set(query)=={'device'}:
             if len(query['device'][0])>64:raise ValueError('Address exceeds bounds')
             address=str(ip_address(query['device'][0]))
@@ -46,7 +47,8 @@ def read(handler, route):
 def action(handler):
     from .dashboard import _tool_management_user
     from .ai_provider import _strict_pairs
-    provider=handler.knowledge if handler.path=='/api/knowledge' else handler.intelligence
+    provider=(handler.knowledge if handler.path=='/api/knowledge' else
+              getattr(handler,'incidents',None) if handler.path=='/api/incidents' else handler.intelligence)
     tokens=handler.headers.get_all('X-Megalodon-Intelligence-Token',[])
     if (provider is None or not _tool_management_user() or len(tokens)!=1 or len(tokens[0])!=32
             or not tokens[0].isascii() or not hmac.compare_digest(tokens[0],provider.token)
