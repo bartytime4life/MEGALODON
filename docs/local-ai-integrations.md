@@ -17,7 +17,7 @@ this page can give a real answer until a separate, reviewed change says so.
 | What a model may do | The [fixed READY check](ollama-response-test.md), pressed by the operator. Every other model call returns `OWNER_MODEL_BINDING_NOT_RECORDED`. |
 | What is written but held | Fixed questions, finding and address explanations, the anomaly advisory, keep-ready, and the model's note in the four stage 3 uses. |
 | Built for stage 4, unused | A [binding record per role](#stage-4-the-fence), the check made on every call, and the role call on Ollama. No binding is recorded, so each refuses. |
-| Proposed, not built | Replacing the fence, a recorded binding, and the four uses in the HUD: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
+| Proposed, not built | Replacing the fence, recording a binding, connecting a role to a runtime call, and the four uses in the HUD: see [model roles](proactive-assistant.md#model-roles--proposed-not-accepted) and [task roles](local-ai-task-roles.md). |
 
 So there are three separate limits: a closed set of runtimes, a closed
 list of model families in the advisory path, and a fence that stops real
