@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 548" width="960" height="548" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc"><title id="title">A guide search with no model call</title><desc id="desc">Source checkout    /    ai use --use manual --subject reports</desc><rect width="960" height="548" rx="18" fill="#081725"/>
+<text x="40" y="43" fill="#70e7dc" font-size="16" font-weight="700">MEGALODON     /     FIELD GUIDE      03     +     2026-12-16</text>
+<text x="40" y="94" fill="#f3f9ff" font-size="35" font-weight="700">A guide search with no model call</text>
+<text x="40" y="133" fill="#aec6da" font-size="20" font-weight="400">Source checkout    /    ai use --use manual --subject reports</text>
+<rect x="40" y="164" width="880" height="52" rx="7" fill="#112a41"/><text x="56" y="196" fill="#aec6da" font-size="20" font-weight="400">Guide result 01</text>
+<text x="385" y="196" fill="#70e7dc" font-size="20" font-weight="700">efficient-recording-reports.md</text>
+<rect x="40" y="224" width="880" height="52" rx="7" fill="#112a41"/><text x="56" y="256" fill="#aec6da" font-size="20" font-weight="400">Guide result 02</text>
+<text x="385" y="256" fill="#70e7dc" font-size="20" font-weight="700">storage-layout.md</text>
+<rect x="40" y="284" width="880" height="52" rx="7" fill="#112a41"/><text x="56" y="316" fill="#aec6da" font-size="20" font-weight="400">Provider request</text>
+<text x="385" y="316" fill="#70e7dc" font-size="20" font-weight="700">false</text>
+<rect x="40" y="344" width="880" height="52" rx="7" fill="#112a41"/><text x="56" y="376" fill="#aec6da" font-size="20" font-weight="400">Reason</text>
+<text x="385" y="376" fill="#ffd085" font-size="20" font-weight="700">OWNER_MODEL_BINDING_NOT_RECORDED</text>
+<text x="40" y="447" fill="#f3f9ff" font-size="22" font-weight="400">explain   /   long_read   /   search     ·     3 roles UNBOUND</text>
+<path d="M40 479H920" stroke="#38506a"/><text x="40" y="514" fill="#70e7dc" font-size="18" font-weight="700">Local index results   /   The binding check grants no authority</text>
+</svg>
