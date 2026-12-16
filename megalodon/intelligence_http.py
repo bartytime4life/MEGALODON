@@ -18,6 +18,12 @@ def read(handler, route):
         if any(len(v)!=1 for v in query.values()):raise ValueError('Duplicate query')
         if route.path=='/api/knowledge/search' and set(query)=={'q'}:
             value=dict(results=provider.search(query['q'][0]))
+        elif route.path == '/api/knowledge' and route.query == 'view=kev':
+            try:
+                value = provider.kev_index()
+            except (ValueError, OSError, sqlite3.Error, RecursionError):
+                handler._send_json({'error': 'The local KEV index is unavailable or inconsistent.'}, status=422)
+                return
         elif route.path=='/api/knowledge' and not query:value=provider.snapshot(include_token=True)
         elif route.path=='/api/intelligence/context' and set(query)=={'device'}:
             if len(query['device'][0])>64:raise ValueError('Address exceeds bounds')

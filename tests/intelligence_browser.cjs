@@ -31,6 +31,7 @@ process.stdin.on('end', async () => {
     clearTimeout(id) { timers.delete(id); },
     fetch(path, options) {
       if(options?.method==='POST')writes.push({path, options});
+      if(path==='/api/knowledge?view=kev')return new Promise(resolve=>reads.push({path,options,resolve}));
       if (path.startsWith('/api/knowledge/search?') || path.startsWith('/api/intelligence?device=')) return new Promise((resolve, reject) => reads.push({path, resolve, reject}));
       statusReads++;
       if(holdStatus)return new Promise(resolve=>heldStatus.push({path,resolve}));
@@ -47,7 +48,7 @@ process.stdin.on('end', async () => {
     assert.ok(entry); timers.delete(entry[0]); await entry[1].fn(); };
   const edit = value => { get('ki-search').value = value; get('ki-search').events.input?.(); };
   const submit = () => get('ki-search-form').events.submit({preventDefault() {}});
-  if (scenario === 'supplier') {
+  if (scenario === 'supplier' || scenario === 'supplier-kev') {
     const file=get('ki-usn-file'), list=get('ki-usn-list'), status=get('ki-usn-status');
     const read=(data,size=100,text=async()=>JSON.stringify(data))=>{
       file.files=[{size,text}];
@@ -57,6 +58,91 @@ process.stdin.on('end', async () => {
     const notice={id:'USN-1234-1',type:'USN',is_hidden:false,published:'2026-12-14T12:30:00.123456',
       release_packages:{noble:[entry]},url:'https://example.invalid/'};
     const good={notices:[notice]};
+    if(scenario==='supplier-kev'){
+      const compare=get('ki-usn-compare'),coverage=get('ki-usn-coverage'),filter=get('ki-usn-filter');
+      const a='CVE-2026-0001',b='CVE-2026-0002',c='CVE-2026-12345678';
+      const source={edition:'2026.10.01',entries:2,coverage:'Offline starter subset: 2 of 8 supported published records',
+                    retrieved_at:'2026-10-02T00:00:00Z'};
+      const data={generation:knowledge.generation,edition:source.edition,coverage:source.coverage,
+                  retrieved_at:source.retrieved_at,identifiers:[a,c]};
+      const page=(...rows)=>({notices:rows.map((row,i)=>({...notice,id:'USN-1234-'+(i+1),...row}))});
+      const first={cves_ids:[a,b],cves:[{id:b},{id:a}]};
+      const match=page(first,{cves:[{id:a}]},{cves_ids:[b]},{cves:[],cves_ids:[]});
+      const check=async(value=data)=>{
+        const pending=compare.events.click();
+        const request=reads.at(-1);
+        assert.equal(request.path,'/api/knowledge?view=kev');
+        assert.equal(request.options.body,undefined);
+        assert.equal(request.options.headers['X-Megalodon-Check'],'1');
+        request.resolve(response(value));
+        await pending;
+      };
+      await read(match);
+      assert.equal(compare.disabled,true);
+      assert.equal(reads.length+statusReads+writes.length,0);
+      knowledge.sources.kev=source;
+      await poll();
+      assert.equal(compare.disabled,false);
+      await check();
+      assert.match(coverage.textContent,/1 of 2 distinct CVE IDs listed · 3 of 4 notices compared/);
+      assert.match(coverage.textContent,/2026.10.01.*starter subset.*Retrieved.*Local impact unknown/);
+      assert.match(list.children[0].textContent,/Listed in this KEV edition · CVE-2026-0001/);
+      assert.match(list.children[2].textContent,/No matching ID in this local copy/);
+      assert.match(list.children[3].textContent,/No structured CVE IDs/);
+      filter.value=b.toLowerCase();filter.events.input();
+      assert.equal(list.children.length,2);
+      await poll();
+      assert.match(coverage.textContent,/Whole file · 1 of 2/);
+      knowledge.generation='new';
+      await poll();
+      filter.value='';filter.events.input();
+      assert.doesNotMatch(list.textContent,/Listed in|No matching ID/);
+      assert.doesNotMatch(coverage.textContent,/1 of 2/);
+      knowledge.generation=data.generation;await poll();
+      await read(page({cves_ids:[b,a]}));
+      assert.doesNotMatch(list.textContent,/References changed/);
+      await read(page({cves_ids:[a,c]}));
+      assert.match(list.textContent,/Same package rows.*References changed · \+1 \/ −1/);
+      filter.value=b;filter.events.input();
+      assert.equal(list.children.length,0,'removed IDs must not match current search');
+      await read(page({summary:a},{cves:[]},{cves_ids:[a],cves:[{id:b}]},{cves_ids:[a,a]},
+                      {cves_ids:[a+'<b>']},{cves_ids:new Array(129).fill(a)},{cves_ids:null,cves:[{id:a}]}));
+      assert.match(list.textContent,/CVE fields absent.*No structured CVE IDs.*Conflicting CVE lists.*duplicate CVE IDs.*More than 128/);
+      assert.doesNotMatch(list.textContent,/CVE-2026/);
+      assert.equal(compare.disabled,true);
+      assert.equal(reads.length,1);
+      await read(match);
+      for(const invalid of [{generation:'old'},{identifiers:[a,a]},{identifiers:[a]},{edition:'wrong'},
+                            {coverage:'other'},{retrieved_at:'2026-10-03T00:00:00Z'},{identifiers:[a,'invalid']}]){
+        await check({...data,...invalid});
+        assert.match(coverage.textContent,/could not be verified/);
+        assert.doesNotMatch(list.textContent,/Listed in/);
+      }
+      knowledge.state='needs_review';await poll();await check();
+      assert.match(coverage.textContent,/starter subset.*Library needs review.*Local impact unknown/);
+      knowledge.state='ready';await poll();
+      assert.doesNotMatch(coverage.textContent,/distinct CVE IDs listed/);
+      for(const change of ['rollback','clear','replace','updating','missing','failure']){
+        await read(match);
+        const late=compare.events.click();
+        if(change==='rollback'){
+          knowledge.generation='other';await poll();knowledge.generation=data.generation;await poll();
+        }else if(change==='clear')get('ki-usn-clear').events.click();
+        else if(change==='replace')await read(page({cves_ids:[b]}));
+        else if(change==='updating'){
+          knowledge.state='updating';await poll();assert.equal(compare.disabled,true);
+          knowledge.state='ready';await poll();
+        }else if(change==='missing'){
+          delete knowledge.sources.kev;await poll();assert.equal(compare.disabled,true);
+          knowledge.sources.kev=source;await poll();
+        }else {statusFailed=true;await poll();statusFailed=false;}
+        reads.at(-1).resolve(response(data));await late;
+        assert.doesNotMatch(list.textContent,/Listed in|No matching ID/);
+        assert.doesNotMatch(coverage.textContent,/distinct CVE IDs listed/);
+      }
+      assert.equal(writes.length,0);
+      return;
+    }
     await read(good);
     assert.match(list.textContent,/noble · demo · 1:2.0-1ubuntu0.1/);
     assert.equal(list.children[0].children[0].href,'https://ubuntu.com/security/notices/USN-1234-1');
