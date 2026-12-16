@@ -46,7 +46,7 @@ ATLAS_HTML = f'''
    <button type="button" data-source="eu" aria-pressed="false"><i class="ki-sw ki-eu"></i>State-linked (EuRepoC)</button></div>
   <label class="ki-atlas-find">Search <input id="ki-atlas-filter" type="search" maxlength="120" autocomplete="off" placeholder="Victim, group, sector, date…"></label>
  </div>
- <div id="ki-atlas-active" class="ki-chips ki-active" aria-label="Active filters"></div>
+ <div id="ki-atlas-active" class="ki-chips ki-active" role="group" aria-label="Active filters"></div>
  <iframe id="ki-atlas-frame" title="World map of reported cyber incidents by country"
    sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
  <p id="ki-atlas-empty" class="ki-atlas-empty" hidden></p>
@@ -531,8 +531,8 @@ MAP_PAGE = f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <body><main><nav aria-label="Map controls"><button id="zoom-in" type="button" disabled>Zoom in</button>
 <button id="zoom-out" type="button" disabled>Zoom out</button><button id="reset" type="button" disabled>Reset view</button></nav>
 <p id="map-status" role="status">Map loading. Country counts remain listed beside the map if graphics are unavailable.</p>
-<div class="map-wrap"><div id="map" aria-label="Countries shaded by reported incident count; arrow keys pan and plus/minus keys zoom"></div>
-<div id="map-tip" hidden></div><div id="map-legend" aria-label="Incident count colour scale" hidden></div></div>
+<div class="map-wrap"><div id="map" role="region" aria-label="Countries shaded by reported incident count; arrow keys pan and plus/minus keys zoom"></div>
+<div id="map-tip" hidden></div><div id="map-legend" role="group" aria-label="Incident count colour scale" hidden></div></div>
 <p class="credit">Shading shows where incidents were reported, by the publishers' country tags. MapLibre GL JS 6.15.0 ·
 {POINT_SOURCE["name"]} and 1:110m outlines (public domain). Data: Source: Ransomware.live; EuRepoC (CC BY-NC 4.0). No external tiles.</p>
 </main></body></html>'''.encode()
