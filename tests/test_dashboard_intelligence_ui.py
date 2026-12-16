@@ -20,3 +20,15 @@ def test_reference_search_and_learning_status(scenario):
                             input=json.dumps(dict(code=KNOWLEDGE_JS, scenario=scenario)),
                             text=True, capture_output=True, timeout=10, check=False)
     assert result.returncode == 0, result.stderr
+
+
+def test_intel_workspace_owns_the_only_notice_picker():
+    from megalodon.dashboard_assets import DASHBOARD_JS, INDEX_HTML
+
+    assert 'id="workspace-tab-intel" type="button" role="tab" aria-controls="workspace-intel"' in INDEX_HTML
+    panel = INDEX_HTML.split('id="workspace-intel" role="tabpanel"', 1)[1].split('</section>', 1)[0]
+    assert INDEX_HTML.count('id="ki-usn-file"') == 1
+    assert 'id="ki-usn-file"' in panel
+    assert 'id="ki-usn-filter"' in panel
+    assert 'href="#workspace-intel"' in INDEX_HTML
+    assert "'workspace-intel': 'intel'" in DASHBOARD_JS

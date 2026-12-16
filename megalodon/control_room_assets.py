@@ -139,7 +139,7 @@ def compose_control_room(html: str) -> str:
     start = html.index('  <nav class="section-nav"')
     end = html.index('  <div class="workspace-scroll"', start)
     tabs = (("live", "HUD"), ("findings", "Findings"), ("interfaces", "Sensors"), ("setup", "Setup"),
-            ("reports", "Reports"), ("analysis", "Evidence"), ("help", "Help"))
+            ("reports", "Reports"), ("analysis", "Evidence"), ("intel", "INTEL"), ("help", "Help"))
     nav = '<nav class="section-nav" aria-label="Command center workspaces" role="tablist">'
     for key, name in tabs:
         nav += f'<button id="workspace-tab-{key}" type="button" role="tab" aria-controls="workspace-{key}" aria-selected="{"true" if key == "live" else "false"}" tabindex="{0 if key == "live" else -1}">{name}</button>'
@@ -164,7 +164,7 @@ ROOM_CSS = r"""
 .shell > .topbar,.shell > .section-nav,.room-back { flex-shrink:0; }
 .room-chrome { max-height:45vh; overflow:auto; flex-shrink:1; }
 .workspace-scroll { flex:1; min-height:80px; }
-.section-nav { grid-template-columns:repeat(7,minmax(0,1fr)); margin:0; }
+.section-nav { grid-template-columns:repeat(8,minmax(0,1fr)); margin:0; }
 .section-nav button[aria-selected="true"] { box-shadow:inset 0 -3px 0 #a6f4df; }
 .section-nav button:focus-visible { outline:3px solid #a6f4df; outline-offset:-3px; }
 .room-status { margin:.7rem 0; }

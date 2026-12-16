@@ -41,7 +41,12 @@ defense routes. Model text never becomes a command.
 
 ## Preview Ubuntu security notices
 
-In Setup → Local AI, expand **Ubuntu security updates · supplier notices**.
+Open **INTEL** or follow the shortcut in **Setup → Local AI**.
+Filter current rows by notice ID, release, package or version. Select another
+file to compare sorted source package rows for matching notice IDs. Expand
+**Previous selection** on a changed card to see the earlier rows. Selection
+order does not establish chronology. A missing ID does not prove withdrawal.
+An invalid replacement, **Clear notices** or reloading resets the comparison.
 Open [Canonical’s JSON page](https://ubuntu.com/security/notices.json?limit=10)
 in your browser, save the response as JSON and select it in the panel.
 The browser reads the file locally. **Clear notices** removes the preview.
