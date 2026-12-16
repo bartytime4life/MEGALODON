@@ -156,6 +156,28 @@ Checked December 15, 2026. Each source backs a rule or setting above; none of it
 | [OWASP LLM09:2025](https://genai.owasp.org/llmrisk/llm09/) | Credible-looking hallucinations; cross-check against trusted sources | [`artex-check-answer`](artex-findings-triage.md) |
 | [Landlock userspace API](https://docs.kernel.org/userspace-api/landlock.html) | Check the ABI and enforce best effort; Linux 5.13 and later | [read limits](artex-findings-triage.md#reading-limits-while-it-parses) |
 
+### Third pass: callbacks, AI app tests and the agent's own commands
+
+Read at [`f30b1c2`](https://github.com/BaaRai/ARTEX/tree/f30b1c2) on December 16, 2026, again as material only.
+
+| ARTEX behaviour, with its source file | What a defender sees | MEGALODON evidence |
+| --- | --- | --- |
+| Blind bugs (SSRF, injection, indirect prompt injection) are proved with a unique name under an Interactsh-compatible callback domain; the AI testing guide calls a hit proof the payload ran (`server/dnslog.go`, `skills/ai-app-security/SKILL.md`). Its nuclei guide turns out-of-band checks off unless a private server is set. | The target itself looks up the callback name: your web server, or the host running your model. | `OAST_CALLBACK` (HIGH) in [threat detection](threat-detection.md#dns-domain-names-opt-in), for the six public Interactsh servers. A private callback server is not seen. |
+| The AI testing guide gets a model to answer with a Markdown image pointing at a callback name: a page that renders it leaks through the fetch. | A request from the browser showing model text. | The HUD sets text only, never HTML, and its policy has `img-src 'none'` and `connect-src 'self'`; `tests/test_model_text_exfiltration.py` pins both. |
+| Its AI surface inventory lists `/v1/messages`, `/v1/chat/completions`, `/api/chat` and MCP's `/mcp`, `initialize`, `tools/list` (`skills/ai-app-security/SKILL.md`). | Probes for those paths in a web log. | `/v1/messages` joins `AI_SURFACE_PROBE`'s paths. |
+| Before running its own agent's shell commands it scores them: a reverse shell (`/dev/tcp`, `nc -e`) or destructive command 60, reading `~/.ssh`, `.aws/credentials` or `/etc/shadow` 40, uploading with `curl -F`, `scp` or `nc` 40, running a scanner 30 (`intercept/risk.go`). | The same commands, if a local AI agent on your own host is steered into running them. | A checklist for now, below. |
+| An optional egress guard sends all DNS to its own resolver and lets the container reach only in-scope names and ranges (`egress-guard/README.md`). | Nothing outside scope, if it holds. | `DNS_BYPASS` and [egress watch](egress-watch.md) check that it holds; see below. |
+
+**If you give a local model tools on your own host,** treat ARTEX's list as the commands to watch for in its child
+processes: reverse shells, reads of SSH, cloud and shadow credentials, uploads, and scanners. MEGALODON's
+[agent lures](host-tripwires.md#agent-lures-catching-an-ai-agent-at-work) and canary files already catch the reads
+of planted secrets; a rule for an agent's own commands is not built. Local AI stays unbound.
+
+**Running ARTEX in the lab with its egress guard,** keep MEGALODON's DNS bypass check and egress watch on the ARTEX
+host. A `dig @8.8.8.8` that is not redirected shows as `DNS_BYPASS`, and a program reaching an address outside the
+guard's lists shows as new egress. The guard's own report (`egress-guard/report.sh`) and MEGALODON's findings
+should agree; where they do not, the guard is not holding.
+
 ### Reading an ARTEX report you ran yourself
 
 When you run ARTEX against your own systems, `megalodon-evaluate artex-triage` maps its findings export to

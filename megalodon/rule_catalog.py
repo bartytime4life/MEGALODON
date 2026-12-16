@@ -143,6 +143,13 @@ RULES: tuple[RuleDescription, ...] = (
         "ports between two hosts.",
         ("T1046",), "discovery", "source",
     ),
+    RuleDescription(
+        "OAST_CALLBACK", THREAT_LAYER, "HIGH", "lookups", "lookups of an out-of-band testing domain", False,
+        "A host looked up a name under a public out-of-band testing service: a test or attack payload ran on it.",
+        "Your own authorized scanner's out-of-band checks, and security tools you run on this host, cause the "
+        "same lookups.",
+        ("T1071.004",), "dns", "source",
+    ),
 )
 
 BY_ID: dict[str, RuleDescription] = {rule.rule_id: rule for rule in RULES}

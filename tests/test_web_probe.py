@@ -152,3 +152,10 @@ def test_gemini_format_probes_are_one_fixed_path_whatever_the_model():
     assert [(f["rule_id"], f["evidence"]["page"]) for f in report["findings"]] == [
         ("AI_SURFACE_PROBE", "/v1beta/models/{model}"), ("AI_SURFACE_PROBE", "/v1beta/models")]
     assert all(f["evidence"]["page"] in web_review.AI_PATHS for f in report["findings"])
+
+
+def test_anthropic_format_messages_path_is_an_ai_probe():
+    # ARTEX's AI surface inventory lists /v1/messages beside the OpenAI routes.
+    report, _ = web_review.review([line("/v1/messages", 404)], source="m", reference=NOW)
+    assert [(f["rule_id"], f["evidence"]["page"]) for f in report["findings"]] == [
+        ("AI_SURFACE_PROBE", "/v1/messages")]

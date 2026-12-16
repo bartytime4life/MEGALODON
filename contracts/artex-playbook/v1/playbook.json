@@ -14,7 +14,7 @@
       "aliases": ["sqli", "sql_injection", "sql", "blind_sqli", "time_based_sqli", "error_based_sqli", "union_sqli"],
       "name_terms": ["sql injection", "sqli"],
       "cwe": [89], "attack": ["T1190"],
-      "corroborate": ["web_review:WEB_PATH_SCAN", "web_review:WEB_PARAM_SCAN", "suricata:alert", "webroot_watch:WEB_SHELL_PATTERN"],
+      "corroborate": ["web_review:WEB_PATH_SCAN", "web_review:WEB_PARAM_SCAN", "suricata:alert", "webroot_watch:WEB_SHELL_PATTERN", "rule:OAST_CALLBACK"],
       "actions": [
         {"id": "sql_injection.verify_logs", "kind": "verify", "text": "Search the application and database logs for the reported parameter to see whether anyone other than the test used it."},
         {"id": "sql_injection.fix_parameterize", "kind": "fix", "text": "Replace string-built queries on the affected endpoint with parameterized queries or the framework's query builder."},
@@ -41,7 +41,7 @@
       "aliases": ["rce", "command_injection", "cmd_injection", "os_command_injection", "cmdi", "code_injection", "remote_code_execution", "code_execution"],
       "name_terms": ["remote code execution", "command injection", "code execution", "code injection", "rce"],
       "cwe": [77, 78, 94], "attack": ["T1190", "T1059"],
-      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "webroot_watch:WEB_SCRIPT_ADDED", "listener_watch:NEW_LISTENER", "credential_watch:CREDENTIAL_READ", "rule:BEACONING"],
+      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "webroot_watch:WEB_SCRIPT_ADDED", "listener_watch:NEW_LISTENER", "credential_watch:CREDENTIAL_READ", "rule:BEACONING", "rule:OAST_CALLBACK"],
       "actions": [
         {"id": "command_injection.contain_isolate", "kind": "contain", "text": "Treat the host as possibly compromised: restrict its network exposure until the review below is done."},
         {"id": "command_injection.verify_host", "kind": "verify", "text": "Review new processes, listeners, scheduled jobs, web-root changes and outbound connections on that host since the service went live."},
@@ -55,7 +55,7 @@
       "aliases": ["ssti", "template_injection", "server_side_template_injection"],
       "name_terms": ["template injection", "ssti"],
       "cwe": [1336, 94], "attack": ["T1190", "T1059"],
-      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "listener_watch:NEW_LISTENER"],
+      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "listener_watch:NEW_LISTENER", "rule:OAST_CALLBACK"],
       "actions": [
         {"id": "template_injection.fix_no_user_templates", "kind": "fix", "text": "Never build templates from request data; pass values as template variables, or use a sandboxed template mode."},
         {"id": "template_injection.verify_host", "kind": "verify", "text": "If the proof reached code execution, review the host as for command injection."}
@@ -80,7 +80,7 @@
       "aliases": ["ssrf", "server_side_request_forgery", "blind_ssrf"],
       "name_terms": ["server-side request forgery", "server side request forgery", "ssrf"],
       "cwe": [918], "attack": ["T1190", "T1552.005"],
-      "corroborate": ["rule:IOC_MATCH", "suricata:alert"],
+      "corroborate": ["rule:IOC_MATCH", "suricata:alert", "rule:OAST_CALLBACK"],
       "actions": [
         {"id": "server_side_request_forgery.fix_allow_list", "kind": "fix", "text": "Fetch only allow-listed destinations; resolve the name and refuse private, loopback and link-local addresses, including after redirects."},
         {"id": "server_side_request_forgery.harden_egress", "kind": "harden", "text": "Limit the server's own outbound traffic to the hosts it needs; block cloud metadata addresses."},
@@ -93,7 +93,7 @@
       "aliases": ["xxe", "xml_external_entity", "xml_injection"],
       "name_terms": ["xml external entity", "xxe"],
       "cwe": [611], "attack": ["T1190"],
-      "corroborate": [],
+      "corroborate": ["rule:OAST_CALLBACK"],
       "actions": [
         {"id": "xml_external_entity.fix_parser", "kind": "fix", "text": "Turn off DTD and external entity processing in the XML parser used by the endpoint."},
         {"id": "xml_external_entity.rotate_readable_secrets", "kind": "contain", "text": "Rotate secrets in files the service could read if the proof shows file disclosure."}
@@ -208,7 +208,7 @@
       "aliases": ["deserialization", "insecure_deserialization", "unsafe_deserialization", "object_injection"],
       "name_terms": ["deserialization", "deserialisation", "object injection"],
       "cwe": [502], "attack": ["T1190", "T1059"],
-      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "listener_watch:NEW_LISTENER"],
+      "corroborate": ["webroot_watch:WEB_SHELL_PATTERN", "listener_watch:NEW_LISTENER", "rule:OAST_CALLBACK"],
       "actions": [
         {"id": "insecure_deserialization.fix_data_format", "kind": "fix", "text": "Accept only plain data formats such as JSON from clients; never native object serialization."},
         {"id": "insecure_deserialization.verify_host", "kind": "verify", "text": "If the proof reached code execution, review the host as for command injection."}
@@ -301,7 +301,7 @@
       "aliases": ["nosqli", "nosql_injection", "ldap_injection", "xpath_injection", "crlf_injection", "header_injection", "host_header_injection", "email_injection"],
       "name_terms": ["nosql", "ldap injection", "xpath", "crlf", "header injection"],
       "cwe": [943, 90, 643, 93, 113], "attack": ["T1190"],
-      "corroborate": ["suricata:alert"],
+      "corroborate": ["suricata:alert", "rule:OAST_CALLBACK"],
       "actions": [
         {"id": "injection_other.fix_typed_input", "kind": "fix", "text": "Pass request data to the query or header API as typed values, never as concatenated syntax; reject control characters."}
       ],
@@ -371,7 +371,7 @@
       "aliases": ["prompt_injection", "llm_injection", "indirect_prompt_injection", "llm", "ai_tool_abuse", "jailbreak"],
       "name_terms": ["prompt injection", "llm", "jailbreak"],
       "cwe": [1427], "attack": [],
-      "corroborate": ["auth_review:LURE_FOLLOWED", "auth_review:LURE_USED", "web_review:AI_SURFACE_PROBE"],
+      "corroborate": ["auth_review:LURE_FOLLOWED", "auth_review:LURE_USED", "web_review:AI_SURFACE_PROBE", "rule:OAST_CALLBACK"],
       "actions": [
         {"id": "llm_prompt_injection.fix_no_authority", "kind": "fix", "text": "Give model output no authority: tools it can call must be read-only or need a person's confirmation."},
         {"id": "llm_prompt_injection.harden_closed_context", "kind": "harden", "text": "Pass untrusted content to the model as closed fields where possible, not free text."}

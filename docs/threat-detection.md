@@ -22,6 +22,7 @@ adds the five detections a defender most often expects from a network sensor:
 | `NDP_SPOOFING` | *(opt-in `lan_integrity`)* an IPv6 address claimed by a different hardware address soon after another | HIGH | the advertising host | T1557 |
 | `ROGUE_IPV6_ROUTER` | *(opt-in `lan_integrity`)* a router advertisement from a router outside the expected set | HIGH | source | T1557 |
 | `DNS_BYPASS` | *(opt-in `dns_bypass`)* an internal host sends DNS, DNS over TLS/QUIC or DNS over HTTPS to a resolver outside the expected set | MEDIUM | the outside resolver | T1071.004, T1572 |
+| `OAST_CALLBACK` | *(opt-in `dns_names` or `tls_fingerprints`)* a host looks up, or opens TLS to, a name under a public out-of-band testing server (`oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me`) | HIGH | querying host | T1071.004 |
 
 Every finding is a **heuristic for human review**, not a malware verdict. Each
 row in the table above has well-known legitimate look-alikes, which the
@@ -35,6 +36,7 @@ Findings view shows next to the finding:
 * `DECOY_TOUCH` — a misconfigured client, a stale DNS or ARP entry, or your own test.
 * `IOC_MATCH` — stale indicators, shared hosting, reassigned addresses.
 * `DNS_BYPASS` — browsers with secure DNS turned on, VPN clients, phones and smart TVs with built-in resolvers.
+* `OAST_CALLBACK` — your own authorized scanner's out-of-band checks (nuclei, ARTEX), and security tools run on the host itself.
 
 ## Exact semantics
 
@@ -176,6 +178,19 @@ When enabled:
   cooldowns use the same boundary; both findings record its version and digest.
   Reverse lookups, `.local`, `.lan`, `.internal` and generated-name
   providers are exempt.
+* **`OAST_CALLBACK`** matches names under the public default Interactsh
+  servers ([ProjectDiscovery Interactsh](https://github.com/projectdiscovery/interactsh)).
+  Scanners and attack payloads make a target resolve a unique name there to
+  prove that a blind injection, server-side request forgery or prompt
+  injection ran; ARTEX's AI testing guide calls such a hit proof of execution.
+  GreyNoise tracks callbacks to these domains weekly and recommends alerting on
+  them ([GreyNoise OAST report, January 31, 2026](https://www.labs.greynoise.io/grimoire/2026-01-31-weekly-oast-report/)).
+  The callback name is the payload's own token and can carry encoded data, so
+  only the service and the name's shape (label count, longest label) are kept,
+  never the name. One finding per host and service per cooldown. A private
+  callback server, Burp Collaborator and any other service are not matched;
+  the list is fixed in code. The same name usually also reads as generated, so
+  `DGA_DOMAIN` may fire beside it.
 * **Domain watchlist entries** (for example `evil.example`) match the name
   and every subdomain. A bare TLD is refused. `import-stix` converts
   `[domain-name:value = '…']` patterns too.

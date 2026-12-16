@@ -29,6 +29,7 @@ CASES = {
     "ROGUE_IPV6_ROUTER": "ipv6_integrity.py::test_learned_mode_flags_a_second_router",
     "DNS_BYPASS": "dns_bypass.py::test_plain_dns_to_a_public_resolver_is_a_bypass",
     "SLOW_SCAN": "slow_scan.py::test_finding_says_how_many_ports_over_how_long",
+    "OAST_CALLBACK": "oast_callback.py::test_a_lookup_under_a_public_oast_server_is_a_callback",
 }
 
 
