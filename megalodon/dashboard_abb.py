@@ -187,11 +187,12 @@ ABB_JS = r'''
      history.append(text('p','Version '+number+' · '+display(date)));
    }
    card.append(history);
-   return card;
+   return {card,fixes:counts.get('vendor_fix')||0};
  }
  function reset(message){
    ++revision;
    index=null;rows=[];offset=0;
+   el('readiness').textContent='No advisory preview.';
    file.value='';filter.value='';view.value='all';
    report.replaceChildren();list.replaceChildren();
    el('controls').hidden=true;
@@ -215,7 +216,9 @@ ABB_JS = r'''
        rows=compare(index,previous);
      }else{
        index=previous;rows=priorRows;
-       report.append(readAdvisory(data));
+       const {card,fixes}=readAdvisory(data);
+       report.append(card);
+       el('readiness').textContent='Selected advisory · Vendor fix labels: '+fixes+'. Applicability unknown.';
      }
      if(index){
        const entries=[...index.entries.values()];
