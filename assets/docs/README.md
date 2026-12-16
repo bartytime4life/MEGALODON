@@ -1,6 +1,17 @@
 # Documentation visual sources
 
-## Current visual edition: December 15, 2026
+## December 16 source figures
+
+[Evidence and reproduction commands](../../docs/current-state.md#december-16-status-and-evidence) · Source `6ea337f4f4d2863d61a165a760adf15a78f0bca6` · Linux, Python 3.14.4. These static SVGs are separate from the dated PNG and GIF sets. No browser capture or benchmark was refreshed.
+
+| Figure | Basis | SHA-256 |
+| --- | --- | --- |
+| [Guide search](2026-12-16/manual.svg) | Manual search for reports and role file validation | `4cbce4c8d5d16d8b70ed2bec69d15016d618486e6a05f3b20c1d87aec8ae93c0` |
+| [Launch modes](2026-12-16/modes.svg) | Default and explicit offline status calls | `0a7f4a26485a20e51031f4f44ed24dcca35c5a594dbd18e837dad5f793d7ffe7` |
+| [Protection simulator](2026-12-16/simulator.svg) | Bundled shadow-impact case counts | `9fb55fd994c59b59e99e022aae9070392e59f63f932551b1abf840f6ed52b03b` |
+| [Inspection stations](2026-12-16/stations.svg) | Inline SVG from [dashboard_intrusion.py](../../megalodon/dashboard_intrusion.py), scaled and captioned without dynamic values | `700265a2f8e8780eda19bcfbede102e6989791530fb303869d095c2c56ea8bbf` |
+
+## December 15, 2026 archive
 
 The [visual inventory](../../docs/wiki/visual-assets.md) covers all 27 images. Nineteen were rendered for this edition at source `753ec1ab`, a `main` commit whose CI run was green. Eight historical captures and walkthrough files keep their original bytes. Exact bytes, SHA-256, dimensions, animation timing, classification and input hashes are in [visual-provenance-20261215.json](visual-provenance-20261215.json). The December 12 manifest stays beside it as the prior record.
 

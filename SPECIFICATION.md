@@ -1,6 +1,6 @@
 # MEGALODON MVP specification and proposed platform extension
 
-> **Current evidence · December 14, 2026.** Read the [status and evidence](docs/current-state.md#december-14-status-and-evidence) and [coverage ledger](docs/cybersecurity-coverage.md). The dated contracts below govern their stated interfaces.
+> **Current evidence · December 16, 2026.** Read the [status and evidence](docs/current-state.md#december-16-status-and-evidence) and [coverage ledger](docs/cybersecurity-coverage.md). The dated contracts below govern their stated interfaces.
 
 **Package evidence scope.** The [current release packet](docs/ubuntu-release-evidence.md#release-evidence-packet) describes the declared Python runtime set and bundled components separately. The [offline comparison command](docs/open-source-review.md#offline-release-comparison) compares verified v3 bundled inventories. Reports previews a selected comparison in memory. Previewing a file does not reverify its source packets. Existing packet schemas and release authority are unchanged.
 

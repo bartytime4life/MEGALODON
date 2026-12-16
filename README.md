@@ -4,13 +4,13 @@
 
 # MEGALODON
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](#linux-bash) · [Mac evaluation](#macos-terminal) · [Windows evaluation](#windows-powershell)
 
-Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
+Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
 
-**Source version** · The setup blocks select `753ec1ab`, a December 15 `main` commit whose CI run passed. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the 24 changes since the December 14 review, including web-probe and AI-service exposure signals, labelled accuracy receipts and the Linux tester. Check the revision of your copy before looking for these features.
+**Installation pin** · The setup blocks select `753ec1ab`, a December 15 `main` commit whose CI run passed. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the 24 changes since the December 14 review, including web-probe and AI-service exposure signals, labelled accuracy receipts and the Linux tester. Check the revision of your copy before looking for these features.
 
-[Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
+[December 16 source checks](docs/current-state.md#december-16-status-and-evidence) · [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
 ### From a single finding to the evidence behind it
 
@@ -54,7 +54,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 **Linux setup at a glance** · 1 required runtime card · 11 optional cards · 0 companion installs needed to open the HUD.
 
-[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-15-status-and-evidence)
+[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-16-status-and-evidence)
 
 ## Get MEGALODON
 
@@ -218,7 +218,14 @@ The [December 15 visual edition](docs/wiki/visual-assets.md) uses [`753ec1ab`](h
 
 ## What works today
 
-[December 15 change log](docs/documentation-refresh-2026-12-15.md) · [14 open issues across six milestones](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-15-status-and-evidence)
+**Follow one saved observation.** Open **Findings → Intrusion Detection** to compare recorded traffic, sensors, catalog references and response records. The center shows severity when you select an observation. The drawing below comes from the HUD source and contains no live data.
+
+![Four inspection stations around the severity display](assets/docs/2026-12-16/stations.svg)
+
+[Read the four stations](docs/findings-review.md#intrusion-detection) · [Why four ordinary activities matched](docs/current-state.md#what-the-simulator-counts) · [How guide search works without a model](docs/current-state.md#where-the-answer-came-from)
+
+
+[December 15 change log](docs/documentation-refresh-2026-12-15.md) · [December 15 issue snapshot](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-16-status-and-evidence)
 
 At [`b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943), the [HUD overview](docs/horizon.md) shows a single live map. Switch to **Links** to compare the same groups or open **Monitoring** for connection details. In [Findings](docs/findings-review.md), an earlier judgment disappears from the current view when its source changes. The history remains available.
 

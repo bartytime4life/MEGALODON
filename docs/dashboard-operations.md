@@ -1,5 +1,7 @@
 # Local command center: operator and acceptance runbook
 
+**Review a saved case** · [Intrusion Detection](findings-review.md#intrusion-detection) uses the returned Findings page. Counts change with the page. The [protection simulator](current-state.md#what-the-simulator-counts) uses fixed examples throughout.
+
 Status: ● read-only dashboard behavior and a same-origin **static Integration
 Map**. This guide does not authorize a deployment, remote listener, service,
 capture, analyzer installation, or response action. See the

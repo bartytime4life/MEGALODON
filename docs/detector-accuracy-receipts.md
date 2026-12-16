@@ -116,6 +116,10 @@ corpus deterministically (`--check` verifies it).
 
 ## Shadow impact preview
 
+![Four of six activities to preserve matched, five of eight other positive examples stayed quiet.](../assets/docs/2026-12-16/simulator.svg)
+
+[Read the group counts and exclusions](current-state.md#what-the-simulator-counts) or [find the exercise in the HUD](findings-review.md#intrusion-detection).
+
 From a source checkout, run the bundled synthetic replay without writing a receipt.
 
 ```bash

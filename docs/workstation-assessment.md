@@ -1,5 +1,13 @@
 # What a workstation run can establish
 
+[Run the installed checks](workstation-validation.md) · [Compare source-only results](current-state.md#december-16-status-and-evidence)
+
+| Priority in the December 16 matrix | P0 | P1 | P2 | P3 | P4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Proposed checks | 4 | 12 | 7 | 4 | 2 |
+
+Begin with **WS-001 through WS-004**. They cover installation permissions, package bytes, the selected release and the synthetic self-check. All 29 owner results in this snapshot are `UNKNOWN`.
+
 Repository baseline [4a6a038](https://github.com/bartytime4life/MEGALODON/commit/4a6a038b1308356edc96422aa53ff63d598f1a98). The [matrix](workstation-matrix.csv) maps 29 selected workflows to implementation files, related tests and proposed observations. It records **UNKNOWN** for each owner's result until a separate run supplies evidence. A test path identifies relevant coverage only. This is a prioritized sample, not a complete control inventory or a score.
 
 ## Start with the installation

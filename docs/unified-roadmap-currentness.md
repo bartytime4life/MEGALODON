@@ -1,6 +1,6 @@
 # Unified roadmap: repository reconciliation
 
-> **Latest orientation · December 15, 2026.** See [status and evidence](current-state.md#december-15-status-and-evidence), the [complete source delta](documentation-refresh-2026-12-15.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.
+> **Latest orientation · December 16, 2026.** See [status and evidence](current-state.md#december-16-status-and-evidence), the [December 15 source delta](documentation-refresh-2026-12-15.md) and [coverage ledger](cybersecurity-coverage.md). The earlier dispositions retain their evidence basis. M06, Zeek, Stage 0 and model activation each have separate acceptance gates.
 
 ## Open-source maintenance proposal
 

@@ -1,10 +1,12 @@
 # MEGALODON field guide
 
+**December 16 field guide** · [Inspect a finding](findings-review.md#intrusion-detection) · [Check the installed desktop](workstation-validation.md) · [Trace a guide answer](current-state.md#where-the-answer-came-from) · [Compare process modes](current-state.md#check-the-process-mode)
+
 ![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](../assets/docs/field-guide-cover.png)
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](../README.md#linux-bash) · [Mac evaluation](../README.md#macos-terminal) · [Windows evaluation](../README.md#windows-powershell)
 
-Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
+Start from any folder with Git and Python. Each command block checks its pinned revision before launch. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
 
 The linked setup blocks select `753ec1ab` from December 15. The [December 15 change log](documentation-refresh-2026-12-15.md) lists the 24 changes since the [December 14 review](documentation-refresh-2026-12-14.md).
 
@@ -15,7 +17,7 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
 | Choose one companion app | [Compare the 12 Linux app cards](software-downloads.md#choose-a-setup-route) | [What each button does](hud-workflow.md#read-the-controls) |
-| See what works and what evidence is still needed | [December 15 status and evidence](current-state.md#december-15-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
+| See what works and what evidence is still needed | [December 16 status and evidence](current-state.md#december-16-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
@@ -81,7 +83,7 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#december-15-status-and-evidence)
+[Current state and acceptance](current-state.md#december-16-status-and-evidence)
 records what changed, what works and what does not, and maps each subsystem to
 its implementation, hosted checks and missing operational evidence. The
 [completeness estimate](completeness-vision.md) is a judgment built on it. [The documentation catalog](documentation-map.md) indexes every

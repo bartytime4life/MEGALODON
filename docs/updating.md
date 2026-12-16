@@ -1,5 +1,7 @@
 # Updating MEGALODON: which copy you have
 
+**Comparing a new guide with an older HUD?** The [source checks](current-state.md#december-16-status-and-evidence) cover `6ea337f4`. The quick install commands select `753ec1ab`. Record the active release before and after maintenance, then [check the installed desktop](workstation-validation.md).
+
 **Choose the target first** · [Linux desktop](#linux-application-only) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation) · [Companion software](software-downloads.md#choose-a-setup-route)
 
 On a Mac, start with the [guided launcher](source-evaluation-setup.md) from a fresh reviewed checkout. If Terminal reported `/include`, stop and check your working directory. Leave existing environments intact. Avoid pasting lines with trailing comments into interactive zsh.

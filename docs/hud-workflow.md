@@ -1,5 +1,7 @@
 # Visual HUD and companion setup
 
+**Choose a route** · Start with [a finding](findings-review.md#intrusion-detection) to see its source and evidence gaps. Start with a packet to check whether it has an exact finding link.
+
 ![A qualified saved packet can open its exact finding. Returning rechecks the recording and packet row.](../assets/docs/packet-review-workflow.png)
 
 The [December 6 browser run](https://github.com/bartytime4life/MEGALODON/actions/runs/47727897368/job/146330286364) exercised the packet inspector, source-bound conversation and investigation timeline on synthetic records. The [visual tour](wiki/visual-tour.md#the-recorded-investigation-timeline) shows the timeline at desktop and mobile widths.

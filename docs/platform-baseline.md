@@ -1,6 +1,6 @@
 # Windows and Linux platform baseline
 
-> **Current reading · December 14, 2026.** See [status and evidence](current-state.md#december-14-status-and-evidence) for the source and acceptance cutoff. The Python 3.14 job is a hosted compatibility result, previously recorded at `bad2e05a`. Hosted macOS rows now cover Python 3.11 through 3.15 on macOS 15 and 26; see [Mac readiness](macos-install-readiness.md). The tables and executable recipes below retain their original scope.
+> **Current reading · December 16, 2026.** See [status and evidence](current-state.md#december-16-status-and-evidence) for the source and acceptance cutoff. The Python 3.14 job is a hosted compatibility result, previously recorded at `bad2e05a`. Hosted macOS rows now cover Python 3.11 through 3.15 on macOS 15 and 26; see [Mac readiness](macos-install-readiness.md). The tables and executable recipes below retain their original scope.
 
 **Baseline v1 — immutable inspected configuration and delivery plan.**
 Repository state was observed at 2026-09-10T02:06:08Z against

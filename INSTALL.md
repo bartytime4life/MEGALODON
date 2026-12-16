@@ -1,5 +1,7 @@
 # Install MEGALODON
 
+Already using the Linux desktop? [Identify the installed copy](docs/updating.md) before starting another installation. Run the [workstation checks](docs/workstation-validation.md) against that copy to distinguish installation failures from source test results.
+
 **Choose your platform** · [Linux desktop](#linux-reference-desktop) · [Windows core](#windows-core-evaluation) · [Mac core](#macos-core-evaluation)
 
 For Linux, start with the desktop. Once it opens, [choose optional software by task](docs/software-downloads.md#choose-a-setup-route). For Mac and Windows, use the [guided evaluation launchers](docs/source-evaluation-setup.md) in a fresh, private source folder.
