@@ -31,13 +31,13 @@ def test_atlas_panel_is_assembled_in_intel_without_network_surfaces():
     parts.feed(ATLAS_HTML)
     assert {link['href'] for link in parts.links} == {
         'https://www.ransomware.live/apidocs', 'https://www.ransomware.live/', 'https://www.ransomware.live/t&c',
-        'https://www.threatatlas.live/'}
+        'https://www.threatatlas.live/', 'https://zenodo.org/records/14965395'}
     assert all(link['target'] == '_blank' and link['rel'] == 'noopener noreferrer' for link in parts.links)
-    assert [i['type'] for i in parts.inputs] == ['file', 'search']
-    assert parts.inputs[0]['accept'] == '.json,application/json'
+    assert [i['type'] for i in parts.inputs] == ['file', 'file', 'search']
+    assert [i['accept'] for i in parts.inputs[:2]] == ['.json,application/json', '.csv,text/csv']
     assert parts.frames == [{'id': 'ki-atlas-frame', 'title': parts.frames[0]['title'], 'sandbox': 'allow-scripts allow-same-origin',
                              'referrerpolicy': 'no-referrer', 'hidden': None}]
-    assert 'Source: Ransomware.live' in ATLAS_HTML
+    assert 'Source: Ransomware.live' in ATLAS_HTML and 'CC BY-NC 4.0' in ATLAS_HTML
     assert not re.search(r'\.(?:href|src)\s*=(?!=)', ATLAS_JS)
     for surface in ('fetch(', 'XMLHttpRequest', 'innerHTML', 'localStorage', 'sessionStorage', 'window.open',
                     'claim_url', 'screenshot', '.url', 'description'):

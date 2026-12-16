@@ -43,8 +43,7 @@ window.addEventListener('message',event=>{
   const next=features(event.data.points);
   if(!next)return;
   data=next;
-  const total=next.features.reduce((sum,f)=>sum+f.properties.count,0);
-  status.textContent=next.features.length?`${total} claims across ${next.features.length} countries. Circle area follows the count. Select a circle to filter the list.`:'No mapped countries in the current selection.';
+  status.textContent=next.features.length?`${next.features.length} countries mapped. Circle area follows each country's incident count, so an incident naming two countries counts in both. Select a circle to filter the list.`:'No mapped countries in the current selection.';
   try{if(map)map.getSource('incidents').setData(data);else draw();}catch(_){failed();}
 });
 buttons[0].addEventListener('click',()=>{if(map)map.jumpTo({zoom:Math.min(5,map.getZoom()+1)});});
