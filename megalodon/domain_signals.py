@@ -24,7 +24,8 @@ HEX_LABEL_CHARS = 16
 ENCODED_LABELS = 3
 ENCODED_LABEL_CHARS = 10
 ATTACK = ('T1568.002', 'T1071.004')
-_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,252}')
+# A name may start with a service label (`_dmarc`, `_443._tcp`), as the label pattern below allows.
+_NAME = re.compile(r'[a-z0-9_][a-z0-9._-]{0,252}')
 # One DNS label: 1-63 characters, no hyphen at either end (underscore allowed for service labels).
 _LABEL = re.compile(r'[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?')
 _CONSONANTS = re.compile(r'[bcdfghjklmnpqrstvwxz]{%d,}' % CONSONANT_RUN)

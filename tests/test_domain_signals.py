@@ -154,3 +154,19 @@ def test_snapshot_cap_keeps_review_records_ahead_of_earlier_notes():
     assert sum(len(group) for group in capped) == domain_signals.MAX_SNAPSHOT_RECORDS
     assert flagged in capped[-1]
     assert capped[0] == [note] * 5 and domain_signals.cap([[note, flagged]]) == [[note, flagged]]
+
+
+@pytest.mark.parametrize('first', ['_dmarc', '_acme-challenge', '_443._tcp'])
+def test_a_name_that_starts_with_a_service_label_is_scored_like_any_other(first):
+    """`_dmarc.example.com` is an ordinary DNS name. A name whose first character was an underscore matched no
+    pattern at all, so a random label under it produced no signal while the same label under `a.` did."""
+    rest = 'kq3v9xz7w2m8rt5ypl4nhd6.example.com'
+    plain, service = assess('a.' + rest), assess(first + '.' + rest)
+    assert service is not None and service['name'] == first + '.' + rest
+    assert [s['id'] for s in service['signals']] == [s['id'] for s in plain['signals']]
+    assert service['level'] == plain['level']
+
+
+@pytest.mark.parametrize('value', ['_', '-a.example.com', '.example.com', '_a..example.com', 'a_.b-.example.com'])
+def test_names_that_are_not_hostnames_still_produce_no_signal(value):
+    assert assess(value) is None

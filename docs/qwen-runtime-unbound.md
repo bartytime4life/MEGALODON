@@ -41,6 +41,7 @@ request, model diagnostic, runtime admission path or activation switch.
 | Original and anomaly Airlock invocation | Pure preflight denials retain precedence; admitted and explicitly enabled calls return `DENY / POLICY_DENIED` with the fixed binding failure before locks or transport. The supplied model identity is unaccepted preflight data. |
 | AI fixed questions | Refuse before broker dispatch or receipts. CLI does so after config loading but before receipt-store/reader construction. Authorized HUD requests return 503 before body reads or audit-store creation. Existing HTTP authentication still precedes the binding denial. |
 | Model telemetry | Return `needs_setup / unbound` without a refresh thread. Explicitly refreshed choices are cached separately and cannot imply runtime readiness. Queued runtime refresh also rechecks the hold. |
+| Role uses, role bindings and the role call | `megalodon ai use` and `megalodon/role_uses.py` return the written answer and the binding failure before a role is resolved. `megalodon/model_bindings.py` returns it before reading its (empty) list of bound roles. `megalodon/role_runtime.py` has no caller. See [stage 3](local-ai-integrations.md#stage-3-more-uses-written-but-held) and [stage 4](local-ai-integrations.md#stage-4-the-fence). |
 | Keep-ready lifecycle | No worker start, provider inspection, retry, cancellation or change callback. Snapshot reports the hold, with no retry countdown. |
 
 What an operator sees: while the hold stands, the HUD's "Ask local AI about this IP" status line,

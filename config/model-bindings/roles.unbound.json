@@ -1,0 +1,38 @@
+{
+  "schema": "megalodon-role-bindings-v1",
+  "roles": [
+    {
+      "schema": "megalodon-role-binding-v1",
+      "role": "explain",
+      "status": "UNBOUND",
+      "adapter": null,
+      "model": null,
+      "model_digest": null,
+      "prompt_version": null,
+      "use_schema": null,
+      "evidence": []
+    },
+    {
+      "schema": "megalodon-role-binding-v1",
+      "role": "long_read",
+      "status": "UNBOUND",
+      "adapter": null,
+      "model": null,
+      "model_digest": null,
+      "prompt_version": null,
+      "use_schema": null,
+      "evidence": []
+    },
+    {
+      "schema": "megalodon-role-binding-v1",
+      "role": "search",
+      "status": "UNBOUND",
+      "adapter": null,
+      "model": null,
+      "model_digest": null,
+      "prompt_version": null,
+      "use_schema": null,
+      "evidence": []
+    }
+  ]
+}
