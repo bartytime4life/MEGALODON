@@ -52,6 +52,36 @@ Ubuntu totals cover the entire selected page, even when the list is filtered. AB
 
 Open **Sensor coverage** to check for gaps, then **Incident investigation** to review a finding on its own evidence. The links do not correlate findings with notices or start a scan, update or block.
 
+## Map reported ransomware claims in INTEL
+
+Open **INTEL → Incident atlas**. Save the
+[ransomware.live recent victims list](https://www.ransomware.live/apidocs)
+as JSON, then choose the file. The tab draws a world map with one circle per
+reported country (area follows the count), the most reported countries, and
+the claims newest first. Filter by country, group, sector or text, or select
+a circle on the map.
+
+The reader accepts a JSON array of 1–5,000 victim records up to 4 MiB. Each
+record needs a victim name, a group, a valid `discovered` or `attackdate` day
+and an empty or two-letter `country` tag. Repeated victim, group and day rows
+count once. Onion, screenshot, press, URL and description fields are never
+shown or followed. The map is a local document built from the bundled
+MapLibre library and Natural Earth outlines. Circles sit on each country's
+label point from `megalodon/country_points.py`, which
+`tools/build_country_points.py` regenerates from a pinned Natural Earth file.
+Reloading or **Clear atlas** forgets the file.
+
+A leak-site claim is not a confirmed breach, and the country is the
+publisher's tag. The atlas says nothing about this computer or network.
+ransomware.live allows non-commercial use with the attribution the panel
+shows; read its [terms](https://www.ransomware.live/t&c) before any other use.
+
+[ThreatAtlas](https://www.threatatlas.live/) maps news-reported incidents
+from sources such as CISA, NCSC, CERT-EU and ransomware.live. As checked on
+2026-12-16 it published no API, export, license, terms or operator, so
+MEGALODON links to it from the INTEL source directory and does not fetch,
+frame or import its pages.
+
 ## Compare supplier dates in INTEL
 
 Open **INTEL → Publisher timeline**. Save the

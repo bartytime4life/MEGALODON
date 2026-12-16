@@ -3,6 +3,7 @@
 from html import escape
 
 from .dashboard_abb import ABB_CSS, ABB_HTML, ABB_JS
+from .dashboard_incident_atlas import ATLAS_CSS, ATLAS_HTML, ATLAS_JS
 from .dashboard_publishers import TIMELINE_CSS, TIMELINE_HTML, TIMELINE_JS
 
 
@@ -36,6 +37,8 @@ INTEL_SOURCES = (
     ("Security research", "Microsoft Security Blog", "https://www.microsoft.com/en-us/security/blog/"),
     ("Security research", "Malwarebytes Labs", "https://www.malwarebytes.com/blog"),
     ("Security research", "ESET Research", "https://www.eset.com/blog/en/research/"),
+    ("Incident maps", "ThreatAtlas", "https://www.threatatlas.live/"),
+    ("Incident maps", "ransomware.live", "https://www.ransomware.live/"),
 )
 
 
@@ -60,6 +63,7 @@ INTEL_HTML = '''
    <li><a href="#osquery-title">Package inventory</a>Check the saved DEB count and time. Versions are unavailable here.</li>
    <li><a href="#ki-ubuntu">Ubuntu notices</a><span id="ki-usn-readiness">No notice preview.</span></li>
    <li><a href="#ki-abb">ABB guidance</a><span id="ki-abb-readiness">No advisory preview.</span></li>
+   <li><a href="#ki-atlas">Incident atlas</a>Map reported ransomware claims by country from a saved file.</li>
    <li><a href="#ki-timeline">Publisher timeline</a>Compare Microsoft, Cisco, Ubuntu and ABB records by day.</li>
    <li><a href="#ops-sensor-coverage">Sensor coverage</a>Check observation times and gaps.</li>
    <li><a href="#fw-desk">Incident investigation</a>Choose a finding to review its evidence and timeline.</li>
@@ -79,7 +83,7 @@ INTEL_HTML = '''
    <ul>''' + _source_directory() + '''</ul>
   </div>
  </div>
-''' + TIMELINE_HTML + ABB_HTML + '''
+''' + ATLAS_HTML + TIMELINE_HTML + ABB_HTML + '''
  <div class="storage-panel">
   <h2 id="ki-ubuntu">Ubuntu security updates · supplier notices</h2>
   <p>Select two files in sequence to compare published package rows by notice ID. The second file may be older.
@@ -447,8 +451,8 @@ KNOWLEDGE_JS = r'''
 '''
 
 
-KNOWLEDGE_CSS += ABB_CSS + TIMELINE_CSS
-KNOWLEDGE_JS = '(()=>{\n' + TIMELINE_JS + KNOWLEDGE_JS + ABB_JS + '\n})();\n'
+KNOWLEDGE_CSS += ABB_CSS + TIMELINE_CSS + ATLAS_CSS
+KNOWLEDGE_JS = '(()=>{\n' + TIMELINE_JS + KNOWLEDGE_JS + ABB_JS + ATLAS_JS + '\n})();\n'
 
 
 def compose_intelligence(html):
