@@ -95,7 +95,7 @@ instead, and all 20 were reported, each with its arguments.
 
 | Rule | Severity | When |
 | --- | --- | --- |
-| `SERVICE_SPAWNED_SHELL` | HIGH for web servers and databases, MEDIUM for mail and file-sharing servers and applications | A service started a shell or script interpreter |
+| `SERVICE_SPAWNED_SHELL` | HIGH for web servers, databases and local AI servers, MEDIUM for mail and file-sharing servers and applications | A service started a shell or script interpreter |
 | `SERVICE_SPAWNED_TOOL` | as above | A service started a transfer, relay or reconnaissance tool: `curl`, `wget`, `nc`, `socat`, `ssh`, `openssl`, `base64`, `id`, `whoami`, `uname`, `netstat` and similar |
 
 A service counts as the starter when it is anywhere among the program's
@@ -108,6 +108,15 @@ Services: `nginx`, `apache2`/`httpd`, `lighttpd`, `caddy`, `php-fpm`,
 `uwsgi`, MySQL/MariaDB, PostgreSQL, MongoDB, Redis/Valkey, Memcached,
 ClickHouse, InfluxDB, Exim, Postfix, Dovecot, OpenSMTPD, vsftpd, ProFTPD,
 Pure-FTPd and Samba.
+
+**Local AI servers:** Ollama, llama.cpp's `llama-server` and Qdrant. A model
+server answers API calls and never needs a shell; its own model runner is the
+same program, so it is not counted. A shell or tool under one means the server
+was exploited, or a model with tools was steered into running commands. These
+are the commands ARTEX scores highest before its own agent may run them:
+reverse shells (`/dev/tcp`, `nc -e`), uploads (`curl -F`, `scp`, `nc`) and
+scanners (`intercept/risk.go` at `f30b1c2`). LocalAI is not on the list, as it
+starts Python backends by design; LM Studio runs inside a desktop app.
 
 **Applications.** Many web applications are not a separate server program,
 but an interpreter or the JVM running the application itself. Examples are
