@@ -761,7 +761,7 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
             REPORT["stage"] = "all-workspace-reflow"
             for width, height in ((1440, 1000), (375, 812)):
                 await page.set_viewport_size({"width": width, "height": height})
-                for workspace in ("live", "findings", "interfaces", "setup", "reports", "analysis", "help"):
+                for workspace in ("live", "findings", "interfaces", "setup", "reports", "analysis", "intel", "help"):
                     tab = page.locator(f"#workspace-tab-{workspace}")
                     await tab.focus()
                     await page.keyboard.press("Enter")
