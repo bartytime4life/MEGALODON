@@ -54,35 +54,46 @@ Open **Sensor coverage** to check for gaps, then **Incident investigation** to r
 
 ## Map reported cyber incidents in INTEL
 
-Open **INTEL → Incident atlas**, MEGALODON's own incident map. Choose either
-file, or both:
+Open **INTEL → Incident atlas**, MEGALODON's own incident map. It opens with
+locally cached data when available. The map shows incident counts by country,
+incidents over time, the most targeted countries, the most active groups and
+initiators, the most hit sectors and the incidents newest first. Use the chips
+for time range (7 days to all time) and source, search for any text, or select
+a country on the map, a bar in the chart or a row in a ranking to filter.
+Active filters appear as chips you can remove one at a time.
 
-| Source | Save | Reader limits |
-| --- | --- | --- |
-| [ransomware.live](https://www.ransomware.live/apidocs) recent victims | JSON array | 4 MiB, 10,000 records. Needs a victim, group, a `discovered` or `attackdate` day and an empty or two-letter `country`. |
-| [EuRepoC Global Dataset of Cyber Incidents](https://zenodo.org/records/14965395) 1.3 | `eurepoc_global_dataset_1_3.csv` | 16 MiB, 10,000 rows. Uses `incident_id`, `name`, `start_date` (DD.MM.YYYY), `incident_type`, `receiver_country_alpha_2_code`, `receiver_category` and the first `initiator_country` column. |
+Scheduled downloads are off by default. Use a saved file to stay offline.
+**Update now** requests a one-time refresh. To schedule downloads from the two
+publishers, enable automatic updates under **Sources, updates and licenses**.
 
-The tab draws a world map with one circle per receiving country (area follows
-the count), the most reported countries and the incidents newest first.
-Filter by source, country, actor, category or text, or select a circle on the
-map. An incident naming several countries counts once for each. EuRepoC codes
-that are not countries, such as `EU`, are dropped. Rows that fail checks are
-skipped and counted, and a file with no readable rows is refused. Links,
-screenshots, onion addresses and descriptions in the files are never shown or
-followed.
+| Source | Fetched from | Schedule | License |
+| --- | --- | --- | --- |
+| ransomware.live recent victims | `https://api.ransomware.live/v2/recentvictims` | every 6 hours; **Update now** waits at least 30 minutes, which matches the publisher's cache | non-commercial use with attribution ([terms](https://www.ransomware.live/t&c)) |
+| [EuRepoC Global Dataset of Cyber Incidents](https://zenodo.org/records/14965395) 1.3 | the record's global dataset CSV | weekly, conditional request | CC BY-NC 4.0 |
+
+Downloads run in the background schedule or after **Update now**, never when
+the page reads data. They use the same fixed-URL, no-redirect, size- and
+time-bounded worker as public security references. Only dates, names, groups,
+sectors, country tags and EuRepoC incident IDs are kept, in
+`~/.local/share/megalodon/incidents` (private, about 1 MB). Links,
+screenshots, onion addresses and descriptions are discarded. A failed update
+keeps the previous copy. The schedule retries within an hour when enabled.
+
+For an offline PC, choose a saved ransomware.live JSON (4 MiB) or EuRepoC CSV
+(16 MiB) under **Use a saved file instead**. It replaces that source in the tab
+until reload.
 
 The map is a local document built from the bundled MapLibre library and
-Natural Earth outlines. Circles sit on each country's label point from
-`megalodon/country_points.py`, which `tools/build_country_points.py`
-regenerates from a pinned Natural Earth file. Reloading or a clear button
-forgets the files.
+Natural Earth outlines. Country shapes carry one added ISO code
+(`country-shapes.geojson`); small countries without a 1:110m shape appear as
+dots at their label point from `megalodon/country_points.py`.
+`tools/build_country_points.py` regenerates both from pinned Natural Earth
+files.
 
 A leak-site claim is not a confirmed breach, an EuRepoC initiator is the
-dataset's coded attribution, and countries are the publishers' tags. The
-atlas says nothing about this computer or network. ransomware.live allows
-non-commercial use with the attribution the panel shows (read its
-[terms](https://www.ransomware.live/t&c)). EuRepoC is CC BY-NC 4.0. Neither
-file ships with MEGALODON.
+dataset's coded attribution, and countries are the publishers' tags. The atlas
+says nothing about this computer or network. An incident naming several
+countries counts once for each. Neither list ships with MEGALODON.
 
 [ThreatAtlas](https://www.threatatlas.live/) maps news-reported incidents
 from sources such as CISA, NCSC, CERT-EU and ransomware.live. As checked on

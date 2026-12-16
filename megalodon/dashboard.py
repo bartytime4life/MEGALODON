@@ -567,6 +567,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
     flow_ingestor = None
     reports = None
     knowledge = None
+    incidents = None
     intelligence = None
     findings_review = None
     findings_read_lock = Lock()
@@ -644,7 +645,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if route.path == '/api/findings':
             self._findings_read(route)
             return
-        if route.path in {'/api/knowledge','/api/knowledge/search','/api/intelligence','/api/intelligence/context'}:
+        if route.path in {'/api/knowledge','/api/knowledge/search','/api/intelligence','/api/intelligence/context','/api/incidents'}:
             from .intelligence_http import read
             read(self,route)
             return
@@ -1246,7 +1247,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if self.path in {'/api/reports/create', '/api/reports/cancel', '/api/reports/schedule'}:
             self._reports_action()
             return
-        if self.path in {'/api/knowledge','/api/intelligence'}:
+        if self.path in {'/api/knowledge','/api/intelligence','/api/incidents'}:
             from .intelligence_http import action
             action(self)
             return
@@ -2372,6 +2373,8 @@ def serve(
             from .knowledge import KnowledgeLibrary
             from .intelligence import IntelligenceService
             handler.knowledge=KnowledgeLibrary()
+            from .incident_atlas import IncidentAtlas
+            handler.incidents=IncidentAtlas()
             handler.intelligence=IntelligenceService(handler.evidence,handler.knowledge,handler.support_config)
             handler.support_config.knowledge=handler.knowledge
             handler.support_config.intelligence=handler.intelligence
@@ -2391,7 +2394,7 @@ def serve(
                 support_startup.configuration = handler.support_config
         server = ThreadingHTTPServer((host, port), handler)
     except BaseException:
-        for component,method in [(handler.file_inspection,'close'),(handler.findings_review,'close'),(handler.intelligence,'close'),(handler.knowledge,'close'),(handler.support_config,'close'),(handler.defense,'close'),
+        for component,method in [(handler.file_inspection,'close'),(handler.findings_review,'close'),(handler.intelligence,'close'),(handler.knowledge,'close'),(getattr(handler,'incidents',None),'close'),(handler.support_config,'close'),(handler.defense,'close'),
                 (handler.network_topology,'close'),(handler.flow_ingestor,'close'),(handler.reports,'close'),(handler.evidence,'close')]:
             if component is not None:
                 try:getattr(component,method)()
@@ -2410,6 +2413,7 @@ def serve(
             handler.network_topology.start()
             handler.reports.start()
             handler.knowledge.start()
+            handler.incidents.start()
             handler.intelligence.start()
         if handler.support_config is not None:
             handler.support_config.resume()
@@ -2448,6 +2452,7 @@ def serve(
         if handler.reports is not None:handler.reports.close()
         if handler.intelligence is not None:handler.intelligence.close()
         if handler.knowledge is not None:handler.knowledge.close()
+        if getattr(handler,'incidents',None) is not None:handler.incidents.close()
         if handler.support_config is not None:
             try:
                 handler.support_config.close()
