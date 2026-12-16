@@ -67,6 +67,11 @@ def test_explicit_output_is_deterministic_and_then_checks(tmp_path, capsys):
     assert inventory_tool.main(["--check"], root=root) == 0
 
 
+def _build_entry(text: str) -> str:
+    (entry,) = (line for line in text.splitlines() if line.startswith("build=="))
+    return entry
+
+
 @pytest.mark.parametrize(
     ("relative_path", "mutate"),
     [
@@ -76,15 +81,15 @@ def test_explicit_output_is_deterministic_and_then_checks(tmp_path, capsys):
         ),
         (
             "constraints/build-linux-cp312.txt",
-            lambda text: text.replace(
-                "build==1.6.0 --hash=sha256:f7aaf1ebbb79178a02ba248bb524f2176b256017e17e8e4bd4289c7b38cc2bad",
-                "build==1.6.0",
-            ),
+            lambda text: text.replace(_build_entry(text), _build_entry(text).split()[0]),
         ),
         (
             "constraints/build-linux-cp312.txt",
-            lambda text: text
-            + "build==1.6.0 --hash=sha256:f7aaf1ebbb79178a02ba248bb524f2176b256017e17e8e4bd4289c7b38cc2bad\n",
+            lambda text: text + _build_entry(text) + "\n",
+        ),
+        (
+            "constraints/build-linux-cp312.txt",
+            lambda text: text.replace(_build_entry(text), _build_entry(text) + " --hash=sha256:" + "a" * 64),
         ),
         (
             "constraints/build-linux-cp312.txt",
@@ -104,7 +109,10 @@ def test_explicit_output_is_deterministic_and_then_checks(tmp_path, capsys):
 def test_unreviewed_lock_forms_are_rejected(tmp_path, relative_path, mutate):
     root = fixture_source_tree(tmp_path)
     path = root / relative_path
-    path.write_text(mutate(path.read_text(encoding="utf-8")), encoding="utf-8")
+    original = path.read_text(encoding="utf-8")
+    changed = mutate(original)
+    assert changed != original
+    path.write_text(changed, encoding="utf-8")
     with pytest.raises(inventory_tool.InventoryError):
         inventory_tool.build_inventory(root)
 

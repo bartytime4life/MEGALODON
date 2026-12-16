@@ -2,11 +2,11 @@
 
 ![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](../assets/docs/field-guide-cover.png)
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#windows-powershell)
 
 Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](../INSTALL.md#before-you-start) before running them.
 
-The linked setup blocks select `2f0529ef`. The [December 14 source review](documentation-refresh-2026-12-14.md) includes later changes to the HUD, platform controls and AI preferences.
+The linked setup blocks select `753ec1ab` from December 15. The [December 15 change log](documentation-refresh-2026-12-15.md) lists the 24 changes since the [December 14 review](documentation-refresh-2026-12-14.md).
 
 MEGALODON brings bounded network metadata, local evidence, visual investigation,
 and separately scoped Linux workflows into one workspace. Start with the task
@@ -15,12 +15,12 @@ you have. Every guide keeps source, uncertainty, and authority visible.
 | I want to… | Start here | Then inspect |
 | --- | --- | --- |
 | Choose one companion app | [Compare the 12 Linux app cards](software-downloads.md#choose-a-setup-route) | [What each button does](hud-workflow.md#read-the-controls) |
-| See what works and what evidence is still needed | [December 14 status and evidence](current-state.md#december-14-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
+| See what works and what evidence is still needed | [December 15 status and evidence](current-state.md#december-15-status-and-evidence) | [Coverage chart and ledger](cybersecurity-coverage.md) |
 | Install, update or remove the desktop app | [Install](../INSTALL.md#linux-reference-desktop) · [Update](updating.md#linux-application-only) · [Uninstall](../UNINSTALL.md#linux-desktop--standard-removal) | [Identify which copy is running](updating.md#first-identify-your-linux-installation-no-changes) |
 | Try the core on Windows or macOS | [Guided source evaluation](source-evaluation-setup.md) · [Mac software and OS readiness](macos-install-readiness.md) | [What the unsigned packaging checks cover](native-installer-kits.md) |
 | Check what ships in the wheel | [Open-source inventory](open-source-review.md) | [Offline release comparison](open-source-review.md#offline-release-comparison) |
-| Trace a source change | [75 commits and verification](documentation-refresh-2026-12-14.md) | [December 8 baseline](documentation-refresh-2026-12-08.md) |
-| Review outstanding decisions | [Milestones and open issues](documentation-refresh-2026-12-14.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
+| Trace a source change | [24 commits and verification](documentation-refresh-2026-12-15.md) | [December 14 baseline](documentation-refresh-2026-12-14.md) |
+| Review outstanding decisions | [Milestones and open issues](documentation-refresh-2026-12-15.md#milestones-and-open-work) | [Live milestones](https://github.com/bartytime4life/MEGALODON/milestones) |
 | Interpret the HUD | [Connection overview and Traffic](horizon.md) | [Assess a finding](findings-review.md) |
 | Choose an AI runtime | [Supported Setup choices](local-ai-integrations.md) | [Model selection](local-model-selection.md) |
 | See how the project grew from the first commit | [Project evolution chart](documentation-refresh-2026-12-08.md#the-project-so-far) | [Weekly counts and marker dates](project-evolution.tsv) |
@@ -81,7 +81,7 @@ compromise. See [security boundaries](wiki/security-boundaries.md).
 
 ## Know which document governs
 
-[Current state and acceptance](current-state.md#december-14-status-and-evidence)
+[Current state and acceptance](current-state.md#december-15-status-and-evidence)
 records what changed, what works and what does not, and maps each subsystem to
 its implementation, hosted checks and missing operational evidence. The
 [completeness estimate](completeness-vision.md) is a judgment built on it. [The documentation catalog](documentation-map.md) indexes every
@@ -102,8 +102,8 @@ an address-free summary in browser tab memory; it is not a live host connection.
 
 [Animated technical tour](wiki/visual-tour.md#animated-technical-explainers) includes still alternatives and public-source provenance.
 
-## December 12 visual provenance
+## December 15 visual provenance
 
-[Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the refreshed diagrams, historical captures, exact digests and reproduction checks.
+[Visual assets, graphs and Wiki publication](wiki/visual-assets.md) records the December 15 diagrams, historical captures, exact digests and reproduction checks.
 
 [December 8 visual refresh and performed checks](documentation-visual-refresh-2026-12-08.md).

@@ -22,7 +22,7 @@ import re
 import stat
 
 PLAYBOOK_SCHEMA = "megalodon-artex-playbook-v1"
-PLAYBOOK_GZ_SHA256 = "80086778d10ba8d6c4012665d07fb2639881275314033a182a6f8138d5666769"
+PLAYBOOK_GZ_SHA256 = "6404581eca91500bb07567784ac6fbc1399435b5d77592af75965c50a1af4934"
 REPORT_SCHEMA = "megalodon-artex-triage-v1"
 CONTEXT_SCHEMA = "megalodon-artex-model-context-v1"
 ANSWER_SCHEMA = "megalodon-artex-answer-check-v2"

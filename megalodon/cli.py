@@ -313,7 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
     ancestry = sub.add_parser(
-        "ancestry", help="catch web servers, databases and mail servers starting shells or attack tools (Linux)")
+        "ancestry", help="catch web, database, mail and local AI servers starting shells or attack tools (Linux)")
     ancestry_sub = ancestry.add_subparsers(dest="ancestry_command", required=True)
     for name, text in (("check", "review the processes running now (exit 1 on findings)"),
                        ("watch", "report each program a service starts, as it starts, as JSON lines"),

@@ -1,6 +1,6 @@
 # Quick Start
 
-**Check the version first.** The README examples select `2f0529ef`. Later source offers [Mac setup script downloads](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) for eligible tools and [publisher links on Windows](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-core-acceptance.md). Linux remains the reference desktop.
+**Check the version first.** The README examples select `753ec1ab` from December 15. That source offers [Mac setup script downloads](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) for eligible tools and [publisher links on Windows](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-core-acceptance.md). Linux remains the reference desktop.
 
 **Start small.** Open the HUD before adding tools. In Linux **Setup → Apps**, try `baseline` for AIDE or `packets` for TShark. Compare [what each setup route changes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route).
 
@@ -8,7 +8,7 @@ To inspect recorded packets from the current source HUD, use **Live network
 → Inspect packets**. See [the HUD guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md) for
 the returned-page filter and saved-capture path.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 15 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-15-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > [See the interface first](visual-tour.md) · [Current scope and open gates](roadmap-and-limits.md). Run as your ordinary user. Commands starting with `./` need the root of a reviewed checkout. Installed manager commands work from any directory.
 

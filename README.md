@@ -4,11 +4,11 @@
 
 # MEGALODON
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#windows-powershell)
 
 Start from any folder with Git and Python. These links open a fixed copy of the commands. Review the source pin and [prerequisites](INSTALL.md#before-you-start) before running them.
 
-**Source version** · The setup blocks select `2f0529ef`. The [December 14 source review](docs/documentation-refresh-2026-12-14.md) covers 50 later first-parent changes, including the new runtime choices and optional platform controls. Check the revision of your copy before looking for these features.
+**Source version** · The setup blocks select `753ec1ab`, a December 15 `main` commit whose CI run passed. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the 24 changes since the December 14 review, including web-probe and AI-service exposure signals, labelled accuracy receipts and the Linux tester. Check the revision of your copy before looking for these features.
 
 [Explore the HUD](docs/wiki/visual-tour.md) · [Compare 12 app cards](docs/software-downloads.md#choose-a-setup-route) · [See the project timeline](#how-megalodon-got-here)
 
@@ -54,7 +54,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 **Linux setup at a glance** · 1 required runtime card · 11 optional cards · 0 companion installs needed to open the HUD.
 
-[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-14-status-and-evidence)
+[Compare all 12 cards](docs/software-downloads.md#choose-a-setup-route) · [Understand the buttons](docs/hud-workflow.md#read-the-controls) · [Check the evidence](docs/current-state.md#december-15-status-and-evidence)
 
 ## Get MEGALODON
 
@@ -70,7 +70,7 @@ The program is never launched or unpacked; results give no safety verdict.
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
@@ -91,7 +91,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  rev=753ec1ab267e236783987399d96d53c2272b3d91
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -115,7 +115,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=2f0529efc9a56440787649434f33bb0811acd00e
+  rev=753ec1ab267e236783987399d96d53c2272b3d91
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -137,7 +137,7 @@ before continuing.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '2f0529efc9a56440787649434f33bb0811acd00e'
+  $rev = '753ec1ab267e236783987399d96d53c2272b3d91'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"
@@ -212,13 +212,13 @@ This browser capture shows why the recording receipt matters. Two packets were r
 | Local resources, source status, connection atlas and retained history | Linked findings, event metadata, run receipts and recorded times | Source-specific reports, local advice and separately authorized fixed workflows |
 | [Monitoring guide](docs/live-connection-globe.md) | [Finding inspector](docs/control-room-contract.md#qualified-finding-evidence-inspector) | [Operator guide](docs/wiki/operator-guide.md) |
 
-The [December 12 visual edition](docs/wiki/visual-assets.md) uses [`2f0529ef`](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e) for the diagrams and project timeline. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
+The [December 15 visual edition](docs/wiki/visual-assets.md) uses [`753ec1ab`](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91) for the diagrams and project timeline. Coverage assessment dates, benchmark dates and original screenshot revisions remain separate from the rendering date.
 
 **What changed in the package?** The [open-source component review](docs/open-source-review.md) compares two synthetic inventories. One image accounts for the difference between 89 and 88 bundled files. The guide includes a [local comparison command](docs/open-source-review.md#offline-release-comparison) and the evidence needed before a release decision.
 
 ## What works today
 
-[December 14 change log](docs/documentation-refresh-2026-12-14.md) · [14 open issues across six milestones](docs/documentation-refresh-2026-12-14.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-14-status-and-evidence)
+[December 15 change log](docs/documentation-refresh-2026-12-15.md) · [14 open issues across six milestones](docs/documentation-refresh-2026-12-15.md#milestones-and-open-work) · [Test evidence](docs/current-state.md#december-15-status-and-evidence)
 
 At [`b707c30e`](https://github.com/bartytime4life/MEGALODON/tree/b707c30efc4d72306d71cd410d7902a2492ab943), the [HUD overview](docs/horizon.md) shows a single live map. Switch to **Links** to compare the same groups or open **Monitoring** for connection details. In [Findings](docs/findings-review.md), an earlier judgment disappears from the current view when its source changes. The history remains available.
 
@@ -241,7 +241,7 @@ The [December 6 coverage ledger](docs/cybersecurity-coverage.md) was reviewed at
 | [Persistence watch](docs/persistence-watch.md) | `megalodon persistence baseline/check/accept/scan` reviews startup hooks, scheduled jobs, keys, account and privilege changes. The check also reports selected suspicious signs already present at baseline | Evidence depends on readable paths and a trusted baseline. Findings carry metadata and sign labels for review |
 | [Listener watch](docs/listener-watch.md) | `megalodon listeners baseline/check/watch/accept` reports new ports, changed owners and wider binds. The live watch can observe short-lived listeners | Namespace and owner visibility depend on permissions and available observations. A close-only event lacks program attribution |
 | [Program integrity](docs/binary-integrity.md) | `megalodon binaries verify` compares installed programs and commonly backdoored libraries (PAM, loader, libc, libkeyutils, liblzma) with their dpkg checksums, no baseline needed; `baseline/check/accept` also catch unpackaged programs and edited package records | dpkg only for package checks; a kernel rootkit can lie to it |
-| [Process ancestry watch](docs/process-ancestry.md) | `megalodon ancestry watch/check` reports web servers, databases, mail servers and interpreter-run applications that listen on a port or Unix socket (gunicorn, `node server.js`, `java -jar`) when they start shells, interpreters or tools such as `curl`, `nc` and `id`, the way web shells and exploited services do, as each program starts | Read-only; root for every process and short-lived commands; `watch --trace-execs` (eBPF) for commands gone before the watch reads them |
+| [Process ancestry watch](docs/process-ancestry.md) | `megalodon ancestry watch/check` reports web servers, databases, mail servers, local AI servers (Ollama, llama.cpp `llama-server`, Qdrant) and interpreter-run applications that listen on a port or Unix socket (gunicorn, `node server.js`, `java -jar`) when they start shells, interpreters or tools such as `curl`, `nc` and `id`, the way web shells and exploited services do, as each program starts | Read-only; root for every process and short-lived commands; `watch --trace-execs` (eBPF) for commands gone before the watch reads them |
 | [Rootkit cross-checks](docs/rootkit-check.md) | `megalodon rootkit check` compares two views of processes, kernel modules, ports, folders and preloaded libraries and reports what one hides from the other | No baseline; a rootkit that hooks every view is not seen |
 | [Device watch](docs/device-watch.md) | `megalodon devices baseline/check/watch/accept` reports new USB keyboards (keystroke injection), network adapters (implants), storage, removable disks and Thunderbolt devices; `watch` hears each device as it is plugged in, and with `--respond` (the scheduled `devices` job) a new USB keyboard or network adapter can be cut off at once and let back with `enforce undo` | Cut off moments after, not before; never the only keyboard; identifiers are what a device claims |
 | [Web-root watch](docs/webroot-watch.md) | `megalodon webroot baseline/check/watch/accept` reports scripts dropped into upload folders, code hidden in images and other served files, new and changed scripts, and known web-shell shapes; `watch` judges each file as it is written and reports a script dropped and soon deleted | Shapes, not proof; `watch` needs Linux inotify |
@@ -308,10 +308,10 @@ details** when you need the inventory. [Guided workflow](docs/dashboard-operatio
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/project-evolution-mobile.png">
-  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 12 December 2026, 1,126 in total, with ten dated markers for when the corresponding guides first reached main." width="1200">
+  <img src="assets/docs/project-evolution.png" alt="Commits per week on main from 6 September to 15 December 2026, 1,200 in total, with eleven dated markers for when the corresponding guides first reached main." width="1200">
 </picture>
 
-MEGALODON began on September 6, 2026. Through [the December 12 cutoff](https://github.com/bartytime4life/MEGALODON/commit/2f0529efc9a56440787649434f33bb0811acd00e), the first-parent history of `main` contains 1,126 commits. That tree contained 257 Markdown files. The [December 14 review](docs/documentation-refresh-2026-12-14.md) reaches 1,176 first-parent commits before this documentation change. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance and Mac evaluation. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
+MEGALODON began on September 6, 2026. Through [the December 15 cutoff](https://github.com/bartytime4life/MEGALODON/commit/753ec1ab267e236783987399d96d53c2272b3d91), the first-parent history of `main` contains 1,200 commits over 101 days. That tree contained 278 Markdown files. The [December 15 change log](docs/documentation-refresh-2026-12-15.md) lists the last 24. See the [complete catalog](docs/documentation-map.md) for the updated file list. September built the metadata core, the HUD and the Wiki. October added Findings review and Setup. November brought host protection, the response engine, enforcement and the fleet view. December added the coverage ledger, the packet inspector, desktop maintenance, Mac evaluation, labelled accuracy receipts and the ARTEX-informed web-probe and AI-exposure signals. [December 8 snapshot](docs/documentation-refresh-2026-12-08.md#the-project-so-far) · [Weekly counts](docs/project-evolution.tsv) · [Narrow chart](assets/docs/project-evolution-mobile.png).
 
 ## Open it on Linux
 

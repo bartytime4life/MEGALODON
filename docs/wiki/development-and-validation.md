@@ -2,11 +2,13 @@
 
 **Before handing off a change**, check which branch actually contains it. [#1410](https://github.com/bartytime4life/MEGALODON/pull/1410) landed on a secondary branch. [#1485](https://github.com/bartytime4life/MEGALODON/pull/1485) recovered the controls on main. Use the [recorded source checks](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#verification-at-the-source-cutoff) only for the revision they tested.
 
+**Testing a change with a coding assistant?** Codex and Claude Code share one [testing guide](https://github.com/bartytime4life/MEGALODON/blob/main/AGENTS.md): record the revision, write the expected result first, use offline fixtures, and stop at the review boundary.
+
 **Review an upstream change** · [Identify the component and its scope](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#component-review). Record the upstream revision, applicable notice, support evidence and the configuration tested. Preserve a prior record if the subject changes.
 
 **Changing Setup?** Compare the [app routes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) with the [recipe registry](https://github.com/bartytime4life/MEGALODON/blob/main/megalodon/tool_installer.py). Exercise search, disabled controls and keyboard focus before testing any host operation.
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 15 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-15-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 > [Documentation field guide](https://github.com/bartytime4life/MEGALODON/blob/main/docs/README.md) · [Complete catalog](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-map.md). Preserve historical pins and counts; update maintained guides when behavior changes.
 

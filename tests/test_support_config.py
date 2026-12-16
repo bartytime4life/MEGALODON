@@ -605,12 +605,39 @@ def test_existing_file_check_uses_saved_identity_and_never_contacts_provider(man
 @pytest.fixture
 def model_endpoint(manager):
     # The extended run also exercises the product server's peer and connection checks.
-    server = dashboard.ThreadingHTTPServer if os.getenv('MEGALODON_TEST_HUD_LOAD') == '1' else ThreadingHTTPServer
+    server = dashboard.ThreadingHTTPServer if os.getenv('MEGALODON_TEST_HUD_LOAD') in ('1', 'soak') else ThreadingHTTPServer
     yield from _serve_config(manager, [], server)
 
 
 def test_hud_refresh_and_cancel_during_slow_model_test(model_endpoint, monkeypatch):
     """Use real loopback requests and the Setup worker, with a delayed synthetic reply."""
+    if os.getenv('MEGALODON_TEST_HUD_LOAD') != 'soak':
+        _refresh_and_cancel(model_endpoint, monkeypatch)
+        return
+
+    # Reuse one Linux server and manager. Never change process limits or allocator settings here.
+    from time import monotonic, sleep
+
+    if sys.platform != 'linux' or not Path('/proc/self/status').is_file():
+        pytest.skip('HUD soak metrics require Linux procfs')
+    start = monotonic()
+    for cycle in range(1, 26):
+        sleep(max(0, start + 4 * (cycle - 1) - monotonic()))
+        with monkeypatch.context() as patch:
+            _refresh_and_cancel(model_endpoint, patch)
+        sleep(0.05)
+        fields = {}
+        for line in Path('/proc/self/status').read_text().splitlines():
+            key, _, value = line.partition(':')
+            if key in ('VmRSS', 'VmSize', 'VmPeak', 'VmHWM', 'Threads'):
+                fields[key] = int(value.split()[0])
+        print(f'HUD cycle={cycle} seconds={monotonic() - start:.2f} '
+              f'rss_kib={fields["VmRSS"]} virtual_kib={fields["VmSize"]} '
+              f'peak_rss_kib={fields["VmHWM"]} peak_virtual_kib={fields["VmPeak"]} '
+              f'threads={fields["Threads"]} fds={len(os.listdir("/proc/self/fd"))}', flush=True)
+
+
+def _refresh_and_cancel(model_endpoint, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
     from time import perf_counter

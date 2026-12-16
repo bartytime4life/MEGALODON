@@ -42,6 +42,10 @@ SERVICES = {
                  'clickhouse-server', 'influxd', 'valkey-server'},
     'mail': {'exim', 'exim4', 'dovecot', 'smtpd', 'opensmtpd'},
     'file sharing': {'vsftpd', 'proftpd', 'pure-ftpd', 'smbd'},
+    # Local model and vector servers answer API calls. An exploited one, or one whose model was steered through a
+    # tool, runs its first commands as their children; ARTEX scores exactly those commands (reverse shells, uploads,
+    # credential reads, scanners) before its own agent may run them. LocalAI is left out: it starts Python backends.
+    'AI': {'ollama', 'llama-server', 'qdrant'},
 }
 _PHP_FPM = re.compile(r'php-fpm[0-9.]*')
 # The kernel keeps 15 characters of a program's name, so a longer service name arrives shortened. That name is all
@@ -384,7 +388,7 @@ class Judge:
                 and _cgi_script(proc.path, proc.argv):
             return None
         rule = 'SERVICE_SPAWNED_SHELL' if kind in ('shell', 'interpreter') else 'SERVICE_SPAWNED_TOOL'
-        severity = 'HIGH' if category in ('web', 'database') else 'MEDIUM'      # applications: MEDIUM
+        severity = 'HIGH' if category in ('web', 'database', 'AI') else 'MEDIUM'      # applications: MEDIUM
         attack = ['T1505.003'] if category == 'web' else []
         attack += {'shell': ['T1059.004'], 'interpreter': ['T1059'], 'tool': ['T1105'],
                    'recon': ['T1082', 'T1033']}[kind]
