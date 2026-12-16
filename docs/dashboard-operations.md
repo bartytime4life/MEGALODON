@@ -213,6 +213,13 @@ Zeek samples. Each time advances only when the store confirms the entire
 batch. A successful file check, a change of source or an empty poll leaves
 the times alone. The panel uses the existing operations read.
 
+Read the badge beside each source as the age of its last saved batch.
+Teal means within two minutes and amber means older. An outlined circle
+means no import this session or unknown evidence, as labeled. The explanation
+under **Review gaps** identifies the selected input, check or session counter
+that needs attention. A recent secondary import cannot clear a warning about
+the selected input. Session counters span sources.
+
 | What you see | How to interpret it |
 | --- | --- |
 | UTC time | This collector saved records then. The underlying events may be older. Times over two minutes old are labeled. |
