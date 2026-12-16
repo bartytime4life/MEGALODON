@@ -124,3 +124,102 @@ os._exit(0)
         assert connection.execute('PRAGMA quick_check').fetchone()[0]=='ok'
         assert connection.execute('SELECT COUNT(*) FROM events').fetchone()[0]==2
         assert connection.execute('PRAGMA foreign_key_check').fetchall()==[]
+
+
+@pytest.mark.parametrize("phase,exit_code,committed", [
+    ("mid_batch", 41, 2),
+    ("before_commit", 42, 2),
+    ("after_commit", 43, 5),
+])
+def test_abrupt_batch_exit_preserves_exact_ledger_and_requires_reconciliation(
+    tmp_path, phase, exit_code, committed
+):
+    """Exit a disposable writer without unwinding its transaction or closing SQLite."""
+    path = tmp_path / "interrupted.db"
+    program = """
+import os
+from pathlib import Path
+import sys
+from datetime import datetime, timezone, timedelta
+from megalodon.models import ActionRecord, DetectionResult, PacketEvent
+from megalodon.storage import Store
+
+store = Store(Path(sys.argv[1]))
+phase = sys.argv[2]
+stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+run = store.start_ingestion_run("sample", started_at=stamp)
+
+def bundle(n):
+    when = stamp + timedelta(seconds=n)
+    event = PacketEvent(when, "192.0.2.1", "198.51.100.2", "TCP", byte_count=n)
+    label = f"synthetic {n}"
+    finding = DetectionResult(when, "TEST", "HIGH", event.src_ip, event.dst_ip, label)
+    action = ActionRecord(when, "alert", event.src_ip, "not_attempted", label)
+    return event, [finding], [action]
+
+store.record_event_bundles([bundle(1), bundle(2)], run_id=run)
+insert = store._insert_event
+commit = store._connection_commit
+
+def interrupted_insert(values):
+    event_id = insert(values)
+    if phase == "mid_batch" and event_id == 4:
+        assert store.connection.in_transaction
+        os._exit(41)
+    return event_id
+
+def interrupted_commit():
+    assert store.connection.in_transaction
+    if phase == "before_commit":
+        os._exit(42)
+    commit()
+    assert not store.connection.in_transaction
+    if phase == "after_commit":
+        os._exit(43)
+
+store._insert_event = interrupted_insert
+store._connection_commit = interrupted_commit
+store.record_event_bundles([bundle(3), bundle(4), bundle(5)], run_id=run)
+"""
+    child = subprocess.run(
+        [sys.executable, "-B", "-c", program, str(path), phase], timeout=15, check=False
+    )
+    assert child.returncode == exit_code
+    with Store(path, create=False) as store:
+        db = store.connection
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        pending, = store.pending_ingestion_reconciliation()
+        assert pending["status"] == "running"
+        assert pending["processed"] == pending["detections"] == pending["actions"] == committed
+        assert store.summary() == dict(events=committed, detections=committed,
+                                       actions=committed, high_or_critical=committed)
+        rows = db.execute(
+            "SELECT e.byte_count, d.message, a.reason, a.status "
+            "FROM ingestion_run_events r JOIN events e ON e.id=r.event_id "
+            "JOIN detections d ON d.event_id=e.id "
+            "JOIN detection_actions da ON da.detection_id=d.id "
+            "JOIN actions a ON a.id=da.action_id WHERE r.run_id=? ORDER BY e.id",
+            (pending["run_id"],),
+        )
+        assert [tuple(row) for row in rows] == [
+            (n, f"synthetic {n}", f"synthetic {n}", "not_attempted")
+            for n in range(1, committed + 1)
+        ]
+        with pytest.raises(IngestionRunError, match="RECONCILIATION_REQUIRED"):
+            store.start_ingestion_run("sample")
+        receipt = store.mark_ingestion_run_reconciliation_required(
+            pending["run_id"], expected_started_at=datetime.fromisoformat(pending["started_at"])
+        )
+        assert receipt["status"] == "reconciliation_required"
+        assert receipt["processed"] == receipt["detections"] == receipt["actions"] == committed
+
+    # A new run can proceed without replaying the uncertain batch or clearing its receipt.
+    with Store(path, create=False) as reopened:
+        new_run = reopened.start_ingestion_run("sample")
+        reopened.record_event_bundles([(event(), [], [])], run_id=new_run)
+        assert reopened.finish_ingestion_run(new_run, "source_exhausted")["processed"] == 1
+        assert reopened.summary()["events"] == committed + 1
+        unresolved, = reopened.pending_ingestion_reconciliation()
+        assert unresolved["run_id"] == pending["run_id"]
+        assert unresolved["status"] == "reconciliation_required"
