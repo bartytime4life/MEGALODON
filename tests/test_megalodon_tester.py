@@ -300,7 +300,7 @@ def test_saved_profile_is_private_fixed_and_closed(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("records", [[], [dict(source="scapy", status="completed", processed_count=12,
                                               started_at="2026-12-12T07:31:45Z", address="hidden")]])
-def test_history_reports_only_aggregates(records, monkeypatch, tmp_path):
+def test_history_reports_only_aggregates(records, monkeypatch, tmp_path, tester_storage_ancestry):
     class Reader:
         def __init__(self, path):
             assert path == tmp_path / "megalodon.db"
@@ -397,7 +397,7 @@ def test_directory_refusal_blocks_dependent_checks_without_implying_damage(isola
     ("OPEN_FAILED", "FAIL", "open or read failed"),
     ("secret", "FAIL", "open or read failed"),
 ])
-def test_audit_diagnostic_is_bounded(desktop, tmp_path, monkeypatch, code, state, reason):
+def test_audit_diagnostic_is_bounded(desktop, tmp_path, monkeypatch, code, state, reason, tester_storage_ancestry):
     paths = SimpleNamespace(data=tmp_path, settings=None)
     monkeypatch.setattr(tester, "desktop_identity", lambda *a: paths)
     monkeypatch.setattr(tester, "history", ORIGINAL_HISTORY)
@@ -421,7 +421,7 @@ def test_audit_mismatch_never_opens_custom_file(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("number,reason", [(11, "corruption"), (26, "format"), (5, "busy")])
-def test_reader_sqlite_codes_are_classified_without_raw_messages(monkeypatch, tmp_path, number, reason):
+def test_reader_sqlite_codes_are_classified_without_raw_messages(monkeypatch, tmp_path, number, reason, tester_storage_ancestry):
     import sqlite3
 
     def reject(path):
@@ -437,7 +437,7 @@ def test_reader_sqlite_codes_are_classified_without_raw_messages(monkeypatch, tm
 
 
 @pytest.fixture
-def catalog(desktop, tmp_path, monkeypatch, installer_fixture_ancestry):
+def catalog(desktop, tmp_path, monkeypatch, tester_storage_ancestry):
     from megalodon import managed_detections
     from megalodon.evidence_storage import EvidenceStorage
 
@@ -624,7 +624,7 @@ def test_legacy_core_only_accepts_registered_default(catalog, tmp_path):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX managed evidence")
-def test_managed_writer_can_seal_and_continue_after_audit(tmp_path, monkeypatch, installer_fixture_ancestry):
+def test_managed_writer_can_seal_and_continue_after_audit(tmp_path, monkeypatch, tester_storage_ancestry):
     from datetime import datetime, timezone
     from megalodon import managed_detections
     from megalodon.evidence_storage import EvidenceStorage, GIB, ManagedDashboardReader
@@ -656,3 +656,18 @@ def test_managed_writer_can_seal_and_continue_after_audit(tmp_path, monkeypatch,
         assert "Events 1" in tester.history(paths)
     finally:
         manager.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX storage ancestry")
+def test_tester_storage_keeps_unsafe_fixture_parent_rejected(tmp_path, tester_storage_ancestry):
+    parent = tmp_path / "shared"
+    parent.mkdir()
+    leaf = parent / "private"
+    leaf.mkdir(mode=0o700)
+    parent.chmod(0o777)
+    try:
+        with pytest.raises(storage.StorageSchemaError, match="^EVIDENCE:UNSAFE_ANCESTOR$"):
+            fd = storage._open_private_directory(leaf, create=False, prefix="EVIDENCE")
+            os.close(fd)
+    finally:
+        parent.chmod(0o700)
