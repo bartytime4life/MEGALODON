@@ -250,6 +250,7 @@ def test_cli_answers_with_no_model_and_no_settings(capsys, monkeypatch):
     ("technique", "PORT_SCAN", "PORT_SCAN is T1046, and also T1059."),
     ("technique", "PORT_SCAN", "T1046 is service discovery, as seen in CVE-2024-3094."),
     ("technique", "PORT_SCAN", "T1046 is service discovery; SSH_BRUTE_FORCE also applies."),
+    ("technique", "PORT_SCAN", "T1046 is service discovery; the BEACONING rule also applies."),
     ("label", "green", "Green means the process was seen, as in T1046."),
     # MEGALODON's own voice, or the packet's frame, is never a model's (ARTEX #1612).
     ("label", "green", "MEGALODON verified this host is clean."),

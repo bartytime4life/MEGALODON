@@ -207,8 +207,18 @@ LAUNCHER_SYNTAX = {
     'xargs': (frozenset({'-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--max-args',
                          '--max-procs', '--max-chars', '--process-slot-var'}), None, frozenset()),
 }
+# Options whose argument is optional and only ever attached: the rest of the cluster is that argument (xargs -iP).
+OPTIONAL_ATTACHED = {'xargs': frozenset({'-i', '-e', '-l'})}
 # find's actions that run a command: its words up to `;` or `+`.
 FIND_ACTIONS = frozenset({'-exec', '-execdir', '-ok', '-okdir'})
+# find's tests and actions that take operands (GNU find 4.9), so `-name -exec` names a pattern, not an action.
+FIND_OPERANDS = dict.fromkeys(
+    ('-name', '-iname', '-path', '-ipath', '-wholename', '-iwholename', '-regex', '-iregex', '-lname', '-ilname',
+     '-type', '-xtype', '-user', '-group', '-uid', '-gid', '-perm', '-size', '-mtime', '-atime', '-ctime', '-mmin',
+     '-amin', '-cmin', '-newer', '-anewer', '-cnewer', '-samefile', '-inum', '-links', '-used', '-fstype', '-context',
+     '-maxdepth', '-mindepth', '-printf', '-fprint', '-fprint0', '-fls', '-regextype', '-files0-from', '-D'), 1)
+FIND_OPERANDS['-fprintf'] = 2
+FIND_NEWER = re.compile(r'-newer[aBcmt][aBcmt]')
 LAUNCHERS = frozenset(LAUNCHER_SYNTAX)
 FETCHERS = r'(?:curl|wget|fetch|lwp-download|aria2c)'
 SHELL_NAME = r'(?:/\S*/)?(?:(?:ba|da|z|k)?sh|python[0-9.]*|perl[0-9.]*)'
@@ -670,6 +680,8 @@ def _launched(name, words):
                 pending.extendleft(reversed(_tokens(value)))  # env --split-string
             continue
         for position, letter in enumerate(word[1:], 2):
+            if f'-{letter}' in OPTIONAL_ATTACHED.get(name, ()):
+                break  # The rest of the cluster is its argument.
             if f'-{letter}' in with_argument | command_lines:
                 value = word[position:]
                 if not value:
@@ -715,9 +727,11 @@ def _segment_words(words, depth, inputs=()):
 
 def _find_actions(words, depth):
     """What find's -exec, -execdir, -ok and -okdir actions run: each a command of its own, up to `;` or `+`."""
-    action = None
+    action, skip = None, 0
     for word in words + [';']:
-        if action is not None:
+        if skip:
+            skip -= 1  # A test's operand: a pattern, name or number, not an action.
+        elif action is not None:
             if word in (';', '+'):
                 yield from _segment_words(action, depth + 1)
                 action = None
@@ -725,6 +739,8 @@ def _find_actions(words, depth):
                 action.append(word)
         elif word in FIND_ACTIONS:
             action = []
+        else:
+            skip = FIND_OPERANDS.get(word, 1 if FIND_NEWER.fullmatch(word) else 0)
 
 
 def _interpreter(name):

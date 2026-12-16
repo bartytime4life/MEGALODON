@@ -120,6 +120,10 @@ SIGNED = [
     ("cron", "/etc/cron.d/xa4", "* * * * * root echo | xargs -i{} --replace /tmp/.x/run\n", "runs_from_temporary"),
     ("cron", "/etc/cron.d/xa5", "* * * * * root echo | /usr/bin/xargs --max-args=1 /tmp/.x/run\n",
      "runs_from_temporary"),
+    ("cron", "/etc/cron.d/xa6", "* * * * * root echo | xargs -iP /tmp/.x/run\n", "runs_from_temporary"),
+    ("cron", "/etc/cron.d/xa7", "* * * * * root echo | xargs -0eP -lP /tmp/.x/run\n", "runs_from_temporary"),
+    ("cron", "/etc/cron.d/f5", "* * * * * root find /opt -name -exec -newermt 1d -exec /tmp/.x/run {} +\n",
+     "runs_from_temporary"),
     ("cron", "/etc/cron.d/f1", "* * * * * root find / -maxdepth 0 -exec /dev/shm/.k {} \\;\n", "runs_from_temporary"),
     ("cron", "/etc/cron.d/f2", "* * * * * root find /opt -name a -execdir sh -c /tmp/.x/run +\n",
      "runs_from_temporary"),
@@ -252,7 +256,10 @@ QUIET = [
     # A folder find searches, a file xargs reads its words from and a delimiter are not programs either.
     ("cron", "/etc/cron.d/cleanup", "@daily root find /tmp /var/tmp -mtime +3 -exec /usr/bin/rm -f {} +\n"
                                     "@daily root find /tmp -name '*.old' -delete\n"
-                                    "@daily root xargs -a /tmp/list -d /tmp/sep /usr/bin/rm -f\n"),
+                                    "@daily root xargs -a /tmp/list -d /tmp/sep /usr/bin/rm -f\n"
+                                    # A test's operand is a pattern even when it reads like an action.
+                                    "@daily root find /opt -name -exec -a -path /tmp/data\n"
+                                    "@daily root find /opt -newermt -exec -fprintf /tmp/out -exec /tmp/y\n"),
     # A launcher's lock file, duration or option argument is not a program it runs.
     ("cron", "/etc/cron.d/locks", "*/5 * * * * root flock -n /tmp/backup.lock /usr/local/bin/backup\n"
                                   "@daily root timeout 1h /usr/sbin/logrotate /etc/logrotate.conf\n"

@@ -265,6 +265,11 @@ def packet(use, subject) -> Packet:
     return built
 
 
+def _names(text: str) -> set:
+    """Techniques, CVEs and rule identifiers a text names, with catalog rules of one word (BEACONING)."""
+    return set(_NAMED.findall(text)) | {word for word in re.findall(r"\b[A-Z][A-Z0-9]+\b", text) if word in BY_ID}
+
+
 def _text(reply, built: Packet):
     """Return (text, reason): a bounded single paragraph, or a fixed reason it was dropped. A note may not name a
     technique, CVE or rule its packet did not give, nor speak in MEGALODON's own voice."""
@@ -278,7 +283,7 @@ def _text(reply, built: Packet):
     # Only the material and the written answer count as given: the preamble and the field names are the packet's
     # own frame, which a note must never repeat.
     given = f"{(built.prompt or '').partition(chr(10) + 'MATERIAL=')[2]}\n{built.written}"
-    if not set(_NAMED.findall(text)) <= set(_NAMED.findall(given)) | built.named:
+    if not _names(text) <= _names(given) | built.named:
         return None, "REPLY_REJECTED"
     if any(marker in text.casefold() and marker not in given.casefold() for marker in _VOICE):
         return None, "REPLY_REJECTED"
