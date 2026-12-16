@@ -285,12 +285,29 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   return;
  }
  if(contextPanel){
+  const reads=requests.length,readout=get('ids-readout');
+  await click('ids-toggle');
+  assert.equal(get('ids-display').hidden,false);
+  assert.match(text(readout),/No qualified packet link/);
+  await click('ids-sensors');
+  assert.match(text(readout),/<script> is evidence/);
+  await click('ids-response');
+  assert.match(text(readout),/Linked test result.*Unavailable/);
+  await click('ids-library');
+  assert.equal(requests.length,reads,'inspection stations require no API calls');
+  assert.match(text(readout),/No KEV reference supplied/);
+
   const panel=get('fw-evidence-context'),reference=get('fw-evidence-context-reference'),status=get('fw-evidence-context-status'),assessment=get('fw-evidence-context-assessment');
   assert.equal(panel.hidden,false);assert.match(get('fw-evidence-context-recorded').textContent,/Fixed detector · medium recorded severity/);
   assert.match(status.textContent,/No local knowledge context supplied/);assert.match(assessment.textContent,/No assessment returned/);
   const good={state:'available',reference:{id:'d3fend@synthetic:reference',source:'d3fend',edition:'synthetic',identifier:'reference',title:'Synthetic defensive reference',url:'https://example.invalid/reference',context_only:true}};
   feed.selected.reference_context=good;await poll();
   assert.equal(panel.hidden,false);assert.match(text(reference),/Synthetic defensive reference/);assert.match(status.textContent,/Relevance to this event is unverified/);
+  assert.match(text(readout),/Synthetic defensive reference/);
+  feed.selected.reference_context={state:'available',reference:{...good.reference,source:'kev',identifier:'DEMO-ONLY'}};
+  await poll();
+  assert.match(text(readout),/DEMO-ONLY.*cannot establish/);
+  feed.selected.reference_context=good;
   feed.items[0].review_state='expected';
   const analysis=feed.selected.analysis;
   Object.assign(analysis,{state:'ready',explanation:'Old model interpretation',citations:[feed.items[0].id]});
@@ -314,6 +331,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);
   get('fw-evidence-context-library').focus();
   fail=true;await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);assert.equal(document.activeElement,get('fw-case-title'));
+  assert.equal(get('ids-display').hidden,true);
+  assert.equal(readout.children.length,0);
+  assert.equal(get('ids-case').children.length,0);
   fail=false;await poll();assert.equal(panel.hidden,false);
   feed.selected.reference_context={state:'available',reference:{...good.reference,excerpt:'Not admitted'}};await poll();assert.equal(panel.hidden,true);assert.equal(reference.children.length,0);
   feed.selected.reference_context=good;await poll();assert.equal(panel.hidden,false);assert.equal(posts().length,0);
@@ -333,6 +353,10 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   return;
  }
  if(linked){
+  await click('ids-toggle');
+  assert.match(text(get('ids-readout')),/192.0.2.10:40000.*198.51.100.20:443.*Nearby reverse.*1/);
+  assert.equal(get('ids-band').children.length,fixture.items.length);
+  await click('ids-toggle');
   const panel=get('fw-linked-packet'),fields=get('fw-linked-packet-fields');
   const conversation=get('fw-conversation'),timeline=get('fw-conversation-packets');
   assert.equal(panel.hidden,false);
@@ -385,6 +409,24 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
     {id:'22',observed_at:'2026-12-04T23:59:59.999998Z',byte_count:'54',direction:'forward',tcp_flags:['SYN']},
   ]};
   await poll();
+  await click('ids-toggle');
+  const frame=get('ids-frame'),step=get('ids-step'),readCount=requests.length;
+  assert.equal(step.value,'1');
+  assert.match(frame.textContent,/Linked packet.*Record 23/);
+  await click('ids-back');
+  assert.match(frame.textContent,/−1 µs.*Record 22/);
+  assert.equal(get('ids-back').disabled,true);
+  await click('ids-anchor');
+  await click('ids-next');
+  assert.match(frame.textContent,/0 µs.*Nearby packet.*Record 24.*Destination → source/);
+  step.value='3';step.events.input();
+  assert.match(frame.textContent,/\+1 µs.*Record 25/);
+  assert.equal(get('ids-next').disabled,true);
+  assert.equal(requests.length,readCount,'scrubbing uses the validated snapshot only');
+  await poll();
+  assert.equal(step.value,'3','polling unchanged evidence keeps the selected frame');
+  feed.selected.conversation.truncated=true;await poll();
+  assert.match(get('ids-position').textContent,/2 \/ 4.*Truncated/);
   assert.deepEqual(timeline.children.map(row=>row.dataset.record),['22','23','24','25']);
   assert.match(text(timeline.children[0]),/2026-12-04 23:59:59\.999998 UTC.*−1 µs/);
   assert.match(text(timeline.children[1]),/0 µs.*Linked packet/);
@@ -394,6 +436,8 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(get('fw-conversation-forward').textContent,'2');
   assert.equal(get('fw-conversation-reverse').textContent,'2');
   feed.selected.conversation=null;await poll();
+  assert.equal(get('ids-replay').hidden,true);
+  assert.equal(frame.textContent,'');
   assert.equal(timeline.children.length,0);
   for(const id of ['source','destination','total','forward','reverse'])assert.equal(get('fw-conversation-'+id).textContent,'','unavailable conversation clears visual evidence');
   feed=beforeSequence;await poll();panel.open=true;conversation.open=true;
@@ -473,6 +517,9 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
   assert.equal(panel.hidden,false);
   panel.open=true;fail=true;
   await poll();
+  assert.equal(get('ids-replay').hidden,true);
+  assert.equal(get('ids-ticks').children.length,0);
+  assert.equal(step.attrs['aria-valuetext'],'');
   assert.equal(panel.hidden,true,'stale finding data cannot keep the linked packet open');
   assert.equal(panel.open,false);
   assert.equal(conversation.open,false);
