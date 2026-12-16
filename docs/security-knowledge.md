@@ -62,11 +62,29 @@ for time range (7 days to all time) and source, search for any text, or select
 a country on the map, a bar in the chart or a row in a ranking to filter.
 Active filters appear as chips you can remove one at a time.
 
+- **What the data shows** lists facts computed from the current selection: the
+  change over the last 7 days against the week before, a group whose count rose
+  most over 30 days, groups first seen in the last 30 days, the share of the top
+  three countries, the most hit sector and the busiest day. Select a fact to
+  focus the atlas on it. The 7- and 30-day windows end at the newest report in
+  the data, not today.
+- **Latest reports** shows the five newest incidents. Rows that arrive while
+  the tab is open are marked **New**, and their countries get a yellow ring on
+  the map, as do countries with reports in the last 3 days. The strip also says
+  roughly when the next check is due.
+- **Replay** steps through the chart's periods (days, weeks, months or years,
+  depending on the span) and redraws the map, totals and rankings for each.
+  Drag the slider to jump, pick a speed, or tick **Build up over time** to
+  accumulate instead of showing one period at a time.
+- Totals count up, bars grow and cards fade in when data or filters change.
+  With the system's reduce-motion setting on, all of that is still and the
+  rings are drawn without animation.
+
 MEGALODON keeps two public lists current on this PC:
 
 | Source | Fetched from | Schedule | License |
 | --- | --- | --- | --- |
-| ransomware.live recent victims | `https://api.ransomware.live/v2/recentvictims` | every 6 hours; **Update now** waits at least 30 minutes, which matches the publisher's cache | non-commercial use with attribution ([terms](https://www.ransomware.live/t&c)) |
+| ransomware.live recent victims | `https://api.ransomware.live/v2/recentvictims` | every 6 hours by default; choose hourly, every 6 hours or daily next to **Update now**, which itself waits at least 30 minutes to match the publisher's cache | non-commercial use with attribution ([terms](https://www.ransomware.live/t&c)) |
 | [EuRepoC Global Dataset of Cyber Incidents](https://zenodo.org/records/14965395) 1.3 | the record's global dataset CSV | weekly, conditional request | CC BY-NC 4.0 |
 
 Downloads run in the background schedule or after **Update now**, never when
