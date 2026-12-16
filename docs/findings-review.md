@@ -78,6 +78,15 @@ and missing information remain available through the evidence disclosures.
 Compacted findings retain qualified original links when those links are present.
 Missing measurements are not reconstructed from current settings.
 
+### Incident investigation
+
+Use **Evidence review** and **Timeline** to jump to the current finding.
+The ID indicator shows whether that reference is already in the case.
+A matching ID does not verify the contents of an imported file. The two
+shortcuts are unavailable without a current selection. **Sensor coverage**
+opens Live network and **Simulator** opens the synthetic comparison.
+Neither supplies evidence for the selected finding.
+
 ### Incident case file
 
 Open **Findings → Incident case file** and use **Add selected finding** for
@@ -96,6 +105,14 @@ and select **Reopen locally**. The importer accepts only the fixed export
 format. It does not authenticate authorship or verify saved references against
 current records. Grouping is an operator decision. It cannot authorize actions,
 update a finding or establish that the observations share a cause.
+
+For a paper copy, select **Download printable report**, open
+`MEGALODON-case.html` locally and use the browser print dialog. Review the
+print preview and disable browser headers and footers if they show a private
+file path. The report includes only the operator conclusion and the saved
+references in UTC order. It labels all snapshots unverified. It omits packet
+details, nearby events, coverage, simulation results and model output.
+Keep the JSON file to reopen the case. The HTML report cannot be imported.
 
 ### Investigation timeline
 

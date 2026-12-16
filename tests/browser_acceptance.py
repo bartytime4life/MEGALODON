@@ -769,6 +769,27 @@ async def exercise(browser, port: int, password: str, nonempty: bool) -> None:
                     await expect(page.locator(f"#workspace-{workspace}")).to_be_visible()
                     passed(f"{workspace} workspace fits {width}px and opens from the keyboard",
                            await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                    if workspace == "intel":
+                        directory = page.locator("#ki-directory")
+                        cards = directory.locator("li:visible")
+                        search = directory.get_by_role("searchbox")
+                        pin = directory.get_by_label("Pin Ubuntu", exact=True)
+                        only = directory.get_by_label("Pinned only", exact=True)
+                        await expect(cards).to_have_count(14)
+                        await search.fill("aPpLe")
+                        await expect(cards).to_have_count(2)
+                        await search.fill("ubuntu")
+                        await pin.check()
+                        await only.check()
+                        await search.fill("incidents")
+                        await expect(cards).to_have_count(0)
+                        await directory.get_by_role("button", name="Reset filters").click()
+                        await expect(cards).to_have_count(14)
+                        await expect(pin).to_be_checked()
+                        await only.check()
+                        await expect(cards).to_have_count(1)
+                        await only.uncheck()
+                        await pin.uncheck()
                 # Focusing the final app must reveal it within the scroll rail;
                 # keyboard users must not lose it behind clipping or a mask.
                 apps_toggle = page.locator("#hz-apps-toggle")

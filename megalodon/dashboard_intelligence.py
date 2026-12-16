@@ -1,5 +1,8 @@
 """Plain-language security reviews, with configuration confined to Setup."""
 
+from html import escape
+
+
 KNOWLEDGE_HTML = '''
 <section class="storage-panel ki-setup" id="knowledge-setup" aria-labelledby="knowledge-title">
  <header class="storage-head"><div><p class="eyebrow">LOCAL AI / SECURITY LIBRARY</p><h3 id="knowledge-title" tabindex="-1">AI knowledge &amp; patterns</h3></div><span id="ki-library-state">Checking library…</span></header>
@@ -14,10 +17,54 @@ KNOWLEDGE_HTML = '''
 </section>
 '''
 
+# Only these built-in destinations can appear in the directory.
+INTEL_SOURCES = (
+    ("Patch notices", "Ubuntu", "https://ubuntu.com/security/notices"),
+    ("Patch notices", "Windows release health", "https://learn.microsoft.com/en-us/windows/release-health/"),
+    ("Patch notices", "Apple security releases", "https://support.apple.com/en-us/100100"),
+    ("Patch notices", "Android bulletins", "https://source.android.com/docs/security/bulletin"),
+    ("Patch notices", "Mozilla advisories", "https://www.mozilla.org/en-US/security/advisories/"),
+    ("Patch notices", "NVIDIA security", "https://www.nvidia.com/en-us/security/"),
+    ("Service incidents", "GitHub", "https://www.githubstatus.com/"),
+    ("Service incidents", "Cloudflare", "https://www.cloudflarestatus.com/"),
+    ("Service incidents", "Google Cloud", "https://status.cloud.google.com/"),
+    ("Service incidents", "OpenAI", "https://status.openai.com/"),
+    ("Service incidents", "Apple services", "https://www.apple.com/support/systemstatus/"),
+    ("Security research", "Microsoft Security Blog", "https://www.microsoft.com/en-us/security/blog/"),
+    ("Security research", "Malwarebytes Labs", "https://www.malwarebytes.com/blog"),
+    ("Security research", "ESET Research", "https://www.eset.com/blog/en/research/"),
+)
+
+
+def _source_directory() -> str:
+    cards = []
+    for category, name, url in INTEL_SOURCES:
+        cards.append(
+            f'<li><small>{escape(category)}</small>'
+            f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer">{escape(name)} ↗</a>'
+            f'<label><input type="checkbox" autocomplete="off" aria-label="Pin {escape(name)}"> Pin</label></li>'
+        )
+    return "".join(cards)
+
+
 INTEL_HTML = '''
 <section class="workspace-view" id="workspace-intel" role="tabpanel" aria-labelledby="workspace-tab-intel" hidden>
  <div class="storage-panel">
   <p class="eyebrow">INTEL / OFFLINE REVIEW</p>
+  <h2>Source directory</h2>
+  <p>Links open external sites in a new tab. Check the publisher for current information.
+  Pins last until you reload. Nothing is monitored or installed.</p>
+  <div id="ki-directory">
+   <div class="ki-actions">
+    <label>Find a source <input type="search" maxlength="80" autocomplete="off" placeholder="Apple, patch, incidents…"></label>
+    <label><input type="checkbox" autocomplete="off"> Pinned only</label>
+    <button type="button">Reset filters</button>
+   </div>
+   <p role="status"></p>
+   <ul>''' + _source_directory() + '''</ul>
+  </div>
+ </div>
+ <div class="storage-panel">
   <h2>Ubuntu security updates · supplier notices</h2>
   <p>Select two files in sequence to compare published package rows by notice ID. The second file may be older.
   An absent notice does not imply withdrawal. Clear notices or reload to forget both selections.</p>
@@ -45,6 +92,14 @@ KNOWLEDGE_CSS = '''
 .ki-strip{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 16px;border:1px solid #31515c;border-radius:8px;margin-bottom:12px;background:#0c222b}
 .ki-settings{display:grid;gap:12px;margin:20px 0}.ki-setup .ki-settings label{display:flex;flex-direction:row;align-items:center;gap:12px;max-width:80ch}.ki-setup .ki-settings input{margin:0;padding:0;width:18px;height:18px;min-height:18px;flex:none}
 #workspace-intel .storage-panel{max-width:76rem;margin:1rem auto;overflow-wrap:anywhere}
+#ki-directory ul{list-style:none;padding:0;display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+#ki-directory li{padding:1rem;border-radius:10px;border:1px solid #375661;background:#0d2530}
+#ki-directory li:has(:checked){border-color:#86e4cf}
+#ki-directory small{display:block;color:#b3cad4}
+#ki-directory a{display:block;margin:.5rem 0;color:#86e4cf}
+#ki-directory .ki-actions{align-items:center}
+#ki-directory input[type=checkbox]{min-width:0;width:1.1rem;height:1.1rem;flex:none;vertical-align:middle}
+#ki-directory input[type=search]{max-width:100%;min-width:0}
 #ki-usn-filter{display:block;width:min(100%,32rem);margin-top:.5rem}
 #ki-usn-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem;overflow-wrap:anywhere}
 #ki-usn-list article{padding:1rem;border:1px solid #375661;border-radius:10px;background:#0d2530}
@@ -63,6 +118,34 @@ KNOWLEDGE_JS = r'''
  let knowledge=null,patterns=null,selected=null,pending=false,refreshing=false,dirty=false,lastKey='',lastLibrary='',deviceReviews=null,searchRevision=0,selectionRevision=0;
  const stamp=v=>v?new Date(v).toLocaleString():'Not checked yet';
  const link=(text,url)=>{const a=node('a',text);try{const u=new URL(url);if(u.protocol==='https:'){a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';}}catch(_){}return a;};
+ const directory=el('ki-directory');
+ if(directory?.querySelector){
+   const search=directory.querySelector('input[type=search]');
+   const only=directory.querySelector('.ki-actions input[type=checkbox]');
+   const cards=Array.from(directory.querySelectorAll('li'));
+   const status=directory.querySelector('[role=status]');
+   function filterSources(){
+     const query=search.value.trim().toLowerCase();
+     let visible=0,pinned=0;
+     for(const card of cards){
+       const checked=card.querySelector('input').checked;
+       const text=card.querySelector('small').textContent+' '+card.querySelector('a').textContent;
+       card.hidden=(only.checked&&!checked)||!text.toLowerCase().includes(query);
+       if(!card.hidden)visible++;
+       if(checked)pinned++;
+     }
+     status.textContent='Showing '+visible+' of '+cards.length+' sources · '+pinned+' pinned.'+
+       (visible?'':' Reset filters to see all sources.');
+   }
+   directory.addEventListener('input',filterSources);
+   directory.querySelector('button').addEventListener('click',()=>{
+     search.value='';
+     only.checked=false;
+     filterSources();
+     search.focus();
+   });
+   filterSources();
+ }
  // Render a bounded selection of supplier claims. Never use URLs from the file.
  const usnFile=el('ki-usn-file'),usnList=el('ki-usn-list'),usnStatus=el('ki-usn-status');
  const usnFilter=el('ki-usn-filter');
