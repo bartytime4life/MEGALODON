@@ -304,7 +304,7 @@ server's own access log shows what was asked for. `web-review` reads it for thes
 | `WEB_PATH_SCAN` | MEDIUM | One address was answered "not found" (404 or 410) for 40 different pages within ten minutes. |
 | `WEB_PARAM_SCAN` | MEDIUM | One address asked one page for 40 different query parameter names within ten minutes. |
 | `WEB_ID_WALK` | MEDIUM | One address asked for 40 different object numbers under one path within ten minutes, close together. |
-| `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
+| `AI_SURFACE_PROBE` | LOW | One address asked for a local AI server's API path (`/api/tags`, `/v1/models`, `/v1/messages`, `/mcp`...) that this site does not serve or refuses. Once an hour per address. |
 
 A person follows links, and links lead to pages that exist. A scanner works through a list of paths and is told
 "not found" for nearly all of them: a content scanner (ffuf, gobuster, dirsearch) looking for hidden folders and

@@ -1,12 +1,12 @@
 # MEGALODON Documentation Wiki
 
-**December 14 field guide** · [Read the live overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) · [Check a model choice](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) · [Review six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md#milestones-and-open-work)
+**December 15 field guide** · [Read the live overview](https://github.com/bartytime4life/MEGALODON/blob/main/docs/horizon.md) · [Check a model choice](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-integrations.md) · [Review six open milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md#milestones-and-open-work)
 
 [What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)
 
-The setup command links select `2f0529ef`. Check your source revision before looking for the controls added through `b707c30e`.
+The setup command links select `753ec1ab` from December 15. Check your source revision before looking for controls added later.
 
-![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/field-guide-cover.png)
+![MEGALODON · Local defense. Linux desktop and guided macOS and Windows core evaluation.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/field-guide-cover.png)
 
 **Build your workspace** · [Choose a platform](quick-start.md) → [Compare 12 Linux app cards](https://github.com/bartytime4life/MEGALODON/blob/main/docs/software-downloads.md#choose-a-setup-route) → [Read the controls](https://github.com/bartytime4life/MEGALODON/blob/main/docs/hud-workflow.md#read-the-controls) → [Follow a finding](investigation-journeys.md)
 
@@ -14,27 +14,27 @@ The setup command links select `2f0529ef`. Check your source revision before loo
 
 **Explore** · [Evidence assistant for a selected finding](https://github.com/bartytime4life/MEGALODON/blob/main/docs/findings-review.md#ask-for-another-perspective) · [Prepare and check your Mac](https://github.com/bartytime4life/MEGALODON/blob/main/docs/macos-install-readiness.md) · [Local AI help pilot](https://github.com/bartytime4life/MEGALODON/blob/main/docs/local-ai-first-value.md) · [From the first commit to today](visual-tour.md#from-the-first-commit-to-today)
 
-## December 12 visual edition
+## December 15 visual edition
 
-The [visual inventory](visual-assets.md) covers 27 images. This edition updates 19 and preserves eight historical captures and walkthroughs. The December 6 assessment and October 1 benchmark retain their original scope.
+The [visual inventory](visual-assets.md) covers 27 images. This edition updates 19 at source `753ec1ab` and preserves eight historical captures and walkthroughs. The coverage ledger was reassessed at the same commit with unchanged counts. The October 1 benchmark retains its original scope.
 
 ### From GitHub to the desktop
 
-**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/7ab73b247edde3f4cceb0557e8a14f11dfe5d11b/README.md#windows-powershell)
+**GitHub setup commands** · [Linux desktop](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#linux-bash) · [Mac evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#macos-terminal) · [Windows evaluation](https://github.com/bartytime4life/MEGALODON/blob/4d1524ec0a5e3da1d96382a3e216a6ed3ea709a6/README.md#windows-powershell)
 
 Each link opens a fixed revision of the guide. Review the source pin and prerequisites before running a command.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle-mobile.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, verify the revision, install or update the Linux desktop, and back up before removal." width="1200">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/maintenance-lifecycle-mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/maintenance-lifecycle.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/maintenance-lifecycle.gif" alt="Choose a shell, verify the revision, install or update the Linux desktop, and back up before removal." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/maintenance-lifecycle.png) and [narrow still](https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/maintenance-lifecycle-mobile.png). One 4.8-second play, then a still. This is a source diagram, not a product capture or an executed update.
 
 To explore a recording, open **Live network → Inspect packets**. Read **Evidence quality**, follow a matching finding, and use **Return to saved packet** to pick up where you left off. [Investigation walkthrough](investigation-journeys.md).
 
-> [December 14 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-14.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-14-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
+> [December 15 change log](https://github.com/bartytime4life/MEGALODON/blob/main/docs/documentation-refresh-2026-12-15.md) · [Current evidence and limits](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-15-status-and-evidence) · [December 6 coverage ledger](https://github.com/bartytime4life/MEGALODON/blob/main/docs/cybersecurity-coverage.md)
 
 ## A workspace you can inspect
 
@@ -93,11 +93,11 @@ is from PR #654 / `424d957` /
 ## Understand the system
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/evidence-flow.png">
-  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/evidence-flow.gif" alt="Explanatory flow from bounded metadata through fixed heuristics and private SQLite evidence to the local inspector and reports." width="1200">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/evidence-flow.png">
+  <img src="https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/evidence-flow.gif" alt="Explanatory flow from bounded metadata through fixed heuristics and private SQLite evidence to the local inspector and reports." width="1200">
 </picture>
 
-[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/428b750b1ec254961b710d86cdfdc9b0d020f4bc/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
+[Still image](https://raw.githubusercontent.com/bartytime4life/MEGALODON/bb6d1492bc7bca43c41f3eee00059ba7e0d71fc1/assets/docs/evidence-flow.png). Brief motion repeats twice and stops; all labels remain visible.
 
 The three core heuristics identify SYN bursts, distinct-port patterns and long
 DNS/UDP query-length metadata. They produce evidence for review, not malware

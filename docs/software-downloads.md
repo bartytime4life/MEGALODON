@@ -28,7 +28,7 @@ the corresponding MEGALODON adapter supports it. Use the
 | [macOS](macos-install-readiness.md) | Six optional tools can offer a script ZIP or copyable command when Homebrew is found and the tool is unseen. | Inspect the extracted script and Homebrew path. The HUD saves the ZIP. Execution needs a separate decision. |
 | [Native Windows](windows-core-acceptance.md) | Eight publisher links | Confirm the publisher and architecture. These links cannot establish install status. |
 
-These platform controls describe [the December 14 source](documentation-refresh-2026-12-14.md). Older fixed checkouts may show fewer choices.
+These platform controls describe [the December 15 source](documentation-refresh-2026-12-15.md). Older fixed checkouts may show fewer choices.
 
 ## Essentials
 

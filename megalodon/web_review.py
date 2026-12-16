@@ -71,7 +71,7 @@ AI_ATTACK = ["T1595.002"]           # Active Scanning: Vulnerability Scanning
 GEMINI_PREFIX = "/v1beta/models/"
 GEMINI_SHOWN = "/v1beta/models/{model}"
 AI_PATHS = frozenset({"/api/tags", "/api/generate", "/api/chat", "/api/pull", "/api/show", "/api/ps", "/api/version",
-                      "/v1/models", "/v1/chat/completions", "/v1/completions", "/v1/embeddings",
+                      "/v1/models", "/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/messages",
                       "/v1beta/models", GEMINI_SHOWN,
                       "/mcp", "/mcp/sse", "/api/mcp", "/v1/mcp"})
 

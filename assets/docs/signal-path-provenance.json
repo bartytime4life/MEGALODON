@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "kind": "explanatory-metadata-schematic",
-  "source_basis": "2f0529efc9a56440787649434f33bb0811acd00e",
-  "rendered_on": "2026-12-12",
+  "source_basis": "753ec1ab267e236783987399d96d53c2272b3d91",
+  "rendered_on": "2026-12-15",
   "motion": "One 4.8-second play; no loop extension; final still retained.",
   "limits": [
     "Not an application recording",
@@ -11,12 +11,12 @@
   ],
   "assets": {
     "signal-path.gif": {
-      "bytes": 356836,
-      "sha256": "94ec0b798b9984f8baa723f24b0e87a100f6796b0531a4c4fedb8147215a192b"
+      "bytes": 352891,
+      "sha256": "348acaacf2affb4a0dd6fdfbf5a3d550b8e0acc73555cbd49b3f17a2fb90c44a"
     },
     "signal-path.png": {
-      "bytes": 72794,
-      "sha256": "ed262d0d2581ade011b231924140a8b71059053e2f40067b1d4b265802662ebd"
+      "bytes": 73054,
+      "sha256": "228690e095c4bfbd3b5e532dde25e1523264552a361a13f38c9fb78acde801d9"
     }
   }
 }

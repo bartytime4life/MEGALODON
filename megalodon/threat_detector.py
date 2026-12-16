@@ -21,6 +21,10 @@ module adds five review signals a defender expects from a network sensor:
     One source trying many distinct ports on one host over a long window, paced
     below what the core ``PORT_SCAN`` rule's few seconds can see. A burst that
     rule already reports is not reported a second time.
+``OAST_CALLBACK``
+    A lookup of a name under a public out-of-band testing service. Scanners
+    and attack payloads make a target look up a unique name there to prove
+    that a blind injection, SSRF or prompt injection ran.
 
 Every rule is a heuristic finding for human review, never a malware verdict.
 State is bounded by each rule's own threshold plus one global LRU key cap, and
@@ -60,6 +64,10 @@ AUTH_SERVICES: dict[int, str] = {
 }
 # Service-discovery chatter that legitimately reaches many hosts.
 _SWEEP_EXEMPT_UDP_PORTS = frozenset({53, 67, 68, 123, 137, 138, 546, 547, 1900, 5353, 5355})
+# Public out-of-band interaction (OAST) servers: ProjectDiscovery's default public Interactsh servers, which nuclei
+# and other scanners use unless pointed at a private one. Fixed in code like AUTH_SERVICES. A lookup under one of
+# them means a payload made this host resolve a callback name. A private callback server is not seen.
+OAST_SUFFIXES = ("oast.pro", "oast.live", "oast.site", "oast.online", "oast.fun", "oast.me")
 # Explicit internal address space. Python's is_private also covers the RFC
 # 5737/3849 documentation ranges, which real LANs never use.
 _INTERNAL_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in (
@@ -122,6 +130,14 @@ def _churn_exempt(name: str) -> bool:
     if name.endswith((".local", ".arpa", ".lan", ".internal")):
         return True
     return any(name == s or name.endswith("." + s) for s in domain_signals.GENERATED_SUFFIXES)
+
+
+def oast_service(name: str) -> str | None:
+    """The public out-of-band testing service a name is a callback under, or None (the bare service is not)."""
+    for service in OAST_SUFFIXES:
+        if name.endswith("." + service):
+            return service
+    return None
 
 
 def _connection_start(event: PacketEvent) -> bool:
@@ -498,10 +514,10 @@ class ThreatDetector:
                     if event.nd_type == 134:
                         rules.append(self._rogue_router)
                 if self.settings.dns_names and event.dns_query_name:
-                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn]
+                    rules += [self._domain_ioc, self._generated_domain, self._dns_churn, self._oast_lookup]
                 if self.settings.tls_fingerprints and event.is_client_hello:
                     rules += [self._tls_ioc, self._sni_ioc, self._sni_generated,
-                              self._tls_without_sni]
+                              self._tls_without_sni, self._oast_sni]
                 # Scapy capture labels a port-53 packet with a DNS layer "DNS".
                 if (self.settings.dns_bypass and event.protocol in {"TCP", "UDP", "DNS"}
                         and event.dst_port in _DNS_BYPASS_PORTS):
@@ -849,6 +865,36 @@ class ThreatDetector:
                 "signals": len(signals), "threshold": 2, "domain": review["name"],
                 "registrable_domain": parent, "signal_ids": signals, "name_source": via,
                 **public_suffix.provenance(),
+            },
+        )
+
+    def _oast_lookup(self, event, src, dst, now, journal, touched):
+        return self._oast(event, event.dns_query_name, "dns_query", src, now, journal, touched)
+
+    def _oast_sni(self, event, src, dst, now, journal, touched):
+        if event.tls_sni is None:
+            return None
+        return self._oast(event, event.tls_sni, "tls_sni", src, now, journal, touched)
+
+    def _oast(self, event, name, via, src, now, journal, touched):
+        name = name.strip().lower().rstrip(".")
+        service = oast_service(name)
+        if service is None:
+            return None
+        key = ("OAST_CALLBACK", (src, service))
+        touched.append(key)
+        if not self._can_emit(key, now, journal):
+            return None
+        # The callback name is the payload's own token and can carry encoded data: only its shape is kept.
+        labels = name[: -(len(service) + 1)].split(".")
+        verb = "looked up" if via == "dns_query" else "opened a TLS session to"
+        return self._result(
+            event, "OAST_CALLBACK", src,
+            f"{src} {verb} a name under {service}, a public out-of-band testing service: a scanner's or "
+            f"attacker's payload ran on or through this host",
+            {
+                "lookups": 1, "threshold": 1, "service": service, "name_source": via,
+                "callback_labels": len(labels), "longest_label_chars": max(len(label) for label in labels),
             },
         )
 

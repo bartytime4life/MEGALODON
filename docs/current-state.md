@@ -6,6 +6,21 @@ UNBOUND / HOLD and adds no native observation, model execution or acceptance.
 The dated source snapshots, counts and operational results below retain their
 original scope.
 
+## December 15 status and evidence
+
+[Source `753ec1ab`](https://github.com/bartytime4life/MEGALODON/tree/753ec1ab267e236783987399d96d53c2272b3d91) · [24 changes and checks](documentation-refresh-2026-12-15.md) · [Milestones and open work](documentation-refresh-2026-12-15.md#milestones-and-open-work)
+
+The README setup commands and the [December 15 pictures](wiki/visual-assets.md) both use this commit. The 14 open issues are the same as on December 14.
+
+| Evidence | What it supports | Remaining decision |
+| --- | --- | --- |
+| [CI run 49698202569](https://github.com/bartytime4life/MEGALODON/actions/runs/49698202569) | Source tests, wheel and lint passed at this cutoff, with CodeQL, Linux browser, host protection, Stage 0 projection and Qwen zero-effect workflows. | Source checks are not an installed, native or owner acceptance. |
+| [Accuracy receipts](detector-accuracy-receipts.md) | Each core rule has a labelled synthetic receipt shown in the Defense Matrix with its uncertainty. The [lab scenario compiler](lab-scenarios.md) sweeps thresholds on a 28-case synthetic corpus. | Operational accuracy stays unknown. DE-06 and [#1418](https://github.com/bartytime4life/MEGALODON/issues/1418) still need representative labelled data. |
+| [Web and AI exposure signals](host-tripwires.md#web-log-review-web-review) | Parameter scans, ID walks, AI path probes, exposed AI services and ADB are detected in synthetic replays, with cited defaults in the [ARTEX guide](artex-home-network-defense.md). | No real ARTEX run or home-network capture has been recorded. |
+| [ARTEX findings triage](artex-findings-triage.md) | An offline playbook checks an operator's written plan for skipped or misordered urgent steps. | The operator, not MEGALODON, sends any prompt to a model. General Local AI remains **UNBOUND / HOLD**. |
+| [Linux tester](megalodon-tester.md) | Checks installed build claims, desktop health and local AI diagnostics from an ordinary account. | A tester report on the owner's PC is separate evidence and not yet recorded here. |
+| [Release inventory](open-source-review.md) | Offline wheel inventory comparison, a Reports preview, an SBOM minimum-elements check and recovered package capacity. | The Ubuntu candidate packet in [#1253](https://github.com/bartytime4life/MEGALODON/issues/1253) is still needed. |
+
 ## December 14 open-source review
 
 [PR #1486](https://github.com/bartytime4life/MEGALODON/pull/1486) merged at [`4ef97ed0`](https://github.com/bartytime4life/MEGALODON/tree/4ef97ed025b8ca622ed323de5dcad7e8ce615499). The [offline comparison](open-source-review.md#a-comparison-you-can-reproduce) found six groups with 89 bundled file paths in the synthetic image fixture and five with 88 in the older variant. The five common component records matched. Neither fixture establishes release or installation acceptance.
@@ -24,7 +39,7 @@ The [CISA-informed plan](open-source-review.md#milestone-plan) covers the 14 ope
 | [Findings](findings-review.md#offline-guide-pilot-for-issue-1419) | A matched-case guide protocol and source-bound prior context are implemented. | No measured operator benefit or three-way Help result is claimed. |
 | [Local AI](local-ai-integrations.md) | Three runtime adapters for Setup, six catalog entries and three saved role choices. | General inference remains UNBOUND / HOLD. Owner acceptance and Stage 0 isolation remain separate. |
 
-Use the [current HUD guide](horizon.md) for the single live connection view. The [December 12 images](wiki/visual-assets.md) and earlier change logs keep their original cutoffs.
+Use the [current HUD guide](horizon.md) for the single live connection view. The [December 15 images](wiki/visual-assets.md) use `753ec1ab`. Earlier change logs keep their original cutoffs.
 
 ## December 12 setup evidence
 
