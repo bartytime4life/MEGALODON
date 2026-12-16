@@ -3339,6 +3339,9 @@ def _evidence(args: argparse.Namespace) -> int:
         if args.evidence_command == "verify":
             result = evidence.verify(args.bundle, expected=args.expected)
             print(json.dumps(result, indent=2, sort_keys=True))
+            if result["intact"] and result["origin"] == "absent":
+                print("megalodon: the files match this bundle's own manifest; that it is the bundle collected "
+                      "is not checked without --expected and the digest you kept", file=sys.stderr)
             return 0 if result["intact"] else 1
         result = evidence.collect(output=args.output, hours=args.hours, command_lines=args.with_command_lines,
                                   verify_programs=not args.skip_program_verification,
