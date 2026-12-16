@@ -1,10 +1,11 @@
 """Bound SQLite work without returning partial or misleading dashboard data."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
 import sqlite3
-from threading import Thread
+from threading import Event, Thread
 
 import pytest
 
@@ -168,6 +169,79 @@ def test_http_budget_refusal_is_503_without_partial_data_and_recovers(audit, mon
         assert json.loads(response.read())
     finally:
         client.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+        assert not thread.is_alive()
+
+
+@pytest.mark.parametrize('commit', [True, False], ids=['commit', 'rollback'])
+def test_overlapping_http_reads_recover_after_writer_finishes(audit, monkeypatch, commit):
+    """Hold a real events cursor open while a writer and a second HUD client overlap."""
+    _, writer, reader = audit
+    handler = type('OverlapHandler', (DashboardHandler,), {'store': reader})
+    server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    thread = Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
+    entered, resume = Event(), Event()
+    original = reader._connection.row_factory
+
+    def pause_first_row(cursor, row):
+        if not entered.is_set():
+            entered.set()
+            if not resume.wait(5):
+                raise RuntimeError('events read was never released')
+        return original(cursor, row)
+
+    def get(route):
+        client = HTTPConnection('127.0.0.1', server.server_port, timeout=7)
+        try:
+            client.request('GET', route)
+            response = client.getresponse()
+            assert response.getheader('Cache-Control') == 'no-store'
+            return response.status, json.loads(response.read())
+        finally:
+            client.close()
+
+    # Allow for the deliberate pause on slow runners. Keep the production lock timeout.
+    monkeypatch.setattr(storage, 'DASHBOARD_QUERY_SECONDS', 10.0)
+    monkeypatch.setattr(reader._connection, 'row_factory', pause_first_row)
+    thread.start()
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(get, '/api/events?limit=2')
+            try:
+                assert entered.wait(3)
+                writer.connection.execute('BEGIN IMMEDIATE')
+                writer.connection.execute(
+                    "INSERT INTO detections (event_id, detected_at, rule_id, severity, "
+                    "src_ip, dst_ip, message, evidence_json, recommendation) "
+                    "SELECT event_id, '2026-01-02T00:00:00+00:00', rule_id, severity, "
+                    "src_ip, dst_ip, 'new synthetic row', '{}', recommendation "
+                    "FROM detections LIMIT 1"
+                )
+                assert writer.connection.in_transaction
+                assert writer.connection.execute('SELECT COUNT(*) FROM detections').fetchone()[0] == 501
+                assert get('/api/summary') == (503, {'error': 'telemetry unavailable'})
+                if commit:
+                    writer.connection.commit()
+                else:
+                    writer.connection.rollback()
+            finally:
+                resume.set()
+            status, rows = pending.result(timeout=7)
+            assert status == 200
+            assert [row['message'] for row in rows] == ['synthetic', 'synthetic']
+
+        status, summary = get('/api/summary')
+        assert status == 200
+        expected = 501 if commit else 500
+        assert summary['detections'] == summary['high_or_critical'] == expected
+        status, rows = get('/api/events?limit=1')
+        assert status == 200
+        assert [row['message'] for row in rows] == ['new synthetic row' if commit else 'synthetic']
+        assert not reader._connection.in_transaction
+        assert reader._connection.execute('PRAGMA query_only').fetchone()[0] == 1
+    finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
