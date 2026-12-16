@@ -19,7 +19,10 @@ import zlib
 
 from .evidence_storage import utc
 from .local_install import _owned_directory, _regular_owned_file, _atomic_write
-from .knowledge_sources import SOURCES, ATLAS, OWASP, OWASP_FILES, fetch, parse, digest, LICENSE_URLS, license_identity
+from .knowledge_sources import (
+    ATLAS, KEV_CVE_ID, LICENSE_URLS, OWASP, OWASP_FILES, SOURCES,
+    digest, fetch, license_identity, parse,
+)
 from .reporting import latest_slot, local_zone
 
 CAP = 512 * 1024**2
@@ -254,15 +257,24 @@ class KnowledgeLibrary:
         if not words: return []
         with self.lock:
             # The full-text index covers titles and excerpts, not identifiers.
-            # A bare technique ID must resolve within the serving generation.
+            # A bare ID must resolve in its own source and serving generation.
             code = query.strip().upper()
-            if re.fullmatch(r'T[0-9]{4}(?:\.[0-9]{3})?', code):
+            source = None
+            if KEV_CVE_ID.fullmatch(code):
+                source = 'kev'
+            elif re.fullmatch(r'T[0-9]{4}(?:\.[0-9]{3})?', code):
+                source = 'attack'
+            if source:
+                # Detect conflicting KEV editions even when the caller asks for one.
+                cap = 2 if source == 'kev' else limit
                 rows = self._read_active(lambda db: [dict(r) for r in db.execute(
-                    "SELECT * FROM documents WHERE source='attack' AND identifier=? LIMIT ?",
-                    (code, limit))])
+                    'SELECT * FROM documents WHERE source=? AND identifier=? LIMIT ?',
+                    (source, code, cap))])
                 if rows is None:
                     rows = [r for r in self.seed['entries']
-                            if r['source'] == 'attack' and r['identifier'] == code][:limit]
+                            if r['source'] == source and r['identifier'] == code][:cap]
+                if source == 'kev' and len(rows) > 1:
+                    return []
             else:
                 expression = ' OR '.join('"'+w.replace('"','""')+'"' for w in words)
                 rows=self._read_active(lambda db:[dict(r) for r in db.execute(

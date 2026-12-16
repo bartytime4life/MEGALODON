@@ -31,6 +31,7 @@ SOURCES = {
                 license='CC0-1.0', limit=16*1024**2),
 }
 MAX_ENTRIES = 40000
+KEV_CVE_ID = re.compile(r'CVE-[0-9]{4}-[0-9]{4,8}')
 LICENSE_URLS = {
     'attack': RAW+'mitre-attack/attack-stix-data/master/LICENSE.txt',
     'atlas': RAW+'mitre-atlas/atlas-data/main/LICENSE',
@@ -265,7 +266,7 @@ def parse(source, raw):
             edition = value['catalogVersion']
             result = []
             for r in rows:
-                if not re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,8}', r['cveID']):
+                if not KEV_CVE_ID.fullmatch(r['cveID']):
                     raise ValueError('Invalid CVE identity')
                 body = (f"{r['vendorProject']} / {r['product']}. {r['shortDescription']}\n"
                         f"Required action: {r['requiredAction']}\nAdded: {r['dateAdded']}. "
